@@ -2855,6 +2855,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   // <main>, so opening and closing them costs no reflow inside the chapter.
   return (
     <div
+      data-reader-shell
       className={`relative flex flex-col h-screen ${backgroundPicture ? "isolate" : "bg-bg-page"}`}
       style={{
         ...getReaderThemeVars(readerSettings.theme, readerSettings.customTheme),

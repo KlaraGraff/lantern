@@ -200,7 +200,13 @@
         for (const node of record.addedNodes) {
           if (node.nodeType !== 1 || node.style.position !== "fixed") continue;
           if (node.style.zIndex === "70" && !node.childElementCount) state.box = node;
-          if (node.style.zIndex === "71") state.words = node;
+          if (node.style.zIndex === "71") {
+            state.words = node;
+            // The copy should wear the reader theme's colours, as the card
+            // it copies did, not the app's own.
+            const accent = (element) => (element ? getComputedStyle(element).getPropertyValue("--color-accent").trim() : null);
+            state.wordsTheme = { copy: accent(node), reader: accent(rightCard()) };
+          }
         }
       }
       if (state.box && !state.timing) {
@@ -216,7 +222,7 @@
         sample("inserted");
       }
     });
-    state.observer.observe(document.body, { childList: true });
+    state.observer.observe(document.body, { childList: true, subtree: true });
     const loop = () => {
       if (!state.sampling) return;
       if (state.box?.isConnected) sample("frame");
@@ -296,6 +302,8 @@
     const checks = {
       boxAppeared: Boolean(state.box),
       wordsCopyAppeared: Boolean(state.words),
+      wordsCopyTheme: state.wordsTheme ?? null,
+      wordsCopyKeepsTheme: Boolean(state.wordsTheme?.copy && state.wordsTheme.copy === state.wordsTheme.reader),
       timing: state.timing,
       timingIsDesign: state.timing?.duration === 260 && state.timing?.easing === "cubic-bezier(0.4, 0, 0.2, 1)",
       startsOnAnswerCard: near(first?.box, state.from),
@@ -312,7 +320,7 @@
       heldPoints: state.scrub ? held.map((item) => ({ clock: item.clock, box: item.box, words: item.words })) : undefined,
     };
     checks.pass = Boolean(
-      checks.boxAppeared && checks.wordsCopyAppeared && checks.timingIsDesign && checks.startsOnAnswerCard &&
+      checks.boxAppeared && checks.wordsCopyAppeared && checks.wordsCopyKeepsTheme && checks.timingIsDesign && checks.startsOnAnswerCard &&
       checks.endsOnRightCard && checks.movesTowardRightCard && checks.rightCardDuringMove && checks.wordsFaded && checks.standInsGone &&
       checks.rightCardShown && checks.answerCardClosed,
     );

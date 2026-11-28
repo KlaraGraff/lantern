@@ -19,6 +19,19 @@ export const DOCK_MORPH_FADE_MS = 140;
 /** `--ease-in-out-soft`: the box leaves one place and settles in another. */
 export const DOCK_MORPH_EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
 
+/**
+ * Marks the reader's shell, the element that carries the reader theme's
+ * colour variables. The move's stand-ins are put in it rather than in
+ * `document.body`, so the fading copy of the answer card keeps the reader
+ * theme's colours instead of falling back to the app's.
+ */
+export const READER_SHELL_ATTRIBUTE = "data-reader-shell";
+
+/** Where the move's stand-ins go: the reader shell around `target`, else the page. */
+export function morphLayer(target: Element): Element {
+  return target.closest(`[${READER_SHELL_ATTRIBUTE}]`) ?? target.ownerDocument.body;
+}
+
 export interface MorphRect {
   left: number;
   top: number;

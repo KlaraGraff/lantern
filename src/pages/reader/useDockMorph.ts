@@ -4,6 +4,7 @@ import {
   DOCK_MORPH_FADE_MS,
   DOCK_MORPH_MS,
   dockMorphFrames,
+  morphLayer,
   shouldMorph,
   type MorphRect,
 } from "./dock-morph.ts";
@@ -108,7 +109,7 @@ export function useDockMorph(targetRef: RefObject<HTMLElement | null>, narrow: b
     pinTo(words, from);
     // Above the box: the answer is read where it was until it has faded.
     words.style.zIndex = "71";
-    document.body.append(box, words);
+    morphLayer(target).append(box, words);
 
     let done = false;
     let timer = 0;
