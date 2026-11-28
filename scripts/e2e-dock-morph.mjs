@@ -173,9 +173,21 @@ try {
   });
 
   await devtools.send("Page.enable");
-  await evaluate(`new Promise((done) => { const wait = () => window.__TAURI_INTERNALS__ && document.readyState === "complete" ? done() : setTimeout(wait, 200); wait(); })`);
-  await sleep(3000);
-  await evaluate(DRIVER);
+  // The page can still reload once while the app starts, which ends any
+  // evaluation in flight; wait it out and inject the driver again.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await evaluate(`new Promise((done) => { const wait = () => window.__TAURI_INTERNALS__ && document.readyState === "complete" ? done() : setTimeout(wait, 200); wait(); })`);
+      await sleep(3000);
+      await evaluate(DRIVER);
+      if (await evaluate("Boolean(window.__lanternDockE2E)")) break;
+      if (attempt >= 5) throw new Error("the driver did not stay in the page");
+    } catch (error) {
+      if (attempt >= 5 || !/context/i.test(error.message)) throw error;
+      console.log(`e2e: the page reloaded (${error.message}); waiting again`);
+      await sleep(2000);
+    }
+  }
   // A runner's desktop often has Windows animations turned off, which the
   // WebView reports as reduced motion; the app then (by design) swaps the
   // card without a move. Note what the runner says, then ask for the
