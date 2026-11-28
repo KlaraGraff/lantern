@@ -1,10 +1,13 @@
 #!/usr/bin/env node
-// Real-app image check on Windows, driven over WebDriver (tauri-driver +
-// msedgedriver, so the pages are drawn by the real WebView2).
+// Real-app image check on Windows, driven over the DevTools protocol of the
+// app's own WebView2, so the pages are drawn by the real WebView2.
 //
 //   node scripts/e2e-images.mjs <lantern.exe> <lib-test.exe> <book.epub> <out-dir>
 //
-// <lantern.exe> is a debug build (`npx tauri build --debug --no-bundle`).
+// <lantern.exe> is a debug build whose window asks WebView2 for a DevTools
+// port (see e2e-images.yml): Tauri passes its own browser arguments to
+// WebView2, so the usual environment variable, and with it msedgedriver,
+// never reaches it.
 // <lib-test.exe> is the lib's test binary, which runs the ignored test
 // `e2e_image_phase` between launches to seed the library and pick a reader
 // background through the real cover and background code. On Windows it uses
@@ -16,8 +19,7 @@
 //   3. a corrupt lantern.db opens the startup failure page.
 // <out-dir>/report.json holds what each page reported about its pictures.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const [appBin, testBin, epub, outArg] = process.argv.slice(2).map((arg) => arg && resolve(arg));
@@ -28,48 +30,26 @@ if (!outArg) {
 const out = outArg;
 mkdirSync(out, { recursive: true });
 const IDENTIFIER = "com.klaragraff.lantern-dev";
-const work = mkdtempSync(join(tmpdir(), "lantern-images-"));
+const PORT = 9222;
 const report = { failures: [] };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-const WINDOWS = process.platform === "win32";
-
 /**
- * Where one launch of the app keeps its library. On Linux XDG_DATA_HOME moves
- * it into a throwaway folder. On Windows the app asks the shell for the
- * Roaming folder, which ignores APPDATA, so the runner's own folder is used
- * and emptied first: the runner is thrown away after the job.
+ * Where one launch of the app keeps its library. The app asks the shell for
+ * the Roaming folder, which ignores APPDATA, so the runner's own folder is
+ * used and emptied first: the runner is thrown away after the job.
  */
-function appEnv(name) {
-  if (WINDOWS) {
-    const dataDir = join(process.env.APPDATA, IDENTIFIER);
-    rmSync(dataDir, { recursive: true, force: true });
-    return { env: process.env, root: join(process.env.LOCALAPPDATA, IDENTIFIER), dataDir };
-  }
-  const root = join(work, name);
-  const roaming = join(root, "roaming");
-  mkdirSync(roaming, { recursive: true });
-  const env = { ...process.env, XDG_DATA_HOME: roaming };
-  return { env, root, dataDir: join(roaming, IDENTIFIER) };
+function appEnv() {
+  const dataDir = join(process.env.APPDATA, IDENTIFIER);
+  rmSync(dataDir, { recursive: true, force: true });
+  return { root: join(process.env.LOCALAPPDATA, IDENTIFIER), dataDir };
 }
 
-/** On Windows, end whatever a launch left running, WebView2 included. */
+/** End whatever a launch left running, WebView2 included. */
 function endApp() {
-  if (!WINDOWS) return;
-  for (const image of ["lantern.exe", "msedgedriver.exe", "msedgewebview2.exe"]) {
+  for (const image of ["lantern.exe", "msedgewebview2.exe"]) {
     spawnSync("taskkill", ["/F", "/T", "/IM", image], { stdio: "ignore" });
   }
-}
-
-/** Show how WebView2 was started, to see whether the DevTools port was asked for. */
-function printWebViews() {
-  if (!WINDOWS) return;
-  spawnSync(
-    "powershell",
-    ["-NoProfile", "-Command",
-      "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe' or Name='lantern.exe'\" | ForEach-Object { $_.Name + ': ' + $_.CommandLine } | Select-Object -First 8"],
-    { stdio: "inherit" },
-  );
 }
 
 /** Print the app's own log files under `root`, to see why a launch failed. */
@@ -94,43 +74,69 @@ function phase(name, dataDir, extra = {}) {
   if (result.status !== 0) throw new Error(`phase ${name} failed (${result.status})`);
 }
 
-async function wd(method, path, body) {
-  const response = await fetch(`http://127.0.0.1:4444${path}`, {
-    method,
-    headers: { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const json = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`${method} ${path}: ${JSON.stringify(json.value ?? json)}`);
-  return json.value;
-}
-
-async function startDriver(env) {
-  const driver = spawn("tauri-driver", ["--port", "4444"], { env, stdio: "inherit" });
-  for (let i = 0; i < 60; i += 1) {
+/** The app's page target, once WebView2 has opened its DevTools port. */
+async function pageTarget(app) {
+  for (let i = 0; i < 120; i += 1) {
+    if (app.exitCode !== null) throw new Error(`the app exited (${app.exitCode})`);
     try {
-      await wd("GET", "/status");
-      return driver;
+      const targets = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      const page = targets.find((target) => target.type === "page" && target.webSocketDebuggerUrl);
+      if (page) return page;
     } catch {
-      await sleep(500);
+      // not listening yet
     }
+    await sleep(500);
   }
-  driver.kill();
-  throw new Error("tauri-driver did not start");
+  throw new Error(`no DevTools port ${PORT} after a minute`);
 }
 
-/** One launch of the app with `env`, closed again when `body` returns. */
-async function scenario(name, { env, root }, body) {
-  console.log(`e2e: ${name}`);
-  const driver = await startDriver(env);
-  let session;
-  try {
-    const created = await wd("POST", "/session", {
-      capabilities: { alwaysMatch: { browserName: "wry", "tauri:options": { application: appBin } } },
+/** A DevTools connection: `send(method, params)` answers with the result. */
+async function connect(url) {
+  const socket = new WebSocket(url);
+  await new Promise((open, fail) => {
+    socket.onopen = open;
+    socket.onerror = () => fail(new Error("DevTools connection failed"));
+  });
+  let next = 0;
+  const waiting = new Map();
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    const reply = waiting.get(message.id);
+    if (!reply) return;
+    waiting.delete(message.id);
+    if (message.error) reply.fail(new Error(message.error.message));
+    else reply.done(message.result);
+  };
+  const send = (method, params = {}) =>
+    new Promise((done, fail) => {
+      next += 1;
+      waiting.set(next, { done, fail });
+      socket.send(JSON.stringify({ id: next, method, params }));
     });
-    session = created.sessionId;
-    const run = (script, args = []) => wd("POST", `/session/${session}/execute/sync`, { script, args });
-    const runAsync = (script, args = []) => wd("POST", `/session/${session}/execute/async`, { script, args });
+  return { send, close: () => socket.close() };
+}
+
+/** One launch of the app, closed again when `body` returns. */
+async function scenario(name, { root }, body) {
+  console.log(`e2e: ${name}`);
+  const app = spawn(appBin, [], { stdio: "inherit" });
+  let devtools;
+  try {
+    devtools = await connect((await pageTarget(app)).webSocketDebuggerUrl);
+    // `script` is a function body, as in WebDriver: it reads `arguments`
+    // and returns a value. In `runAsync` its last argument is the callback.
+    const evaluate = async (expression) => {
+      const { result, exceptionDetails } = await devtools.send("Runtime.evaluate", {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+      });
+      if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+      return result.value;
+    };
+    const run = (script, args = []) => evaluate(`(function () { ${script} }).apply(null, ${JSON.stringify(args)})`);
+    const runAsync = (script, args = []) =>
+      evaluate(`new Promise((done) => (function () { ${script} }).apply(null, [...${JSON.stringify(args)}, done]))`);
     const waitFor = async (script, what, seconds = 90) => {
       for (let i = 0; i < seconds * 2; i += 1) {
         if (await run(script).catch(() => false)) return;
@@ -139,8 +145,8 @@ async function scenario(name, { env, root }, body) {
       throw new Error(`${name}: timed out waiting for ${what}`);
     };
     const shot = async (file) => {
-      const png = await wd("GET", `/session/${session}/screenshot`);
-      writeFileSync(join(out, `${file}.png`), Buffer.from(png, "base64"));
+      const { data } = await devtools.send("Page.captureScreenshot", { format: "png" });
+      writeFileSync(join(out, `${file}.png`), Buffer.from(data, "base64"));
       desktopShot(join(out, `${file}-desktop.png`));
     };
     await body({ run, runAsync, waitFor, shot });
@@ -148,12 +154,10 @@ async function scenario(name, { env, root }, body) {
     console.error(`e2e: ${name} FAILED: ${error.message}`);
     report.failures.push({ check: name, error: error.message.slice(0, 300) });
     printLogs(root);
-    printWebViews();
   } finally {
-    if (session) await wd("DELETE", `/session/${session}`).catch(() => {});
-    driver.kill();
+    devtools?.close();
     endApp();
-    await sleep(2000);
+    await sleep(3000);
   }
 }
 
@@ -181,7 +185,8 @@ picture.onload = () => done({ found: true, url, width: picture.naturalWidth, hei
 picture.onerror = () => done({ found: true, url, error: "did not load" });
 picture.src = url;`;
 
-const library = appEnv("library");
+endApp();
+const library = appEnv();
 phase("seed", library.dataDir);
 const books = JSON.parse(readFileSync(join(out, "books.json"), "utf8"));
 
@@ -211,7 +216,7 @@ for (const book of backgrounds) {
   });
 }
 
-const broken = appEnv("broken");
+const broken = appEnv();
 mkdirSync(broken.dataDir, { recursive: true });
 writeFileSync(join(broken.dataDir, "lantern.db"), "this is not a SQLite database\n".repeat(512));
 await scenario("startup failure", broken, async ({ run, waitFor, shot }) => {

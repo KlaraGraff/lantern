@@ -39,8 +39,19 @@ jobs:
         with:
           workspaces: src-tauri -> target
       - run: npm ci
-      - name: Build debug app
-        run: npx tauri build --debug --no-bundle
+      # Tauri hands WebView2 its own browser arguments, which hide the usual
+      # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, so this CI-only debug build
+      # adds the DevTools port to them. Release builds never get it.
+      - name: Build debug app with a DevTools port
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const config = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
+            const windows = config.app.windows.map((window) => ({ ...window,
+              additionalBrowserArgs: "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222" }));
+            fs.writeFileSync(process.env.RUNNER_TEMP + "/e2e.conf.json", JSON.stringify({ app: { windows } }));'
+          npx tauri build --debug --no-bundle --config "$RUNNER_TEMP/e2e.conf.json"
       # Same manifest step as cover-decode.yml: without it the lib's test
       # binary dies on load before `e2e_image_phase` can run.
       - name: Build the test binary that seeds the library
@@ -57,35 +68,6 @@ jobs:
           & $mt -nologo -manifest ..\.github\windows-test.manifest "-outputresource:$exe;#1"
           if ($LASTEXITCODE -ne 0) { throw "mt.exe failed ($LASTEXITCODE)" }
           "LANTERN_TEST_EXE=$exe" | Add-Content -Encoding utf8 $env:GITHUB_ENV
-      - name: Install tauri-driver and the matching Edge WebDriver
-        shell: pwsh
-        run: |
-          cargo install tauri-driver --locked
-          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-          $version = (Get-ItemProperty $key).pv
-          Write-Host "WebView2 runtime $version"
-          $dir = Join-Path $env:RUNNER_TEMP 'edgedriver'
-          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile "$dir.zip"
-          Expand-Archive "$dir.zip" -DestinationPath $dir
-          $dir | Add-Content -Encoding utf8 $env:GITHUB_PATH
-      # WebDriver reaches the app through WebView2's DevTools port. Launch the
-      # app once on its own, asking for that port, and show whether WebView2
-      # was started with it and answers on it.
-      - name: Check the app opens a DevTools port
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
-          $app = Start-Process -PassThru src-tauri\target\debug\lantern.exe
-          Start-Sleep 25
-          Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
-          Write-Host "app still running: $(-not $app.HasExited)"
-          try { (Invoke-WebRequest http://127.0.0.1:9222/json/version -UseBasicParsing).Content | Write-Host }
-          catch { Write-Host "no DevTools port: $($_.Exception.Message)" }
-          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' or Name='lantern.exe'" |
-            ForEach-Object { "$($_.Name): $($_.CommandLine)" } | Select-Object -First 4 | Write-Host
-          taskkill /F /T /IM lantern.exe; taskkill /F /T /IM msedgewebview2.exe
-          Start-Sleep 3
       - name: Screenshot the real app
         run: node scripts/e2e-images.mjs src-tauri/target/debug/lantern.exe "$env:LANTERN_TEST_EXE" tests/fixtures/reader-compat/minimal-deflated.epub "$env:RUNNER_TEMP/e2e-images"
       # Artifacts can't always be fetched where the results are read, so the
