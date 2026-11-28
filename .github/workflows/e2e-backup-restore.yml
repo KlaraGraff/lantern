@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/e2e-backup-restore.yml
+      - .github/actions/test-assets/**
       - scripts/e2e-backup-restore.sh
       - src-tauri/src/commands/library_backup.rs
       - src-tauri/src/restore.rs
@@ -36,17 +37,18 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
+          # Shared with warm-caches.yml, which saves it on main for every PR.
+          shared-key: e2e-debug
 
       - run: npm ci
 
       - name: Build debug app
         run: npx tauri build --debug --no-bundle
 
-      - name: Fetch a public-domain book
-        run: |
-          curl -fsSL --retry 3 -A "Mozilla/5.0" -o "$RUNNER_TEMP/pride.epub" \
-            "https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/jane-austen_pride-and-prejudice.epub?source=download"
-          file "$RUNNER_TEMP/pride.epub" | grep -q EPUB
+      # Restored from the cache that warm-caches.yml keeps; downloaded only on a miss.
+      - name: Public-domain book (cached)
+        id: assets
+        uses: ./.github/actions/test-assets
 
       - name: Backup → reset → restore
-        run: scripts/e2e-backup-restore.sh src-tauri/target/debug/lantern "$RUNNER_TEMP/pride.epub"
+        run: scripts/e2e-backup-restore.sh src-tauri/target/debug/lantern "${{ steps.assets.outputs.dir }}/pride.epub"

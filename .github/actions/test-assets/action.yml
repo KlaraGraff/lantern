@@ -1,0 +1,42 @@
+name: Test assets
+description: >-
+  Public-domain books and the pinned ECDICT CSV that the real-app checks read,
+  restored from the Actions cache and downloaded only on a miss. The key is
+  the OS plus a hash of this file, so changing the list below makes a new
+  cache; restore-keys brings back the old one and only what is missing is
+  downloaded.
+outputs:
+  dir:
+    description: Directory holding pride.epub and ecdict.csv
+    value: ${{ steps.dir.outputs.dir }}
+runs:
+  using: composite
+  steps:
+    - id: dir
+      shell: bash
+      run: echo "dir=$RUNNER_TEMP/lantern-test-assets" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.dir.outputs.dir }}
+        key: lantern-test-assets-${{ runner.os }}-${{ hashFiles('.github/actions/test-assets/action.yml') }}
+        restore-keys: lantern-test-assets-${{ runner.os }}-
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        DIR: ${{ steps.dir.outputs.dir }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$DIR"
+        echo "test-assets: no exact cache hit, fetching what is missing"
+        [ -s "$DIR/pride.epub" ] || curl -fsSL --retry 3 -A "Mozilla/5.0" -o "$DIR/pride.epub" \
+          "https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/jane-austen_pride-and-prejudice.epub?source=download"
+        file "$DIR/pride.epub" | grep -q EPUB
+        # Same pinned file and hash as ECDICT_* in src-tauri/src/commands/offline_dictionary.rs,
+        # from this repository's own copy (release ecdict-39cfb96).
+        [ -s "$DIR/ecdict.csv" ] || gh release download ecdict-39cfb96 --repo "$GITHUB_REPOSITORY" -p ecdict.csv -D "$DIR" --clobber
+        echo "d1ecbdf9ee2b920afb6f430ca6b6bb9f559588cf0dff86e04bd255f9390843cc  $DIR/ecdict.csv" | shasum -a 256 -c -
+    - if: steps.cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: echo "test-assets - cache hit, nothing downloaded"

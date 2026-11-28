@@ -46,6 +46,11 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
+          # Shared with warm-caches.yml, which saves it on main for every PR.
+          shared-key: e2e-debug
+          # Only reads it: this job builds the test binary alone, and saving that
+          # under the shared key would leave the app build out of it.
+          save-if: false
       - if: runner.os != 'Windows'
         run: cargo test --lib -- commands::books::mutate::cover_tests commands::reader_background
       # The lib's test binary imports Common Controls v6 entry points through
