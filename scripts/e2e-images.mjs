@@ -16,7 +16,7 @@
 //   3. a corrupt lantern.db opens the startup failure page.
 // <out-dir>/report.json holds what each page reported about its pictures.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -40,7 +40,16 @@ function appEnv(name) {
   mkdirSync(local, { recursive: true });
   // XDG_DATA_HOME lets the same script run against a Linux build too.
   const env = { ...process.env, APPDATA: roaming, LOCALAPPDATA: local, XDG_DATA_HOME: roaming };
-  return { env, dataDir: join(roaming, IDENTIFIER) };
+  return { env, root, dataDir: join(roaming, IDENTIFIER) };
+}
+
+/** Print the app's own log files under `root`, to see why a launch failed. */
+function printLogs(root) {
+  for (const entry of readdirSync(root, { recursive: true })) {
+    if (!String(entry).endsWith(".log")) continue;
+    const text = readFileSync(join(root, String(entry)), "utf8");
+    console.log(`--- ${entry} (last 40 lines)\n${text.split("\n").slice(-40).join("\n")}`);
+  }
 }
 
 function phase(name, dataDir, extra = {}) {
@@ -81,7 +90,7 @@ async function startDriver(env) {
 }
 
 /** One launch of the app with `env`, closed again when `body` returns. */
-async function scenario(name, env, body) {
+async function scenario(name, { env, root }, body) {
   console.log(`e2e: ${name}`);
   const driver = await startDriver(env);
   let session;
@@ -107,7 +116,8 @@ async function scenario(name, env, body) {
     await body({ run, runAsync, waitFor, shot });
   } catch (error) {
     console.error(`e2e: ${name} FAILED: ${error.message}`);
-    report.failures.push({ check: name, error: error.message });
+    report.failures.push({ check: name, error: error.message.slice(0, 300) });
+    printLogs(root);
   } finally {
     if (session) await wd("DELETE", `/session/${session}`).catch(() => {});
     driver.kill();
@@ -143,7 +153,7 @@ const library = appEnv("library");
 phase("seed", library.dataDir);
 const books = JSON.parse(readFileSync(join(out, "books.json"), "utf8"));
 
-await scenario("covers", library.env, async ({ run, waitFor, shot }) => {
+await scenario("covers", library, async ({ run, waitFor, shot }) => {
   await waitFor(bodyHas("Transparent PNG"), "the seeded books on the shelf");
   await sleep(4000);
   report.covers = await run(IMAGES);
@@ -157,7 +167,7 @@ report.backgrounds = {};
 for (const book of backgrounds) {
   phase("background", library.dataDir, { LANTERN_E2E_PICTURE: book.input });
   const slug = book.title.split(" ")[0].toLowerCase();
-  await scenario(`background ${book.title}`, library.env, async ({ run, runAsync, waitFor, shot }) => {
+  await scenario(`background ${book.title}`, library, async ({ run, runAsync, waitFor, shot }) => {
     await waitFor(bodyHas("Transparent PNG"), "the shelf");
     await run(`history.pushState({}, "", "/reader/" + arguments[0]); dispatchEvent(new PopStateEvent("popstate"));`, [books[0].id]);
     await waitFor(`return !!document.querySelector("[style*='reader-backgrounds']");`, "the reader background");
@@ -172,7 +182,7 @@ for (const book of backgrounds) {
 const broken = appEnv("broken");
 mkdirSync(broken.dataDir, { recursive: true });
 writeFileSync(join(broken.dataDir, "lantern.db"), "this is not a SQLite database\n".repeat(512));
-await scenario("startup failure", broken.env, async ({ run, waitFor, shot }) => {
+await scenario("startup failure", broken, async ({ run, waitFor, shot }) => {
   await waitFor(`return !!document.body && document.body.innerText.trim().length > 20;`, "a page");
   await sleep(3000);
   report.startupFailure = await run(`return document.body.innerText;`);

@@ -70,6 +70,55 @@ jobs:
           $dir | Add-Content -Encoding utf8 $env:GITHUB_PATH
       - name: Screenshot the real app
         run: node scripts/e2e-images.mjs src-tauri/target/debug/lantern.exe "$env:LANTERN_TEST_EXE" tests/fixtures/reader-compat/minimal-deflated.epub "$env:RUNNER_TEMP/e2e-images"
+      # If WebDriver can't reach the app, show whether the app starts at all
+      # and opens its DevTools port when asked, with and without the moved
+      # APPDATA and LOCALAPPDATA the check uses.
+      - name: Check the app opens a DevTools port
+        if: failure()
+        shell: pwsh
+        run: |
+          foreach ($moved in @($true, $false)) {
+            $root = Join-Path $env:RUNNER_TEMP "diag-$moved"
+            New-Item -ItemType Directory -Force "$root\roaming", "$root\local" | Out-Null
+            $info = New-Object System.Diagnostics.ProcessStartInfo (Resolve-Path src-tauri\target\debug\lantern.exe)
+            $info.UseShellExecute = $false
+            $info.RedirectStandardOutput = $true
+            $info.RedirectStandardError = $true
+            $info.EnvironmentVariables['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = '--remote-debugging-port=9222'
+            if ($moved) {
+              $info.EnvironmentVariables['APPDATA'] = "$root\roaming"
+              $info.EnvironmentVariables['LOCALAPPDATA'] = "$root\local"
+            }
+            $app = [System.Diagnostics.Process]::Start($info)
+            Start-Sleep 25
+            Write-Host "moved data folders: $moved, app still running: $(-not $app.HasExited)"
+            try { (Invoke-WebRequest http://127.0.0.1:9222/json/version -UseBasicParsing).Content | Write-Host }
+            catch { Write-Host "no DevTools port: $($_.Exception.Message)" }
+            Get-Process | Where-Object { $_.ProcessName -match 'lantern|msedgewebview2' } |
+              Format-Table ProcessName, Id -AutoSize | Out-String | Write-Host
+            if (-not $app.HasExited) { $app.Kill(); Start-Sleep 3 }
+            Write-Host "stdout:"; $app.StandardOutput.ReadToEnd() | Write-Host
+            Write-Host "stderr:"; $app.StandardError.ReadToEnd() | Write-Host
+            Get-ChildItem -Recurse $root -Filter *.log -ErrorAction SilentlyContinue |
+              ForEach-Object { Write-Host "--- $($_.FullName)"; Get-Content $_ -Tail 30 | Write-Host }
+            Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+      # Artifacts can't always be fetched where the results are read, so the
+      # screenshots and report also go into the log, base64 between markers.
+      - name: Print the results into the log
+        if: always()
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs"), path = require("path");
+            const dir = process.argv[1];
+            for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+              if (!/\.(png|json|log|txt)$/.test(name)) continue;
+              const data = fs.readFileSync(path.join(dir, name)).toString("base64");
+              console.log(`E2E-FILE ${name}`);
+              for (let i = 0; i < data.length; i += 4000) console.log(data.slice(i, i + 4000));
+              console.log("E2E-END");
+            }' "$RUNNER_TEMP/e2e-images"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -96,6 +145,22 @@ jobs:
         run: npx tauri build --debug --no-bundle
       - name: Screenshot the real app
         run: scripts/e2e-images-macos.sh src-tauri/target/debug/lantern tests/fixtures/reader-compat/minimal-deflated.epub "$RUNNER_TEMP/e2e-images"
+      # Artifacts can't always be fetched where the results are read, so the
+      # screenshots and report also go into the log, base64 between markers.
+      - name: Print the results into the log
+        if: always()
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs"), path = require("path");
+            const dir = process.argv[1];
+            for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+              if (!/\.(png|json|log|txt)$/.test(name)) continue;
+              const data = fs.readFileSync(path.join(dir, name)).toString("base64");
+              console.log(`E2E-FILE ${name}`);
+              for (let i = 0; i < data.length; i += 4000) console.log(data.slice(i, i + 4000));
+              console.log("E2E-END");
+            }' "$RUNNER_TEMP/e2e-images"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
