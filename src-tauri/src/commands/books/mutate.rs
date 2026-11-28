@@ -648,8 +648,15 @@ pub fn update_book_cover(
     db: State<'_, Db>,
     sync: State<'_, SyncWriter>,
 ) -> AppResult<()> {
+    do_update_book_cover(&id, &image_path, &db, &sync)
+}
+
+/// `update_book_cover` without the webview boundary, for the real-app image
+/// check (`e2e_image_phase`) to set covers exactly the way the dialog does.
+fn do_update_book_cover(id: &str, image_path: &str, db: &Db, sync: &SyncWriter) -> AppResult<()> {
+    let id = id.to_string();
     crate::sync::validation::validate_entity_id(&id)?;
-    let bytes = validated_cover_bytes(Path::new(&image_path))?;
+    let bytes = validated_cover_bytes(Path::new(image_path))?;
     let _mutation = sync.mutation_guard()?;
     let relative_path = crate::sync::covers::relative_path(&id, &bytes);
     let destination = db.resolve_path(&relative_path)?;
@@ -657,7 +664,7 @@ pub fn update_book_cover(
 
     let now = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    let result = sync.with_tx(&db, now, |tx, events| {
+    let result = sync.with_tx(db, now, |tx, events| {
         let changed = tx.execute(
             "UPDATE books
              SET cover_path = ?1, cover_data = ?2, updated_at = ?3, updated_by_device = ?4
@@ -677,7 +684,7 @@ pub fn update_book_cover(
     // An unreferenced immutable file is safe to retain if the transaction
     // fails; deleting it could race another successful use of the same hash.
     result?;
-    sync.queue_cover_write(&db, &id, &bytes);
+    sync.queue_cover_write(db, &id, &bytes);
     Ok(())
 }
 
@@ -886,5 +893,158 @@ mod cover_tests {
         assert!(!is_hevc_heif(&ftyp(b"avif", &[b"mif1", b"miaf"])));
         assert!(!is_hevc_heif(&ftyp(b"isom", &[b"mp41"])));
         assert!(!is_hevc_heif(b"\xFF\xD8\xFF\xE0"));
+    }
+
+    /// Real-app image check, driven by `scripts/e2e-images.mjs` (Windows) and
+    /// `scripts/e2e-images-macos.sh` on GitHub's runners (the manual
+    /// `e2e-images` workflow). It runs between launches of the built app
+    /// against the app's own data dir, so what the screenshots show is the
+    /// app drawing what the real cover and background code stored.
+    ///
+    /// - `seed`: writes the test pictures to `$LANTERN_E2E_OUT/inputs`, imports
+    ///   one book per picture, sets each as that book's cover through
+    ///   `do_update_book_cover`, and saves every stored cover and every
+    ///   converted background to `$LANTERN_E2E_OUT` for the artifact.
+    /// - `background`: makes `$LANTERN_E2E_PICTURE` the reader background, as
+    ///   the settings button does.
+    #[test]
+    #[ignore = "run by scripts/e2e-images.mjs and scripts/e2e-images-macos.sh"]
+    fn e2e_image_phase() {
+        let env = |key: &str| std::env::var(key).unwrap_or_else(|_| panic!("{key}"));
+        let dir = PathBuf::from(env("LANTERN_E2E_DIR"));
+        let out = PathBuf::from(env("LANTERN_E2E_OUT"));
+        let db = Db::init(&dir).unwrap();
+        let write_setting = |key: &str, value: &str| {
+            db.conn
+                .lock()
+                .unwrap()
+                .execute(
+                    "INSERT INTO settings (key, value, updated_at, updated_by_device)
+                     VALUES (?1, ?2, 0, '')
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    params![key, value],
+                )
+                .unwrap();
+        };
+        match env("LANTERN_E2E_PHASE").as_str() {
+            "seed" => {
+                let inputs = out.join("inputs");
+                fs::create_dir_all(&inputs).unwrap();
+                let pictures = e2e_pictures(&inputs);
+                let sync = SyncWriter::new("e2e".into());
+                let epub = env("LANTERN_E2E_EPUB");
+                let mut books = Vec::new();
+                for (title, picture) in &pictures {
+                    let book = crate::commands::books::do_import_epub(&epub, &db, &sync).unwrap();
+                    do_update_book(&book.id, Some(title), None, None, None, &db, &sync).unwrap();
+                    do_update_book_cover(&book.id, &picture.to_string_lossy(), &db, &sync)
+                        .unwrap_or_else(|error| panic!("{title}: {error}"));
+                    let stored: Vec<u8> = db
+                        .reader()
+                        .query_row(
+                            "SELECT cover_data FROM books WHERE id = ?1",
+                            params![book.id],
+                            |row| row.get(0),
+                        )
+                        .unwrap();
+                    let stem = picture.file_stem().unwrap().to_string_lossy();
+                    fs::write(out.join(format!("cover-{stem}.jpg")), &stored).unwrap();
+                    let background = crate::commands::reader_background::import_into(
+                        &out.join("backgrounds").join(&*stem),
+                        picture,
+                    )
+                    .unwrap_or_else(|error| panic!("{title} as background: {error}"));
+                    let extension = background.extension().unwrap().to_string_lossy();
+                    fs::copy(
+                        &background,
+                        out.join(format!("background-{stem}.{extension}")),
+                    )
+                    .unwrap();
+                    books.push(serde_json::json!({
+                        "id": book.id,
+                        "title": title,
+                        "input": picture,
+                    }));
+                }
+                fs::write(
+                    out.join("books.json"),
+                    serde_json::to_string_pretty(&books).unwrap(),
+                )
+                .unwrap();
+                // Straight to the library: no first-run card over the shelf.
+                write_setting("onboarding_state", "done");
+                println!("e2e: seeded {} books", books.len());
+            }
+            "background" => {
+                let picture = PathBuf::from(env("LANTERN_E2E_PICTURE"));
+                let stored = crate::commands::reader_background::import_into(
+                    &dir.join("reader-backgrounds"),
+                    &picture,
+                )
+                .unwrap();
+                let value = serde_json::json!({ "path": stored, "opacity": 80 }).to_string();
+                write_setting("reader_background", &value);
+                println!("e2e: background {}", stored.display());
+            }
+            phase => panic!("unknown phase {phase}"),
+        }
+    }
+
+    /// The pictures the real-app check uses, as (book title, file). The HEIC
+    /// is the fixture above: stored on its side and tagged to be turned, as
+    /// an iPhone saves a portrait photo. The rest are drawn here at a size
+    /// that reads in a screenshot, each with an orange mark in its top-left
+    /// corner so a turned or flipped picture shows.
+    fn e2e_pictures(inputs: &Path) -> Vec<(String, PathBuf)> {
+        let heic = inputs.join("iphone-portrait.heic");
+        fs::write(&heic, ROTATED_HEIC).unwrap();
+        let (width, height) = (300, 450);
+        let draw = |background: [u8; 4], disc: [u8; 4]| {
+            image::RgbaImage::from_fn(width, height, |x, y| {
+                let (dx, dy) = (x as i64 - 150, y as i64 - 225);
+                if x < 60 && y < 60 {
+                    image::Rgba([240, 140, 20, 255])
+                } else if dx * dx + dy * dy < 90 * 90 {
+                    image::Rgba(disc)
+                } else {
+                    image::Rgba(background)
+                }
+            })
+        };
+        let save = |name: &str, picture: image::DynamicImage, format: image::ImageFormat| {
+            let path = inputs.join(name);
+            picture.save_with_format(&path, format).unwrap();
+            path
+        };
+        let opaque = |picture: image::RgbaImage| {
+            image::DynamicImage::ImageRgb8(image::DynamicImage::ImageRgba8(picture).to_rgb8())
+        };
+        vec![
+            ("HEIC (iPhone portrait)".to_string(), heic),
+            (
+                "TIFF".to_string(),
+                save(
+                    "tiff-photo.tif",
+                    opaque(draw([40, 70, 150, 255], [240, 210, 60, 255])),
+                    image::ImageFormat::Tiff,
+                ),
+            ),
+            (
+                "Transparent PNG".to_string(),
+                save(
+                    "transparent.png",
+                    image::DynamicImage::ImageRgba8(draw([0, 0, 0, 0], [210, 40, 40, 255])),
+                    image::ImageFormat::Png,
+                ),
+            ),
+            (
+                "BMP".to_string(),
+                save(
+                    "bmp-photo.bmp",
+                    opaque(draw([30, 120, 70, 255], [250, 250, 250, 255])),
+                    image::ImageFormat::Bmp,
+                ),
+            ),
+        ]
     }
 }
