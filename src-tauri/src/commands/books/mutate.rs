@@ -14,7 +14,7 @@ fn validated_cover_bytes(path: &Path) -> AppResult<Vec<u8>> {
     let bytes = fs::read(path)?;
     let invalid = || AppError::Other("BOOK_COVER_FORMAT_INVALID".to_string());
     if is_hevc_heif(&bytes) {
-        return heic_cover_jpeg(&bytes).ok_or_else(invalid);
+        return heic_jpeg(&bytes, COVER_MAX_EDGE).ok_or_else(invalid);
     }
     match image::guess_format(&bytes) {
         Ok(image::ImageFormat::Jpeg) => {
@@ -38,7 +38,7 @@ fn validated_cover_bytes(path: &Path) -> AppResult<Vec<u8>> {
 
 /// A HEIF file whose images are HEVC-coded (what an iPhone writes as `.heic`).
 /// AVIF shares the container and the `mif1` brand, so only the HEVC brands count.
-fn is_hevc_heif(bytes: &[u8]) -> bool {
+pub(crate) fn is_hevc_heif(bytes: &[u8]) -> bool {
     const HEVC_BRANDS: [&[u8]; 8] = [
         b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs",
     ];
@@ -65,17 +65,22 @@ const COVER_MAX_EDGE: u32 = 2048;
 
 /// Largest edge a picked image may declare before it is decoded at all. A
 /// 10 MB PNG or TIFF can still claim a canvas of gigabytes.
-const COVER_DECODE_MAX_EDGE: u32 = 16_384;
+const DECODE_MAX_EDGE: u32 = 16_384;
 
 /// PNG, WebP, GIF (its first frame), BMP and TIFF, decoded in pure Rust on
-/// every platform, turned the way their EXIF says, and scaled down.
-fn raster_cover_jpeg(bytes: &[u8], format: image::ImageFormat) -> Option<Vec<u8>> {
+/// every platform, turned the way their EXIF says, and scaled down to
+/// `max_edge`. The reader background (`commands::reader_background`) shares it.
+pub(crate) fn decode_raster(
+    bytes: &[u8],
+    format: image::ImageFormat,
+    max_edge: u32,
+) -> Option<image::DynamicImage> {
     use image::ImageDecoder;
 
     let mut reader = image::ImageReader::with_format(std::io::Cursor::new(bytes), format);
     let mut limits = image::Limits::default();
-    limits.max_image_width = Some(COVER_DECODE_MAX_EDGE);
-    limits.max_image_height = Some(COVER_DECODE_MAX_EDGE);
+    limits.max_image_width = Some(DECODE_MAX_EDGE);
+    limits.max_image_height = Some(DECODE_MAX_EDGE);
     reader.limits(limits);
     let mut decoder = reader.into_decoder().ok()?;
     let orientation = decoder
@@ -83,10 +88,14 @@ fn raster_cover_jpeg(bytes: &[u8], format: image::ImageFormat) -> Option<Vec<u8>
         .unwrap_or(image::metadata::Orientation::NoTransforms);
     let mut image = image::DynamicImage::from_decoder(decoder).ok()?;
     image.apply_orientation(orientation);
-    if image.width().max(image.height()) > COVER_MAX_EDGE {
-        image = image.thumbnail(COVER_MAX_EDGE, COVER_MAX_EDGE);
+    if image.width().max(image.height()) > max_edge {
+        image = image.thumbnail(max_edge, max_edge);
     }
-    let rgba = image.to_rgba8();
+    Some(image)
+}
+
+fn raster_cover_jpeg(bytes: &[u8], format: image::ImageFormat) -> Option<Vec<u8>> {
+    let rgba = decode_raster(bytes, format, COVER_MAX_EDGE)?.to_rgba8();
     rgba_over_white_jpeg(rgba.width(), rgba.height(), rgba.as_raw())
 }
 
@@ -116,9 +125,11 @@ fn rgba_over_white_jpeg(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>>
     Some(jpeg)
 }
 
-/// Apple platforms decode HEIC in ImageIO, which the OS ships and licenses.
+/// A HEIC photo as an upright JPEG no larger than `max_edge`, for a cover or
+/// the reader background. Apple platforms decode HEIC in ImageIO, which the
+/// OS ships and licenses.
 #[cfg(target_vendor = "apple")]
-fn heic_cover_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn heic_jpeg(bytes: &[u8], max_edge: u32) -> Option<Vec<u8>> {
     use objc2_core_foundation::{
         CFBoolean, CFData, CFDictionary, CFMutableData, CFNumber, CFString, CFType,
     };
@@ -133,7 +144,7 @@ fn heic_cover_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
     // type its documentation gives for that key.
     unsafe {
         let source = CGImageSource::with_data(&data, None)?;
-        let max_edge = CFNumber::new_i32(COVER_MAX_EDGE as i32);
+        let max_edge = CFNumber::new_i32(max_edge as i32);
         // `WithTransform` applies the photo's orientation, as the other
         // decoder below does.
         let thumbnail_options = CFDictionary::<CFString, CFType>::from_slices(
@@ -173,11 +184,11 @@ fn heic_cover_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
 /// Elsewhere the decoder ships in the app: Windows can only decode HEIC with
 /// a paid Store extension, and Linux has no system decoder at all.
 #[cfg(not(target_vendor = "apple"))]
-fn heic_cover_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn heic_jpeg(bytes: &[u8], max_edge: u32) -> Option<Vec<u8>> {
     // The preview decoder never holds the full-size canvas, and it applies
     // the photo's rotation and converts its colour (iPhones tag Display P3)
     // to sRGB.
-    let options = heifer::PreviewOptions::new(COVER_MAX_EDGE, COVER_MAX_EDGE);
+    let options = heifer::PreviewOptions::new(max_edge, max_edge);
     let decoded = heifer::decode_preview_rgba8(bytes, &options).ok()?;
     rgba_over_white_jpeg(decoded.width, decoded.height, &decoded.data)
 }

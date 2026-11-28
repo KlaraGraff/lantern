@@ -10,6 +10,13 @@
 //! The folder only ever holds the current picture. Importing replaces whatever
 //! was there; clearing empties it. The file name is a hash of the bytes, so a
 //! new picture is a new URL and the webview cannot serve a stale cached copy.
+//!
+//! PNG, JPEG, WebP and GIF are kept exactly as picked: every webview draws
+//! them, a PNG keeps its transparency over the paper and a GIF keeps moving.
+//! HEIC, BMP and TIFF go through the same decoders as a custom cover
+//! (`commands::books`), since WebView2 cannot draw a TIFF or a HEIC: a HEIC
+//! becomes a JPEG, a BMP or TIFF a PNG when it has transparency and a JPEG
+//! when it does not.
 
 use std::fs;
 use std::io::Write;
@@ -24,7 +31,12 @@ use crate::error::{AppError, AppResult};
 /// Generous for a photo, small enough that a mistaken pick of a RAW file or a
 /// poster-sized scan fails loudly instead of being decoded behind every page.
 const MAX_IMAGE_BYTES: u64 = 30 * 1024 * 1024;
-const PICKER_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif"];
+const PICKER_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "heic", "heif",
+];
+/// Longest edge a converted picture keeps: a full iPhone photo (4032 px) is
+/// left at its size, a poster-sized scan is not decoded behind every page.
+const CONVERTED_MAX_EDGE: u32 = 4096;
 const DIR_NAME: &str = "reader-backgrounds";
 
 fn background_dir(app: &AppHandle) -> AppResult<PathBuf> {
@@ -48,6 +60,41 @@ fn sniff_format(bytes: &[u8]) -> Option<&'static str> {
         Some("gif")
     } else {
         None
+    }
+}
+
+/// The bytes to store and their extension. Formats every webview draws are
+/// kept as they are; the rest are converted.
+fn stored_picture(bytes: Vec<u8>) -> AppResult<(Vec<u8>, &'static str)> {
+    if let Some(format) = sniff_format(&bytes) {
+        return Ok((bytes, format));
+    }
+    let invalid = || AppError::Other("READER_BACKGROUND_FORMAT_INVALID".to_string());
+    if crate::commands::books::is_hevc_heif(&bytes) {
+        let jpeg =
+            crate::commands::books::heic_jpeg(&bytes, CONVERTED_MAX_EDGE).ok_or_else(invalid)?;
+        return Ok((jpeg, "jpg"));
+    }
+    let format = match image::guess_format(&bytes) {
+        Ok(format @ (image::ImageFormat::Bmp | image::ImageFormat::Tiff)) => format,
+        _ => return Err(invalid()),
+    };
+    let picture = crate::commands::books::decode_raster(&bytes, format, CONVERTED_MAX_EDGE)
+        .ok_or_else(invalid)?;
+    let mut encoded = Vec::new();
+    if picture.color().has_alpha() {
+        picture
+            .write_to(
+                &mut std::io::Cursor::new(&mut encoded),
+                image::ImageFormat::Png,
+            )
+            .map_err(|_| invalid())?;
+        Ok((encoded, "png"))
+    } else {
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut encoded, 90)
+            .encode_image(&picture.to_rgb8())
+            .map_err(|_| invalid())?;
+        Ok((encoded, "jpg"))
     }
 }
 
@@ -77,9 +124,7 @@ pub(crate) fn import_into(dir: &Path, source: &Path) -> AppResult<PathBuf> {
             "READER_BACKGROUND_SIZE_INVALID".to_string(),
         ));
     }
-    let bytes = fs::read(source)?;
-    let format = sniff_format(&bytes)
-        .ok_or_else(|| AppError::Other("READER_BACKGROUND_FORMAT_INVALID".to_string()))?;
+    let (bytes, format) = stored_picture(fs::read(source)?)?;
     let hash = format!("{:x}", Sha256::digest(&bytes));
     fs::create_dir_all(dir)?;
     let destination = dir.join(format!("{hash}.{format}"));
@@ -141,6 +186,7 @@ mod tests {
         assert_eq!(sniff_format(JPEG), Some("jpg"));
         assert_eq!(sniff_format(b"RIFF\0\0\0\0WEBPVP8 "), Some("webp"));
         assert_eq!(sniff_format(b"GIF89a..."), Some("gif"));
+        // Converted, not kept: see `stored_picture`.
         assert_eq!(sniff_format(b"\0\0\0\x18ftypheic"), None);
         assert_eq!(sniff_format(b""), None);
     }
@@ -176,6 +222,104 @@ mod tests {
         let empty = write(source_dir.path(), "empty.png", b"");
         assert!(import_into(&dir, &text).is_err());
         assert!(import_into(&dir, &empty).is_err());
+    }
+
+    const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
+
+    fn fixture(name: &str) -> Vec<u8> {
+        fs::read(Path::new(FIXTURES).join(name)).unwrap()
+    }
+
+    fn import_bytes(name: &str, bytes: &[u8]) -> PathBuf {
+        let source_dir = tempfile::tempdir().unwrap();
+        let store = tempfile::tempdir().unwrap().keep();
+        import_into(
+            &store.join(DIR_NAME),
+            &write(source_dir.path(), name, bytes),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn png_jpeg_webp_and_gif_are_kept_byte_for_byte() {
+        for name in ["cover.png", "cover.webp", "cover.gif", "transparent.png"] {
+            let bytes = fixture(&format!("covers/{name}"));
+            let stored = import_bytes(name, &bytes);
+            assert_eq!(fs::read(&stored).unwrap(), bytes, "{name} was re-encoded");
+        }
+    }
+
+    #[test]
+    fn heic_becomes_an_upright_jpeg() {
+        let stored = import_bytes("IMG_0001.HEIC", &fixture("cover-rotated.heic"));
+        assert_eq!(stored.extension().unwrap(), "jpg");
+        let picture = image::open(&stored).unwrap().to_rgb8();
+        // The fixture is stored 48×32 and tagged to be turned 90° clockwise,
+        // the way an iPhone saves a portrait photo.
+        assert_eq!(picture.dimensions(), (32, 48), "rotation was not applied");
+        let near = |x: u32, y: u32, want: [u8; 3]| {
+            let got = picture.get_pixel(x, y).0;
+            got.iter().zip(want).all(|(g, w)| g.abs_diff(w) < 40)
+        };
+        assert!(near(28, 3, [30, 200, 40]), "green square is not top-right");
+        assert!(near(3, 44, [30, 40, 220]), "blue square is not bottom-left");
+    }
+
+    #[test]
+    fn bmp_and_tiff_become_jpegs_the_webview_can_draw() {
+        for name in ["cover.bmp", "cover.tiff"] {
+            let bytes = fixture(&format!("covers/{name}"));
+            let stored = import_bytes(name, &bytes);
+            assert_eq!(stored.extension().unwrap(), "jpg", "{name}");
+            let original = image::load_from_memory(&bytes).unwrap();
+            let picture = image::open(&stored).unwrap();
+            assert_eq!(picture.width(), original.width(), "{name}");
+            assert_eq!(picture.height(), original.height(), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_transparent_tiff_keeps_its_transparency_as_png() {
+        let mut rgba = image::RgbaImage::new(8, 8);
+        rgba.put_pixel(1, 1, image::Rgba([200, 30, 30, 255]));
+        let mut tiff = Vec::new();
+        image::DynamicImage::ImageRgba8(rgba)
+            .write_to(
+                &mut std::io::Cursor::new(&mut tiff),
+                image::ImageFormat::Tiff,
+            )
+            .unwrap();
+        let stored = import_bytes("clear.tif", &tiff);
+        assert_eq!(stored.extension().unwrap(), "png");
+        let picture = image::open(&stored).unwrap().to_rgba8();
+        assert_eq!(
+            picture.get_pixel(0, 0).0[3],
+            0,
+            "transparent pixel turned opaque"
+        );
+        assert_eq!(picture.get_pixel(1, 1).0, [200, 30, 30, 255]);
+    }
+
+    #[test]
+    fn a_large_converted_picture_is_scaled_down() {
+        let mut bmp = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(CONVERTED_MAX_EDGE * 2, 16))
+            .write_to(&mut std::io::Cursor::new(&mut bmp), image::ImageFormat::Bmp)
+            .unwrap();
+        let picture = image::open(import_bytes("wide.bmp", &bmp)).unwrap();
+        assert_eq!(picture.width(), CONVERTED_MAX_EDGE);
+    }
+
+    #[test]
+    fn a_broken_heic_or_tiff_is_refused() {
+        let store = tempfile::tempdir().unwrap();
+        let source_dir = tempfile::tempdir().unwrap();
+        let heic = fixture("cover-rotated.heic");
+        let tiff = fixture("covers/cover.tiff");
+        let broken_heic = write(source_dir.path(), "a.heic", &heic[..heic.len() / 2]);
+        let broken_tiff = write(source_dir.path(), "b.tiff", &tiff[..tiff.len() / 2]);
+        assert!(import_into(store.path(), &broken_heic).is_err());
+        assert!(import_into(store.path(), &broken_tiff).is_err());
     }
 
     #[test]
