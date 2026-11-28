@@ -44,24 +44,20 @@
     }
   }
 
-  /** Every iframe on the page, through the reader's shadow roots. */
-  function iframes(root = document, found = []) {
-    for (const element of root.querySelectorAll("*")) {
-      if (element.tagName === "IFRAME") found.push(element);
-      if (element.shadowRoot) iframes(element.shadowRoot, found);
-    }
-    return found;
-  }
-
   const WORD = "deflated";
-  const bookFrame = () =>
-    iframes().find((frameElement) => {
-      try {
-        return frameElement.contentDocument?.body?.textContent.includes(WORD);
-      } catch {
-        return false;
+  /**
+   * The chapter's frame. foliate's paginator keeps its frames in a closed
+   * shadow root, so they are reached through the view's own
+   * `renderer.getContents()`, as the reader itself reaches them.
+   */
+  const bookFrame = () => {
+    for (const view of document.querySelectorAll("foliate-view")) {
+      for (const { doc } of view.renderer?.getContents?.() ?? []) {
+        if (doc?.body?.textContent.includes(WORD) && doc.defaultView?.frameElement) return doc.defaultView.frameElement;
       }
-    });
+    }
+    return null;
+  };
 
   /** Where the word is: inside the chapter's frame, and on the page. */
   function wordPoint() {
@@ -288,7 +284,10 @@
     const card = rightCard();
     const final = card ? rectOf(card) : null;
     const frames = state.samples.filter((item) => item.label !== "inserted" && item.box);
-    const moving = frames.filter((item) => item.clock != null && item.clock > 0 && item.clock < 260);
+    // A scrubbed run is judged on its held points, in the order they were
+    // set; its free-running frames include the jump back to 0 ms.
+    const held = state.samples.filter((item) => item.label.startsWith("seek"));
+    const moving = state.scrub ? held : frames.filter((item) => item.clock != null && item.clock > 0 && item.clock < 260);
     const first = state.samples.find((item) => item.box);
     const atEnd = [...frames].reverse().find((item) => item.clock != null && item.clock >= 260) ?? frames.at(-1);
     const distance = (item) => Math.hypot(item.box.left - state.pinned.left, item.box.top - state.pinned.top);
@@ -301,15 +300,19 @@
       startsOnAnswerCard: near(first?.box, state.from),
       endsOnRightCard: near(atEnd?.box, state.pinned) && near(state.pinned, final),
       movesTowardRightCard: distances.every((value, index) => index === 0 || value <= distances[index - 1] + 0.5),
+      // Closed before: the right card waits unseen under the box until it
+      // lands. Open before: the box lands on it, so it stays as it was.
+      rightCardDuringMove: moving.every((item) => item.target === (state.rightOpenBefore ? 1 : 0)),
       wordsFaded: state.samples.some((item) => item.words != null && item.words < 0.1) || !state.words?.isConnected,
       standInsGone: Boolean(state.box && !state.box.isConnected && !state.words?.isConnected),
       rightCardShown: rightOpen(),
       answerCardClosed: !answerCard(),
-      framesDuringMove: moving.length,
+      framesDuringMove: state.scrub ? null : moving.length,
+      heldPoints: state.scrub ? held.map((item) => ({ clock: item.clock, box: item.box, words: item.words })) : undefined,
     };
     checks.pass = Boolean(
       checks.boxAppeared && checks.wordsCopyAppeared && checks.timingIsDesign && checks.startsOnAnswerCard &&
-      checks.endsOnRightCard && checks.movesTowardRightCard && checks.wordsFaded && checks.standInsGone &&
+      checks.endsOnRightCard && checks.movesTowardRightCard && checks.rightCardDuringMove && checks.wordsFaded && checks.standInsGone &&
       checks.rightCardShown && checks.answerCardClosed,
     );
     run = null;
@@ -372,7 +375,12 @@
       await steps.closeRight();
       await dock("closed-scrub", { scrub: true });
     } catch (error) {
-      report.failures.push(String(error?.stack ?? error).slice(0, 500));
+      report.failures.push(`${error?.message ?? error} | ${String(error?.stack ?? "").slice(0, 300)}`);
+      report.page = {
+        path: location.pathname,
+        views: document.querySelectorAll("foliate-view").length,
+        text: document.body.innerText.slice(0, 400),
+      };
     }
     const text = JSON.stringify(report);
     const size = 3500;
