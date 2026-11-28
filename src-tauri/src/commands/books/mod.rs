@@ -77,6 +77,7 @@ pub use mutate::{
     cover_image_preview, delete_book, mark_finished, update_book_cover, update_book_metadata,
     update_book_pages, update_book_status, update_reading_progress,
 };
+pub(crate) use mutate::{decode_raster, heic_jpeg, is_hevc_heif};
 #[allow(unused_imports)]
 pub(crate) use mutate::{
     do_delete_book_with_note_policy, do_update_book, do_update_reading_progress,

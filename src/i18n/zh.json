@@ -2225,7 +2225,7 @@
   "settings.layout.backgroundRemove": "移除图片",
   "settings.layout.backgroundOpacity": "透明度",
   "settings.layout.backgroundOpacityHint": "透明度越高，图片越淡，文字越清楚。",
-  "settings.layout.backgroundImportFailed": "这张图片用不了。支持 PNG、JPEG、WebP、GIF，最大 30 MB。",
+  "settings.layout.backgroundImportFailed": "这张图片用不了。支持 JPEG、PNG、WebP、GIF、BMP、TIFF 和 HEIC，最大 30 MB。",
   "settings.tools.custom.name": "名称",
   "settings.tools.custom.prompt": "提示词",
   "settings.tools.custom.optimize": "优化提示词",

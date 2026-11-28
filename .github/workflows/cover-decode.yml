@@ -1,11 +1,11 @@
 name: Cover decoding
 
-# HEIC covers decode through a different path on each platform
-# (commands/books/mutate.rs): ImageIO on macOS and iOS, the bundled `heifer`
-# decoder everywhere else. The Backend job in ci.yaml only ever exercises the
-# Linux half, so this runs the cover tests on the two platforms users actually
-# have — macOS for the system decoder, Windows for the bundled one — whenever
-# that code, its fixture or its dependencies change.
+# HEIC covers and reader backgrounds decode through a different path on each
+# platform (commands/books/mutate.rs): ImageIO on macOS and iOS, the bundled
+# `heifer` decoder everywhere else. The Backend job in ci.yaml only ever
+# exercises the Linux half, so this runs the cover and background tests on the
+# two platforms users actually have — macOS for the system decoder, Windows for
+# the bundled one — whenever that code, its fixture or its dependencies change.
 on:
   workflow_dispatch:
   pull_request:
@@ -13,6 +13,7 @@ on:
       - .github/workflows/cover-decode.yml
       - .github/windows-test.manifest
       - src-tauri/src/commands/books/mutate.rs
+      - src-tauri/src/commands/reader_background.rs
       - src-tauri/tests/fixtures/cover-rotated.heic
       - src-tauri/tests/fixtures/covers/**
       - src-tauri/Cargo.toml
@@ -46,7 +47,7 @@ jobs:
         with:
           workspaces: src-tauri -> target
       - if: runner.os != 'Windows'
-        run: cargo test --lib commands::books::mutate::cover_tests
+        run: cargo test --lib -- commands::books::mutate::cover_tests commands::reader_background
       # The lib's test binary imports Common Controls v6 entry points through
       # Tauri, which Windows only resolves for an executable that carries a
       # manifest asking for them. tauri-build embeds one in the app binary
@@ -66,5 +67,5 @@ jobs:
           if (-not $mt) { throw 'mt.exe not found' }
           & $mt -nologo -manifest ..\.github\windows-test.manifest "-outputresource:$exe;#1"
           if ($LASTEXITCODE -ne 0) { throw "mt.exe failed ($LASTEXITCODE)" }
-          & $exe commands::books::mutate::cover_tests
+          & $exe commands::books::mutate::cover_tests commands::reader_background
           if ($LASTEXITCODE -ne 0) { throw "cover tests failed ($LASTEXITCODE)" }

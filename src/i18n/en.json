@@ -2225,7 +2225,7 @@
   "settings.layout.backgroundRemove": "Remove picture",
   "settings.layout.backgroundOpacity": "Transparency",
   "settings.layout.backgroundOpacityHint": "Higher transparency fades the picture and keeps text easier to read.",
-  "settings.layout.backgroundImportFailed": "Couldn't use that picture. PNG, JPEG, WebP and GIF up to 30 MB work.",
+  "settings.layout.backgroundImportFailed": "Couldn't use that picture. JPEG, PNG, WebP, GIF, BMP, TIFF, or HEIC up to 30 MB work.",
   "settings.tools.custom.name": "Name",
   "settings.tools.custom.prompt": "Prompt",
   "settings.tools.custom.optimize": "Optimize prompt",
