@@ -1462,4 +1462,68 @@ mod tests {
                 .unwrap();
         assert!(prompt.contains("\"target_translation\""), "{prompt}");
     }
+
+    /// The stand-in AI service's answer (`scripts/e2e-fake-ai.mjs`) has to be
+    /// a whole card for every kind, or the dock-morph check would be testing
+    /// an error card instead of the answer card the reader sees.
+    #[test]
+    fn e2e_simulated_answer_is_a_complete_card_for_every_kind() {
+        let raw = include_str!("../../../../tests/fixtures/e2e/learning-card-answer.json");
+        for kind in ["word", "phrase", "passage"] {
+            let request = default_learning_request(kind).unwrap();
+            let parsed = parse_learning_card_response(raw, kind, "deflated", &request).unwrap();
+            assert!(
+                parsed.complete,
+                "{kind}: the simulated answer is incomplete"
+            );
+            for module in &request.modules {
+                assert!(
+                    parsed.modules.contains_key(&module.id),
+                    "{kind}: no {} in the simulated answer",
+                    module.id
+                );
+            }
+        }
+    }
+
+    /// Seeds the app's data dir for the real-app dock-morph check
+    /// (`scripts/e2e-dock-morph.mjs`, `scripts/e2e-dock-morph-macos.sh`): one
+    /// book, the first-run card already done, and a single keyless LM Studio
+    /// profile pointed at `$LANTERN_E2E_AI_URL`, where the stand-in AI service
+    /// answers. No real model or API key is involved.
+    #[test]
+    #[ignore = "run by scripts/e2e-dock-morph.mjs and scripts/e2e-dock-morph-macos.sh"]
+    fn e2e_dock_morph_phase() {
+        let env = |key: &str| std::env::var(key).unwrap_or_else(|_| panic!("{key}"));
+        let dir = std::path::PathBuf::from(env("LANTERN_E2E_DIR"));
+        let out = std::path::PathBuf::from(env("LANTERN_E2E_OUT"));
+        std::fs::create_dir_all(&out).unwrap();
+        let db = Db::init(&dir).unwrap();
+        let sync = crate::sync::writer::SyncWriter::new("e2e".into());
+        let book =
+            crate::commands::books::do_import_epub(&env("LANTERN_E2E_EPUB"), &db, &sync).unwrap();
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute("DELETE FROM ai_profiles", []).unwrap();
+            conn.execute(
+                "INSERT INTO ai_profiles (id, label, provider, auth_mode, base_url, model, temperature, enabled, priority, created_at, updated_at)
+                 VALUES ('e2e-simulated-ai', 'Simulated AI', 'lmstudio', 'api_key', ?1, 'e2e-simulated', 0.3, 1, 0, 0, 0)",
+                rusqlite::params![env("LANTERN_E2E_AI_URL")],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO settings (key, value, updated_at, updated_by_device)
+                 VALUES ('onboarding_state', 'done', 0, '')
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [],
+            )
+            .unwrap();
+        }
+        std::fs::write(
+            out.join("book.json"),
+            serde_json::json!({ "id": book.id, "title": book.title }).to_string(),
+        )
+        .unwrap();
+        println!("e2e: seeded {} with the simulated AI service", book.id);
+    }
 }
