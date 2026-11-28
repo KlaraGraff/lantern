@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   DOCK_MORPH_FADE_MS,
   DOCK_MORPH_MS,
   dockMorphFrames,
+  morphLayer,
+  READER_SHELL_ATTRIBUTE,
   shouldMorph,
   type MorphRect,
 } from "../src/pages/reader/dock-morph.ts";
@@ -52,4 +55,35 @@ test("a right card with no box on screen gets no move", () => {
 test("the move keeps to the motion caps: travel 260ms, fades at 140ms", () => {
   assert.equal(DOCK_MORPH_MS, 260);
   assert.ok(DOCK_MORPH_FADE_MS <= 140);
+});
+
+// The fading copy of the answer card takes its colours from the reader
+// theme's variables, which the reader shell sets on itself. Put in
+// \`document.body\`, the copy fell back to the app's own colours (a peach
+// header and an orange accent) for the first frames of the move.
+const fakeElement = (shell: Element | null, body: Element) =>
+  ({
+    closest: (selector: string) => (selector === `[${READER_SHELL_ATTRIBUTE}]` ? shell : null),
+    ownerDocument: { body },
+  }) as unknown as Element;
+
+test("the stand-ins go into the reader shell, where the reader theme's colours are", () => {
+  const shell = { name: "shell" } as unknown as Element;
+  const body = { name: "body" } as unknown as Element;
+  assert.equal(morphLayer(fakeElement(shell, body)), shell);
+});
+
+test("outside a reader shell the stand-ins go into the page", () => {
+  const body = { name: "body" } as unknown as Element;
+  assert.equal(morphLayer(fakeElement(null, body)), body);
+});
+
+test("the reader shell is marked, and the move puts its stand-ins there", () => {
+  const reader = readFileSync(new URL("../src/pages/Reader.tsx", import.meta.url), "utf8");
+  const shell = reader.indexOf("<div\n      data-reader-shell\n");
+  assert.ok(shell > 0, "the reader shell carries data-reader-shell");
+  assert.match(reader.slice(shell, shell + 600), /getReaderThemeVars\(/, "the marked element is the one with the theme's colours");
+  const hook = readFileSync(new URL("../src/pages/reader/useDockMorph.ts", import.meta.url), "utf8");
+  assert.match(hook, /morphLayer\(target\)\.append\(box, words\)/);
+  assert.doesNotMatch(hook, /document\.body\.append/);
 });
