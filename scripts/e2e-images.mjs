@@ -7,8 +7,8 @@
 // <lantern.exe> is a debug build (`npx tauri build --debug --no-bundle`).
 // <lib-test.exe> is the lib's test binary, which runs the ignored test
 // `e2e_image_phase` between launches to seed the library and pick a reader
-// background through the real cover and background code. The app runs with
-// APPDATA and LOCALAPPDATA pointed at a throwaway folder.
+// background through the real cover and background code. On Windows it uses
+// the runner's own data folder, emptied first, so only run it on a runner.
 //
 // Checks, each with a screenshot in <out-dir>:
 //   1. the library shows the HEIC, TIFF, transparent PNG and BMP covers;
@@ -16,7 +16,7 @@
 //   3. a corrupt lantern.db opens the startup failure page.
 // <out-dir>/report.json holds what each page reported about its pictures.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -32,19 +32,49 @@ const work = mkdtempSync(join(tmpdir(), "lantern-images-"));
 const report = { failures: [] };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
+const WINDOWS = process.platform === "win32";
+
+/**
+ * Where one launch of the app keeps its library. On Linux XDG_DATA_HOME moves
+ * it into a throwaway folder. On Windows the app asks the shell for the
+ * Roaming folder, which ignores APPDATA, so the runner's own folder is used
+ * and emptied first: the runner is thrown away after the job.
+ */
 function appEnv(name) {
+  if (WINDOWS) {
+    const dataDir = join(process.env.APPDATA, IDENTIFIER);
+    rmSync(dataDir, { recursive: true, force: true });
+    return { env: process.env, root: join(process.env.LOCALAPPDATA, IDENTIFIER), dataDir };
+  }
   const root = join(work, name);
   const roaming = join(root, "roaming");
-  const local = join(root, "local");
   mkdirSync(roaming, { recursive: true });
-  mkdirSync(local, { recursive: true });
-  // XDG_DATA_HOME lets the same script run against a Linux build too.
-  const env = { ...process.env, APPDATA: roaming, LOCALAPPDATA: local, XDG_DATA_HOME: roaming };
+  const env = { ...process.env, XDG_DATA_HOME: roaming };
   return { env, root, dataDir: join(roaming, IDENTIFIER) };
+}
+
+/** On Windows, end whatever a launch left running, WebView2 included. */
+function endApp() {
+  if (!WINDOWS) return;
+  for (const image of ["lantern.exe", "msedgedriver.exe", "msedgewebview2.exe"]) {
+    spawnSync("taskkill", ["/F", "/T", "/IM", image], { stdio: "ignore" });
+  }
+}
+
+/** Show how WebView2 was started, to see whether the DevTools port was asked for. */
+function printWebViews() {
+  if (!WINDOWS) return;
+  spawnSync(
+    "powershell",
+    ["-NoProfile", "-Command",
+      "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe' or Name='lantern.exe'\" | ForEach-Object { $_.Name + ': ' + $_.CommandLine } | Select-Object -First 8"],
+    { stdio: "inherit" },
+  );
 }
 
 /** Print the app's own log files under `root`, to see why a launch failed. */
 function printLogs(root) {
+  if (!existsSync(root)) return;
   for (const entry of readdirSync(root, { recursive: true })) {
     if (!String(entry).endsWith(".log")) continue;
     const text = readFileSync(join(root, String(entry)), "utf8");
@@ -118,9 +148,11 @@ async function scenario(name, { env, root }, body) {
     console.error(`e2e: ${name} FAILED: ${error.message}`);
     report.failures.push({ check: name, error: error.message.slice(0, 300) });
     printLogs(root);
+    printWebViews();
   } finally {
     if (session) await wd("DELETE", `/session/${session}`).catch(() => {});
     driver.kill();
+    endApp();
     await sleep(2000);
   }
 }
