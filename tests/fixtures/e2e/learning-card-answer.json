@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "kind": "word",
+  "sourceText": "deflated",
+  "modules": {
+    "context_meaning": {
+      "summary": "E2E simulated answer: here it means compressed, the way a ZIP file squeezes a chapter."
+    },
+    "sentence_gist": {
+      "summary": "Simulated answer for the e2e check (sentence gist)."
+    },
+    "why_this_word": {
+      "summary": "Simulated answer for the e2e check (why this word)."
+    },
+    "word_info": {
+      "summary": "Simulated answer for the e2e check (word info)."
+    },
+    "target_translation": {
+      "summary": "Simulated answer for the e2e check (target translation)."
+    },
+    "common_senses": {
+      "summary": "Simulated answer for the e2e check (common senses)."
+    },
+    "collocations": {
+      "summary": "Simulated answer for the e2e check (collocations)."
+    },
+    "morphology": {
+      "summary": "Simulated answer for the e2e check (morphology)."
+    },
+    "grammar_role": {
+      "summary": "Simulated answer for the e2e check (grammar role)."
+    },
+    "grammar_analysis": {
+      "summary": "Simulated answer for the e2e check (grammar analysis)."
+    },
+    "synonyms": {
+      "summary": "Simulated answer for the e2e check (synonyms)."
+    },
+    "usage": {
+      "summary": "Simulated answer for the e2e check (usage)."
+    },
+    "key_terms": {
+      "summary": "Simulated answer for the e2e check (key terms)."
+    },
+    "idioms": {
+      "summary": "Simulated answer for the e2e check (idioms)."
+    },
+    "references": {
+      "summary": "Simulated answer for the e2e check (references)."
+    },
+    "reusable_patterns": {
+      "summary": "Simulated answer for the e2e check (reusable patterns)."
+    },
+    "tone": {
+      "summary": "Simulated answer for the e2e check (tone)."
+    },
+    "memory_aid": {
+      "summary": "Simulated answer for the e2e check (memory aid)."
+    },
+    "source_excerpt": {
+      "summary": "Simulated answer for the e2e check (source excerpt)."
+    }
+  }
+}
