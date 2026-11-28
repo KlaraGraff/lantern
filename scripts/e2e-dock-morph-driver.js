@@ -137,6 +137,7 @@
       ask: { x: r1(buttonRect.left + buttonRect.width / 2), y: r1(buttonRect.top + buttonRect.height / 2) },
       text: card.innerText.slice(0, 300),
       rightOpen: rightOpen(),
+      reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
     };
   };
 
@@ -340,6 +341,43 @@
     await sleep(ms);
   };
   const report = { runs: [], failures: [] };
+  /** What the page holds when a step gives up: each frame the reader shows. */
+  const probe = () => {
+    const frames = [];
+    for (const view of document.querySelectorAll("foliate-view")) {
+      let contents = null;
+      try {
+        contents = view.renderer?.getContents?.() ?? null;
+      } catch (error) {
+        frames.push({ error: String(error) });
+      }
+      for (const { doc, index } of contents ?? []) {
+        let rect = null;
+        try {
+          rect = wordPoint()?.page ?? null;
+        } catch (error) {
+          rect = String(error);
+        }
+        frames.push({
+          index,
+          hasWord: Boolean(doc?.body?.textContent.includes(WORD)),
+          textLength: doc?.body?.textContent.length ?? null,
+          frameElement: Boolean(doc?.defaultView?.frameElement),
+          url: String(doc?.URL ?? "").slice(0, 80),
+          word: rect,
+        });
+      }
+      frames.push({ renderer: Boolean(view.renderer), contents: contents?.length ?? null });
+    }
+    return {
+      path: location.pathname,
+      visibility: document.visibilityState,
+      viewport: { width: innerWidth, height: innerHeight },
+      frames,
+      iframes: document.querySelectorAll("iframe").length,
+      text: document.body.innerText.slice(0, 300),
+    };
+  };
   const dock = async (name, { scrub = false } = {}) => {
     steps.doubleClickWord();
     const answer = await steps.waitForAnswer();
@@ -347,7 +385,7 @@
     steps.arm({ scrub });
     if (!scrub) {
       await log(`REC ${name}`);
-      await sleep(2500);
+      await sleep(4000);
     }
     steps.clickAsk();
     await steps.waitForMove();
@@ -368,6 +406,20 @@
       // Only the library window drives; a reader window leaves it alone.
       if (location.pathname.startsWith("/reader")) return;
       await log("START");
+      // As on Windows: a runner may report reduced motion, under which the
+      // app (by design) opens the right card with no move. Note it, then
+      // answer that one query as a desktop with animations on would, in this
+      // CI-only build, so the move itself can be checked.
+      const reduce = "(prefers-reduced-motion: reduce)";
+      report.systemReducedMotion = matchMedia(reduce).matches;
+      if (report.systemReducedMotion) {
+        const realMatchMedia = window.matchMedia.bind(window);
+        window.matchMedia = (query) => {
+          const list = realMatchMedia(query);
+          if (query.replace(/\s+/g, " ").trim() !== reduce) return list;
+          return new Proxy(list, { get: (target, key) => (key === "matches" ? false : Reflect.get(target, key).bind?.(target) ?? Reflect.get(target, key)) });
+        };
+      }
       report.open = await steps.openReader();
       await hold("reader");
       await dock("closed-realtime");
@@ -376,11 +428,8 @@
       await dock("closed-scrub", { scrub: true });
     } catch (error) {
       report.failures.push(`${error?.message ?? error} | ${String(error?.stack ?? "").slice(0, 300)}`);
-      report.page = {
-        path: location.pathname,
-        views: document.querySelectorAll("foliate-view").length,
-        text: document.body.innerText.slice(0, 400),
-      };
+      report.page = probe();
+      await hold("failed", 2000);
     }
     const text = JSON.stringify(report);
     const size = 3500;

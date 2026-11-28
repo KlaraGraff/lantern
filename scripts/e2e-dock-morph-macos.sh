@@ -12,7 +12,7 @@
 # (scripts/e2e-fake-ai.mjs), launches the app under a throwaway HOME and
 # follows the log:
 #   STEP <name>   a screenshot of the screen, <out-dir>/macos-dock-<name>.png
-#   REC <name>    a 4 s screen recording of the move, macos-dock-<name>.mov
+#   REC <name>    a 7 s screen recording of the move, macos-dock-<name>.mov
 #   RESULT i/n    a piece of the report, joined into macos-report.json
 #   DONE PASS|FAIL
 set -euo pipefail
@@ -74,7 +74,7 @@ while [ -z "$STATUS" ]; do
             screencapture -x "$OUT/macos-dock-$name.png" && echo "e2e: screenshot $name" ;;
           "REC "*)
             name=${message#REC }
-            (screencapture -x -v -V 4 "$OUT/macos-dock-$name.mov" >/dev/null 2>&1 || echo "e2e: no recording for $name") &
+            (screencapture -x -v -V 7 "$OUT/macos-dock-$name.mov" >/dev/null 2>&1 || echo "e2e: no recording for $name") &
             echo "e2e: recording $name" ;;
           "RESULT "*)
             printf '%s' "${message#RESULT * }" >>"$RESULT" ;;

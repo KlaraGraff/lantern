@@ -176,6 +176,13 @@ try {
   await evaluate(`new Promise((done) => { const wait = () => window.__TAURI_INTERNALS__ && document.readyState === "complete" ? done() : setTimeout(wait, 200); wait(); })`);
   await sleep(3000);
   await evaluate(DRIVER);
+  // A runner's desktop often has Windows animations turned off, which the
+  // WebView reports as reduced motion; the app then (by design) swaps the
+  // card without a move. Note what the runner says, then ask for the
+  // ordinary setting so the move itself can be checked.
+  report.systemReducedMotion = await evaluate(`matchMedia("(prefers-reduced-motion: reduce)").matches`);
+  await devtools.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  console.log(`e2e: runner reduced motion ${report.systemReducedMotion}, checked with it off`);
   report.open = await step("openReader");
   console.log(`e2e: reader open ${JSON.stringify(report.open)}`);
   await shot("windows-dock-reader");
