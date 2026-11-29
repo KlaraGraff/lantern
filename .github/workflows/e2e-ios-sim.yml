@@ -77,6 +77,20 @@ jobs:
           echo "e2e: test build took $((SECONDS - start))s"
       - name: Run the app on an iPhone Simulator
         run: scripts/e2e-ios-smoke.sh "$APP" "${{ steps.assets.outputs.dir }}/pride.epub" "$RUNNER_TEMP/e2e-ios"
+      - name: Print the results into the log
+        if: always()
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs"), path = require("path");
+            const dir = process.argv[1];
+            for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+              if (!/\.(png|json|txt|ips|crash)$/.test(name)) continue;
+              const data = fs.readFileSync(path.join(dir, name)).toString("base64");
+              console.log(`E2E-FILE ${name}`);
+              for (let i = 0; i < data.length; i += 4000) console.log(data.slice(i, i + 4000));
+              console.log("E2E-END");
+            }' "$RUNNER_TEMP/e2e-ios"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
