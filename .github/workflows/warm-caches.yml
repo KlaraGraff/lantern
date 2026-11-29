@@ -1,0 +1,62 @@
+name: Warm caches
+
+# The real-app checks (e2e-*.yml, cover-decode.yml) only run on PRs and by
+# hand, and a PR can only read caches saved on its own ref or on main. So
+# without this, every new PR's macOS and Windows jobs started cold: all crates
+# downloaded and compiled again, npm's cache empty, the test book fetched again.
+# This saves those caches on main, where every PR can read them:
+#   - Rust deps + target for a debug app build and the lib test binary
+#     (rust-cache, shared key `e2e-debug`, keyed by Cargo.lock and rustc);
+#   - npm's download cache (setup-node, keyed by package-lock.json; the Tauri
+#     CLI comes from it, as @tauri-apps/cli);
+#   - the public-domain test book and ECDICT (.github/actions/test-assets).
+# It reruns when the lock files change, and twice a week so that GitHub's
+# 7-day eviction never drops the caches and a new stable rustc is picked up.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1,4"
+  push:
+    branches: [main]
+    paths:
+      - src-tauri/Cargo.lock
+      - src-tauri/Cargo.toml
+      - package-lock.json
+      - .github/workflows/warm-caches.yml
+      - .github/actions/test-assets/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warm-caches-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  warm:
+    name: Warm (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: e2e-debug
+      - run: npm ci
+      # The same two builds every real-app check does.
+      - run: npx tauri build --debug --no-bundle
+      - working-directory: src-tauri
+        run: cargo test --lib --no-run
+      - uses: ./.github/actions/test-assets
