@@ -29,11 +29,13 @@ use sha2::{Digest, Sha256};
 /// `auto_highlight.dismissal.set`, which hides one derived highlight; version
 /// 13 adds `vocab.review.append`, the first append-only event — see its
 /// doc comment for why it arbitrates nothing; version 14 adds `vocab.card.set`,
-/// which rewrites a saved word's whole learning card in one write.
+/// which rewrites a saved word's whole learning card in one write; version 16
+/// adds `pregloss.feedback.set`, the reader's 「这个我会」 / lookup verdict on
+/// one sense of a word, which follows them across devices.
 /// Readers retain old-version support while older clients reject newer
 /// envelopes instead of advancing their watermark past data they cannot apply.
 // Version 15 arbitrates mutable book fields independently.
-pub const EVENT_SCHEMA_VERSION: u32 = 15;
+pub const EVENT_SCHEMA_VERSION: u32 = 16;
 pub const MIN_SUPPORTED_EVENT_SCHEMA_VERSION: u32 = 1;
 
 pub fn is_supported_event_schema_version(version: u32) -> bool {
@@ -192,6 +194,18 @@ pub fn auto_highlight_dismissal_id(book_id: &str, anchor: &str) -> String {
     hasher.update(b"\0");
     hasher.update(anchor.as_bytes());
     format!("auto-highlight-dismissal-{:x}", hasher.finalize())
+}
+
+/// Stable identity for one pregloss verdict. The (lemma, sense) pair is the
+/// natural key — a word marked known on one device and looked up on another
+/// must converge on one LWW row — so the snapshot key is derived from it.
+pub fn pregloss_feedback_id(lemma: &str, sense: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"pregloss-feedback\0");
+    hasher.update(lemma.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(sense.as_bytes());
+    format!("pregloss-feedback-{:x}", hasher.finalize())
 }
 
 /// One log line. Fields after `v` come from the tagged body and any unknown
@@ -405,6 +419,8 @@ pub enum EventBody {
     LookupOccurrenceMarkSet(LookupOccurrenceMarkPayload),
     #[serde(rename = "auto_highlight.dismissal.set")]
     AutoHighlightDismissalSet(AutoHighlightDismissalPayload),
+    #[serde(rename = "pregloss.feedback.set")]
+    PreglossFeedbackSet(PreglossFeedbackPayload),
 
     #[serde(rename = "book_summary.upsert")]
     BookSummaryUpsert(BookSummaryPayload),
@@ -731,6 +747,22 @@ pub struct AutoHighlightDismissalPayload {
     pub created_at: i64,
 }
 
+/// The reader's verdict on one sense of a word in the English pregloss:
+/// `known` from 「这个我会」, unknown from 详细讲讲 or a lookup. Library-wide,
+/// so no book id travels — which book it happened in is local trivia.
+/// `difficulty` is the log-rank the verdict was scored against, carried so
+/// every device replays the same evidence into the same vocabulary estimate.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PreglossFeedbackPayload {
+    pub lemma: String,
+    /// "" for the plain word, "rare" for an uncommon sense, "idiom".
+    pub sense: String,
+    pub known: bool,
+    /// "know_button" or "lookup".
+    pub source: String,
+    pub difficulty: f64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TranslationPayload {
     pub id: String,
@@ -1034,6 +1066,23 @@ mod tests {
                 created_at: 1_714_770_000_000,
             },
         )));
+    }
+
+    #[test]
+    fn pregloss_feedback_roundtrips() {
+        roundtrip(&mk(EventBody::PreglossFeedbackSet(
+            PreglossFeedbackPayload {
+                lemma: "gaunt".into(),
+                sense: String::new(),
+                known: true,
+                source: "know_button".into(),
+                difficulty: 9.5,
+            },
+        )));
+        assert_ne!(
+            pregloss_feedback_id("spring", ""),
+            pregloss_feedback_id("spring", "rare")
+        );
     }
 
     #[test]

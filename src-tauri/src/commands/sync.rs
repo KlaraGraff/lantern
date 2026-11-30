@@ -198,8 +198,7 @@ pub async fn sync_status(
                     name: p.name,
                     platform: p.platform,
                     app_version: p.app_version,
-                    newer_than_this: p.max_event_schema
-                        > crate::sync::events::EVENT_SCHEMA_VERSION,
+                    newer_than_this: p.max_event_schema > crate::sync::events::EVENT_SCHEMA_VERSION,
                     max_event_schema: p.max_event_schema,
                     last_seen: p.last_seen,
                     pending_events: 0,
