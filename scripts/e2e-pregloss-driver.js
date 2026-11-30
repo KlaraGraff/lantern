@@ -195,7 +195,9 @@
       const chapter = chapters.get(heading) ?? { candidates: false, placed: false };
       const text = block.textContent.toLowerCase();
       chapter.candidates ||= [...expected.keys()].some((quote) => text.includes(quote));
-      chapter.placed ||= Boolean(block.querySelector("[data-pregloss-key], [data-pregloss]"));
+      // A translated sentence takes its words' glosses away on purpose, so a
+      // block with a translation line counts as handled.
+      chapter.placed ||= Boolean(block.querySelector("[data-pregloss-key], [data-pregloss], [data-sentence-gloss]"));
       chapters.set(heading, chapter);
     }
     return [...chapters].filter(([, chapter]) => chapter.candidates && !chapter.placed).map(([name]) => name);
