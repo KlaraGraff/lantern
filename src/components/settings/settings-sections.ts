@@ -56,6 +56,8 @@ export interface SettingsSectionRootRow {
   readonly icon?: LucideIcon;
   /** Only where the row is not simply named after its section. */
   readonly labelKey?: string;
+  /** Row-specific tile colour, where it differs from the section's own. */
+  readonly tile?: string;
   /** Width of this row's loading bar, so the skeleton reads as a list of words. */
   readonly skeletonWidth: number;
 }
@@ -64,6 +66,12 @@ export interface SettingsSectionMeta {
   readonly group: SettingsRootGroup;
   /** Desktop sidebar icon, and the default for this section's own root row(s). */
   readonly icon: LucideIcon;
+  /**
+   * The colour of the rounded tile the icon sits on in the narrow root list
+   * (white glyph on it). Muted earth tones so the list stays inside 纸灯's
+   * palette while each row can still be found by colour alone.
+   */
+  readonly tile: string;
   readonly labelKey: string;
   /**
    * Static for every section but 服务配置, whose copy names OCR only where the
@@ -94,6 +102,7 @@ export const SETTINGS_SECTIONS: Record<SettingsSection, SettingsSectionMeta> = {
   general: {
     group: "core",
     icon: Globe,
+    tile: "#7A7067",
     labelKey: "settings.general.title",
     subtitleKey: "settings.general.subtitle",
     // 主题 used to be its own one-row section raised as a sheet. It is now a
@@ -104,6 +113,7 @@ export const SETTINGS_SECTIONS: Record<SettingsSection, SettingsSectionMeta> = {
   personal: {
     group: "core",
     icon: UserRound,
+    tile: "#B07A3E",
     labelKey: "settings.personal.title",
     subtitleKey: "settings.personal.subtitle",
     // 用户画像 moved here from its own sidebar row (docs/impls/home-ia-consolidation.md
@@ -113,6 +123,7 @@ export const SETTINGS_SECTIONS: Record<SettingsSection, SettingsSectionMeta> = {
   reading: {
     group: "core",
     icon: BookOpen,
+    tile: "#B4572A",
     labelKey: "settings.reading.title",
     subtitleKey: "settings.reading.subtitle",
     rootRows: [{ id: "reading", skeletonWidth: 74 }],
@@ -120,6 +131,7 @@ export const SETTINGS_SECTIONS: Record<SettingsSection, SettingsSectionMeta> = {
   learning: {
     group: "core",
     icon: GraduationCap,
+    tile: "#4E7A55",
     labelKey: "settings.learning.title",
     subtitleKey: "settings.learning.subtitle",
     rootRows: [{ id: "learning", skeletonWidth: 60 }],
@@ -127,6 +139,7 @@ export const SETTINGS_SECTIONS: Record<SettingsSection, SettingsSectionMeta> = {
   tools: {
     group: "core",
     icon: Highlighter,
+    tile: "#3F7A78",
     labelKey: "settings.tools.title",
     subtitleKey: "settings.tools.subtitle",
     paneSubtitleKey: "settings.tools.paneSubtitle",
@@ -135,6 +148,7 @@ export const SETTINGS_SECTIONS: Record<SettingsSection, SettingsSectionMeta> = {
   services: {
     group: "ai",
     icon: Bot,
+    tile: "#8A6A1F",
     labelKey: "settings.services.shortTitle",
     // The subtitle lists what the tab holds, and OCR is not in it where the
     // platform cannot run OCR — the tab would be advertising a missing view.
@@ -154,6 +168,7 @@ export const SETTINGS_SECTIONS: Record<SettingsSection, SettingsSectionMeta> = {
         id: "speech",
         view: "speech",
         icon: Volume2,
+        tile: "#5E6B8C",
         labelKey: "settings.services.views.speech",
         skeletonWidth: 40,
       },
@@ -162,6 +177,7 @@ export const SETTINGS_SECTIONS: Record<SettingsSection, SettingsSectionMeta> = {
   autoAnalysis: {
     group: "ai",
     icon: Sparkles,
+    tile: "#C0892C",
     labelKey: "settings.autoAnalysis.title",
     subtitleKey: "settings.autoAnalysis.subtitle",
     // Directly under AI 配置 rather than beside the other AI features: the
@@ -172,6 +188,7 @@ export const SETTINGS_SECTIONS: Record<SettingsSection, SettingsSectionMeta> = {
   library: {
     group: "library",
     icon: Library,
+    tile: "#3E5468",
     labelKey: platform.hasFolderSync ? "settings.library.title" : "settings.library.titleNoSync",
     subtitleKey: platform.hasFolderSync ? "settings.library.subtitle" : "settings.library.subtitleNoSync",
     // 书籍来源 + 书库同步 merged into one section, so the phone gets one root
@@ -181,6 +198,7 @@ export const SETTINGS_SECTIONS: Record<SettingsSection, SettingsSectionMeta> = {
   mcp: {
     group: "misc",
     icon: Terminal,
+    tile: "#4A4744",
     labelKey: "settings.mcp.title",
     subtitleKey: "settings.mcp.subtitle",
     // Absent on a phone (`hasMcpIntegration`), so on a phone the last group is
@@ -190,6 +208,7 @@ export const SETTINGS_SECTIONS: Record<SettingsSection, SettingsSectionMeta> = {
   about: {
     group: "misc",
     icon: Info,
+    tile: "#8C8279",
     labelKey: "settings.about.title",
     subtitleKey: "settings.about.subtitle",
     rootRows: [{ id: "about", skeletonWidth: 38 }],
@@ -221,6 +240,7 @@ export interface SettingsRootRow {
   readonly kind: "push" | "sheet";
   readonly group: SettingsRootGroup;
   readonly icon: LucideIcon;
+  readonly tile: string;
   /** Only where the row is not named after its section. */
   readonly labelKey?: string;
   /** Width of this row's loading bar, so the skeleton reads as a list of words. */
@@ -237,6 +257,7 @@ export const SETTINGS_ROOT_ROWS: readonly SettingsRootRow[] = SETTINGS_SECTION_O
       kind: "push" as const,
       group: meta.group,
       icon: row.icon ?? meta.icon,
+      tile: row.tile ?? meta.tile,
       labelKey: row.labelKey,
       skeletonWidth: row.skeletonWidth,
     }));

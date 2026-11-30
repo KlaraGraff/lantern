@@ -69,6 +69,18 @@ jobs:
           # The frontend is embedded at compile time (AGENTS.md): check the driver shipped.
           strings -a "$app/Lantern" | grep -q e2e-ios-smoke-driver || { echo "e2e: the driver is not in the build"; exit 1; }
           echo "APP=$app" >> "$GITHUB_ENV"
+      # Taps buzz through tauri-plugin-haptics (src/services/haptics.ts), and the
+      # icon carries dark and tinted variants; neither shows on a Simulator
+      # screen, so check that both made it into the build.
+      - name: Check the haptics plugin and the icon variants shipped
+        run: |
+          strings -a "$APP/Lantern" | grep -E 'impact_feedback|selection_feedback' > /dev/null || { echo "e2e: haptics plugin missing from the build"; exit 1; }
+          echo "e2e: haptics plugin registered"
+          info=$(xcrun assetutil --info "$APP/Assets.car")
+          grep -E '"(Appearance|RenditionName)"' <<<"$info" | sort | uniq -c || true
+          grep -q 'UIAppearanceDark' <<<"$info" || { echo "e2e: no dark app icon in Assets.car"; exit 1; }
+          grep -qi 'tint' <<<"$info" || { echo "e2e: no tinted app icon in Assets.car"; exit 1; }
+          echo "e2e: dark and tinted app icons present"
       - name: Run the app on an iPhone Simulator
         run: scripts/e2e-ios-smoke.sh "$APP" "${{ steps.assets.outputs.dir }}/pride.epub" "$RUNNER_TEMP/e2e-ios"
       - name: Print the results into the log

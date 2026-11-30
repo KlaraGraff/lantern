@@ -23,6 +23,8 @@ const NOT_A_FEATURE = new Set([
   // same shape as macOS having a notch-free traffic-light inset that iOS
   // does not; neither is "mobile has a feature desktop lacks".
   "hasCellularReachability",
+  // A Taptic engine is hardware too; a Mac has nothing Lantern could tap.
+  "hasHaptics",
 ]);
 
 function featureFlags(caps: PlatformCapabilities): [string, boolean][] {
@@ -138,6 +140,14 @@ test("cellular reachability is iOS only (D-016)", () => {
       false,
       `hasCellularReachability should be false on ${id}`,
     );
+  }
+});
+
+test("haptics are phones only", () => {
+  assert.equal(capabilitiesFor("ios").hasHaptics, true);
+  assert.equal(capabilitiesFor("android").hasHaptics, true);
+  for (const id of ["macos", "windows", "linux", "unknown"] as PlatformId[]) {
+    assert.equal(capabilitiesFor(id).hasHaptics, false, `hasHaptics should be false on ${id}`);
   }
 });
 
