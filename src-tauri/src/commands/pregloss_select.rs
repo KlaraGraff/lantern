@@ -23,9 +23,11 @@ use tauri::State;
 use crate::commands::pregloss::{PreglossItem, PreglossKind, PROMPT_VERSION};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
+use crate::sync::events::{EventBody, PreglossFeedbackPayload};
+use crate::sync::validation::validate_pregloss_feedback_fields;
+use crate::sync::writer::SyncWriter;
 use crate::word_frequency::{lookup_with, FormIndex};
 
-const LANGUAGE: &str = "en";
 const SLOPE: f64 = 1.5;
 const MIN_THETA: f64 = 5.0; // ≈ rank 150
 const MAX_THETA: f64 = 11.0; // ≈ rank 60 000
@@ -113,35 +115,27 @@ fn declared_level(conn: &Connection) -> String {
     .unwrap_or_else(|| "B1".to_string())
 }
 
+/// θ is not stored. It is the declared level's seed with every verdict that
+/// carries a difficulty replayed on top, oldest first. Verdicts sync and
+/// converge per (lemma, sense), so two devices holding the same verdicts arrive
+/// at the same θ — a stored number would have to be merged, and two devices'
+/// estimates cannot be merged meaningfully. A word marked twice counts once,
+/// as its latest verdict.
 pub fn load_estimate(conn: &Connection) -> AppResult<Estimate> {
-    let stored = conn
-        .query_row(
-            "SELECT theta, evidence FROM pregloss_estimate WHERE language = ?1",
-            params![LANGUAGE],
-            |row| {
-                Ok(Estimate {
-                    theta: row.get(0)?,
-                    evidence: row.get(1)?,
-                })
-            },
-        )
-        .optional()?;
-    Ok(stored.unwrap_or_else(|| Estimate::seeded(&declared_level(conn))))
-}
-
-fn save_estimate(conn: &Connection, estimate: &Estimate) -> AppResult<()> {
-    conn.execute(
-        "INSERT INTO pregloss_estimate (language, theta, evidence, updated_at)
-         VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT(language) DO UPDATE SET theta = ?2, evidence = ?3, updated_at = ?4",
-        params![
-            LANGUAGE,
-            estimate.theta,
-            estimate.evidence,
-            chrono::Utc::now().timestamp_millis()
-        ],
+    let mut estimate = Estimate::seeded(&declared_level(conn));
+    let mut statement = conn.prepare(
+        "SELECT difficulty, known FROM pregloss_feedback
+         WHERE difficulty IS NOT NULL
+         ORDER BY updated_at, updated_by_device, lemma, sense",
     )?;
-    Ok(())
+    let rows = statement.query_map([], |row| {
+        Ok((row.get::<_, f64>(0)?, row.get::<_, i64>(1)? != 0))
+    })?;
+    for row in rows {
+        let (difficulty, known) = row?;
+        estimate.update(difficulty, known, 1.0);
+    }
+    Ok(estimate)
 }
 
 fn overrides(conn: &Connection) -> AppResult<HashMap<(String, String), bool>> {
@@ -282,7 +276,7 @@ pub struct FeedbackInput {
     pub book_id: Option<String>,
 }
 
-fn record_feedback(db: &Db, input: &FeedbackInput) -> AppResult<Estimate> {
+fn record_feedback(db: &Db, sync: &SyncWriter, input: &FeedbackInput) -> AppResult<Estimate> {
     let lemma = lemma_key(&input.lemma);
     if lemma.is_empty() {
         return Err(AppError::Other("PREGLOSS_EMPTY_LEMMA".to_string()));
@@ -299,40 +293,61 @@ fn record_feedback(db: &Db, input: &FeedbackInput) -> AppResult<Estimate> {
         key: false,
         gloss: String::new(),
     };
-    let difficulty = item_difficulty(&item, rank);
-    let conn = db
-        .conn
-        .lock()
-        .map_err(|error| AppError::Other(error.to_string()))?;
-    let mut estimate = load_estimate(&conn)?;
-    estimate.update(difficulty, input.known, 1.0);
-    save_estimate(&conn, &estimate)?;
-    let source = match input.source {
-        FeedbackSource::KnowButton => "know_button",
-        FeedbackSource::Lookup => "lookup",
+    let payload = PreglossFeedbackPayload {
+        lemma: lemma.clone(),
+        sense: sense_key(input.kind).to_string(),
+        known: input.known,
+        source: match input.source {
+            FeedbackSource::KnowButton => "know_button",
+            FeedbackSource::Lookup => "lookup",
+        }
+        .to_string(),
+        difficulty: item_difficulty(&item, rank),
     };
-    conn.execute(
-        "INSERT INTO pregloss_feedback (lemma, sense, known, source, book_id, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-         ON CONFLICT(lemma, sense) DO UPDATE SET known = ?3, source = ?4, book_id = ?5, updated_at = ?6",
-        params![
-            lemma,
-            sense_key(input.kind),
-            input.known as i64,
-            source,
-            input.book_id,
-            chrono::Utc::now().timestamp_millis()
-        ],
+    validate_pregloss_feedback_fields(
+        &payload.lemma,
+        &payload.sense,
+        &payload.source,
+        Some(payload.difficulty),
     )?;
-    Ok(estimate)
+    let timestamp = sync.next_logical_timestamp();
+    let device = sync.self_device().to_string();
+    sync.with_tx(db, timestamp, |tx, events| {
+        tx.execute(
+            "INSERT INTO pregloss_feedback
+             (lemma, sense, known, source, book_id, difficulty, updated_at, updated_by_device)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(lemma, sense) DO UPDATE SET
+               known = excluded.known, source = excluded.source, book_id = excluded.book_id,
+               difficulty = excluded.difficulty, updated_at = excluded.updated_at,
+               updated_by_device = excluded.updated_by_device",
+            params![
+                payload.lemma,
+                payload.sense,
+                payload.known as i64,
+                payload.source,
+                input.book_id,
+                payload.difficulty,
+                timestamp,
+                device
+            ],
+        )?;
+        events.push(EventBody::PreglossFeedbackSet(payload.clone()));
+        Ok(())
+    })?;
+    load_estimate(&db.reader())
 }
 
-/// Records "I know this" / "I don't know this". Moves the internal estimate
-/// and pins this word (this sense) for every book. Never touches the
-/// reader's declared level.
+/// Records "I know this" / "I don't know this". Pins this word (this sense)
+/// for every book on every device, which also moves the internal estimate.
+/// Never touches the reader's declared level.
 #[tauri::command]
-pub fn pregloss_feedback(input: FeedbackInput, db: State<'_, Db>) -> AppResult<()> {
-    record_feedback(&db, &input).map(|_| ())
+pub fn pregloss_feedback(
+    input: FeedbackInput,
+    db: State<'_, Db>,
+    sync: State<'_, SyncWriter>,
+) -> AppResult<()> {
+    record_feedback(&db, &sync, &input).map(|_| ())
 }
 
 #[cfg(test)]
@@ -466,15 +481,15 @@ mod tests {
         assert_eq!(estimate.theta, MIN_THETA);
     }
 
-    fn setup() -> (TempDir, Db) {
+    fn setup() -> (TempDir, Db, SyncWriter) {
         let dir = TempDir::new().unwrap();
         let db = Db::init(dir.path()).unwrap();
-        (dir, db)
+        (dir, db, SyncWriter::new("dev-A".into()))
     }
 
     #[test]
     fn feedback_is_stored_and_never_touches_the_declared_level() {
-        let (_dir, db) = setup();
+        let (_dir, db, sync) = setup();
         {
             let conn = db.conn.lock().unwrap();
             conn.execute(
@@ -493,7 +508,7 @@ mod tests {
             source: FeedbackSource::KnowButton,
             book_id: None,
         };
-        let after = record_feedback(&db, &input).unwrap();
+        let after = record_feedback(&db, &sync, &input).unwrap();
         assert!(after.theta > seeded.theta);
         let conn = db.reader();
         assert_eq!(load_estimate(&conn).unwrap(), after);
@@ -511,5 +526,88 @@ mod tests {
             )
             .unwrap();
         assert_eq!(level, "B1");
+    }
+
+    /// A verdict from another device lands through the ordinary merge path:
+    /// it pins the word here and moves θ exactly as a local tap would.
+    #[test]
+    fn a_peers_verdict_pins_the_word_and_moves_theta_here() {
+        let (_dir, local, sync) = setup();
+        let input = FeedbackInput {
+            lemma: "gaunt".to_string(),
+            kind: PreglossKind::NewWord,
+            level: Some("C1".to_string()),
+            known: true,
+            source: FeedbackSource::KnowButton,
+            book_id: Some("b1".to_string()),
+        };
+        let local_estimate = record_feedback(&local, &sync, &input).unwrap();
+        let (difficulty, updated_at): (f64, i64) = local
+            .reader()
+            .query_row(
+                "SELECT difficulty, updated_at FROM pregloss_feedback WHERE lemma = 'gaunt'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+
+        let (_peer_dir, peer, _) = setup();
+        let event = crate::sync::events::Event {
+            id: ulid::Ulid::new().to_string(),
+            ts: updated_at,
+            device: "dev-A".to_string(),
+            v: crate::sync::events::EVENT_SCHEMA_VERSION,
+            body: EventBody::PreglossFeedbackSet(PreglossFeedbackPayload {
+                lemma: "gaunt".to_string(),
+                sense: String::new(),
+                known: true,
+                source: "know_button".to_string(),
+                difficulty,
+            }),
+            extra: Default::default(),
+        };
+        crate::sync::validation::validate_event(&event, "dev-A").unwrap();
+        {
+            let mut conn = peer.conn.lock().unwrap();
+            let tx = conn.transaction().unwrap();
+            crate::sync::merge::apply_event(&tx, &event).unwrap();
+            tx.commit().unwrap();
+        }
+        let conn = peer.reader();
+        assert_eq!(
+            overrides(&conn)
+                .unwrap()
+                .get(&("gaunt".to_string(), String::new())),
+            Some(&true)
+        );
+        assert_eq!(load_estimate(&conn).unwrap(), local_estimate);
+
+        // An older verdict arriving late does not undo the newer one.
+        let mut stale = event.clone();
+        stale.ts = updated_at - 1;
+        if let EventBody::PreglossFeedbackSet(payload) = &mut stale.body {
+            payload.known = false;
+        }
+        drop(conn);
+        {
+            let mut conn = peer.conn.lock().unwrap();
+            let tx = conn.transaction().unwrap();
+            crate::sync::merge::apply_event(&tx, &stale).unwrap();
+            tx.commit().unwrap();
+        }
+        assert_eq!(
+            overrides(&peer.reader())
+                .unwrap()
+                .get(&("gaunt".to_string(), String::new())),
+            Some(&true)
+        );
+    }
+
+    #[test]
+    fn a_lemma_not_in_stored_form_is_rejected_from_peers() {
+        assert!(validate_pregloss_feedback_fields("Gaunt", "", "lookup", Some(9.0)).is_err());
+        assert!(validate_pregloss_feedback_fields("gaunt", "verb", "lookup", Some(9.0)).is_err());
+        assert!(validate_pregloss_feedback_fields("gaunt", "", "lookup", Some(f64::NAN)).is_err());
+        assert!(validate_pregloss_feedback_fields("gaunt", "rare", "know_button", None).is_ok());
     }
 }

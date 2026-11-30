@@ -3322,3 +3322,46 @@ fn compaction_keeps_own_edits_to_rows_another_device_created() {
     assert_eq!(read(&via_logs), expected, "reference replay");
     assert_eq!(read(&via_snapshot), expected, "after compaction");
 }
+
+/// A word marked known on one device stays unglossed on a device that
+/// bootstraps from a snapshot, and the later verdict wins on both.
+#[test]
+fn snapshot_carries_pregloss_feedback() {
+    let verdict = |ts: i64, known: bool| {
+        ev(
+            ts,
+            "dev-A",
+            EventBody::PreglossFeedbackSet(crate::sync::events::PreglossFeedbackPayload {
+                lemma: "gaunt".into(),
+                sense: String::new(),
+                known,
+                source: if known { "know_button" } else { "lookup" }.into(),
+                difficulty: 9.5,
+            }),
+        )
+    };
+    let events = vec![verdict(1_000, false), verdict(1_100, true)];
+
+    let mut direct = open_db();
+    apply_to(&mut direct, &events);
+
+    let snap = Snapshot::from_events("dev-A", &events).unwrap();
+    let mut bootstrapped = open_db();
+    {
+        let tx = bootstrapped.transaction().unwrap();
+        snap.apply_peer(&tx, "dev-A").unwrap();
+        tx.commit().unwrap();
+    }
+
+    let read = |conn: &Connection| -> (i64, f64, i64, String) {
+        conn.query_row(
+            "SELECT known, difficulty, updated_at, updated_by_device
+             FROM pregloss_feedback WHERE lemma = 'gaunt' AND sense = ''",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .unwrap()
+    };
+    assert_eq!(read(&direct), (1, 9.5, 1_100, "dev-A".into()));
+    assert_eq!(read(&bootstrapped), read(&direct));
+}

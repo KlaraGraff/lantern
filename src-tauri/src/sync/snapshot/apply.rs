@@ -143,6 +143,11 @@ impl Snapshot {
                 "SYNC_SNAPSHOT_AUTO_HIGHLIGHT_DISMISSAL_INVALID".to_string(),
             ));
         }
+        if self.v < 12 && !self.state.pregloss_feedback.is_empty() {
+            return Err(AppError::Other(
+                "SYNC_SNAPSHOT_PREGLOSS_FEEDBACK_INVALID".to_string(),
+            ));
+        }
         if self.v < 8
             && (!self.state.custom_fonts.is_empty()
                 || !self.state.settings.is_empty()
@@ -287,6 +292,23 @@ impl Snapshot {
             validation::ensure_valid_sync_timestamp(
                 dismissal.updated_at,
                 "SYNC_AUTO_HIGHLIGHT_DISMISSAL_INVALID",
+            )?;
+        }
+        for (id, row) in &self.state.pregloss_feedback {
+            validation::validate_pregloss_feedback_fields(
+                &row.lemma,
+                &row.sense,
+                &row.source,
+                row.difficulty,
+            )?;
+            if id.as_str() != crate::sync::events::pregloss_feedback_id(&row.lemma, &row.sense) {
+                return Err(AppError::Other(
+                    "SYNC_PREGLOSS_FEEDBACK_INVALID".to_string(),
+                ));
+            }
+            validation::ensure_valid_sync_timestamp(
+                row.updated_at,
+                "SYNC_PREGLOSS_FEEDBACK_INVALID",
             )?;
         }
         for (entity, tombstones) in &self.state.tombstones {
@@ -524,6 +546,9 @@ impl Snapshot {
                 continue;
             }
             upsert_auto_highlight_dismissal(tx, id, row)?;
+        }
+        for row in self.state.pregloss_feedback.values() {
+            upsert_pregloss_feedback(tx, row)?;
         }
         for (id, row) in &self.state.book_summaries {
             if merge::is_tombstoned(tx, merge::entity::BOOK, &row.book_id)? {
@@ -1268,6 +1293,30 @@ fn upsert_auto_highlight_dismissal(
     Ok(())
 }
 
+fn upsert_pregloss_feedback(tx: &Transaction, r: &PreglossFeedbackRow) -> AppResult<()> {
+    tx.execute(
+        "INSERT INTO pregloss_feedback
+         (lemma, sense, known, source, book_id, difficulty, updated_at, updated_by_device)
+         VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7)
+         ON CONFLICT(lemma, sense) DO UPDATE SET
+           known=excluded.known, source=excluded.source, book_id=NULL,
+           difficulty=excluded.difficulty,
+           updated_at=excluded.updated_at, updated_by_device=excluded.updated_by_device
+         WHERE (pregloss_feedback.updated_at, pregloss_feedback.updated_by_device)
+             < (excluded.updated_at, excluded.updated_by_device)",
+        params![
+            r.lemma,
+            r.sense,
+            r.known as i64,
+            r.source,
+            r.difficulty,
+            r.updated_at,
+            r.updated_by_device,
+        ],
+    )?;
+    Ok(())
+}
+
 fn upsert_collection(tx: &Transaction, id: &str, r: &CollectionRow) -> AppResult<()> {
     tx.execute(
         "INSERT INTO collections
@@ -1751,6 +1800,31 @@ pub(super) fn dump_state(conn: &Connection) -> AppResult<SnapshotState> {
     for row in rows {
         let (id, dismissal) = row?;
         state.auto_highlight_dismissals.insert(id, dismissal);
+    }
+    drop(stmt);
+
+    // Pregloss verdicts are library-wide reader decisions, like dismissals.
+    let mut stmt = conn.prepare(
+        "SELECT lemma, sense, known, source, difficulty, updated_at, updated_by_device
+         FROM pregloss_feedback",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(PreglossFeedbackRow {
+            lemma: r.get("lemma")?,
+            sense: r.get("sense")?,
+            known: r.get::<_, i64>("known")? != 0,
+            source: r.get("source")?,
+            difficulty: r.get("difficulty")?,
+            updated_at: r.get("updated_at")?,
+            updated_by_device: r.get("updated_by_device")?,
+        })
+    })?;
+    for row in rows {
+        let row = row?;
+        state.pregloss_feedback.insert(
+            crate::sync::events::pregloss_feedback_id(&row.lemma, &row.sense),
+            row,
+        );
     }
     drop(stmt);
 
