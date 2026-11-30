@@ -340,9 +340,6 @@ where
     Ok(results)
 }
 
-/// The superset of pregloss candidates for one section of a book, generating
-/// and caching whatever is missing. Refuses to spend anything unless the job
-/// is switched on.
 /// Whether the section's letters are mostly Latin script (an English book).
 pub fn mostly_latin(chunks: &[PreglossChunk]) -> bool {
     let (mut latin, mut letters) = (0usize, 0usize);
@@ -357,6 +354,41 @@ pub fn mostly_latin(chunks: &[PreglossChunk]) -> bool {
     letters > 0 && latin * 10 >= letters * 6
 }
 
+/// The chunks that overlap `[from, to)` in the book's text, for a caller
+/// that only wants part of a long section. A chunk runs from its own start to
+/// the next chunk's; a chunk with no known start (EPUB) is always kept, so a
+/// window never empties a section it cannot measure. No window keeps all.
+pub fn chunks_in_window(
+    chunks: Vec<PreglossChunk>,
+    from: Option<i64>,
+    to: Option<i64>,
+) -> Vec<PreglossChunk> {
+    if from.is_none() && to.is_none() {
+        return chunks;
+    }
+    let from = from.unwrap_or(i64::MIN);
+    let to = to.unwrap_or(i64::MAX);
+    let ends: Vec<Option<i64>> = (0..chunks.len())
+        .map(|index| chunks.get(index + 1).and_then(|next| next.char_start))
+        .collect();
+    chunks
+        .into_iter()
+        .zip(ends)
+        .filter(|(chunk, end)| match chunk.char_start {
+            None => true,
+            Some(start) => start < to && end.unwrap_or(i64::MAX) > from,
+        })
+        .map(|(chunk, _)| chunk)
+        .collect()
+}
+
+/// The superset of pregloss candidates for one section of a book, generating
+/// and caching whatever is missing. Refuses to spend anything unless the job
+/// is switched on.
+///
+/// `from_char`/`to_char` narrow a long section to the chunks around where
+/// the reader is (plain-text books, where a book without headings is one
+/// section). Leaving them out keeps the whole section.
 #[tauri::command]
 pub async fn pregloss_section<R: Runtime>(
     app: AppHandle<R>,
@@ -364,6 +396,8 @@ pub async fn pregloss_section<R: Runtime>(
     secrets: State<'_, Secrets>,
     book_id: String,
     section_index: i64,
+    from_char: Option<i64>,
+    to_char: Option<i64>,
 ) -> AppResult<Vec<PreglossChunkResult>> {
     {
         let conn = db.reader();
@@ -382,7 +416,11 @@ pub async fn pregloss_section<R: Runtime>(
     else {
         return Ok(Vec::new());
     };
-    let chunks = chunk_section(&section.blocks, CHUNK_TOKEN_BUDGET);
+    let chunks = chunks_in_window(
+        chunk_section(&section.blocks, CHUNK_TOKEN_BUDGET),
+        from_char,
+        to_char,
+    );
     // English books only for now; a Chinese chapter would spend tokens and
     // come back empty.
     if !mostly_latin(&chunks) {
@@ -538,6 +576,46 @@ mod tests {
         let (_dir, db) = setup();
         let conn = db.reader();
         assert!(!crate::commands::auto_analysis::is_enabled(&conn, JOB_ID));
+    }
+
+    #[test]
+    fn a_window_keeps_only_the_chunks_it_overlaps() {
+        let blocks = vec![
+            block("alpha beta", 0),
+            block("gamma delta", 100),
+            block("epsilon zeta", 200),
+        ];
+        let chunks = chunk_section(&blocks, 3);
+        assert_eq!(chunks.len(), 3);
+        let starts = |kept: Vec<PreglossChunk>| {
+            kept.iter()
+                .map(|chunk| chunk.char_start)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            starts(chunks_in_window(chunks.clone(), None, None)),
+            vec![Some(0), Some(100), Some(200)]
+        );
+        // 150 falls inside the chunk that starts at 100.
+        assert_eq!(
+            starts(chunks_in_window(chunks.clone(), Some(150), Some(160))),
+            vec![Some(100)]
+        );
+        assert_eq!(
+            starts(chunks_in_window(chunks.clone(), Some(100), Some(201))),
+            vec![Some(100), Some(200)]
+        );
+        // The last chunk runs to the end of the section.
+        assert_eq!(
+            starts(chunks_in_window(chunks.clone(), Some(5_000), None)),
+            vec![Some(200)]
+        );
+        let unplaced = vec![PreglossChunk {
+            text: "x".into(),
+            hash: String::new(),
+            char_start: None,
+        }];
+        assert_eq!(chunks_in_window(unplaced, Some(0), Some(1)).len(), 1);
     }
 
     #[test]

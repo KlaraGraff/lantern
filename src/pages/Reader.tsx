@@ -3378,6 +3378,8 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 onTapZone={handleTapZone}
                 chromeOpenRef={chromeOpenRef}
                 oneHandModeRef={oneHandModeRef}
+                preglossEnabled={preglossEnabled}
+                onPreglossTap={openPreglossCard}
               />
             ) : (
               <div

@@ -57,3 +57,39 @@ test("per-screen cap keeps key words first, then document order", () => {
 test("uniform line height never goes below the reader's own", () => {
   assert.equal(uniformGlossLineHeight(1.6), "max(1.6em, calc(1.35em + 13px))");
 });
+
+test("text-book candidates are looked for from their own chunk onwards", async () => {
+  const { placePreglossInBlocks } = await import("../src/components/pregloss.ts");
+  const blocks = [
+    { start: 0, text: "A gaunt man came in." },
+    { start: 100, text: "Another gaunt figure, put up\nwith nothing." },
+  ];
+  const placed = placePreglossInBlocks(blocks, [
+    item("gaunt", { chunkCharStart: 100 }),
+    item("put up with", { chunkCharStart: 100, kind: "idiom" }),
+    item("gaunt", { chunkCharStart: 0 }),
+    item("gaunt", { chunkCharStart: 0, lookedUp: true }),
+    item("absent", { chunkCharStart: 0 }),
+  ]);
+  assert.deepEqual(
+    placed.map((entry) => [entry.item.quote, entry.block, entry.start, entry.end, entry.saved]),
+    [
+      ["gaunt", 100, 8, 13, false],
+      // The quote's space matches the rendered line break.
+      ["put up with", 100, 22, 33, false],
+      ["gaunt", 0, 2, 7, false],
+      // Both "gaunt"s are taken; the third finds none and is dropped.
+    ],
+  );
+});
+
+test("text-book candidates never overlap and saved words are marked", async () => {
+  const { placePreglossInBlocks } = await import("../src/components/pregloss.ts");
+  const blocks = [{ start: 0, text: "She would not put up with it." }];
+  const placed = placePreglossInBlocks(
+    blocks,
+    [item("put up with", { kind: "idiom" }), item("put"), item("would")],
+    ["WOULD"],
+  );
+  assert.deepEqual(placed.map((entry) => [entry.item.quote, entry.saved]), [["put up with", false], ["would", true]]);
+});
