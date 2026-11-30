@@ -351,7 +351,7 @@ export default function AnnotationsContent({ menuButton }: { menuButton?: ReactN
             placeholder={t("annotations.search")}
             className="min-w-[280px] flex-1"
           />
-          <Select className="w-[180px]" value={bookId} onChange={setBookId} options={bookOptions} />
+          <Select className="w-full md:w-[180px]" value={bookId} onChange={setBookId} options={bookOptions} />
         </div>
       </header>
 
@@ -438,8 +438,12 @@ export default function AnnotationsContent({ menuButton }: { menuButton?: ReactN
                           <span className="block whitespace-pre-wrap break-words text-[13px] leading-[1.7] text-text-secondary">{item.content}</span>
                         </button>
                       ) : (
-                        <button type="button" onClick={() => startEditing(item)} className="mt-2 block text-left text-[11.5px] text-text-placeholder hover:text-accent-text">
-                          {t("annotations.noNote")}
+                        // On a phone this line is also the 「写点什么」 button, so the
+                        // action column keeps to two icons and the passage keeps
+                        // the width it needs.
+                        <button type="button" onClick={() => startEditing(item)} className="mt-2 block text-left text-[11.5px] text-text-placeholder hover:text-accent-text max-md:-ml-2 max-md:mt-1 max-md:flex max-md:min-h-11 max-md:items-center max-md:gap-1.5 max-md:px-2 max-md:text-[12px] max-md:text-text-secondary">
+                          <span className="md:hidden contents"><Plus size={13} />{t("notes.writeSomething")}</span>
+                          <span className="max-md:hidden">{t("annotations.noNote")}</span>
                         </button>
                       )}
 
@@ -472,7 +476,7 @@ export default function AnnotationsContent({ menuButton }: { menuButton?: ReactN
 
                     <div className="flex shrink-0 items-center gap-1">
                       {!item.content && !editing && (
-                        <button type="button" onClick={() => startEditing(item)} className="flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-[11px] text-text-secondary hover:border-accent/30 hover:bg-accent-bg hover:text-accent-text">
+                        <button type="button" onClick={() => startEditing(item)} className="hidden h-8 items-center gap-1.5 rounded-md border md:flex border-border px-2.5 text-[11px] text-text-secondary hover:border-accent/30 hover:bg-accent-bg hover:text-accent-text">
                           <Plus size={12} />
                           {t("notes.writeSomething")}
                         </button>

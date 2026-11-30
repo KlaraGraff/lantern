@@ -36,9 +36,18 @@ import { vocabSourceText } from "../components/vocab/source-label";
 import { pileKey, type ReviewPile, type ReviewPileKind } from "../components/review/review-piles";
 import { notifyReaders } from "../utils/notifyReaders";
 import { reviewKeyAction } from "./flashcards/review-keyboard";
+import { isCoarsePointer } from "../hooks/useCoarsePointer";
 import { TOP_INSET } from "../utils/top-inset";
 
 type Rating = "again" | "hard" | "good" | "easy";
+
+/**
+ * The page moves focus onto 「显示答案」 and then the first rating so Space and
+ * Enter work from the start. Left unstyled, that programmatic focus drew the
+ * engine's default ring — a hard black outline round the button, on the Mac
+ * too. Keyboard focus stays visible, just in the app's own soft amber ring.
+ */
+const REVIEW_FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 focus-visible:ring-offset-bg-page";
 
 /** One key cap plus what it does, for the review card's shortcut footer. */
 function ReviewShortcut({ cap, label }: { cap: string; label: string }) {
@@ -288,6 +297,8 @@ export default function FlashcardReview() {
     setReviewError(false);
     setReviewContextIndex(0);
     setReviewContextPickerOpen(false);
+    // No keyboard under a finger, so nothing to pre-focus for.
+    if (isCoarsePointer()) return;
     const frame = window.requestAnimationFrame(() => (reviewing ? reviewRevealRef.current?.focus() : mainRef.current?.focus()));
     return () => window.cancelAnimationFrame(frame);
   }, [reviewComplete, reviewing]);
@@ -322,7 +333,7 @@ export default function FlashcardReview() {
   }, [reviewing, done, reviewAnswerVisible, reviewSubmitting, goBack, completeReview, revealReviewHint]);
 
   useEffect(() => {
-    if (!reviewing || !reviewAnswerVisible) return;
+    if (!reviewing || !reviewAnswerVisible || isCoarsePointer()) return;
     const frame = window.requestAnimationFrame(() => mainRef.current?.querySelector<HTMLButtonElement>("[data-review-rating]")?.focus());
     return () => window.cancelAnimationFrame(frame);
   }, [reviewAnswerVisible, reviewing]);
@@ -389,7 +400,9 @@ export default function FlashcardReview() {
             <Button className="mt-6" variant="primary" size="md" onClick={goBack}>{t("common.back")}</Button>
           </div>
         ) : reviewing && (
-          <div className="mx-auto w-full max-w-[520px]">
+          // On a phone the card fills the screen and its main action sits at
+          // the bottom, where the thumb already is.
+          <div className="mx-auto w-full max-w-[520px] touch:flex touch:min-h-full touch:flex-col">
             {reviewing.books.length > 1 && (
               <p className="mb-3 flex items-start gap-1.5 rounded-md bg-accent-bg px-3 py-2 text-[11px] leading-4 text-accent-text">
                 <RotateCcw size={12} className="mt-px shrink-0" />
@@ -397,7 +410,7 @@ export default function FlashcardReview() {
               </p>
             )}
             {!reviewAnswerVisible ? (
-              <div className="flex min-h-[300px] flex-col text-center">
+              <div className="flex min-h-[300px] flex-col text-center touch:flex-1">
                 <p className="flex items-center justify-center gap-1.5 text-[12px] text-text-muted">
                   <BookOpen size={12} className="shrink-0" />
                   {reviewContexts.length > 1 && <span className="shrink-0">{t("vocab.review.contextFrom")}</span>}
@@ -455,7 +468,7 @@ export default function FlashcardReview() {
                   </p>
                   <div className="mt-5 flex justify-center gap-2">
                     <span ref={reviewPronounceRef} className="inline-flex"><PronounceButton text={reviewing.word} size="md" /></span>
-                    {reviewMeaning && <button type="button" onClick={() => setReviewMeaningVisible((visible) => !visible)} className="h-7 rounded-md border border-border px-2 text-[12px] text-text-secondary hover:border-accent hover:bg-accent-bg hover:text-accent-text">{t(reviewMeaningVisible ? "vocab.hideSentenceMeaning" : "vocab.showSentenceMeaning")}</button>}
+                    {reviewMeaning && <button type="button" data-haptic="light" onClick={() => setReviewMeaningVisible((visible) => !visible)} className="h-7 touch:h-11 touch:px-3 rounded-md border border-border px-2 text-[12px] text-text-secondary hover:border-accent hover:bg-accent-bg hover:text-accent-text">{t(reviewMeaningVisible ? "vocab.hideSentenceMeaning" : "vocab.showSentenceMeaning")}</button>}
                   </div>
                   {reviewMeaningVisible && <p className="mx-auto mt-3 max-w-md rounded-md bg-accent-bg px-3 py-2 text-[13px] leading-5 text-text-secondary">{reviewMeaning}</p>}
                 </> : <>
@@ -465,10 +478,10 @@ export default function FlashcardReview() {
                   </div>
                   <p className="mt-3 text-[12px] text-text-muted">{t("vocab.reviewNoContext")}</p>
                 </>}
-                <Button ref={reviewRevealRef} className="mt-auto w-full justify-center" variant="primary" size="lg" onClick={() => setReviewAnswerVisible(true)}>{t("vocab.showAnswer")}</Button>
+                <Button ref={reviewRevealRef} data-haptic="medium" className={`mt-auto w-full justify-center ${REVIEW_FOCUS_RING}`} variant="primary" size="lg" onClick={() => setReviewAnswerVisible(true)}>{t("vocab.showAnswer")}</Button>
               </div>
             ) : (
-              <div>
+              <div className="touch:flex touch:flex-1 touch:flex-col">
                 <div className="flex items-center justify-center gap-2">
                   <p className="text-[22px] font-semibold text-text-primary">{reviewing.word}</p>
                   <PronounceButton text={reviewing.word} size="md" />
@@ -480,10 +493,10 @@ export default function FlashcardReview() {
                   {reviewMeaning && <p className="mt-3 border-t border-border pt-3 text-[13px] leading-5 text-text-muted">{reviewMeaning}</p>}
                 </div>
                 {reviewError && <p role="alert" className="mt-4 text-center text-[12px] text-danger-text">{t("vocab.reviewSaveFailed")}</p>}
-                <div className="mt-5 grid grid-cols-4 gap-2" aria-busy={reviewSubmitting}>
+                <div className="mt-5 grid grid-cols-4 gap-2 touch:mt-auto touch:pt-6" aria-busy={reviewSubmitting}>
                   {(["again", "hard", "good", "easy"] as const).map((rating, index) => (
-                    <button key={rating} data-review-rating type="button" disabled={reviewSubmitting} onClick={() => void completeReview(rating)} className="h-10 rounded-md border border-border bg-bg-surface text-[12px] font-medium text-text-secondary hover:border-accent hover:bg-accent-bg hover:text-accent-text disabled:cursor-wait disabled:opacity-50 cursor-pointer">
-                      {t(`vocab.rating.${rating}`)} <span className="text-text-muted">{index + 1}</span>
+                    <button key={rating} data-review-rating data-haptic="medium" type="button" disabled={reviewSubmitting} onClick={() => void completeReview(rating)} className={`h-10 touch:h-12 touch:text-[13px] rounded-md ${REVIEW_FOCUS_RING} border border-border bg-bg-surface text-[12px] font-medium text-text-secondary hover:border-accent hover:bg-accent-bg hover:text-accent-text disabled:cursor-wait disabled:opacity-50 cursor-pointer`}>
+                      {t(`vocab.rating.${rating}`)} <span className="text-text-muted touch:hidden">{index + 1}</span>
                     </button>
                   ))}
                 </div>
@@ -492,14 +505,16 @@ export default function FlashcardReview() {
             <div className="mt-4 flex items-center gap-2 border-t border-border-light pt-3.5">
               <button
                 type="button"
+                data-haptic="light"
                 onClick={justLook}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg px-1 text-[13.5px] font-medium text-text-muted hover:text-accent-text cursor-pointer"
+                className="inline-flex h-9 touch:h-11 items-center gap-1.5 rounded-lg px-1 text-[13.5px] font-medium text-text-muted hover:text-accent-text cursor-pointer"
               >
                 <Eye size={14} />
                 {t("vocab.reviewJustLook")}
               </button>
             </div>
-            <div role="group" aria-label={t("vocab.reviewShortcuts")} className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border pt-3 text-[11px] text-text-muted">
+            {/* Key caps mean nothing without a keyboard. */}
+            <div role="group" aria-label={t("vocab.reviewShortcuts")} className="mt-5 touch:hidden flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border pt-3 text-[11px] text-text-muted">
               <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 {!reviewAnswerVisible ? <>
                   <ReviewShortcut cap="Space" label={t("vocab.showAnswer")} />
