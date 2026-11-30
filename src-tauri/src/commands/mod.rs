@@ -45,6 +45,7 @@ pub mod review_piles;
 // desktop-only, but the *resolver* that picks a book's active asset has to
 // exist everywhere. See the cfgs in `ocr/mod.rs`.
 pub mod ocr;
+pub mod sentence_gloss;
 pub mod settings;
 pub mod speech;
 pub mod sync;

@@ -331,7 +331,7 @@ pub(crate) fn validate_pregloss_feedback_fields(
         || lemma.chars().any(char::is_control)
         || lemma.trim() != lemma
         || lemma.to_lowercase() != lemma
-        || !matches!(sense, "" | "rare" | "idiom")
+        || !matches!(sense, "" | "rare" | "idiom" | "sentence")
         || !matches!(source, "know_button" | "lookup")
     {
         return Err(invalid());

@@ -755,7 +755,9 @@ pub struct AutoHighlightDismissalPayload {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PreglossFeedbackPayload {
     pub lemma: String,
-    /// "" for the plain word, "rare" for an uncommon sense, "idiom".
+    /// "" for the plain word, "rare" for an uncommon sense, "idiom"; or
+    /// "sentence" for a sentence translation, with `lemma` the sentence's key
+    /// (`commands::sentence_gloss::sentence_key`).
     pub sense: String,
     pub known: bool,
     /// "know_button" or "lookup".
