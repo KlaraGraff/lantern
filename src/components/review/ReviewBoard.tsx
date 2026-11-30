@@ -59,8 +59,10 @@ export default function ReviewBoard({ totalWordCount, onSeeAllWords }: ReviewBoa
         </div>
       ) : (
         <>
+          {/* One column on a phone: two cards side by side left each about
+              150pt, and a pile title broke one word per line. */}
           {cards.length > 0 && (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {cards.map((pile) => (
                 <PileCard
                   key={pileKey(pile)}
