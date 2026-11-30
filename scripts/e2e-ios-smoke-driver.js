@@ -8,7 +8,7 @@
 //
 // What it checks is what a reader does first on a phone: the shelf shows the
 // seeded books, a book opens and paginates, a page turn moves the location,
-// the phone strip is there, a word can be selected, and the shelf comes back.
+// a tapped word opens its menu, and the shelf comes back.
 // Uncaught page errors are collected throughout and fail the run.
 (() => {
   if (window.__lanternIosSmoke || !window.__LANTERN_IOS_SMOKE_AUTO) return;
@@ -125,7 +125,8 @@
       );
       await hold("reader-turned");
 
-      // 4. Tap a word: on a phone the tap is the lookup gesture.
+      // 4. Tap a word: on a phone the tap opens the word menu (role="menu", with
+      // a dictionary glance); a sheet or card counts too.
       const doc = frames().find((d) => d.body.textContent.trim().length > 0);
       const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
       const frameRect = doc.defaultView.frameElement.getBoundingClientRect();
@@ -144,13 +145,13 @@
         }
       }
       report.notes.tappedWord = picked?.word ?? null;
-      const before4 = document.querySelectorAll('[role="dialog"], [role="region"]').length;
+      const before4 = document.querySelectorAll('[role="menu"], [role="dialog"], [role="region"]').length;
       if (picked) {
         const view = doc.defaultView;
         const at = { bubbles: true, cancelable: true, composed: true, view, clientX: picked.x, clientY: picked.y, button: 0, detail: 1 };
         picked.element.dispatchEvent(new view.MouseEvent("click", at));
       }
-      const cards = () => [...document.querySelectorAll('[role="dialog"], [role="region"]')];
+      const cards = () => [...document.querySelectorAll('[role="menu"], [role="dialog"], [role="region"]')];
       const card = await waitFor(() => cards().length > before4 && cards().at(-1), "the word's card", 20_000).catch(() => null);
       await sleep(1500);
       report.notes.afterTap = { before: before4, after: cards().length, card: card ? (card.textContent || "").replace(/\s+/g, " ").slice(0, 300) : null };
