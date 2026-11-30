@@ -98,7 +98,10 @@
       data: element.getAttribute("data-pregloss"),
       drawn: before.content,
       glossOpacity: Number(before.opacity),
-      underline: own.textDecorationLine !== "none" || own.borderBottomStyle !== "none",
+      // The main document's Tailwind preflight gives every element a solid
+      // border of width 0, so a border only counts with a width.
+      underline: own.textDecorationLine.includes("underline")
+        || (own.borderBottomStyle !== "none" && parseFloat(own.borderBottomWidth) > 0),
       onScreen: onScreen(rect),
       rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
     };
@@ -222,7 +225,7 @@
 
   steps.closeCard = async () => {
     if (!card()) return true;
-    dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await waitFor(() => !card(), "the card to close", 5000);
     return true;
   };
@@ -258,7 +261,7 @@
     try {
       result.open = await steps.open(kind);
       await hold(`${kind}-opened`, 1500);
-      const glosses = await steps.waitForGlosses({ kind, ms: kind === "epub" ? 120_000 : 60_000 });
+      const glosses = await steps.waitForGlosses({ kind });
       if (!glosses) {
         result.status = "no-glosses";
         result.page = steps.probe();

@@ -13,11 +13,8 @@
 // this on a runner.
 //
 // For each book, scripts/e2e-pregloss-driver.js waits for the glosses and
-// checks them; then a real click on one, and the card is checked.
-// LANTERN_E2E_TEXT_BOOK=soft (the default) lets the plain-text book have no
-// glosses at all, for a branch whose text reader has no pregloss yet; `hard`
-// fails on that too. A text book that does show glosses is checked in full
-// either way. <out-dir>/report.json holds everything.
+// checks them; then a real click on one, and the card is checked. Both books
+// must pass. <out-dir>/report.json holds everything.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -33,11 +30,10 @@ mkdirSync(out, { recursive: true });
 const here = dirname(fileURLToPath(import.meta.url));
 const DRIVER = readFileSync(join(here, "e2e-pregloss-driver.js"), "utf8");
 const EXPECTED = JSON.parse(readFileSync(join(here, "../tests/fixtures/e2e/pregloss-answer.json"), "utf8")).items;
-const TEXT_BOOK = process.env.LANTERN_E2E_TEXT_BOOK === "hard" ? "hard" : "soft";
 const IDENTIFIER = "com.klaragraff.lantern-dev";
 const PORT = 9222;
 const AI_PORT = 4891;
-const report = { textBookMode: TEXT_BOOK, failures: [] };
+const report = { failures: [] };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 function endApp() {
@@ -171,7 +167,7 @@ try {
     try {
       result.open = await step("open", kind);
       console.log(`e2e: ${kind} open ${JSON.stringify(result.open)}`);
-      const glosses = await step("waitForGlosses", { kind, ms: kind === "epub" ? 120_000 : 60_000 });
+      const glosses = await step("waitForGlosses", { kind });
       if (!glosses) {
         result.status = "no-glosses";
         result.page = await step("probe");
@@ -215,12 +211,9 @@ try {
   ai.kill();
 }
 
-if (report.epub?.status !== "pass") report.failures.push(`epub: ${report.epub?.status ?? "not run"} ${report.epub?.error ?? ""}`.trim());
-if (report.text?.status === "no-glosses" && TEXT_BOOK === "soft") {
-  report.textBookNote = "text book: no glosses (feature not on this branch)";
-  console.log(`e2e: ${report.textBookNote}; soft skip (LANTERN_E2E_TEXT_BOOK=soft)`);
-} else if (report.text?.status !== "pass") {
-  report.failures.push(`text: ${report.text?.status ?? "not run"} ${report.text?.error ?? ""}`.trim());
+for (const kind of ["epub", "text"]) {
+  const result = report[kind];
+  if (result?.status !== "pass") report.failures.push(`${kind}: ${result?.status ?? "not run"} ${result?.error ?? ""}`.trim());
 }
 if (report.failures.length) printLogs(join(process.env.LOCALAPPDATA, IDENTIFIER));
 writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2));

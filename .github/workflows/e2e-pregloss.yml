@@ -26,13 +26,6 @@ concurrency:
   group: e2e-pregloss-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  # `soft`: the plain-text book may show no glosses at all (its reader has no
-  # pregloss yet on this branch) and the run still passes, saying so. Set to
-  # `hard` once TextBookReader draws pregloss. Glosses that are drawn are
-  # checked in full either way.
-  LANTERN_E2E_TEXT_BOOK: soft
-
 jobs:
   windows:
     runs-on: windows-latest

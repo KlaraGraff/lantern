@@ -14,7 +14,7 @@
 #   STEP <name>   a screenshot of the screen, <out-dir>/macos-<name>.png
 #   RESULT i/n    a piece of the report, joined into macos-report.json
 #   DONE
-# LANTERN_E2E_TEXT_BOOK=soft (the default) or hard, as in e2e-pregloss.mjs.
+# Both books must pass, as in e2e-pregloss.mjs.
 set -euo pipefail
 
 APP_BIN=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
@@ -90,24 +90,14 @@ cp "$WORK/app.out" "$OUT/macos-app-output.txt" 2>/dev/null || true
 [ -f "$LOG" ] && tail -n 120 "$LOG" >"$OUT/macos-lantern-log.txt"
 echo "e2e: driver says $STATUS"
 [ "$STATUS" = DONE ] || { cp "$RESULT" "$OUT/macos-report.txt"; exit 1; }
-# The same verdict as e2e-pregloss.mjs: the EPUB must pass; the text book
-# must too, unless it drew no glosses at all and the mode is soft.
-LANTERN_E2E_TEXT_BOOK="${LANTERN_E2E_TEXT_BOOK:-soft}" python3 - "$RESULT" "$OUT/macos-report.json" <<'EOF'
-import json, os, sys
+python3 - "$RESULT" "$OUT/macos-report.json" <<'EOF'
+import json, sys
 report = json.loads(open(sys.argv[1]).read() or "{}")
-mode = "hard" if os.environ["LANTERN_E2E_TEXT_BOOK"] == "hard" else "soft"
-report["textBookMode"] = mode
 failures = report.setdefault("failures", [])
 for kind in ("epub", "text"):
     result = report.get(kind) or {}
     print("e2e:", kind, result.get("status"), json.dumps(result.get("checks")), json.dumps((result.get("card") or {}).get("checks")))
-    if result.get("status") == "pass":
-        continue
-    if kind == "text" and result.get("status") == "no-glosses" and mode == "soft":
-        report["textBookNote"] = "text book: no glosses (feature not on this branch)"
-        print("e2e:", report["textBookNote"], "; soft skip (LANTERN_E2E_TEXT_BOOK=soft)")
-        continue
-    if not any(item.startswith(kind + ":") for item in failures):
+    if result.get("status") != "pass" and not any(item.startswith(kind + ":") for item in failures):
         failures.append(f"{kind}: {result.get('status', 'not run')}")
 json.dump(report, open(sys.argv[2], "w"), indent=2, ensure_ascii=False)
 print("e2e: failures", failures)
