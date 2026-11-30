@@ -26,6 +26,7 @@ import {
 import {
   listenForReadingAssistanceSettingsChanged,
   readingAssistanceSettingsChanged,
+  PREGLOSS_ENABLED_SETTING_KEY,
 } from "../../components/reading-assistance-events";
 
 /**
@@ -63,7 +64,10 @@ export function useReadingAssistanceSettings() {
     limit: PASSIVE_VOCAB_DEFAULT_LIMIT,
   });
 
+  const [preglossEnabled, setPreglossEnabled] = useState(false);
+
   const applyReadingAssistanceSettings = useCallback((settings: Record<string, string>) => {
+    setPreglossEnabled(settings[PREGLOSS_ENABLED_SETTING_KEY] === "true");
     const doubleClick = settings.double_click_quick_lookup !== "false";
     const nextMarkerStyle = parseMarkerStyleConfig(settings[MARKER_STYLE_SETTING_KEY]);
     doubleClickQuickLookupRef.current = doubleClick;
@@ -139,6 +143,7 @@ export function useReadingAssistanceSettings() {
     markerStyle,
     markerStyleRef,
     passiveVocab,
+    preglossEnabled,
     readerBindings,
     readerBindingsRef,
     setMarkerStyle,

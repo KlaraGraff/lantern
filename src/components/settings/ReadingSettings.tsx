@@ -31,7 +31,7 @@ import {
   type LineSpacing,
 } from "../reader-paragraph-settings";
 import { loadCustomFonts, type CustomFontRecord } from "../custom-fonts";
-import { notifyReadingAssistanceSettingsChanged } from "../reading-assistance-events";
+import { PREGLOSS_ENABLED_SETTING_KEY, notifyReadingAssistanceSettingsChanged } from "../reading-assistance-events";
 import { ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
 import { platform } from "../../services/platform";
 import {
@@ -178,6 +178,24 @@ export default function ReadingSettings({
 }: ReadingSettingsProps) {
   const { t } = useTranslation();
   const [view, setView] = useState<ReadingView>(initialView === "passiveVocab" ? "passiveVocab" : "list");
+  // Pregloss is an auto-analysis job; this row and the job's row in
+  // 自动分析 are two doors to the same switch.
+  const [preglossEnabled, setPreglossEnabled] = useState(false);
+  useEffect(() => {
+    setPreglossEnabled(settings[PREGLOSS_ENABLED_SETTING_KEY] === "true");
+  }, [settings]);
+  const setPregloss = (enabled: boolean) => {
+    setPreglossEnabled(enabled);
+    invoke("set_auto_analysis_enabled", { jobId: "pregloss", enabled })
+      .then(() => {
+        void notifyReadingAssistanceSettingsChanged([PREGLOSS_ENABLED_SETTING_KEY]).catch(() => {});
+        showSavedToast();
+      })
+      .catch((error) => {
+        console.error("Failed to switch pregloss:", error);
+        setPreglossEnabled(!enabled);
+      });
+  };
   const [readerTheme, setReaderTheme] = useState<ReaderTheme>(getDefaultReaderTheme());
   const [customTheme, setCustomTheme] = useState<ReaderCustomTheme>(() => parseReaderCustomTheme(null));
   const [readerBackground, setReaderBackground] = useState<ReaderBackground | null>(null);
@@ -1116,6 +1134,15 @@ export default function ReadingSettings({
         </span>
         <ChevronRight size={16} className="shrink-0 text-text-muted group-hover:text-text-primary" />
       </button>
+      {/* 中英参杂 — English-book pregloss. Default off: it spends AI quota,
+          which vocabulary assist above promises never to do. */}
+      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
+        <div className="min-w-0">
+          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.pregloss.title")}</p>
+          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.pregloss.hint")}</p>
+        </div>
+        <Toggle label={t("settings.reading.pregloss.title")} checked={preglossEnabled} onChange={setPregloss} />
+      </div>
       {/* Restore defaults — last row, because it undoes every row above it. */}
       <div className="border-t border-border-light">
         <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">

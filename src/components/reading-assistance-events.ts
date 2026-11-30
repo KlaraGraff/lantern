@@ -1,5 +1,8 @@
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 
+/** The pregloss switch is an auto-analysis job, so its key follows that registry's naming. */
+export const PREGLOSS_ENABLED_SETTING_KEY = "auto_analysis_enabled_pregloss";
+
 export const READING_ASSISTANCE_SETTINGS_CHANGED = "reading-assistance-settings-changed";
 
 export interface ReadingAssistanceSettingsChangedPayload {
@@ -18,6 +21,7 @@ export const READING_ASSISTANCE_SETTING_KEYS = [
   "passive_vocab_enabled",
   "passive_vocab_style",
   "passive_vocab_limit",
+  PREGLOSS_ENABLED_SETTING_KEY,
 ] as const;
 
 export async function notifyReadingAssistanceSettingsChanged(keys: string[]) {

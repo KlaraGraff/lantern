@@ -78,6 +78,14 @@ export interface PassiveVocabDomInstallOptions {
   narrowViewport?: boolean;
   /** In a spread, annotations use the outside edge of their physical page. */
   spread?: boolean;
+  /**
+   * The reader's body line height (unitless). When given, every line is raised
+   * to fit a gloss in the gap above it and glosses stop reserving room of
+   * their own, so lines with and without a gloss are the same height. Set
+   * while pregloss is on, where glosses arrive a chapter at a time and an
+   * uneven page would jump as they do. Ruby style only.
+   */
+  uniformLineHeight?: number;
 }
 
 /**
@@ -870,6 +878,9 @@ export function installPassiveVocabAnnotations(options: PassiveVocabDomInstallOp
     }
   }
   if (useMargin) installMarginOverflowBadges(doc, rails, overflow);
+  if (!useMargin && options.uniformLineHeight) {
+    doc.head?.append(uniformLineHeightSheet(doc, options.uniformLineHeight));
+  }
   // Same deal as the marker sheet: only pages that actually hang a gloss pay
   // for the rules.
   if (rubies.length > 0) {
@@ -880,6 +891,33 @@ export function installPassiveVocabAnnotations(options: PassiveVocabDomInstallOp
   // carry a marker.
   if (markers > 0) installMarkerBehaviour(doc);
   return () => cleanupPassiveVocabAnnotations(doc);
+}
+
+/**
+ * The line height that fits a gloss between two lines: the gloss
+ * (`max(10.5px, .5em)` at line height 1.1) plus its gap needs about
+ * `0.65em + 12.5px` over the ~1.15em glyph box, i.e. `1.35em + 13px` with a
+ * little air — 2.03 at 19px, 2.28 at 14px. Never lower than the reader's own.
+ */
+export function uniformGlossLineHeight(baseLineHeight: number) {
+  return `max(${baseLineHeight}em, calc(1.35em + 13px))`;
+}
+
+function uniformLineHeightSheet(doc: Document, baseLineHeight: number) {
+  const style = doc.createElement("style");
+  style.setAttribute(PASSIVE_VOCAB_STYLE_ATTRIBUTE, "uniform");
+  const lineHeight = uniformGlossLineHeight(baseLineHeight);
+  // `html` in the selector outranks the reader stylesheet's bare `p` etc.,
+  // which also use !important.
+  style.textContent = `
+    html body, html :is(p, span, div, li, td, th, blockquote, h1, h2, h3, h4, h5, h6) {
+      line-height: ${lineHeight} !important;
+    }
+    html ruby[${PASSIVE_VOCAB_ROOT_ATTRIBUTE}] {
+      margin-top: 0;
+    }
+  `;
+  return style;
 }
 
 /** Remove all injected notes and restore each annotation's original content. */

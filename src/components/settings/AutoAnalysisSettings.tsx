@@ -6,6 +6,7 @@ import { ExternalLink } from "lucide-react";
 import Toggle from "../ui/Toggle";
 import { useSettings } from "../../hooks/useSettings";
 import { presetFor } from "./aiPresets";
+import { notifyReadingAssistanceSettingsChanged } from "../reading-assistance-events";
 import {
   compactTokens,
   consoleWindowStart,
@@ -72,6 +73,9 @@ export default function AutoAnalysisSettings() {
     setBusy(jobId);
     try {
       await invoke("set_auto_analysis_enabled", { jobId, enabled });
+      // A reader-facing job (pregloss) is switched from here as well as from
+      // Reading settings; an open reader learns of either through this event.
+      void notifyReadingAssistanceSettingsChanged([`auto_analysis_enabled_${jobId}`]).catch(() => {});
     } catch (error) {
       console.error("Failed to change an automatic analysis switch:", error);
     } finally {
@@ -90,6 +94,7 @@ export default function AutoAnalysisSettings() {
         if (!job.enabled) continue;
         try {
           await invoke("set_auto_analysis_enabled", { jobId: job.id, enabled: false });
+          void notifyReadingAssistanceSettingsChanged([`auto_analysis_enabled_${job.id}`]).catch(() => {});
         } catch (error) {
           // One job failing must not leave the rest of the switches on.
           console.error("Failed to switch off an automatic analysis job:", error);

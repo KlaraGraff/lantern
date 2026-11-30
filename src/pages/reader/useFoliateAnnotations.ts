@@ -67,8 +67,17 @@ import {
   isNarrowPassiveVocabViewport,
   passiveVocabLabel,
   selectPassiveVocab,
+  type PassiveVocabDomAnnotation,
   type PassiveVocabSettings,
 } from "../../components/passive-vocab";
+import {
+  PREGLOSS_ANNOTATION_PREFIX,
+  capPreglossPerScreen,
+  placePregloss,
+  preglossRange,
+  type VisiblePregloss,
+} from "../../components/pregloss";
+import { AUTO_LINE_SPACING_LATIN, isAutoLineSpacing } from "../../components/reader-paragraph-settings";
 import {
   cleanupChapterEndHint,
   installChapterEndHint,
@@ -372,6 +381,8 @@ interface UseFoliateAnnotationsOptions {
   supportsReflowSettings: boolean;
   readerSettings: ReaderSettingsState;
   passiveVocab: PassiveVocabSettings;
+  /** English-book pregloss (an auto-analysis job, default off). */
+  preglossEnabled?: boolean;
   readerSettingsRef: MutableRefObject<ReaderSettingsState>;
   viewRef: MutableRefObject<FoliateView | null>;
   markerStyle: MarkerStyleConfig;
@@ -404,6 +415,7 @@ export function useFoliateAnnotations({
   supportsReflowSettings,
   readerSettings,
   passiveVocab,
+  preglossEnabled = false,
   readerSettingsRef,
   viewRef,
   markerStyle,
@@ -432,6 +444,13 @@ export function useFoliateAnnotations({
     noteAnchors: NoteAnchorMark[];
   } | null>(null);
   const wordMarkWordsRef = useRef<string[]>([]);
+  // Pregloss candidates per section (spine index) for this book. Filled by
+  // `requestPregloss`; a section is only asked for once per open book.
+  const preglossRef = useRef(new Map<number, VisiblePregloss[]>());
+  const preglossRequestedRef = useRef(new Set<number>());
+  const preglossGenerationRef = useRef(0);
+  const applyPassiveVocabRef = useRef<(() => void) | null>(null);
+  const requestPreglossRef = useRef<((index: number) => void) | null>(null);
   const wordMarkExceptionsRef = useRef(new Set<string>());
 
   const applyAnnotations = useCallback(async (reapplyVisible = false) => {
@@ -630,7 +649,9 @@ export function useFoliateAnnotations({
     for (const { doc, index } of contents as Array<{ doc?: Document; index?: number }>) {
       if (!doc || typeof index !== "number") continue;
       cleanupPassiveVocabAnnotations(doc);
-      if (!passiveVocab.enabled || !supportsWordMarkers || !supportsReflowSettings) continue;
+      if (!supportsWordMarkers || !supportsReflowSettings) continue;
+      if (preglossEnabled) requestPreglossRef.current?.(index);
+      if (!passiveVocab.enabled && !preglossEnabled) continue;
       const resolveRange = (cfi: string, word?: string) => {
         try {
           const resolved = view.resolveCFI(cfi);
@@ -648,7 +669,7 @@ export function useFoliateAnnotations({
       // document that is being rewritten underneath would read positions that
       // the next insertion invalidates. Costs a second CFI resolution per
       // word; the chapter-end pass further down already pays the same price.
-      const placed = vocab.flatMap((word) => {
+      const placed = (passiveVocab.enabled ? vocab : []).flatMap((word) => {
         if (!word.cfi) return [];
         const range = resolveRange(word.cfi, word.word);
         if (!range) return [];
@@ -672,13 +693,53 @@ export function useFoliateAnnotations({
         const label = passiveVocabLabel(word.definition);
         return label ? [{ cfi: word.cfi, word: word.word, label, stage }] : [];
       });
+      // Pregloss: candidates are found by their quoted text, not a CFI, and
+      // are capped per screen on their own budget. A word that is in the
+      // vocabulary book is left to the saved-word gloss above.
+      const pregloss = preglossEnabled ? (preglossRef.current.get(index) ?? []) : [];
+      const preglossPlaced = pregloss.length === 0 ? [] : capPreglossPerScreen(
+        placePregloss(doc, pregloss, vocab.map((word) => word.word)).flatMap((entry) => {
+          const range = preglossRange(doc, entry.item.quote, entry.ordinal);
+          if (!range) return [];
+          let screen = 0;
+          if (screenSize > 0) {
+            const rect = range.getBoundingClientRect();
+            const offset = alongBlockAxis ? rect.top : rect.left;
+            if (Number.isFinite(offset)) screen = Math.floor(offset / screenSize);
+          }
+          return [{ ...entry, screen }];
+        }),
+      );
+      const preglossById = new Map(preglossPlaced.map((entry) => [
+        `${PREGLOSS_ANNOTATION_PREFIX}${entry.ordinal}:${entry.item.quote}`,
+        entry,
+      ]));
+      const preglossAnnotations: PassiveVocabDomAnnotation[] = [...preglossById].map(([cfi, entry]) => ({
+        cfi,
+        word: entry.item.quote,
+        label: entry.item.gloss,
+        stage: "definition",
+        kind: "pregloss",
+      }));
+      const settings = readerSettingsRef.current;
       installPassiveVocabAnnotations({
         doc,
-        annotations,
-        resolveRange,
+        annotations: [...annotations, ...preglossAnnotations],
+        resolveRange: (cfi, word) => {
+          const entry = preglossById.get(cfi);
+          if (!entry) return resolveRange(cfi, word);
+          const range = preglossRange(doc, entry.item.quote, entry.ordinal);
+          // Never wrap inside a gloss that is already there.
+          const container = range?.commonAncestorContainer;
+          const element = container?.nodeType === 1 ? container as Element : container?.parentElement;
+          return element?.closest("[data-passive-vocab-root]") ? null : range;
+        },
         style: passiveVocab.style,
         narrowViewport: isNarrowPassiveVocabViewport(window.innerWidth),
         spread: Number(renderer?.getAttribute?.("max-column-count")) > 1,
+        uniformLineHeight: preglossEnabled
+          ? (isAutoLineSpacing(settings.lineSpacing) ? AUTO_LINE_SPACING_LATIN : Number(settings.lineSpacing))
+          : undefined,
       });
     }
     // A second pass over the same documents for the chapter-end line. Kept
@@ -839,6 +900,7 @@ export function useFoliateAnnotations({
     onMarkBookFinished,
     openLearningCard,
     passiveVocab,
+    preglossEnabled,
     readerSettingsRef,
     reviewChapterEndHint,
     supportsReflowSettings,
@@ -846,6 +908,55 @@ export function useFoliateAnnotations({
     t,
     viewRef,
   ]);
+
+  useEffect(() => {
+    applyPassiveVocabRef.current = () => applyPassiveVocabAnnotations();
+  }, [applyPassiveVocabAnnotations]);
+
+  // New book, or the switch turned off: forget what was fetched, so turning
+  // it back on asks again (the backend answers from its cache).
+  useEffect(() => {
+    preglossRef.current = new Map();
+    preglossRequestedRef.current = new Set();
+    preglossGenerationRef.current += 1;
+  }, [bookId, preglossEnabled]);
+
+  /**
+   * Fetch one section's pregloss: first whatever is already cached (instant,
+   * no AI), then let the backend fill any chunk it has not seen yet and read
+   * again. The next section is prepared in the background so turning the page
+   * into it does not wait. Every failure is silent — the chapter simply reads
+   * without pregloss, which is what it looked like before.
+   */
+  const requestPregloss = useCallback((index: number) => {
+    if (!bookId || isTextBook || !preglossEnabled) return;
+    if (preglossRequestedRef.current.has(index)) return;
+    preglossRequestedRef.current.add(index);
+    const generation = preglossGenerationRef.current;
+    const store = (items: VisiblePregloss[]) => {
+      if (generation !== preglossGenerationRef.current) return;
+      const previous = preglossRef.current.get(index) ?? [];
+      preglossRef.current.set(index, items);
+      if (items.length > 0 || previous.length > 0) applyPassiveVocabRef.current?.();
+    };
+    const visible = () => invoke<VisiblePregloss[]>("pregloss_visible", { bookId, sectionIndex: index });
+    void (async () => {
+      const cached = await visible().catch(() => [] as VisiblePregloss[]);
+      store(cached);
+      try {
+        await invoke("pregloss_section", { bookId, sectionIndex: index });
+        store(await visible());
+      } catch {
+        return;
+      }
+      if (!preglossRequestedRef.current.has(index + 1)) {
+        void invoke("pregloss_section", { bookId, sectionIndex: index + 1 }).catch(() => {});
+      }
+    })();
+  }, [bookId, isTextBook, preglossEnabled]);
+  useEffect(() => {
+    requestPreglossRef.current = requestPregloss;
+  }, [requestPregloss]);
 
   const applyFoliateMarkerStyles = useCallback(() => {
     const view = viewRef.current;
@@ -1097,7 +1208,7 @@ export function useFoliateAnnotations({
     readerSettings.showNewVocabMarkers,
     readerSettings.showLearningMarkers,
   ].join(":");
-  const passiveVocabSignature = `${passiveVocab.enabled}:${passiveVocab.style}:${passiveVocab.limit}`;
+  const passiveVocabSignature = `${passiveVocab.enabled}:${passiveVocab.style}:${passiveVocab.limit}:${preglossEnabled}:${preglossEnabled ? readerSettings.lineSpacing : ""}`;
   // Theme is in here too, not just the toggle: the chapter-end line's colour is
   // baked into inline styles at install time (the iframe cannot see the host's
   // CSS variables), so a theme switch has to force a reinstall to repaint it,

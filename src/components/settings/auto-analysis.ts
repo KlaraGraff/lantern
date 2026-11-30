@@ -87,7 +87,7 @@ export function needsUnit(tokens: number, scale: TokenScale): boolean {
  * a book's life first. Also the tie-break the console sorts rows by, and the
  * i18n key for the "when does this run" label each row carries.
  */
-export const TRIGGER_ORDER = ["book_imported", "book_finished", "daily", "batch"] as const;
+export const TRIGGER_ORDER = ["book_imported", "chapter_opened", "book_finished", "daily", "batch"] as const;
 
 /**
  * Console groups: by *what a job is for*, not by when it runs.
@@ -101,9 +101,10 @@ export const TRIGGER_ORDER = ["book_imported", "book_finished", "daily", "batch"
  * A job id this build does not know about falls into `other` rather than
  * vanishing: a switch the reader cannot see is a switch they cannot turn off.
  */
-export const FAMILY_ORDER = ["retrieval", "review", "personalization", "other"] as const;
+export const FAMILY_ORDER = ["reading", "retrieval", "review", "personalization", "other"] as const;
 
 const JOB_FAMILY: Record<string, string> = {
+  pregloss: "reading",
   grounding_context: "retrieval",
   person_aliases: "retrieval",
   reading_review: "review",

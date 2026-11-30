@@ -165,6 +165,8 @@ pub struct VisiblePregloss {
     pub quote: String,
     pub lemma: String,
     pub kind: PreglossKind,
+    /// CEFR level the model gave; the card sends it back with feedback.
+    pub level: String,
     pub gloss: String,
     pub key: bool,
     /// Where the chunk this came from starts in the section, for placing it.
@@ -193,6 +195,7 @@ pub fn select(
                 quote: item.quote,
                 lemma: item.lemma,
                 kind: item.kind,
+                level: item.level,
                 gloss: item.gloss,
                 key: item.key,
                 chunk_char_start,
