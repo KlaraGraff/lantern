@@ -130,6 +130,13 @@ tauri-plugin-process = "=2.3.1"
 # the same primitive the plugin uses — hence the same crate, not a hash.
 minisign-verify = "0.2"
 
+# Taptic feedback for `[data-haptic]` taps (src/services/haptics.ts). The plugin
+# has no desktop implementation worth compiling, so it exists for phones only —
+# registered under `#[cfg(mobile)]` in lib.rs and permitted in
+# `capabilities/mobile.json`.
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+tauri-plugin-haptics = "=2.4.2"
+
 # These back the iCloud Drive integration in icloud.rs and the coordinated
 # append in sync/log.rs. Widened from `target_os = "macos"` to the whole Apple
 # vendor in P5 (docs/roadmap/mobile-ios.md): iOS needs the same Foundation

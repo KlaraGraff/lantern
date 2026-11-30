@@ -6,6 +6,7 @@ import { AlertTriangle, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-r
 import i18n, { defaultExplanationMode } from "../../i18n";
 import Select from "../ui/Select";
 import Toggle from "../ui/Toggle";
+import Stepper from "../ui/Stepper";
 import ClearVocabProfileDialog from "../ClearVocabProfileDialog";
 import {
   COUNT_FAMILIAR_SETTING_KEY,
@@ -13,7 +14,7 @@ import {
   countFamiliarFrom,
   shelfCoverageFrom,
 } from "../../pages/book-details/coverage-view";
-import { ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
+import { SETTINGS_ROW_TEXT, SETTINGS_ROW, ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
 import { LANGUAGE_OPTIONS } from "./languageOptions";
 import { notifyAllReaders } from "../../utils/notifyReaders";
 import {
@@ -123,6 +124,13 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
   );
   const [lookupHistoryRetention, setLookupHistoryRetention] = useState("0");
   const [profileSoftLimit, setProfileSoftLimit] = useState("1200");
+  const saveProfileSoftLimit = async (raw: string) => {
+    const normalized = String(Math.max(200, Math.min(10000, parseInt(raw, 10) || 1200)));
+    setProfileSoftLimit(normalized);
+    if (normalized !== settings["profile.soft_limit"]) {
+      await saveWithFeedback(["profile.soft_limit"], () => save("profile.soft_limit", normalized));
+    }
+  };
   const [cefrLevel, setCefrLevel] = useState("B1");
   const [cefrSource, setCefrSource] = useState("manual");
   const [explanationMode, setExplanationMode] = useState<string>(() => defaultExplanationMode(i18n.language));
@@ -904,8 +912,8 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
         )}
       </section>
 
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.lookupHistoryRetention")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.general.lookupHistoryRetentionHint")}</p>
         </div>
@@ -930,32 +938,25 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
         />
       </div>
 
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3 border-t border-black/10">
-        <div className="min-w-0">
+      <div className={`${SETTINGS_ROW} border-t border-black/10`}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.learner.profileSoftLimit")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.learner.profileSoftLimitHint")}</p>
         </div>
-        <input
-          type="number"
+        <Stepper
+          label={t("settings.learner.profileSoftLimit")}
           min={200}
           max={10000}
           step={100}
-          value={profileSoftLimit}
-          onChange={(event) => setProfileSoftLimit(event.target.value)}
-          onBlur={async () => {
-            const parsed = Math.max(200, Math.min(10000, parseInt(profileSoftLimit, 10) || 1200));
-            const normalized = String(parsed);
-            setProfileSoftLimit(normalized);
-            if (normalized !== settings["profile.soft_limit"]) {
-              await saveWithFeedback(["profile.soft_limit"], () => save("profile.soft_limit", normalized));
-            }
-          }}
-          className={`field-soft ${ROW_CONTROL_WIDTH} h-9 rounded-lg bg-bg-input px-3 text-[13px] font-medium text-text-primary text-center outline-none`}
+          value={Math.max(200, Math.min(10000, parseInt(profileSoftLimit, 10) || 1200))}
+          onChange={(next) => setProfileSoftLimit(String(next))}
+          onBlur={() => void saveProfileSoftLimit(profileSoftLimit)}
+          onStep={(next) => void saveProfileSoftLimit(String(next))}
         />
       </div>
 
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3 border-t border-black/10">
-        <div className="min-w-0">
+      <div className={`${SETTINGS_ROW} border-t border-black/10`}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.coverage.countFamiliar")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.coverage.countFamiliarHint")}</p>
         </div>
@@ -968,8 +969,8 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
         />
       </div>
 
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3 border-t border-black/10">
-        <div className="min-w-0">
+      <div className={`${SETTINGS_ROW} border-t border-black/10`}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.coverage.showOnShelf")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.coverage.showOnShelfHint")}</p>
         </div>
@@ -982,8 +983,8 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
         />
       </div>
 
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3 border-t border-black/10">
-        <div className="min-w-0">
+      <div className={`${SETTINGS_ROW} border-t border-black/10`}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.coverage.clearProfile")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.coverage.clearProfileHint")}</p>
         </div>

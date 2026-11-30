@@ -12,6 +12,7 @@ import { installBuiltinFontFaces, installCjkFontFaces } from "./components/built
 import { applyAppZoom, readAppZoom } from "./services/app-zoom-window";
 import { installFocusZoomGuard } from "./services/focus-zoom-guard";
 import { installKeyboardViewport } from "./services/keyboard-viewport";
+import { installHaptics } from "./services/haptics";
 
 // Install global fault sinks before anything else runs. On macOS 12 / Safari
 // 15.1 a missing runtime API can throw at module top-level or inside the PDF
@@ -27,6 +28,9 @@ installFocusZoomGuard();
 // first paint, and a route that opens with a field already focused would
 // otherwise lay itself out one keyboard too tall.
 installKeyboardViewport();
+
+// `[data-haptic]` taps; a no-op off a phone (`platform.hasHaptics`).
+installHaptics();
 
 // Polyfill Map.getOrInsertComputed for PDF.js v5.5+ (Stage 3 proposal, not yet in WebKit)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

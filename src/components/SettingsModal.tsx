@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { invoke } from "@tauri-apps/api/core";
 import { X, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import GeneralSettings from "./settings/GeneralSettings";
 import ProfileContent from "./ProfileContent";
@@ -294,6 +295,26 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
   const [aiDirty, setAiDirty] = useState(false);
   const aiSaveRef = useRef<(() => void) | null>(null);
 
+  // The two root-list values that are not in `settings`: whether a model is
+  // set up, and whether iCloud sync is on. Asked each time the list shows, so
+  // coming back from 对话模型 after adding one shows it at once.
+  const atNarrowRoot = open && isNarrow && activeSection === null;
+  const [modelsReady, setModelsReady] = useState<boolean | null>(null);
+  const [syncOn, setSyncOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!atNarrowRoot) return;
+    let live = true;
+    invoke<{ enabled: boolean }[]>("ai_list_profiles")
+      .then((profiles) => { if (live) setModelsReady(profiles.some((profile) => profile.enabled)); })
+      .catch(() => {});
+    if (platform.hasFolderSync) {
+      invoke<{ sync_enabled: boolean }>("sync_status")
+        .then((status) => { if (live) setSyncOn(status.sync_enabled); })
+        .catch(() => {});
+    }
+    return () => { live = false; };
+  }, [atNarrowRoot]);
+
   if (!open) return null;
 
   // The desktop sidebar: one row per section, read off the same table the
@@ -411,6 +432,12 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
         const language = settings.language || i18n.language;
         return LANGUAGE_OPTIONS.find((option) => option.value === language)?.label;
       }
+      if (row.id === "models" && modelsReady !== null) {
+        return t(modelsReady ? "settings.rootValue.modelsConnected" : "settings.rootValue.modelsNone");
+      }
+      if (row.id === "library" && syncOn !== null) {
+        return t(syncOn ? "settings.rootValue.syncOn" : "settings.rootValue.syncOff");
+      }
       return undefined;
     };
 
@@ -519,9 +546,17 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                             key={row.id}
                             type="button"
                             onClick={() => requestRow(row)}
-                            className={`${ROOT_ROW_CLASS} cursor-pointer hover:bg-bg-input`}
+                            data-haptic="light"
+                            data-press="none"
+                            className={`${ROOT_ROW_CLASS} cursor-pointer hover:bg-bg-input active:bg-bg-input`}
                           >
-                            <Icon className="size-4 shrink-0 text-text-muted touch:size-[19px]" />
+                            <span
+                              aria-hidden="true"
+                              className="flex size-6 shrink-0 items-center justify-center rounded-[6px] text-white touch:size-[30px] touch:rounded-[8px]"
+                              style={{ backgroundColor: row.tile }}
+                            >
+                              <Icon className="size-3.5 touch:size-[18px]" strokeWidth={2.1} />
+                            </span>
                             <span className="truncate">{rowLabel(row)}</span>
                             <span className="ml-auto max-w-[150px] truncate pl-2 text-[13px] font-normal text-text-muted touch:text-[14px]">
                               {value}

@@ -253,7 +253,7 @@ export default function BookDetails() {
             type="button"
             onClick={() => navigate("/")}
             aria-label={isNarrow ? t("bookDetails.backToLibrary") : undefined}
-            className="flex h-11 shrink-0 items-center gap-1.5 text-[13px] text-text-secondary hover:text-text-primary md:h-auto"
+            className="flex h-11 min-w-11 shrink-0 items-center gap-1.5 text-[13px] text-text-secondary hover:text-text-primary md:h-auto md:min-w-0"
           >
             <ArrowLeft size={isNarrow ? 20 : 15} aria-hidden="true" />
             <span className="hidden md:inline">{t("bookDetails.backToLibrary")}</span>

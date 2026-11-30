@@ -743,15 +743,14 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
               </span>
             )}
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2 md:flex-nowrap md:justify-normal md:gap-0">
+          {/* One row on a phone: 翻卡 on the left, the four icon tools packed
+              together on the right. They used to take two rows — the button
+              alone, then the icons strung out under it — which read as loose
+              parts rather than one toolbar. A desktop has the `LearnTodayRow`
+              cards instead of the button. */}
+          <div className="flex items-center justify-end md:justify-normal">
             {contentTab === "vocab" && (
-              // Full width on a phone, so the row below it is the four icon
-              // buttons and nothing else. Left to wrap on its own, six controls
-              // in a 440pt row put five on the first line and stranded the
-              // sixth — the list-view toggle — alone on a second line with a
-              // hand's width of empty space beside it. A desktop has the
-              // `LearnTodayRow` cards instead.
-              <div className="flex w-full items-center gap-2 md:hidden">
+              <div className="mr-auto flex min-w-0 items-center md:hidden">
                 <Button
                   variant="secondary"
                   size="md"
@@ -1202,7 +1201,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                             type="button"
                             onClick={() => toggleEntrySelection(entry)}
                             aria-label={selected ? t("vocab.bulk.unselect") : t("vocab.bulk.select")}
-                            className="absolute top-4 left-4 size-5 flex items-center justify-center text-text-muted hover:text-accent-text cursor-pointer"
+                            className="tap-44 absolute top-4 left-4 size-5 touch:size-7 touch:top-3 touch:left-3 flex items-center justify-center text-text-muted hover:text-accent-text cursor-pointer"
                           >
                             {selected ? <CheckSquare size={15} className="text-accent-text" /> : <Square size={15} />}
                           </button>
@@ -1211,7 +1210,8 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                             // `touch:` is `(pointer: coarse)`: Tailwind compiles
                             // `group-hover:` behind `(hover: hover)`, so on a finger
                             // this stays `opacity-0` forever without it.
-                            className="absolute top-4 right-4 p-1 rounded hover:bg-bg-surface/80 cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity touch:opacity-100"
+                            aria-label={t("common.delete")}
+                            className="tap-44 absolute top-4 right-4 p-1 rounded hover:bg-bg-surface/80 cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity touch:opacity-100"
                           >
                             <Trash2 size={15} className="text-text-muted" />
                           </button>
@@ -1272,7 +1272,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                             type="button"
                             onClick={() => toggleEntrySelection(entry)}
                             aria-label={selected ? t("vocab.bulk.unselect") : t("vocab.bulk.select")}
-                            className="mt-1 size-5 shrink-0 flex items-center justify-center text-text-muted hover:text-accent-text cursor-pointer"
+                            className="tap-44 mt-1 size-5 touch:size-7 shrink-0 flex items-center justify-center text-text-muted hover:text-accent-text cursor-pointer"
                           >
                             {selected ? <CheckSquare size={15} className="text-accent-text" /> : <Square size={15} />}
                           </button>
@@ -1365,8 +1365,10 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                             )}
                             <span className="text-[11px] text-text-muted">{timeAgo(entry.primary.created_at)}</span>
                             <button
+                              type="button"
                               onClick={(event) => { event.stopPropagation(); requestDeleteEntry(entry); }}
-                              className="p-1 rounded hover:bg-bg-surface/80 cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity touch:opacity-100"
+                              aria-label={t("common.delete")}
+                              className="tap-44 size-7 flex items-center justify-center rounded hover:bg-bg-surface/80 cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity touch:opacity-100"
                             >
                               <Trash2 size={14} className="text-text-muted" />
                             </button>

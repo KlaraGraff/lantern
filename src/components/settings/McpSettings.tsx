@@ -5,6 +5,7 @@ import { Check, Copy, MessageSquareText, ShieldAlert, PenLine } from "lucide-rea
 import { COPIED_FEEDBACK_MS } from "../../utils/clipboard";
 import Toggle from "../ui/Toggle";
 import type { SettingsProps } from "./types";
+import { SETTINGS_ROW, SETTINGS_ROW_TEXT } from "./types";
 
 interface IntegrationStatus {
   claude_code: boolean;
@@ -89,8 +90,8 @@ export default function McpSettings(_props: SettingsProps) {
   return (
     <div>
       {/* Claude Code CLI */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
             {t("settings.mcp.claudeCode")}
           </p>
@@ -107,8 +108,8 @@ export default function McpSettings(_props: SettingsProps) {
       </div>
 
       {/* Codex CLI */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
             {t("settings.mcp.codex")}
           </p>
@@ -131,7 +132,7 @@ export default function McpSettings(_props: SettingsProps) {
       <div className="h-px bg-border-light mt-4" />
 
       {/* Write access */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
+      <div className={SETTINGS_ROW}>
         <div className="flex items-start gap-2">
           <PenLine size={14} className="text-amber-500 shrink-0 mt-1" />
           <div>
