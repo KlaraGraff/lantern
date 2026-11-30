@@ -9,7 +9,9 @@ name: Warm caches
 #     (rust-cache, shared key `e2e-debug`, keyed by Cargo.lock and rustc);
 #   - npm's download cache (setup-node, keyed by package-lock.json; the Tauri
 #     CLI comes from it, as @tauri-apps/cli);
-#   - the public-domain test book and ECDICT (.github/actions/test-assets).
+#   - the public-domain test book and ECDICT (.github/actions/test-assets);
+#   - for the iPhone Simulator check, the same Rust cache built for
+#     aarch64-apple-ios-sim (shared key `e2e-ios`, job `warm-ios`).
 # It reruns when the lock files change, and twice a week so that GitHub's
 # 7-day eviction never drops the caches and a new stable rustc is picked up.
 on:
@@ -24,6 +26,7 @@ on:
       - package-lock.json
       - .github/workflows/warm-caches.yml
       - .github/actions/test-assets/**
+      - src-tauri/gen/apple/project.yml
 
 permissions:
   contents: read
@@ -60,3 +63,33 @@ jobs:
       - working-directory: src-tauri
         run: cargo test --lib --no-run
       - uses: ./.github/actions/test-assets
+
+  # The iPhone Simulator check (e2e-ios-sim.yml) builds for another target,
+  # so it keeps its own Rust cache under the shared key `e2e-ios`.
+  warm-ios:
+    name: Warm (iOS Simulator)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: e2e-ios
+      - run: command -v xcodegen || brew install xcodegen
+      - run: npm ci
+      - run: npx tauri ios build --debug --target aarch64-sim --ci
+      - working-directory: src-tauri
+        run: cargo test --lib --no-run

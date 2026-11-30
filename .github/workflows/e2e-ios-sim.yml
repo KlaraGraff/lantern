@@ -1,0 +1,92 @@
+name: E2E iOS Simulator
+
+# Smoke check of the iPhone build on an iPhone Simulator, before a build goes
+# onto a real phone. Builds a CI-only debug app for the Simulator with
+# scripts/e2e-ios-smoke-driver.js inside it, seeds a public-domain book, then
+# in the app: shelf → open the book → turn pages → select a word → back to
+# the shelf → reopen at the same place, collecting page errors and crashes.
+# Screenshots and the report go up as the `e2e-ios-sim` artifact.
+#
+# Caches (all restored on a PR from main, where warm-caches.yml saves them):
+#   - Rust deps + target for the Simulator app and the host lib test binary:
+#     rust-cache, shared key `e2e-ios`, keyed by Cargo.lock and rustc;
+#   - npm's download cache: setup-node, keyed by package-lock.json;
+#   - the test book: .github/actions/test-assets.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/e2e-ios-sim.yml
+      - scripts/e2e-ios-*
+      - src-tauri/gen/apple/**
+      - src-tauri/tauri.conf.json
+      - src-tauri/Cargo.toml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-ios-sim-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LANG: en_US.UTF-8
+  LC_ALL: en_US.UTF-8
+
+jobs:
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: e2e-ios
+      - run: command -v xcodegen || brew install xcodegen
+      - run: npm ci
+      - uses: ./.github/actions/test-assets
+        id: assets
+      # The driver goes into this CI-only build; a release build never has it.
+      - name: Build the Simulator app with the smoke driver
+        run: |
+          echo '{"build":{"beforeBuildCommand":"npm run build && node scripts/e2e-ios-smoke-inject.mjs"}}' > "$RUNNER_TEMP/e2e.conf.json"
+          start=$SECONDS
+          npx tauri ios build --debug --target aarch64-sim --ci --config "$RUNNER_TEMP/e2e.conf.json"
+          echo "e2e: Simulator build took $((SECONDS - start))s"
+          app=$(find src-tauri/gen/apple/build -name '*.app' -type d -path '*sim*' | head -1)
+          [ -n "$app" ] || app=$(find src-tauri/gen/apple/build -name '*.app' -type d | head -1)
+          echo "e2e: app $app"
+          # The frontend is embedded at compile time (AGENTS.md): check the driver shipped.
+          strings -a "$app/Lantern" | grep -q e2e-ios-smoke-driver || { echo "e2e: the driver is not in the build"; exit 1; }
+          echo "APP=$app" >> "$GITHUB_ENV"
+      - name: Run the app on an iPhone Simulator
+        run: scripts/e2e-ios-smoke.sh "$APP" "${{ steps.assets.outputs.dir }}/pride.epub" "$RUNNER_TEMP/e2e-ios"
+      - name: Print the results into the log
+        if: always()
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs"), path = require("path");
+            const dir = process.argv[1];
+            for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+              if (!/\.(json|txt|ips|crash)$/.test(name)) continue;
+              const data = fs.readFileSync(path.join(dir, name)).toString("base64");
+              console.log(`E2E-FILE ${name}`);
+              for (let i = 0; i < data.length; i += 4000) console.log(data.slice(i, i + 4000));
+              console.log("E2E-END");
+            }' "$RUNNER_TEMP/e2e-ios"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-ios-sim
+          path: ${{ runner.temp }}/e2e-ios
