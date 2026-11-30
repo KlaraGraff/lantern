@@ -189,7 +189,7 @@ pub fn select(
                     probability_known(theta, item_difficulty(&item, rank_of(&item.lemma))) < 0.5
                 }
             };
-            show.then(|| VisiblePregloss {
+            show.then_some(VisiblePregloss {
                 quote: item.quote,
                 lemma: item.lemma,
                 kind: item.kind,
