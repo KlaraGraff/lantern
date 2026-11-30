@@ -50,6 +50,14 @@ import { resolveLineSpacing } from "./reader-paragraph-settings";
 import { classifyReaderTapInBox, type TapZone } from "../pages/reader/tap-zones";
 import { isNarrowNow } from "../hooks/useIsNarrow";
 import { isCoarsePointer } from "../hooks/useCoarsePointer";
+import {
+  PREGLOSS_CHANGED_EVENT,
+  capPreglossPerScreen,
+  placePreglossInBlocks,
+  type BlockPregloss,
+  type VisiblePregloss,
+} from "./pregloss";
+import { passiveVocabRubyCss, spreadGlosses, uniformGlossLineHeight } from "./passive-vocab";
 
 interface TextBookReaderProps {
   bookId: string;
@@ -84,6 +92,29 @@ interface TextBookReaderProps {
   onTapZone?: (zone: TapZone) => void;
   chromeOpenRef?: MutableRefObject<boolean>;
   oneHandModeRef?: MutableRefObject<boolean>;
+  /** English-book pregloss (an auto-analysis job, default off). */
+  preglossEnabled?: boolean;
+  /** A tap on a pregloss gloss; `data` is the wrapper's `data-pregloss` JSON. */
+  onPreglossTap?: (interaction: ReaderInteraction, data: string) => void;
+}
+
+/**
+ * How much of a section one pregloss request covers, in characters. A text
+ * book without headings is a single section, and asking for all of it would
+ * send the whole book at once; a window is about three of the backend's
+ * chunks, and the next one is prepared while the reader is in this one.
+ */
+const PREGLOSS_WINDOW_CHARS = 30_000;
+
+const NO_PREGLOSS: BlockPregloss[] = [];
+
+function preglossKey(entry: BlockPregloss) {
+  return `${entry.block}:${entry.start}:${entry.end}`;
+}
+
+/** What the tapped gloss's card shows, as the EPUB reader writes it. */
+function preglossPayload(item: VisiblePregloss) {
+  return JSON.stringify({ lemma: item.lemma, kind: item.kind, level: item.level, gloss: item.gloss });
 }
 
 export interface TextBookPageNavigation {
@@ -332,6 +363,8 @@ function renderHighlightedBlock(
   automaticWords: Set<string>,
   automaticExceptions: Set<string>,
   lookupOccurrenceMarks: ResolvedLookupMark[],
+  pregloss: BlockPregloss[] = NO_PREGLOSS,
+  hiddenPregloss: ReadonlySet<string> = new Set(),
 ): ReactNode[] {
   const manualRanges = highlights
     .flatMap((highlight, priority) => {
@@ -385,18 +418,28 @@ function renderHighlightedBlock(
     })),
   ].sort((a, b) => a.start - b.start || a.end - b.end || a.priority - b.priority);
 
-  if (ranges.length === 0) return [block.text];
+  if (ranges.length === 0 && pregloss.length === 0) return [block.text];
 
   // Split at every boundary instead of advancing a single cursor per stored
   // range. The old renderer skipped an entire later range when its start was
   // inside an earlier one, including the non-overlapping text after it.
-  const boundaries = [...new Set(ranges.flatMap((range) => [range.start, range.end]))]
+  // A pregloss span adds its own two boundaries, so every segment is either
+  // wholly inside one gloss or outside them all, and the gloss wraps whole
+  // segments below. Placement never lets two glosses overlap.
+  const boundaries = [...new Set([
+    ...ranges.flatMap((range) => [range.start, range.end]),
+    ...pregloss.flatMap((entry) => [entry.start, entry.end]),
+  ])]
     .sort((left, right) => left - right);
+  const glossAt = (start: number, end: number) => (
+    pregloss.findIndex((entry) => entry.start < end && entry.end > start)
+  );
   const segments: Array<{
     start: number;
     end: number;
     highlight: Highlight | null;
     kind: "manual" | "automatic" | "automaticFaded" | null;
+    gloss?: number;
   }> = [];
   let previous = 0;
   for (let index = 0; index < boundaries.length - 1; index += 1) {
@@ -415,19 +458,58 @@ function renderHighlightedBlock(
 
   const coalesced = segments.reduce<typeof segments>((result, segment) => {
     if (segment.end <= segment.start) return result;
+    const gloss = glossAt(segment.start, segment.end);
     const last = result[result.length - 1];
     if (last?.end === segment.start
       && last.kind === segment.kind
-      && last.highlight?.id === segment.highlight?.id) {
+      && last.highlight?.id === segment.highlight?.id
+      && last.gloss === gloss) {
       last.end = segment.end;
     } else {
-      result.push({ ...segment });
+      result.push({ ...segment, gloss });
     }
     return result;
   }, []);
 
   const nodes: ReactNode[] = [];
-  for (const segment of coalesced) {
+  // While a gloss's segments are being rendered they collect here, and the
+  // gloss wraps them once its last one is in.
+  let glossChildren: ReactNode[] = [];
+  const pushNode = (node: ReactNode, gloss: number | undefined, next: number | undefined) => {
+    const entry = gloss === undefined || gloss < 0 ? undefined : pregloss[gloss];
+    if (!entry) {
+      nodes.push(node);
+      return;
+    }
+    glossChildren.push(node);
+    if (next === gloss) return;
+    const children = glossChildren;
+    glossChildren = [];
+    const key = preglossKey(entry);
+    const payload = preglossPayload(entry.item);
+    // Over the per-screen cap: kept as a measurable plain span (the cap is
+    // worked out from where every candidate lands) and reads as a plain word.
+    nodes.push(hiddenPregloss.has(key) ? (
+      <span key={`pregloss:${key}`} data-pregloss-key={key}>{children}</span>
+    ) : (
+      // Same element and attributes the EPUB install writes, so the shared
+      // ruby rules draw it and a tap finds `data-pregloss` the same way.
+      <ruby
+        key={`pregloss:${key}`}
+        className="lantern-passive-vocab-ruby"
+        data-passive-vocab-root=""
+        data-passive-vocab-ruby-text={entry.item.gloss}
+        data-passive-vocab-kind={entry.saved ? "saved" : "pregloss"}
+        data-pregloss={payload}
+        data-pregloss-key={key}
+      >
+        {children}
+      </ruby>
+    ));
+  };
+  for (let index = 0; index < coalesced.length; index += 1) {
+    const segment = coalesced[index];
+    const next = coalesced[index + 1]?.gloss;
     if (segment.kind === "automatic" || segment.kind === "automaticFaded") {
       const faded = segment.kind === "automaticFaded";
       const configured = effectiveAutomaticMarkerStyle(markerStyle);
@@ -435,7 +517,7 @@ function renderHighlightedBlock(
       // — inline CSS here, SVG rects there — which is why the arithmetic lives
       // in `lookup-fade.ts` and neither renderer keeps its own copy.
       const automaticStyle = faded ? fadedLookupMarkStyle(configured) : configured;
-      nodes.push(
+      pushNode(
         <span
           key={`${segment.kind}:${segment.start}:${segment.end}`}
           style={markerStyleCss(
@@ -446,14 +528,16 @@ function renderHighlightedBlock(
         >
           {block.text.slice(segment.start, segment.end)}
         </span>,
+        segment.gloss,
+        next,
       );
       continue;
     }
     if (!segment.highlight) {
-      nodes.push(block.text.slice(segment.start, segment.end));
+      pushNode(block.text.slice(segment.start, segment.end), segment.gloss, next);
       continue;
     }
-    nodes.push(
+    pushNode(
       <mark
         key={`${segment.highlight.id}:${segment.start}:${segment.end}`}
         className="cursor-pointer"
@@ -474,6 +558,8 @@ function renderHighlightedBlock(
       >
         {block.text.slice(segment.start, segment.end)}
       </mark>,
+      segment.gloss,
+      next,
     );
   }
   return nodes;
@@ -595,6 +681,8 @@ function TextBookReader({
   onTapZone,
   chromeOpenRef,
   oneHandModeRef,
+  preglossEnabled = false,
+  onPreglossTap,
 }: TextBookReaderProps) {
   const [document, setDocument] = useState<TextBookDocument | null>(null);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
@@ -603,6 +691,14 @@ function TextBookReader({
   const [lookupOccurrenceMarks, setLookupOccurrenceMarks] = useState<LookupOccurrenceMark[]>([]);
   const [wordFormWords, setWordFormWords] = useState<string[]>([]);
   const [preparationPending, setPreparationPending] = useState(false);
+  const [preglossBySection, setPreglossBySection] = useState<ReadonlyMap<number, VisiblePregloss[]>>(() => new Map());
+  const [hiddenPregloss, setHiddenPregloss] = useState<ReadonlySet<string>>(() => new Set());
+  const [savedWords, setSavedWords] = useState<string[]>([]);
+  const preglossRequestedRef = useRef(new Set<string>());
+  const preglossPrefetchedRef = useRef(new Set<string>());
+  const preglossSignaturesRef = useRef(new Map<number, string>());
+  const preglossGenerationRef = useRef(0);
+  const requestPreglossAtRef = useRef<((sourceOffset: number) => void) | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
   const renderedBlocksRef = useRef<RenderedBlockEntry[]>([]);
@@ -678,6 +774,132 @@ function TextBookReader({
       : [],
     [lookupOccurrenceMarks, settings.lookupMarkersNeverFade, settings.showLookupMarkers],
   );
+
+  // Pregloss. A text book's pregloss "section" is a table-of-contents entry,
+  // exactly as the backend's text extraction numbers them: the blocks before
+  // the second entry are section 0, and a book with no contents is one
+  // section. The reader asks for the window around where it is.
+  const preglossSectionBounds = useCallback((section: number) => {
+    const toc = document?.toc ?? [];
+    const start = section === 0 ? 0 : (toc[section]?.source_offset ?? 0);
+    const end = toc[section + 1]?.source_offset ?? Number.POSITIVE_INFINITY;
+    return { start, end };
+  }, [document]);
+
+  const storePregloss = useCallback((generation: number, section: number, items: VisiblePregloss[]) => {
+    if (generation !== preglossGenerationRef.current) return;
+    const signature = JSON.stringify(items);
+    if (preglossSignaturesRef.current.get(section) === signature) return;
+    preglossSignaturesRef.current.set(section, signature);
+    setPreglossBySection((current) => new Map(current).set(section, items));
+  }, []);
+
+  /**
+   * Same order as the EPUB reader: whatever is cached first (instant, no AI),
+   * then let the backend fill the chunks of this window it has not seen and
+   * read again, then prepare the next window. Every failure is silent — the
+   * page reads without glosses, as it did before.
+   */
+  const requestPreglossAt = useCallback((sourceOffset: number) => {
+    if (!document || !preglossEnabled) return;
+    const generation = preglossGenerationRef.current;
+    const section = tocIndexAtOffset(document, sourceOffset);
+    const bounds = preglossSectionBounds(section);
+    const windowIndex = Math.max(0, Math.floor((sourceOffset - bounds.start) / PREGLOSS_WINDOW_CHARS));
+    const range = (target: number, index: number) => {
+      const from = preglossSectionBounds(target).start + index * PREGLOSS_WINDOW_CHARS;
+      return { bookId, sectionIndex: target, fromChar: from, toChar: from + PREGLOSS_WINDOW_CHARS };
+    };
+    const prefetchNext = () => {
+      const nextStart = bounds.start + (windowIndex + 1) * PREGLOSS_WINDOW_CHARS;
+      const lastEnd = documentBlocks[documentBlocks.length - 1]?.source_end ?? 0;
+      const next = nextStart < Math.min(bounds.end, lastEnd)
+        ? range(section, windowIndex + 1)
+        : section + 1 < document.toc.length ? range(section + 1, 0) : null;
+      if (!next) return;
+      const key = `${next.sectionIndex}:${next.fromChar}`;
+      if (preglossRequestedRef.current.has(key) || preglossPrefetchedRef.current.has(key)) return;
+      preglossPrefetchedRef.current.add(key);
+      void invoke("pregloss_section", next).catch(() => {});
+    };
+    const current = range(section, windowIndex);
+    const key = `${section}:${current.fromChar}`;
+    if (preglossRequestedRef.current.has(key)) return;
+    preglossRequestedRef.current.add(key);
+    const visible = () => invoke<VisiblePregloss[]>("pregloss_visible", { bookId, sectionIndex: section });
+    void (async () => {
+      storePregloss(generation, section, await visible().catch(() => [] as VisiblePregloss[]));
+      try {
+        await invoke("pregloss_section", current);
+        storePregloss(generation, section, await visible());
+      } catch {
+        return;
+      }
+      if (generation === preglossGenerationRef.current) prefetchNext();
+    })();
+  }, [bookId, document, documentBlocks, preglossEnabled, preglossSectionBounds, storePregloss]);
+
+  useEffect(() => {
+    requestPreglossAtRef.current = requestPreglossAt;
+  }, [requestPreglossAt]);
+
+  // New book, new document, or the switch flipped: forget what was fetched
+  // and ask again for where the reader is (the backend answers from its
+  // cache). The card's 这个我会 / 详细讲讲 do the same, through the event.
+  useEffect(() => {
+    const reset = () => {
+      preglossGenerationRef.current += 1;
+      preglossRequestedRef.current = new Set();
+      preglossPrefetchedRef.current = new Set();
+      preglossSignaturesRef.current = new Map();
+      setPreglossBySection(new Map());
+      const location = parseTextLocation(initialLocationRef.current);
+      if (location && progressReadyRef.current) requestPreglossAtRef.current?.(location.start);
+    };
+    reset();
+    window.addEventListener(PREGLOSS_CHANGED_EVENT, reset);
+    return () => window.removeEventListener(PREGLOSS_CHANGED_EVENT, reset);
+  }, [bookId, document, preglossEnabled]);
+
+  // The vocabulary book, so a pregloss word that is in it is drawn as one of
+  // the reader's own ("查过的") — text books have no saved-word gloss of
+  // their own for it to give way to.
+  useEffect(() => {
+    if (!preglossEnabled) return;
+    let cancelled = false;
+    const refresh = () => {
+      invoke<Array<{ word: string }>>("list_vocab_words", { bookId })
+        .then((words) => {
+          if (!cancelled) setSavedWords(words.map((word) => word.word));
+        })
+        .catch(() => {});
+    };
+    refresh();
+    window.addEventListener("vocab-changed", refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("vocab-changed", refresh);
+    };
+  }, [bookId, preglossEnabled]);
+
+  const preglossByBlock = useMemo(() => {
+    const byBlock = new Map<number, BlockPregloss[]>();
+    if (!preglossEnabled || !document) return byBlock;
+    for (const [section, items] of preglossBySection) {
+      if (items.length === 0) continue;
+      const blocks = documentBlocks
+        .filter((block) => tocIndexAtOffset(document, block.source_start) === section)
+        .map((block) => ({ start: block.source_start, text: block.text }));
+      for (const entry of placePreglossInBlocks(blocks, items, savedWords)) {
+        const list = byBlock.get(entry.block) ?? [];
+        list.push(entry);
+        byBlock.set(entry.block, list);
+      }
+    }
+    byBlock.forEach((list) => list.sort((left, right) => left.start - right.start));
+    return byBlock;
+  }, [document, documentBlocks, preglossBySection, preglossEnabled, savedWords]);
+  const hasPregloss = preglossByBlock.size > 0;
 
   const updateEffectivePageColumns = useCallback(() => {
     const container = containerRef.current;
@@ -1034,6 +1256,7 @@ function TextBookReader({
           const sourceOffset = Math.min(Math.max(0, restored.start), sourceEnd);
           const normalizedLocation = textLocation(sourceOffset);
           initialLocationRef.current = normalizedLocation;
+          requestPreglossAtRef.current?.(sourceOffset);
           const progress = Math.round((sourceOffset / Math.max(1, sourceEnd)) * 100);
           const tocIndex = tocIndexAtOffset(document, sourceOffset);
           onProgress(
@@ -1047,6 +1270,8 @@ function TextBookReader({
           );
         }
         progressReadyRef.current = true;
+        // A book opened at its start has no restore scroll to report from.
+        if (!restored) requestPreglossAtRef.current?.(0);
       });
     });
     return () => {
@@ -1121,6 +1346,7 @@ function TextBookReader({
       : Math.round((sourceOffset / Math.max(1, sourceEnd)) * 100);
     const location = textLocation(sourceOffset);
     initialLocationRef.current = location;
+    requestPreglossAtRef.current?.(sourceOffset);
     const tocIndex = tocIndexAtOffset(document, sourceOffset);
     onProgress(
       Math.min(100, Math.max(0, progress)),
@@ -1240,6 +1466,20 @@ function TextBookReader({
     if (isInteractiveReaderTarget(event.target) || (event.target as Element | null)?.closest?.("mark")) return;
     const selection = window.getSelection();
     if (selection && !selection.isCollapsed) return;
+    // A pregloss gloss opens its own small card instead of the word menu, on
+    // every width — the same call the EPUB reader makes for the same tap.
+    const preglossTarget = (event.target as Element | null)?.closest?.("[data-pregloss]");
+    const preglossData = preglossTarget?.getAttribute("data-pregloss");
+    if (preglossTarget && preglossData && onPreglossTap) {
+      const range = window.document.createRange();
+      range.selectNodeContents(preglossTarget);
+      const interaction = interactionFromRange(range, "word-menu");
+      if (interaction) {
+        doubleClickSelectionRef.current = null;
+        onPreglossTap(interaction, preglossData);
+        return;
+      }
+    }
     // Below the breakpoint a tap that lands on a word opens it, and only a
     // tap that misses every word falls back to the three tap zones — the same
     // trade the foliate reader makes in `useReaderInteractions`, for the same
@@ -1307,7 +1547,7 @@ function TextBookReader({
     // repaints the card mid-flight, the accepted cost of a first click that
     // never waits. Mirrors the foliate reader.
     onInteraction(interaction);
-  }, [chromeOpenRef, interactionFromRange, onInteraction, oneHandModeRef, onTapZone]);
+  }, [chromeOpenRef, interactionFromRange, onInteraction, onPreglossTap, oneHandModeRef, onTapZone]);
 
   const handleTextDoubleClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     cancelSelectionMenu();
@@ -1530,6 +1770,8 @@ function TextBookReader({
             automaticWordSet,
             automaticExceptionSet,
             visibleLookupOccurrenceMarks,
+            preglossByBlock.get(block.source_start),
+            hiddenPregloss,
           );
           const attributes = {
             "data-text-source-start": block.source_start,
@@ -1539,9 +1781,14 @@ function TextBookReader({
             const startsChapterPage = isPaginated
               && block.starts_page === true
               && block.source_start !== firstDocumentBlockStart;
-            const headingStyle = startsChapterPage
-              ? { breakBefore: "column", pageBreakBefore: "always" } as React.CSSProperties
-              : undefined;
+            // With pregloss on every line is raised to fit a gloss above it,
+            // headings included, as the EPUB reader's uniform rule does.
+            const headingStyle = {
+              ...(startsChapterPage
+                ? { breakBefore: "column", pageBreakBefore: "always" } as React.CSSProperties
+                : undefined),
+              ...(preglossEnabled ? { lineHeight: uniformGlossLineHeight(1.375) } : undefined),
+            };
             return block.depth === 0 ? (
               <h2 key={block.source_start} {...attributes} style={headingStyle} className={`mb-8 mt-14 text-[1.35em] font-semibold leading-snug ${className}`}>
                 {content}
@@ -1561,7 +1808,12 @@ function TextBookReader({
               isCjk: isCjkParagraph,
               noIndent: isFirstParagraphInChunk || previousBlock?.kind === "heading",
             }),
-            lineHeight: resolveLineSpacing(settings.lineSpacing, isCjkParagraph),
+            // Pregloss on: one line height for every line, whether or not it
+            // carries a gloss yet — glosses arrive a window at a time, and an
+            // uneven page would jump as they do.
+            lineHeight: preglossEnabled
+              ? uniformGlossLineHeight(resolveLineSpacing(settings.lineSpacing, isCjkParagraph))
+              : resolveLineSpacing(settings.lineSpacing, isCjkParagraph),
           };
           return (
             <p key={block.source_start} {...attributes} style={paragraphStyle} className={`mb-5 whitespace-pre-wrap ${className}`}>
@@ -1577,15 +1829,83 @@ function TextBookReader({
     document,
     firstDocumentBlockStart,
     flashOffset,
+    hiddenPregloss,
     highlights,
     isPaginated,
     markerStyle,
     onHighlightClick,
+    preglossByBlock,
+    preglossEnabled,
     readerFontFamily,
     paragraphSettings,
     settings.lineSpacing,
     visibleLookupOccurrenceMarks,
   ]);
+
+  // The per-screen cap and the nudge that keeps two glosses on one line off
+  // each other both need the laid-out page, so they run after render. With
+  // the uniform line height a gloss changes no line's height, so hiding one
+  // over the cap does not move the others and this settles in one pass.
+  const layoutPregloss = useCallback(() => {
+    const container = containerRef.current;
+    const article = articleRef.current;
+    if (!container || !article) return;
+    const nodes = Array.from(article.querySelectorAll<HTMLElement>("[data-pregloss-key]"));
+    if (nodes.length === 0) {
+      setHiddenPregloss((current) => (current.size === 0 ? current : new Set()));
+      return;
+    }
+    const entries = new Map<string, BlockPregloss>();
+    preglossByBlock.forEach((list) => list.forEach((entry) => entries.set(preglossKey(entry), entry)));
+    const articleRect = article.getBoundingClientRect();
+    const screenSize = isPaginated
+      ? Math.max(1, container.clientWidth / effectivePageColumns)
+      : Math.max(1, container.clientHeight);
+    const measured = nodes.flatMap((node) => {
+      const key = node.dataset.preglossKey ?? "";
+      const entry = entries.get(key);
+      const rect = node.getClientRects()[0];
+      if (!entry || !rect) return [];
+      const offset = isPaginated ? rect.left - articleRect.left : rect.top - articleRect.top;
+      return [{ key, item: entry.item, screen: Math.floor(Math.max(0, offset) / screenSize) }];
+    });
+    const kept = new Set(capPreglossPerScreen(measured).map((entry) => entry.key));
+    const hidden = measured.filter((entry) => !kept.has(entry.key)).map((entry) => entry.key);
+    setHiddenPregloss((current) => (
+      current.size === hidden.length && hidden.every((key) => current.has(key)) ? current : new Set(hidden)
+    ));
+    // React keeps the element across renders, so last pass's nudge is
+    // cleared before measuring again.
+    const rubies = Array.from(article.querySelectorAll<HTMLElement>("ruby[data-pregloss-key]"));
+    rubies.forEach((ruby) => ruby.style.removeProperty("--lantern-passive-vocab-shift"));
+    spreadGlosses(rubies);
+  }, [effectivePageColumns, isPaginated, preglossByBlock]);
+
+  useLayoutEffect(() => {
+    if (!hasPregloss) {
+      setHiddenPregloss((current) => (current.size === 0 ? current : new Set()));
+      return;
+    }
+    layoutPregloss();
+  }, [hasPregloss, layoutPregloss, renderedDocument]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!hasPregloss || !container) return;
+    let frame: number | null = null;
+    const observer = new ResizeObserver(() => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        layoutPregloss();
+      });
+    });
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  }, [hasPregloss, layoutPregloss]);
 
   return (
     <div
@@ -1617,6 +1937,14 @@ function TextBookReader({
             columnFill: isPaginated ? "auto" : undefined,
           }}
         >
+          {hasPregloss && (
+            // The shared ruby rules, plus the uniform line height's one change
+            // to them: the line already has room, so the word reserves none.
+            <style data-text-book-pregloss="">
+              {`${passiveVocabRubyCss()}
+              .text-book-reader ruby[data-passive-vocab-root] { margin-top: 0; }`}
+            </style>
+          )}
           {renderedDocument}
         </article>
       )}

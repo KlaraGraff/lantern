@@ -459,7 +459,18 @@ export function passiveVocabGlossFontPx(basePx: number) {
 function rubyStyleSheet(doc: Document) {
   const style = doc.createElement("style");
   style.setAttribute(PASSIVE_VOCAB_STYLE_ATTRIBUTE, "");
-  style.textContent = `
+  style.textContent = passiveVocabRubyCss();
+  return style;
+}
+
+/**
+ * The ruby gloss rules on their own, for a reader that renders its glosses
+ * itself (the plain-text book renders them with React rather than wrapping
+ * the DOM afterwards). Every rule is keyed on the wrapper's own attributes,
+ * so it touches nothing else on the page it lands in.
+ */
+export function passiveVocabRubyCss() {
+  return `
     ruby[${PASSIVE_VOCAB_ROOT_ATTRIBUTE}] {
       display: inline-block;
       position: relative;
@@ -491,7 +502,6 @@ function rubyStyleSheet(doc: Document) {
       opacity: .38;
     }
   `;
-  return style;
 }
 
 /**
@@ -499,7 +509,7 @@ function rubyStyleSheet(doc: Document) {
  * annotation in the document is in place — measuring as each one is inserted
  * would read positions that the next insertion invalidates.
  */
-function spreadGlosses(wrappers: HTMLElement[]) {
+export function spreadGlosses(wrappers: HTMLElement[]) {
   if (wrappers.length < 2) return;
   let boxes: PassiveVocabGlossBox[];
   try {

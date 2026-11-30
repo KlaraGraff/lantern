@@ -198,3 +198,103 @@ export function capPreglossPerScreen<T extends { item: VisiblePregloss; screen: 
   }
   return placed.filter((entry) => keep.has(entry));
 }
+
+/** One paragraph of a plain-text book, as the text-book reader renders it. */
+export interface PreglossTextBlock {
+  /** The block's `source_start`, which is also its chunk's `chunkCharStart`. */
+  start: number;
+  /** The text as rendered; offsets below are into this string. */
+  text: string;
+}
+
+/** A candidate pinned to a span of one text-book block. */
+export interface BlockPregloss {
+  item: VisiblePregloss;
+  /** The block's `source_start`. */
+  block: number;
+  /** Rendered offsets into the block's text. */
+  start: number;
+  end: number;
+  /** As in `PlacedPregloss`: drawn as a "查过的" gloss. */
+  saved: boolean;
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Whole-word occurrences of `quote`, letting any run of whitespace in the
+ * quote match any run in the text: the backend sent the model the paragraph
+ * with its whitespace collapsed, while a text book renders its own line breaks.
+ */
+export function flexibleQuoteOccurrences(text: string, quote: string) {
+  const out: Array<{ at: number; length: number }> = [];
+  const trimmed = quote.trim();
+  if (!trimmed) return out;
+  const pattern = new RegExp(trimmed.split(/\s+/).map(escapeRegExp).join("\\s+"), "gu");
+  for (const match of text.matchAll(pattern)) {
+    const at = match.index ?? 0;
+    const length = match[0].length;
+    const wordStart = !isWordChar(trimmed[0]) || !isWordChar(text[at - 1]);
+    const wordEnd = !isWordChar(trimmed[trimmed.length - 1]) || !isWordChar(text[at + length]);
+    if (wordStart && wordEnd) out.push({ at, length });
+  }
+  return out;
+}
+
+/**
+ * The text-book twin of `placePregloss`. A plain-text book knows where each
+ * chunk starts (`chunkCharStart` is its first block's `source_start`), so a
+ * candidate is looked for from its own chunk onwards rather than from the top
+ * of the section, and lands on the first occurrence no earlier candidate took.
+ * A candidate that would overlap one already placed is dropped, as the EPUB
+ * install drops a range inside an existing gloss.
+ */
+export function placePreglossInBlocks(
+  blocks: PreglossTextBlock[],
+  items: VisiblePregloss[],
+  savedWords: Iterable<string> = [],
+): BlockPregloss[] {
+  const saved = new Set([...savedWords].map((word) => word.toLowerCase()));
+  const taken = new Map<number, Array<[number, number]>>();
+  const placed: BlockPregloss[] = [];
+  const cache = new Map<string, Array<{ at: number; length: number }>>();
+  const occurrences = (block: PreglossTextBlock, quote: string) => {
+    const key = `${block.start}\u0000${quote}`;
+    let found = cache.get(key);
+    if (!found) {
+      found = flexibleQuoteOccurrences(block.text, quote);
+      cache.set(key, found);
+    }
+    return found;
+  };
+  for (const item of items) {
+    const from = item.chunkCharStart ?? Number.NEGATIVE_INFINITY;
+    const first = blocks.findIndex((block) => block.start >= from);
+    if (first === -1) continue;
+    let spot: BlockPregloss | null = null;
+    for (let index = first; index < blocks.length && !spot; index += 1) {
+      const block = blocks[index];
+      const used = taken.get(block.start) ?? [];
+      for (const { at, length } of occurrences(block, item.quote)) {
+        const end = at + length;
+        if (used.some(([start, stop]) => at < stop && end > start)) continue;
+        spot = {
+          item,
+          block: block.start,
+          start: at,
+          end,
+          saved: saved.has(item.lemma.toLowerCase())
+            || saved.has(item.quote.toLowerCase())
+            || Boolean(item.lookedUp),
+        };
+        used.push([at, end]);
+        taken.set(block.start, used);
+        break;
+      }
+    }
+    if (spot) placed.push(spot);
+  }
+  return placed;
+}
