@@ -19,6 +19,7 @@ pub mod dictionary_glance;
 pub mod enhanced_fonts;
 pub mod explanations;
 pub mod followup_difficulty;
+pub mod pregloss;
 pub mod fonts;
 pub mod language_assessments;
 pub mod level_observation;
