@@ -628,10 +628,7 @@ pub(crate) fn import_external_paths(paths: Vec<PathBuf>, app: AppHandle) {
         // Absent on the startup failure page, where there is no library to
         // import into.
         let (Some(db), Some(sync)) = (app.try_state::<Db>(), app.try_state::<SyncWriter>()) else {
-            log::warn!(
-                "import: ignoring {} dropped file(s), the library is not open",
-                paths.len()
-            );
+            log::warn!("import: ignoring {} dropped file(s), the library is not open", paths.len());
             return;
         };
         import_paths(paths, &db, &sync, &app);

@@ -1566,11 +1566,7 @@ mod tests {
         drop(db);
         // The book file went with whatever broke the database.
         fs::remove_file(library.path().join("books/a.epub")).unwrap();
-        fs::write(
-            library.path().join(crate::db::DB_FILE_NAME),
-            b"not a database",
-        )
-        .unwrap();
+        fs::write(library.path().join(crate::db::DB_FILE_NAME), b"not a database").unwrap();
         for suffix in ["-wal", "-shm"] {
             let _ = fs::remove_file(
                 library
