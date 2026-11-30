@@ -567,4 +567,171 @@ mod tests {
         }
         assert_eq!(vocab_hint(&db.reader()).unwrap(), vec!["gaunt", "hesitate"]);
     }
+
+    fn fixture(name: &str) -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tests/fixtures/e2e")
+            .join(name)
+    }
+
+    /// What the stand-in AI service (scripts/e2e-fake-ai.mjs) answers a
+    /// passage: the fixture rows whose Chinese word is in it.
+    fn fake_answer(passage: &str) -> String {
+        let answer: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(fixture("weave-answer.json")).unwrap())
+                .unwrap();
+        let rows: Vec<_> = answer["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| passage.contains(row[0].as_str().unwrap()))
+            .cloned()
+            .collect();
+        serde_json::json!({ "items": rows }).to_string()
+    }
+
+    fn add_vocab_word(conn: &Connection, word: &str, definition: &str) {
+        conn.execute(
+            "INSERT INTO vocab_words (id, book_id, word, definition, mastery, created_at, updated_at)
+             VALUES (?1, NULL, ?1, ?2, 'new', 1, 1)",
+            params![word, definition],
+        )
+        .unwrap();
+    }
+
+    /// The real-app check relies on these fixtures weaving enough words on
+    /// a fresh library, with one vocabulary word and some first-time hints.
+    #[test]
+    fn the_e2e_fixture_weaves_words_on_a_fresh_library() {
+        let dir = TempDir::new().unwrap();
+        let db = Db::init(dir.path()).unwrap();
+        // The EPUB only: a text book is prepared in the background by the
+        // running app first. Both are cut from the same story.
+        let sync = crate::sync::writer::SyncWriter::new("e2e".into());
+        let books = vec![crate::commands::books::do_import_epub(
+            fixture("weave-lamp.epub").to_str().unwrap(),
+            &db,
+            &sync,
+        )
+        .unwrap()];
+        add_vocab_word(&db.conn.lock().unwrap(), "envelope", "信封");
+        for book in &books {
+            let source = match resolve_readable_source(&db, &book.id).unwrap() {
+                BookSource::Ready(source) => source,
+                _ => panic!("{} is not readable", book.id),
+            };
+            let sections = extract_source_text(&db, &book.id, &source).unwrap();
+            let mut drawn = Vec::new();
+            for section in &sections {
+                let chunks = chunk_section(&section.blocks, CHUNK_TOKEN_BUDGET);
+                if !mostly_han(&chunks) {
+                    continue;
+                }
+                futures::executor::block_on(ensure_chunks(
+                    &db,
+                    &book.id,
+                    section.section_index,
+                    &chunks,
+                    &[],
+                    |messages| {
+                        let answer = fake_answer(&messages[1].content);
+                        async move { Ok(answer) }
+                    },
+                ))
+                .unwrap();
+                let visible = crate::commands::weave_select::visible_for(
+                    &db,
+                    &book.id,
+                    section.section_index,
+                )
+                .unwrap();
+                drawn.push((section.section_index, visible));
+            }
+            let all: Vec<_> = drawn.iter().flat_map(|(_, visible)| visible).collect();
+            println!(
+                "{} {}: {:?}",
+                book.format,
+                book.id,
+                drawn
+                    .iter()
+                    .map(|(index, visible)| (
+                        index,
+                        visible
+                            .iter()
+                            .map(|item| format!(
+                                "{}={}/{}",
+                                item.quote, item.english, item.priority
+                            ))
+                            .collect::<Vec<_>>()
+                    ))
+                    .collect::<Vec<_>>()
+            );
+            assert!(drawn.len() >= 2, "{}: two Chinese chapters", book.format);
+            assert!(
+                drawn.iter().all(|(_, visible)| visible.len() >= 3),
+                "{}: at least three words a chapter",
+                book.format
+            );
+            assert!(all
+                .iter()
+                .any(|item| item.in_vocab && item.english == "envelope"));
+            assert!(all.iter().filter(|item| item.needs_anchor).count() >= 3);
+        }
+    }
+
+    /// Seeds the real-app check (scripts/e2e-weave.mjs, e2e-weave-macos.sh):
+    /// a Chinese EPUB and a Chinese plain-text book, a keyless profile that
+    /// points at the stand-in AI service, the weave switch on and one word in
+    /// the vocabulary book. Run only on a CI runner: it writes into
+    /// `LANTERN_E2E_DIR`.
+    #[test]
+    #[ignore]
+    fn e2e_weave_phase() {
+        let env = |key: &str| std::env::var(key).unwrap_or_else(|_| panic!("{key}"));
+        let dir = std::path::PathBuf::from(env("LANTERN_E2E_DIR"));
+        let out = std::path::PathBuf::from(env("LANTERN_E2E_OUT"));
+        std::fs::create_dir_all(&out).unwrap();
+        let db = Db::init(&dir).unwrap();
+        let sync = crate::sync::writer::SyncWriter::new("e2e".into());
+        let epub =
+            crate::commands::books::do_import_epub(&env("LANTERN_E2E_EPUB"), &db, &sync).unwrap();
+        let text =
+            crate::commands::books::do_import_text(&env("LANTERN_E2E_TEXT"), "txt", &db, &sync)
+                .unwrap();
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute("DELETE FROM ai_profiles", []).unwrap();
+            conn.execute(
+                "INSERT INTO ai_profiles (id, label, provider, auth_mode, base_url, model, temperature, enabled, priority, created_at, updated_at)
+                 VALUES ('e2e-simulated-ai', 'Simulated AI', 'lmstudio', 'api_key', ?1, 'e2e-simulated', 0.3, 1, 0, 0, 0)",
+                params![env("LANTERN_E2E_AI_URL")],
+            )
+            .unwrap();
+            for (key, value) in [
+                ("onboarding_state", "done"),
+                ("auto_analysis_enabled_weave", "true"),
+                ("ai_background_profile_id", "e2e-simulated-ai"),
+            ] {
+                conn.execute(
+                    "INSERT INTO settings (key, value, updated_at, updated_by_device)
+                     VALUES (?1, ?2, 0, '')
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    params![key, value],
+                )
+                .unwrap();
+            }
+            add_vocab_word(&conn, "envelope", "信封");
+            assert!(crate::commands::auto_analysis::is_enabled(&conn, JOB_ID));
+        }
+        std::fs::write(
+            out.join("books.json"),
+            serde_json::json!([
+                { "id": epub.id, "title": epub.title, "format": epub.format },
+                { "id": text.id, "title": text.title, "format": text.format },
+            ])
+            .to_string(),
+        )
+        .unwrap();
+        println!("e2e: seeded {} and {} with weave on", epub.id, text.id);
+    }
 }

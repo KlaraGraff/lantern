@@ -14,7 +14,10 @@
 //   translation request (its system message is
 //   `commands::sentence_gloss::prompt`, its user message numbered `[n] …`
 //   sentences) gets the first sentence of at least 25 words, as a C2 syntax
-//   sentence with a fixed Chinese line; anything else a short line of text. The answer goes out in small pieces, as a real model streams
+//   sentence with a fixed Chinese line; a weave request (its system message
+//   is `commands::weave::prompt`) gets the rows of
+//   tests/fixtures/e2e/weave-answer.json whose Chinese word is in the passage;
+//   anything else a short line of text. The answer goes out in small pieces, as a real model streams
 //   (or whole, to a request that asks for no stream).
 // - GET …/models lists one model.
 // Every request is appended to [requests.log] (path, and the first 300
@@ -33,6 +36,8 @@ const PREGLOSS_MARK = "You prepare reading glosses";
 const SENTENCE_MARK = "Pick only the sentences";
 const SENTENCE_MIN_WORDS = 25;
 const SENTENCE_TRANSLATION = "这是一句难句的中文译文，用来测试排版。";
+const WEAVE = JSON.parse(readFileSync(join(root, "tests/fixtures/e2e/weave-answer.json"), "utf8")).items;
+const WEAVE_MARK = "by swapping a few";
 const CHAT = "E2E simulated answer: this reply comes from the test's stand-in AI service, not a real model.";
 const MODEL = "e2e-simulated";
 
@@ -70,6 +75,10 @@ function answerFor(body) {
     const hard = sentences.find(({ text }) => text.trim().split(/\s+/).length >= SENTENCE_MIN_WORDS);
     const items = hard ? [{ n: hard.n, level: "C2", reason: "syntax", translation: SENTENCE_TRANSLATION }] : [];
     return JSON.stringify({ items });
+  }
+  if (everything.includes(WEAVE_MARK)) {
+    const passage = lastUserText(body);
+    return JSON.stringify({ items: WEAVE.filter(([quote]) => passage.includes(quote)) });
   }
   if (everything.includes(PREGLOSS_MARK)) {
     const passage = lastUserText(body);

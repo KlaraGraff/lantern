@@ -1,0 +1,18 @@
+{
+  "items": [
+    ["犹豫", "hesitate", "hesitate", "B1", 1],
+    ["沉重", "heavy", "heavy", "A2", 1],
+    ["安静", "quiet", "quiet", "A2", 1],
+    ["窗户", "window", "window", "A1", 1],
+    ["院子", "yard", "yard", "A2", 2],
+    ["信封", "envelope", "envelope", "B1", 1],
+    ["叹", "sigh", "sigh", "B1", 1],
+    ["微笑", "smile", "smile", "A2", 1],
+    ["抽屉", "drawer", "drawer", "B1", 1],
+    ["记忆", "memory", "memory", "A2", 1],
+    ["故事", "story", "story", "A1", 1],
+    ["决定", "decide", "decide", "A2", 1],
+    ["褪色", "faded", "fade", "B2", 2],
+    ["外套", "coat", "coat", "A2", 1]
+  ]
+}
