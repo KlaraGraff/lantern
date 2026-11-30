@@ -312,3 +312,14 @@ test("install leaves words inside an existing gloss alone", () => {
   assert.deepEqual(installWeave(doc, [item("犹豫", "hesitate", { needsAnchor: true })]), []);
   assert.equal(doc.querySelectorAll("[data-weave]").length, 0);
 });
+
+test("a thin space only where the English meets a Han character", () => {
+  const text = `站在门口，犹豫了一下。旧信封，上面。抽屉${FILLER}`;
+  const plan = planWeave(text, [item("犹豫", "hesitate"), item("信封", "envelope"), item("抽屉", "drawer")]);
+  const pads = plan.placements.map((entry) => [entry.item.english, entry.padStart, entry.padEnd]);
+  assert.deepEqual(pads, [
+    ["hesitate", false, true],
+    ["envelope", true, false],
+    ["drawer", false, true],
+  ]);
+});

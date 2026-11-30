@@ -56,6 +56,13 @@ export interface WeavePlacement {
   end: number;
   /** Draw the Chinese above the English here. */
   gloss: boolean;
+  /**
+   * Which sides get a thin space: only where the English meets a Han
+   * character. Next to punctuation, a space, or a line's edge it would read
+   * as a stray gap ("门口， hesitate").
+   */
+  padStart: boolean;
+  padEnd: boolean;
 }
 
 /** "This word's hint lives at the ordinal-th occurrence of its quote here." */
@@ -79,6 +86,9 @@ export const WEAVE_DATA_ATTRIBUTE = "data-weave";
 const WEAVE_TEXT_ATTRIBUTE = "data-weave-text";
 const WEAVE_GLOSS_ATTRIBUTE = "data-weave-gloss";
 const WEAVE_HIDDEN_ATTRIBUTE = "data-weave-hidden";
+/** `start`, `end` or `both`: where the English needs a thin space. */
+const WEAVE_PAD_ATTRIBUTE = "data-weave-pad";
+const HAN_CHAR = /\p{Script=Han}/u;
 
 /** Share of a section's words swapped, and Han characters per Chinese word. */
 const WEAVE_DENSITY = 0.03;
@@ -237,6 +247,8 @@ export function planWeave(text: string, items: VisibleWeave[], options: WeavePla
     start,
     end,
     gloss: !item.inVocab && (anchor || (item.needsAnchor && first.get(item.quote)?.start === start)),
+    padStart: start > 0 && HAN_CHAR.test(text[start - 1]),
+    padEnd: end < text.length && HAN_CHAR.test(text[end]),
   }));
   const anchors = [...first.values()]
     .filter(({ item }) => item.needsAnchor && !item.inVocab && item.glossOrdinal === null)
@@ -319,6 +331,9 @@ export function weaveWrapperAttributes(placement: WeavePlacement) {
       [WEAVE_DATA_ATTRIBUTE]: weavePayload(placement.item),
       [WEAVE_TEXT_ATTRIBUTE]: placement.item.english,
       ...(placement.gloss ? { [WEAVE_GLOSS_ATTRIBUTE]: placement.item.quote } : {}),
+      ...(placement.padStart || placement.padEnd
+        ? { [WEAVE_PAD_ATTRIBUTE]: placement.padStart && placement.padEnd ? "both" : placement.padStart ? "start" : "end" }
+        : {}),
     } as Record<string, string>,
     inner: {
       [PASSIVE_VOCAB_ROOT_ATTRIBUTE]: "",
@@ -329,8 +344,8 @@ export function weaveWrapperAttributes(placement: WeavePlacement) {
 }
 
 /**
- * The English is the outer wrapper's `::before` (thin spaces keep it off the
- * Hanzi), in the book's own font and colour; the Chinese inside is shrunk to
+ * The English is the outer wrapper's `::before` (a thin space keeps it off a
+ * neighbouring Hanzi, not off punctuation), in the book's own font and colour; the Chinese inside is shrunk to
  * nothing but stays in the page. The one-time hint is the outer `::after`,
  * drawn above the word exactly like a pregloss gloss.
  */
@@ -341,8 +356,17 @@ export function weaveCss() {
       cursor: pointer;
     }
     span[${WEAVE_DATA_ATTRIBUTE}]::before {
-      content: "\\2009" attr(${WEAVE_TEXT_ATTRIBUTE}) "\\2009";
+      content: attr(${WEAVE_TEXT_ATTRIBUTE});
       white-space: nowrap;
+    }
+    span[${WEAVE_PAD_ATTRIBUTE}="start"]::before {
+      content: "\\2009" attr(${WEAVE_TEXT_ATTRIBUTE});
+    }
+    span[${WEAVE_PAD_ATTRIBUTE}="end"]::before {
+      content: attr(${WEAVE_TEXT_ATTRIBUTE}) "\\2009";
+    }
+    span[${WEAVE_PAD_ATTRIBUTE}="both"]::before {
+      content: "\\2009" attr(${WEAVE_TEXT_ATTRIBUTE}) "\\2009";
     }
     span[${WEAVE_HIDDEN_ATTRIBUTE}] {
       font-size: 0;
