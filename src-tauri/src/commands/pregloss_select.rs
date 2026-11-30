@@ -38,7 +38,7 @@ const COLD_START_BIAS: f64 = 0.4;
 const COLD_START_EVIDENCE: i64 = 12;
 
 /// Rank at which a reader of this level knows a word about half the time.
-fn level_rank(level: &str) -> f64 {
+pub(crate) fn level_rank(level: &str) -> f64 {
     match level {
         "A1" => 700.0,
         "A2" => 2_000.0,
@@ -138,7 +138,7 @@ pub fn load_estimate(conn: &Connection) -> AppResult<Estimate> {
     Ok(estimate)
 }
 
-fn overrides(conn: &Connection) -> AppResult<HashMap<(String, String), bool>> {
+pub(crate) fn overrides(conn: &Connection) -> AppResult<HashMap<(String, String), bool>> {
     let mut statement = conn.prepare("SELECT lemma, sense, known FROM pregloss_feedback")?;
     let rows = statement.query_map([], |row| {
         Ok((
@@ -149,7 +149,7 @@ fn overrides(conn: &Connection) -> AppResult<HashMap<(String, String), bool>> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-fn lemma_key(lemma: &str) -> String {
+pub(crate) fn lemma_key(lemma: &str) -> String {
     lemma.trim().to_lowercase()
 }
 
