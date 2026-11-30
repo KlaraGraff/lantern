@@ -578,6 +578,62 @@ mod tests {
         assert!(!crate::commands::auto_analysis::is_enabled(&conn, JOB_ID));
     }
 
+    /// Seeds the app's data dir for the real-app pregloss check
+    /// (`scripts/e2e-pregloss.mjs`, `scripts/e2e-pregloss-macos.sh`): an
+    /// English EPUB and an English plain-text book, the first-run card done,
+    /// pregloss switched on, and one keyless LM Studio profile — also the
+    /// background profile pregloss runs on — pointed at `$LANTERN_E2E_AI_URL`,
+    /// where the stand-in AI service answers. No real model or API key.
+    #[test]
+    #[ignore = "run by scripts/e2e-pregloss.mjs and scripts/e2e-pregloss-macos.sh"]
+    fn e2e_pregloss_phase() {
+        let env = |key: &str| std::env::var(key).unwrap_or_else(|_| panic!("{key}"));
+        let dir = std::path::PathBuf::from(env("LANTERN_E2E_DIR"));
+        let out = std::path::PathBuf::from(env("LANTERN_E2E_OUT"));
+        std::fs::create_dir_all(&out).unwrap();
+        let db = Db::init(&dir).unwrap();
+        let sync = crate::sync::writer::SyncWriter::new("e2e".into());
+        let epub =
+            crate::commands::books::do_import_epub(&env("LANTERN_E2E_EPUB"), &db, &sync).unwrap();
+        let text =
+            crate::commands::books::do_import_text(&env("LANTERN_E2E_TEXT"), "txt", &db, &sync)
+                .unwrap();
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute("DELETE FROM ai_profiles", []).unwrap();
+            conn.execute(
+                "INSERT INTO ai_profiles (id, label, provider, auth_mode, base_url, model, temperature, enabled, priority, created_at, updated_at)
+                 VALUES ('e2e-simulated-ai', 'Simulated AI', 'lmstudio', 'api_key', ?1, 'e2e-simulated', 0.3, 1, 0, 0, 0)",
+                params![env("LANTERN_E2E_AI_URL")],
+            )
+            .unwrap();
+            for (key, value) in [
+                ("onboarding_state", "done"),
+                ("auto_analysis_enabled_pregloss", "true"),
+                ("ai_background_profile_id", "e2e-simulated-ai"),
+            ] {
+                conn.execute(
+                    "INSERT INTO settings (key, value, updated_at, updated_by_device)
+                     VALUES (?1, ?2, 0, '')
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    params![key, value],
+                )
+                .unwrap();
+            }
+            assert!(crate::commands::auto_analysis::is_enabled(&conn, JOB_ID));
+        }
+        std::fs::write(
+            out.join("books.json"),
+            serde_json::json!([
+                { "id": epub.id, "title": epub.title, "format": epub.format },
+                { "id": text.id, "title": text.title, "format": text.format },
+            ])
+            .to_string(),
+        )
+        .unwrap();
+        println!("e2e: seeded {} and {} with pregloss on", epub.id, text.id);
+    }
+
     #[test]
     fn a_window_keeps_only_the_chunks_it_overlaps() {
         let blocks = vec![
