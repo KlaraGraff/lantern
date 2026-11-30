@@ -107,6 +107,34 @@
     };
   }
 
+  /**
+   * Text book: the headings of chapters that show a word the stand-in AI
+   * glosses on screen but got no pregloss placed at all (drawn, or held back
+   * by the per-screen cap as a plain `[data-pregloss-key]` span). A text
+   * book's pregloss sections are its chapters, so this is a chapter the
+   * reader never asked for while it is on screen.
+   */
+  function chaptersWithoutGlosses() {
+    const article = document.querySelector(".text-book-reader article");
+    if (!article) return [];
+    const chapters = new Map();
+    let heading = "(before the first heading)";
+    for (const block of article.querySelectorAll("h1, h2, h3, p")) {
+      if (/^H[1-3]$/.test(block.tagName)) {
+        heading = block.textContent.trim();
+        continue;
+      }
+      const { top, bottom, left, right } = block.getBoundingClientRect();
+      if (bottom <= 0 || top >= innerHeight || right <= 0 || left >= innerWidth) continue;
+      const chapter = chapters.get(heading) ?? { candidates: false, placed: false };
+      const text = block.textContent.toLowerCase();
+      chapter.candidates ||= [...expected.keys()].some((quote) => text.includes(quote));
+      chapter.placed ||= Boolean(block.querySelector("[data-pregloss-key], [data-pregloss]"));
+      chapters.set(heading, chapter);
+    }
+    return [...chapters].filter(([, chapter]) => chapter.candidates && !chapter.placed).map(([name]) => name);
+  }
+
   const steps = {};
 
   steps.books = async () => {
@@ -172,9 +200,11 @@
       notLighter: glosses.filter((gloss) => !(gloss.glossOpacity < 1)).map((gloss) => gloss.word),
       underlined: glosses.filter((gloss) => gloss.underline).map((gloss) => gloss.word),
       noCardData: glosses.filter((gloss) => !gloss.data).map((gloss) => gloss.word),
+      chaptersWithoutGlosses: kind === "text" ? chaptersWithoutGlosses() : [],
     };
     checks.pass = checks.count > 0 && checks.onScreen > 0 && expected.size > 0
-      && ["unknown", "notDrawn", "notLighter", "underlined", "noCardData"].every((key) => checks[key].length === 0);
+      && ["unknown", "notDrawn", "notLighter", "underlined", "noCardData", "chaptersWithoutGlosses"]
+        .every((key) => checks[key].length === 0);
     return { glosses, checks };
   };
 
@@ -270,10 +300,11 @@
       }
       Object.assign(result, glosses);
       await hold(`${kind}-glosses`);
-      if (!glosses.checks.pass) throw new Error(`${kind} glosses: ${JSON.stringify(glosses.checks)}`);
+      // The card is tried even when a gloss check failed, so one run shows both.
       result.tapped = steps.tap({ kind });
       result.card = await steps.waitForCard(result.tapped);
       await hold(`${kind}-card`);
+      if (!glosses.checks.pass) throw new Error(`${kind} glosses: ${JSON.stringify(glosses.checks)}`);
       if (!result.card.checks.pass) throw new Error(`${kind} card: ${JSON.stringify(result.card.checks)}`);
       await steps.closeCard();
       result.status = "pass";

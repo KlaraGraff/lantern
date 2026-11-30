@@ -185,12 +185,13 @@ try {
         const y = Math.max(0, top - 70);
         await shot(`windows-${kind}-glosses-zoom`, { x, y, width: width + 320, height: height + 140, scale: 2 });
       }
-      if (!glosses.checks.pass) throw new Error(`${kind} glosses: ${JSON.stringify(glosses.checks)}`);
+      // The card is tried even when a gloss check failed, so one run shows both.
       if (!result.tapped) throw new Error(`${kind}: no gloss on screen to tap`);
       await click(result.tapped.point);
       result.card = await step("waitForCard", result.tapped);
       console.log(`e2e: ${kind} card ${JSON.stringify(result.card)}`);
       await shot(`windows-${kind}-card`);
+      if (!glosses.checks.pass) throw new Error(`${kind} glosses: ${JSON.stringify(glosses.checks)}`);
       if (!result.card.checks.pass) throw new Error(`${kind} card: ${JSON.stringify(result.card.checks)}`);
       await step("closeCard");
       result.status = "pass";
