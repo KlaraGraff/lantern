@@ -80,7 +80,43 @@ export function getPdfOverlays(theme: string, customTheme?: ReaderCustomTheme): 
   }
 }
 
+/**
+ * The floating bars' glass (`.glass-bar`, index.css) follows the page it
+ * floats over, not the app: a dark reading theme in a light app needs dark
+ * glass, or the bar's light tint washes out the theme's light text.
+ */
+const LIGHT_GLASS = {
+  "--glass-tint": "rgba(253, 251, 247, 0.3)",
+  "--glass-edge": "rgba(255, 255, 255, 0.7)",
+  "--glass-rim": "rgba(60, 45, 20, 0.1)",
+  "--glass-shadow": "0px 8px 24px -10px rgba(60, 45, 20, 0.3)",
+};
+const DARK_GLASS = {
+  "--glass-tint": "rgba(29, 26, 23, 0.3)",
+  "--glass-edge": "rgba(255, 245, 230, 0.16)",
+  "--glass-rim": "rgba(0, 0, 0, 0.4)",
+  "--glass-shadow": "0px 8px 24px -10px rgba(0, 0, 0, 0.6)",
+};
+
+function isDarkHex(hex: string): boolean {
+  const match = /^#?([0-9a-f]{6})/i.exec(hex);
+  if (!match) return false;
+  const n = parseInt(match[1], 16);
+  const luminance = 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
+  return luminance < 128;
+}
+
 export function getReaderThemeVars(theme: string, customTheme?: ReaderCustomTheme): Record<string, string> | undefined {
+  const vars = readerThemeColorVars(theme, customTheme);
+  if (!vars) return undefined;
+  return { ...vars, ...(isDarkHex(vars["--color-bg-page"]) ? DARK_GLASS : LIGHT_GLASS) };
+}
+
+/**
+ * Accent is amber in every theme — the app has one accent colour. The violet
+ * family is reserved for data (frequency bands, mastery); see index.css.
+ */
+function readerThemeColorVars(theme: string, customTheme?: ReaderCustomTheme): Record<string, string> | undefined {
   switch (theme) {
     case "original": return {
       "--color-bg-page": "#f4f4f5",
@@ -126,9 +162,9 @@ export function getReaderThemeVars(theme: string, customTheme?: ReaderCustomThem
       "--color-text-placeholder": "#82828C",
       "--color-border": "#62626C",
       "--color-border-light": "#52525A",
-      "--color-accent": "#A78BFA",
-      "--color-accent-text": "#C4B5FD",
-      "--color-accent-bg": "#4A4160",
+      "--color-accent": "#e08a4e",
+      "--color-accent-text": "#efa068",
+      "--color-accent-bg": "#5a4535",
     };
     case "dark": return {
       "--color-bg-page": "#0E0E11",
@@ -142,9 +178,9 @@ export function getReaderThemeVars(theme: string, customTheme?: ReaderCustomThem
       "--color-text-placeholder": "#787882",
       "--color-border": "#2E2E37",
       "--color-border-light": "#25252C",
-      "--color-accent": "#8B5CF6",
-      "--color-accent-text": "#A78BFA",
-      "--color-accent-bg": "#2B2342",
+      "--color-accent": "#e08a4e",
+      "--color-accent-text": "#efa068",
+      "--color-accent-bg": "#3a2718",
     };
     case "eye-care-green":
     case "custom": {
@@ -161,8 +197,8 @@ export function getReaderThemeVars(theme: string, customTheme?: ReaderCustomThem
         "--color-text-placeholder": `${colors.text}80`,
         "--color-border": `${colors.text}30`,
         "--color-border-light": `${colors.text}1A`,
-        "--color-accent": "#7C3AED",
-        "--color-accent-text": "#6D28D9",
+        "--color-accent": "#b4561f",
+        "--color-accent-text": "#a04c19",
         "--color-accent-bg": `${colors.text}12`,
       };
     }

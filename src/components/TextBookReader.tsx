@@ -1916,7 +1916,7 @@ function TextBookReader({
   useEffect(() => {
     if (!onReaderBinding) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if ((event.target as Element | null)?.closest("input,textarea,select,[contenteditable='true']")) return;
+      if ((event.target as Element | null)?.closest?.("input,textarea,select,[contenteditable='true']")) return;
       const trigger = bindingFromKeyboardEvent(event);
       if (!trigger) return;
       const range = selectedRange(window.document);

@@ -54,7 +54,7 @@ test("the standalone reader book mark opens the main library", async () => {
 
   assert.match(reader, /invoke\("open_library_on_main", \{ filter: "all" \}\)/);
   assert.ok(
-    reader.split("onClick={openMainLibrary}").length - 1 >= 3,
+    reader.match(/onClick=\{openMainLibrary\}|isStandaloneWindow\) openMainLibrary\(\)/g)!.length >= 3,
     "every standalone header variant must expose the return action",
   );
 });

@@ -1,10 +1,10 @@
-import { useState, useRef, useEffect, useCallback, useLayoutEffect, memo } from "react";
+import { useState, useRef, useEffect, useCallback, useLayoutEffect, memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { Check, ChevronLeft, ChevronRight, Keyboard, Loader2, MousePointer2, Search, Trash2 } from "lucide-react";
 import Toggle from "./ui/Toggle";
 import { useIsNarrow } from "../hooks/useIsNarrow";
-import { useEdgeSwipeBack } from "../hooks/useEdgeSwipeBack";
+import BottomSheet from "./ui/BottomSheet";
 import type { PassiveVocabSettings } from "./passive-vocab";
 import Select from "./ui/Select";
 import {
@@ -113,20 +113,10 @@ export interface ReaderSettingsState {
  * Wide: the anchored popover it has always been, 320px hanging off the toolbar
  * button, placed around the text column by `resolveReaderSettingsPlacement`.
  *
- * Narrow: the whole screen, exactly like the reader's four other panels. Not a
- * preference — the popover is 320px of a 402pt screen, its placement maths
- * assumes a text column that is not there, and its only way out was a click on
- * the page behind it. On a phone that reads as a panel that opened wrong and
- * cannot be closed.
- *
- * `z-[60]` rather than `z-50`, and that is the whole of the "it opens *under*
- * the AI panel" bug: the covering panel shells are `z-50` too, and they render
- * later in `Reader.tsx`, so an equal stacking level handed them the win. The
- * settings sheet is opened from the toolbar on top of whatever is showing, so
- * it has to outrank them.
+ * Narrow: the reader's bottom sheet (`BottomSheet` with detents), the same as
+ * its four other panels — the page stays visible above it, which is the point
+ * of adjusting typography.
  */
-const SHEET_CLASS =
-  "fixed inset-0 z-[60] flex flex-col overflow-hidden bg-bg-surface pt-safe-top pb-safe-bottom pl-safe-left pr-safe-right";
 const POPOVER_CLASS =
   "fixed z-50 flex w-[320px] max-w-[calc(100dvw-16px)] flex-col overflow-hidden rounded-lg border border-border bg-bg-surface shadow-popover";
 
@@ -292,31 +282,6 @@ function ReaderSettings({
   // The toast lives in the main view, where `scopeError` is never rendered, so
   // a failed undo needs a message of its own or it disappears entirely.
   const [undoError, setUndoError] = useState<string | null>(null);
-
-  // Left-edge swipe on the narrow sheet — the touch spelling of the bar's ⟨,
-  // and the same one-step-back walk the Escape handler below does: the
-  // clear-marks confirmation first, then the scope sub-views, then the sheet.
-  // No dialog-above check here: a dialog layered over the sheet takes the
-  // touches with it, so the swipe never fires under one.
-  const { ref: sheetSwipeRef, pointerHandlers: sheetSwipeHandlers } = useEdgeSwipeBack<HTMLDivElement>({
-    enabled: open && isNarrow,
-    onBack: () => {
-      if (capturingBinding) return;
-      if (clearLookupConfirm) {
-        if (clearLookupBusy) return;
-        setClearLookupConfirm(false);
-        setClearLookupError(false);
-        return;
-      }
-      if (scopeView !== "main") {
-        if (scopeBusy) return;
-        setScopeError(false);
-        setScopeView(scopeView === "manage" ? "main" : scopeView === "confirm" ? "manage" : "confirm");
-        return;
-      }
-      onClose();
-    },
-  });
 
   useLayoutEffect(() => {
     // Narrow renders the sheet, which is `inset-0` and has nothing to place.
@@ -596,22 +561,16 @@ function ReaderSettings({
   );
 
   /**
-   * The nav bar the sheet wears, and the panel's only way out under a finger.
-   *
-   * Deliberately the same shape as `coveringPanelBar` in `Reader.tsx` — 48px,
-   * a ⟨ in a 44pt hit box, then the heading. The four reader panels already
-   * teach that gesture; typography arriving with a different one would be a
-   * second thing to learn for no reason.
-   *
-   * `onBack` is the scope sub-views walking one level up. Without it the ⟨
-   * leaves the panel entirely, which is what the top level means by "back".
+   * The scope sub-views' heading inside the narrow sheet: a ⟨ that walks one
+   * level up, then the sub-view's name. The sheet itself is dismissed the way
+   * every sheet is — the grabber or the page above it.
    */
-  const sheetBar = (title: string, onBack?: () => void) => (
-    <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-bg-surface pl-1 pr-3">
+  const sheetBar = (title: string, onBack: () => void) => (
+    <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border-light pl-1 pr-3">
       <button
         type="button"
-        onClick={onBack ?? onClose}
-        aria-label={onBack ? t("common.back") : t("common.close")}
+        onClick={onBack}
+        aria-label={t("common.back")}
         className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-text-secondary hover:bg-bg-input"
       >
         <ChevronLeft size={20} />
@@ -622,26 +581,41 @@ function ReaderSettings({
     </div>
   );
 
-  if (!open) return null;
+  // Narrow keeps rendering while closed so the sheet can slide away; it costs
+  // nothing on a page turn, since this component is memoized.
+  if (!open && !isNarrow) return null;
+
+  /**
+   * Narrow: the reader's bottom sheet, same as its four panels. Inline so it
+   * wears the reader theme; `popoverRef` is the sheet's dialog so the Escape
+   * handler above still counts it as "this panel" and not a layer over it.
+   */
+  const narrowSheet = (content: ReactNode, title?: string) => (
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title={title}
+      detents
+      inline
+      manageFocus={false}
+      scroll={false}
+      sheetRef={(node) => { popoverRef.current = node; }}
+    >
+      <div data-reader-settings className="flex min-h-0 flex-1 flex-col">{content}</div>
+    </BottomSheet>
+  );
 
   if (scopeView !== "main") {
     const stepBack = () => setScopeView(scopeView === "manage" ? "main" : scopeView === "confirm" ? "manage" : "confirm");
     const selectedCount = selectedConflictIds.size;
     const allVisibleSelected = visibleConflicts.length > 0
       && visibleConflicts.every((conflict) => selectedConflictIds.has(conflict.id));
-    return (
+    const scopePanel = (
       <div
-        ref={(node) => {
-          popoverRef.current = node;
-          if (isNarrow) sheetSwipeRef(node);
-        }}
+        ref={isNarrow ? undefined : popoverRef}
         data-reader-settings
-        role={isNarrow ? "dialog" : undefined}
-        aria-modal={isNarrow ? true : undefined}
-        aria-label={isNarrow ? t("reader.typography") : undefined}
-        className={isNarrow ? SHEET_CLASS : POPOVER_CLASS}
+        className={isNarrow ? "flex min-h-0 flex-1 flex-col" : POPOVER_CLASS}
         style={isNarrow ? undefined : { top: position.top, right: position.right, height: position.maxHeight, maxHeight: position.maxHeight }}
-        {...(isNarrow ? sheetSwipeHandlers : undefined)}
       >
         {isNarrow ? sheetBar(t(`readerSettings.scope.${scopeView}Title`), stepBack) : (
           <div className="flex h-12 shrink-0 items-center border-b border-border-light px-3">
@@ -816,6 +790,7 @@ function ReaderSettings({
         )}
       </div>
     );
+    return isNarrow ? narrowSheet(scopePanel) : scopePanel;
   }
 
   const mainBody = (
@@ -1214,22 +1189,9 @@ function ReaderSettings({
   );
 
   if (isNarrow) {
-    return (
-      <div
-        ref={(node) => {
-          popoverRef.current = node;
-          sheetSwipeRef(node);
-        }}
-        data-reader-settings
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("reader.typography")}
-        className={SHEET_CLASS}
-        {...sheetSwipeHandlers}
-      >
-        {sheetBar(t("reader.typography"))}
-        <div className="min-h-0 flex-1 overflow-y-auto">{mainBody}</div>
-      </div>
+    return narrowSheet(
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{mainBody}</div>,
+      t("reader.typography"),
     );
   }
 

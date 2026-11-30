@@ -164,6 +164,43 @@
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       await sleep(1000);
 
+      // 4b. The raised chrome floats as capsules and a tray; the assistant
+      // rises in a bottom sheet, and dragging its grabber down puts it away.
+      // Afterwards the page must still turn — neither may keep the touches.
+      const labelled = (...labels) => [...document.querySelectorAll("button")].filter((el) => labels.includes(el.getAttribute("aria-label")));
+      labelled("调出控件", "Show controls")[0]?.click();
+      await sleep(900);
+      const aiCapsule = labelled("AI 助手", "AI Assistant").find((el) => el.classList.contains("glass-bar"));
+      check("the raised chrome shows the floating capsules", Boolean(aiCapsule && getComputedStyle(aiCapsule).visibility !== "hidden" && !aiCapsule.closest("[inert]")), null);
+      await hold("reader-chrome");
+      aiCapsule?.click();
+      const sheet = await waitFor(() => document.querySelector('[data-sheet-detent][role="dialog"]'), "the assistant sheet", 8_000).catch(() => null);
+      await sleep(900);
+      check("the assistant opens as a half-height sheet", sheet?.getAttribute("data-sheet-detent") === "half"
+        && sheet.getBoundingClientRect().top > innerHeight * 0.3, sheet ? sheet.getBoundingClientRect().toJSON() : null);
+      await hold("reader-ai-sheet");
+      const handle = sheet?.querySelector("[data-sheet-handle]");
+      if (handle) {
+        const r = handle.getBoundingClientRect();
+        const x = r.left + r.width / 2;
+        const fire = (type, y) => handle.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: "touch", isPrimary: true, clientX: x, clientY: y }));
+        fire("pointerdown", r.top + 8);
+        for (let step = 1; step <= 6; step += 1) {
+          fire("pointermove", r.top + 8 + step * 50);
+          await sleep(30);
+        }
+        fire("pointerup", r.top + 308);
+      }
+      await sleep(1200);
+      check("dragging the sheet down closes it", !document.querySelector('[data-sheet-detent][role="dialog"]'), null);
+      const beforeTurn = where();
+      await view().next();
+      await sleep(900);
+      check("the page still turns after the sheet closes", JSON.stringify(beforeTurn) !== JSON.stringify(where()), { before: beforeTurn, after: where() });
+      const centre = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+      check("nothing hidden sits over the page", Boolean(centre?.closest(".reader-page-viewport")), centre ? centre.outerHTML.slice(0, 160) : null);
+      await hold("reader-after-sheet");
+
       // 5. Back to the shelf; the position should be kept.
       const saved = where();
       await navigate("/");

@@ -9,6 +9,7 @@ import MessageBubble from "./MessageBubble";
 import type { AiChatScope, CitedSource, ContextKind, QuotedSource } from "../hooks/useAiChat";
 import IndexManagerModal from "./IndexManagerModal";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";
+import { useIsNarrow } from "../hooks/useIsNarrow";
 import { usePanelTextSelection, type PanelSelectionSource } from "../hooks/usePanelTextSelection";
 import { chatSendHintKey, isSendKey } from "./chat-input-keys";
 import { isPaletteRowActivation } from "./command-palette/palette-model";
@@ -154,6 +155,7 @@ function quoteIdentity(quote: ComposerQuote): string {
 function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, currentSectionIndex, currentScopeStartIndex, currentScopeEndIndex, currentScopeAmbiguous, getViewportText, getSelectionQuote, context, initialChatId, onContextConsumed, onNavigateToCfi, onNavigateToSource, onNavigateToQuote, onLookupWord, onSelectText, onStreamingChange }: AiPanelProps) {
   const { t } = useTranslation();
   const coarsePointer = useCoarsePointer();
+  const isNarrow = useIsNarrow();
 
   const SUGGESTED_PROMPTS = [
     t("ai.prompt.summarize"),
@@ -426,8 +428,44 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
     setScope("auto");
   };
 
+  /**
+   * Quote chip — passage to attach to the next message, from an explicit
+   * Quote action or from whatever is selected in the reader. Narrow, it sits
+   * at the top of the sheet, right under the header: the sheet opens from a
+   * sentence, and that sentence is the first thing it should show.
+   */
+  const quoteChipList = quoteChips.length > 0 ? (
+    <>
+        {quoteChips.map((quote) => (
+          <div
+            key={quoteIdentity(quote)}
+            className="flex items-start gap-2 px-2.5 py-2 rounded-lg bg-accent-bg border-l-2 border-accent"
+          >
+            <div className="flex-1 min-w-0">
+              {quote.kind === "reply" && (
+                <p className="text-[11px] font-medium text-text-muted tracking-[-0.08px]">
+                  {t("aiPanel.quoteChip.replyLabel")}
+                </p>
+              )}
+              <p className="text-[12px] italic text-text-muted line-clamp-2 tracking-[-0.08px]">
+                {quote.text}
+              </p>
+            </div>
+            <button
+              onClick={() => dismissQuote(quote)}
+              title={t("aiPanel.quoteChip.dismiss")}
+              aria-label={t("aiPanel.quoteChip.dismiss")}
+              className="shrink-0 size-[18px] flex items-center justify-center rounded hover:bg-bg-input cursor-pointer"
+            >
+              <X size={13} className="text-text-muted" />
+            </button>
+          </div>
+        ))}
+    </>
+  ) : null;
+
   return (
-    <div className="flex flex-col h-full bg-bg-muted">
+    <div className="flex flex-col h-full md:bg-bg-muted">
       {/* Header */}
       <div className="flex items-center justify-between px-4 h-[63px] shrink-0 relative">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -575,6 +613,10 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
         <IndexManagerModal bookId={bookId} bookTitle={bookTitle} onClose={() => setIndexOpen(false)} />
       )}
 
+      {isNarrow && quoteChipList && (
+        <div className="flex shrink-0 flex-col gap-2 px-4 pb-1">{quoteChipList}</div>
+      )}
+
       {/* Messages */}
       <div
         ref={messagesScrollRef}
@@ -658,33 +700,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
             {t("ai.overviewPreparing", { done: summaryProgress.done, total: summaryProgress.total })}
           </p>
         )}
-        {/* Quote chip — passage to attach to the next message, from an explicit
-            Quote action or from whatever is selected in the reader */}
-        {quoteChips.map((quote) => (
-          <div
-            key={quoteIdentity(quote)}
-            className="flex items-start gap-2 px-2.5 py-2 rounded-lg bg-mist border-l-2 border-lavender"
-          >
-            <div className="flex-1 min-w-0">
-              {quote.kind === "reply" && (
-                <p className="text-[11px] font-medium text-text-muted tracking-[-0.08px]">
-                  {t("aiPanel.quoteChip.replyLabel")}
-                </p>
-              )}
-              <p className="text-[12px] italic text-text-muted line-clamp-2 tracking-[-0.08px]">
-                {quote.text}
-              </p>
-            </div>
-            <button
-              onClick={() => dismissQuote(quote)}
-              title={t("aiPanel.quoteChip.dismiss")}
-              aria-label={t("aiPanel.quoteChip.dismiss")}
-              className="shrink-0 size-[18px] flex items-center justify-center rounded hover:bg-bg-input cursor-pointer"
-            >
-              <X size={13} className="text-text-muted" />
-            </button>
-          </div>
-        ))}
+        {!isNarrow && quoteChipList}
         <div className="relative">
           <textarea
             ref={composerRef}

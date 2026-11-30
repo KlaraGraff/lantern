@@ -19,8 +19,9 @@ test("the settings panel is itself a modal dialog on the narrow sheet", () => {
   // The premise of the bug. If this ever stops being true the guard below no
   // longer needs its exemption, and this test should be re-read rather than
   // silently passing.
-  assert.match(source, /role=\{isNarrow \? "dialog" : undefined\}/);
-  assert.match(source, /aria-modal=\{isNarrow \? true : undefined\}/);
+  // Narrow, the panel rises in `BottomSheet` (a modal dialog), and the
+  // sheet's own dialog node is what `popoverRef` holds.
+  assert.match(source, /<BottomSheet[\s\S]*?sheetRef=\{\(node\) => \{ popoverRef\.current = node; \}\}/);
 });
 
 test("the Escape guard ignores the settings surface itself", () => {

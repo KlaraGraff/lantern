@@ -218,13 +218,13 @@ function TableOfContents({
       aria-label={t("reader.tocTitle")}
       className={card
         ? "flex h-full min-h-0 w-full flex-col"
-        : "flex h-full min-h-0 w-full flex-col bg-bg-muted md:border-r md:border-border"}
+        : "flex h-full min-h-0 w-full flex-col md:bg-bg-muted md:border-r md:border-border"}
     >
-      {!card && <div className="shrink-0 border-b border-border px-5 py-3 bg-bg-surface">
-        {/* Below the breakpoint this panel covers the screen and wears the
-            reader's nav bar, which already names it — see `coveringPanelBar`.
-            Two identical titles stacked one on the other read as a bug. */}
-        <h2 className="hidden md:block text-[15px] font-semibold text-text-primary leading-5">
+      {/* Below the breakpoint this panel rises in the reader's bottom sheet,
+          which already names it — see `narrowSheetProps`. Two identical
+          titles stacked one on the other read as a bug. */}
+      {!card && <div className="hidden shrink-0 border-b border-border px-5 py-3 bg-bg-surface md:block">
+        <h2 className="text-[15px] font-semibold text-text-primary leading-5">
           {t("reader.tocTitle")}
         </h2>
       </div>}
