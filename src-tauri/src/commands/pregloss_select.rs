@@ -103,7 +103,7 @@ pub fn item_difficulty(item: &PreglossItem, rank: Option<u32>) -> f64 {
     }
 }
 
-fn declared_level(conn: &Connection) -> String {
+pub(crate) fn declared_level(conn: &Connection) -> String {
     conn.query_row(
         "SELECT value FROM settings WHERE key = 'cefr_level'",
         [],
@@ -125,7 +125,7 @@ pub fn load_estimate(conn: &Connection) -> AppResult<Estimate> {
     let mut estimate = Estimate::seeded(&declared_level(conn));
     let mut statement = conn.prepare(
         "SELECT difficulty, known FROM pregloss_feedback
-         WHERE difficulty IS NOT NULL
+         WHERE difficulty IS NOT NULL AND sense != 'sentence'
          ORDER BY updated_at, updated_by_device, lemma, sense",
     )?;
     let rows = statement.query_map([], |row| {

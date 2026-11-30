@@ -105,6 +105,7 @@ export const FAMILY_ORDER = ["reading", "retrieval", "review", "personalization"
 
 const JOB_FAMILY: Record<string, string> = {
   pregloss: "reading",
+  sentence_gloss: "reading",
   grounding_context: "retrieval",
   person_aliases: "retrieval",
   reading_review: "review",

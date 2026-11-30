@@ -200,6 +200,10 @@ const MIGRATIONS: &[(i64, &str)] = &[
         82,
         include_str!("../migrations/082_pregloss_feedback_sync.sql"),
     ),
+    (
+        83,
+        include_str!("../migrations/083_sentence_gloss_cache.sql"),
+    ),
 ];
 
 fn register_sqlite_vec() {

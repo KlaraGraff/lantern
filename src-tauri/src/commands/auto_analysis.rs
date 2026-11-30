@@ -170,6 +170,15 @@ pub const JOBS: &[AutoAnalysisJob] = &[
         // chapter, so it runs only once the reader switches it on.
         default_enabled: false,
     },
+    AutoAnalysisJob {
+        id: crate::commands::sentence_gloss::JOB_ID,
+        // Same cadence and cache as pregloss: the chapter being read and the
+        // next one, each paid for once.
+        trigger: AutoAnalysisTrigger::ChapterOpened,
+        layer: AutoAnalysisLayer::Feature,
+        // Ships off, with its own switch (user decision 2026-11-30).
+        default_enabled: false,
+    },
 ];
 
 /// How many manual runs before the console offers to make a job automatic.
