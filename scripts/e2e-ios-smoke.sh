@@ -126,7 +126,8 @@ EOF
 # Crash reports for the app, if any.
 find ~/Library/Logs/DiagnosticReports -newermt "@$START" -iname '*lantern*' -exec cp {} "$OUT/" \; 2>/dev/null || true
 # Memory footprint at the end, as a first number for Q-002 (real devices differ).
-xcrun simctl spawn "$UDID" footprint "$BUNDLE_ID" >"$OUT/ios-footprint.txt" 2>&1 || true
+# A Simulator app is a host process, so the host's footprint can measure it.
+footprint "$APP_PID" >"$OUT/ios-footprint.txt" 2>&1 || true
 echo "e2e: driver says $STATUS"
 [ "$STATUS" = PASS ] || exit 1
 echo "e2e: PASS"

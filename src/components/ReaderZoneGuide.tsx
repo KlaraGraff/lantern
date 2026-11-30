@@ -26,7 +26,7 @@ export default function ReaderZoneGuide({ oneHand, onDismiss }: ReaderZoneGuideP
   const column = "flex flex-1 flex-col items-center justify-center gap-2 px-3 text-center text-white";
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex select-none flex-col bg-zinc-900/60"
+      className="fixed inset-0 z-50 flex select-none flex-col bg-zinc-950/85 backdrop-blur-sm"
       onClick={onDismiss}
       role="button"
       tabIndex={0}

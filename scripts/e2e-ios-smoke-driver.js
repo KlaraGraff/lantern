@@ -96,6 +96,19 @@
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth,
       });
+      // The one-time tap-zone guide covers the first open on a phone.
+      const guide = await waitFor(
+        () => [...document.querySelectorAll('body > [role="button"]')].find((el) => el.className.includes("fixed")),
+        "the tap-zone guide",
+        8_000,
+      ).catch(() => null);
+      report.notes.zoneGuide = Boolean(guide);
+      if (guide) {
+        await hold("reader-guide");
+        guide.click();
+        await sleep(800);
+        check("the tap-zone guide goes away when tapped", !guide.isConnected, null);
+      }
       await hold("reader");
 
       // 3. Turn pages.
@@ -112,34 +125,45 @@
       );
       await hold("reader-turned");
 
-      // 4. Select a word, as a long-press does, and see what the reader offers.
+      // 4. Tap a word: on a phone the tap is the lookup gesture.
       const doc = frames().find((d) => d.body.textContent.trim().length > 0);
       const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+      const frameRect = doc.defaultView.frameElement.getBoundingClientRect();
       let picked = null;
       for (let node = walker.nextNode(); node && !picked; node = walker.nextNode()) {
-        const match = /\b[a-z]{7,}\b/.exec(node.data);
-        if (!match) continue;
-        const range = doc.createRange();
-        range.setStart(node, match.index);
-        range.setEnd(node, match.index + match[0].length);
-        const rect = range.getClientRects()[0];
-        if (!rect || rect.width === 0 || rect.left < 0 || rect.left > doc.defaultView.innerWidth) continue;
-        const selection = doc.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(range);
-        doc.dispatchEvent(new Event("selectionchange"));
-        picked = match[0];
+        const re = /\b[a-z]{7,}\b/g;
+        for (let match = re.exec(node.data); match && !picked; match = re.exec(node.data)) {
+          const range = doc.createRange();
+          range.setStart(node, match.index);
+          range.setEnd(node, match.index + match[0].length);
+          const rect = range.getClientRects()[0];
+          if (!rect || rect.width === 0) continue;
+          const hostX = frameRect.left + rect.left + rect.width / 2;
+          if (hostX < innerWidth * 0.1 || hostX > innerWidth * 0.9) continue; // on this page, not the next
+          picked = { word: match[0], x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, element: node.parentElement };
+        }
       }
-      report.notes.selectedWord = picked;
-      await sleep(2500);
-      report.notes.afterSelect = {
-        dialogs: document.querySelectorAll('[role="dialog"], [role="region"], [role="menu"], [role="toolbar"]').length,
-        text: document.body.innerText.slice(0, 300),
-      };
-      await hold("reader-selected");
-      doc.getSelection().removeAllRanges();
-      doc.dispatchEvent(new Event("selectionchange"));
-      await sleep(800);
+      report.notes.tappedWord = picked?.word ?? null;
+      const before4 = document.querySelectorAll('[role="dialog"], [role="region"]').length;
+      if (picked) {
+        const view = doc.defaultView;
+        const at = { bubbles: true, cancelable: true, composed: true, view, clientX: picked.x, clientY: picked.y, button: 0, detail: 1 };
+        picked.element.dispatchEvent(new view.MouseEvent("click", at));
+      }
+      const card = await waitFor(
+        () => [...document.querySelectorAll('[role="dialog"], [role="region"]')].find((el) => picked && el.innerText.toLowerCase().includes(picked.word.toLowerCase())),
+        "the word's card",
+        20_000,
+      ).catch(() => null);
+      report.notes.afterTap = { before: before4, card: card ? card.innerText.slice(0, 300) : null };
+      check("tapping a word opens its card", Boolean(card), report.notes.afterTap);
+      check("the card fits the screen", card ? (() => {
+        const r = card.getBoundingClientRect();
+        return r.left >= -1 && r.right <= innerWidth + 1;
+      })() : false, card ? card.getBoundingClientRect().toJSON() : null);
+      await hold("reader-word-card", 4000);
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await sleep(1000);
 
       // 5. Back to the shelf; the position should be kept.
       const saved = where();
