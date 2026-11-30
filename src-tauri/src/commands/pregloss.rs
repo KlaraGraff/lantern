@@ -589,6 +589,22 @@ mod tests {
     #[test]
     #[ignore = "run by scripts/e2e-pregloss.mjs and scripts/e2e-pregloss-macos.sh"]
     fn e2e_pregloss_phase() {
+        seed_e2e_pregloss("e2e-simulated-ai", "Simulated AI", "e2e-simulated");
+    }
+
+    /// Seeds the real-model run of the macOS check
+    /// (`LANTERN_E2E_ANTHROPIC_API_KEY=… scripts/e2e-pregloss-macos.sh`): as
+    /// `e2e_pregloss_phase`, but the keyless profile points at
+    /// scripts/e2e-real-ai-relay.mjs, which alone holds the API key. The
+    /// driver tells the two runs apart by this profile's id (the same as
+    /// `weave::tests::REAL_PROFILE_ID`).
+    #[test]
+    #[ignore = "run by scripts/e2e-pregloss-macos.sh with LANTERN_E2E_ANTHROPIC_API_KEY"]
+    fn e2e_pregloss_real_phase() {
+        seed_e2e_pregloss("e2e-real-relay", "Real model (relay)", "e2e-relay");
+    }
+
+    fn seed_e2e_pregloss(profile_id: &str, label: &str, model: &str) {
         let env = |key: &str| std::env::var(key).unwrap_or_else(|_| panic!("{key}"));
         let dir = std::path::PathBuf::from(env("LANTERN_E2E_DIR"));
         let out = std::path::PathBuf::from(env("LANTERN_E2E_OUT"));
@@ -605,8 +621,8 @@ mod tests {
             conn.execute("DELETE FROM ai_profiles", []).unwrap();
             conn.execute(
                 "INSERT INTO ai_profiles (id, label, provider, auth_mode, base_url, model, temperature, enabled, priority, created_at, updated_at)
-                 VALUES ('e2e-simulated-ai', 'Simulated AI', 'lmstudio', 'api_key', ?1, 'e2e-simulated', 0.3, 1, 0, 0, 0)",
-                params![env("LANTERN_E2E_AI_URL")],
+                 VALUES (?1, ?2, 'lmstudio', 'api_key', ?3, ?4, 0.3, 1, 0, 0, 0)",
+                params![profile_id, label, env("LANTERN_E2E_AI_URL"), model],
             )
             .unwrap();
             for (key, value) in [
@@ -615,7 +631,7 @@ mod tests {
                 ("auto_analysis_enabled_sentence_gloss", "true"),
                 ("language", "zh"),
                 ("cefr_level", "B1"),
-                ("ai_background_profile_id", "e2e-simulated-ai"),
+                ("ai_background_profile_id", profile_id),
             ] {
                 conn.execute(
                     "INSERT INTO settings (key, value, updated_at, updated_by_device)

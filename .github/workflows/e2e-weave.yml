@@ -15,6 +15,7 @@ on:
       - .github/workflows/e2e-weave.yml
       - scripts/e2e-weave*
       - scripts/e2e-fake-ai.mjs
+      - scripts/e2e-ai-mode.sh
       - tests/fixtures/e2e/weave*
       - src/components/weave.ts
       - src/components/learning-card/WeaveCard.tsx

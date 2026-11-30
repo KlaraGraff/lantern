@@ -17,6 +17,14 @@
 // `vocab` names the English words the seeding put in the vocabulary book;
 // they must never carry the Chinese.
 //
+// Real-model mode (`LANTERN_E2E_ANTHROPIC_API_KEY=… scripts/e2e-weave-macos.sh`,
+// seeded by `e2e_weave_real_phase`): the background AI profile is
+// `e2e-real-relay`, the answers come from a real model, so the checks are
+// structural only. Nothing is compared with the fixture's answer list;
+// instead the swaps of each section must stay within the default budget
+// (3% of its estimated words, plus the first-time hints, plus a little
+// slack for rounding) and under a 10% share, and the waits are longer.
+//
 // Two books, the same contract for both:
 //   epub  swaps inside the chapter's foliate frame;
 //   text  swaps in the main document, inside `.text-book-reader`.
@@ -34,6 +42,14 @@
   const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
   const r1 = (value) => Math.round(value * 10) / 10;
   const STORY = "林舟";
+  // The profile `e2e_weave_real_phase` seeds; `steps.mode` looks for it.
+  const REAL_PROFILE = "e2e-real-relay";
+  // `weaveBudget` in src/components/weave.ts at its default share.
+  const DEFAULT_PERCENT = 3;
+  const HAN_CHARS_PER_WORD = 1.6;
+  const BUDGET_SLACK = 2;
+  const MAX_SHARE = 0.1;
+  let real = Boolean(config.real);
 
   async function waitFor(check, what, ms = 60_000) {
     const end = Date.now() + ms;
@@ -117,7 +133,39 @@
     };
   }
 
+  /**
+   * Swaps per section against the default budget and a share cap, for the
+   * real model: a section is one chapter document (EPUB) or the text book's
+   * reader. Han characters are counted with the swapped Chinese, which stays
+   * in the page, as `planWeave` counts them.
+   */
+  function budgets(kind, swaps) {
+    const groups = new Map();
+    for (const swap of swaps) {
+      const root = kind === "text" ? document.querySelector(".text-book-reader") : swap.element.ownerDocument.body;
+      const group = groups.get(root) ?? { count: 0, hints: 0 };
+      group.count += 1;
+      if (swap.element.hasAttribute("data-weave-gloss")) group.hints += 1;
+      groups.set(root, group);
+    }
+    return [...groups].map(([root, group]) => {
+      const han = (root?.textContent.match(/\p{Script=Han}/gu) ?? []).length;
+      const words = han / HAN_CHARS_PER_WORD;
+      const budget = Math.max(1, Math.round(words * DEFAULT_PERCENT / 100));
+      const allowed = Math.min(budget + group.hints + BUDGET_SLACK, Math.max(budget, Math.ceil(words * MAX_SHARE)));
+      return { han, words: Math.round(words), budget, hints: group.hints, allowed, count: group.count, within: group.count <= allowed };
+    });
+  }
+
   const steps = {};
+
+  /** Whether this run is the real-model one (see the header). */
+  steps.mode = async () => {
+    if (config.real === undefined) {
+      real = (await invoke("get_setting", { key: "ai_background_profile_id" }).catch(() => null)) === REAL_PROFILE;
+    }
+    return { real };
+  };
 
   steps.books = async () => {
     await waitFor(() => window.__TAURI_INTERNALS__ && document.body?.innerText.trim().length > 0, "the app");
@@ -150,7 +198,7 @@
    * Waits for swaps, then for their number to hold still for two seconds.
    * Returns null, not an error, when none came in `ms`.
    */
-  steps.waitForSwaps = async ({ kind, ms = 120_000 }) => {
+  steps.waitForSwaps = async ({ kind, ms = real ? 240_000 : 120_000, settle = real ? 8000 : 2000 }) => {
     const end = Date.now() + ms;
     let count = 0;
     let since = Date.now();
@@ -160,7 +208,7 @@
         count = now;
         since = Date.now();
       }
-      if (count > 0 && Date.now() - since >= 2000) break;
+      if (count > 0 && Date.now() - since >= settle) break;
       if (Date.now() > end) {
         if (count === 0) return null;
         break;
@@ -168,7 +216,8 @@
       await sleep(250);
     }
     await sleep(500);
-    const swaps = swapElements(kind).map(describe);
+    const entries = swapElements(kind);
+    const swaps = entries.map(describe);
     const hints = swaps.filter((swap) => swap.gloss);
     const lemmas = new Map();
     for (const swap of hints) lemmas.set(swap.lemma, (lemmas.get(swap.lemma) ?? 0) + 1);
@@ -188,9 +237,17 @@
       vocabWithHint: swaps.filter((swap) => (swap.inVocab || vocab.has(swap.english.toLowerCase())) && swap.gloss).map((swap) => swap.english),
       vocabSwapped: swaps.filter((swap) => vocab.has(swap.english.toLowerCase())).map((swap) => swap.english),
     };
-    checks.pass = checks.count > 0 && checks.onScreen > 0 && checks.hints > 0 && expected.size > 0
+    if (real) {
+      // Which words the model picks is its business: no answer list.
+      checks.real = true;
+      checks.unknown = [];
+      checks.sections = budgets(kind, entries.map(({ element }) => ({ element })));
+      checks.overBudget = checks.sections.filter((section) => !section.within).map((section) => `${section.count}>${section.allowed}`);
+    }
+    checks.pass = checks.count > 0 && checks.onScreen > 0 && checks.hints > 0 && (real || expected.size > 0)
       && ["unknown", "notDrawn", "chineseShowing", "hintNotChinese", "hintNotDrawn", "hintNotLighter", "hintTwice", "vocabWithHint"]
-        .every((key) => checks[key].length === 0);
+        .every((key) => checks[key].length === 0)
+      && (checks.overBudget ?? []).length === 0;
     return { swaps, checks };
   };
 
@@ -323,7 +380,8 @@
   };
   const main = async () => {
     if (location.pathname.startsWith("/reader")) return;
-    await log("START");
+    const mode = await steps.mode();
+    await log(mode.real ? "START real" : "START");
     await book("epub");
     await book("text");
     const text = JSON.stringify(report);

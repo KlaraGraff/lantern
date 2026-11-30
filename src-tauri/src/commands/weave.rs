@@ -687,6 +687,27 @@ mod tests {
     #[test]
     #[ignore]
     fn e2e_weave_phase() {
+        seed_e2e_weave("e2e-simulated-ai", "Simulated AI", "e2e-simulated");
+    }
+
+    /// The keyless profile of a real-model run. The drivers
+    /// (scripts/e2e-weave-driver.js, e2e-pregloss-driver.js) switch to
+    /// structural checks when the background profile has this id.
+    const REAL_PROFILE_ID: &str = "e2e-real-relay";
+
+    /// Seeds the real-model run of the macOS check
+    /// (`LANTERN_E2E_ANTHROPIC_API_KEY=… scripts/e2e-weave-macos.sh`): as
+    /// `e2e_weave_phase`, but the keyless profile points at
+    /// scripts/e2e-real-ai-relay.mjs, which alone holds the API key. The
+    /// driver tells the two runs apart by this profile's id. Run only on a
+    /// test machine: it writes into `LANTERN_E2E_DIR`.
+    #[test]
+    #[ignore]
+    fn e2e_weave_real_phase() {
+        seed_e2e_weave(REAL_PROFILE_ID, "Real model (relay)", "e2e-relay");
+    }
+
+    fn seed_e2e_weave(profile_id: &str, label: &str, model: &str) {
         let env = |key: &str| std::env::var(key).unwrap_or_else(|_| panic!("{key}"));
         let dir = std::path::PathBuf::from(env("LANTERN_E2E_DIR"));
         let out = std::path::PathBuf::from(env("LANTERN_E2E_OUT"));
@@ -703,14 +724,14 @@ mod tests {
             conn.execute("DELETE FROM ai_profiles", []).unwrap();
             conn.execute(
                 "INSERT INTO ai_profiles (id, label, provider, auth_mode, base_url, model, temperature, enabled, priority, created_at, updated_at)
-                 VALUES ('e2e-simulated-ai', 'Simulated AI', 'lmstudio', 'api_key', ?1, 'e2e-simulated', 0.3, 1, 0, 0, 0)",
-                params![env("LANTERN_E2E_AI_URL")],
+                 VALUES (?1, ?2, 'lmstudio', 'api_key', ?3, ?4, 0.3, 1, 0, 0, 0)",
+                params![profile_id, label, env("LANTERN_E2E_AI_URL"), model],
             )
             .unwrap();
             for (key, value) in [
                 ("onboarding_state", "done"),
                 ("auto_analysis_enabled_weave", "true"),
-                ("ai_background_profile_id", "e2e-simulated-ai"),
+                ("ai_background_profile_id", profile_id),
             ] {
                 conn.execute(
                     "INSERT INTO settings (key, value, updated_at, updated_by_device)

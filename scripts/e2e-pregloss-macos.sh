@@ -17,6 +17,13 @@
 # The driver reloads the page once, into the English interface, carrying its
 # report across (RELOAD, then ENGLISH). Every part must pass, as in
 # e2e-pregloss.mjs.
+#
+# Real-model run: with LANTERN_E2E_ANTHROPIC_API_KEY set, the answers come
+# from the real model through scripts/e2e-real-ai-relay.mjs instead (see
+# scripts/e2e-ai-mode.sh for how the key is kept out of the app, the files
+# and the pictures), the library is seeded by the `…_real_phase` twin, the
+# driver checks only the structure of what the model gave, and the throwaway
+# HOME is deleted at the end.
 set -euo pipefail
 
 APP_BIN=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
@@ -25,6 +32,9 @@ TEXT=$(cd "$(dirname "$3")" && pwd)/$(basename "$3")
 mkdir -p "$4"
 OUT=$(cd "$4" && pwd)
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=e2e-ai-mode.sh
+. "$ROOT/scripts/e2e-ai-mode.sh"
+e2e_ai_mode
 IDENTIFIER=com.klaragraff.lantern-dev
 AI_PORT=4891
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/lantern-pregloss.XXXXXX")
@@ -32,12 +42,17 @@ HOME_DIR="$WORK/home"
 LOG="$HOME_DIR/Library/Logs/$IDENTIFIER/lantern.log"
 mkdir -p "$HOME_DIR"
 
-node "$ROOT/scripts/e2e-fake-ai.mjs" "$AI_PORT" "$OUT/fake-ai-requests.log" >"$WORK/fake-ai.out" 2>&1 &
-AI_PID=$!
+e2e_ai_start "$ROOT" "$AI_PORT" "$OUT" "$WORK"
 APP_PID=
 cleanup() {
+  local status=$?
   [ -n "$APP_PID" ] && kill "$APP_PID" 2>/dev/null || true
   kill "$AI_PID" 2>/dev/null || true
+  if [ "$E2E_REAL" = 1 ]; then
+    sleep 2
+    e2e_ai_finish "$OUT" "$WORK" || status=1
+  fi
+  exit "$status"
 }
 trap cleanup EXIT
 sleep 1
@@ -45,7 +60,7 @@ sleep 1
 (cd "$ROOT/src-tauri" && LANTERN_E2E_DIR="$HOME_DIR/Library/Application Support/$IDENTIFIER" \
   LANTERN_E2E_OUT="$OUT" LANTERN_E2E_EPUB="$EPUB" LANTERN_E2E_TEXT="$TEXT" \
   LANTERN_E2E_AI_URL="http://127.0.0.1:$AI_PORT" \
-  cargo test --lib -- --ignored --exact --nocapture commands::pregloss::tests::e2e_pregloss_phase)
+  cargo test --lib -- --ignored --exact --nocapture "$(e2e_ai_phase commands::pregloss::tests::e2e_pregloss_phase)")
 
 HOME="$HOME_DIR" "$APP_BIN" >"$WORK/app.out" 2>&1 &
 APP_PID=$!
@@ -62,7 +77,7 @@ RESULT="$WORK/result.txt"
 : >"$RESULT"
 SEEN=0
 STATUS=
-DEADLINE=$((SECONDS + 720))
+DEADLINE=$((SECONDS + $(e2e_ai_deadline 720)))
 while [ -z "$STATUS" ]; do
   if [ "$SECONDS" -gt "$DEADLINE" ]; then STATUS=TIMEOUT; break; fi
   kill -0 "$APP_PID" 2>/dev/null || { STATUS=EXITED; break; }
@@ -74,11 +89,11 @@ while [ -z "$STATUS" ]; do
         case "$message" in
           "STEP "*)
             name=${message#STEP }
-            screencapture -x "$OUT/macos-$name.png" && echo "e2e: screenshot $name" ;;
+            e2e_ai_shot "$OUT/macos-$name.png" "$APP_PID" && echo "e2e: screenshot $name" ;;
           "RESULT "*)
             printf '%s' "${message#RESULT * }" >>"$RESULT" ;;
           "DONE"*) STATUS=DONE ;;
-          "START") echo "e2e: driver started" ;;
+          "START"*) echo "e2e: driver started${message#START}" ;;
           "RELOAD") echo "e2e: driver reloads into English" ;;
           "ENGLISH") echo "e2e: driver back after the reload" ;;
         esac

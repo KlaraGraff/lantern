@@ -43,3 +43,44 @@
 - 按「点开看中文的比例」自动调密度（调研 6.2 的第二条）：先用读者自己设的上限（默认 3%），跑一阵再看。
 - 短语和短句（调研说等词级跑顺再说）。
 - 竖排中文 EPUB。
+
+## 真实模型实测（本机 Mac）
+
+云端实测（`e2e-weave.yml`、`e2e-pregloss.yml`）用的是模拟 AI（`scripts/e2e-fake-ai.mjs`），不花钱、答案固定。要看真实模型的效果，在 Mac 上用同一套脚本跑「真实模型模式」：设了环境变量 `LANTERN_E2E_ANTHROPIC_API_KEY`，脚本就不启动模拟 AI，改启动 `scripts/e2e-real-ai-relay.mjs`（同一个端口），把 App 的请求转给 Anthropic 的模型（模型名只写在这个文件的 `MODEL` 一处）。不设这个变量，一切和原来一样。
+
+钥匙怎么保住（`scripts/e2e-ai-mode.sh`）：
+
+- App 仍然用无钥匙的本地 LM Studio 配置指向 127.0.0.1，钥匙只在转发进程的环境变量里，不进 App、数据库、钥匙串，也不出现在任何命令行上。
+- 脚本一开始就把这个环境变量清掉，之后启动的造库测试和 App 都继承不到。
+- 转发进程的日志只记路径、大小、状态码、token 数和耗时，不记请求头、提示词和回答。
+- 截图只截 App 窗口，不截整个屏幕。
+- 结束时（成功或失败都一样）删掉临时 HOME 和工作目录，再在输出目录里查一遍钥匙；查到就失败，只报文件名，不打印钥匙。
+
+只查结构，不查模型挑了哪些词：
+
+| 脚本 | 书 | 通过条件 |
+| --- | --- | --- |
+| `e2e-weave-macos.sh` | `weave-lamp.epub` / `.txt`（中文） | 每本至少换了 1 个词且在屏幕上；每章换词数不超过默认 3% 的量加首现小字数（另留 2 个取整余量，并且不超过估算词数的 10%）；至少一处首现中文小字；同一个词不带两次小字；生词本里的词不带小字；复制得到的是中文原文；点一下打开的卡片有英文、中文和两个按钮 |
+| `e2e-pregloss-macos.sh` | `real-mixed.epub` / `.txt`（英文：大部分是简单句，夹着两句爱伦·坡的长难句） | 每本至少一个难词注释，同一章里同一个词不注两次，卡片能打开；难句译文至少一行，每行都含中文，行数不超过页面上句子数的一半；「这句我懂」能把那行去掉；换成英文界面后卡片按钮在一行 |
+
+量很小：中文两章、英文一章，每个脚本十来次请求；转发进程最多转 40 次。
+
+命令（在仓库根目录；两个脚本用的是两次不同的构建，先跑完一个再构建另一个）：
+
+```bash
+npm ci
+# 钥匙不回显、不进 shell 历史
+read -rs LANTERN_E2E_ANTHROPIC_API_KEY && export LANTERN_E2E_ANTHROPIC_API_KEY
+
+echo '{"build":{"beforeBuildCommand":"npm run build && node scripts/e2e-weave-inject.mjs"}}' > /tmp/e2e-weave.conf.json
+npx tauri build --debug --no-bundle --config /tmp/e2e-weave.conf.json
+scripts/e2e-weave-macos.sh src-tauri/target/debug/lantern tests/fixtures/e2e/weave-lamp.epub tests/fixtures/e2e/weave-lamp.txt ~/lantern-e2e-real/weave
+
+echo '{"build":{"beforeBuildCommand":"npm run build && node scripts/e2e-pregloss-inject.mjs"}}' > /tmp/e2e-pregloss.conf.json
+npx tauri build --debug --no-bundle --config /tmp/e2e-pregloss.conf.json
+scripts/e2e-pregloss-macos.sh src-tauri/target/debug/lantern tests/fixtures/e2e/real-mixed.epub tests/fixtures/e2e/real-mixed.txt ~/lantern-e2e-real/pregloss
+
+unset LANTERN_E2E_ANTHROPIC_API_KEY
+```
+
+看结果：终端最后一行是 `e2e: PASS`，前面有 `e2e: key check passed`；输出目录里 `macos-report.json` 是完整报告（`checks.real` 为 `true` 表示走的是真实模型），`relay-requests.log` 是每次请求的状态和 token 数，`macos-*.png` 是各步截图。跑之前要给终端「屏幕录制」和「辅助功能」权限（截窗口和把 App 调到前台要用）。
