@@ -12,9 +12,14 @@
 // pregloss switch in the runner's own data folder, emptied first, so only run
 // this on a runner.
 //
-// For each book, scripts/e2e-pregloss-driver.js waits for the glosses and
-// checks them; then a real click on one, and the card is checked. Both books
-// must pass. <out-dir>/report.json holds everything.
+// For each book, scripts/e2e-pregloss-driver.js waits for the sentence
+// translation lines, then for the glosses and checks them; then a real click
+// on one, and the card is checked. Then the lines are checked and one gets a
+// real click and its card; in the text book (second, as 这句我懂 hides that
+// sentence in every book) 这句我懂 must take the line away. Last the
+// interface goes English (setting and cache, then a reload) and a pregloss
+// card's footer buttons must sit on one line. Every part must pass.
+// <out-dir>/report.json holds everything.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -145,35 +150,37 @@ try {
 
   await devtools.send("Page.enable");
   // The page can still reload once while the app starts, which ends any
-  // evaluation in flight; wait it out and inject the driver again.
+  // evaluation in flight; wait it out and inject the driver again. Also run
+  // after the reload into English.
   const driver = `window.__LANTERN_PREGLOSS_E2E = ${JSON.stringify({ expected: EXPECTED })};\n${DRIVER}`;
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      await evaluate(`new Promise((done) => { const wait = () => window.__TAURI_INTERNALS__ && document.readyState === "complete" ? done() : setTimeout(wait, 200); wait(); })`);
-      await sleep(3000);
-      await evaluate(driver);
-      if (await evaluate("Boolean(window.__lanternPreglossE2E)")) break;
-      if (attempt >= 5) throw new Error("the driver did not stay in the page");
-    } catch (error) {
-      if (attempt >= 5 || !/context/i.test(error.message)) throw error;
-      console.log(`e2e: the page reloaded (${error.message}); waiting again`);
-      await sleep(2000);
+  const inject = async () => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await evaluate(`new Promise((done) => { const wait = () => window.__TAURI_INTERNALS__ && document.readyState === "complete" ? done() : setTimeout(wait, 200); wait(); })`);
+        await sleep(3000);
+        await evaluate(driver);
+        if (await evaluate("Boolean(window.__lanternPreglossE2E)")) return;
+        if (attempt >= 5) throw new Error("the driver did not stay in the page");
+      } catch (error) {
+        if (attempt >= 5 || !/context/i.test(error.message)) throw error;
+        console.log(`e2e: the page reloaded (${error.message}); waiting again`);
+        await sleep(2000);
+      }
     }
-  }
+  };
+  await inject();
 
-  for (const kind of ["epub", "text"]) {
+  const pregloss = async (kind) => {
     const result = { kind };
     report[kind] = result;
     try {
-      result.open = await step("open", kind);
-      console.log(`e2e: ${kind} open ${JSON.stringify(result.open)}`);
       const glosses = await step("waitForGlosses", { kind });
       if (!glosses) {
         result.status = "no-glosses";
         result.page = await step("probe");
         await shot(`windows-${kind}-no-glosses`);
         console.log(`e2e: ${kind}: no glosses ${JSON.stringify(result.page)}`);
-        continue;
+        return;
       }
       Object.assign(result, glosses);
       console.log(`e2e: ${kind} glosses ${JSON.stringify(glosses.checks)}`);
@@ -202,6 +209,100 @@ try {
       await shot(`windows-${kind}-failed`).catch(() => {});
       console.error(`e2e: ${kind} FAILED: ${result.error}`);
     }
+  };
+
+  const sentences = async (kind, came) => {
+    const name = `${kind}Sentence`;
+    const result = { kind };
+    report[name] = result;
+    try {
+      if (!came) {
+        result.status = "no-lines";
+        result.page = await step("probe");
+        await shot(`windows-sentence-${kind}-none`);
+        console.log(`e2e: ${kind}: no [data-sentence-gloss] line ${JSON.stringify(result.page)}`);
+        return;
+      }
+      await step("closeCard").catch(() => {});
+      Object.assign(result, await step("waitForSentences", { kind, ms: 10_000 }));
+      console.log(`e2e: ${kind} sentence lines ${JSON.stringify(result.checks)}`);
+      await shot(`windows-sentence-${kind}`);
+      result.tapped = await step("sentenceTarget", { kind });
+      if (!result.tapped) throw new Error("no translation line on screen to tap");
+      const { left, top, width, height } = result.tapped.rect;
+      const y = Math.max(0, top - 40);
+      await shot(`windows-sentence-${kind}-zoom`, { x: Math.max(0, left - 40), y, width: Math.min(width + 80, 900), height: height + 160, scale: 2 });
+      await click(result.tapped.point);
+      result.card = await step("waitForSentenceCard", result.tapped);
+      console.log(`e2e: ${kind} sentence card ${JSON.stringify(result.card)}`);
+      await shot(kind === "epub" ? "windows-sentence-card" : "windows-sentence-card-text");
+      if (kind === "text") {
+        result.know = await step("sentenceKnow", { kind, key: result.tapped.key });
+        console.log(`e2e: ${kind} 这句我懂 ${JSON.stringify(result.know)}`);
+        await shot("windows-sentence-text-known");
+      } else {
+        result.closed = await step("closeSentenceCard");
+      }
+      if (!result.checks?.pass) throw new Error(`lines: ${JSON.stringify(result.checks)}`);
+      if (!result.card.checks.pass) throw new Error(`card: ${JSON.stringify(result.card.checks)}`);
+      result.status = "pass";
+    } catch (error) {
+      result.status = "fail";
+      result.error = error.message.slice(0, 500);
+      result.page = await step("probe").catch(() => null);
+      await shot(`windows-sentence-${kind}-failed`).catch(() => {});
+      console.error(`e2e: ${name} FAILED: ${result.error}`);
+    }
+  };
+
+  for (const kind of ["epub", "text"]) {
+    let came;
+    try {
+      report[`${kind}Open`] = await step("open", kind);
+      console.log(`e2e: ${kind} open ${JSON.stringify(report[`${kind}Open`])}`);
+      // Lines first: a line placed over a sentence takes that sentence's
+      // word glosses away, which must not happen under a gloss being tapped.
+      came = await step("waitForSentences", { kind });
+    } catch (error) {
+      report[kind] = { kind, status: "fail", error: `could not open: ${error.message.slice(0, 500)}` };
+      await shot(`windows-${kind}-failed`).catch(() => {});
+      console.error(`e2e: ${kind} FAILED: ${report[kind].error}`);
+      continue;
+    }
+    await pregloss(kind);
+    await sentences(kind, came);
+  }
+
+  // English interface: a pregloss card's footer buttons on one line.
+  const english = { };
+  report.english = english;
+  try {
+    report.useEnglish = await step("useEnglish");
+    await evaluate("setTimeout(() => location.reload(), 100), true");
+    await sleep(2500);
+    await inject();
+    english.open = await step("open", "epub");
+    const glosses = await step("waitForGlosses", { kind: "epub" });
+    if (!glosses) throw new Error("no pregloss glosses after switching to English");
+    english.tapped = await step("target", { kind: "epub" });
+    if (!english.tapped) throw new Error("no gloss on screen to tap");
+    await click(english.tapped.point);
+    english.card = await step("waitForCard", english.tapped);
+    english.footer = await step("cardFooter");
+    console.log(`e2e: English card footer ${JSON.stringify(english.footer)}`);
+    await shot("windows-pregloss-card-en");
+    const { left, top, width, height } = english.footer.rect;
+    await shot("windows-pregloss-card-en-zoom", { x: Math.max(0, left - 20), y: Math.max(0, top - 20), width: width + 40, height: height + 40, scale: 2 });
+    if (!english.card.checks.pass) throw new Error(`card: ${JSON.stringify(english.card.checks)}`);
+    if (!english.footer.checks.pass) throw new Error(`footer: ${JSON.stringify(english.footer)}`);
+    await step("closeCard");
+    english.status = "pass";
+  } catch (error) {
+    english.status = "fail";
+    english.error = error.message.slice(0, 500);
+    english.page = await step("probe").catch(() => null);
+    await shot("windows-english-failed").catch(() => {});
+    console.error(`e2e: english FAILED: ${english.error}`);
   }
 } catch (error) {
   console.error(`e2e: FAILED: ${error.message}`);
@@ -212,9 +313,9 @@ try {
   ai.kill();
 }
 
-for (const kind of ["epub", "text"]) {
-  const result = report[kind];
-  if (result?.status !== "pass") report.failures.push(`${kind}: ${result?.status ?? "not run"} ${result?.error ?? ""}`.trim());
+for (const name of ["epub", "text", "epubSentence", "textSentence", "english"]) {
+  const result = report[name];
+  if (result?.status !== "pass") report.failures.push(`${name}: ${result?.status ?? "not run"} ${result?.error ?? ""}`.trim());
 }
 if (report.failures.length) printLogs(join(process.env.LOCALAPPDATA, IDENTIFIER));
 writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2));

@@ -28,6 +28,7 @@ import { createLongPressTracker, LONG_PRESS } from "../../utils/long-press";
 import { createSwipeTracker } from "./swipe-page-turn";
 import { classifyReaderTapInBox, frameClientXToHost, type TapZone } from "./tap-zones";
 import { isNarrowNow } from "../../hooks/useIsNarrow";
+import { SENTENCE_GLOSS_ATTRIBUTE, sentenceRangeAfter, type SentenceGlossCardItem } from "../../components/sentence-gloss";
 
 /**
  * How close to the edge a drag has to get before the page turns. Wide enough to
@@ -95,6 +96,8 @@ interface ReaderInteractionsOptions {
   openLearningInteraction(interaction: ReaderInteraction): void;
   /** A tap on a pregloss gloss; `data` is the wrapper's `data-pregloss` JSON. */
   openPreglossCard?(interaction: ReaderInteraction, data: string): void;
+  /** A tap on a sentence translation line; `data` is its `data-sentence-gloss` JSON. */
+  openSentenceGlossCard?(interaction: ReaderInteraction, data: string): void;
   setContextMenu(value: ReaderInteraction | null): void;
   onMissingPdfTextIntent(pageIndex: number): void;
   handleZoom(delta: number): void;
@@ -168,6 +171,7 @@ export function useReaderInteractions({
   cancelPendingWordClick,
   openLearningInteraction,
   openPreglossCard,
+  openSentenceGlossCard,
   setContextMenu,
   onMissingPdfTextIntent,
   handleZoom,
@@ -693,6 +697,27 @@ export function useReaderInteractions({
           return;
         }
       }
+      // A sentence's translation line opens its card. The interaction is the
+      // sentence itself (what 详细讲讲 explains), anchored at the line.
+      const sentenceLine = (event.target as Element | null)?.closest?.(`[${SENTENCE_GLOSS_ATTRIBUTE}]`);
+      const sentenceData = sentenceLine?.getAttribute(SENTENCE_GLOSS_ATTRIBUTE);
+      if (sentenceLine && sentenceData && openSentenceGlossCard) {
+        let sentence = "";
+        try {
+          sentence = (JSON.parse(sentenceData) as SentenceGlossCardItem).sentence;
+        } catch {
+          // An unreadable payload opens nothing.
+        }
+        const range = sentence ? sentenceRangeAfter(sentenceLine, sentence) : null;
+        const interaction = range ? interactionForRange(range, true) : null;
+        if (interaction) {
+          const lineRange = doc.createRange();
+          lineRange.selectNode(sentenceLine);
+          event.preventDefault();
+          openSentenceGlossCard({ ...interaction, anchorRect: viewportRectForRange(lineRange) }, sentenceData);
+          return;
+        }
+      }
       // Below the breakpoint a tap that lands on a word opens it, and only a
       // tap that misses every word falls back to the three tap zones. Both
       // answers fire immediately — no double-click grace: the lookup is the
@@ -1004,6 +1029,7 @@ export function useReaderInteractions({
     onEscape,
     openLearningInteraction,
     openPreglossCard,
+    openSentenceGlossCard,
     pendingSelectionMenuRef,
     pendingWordClickRef,
     readerInteractionGenerationRef,

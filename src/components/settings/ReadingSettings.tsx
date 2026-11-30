@@ -32,6 +32,7 @@ import {
 } from "../reader-paragraph-settings";
 import { loadCustomFonts, type CustomFontRecord } from "../custom-fonts";
 import { PREGLOSS_ENABLED_SETTING_KEY, notifyReadingAssistanceSettingsChanged } from "../reading-assistance-events";
+import { SENTENCE_GLOSS_ENABLED_SETTING_KEY, SENTENCE_GLOSS_JOB_ID } from "../sentence-gloss";
 import { ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
 import { platform } from "../../services/platform";
 import {
@@ -194,6 +195,22 @@ export default function ReadingSettings({
       .catch((error) => {
         console.error("Failed to switch pregloss:", error);
         setPreglossEnabled(!enabled);
+      });
+  };
+  const [sentenceGlossEnabled, setSentenceGlossEnabled] = useState(false);
+  useEffect(() => {
+    setSentenceGlossEnabled(settings[SENTENCE_GLOSS_ENABLED_SETTING_KEY] === "true");
+  }, [settings]);
+  const setSentenceGloss = (enabled: boolean) => {
+    setSentenceGlossEnabled(enabled);
+    invoke("set_auto_analysis_enabled", { jobId: SENTENCE_GLOSS_JOB_ID, enabled })
+      .then(() => {
+        void notifyReadingAssistanceSettingsChanged([SENTENCE_GLOSS_ENABLED_SETTING_KEY]).catch(() => {});
+        showSavedToast();
+      })
+      .catch((error) => {
+        console.error("Failed to switch sentence translations:", error);
+        setSentenceGlossEnabled(!enabled);
       });
   };
   const [readerTheme, setReaderTheme] = useState<ReaderTheme>(getDefaultReaderTheme());
@@ -1142,6 +1159,13 @@ export default function ReadingSettings({
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.pregloss.hint")}</p>
         </div>
         <Toggle label={t("settings.reading.pregloss.title")} checked={preglossEnabled} onChange={setPregloss} />
+      </div>
+      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
+        <div className="min-w-0">
+          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.sentenceGloss.title")}</p>
+          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.sentenceGloss.hint")}</p>
+        </div>
+        <Toggle label={t("settings.reading.sentenceGloss.title")} checked={sentenceGlossEnabled} onChange={setSentenceGloss} />
       </div>
       {/* Restore defaults — last row, because it undoes every row above it. */}
       <div className="border-t border-border-light">

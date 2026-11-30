@@ -97,6 +97,12 @@ import type { FinalizedScreen } from "./reader/reading-behavior";
 import { collectWord, saveVocabWord } from "../components/vocab/collect";
 import PreglossCard, { type PreglossCardAction, type PreglossCardItem } from "../components/learning-card/PreglossCard";
 import { PREGLOSS_CHANGED_EVENT } from "../components/pregloss";
+import SentenceGlossCard, { type SentenceGlossCardAction } from "../components/learning-card/SentenceGlossCard";
+import {
+  SENTENCE_GLOSS_CHANGED_EVENT,
+  isSentenceLookup,
+  type SentenceGlossCardItem,
+} from "../components/sentence-gloss";
 import { useReaderOcr } from "./reader/useReaderOcr";
 import {
   useReaderSettingsSync,
@@ -494,6 +500,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     preglossEnabled,
     readerBindings,
     readerBindingsRef,
+    sentenceGlossEnabled,
     setMarkerStyle,
     setPassiveVocab,
     showMenuShortcuts,
@@ -1196,6 +1203,47 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     }
   }, [bookId, openLearningCard, preglossCard, t]);
 
+  // A tap on a sentence's translation line. Like the pregloss card, local
+  // and instant; 详细讲讲 hands the sentence to the ordinary lookup card.
+  const [sentenceGlossCard, setSentenceGlossCard] = useState<{ interaction: ReaderInteraction; item: SentenceGlossCardItem } | null>(null);
+  const openSentenceGlossCard = useCallback((interaction: ReaderInteraction, data: string) => {
+    try {
+      const item = JSON.parse(data) as SentenceGlossCardItem;
+      if (item && typeof item.key === "string" && typeof item.translation === "string") {
+        setContextMenu(null);
+        setSentenceGlossCard({ interaction, item });
+      }
+    } catch {
+      // A line whose payload does not parse opens nothing.
+    }
+  }, []);
+  const closeSentenceGlossCard = useCallback(() => setSentenceGlossCard(null), []);
+  const sentenceGlossFeedback = useCallback((sentence: string, level: string | null, known: boolean, source: "know_button" | "lookup") => invoke("sentence_gloss_feedback", {
+    input: { sentence, level, known, source, bookId: bookId ?? null },
+  }).then(() => window.dispatchEvent(new Event(SENTENCE_GLOSS_CHANGED_EVENT))), [bookId]);
+  const handleSentenceGlossAction = useCallback(async (action: SentenceGlossCardAction) => {
+    if (!sentenceGlossCard) return;
+    const { interaction, item } = sentenceGlossCard;
+    try {
+      if (action === "know") {
+        await sentenceGlossFeedback(item.sentence, item.level, true, "know_button");
+      } else {
+        void sentenceGlossFeedback(item.sentence, item.level, false, "lookup").catch(() => {});
+        openLearningCard({ ...interaction, trigger: "selection-menu" });
+      }
+      setSentenceGlossCard(null);
+    } catch (error) {
+      console.error("Sentence translation card action failed:", error);
+      setReaderToast(t("learningCard.sentenceGloss.failed"));
+    }
+  }, [openLearningCard, sentenceGlossCard, sentenceGlossFeedback, t]);
+  // Translating a whole sentence by hand says sentences like it are hard
+  // for this reader, so the threshold comes down a little.
+  useEffect(() => {
+    if (!translation || !sentenceGlossEnabled || !isSentenceLookup(translation.text)) return;
+    void sentenceGlossFeedback(translation.text, null, false, "lookup").catch(() => {});
+  }, [sentenceGlossEnabled, sentenceGlossFeedback, translation]);
+
   const handleLookupSuccess = useCallback((interaction: ReaderInteraction) => {
     // A completed lookup is the strongest engagement signal, and also the
     // §2.1/§2.4 trigger that upweights the OTHER words on this screen — see
@@ -1523,6 +1571,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     readerSettings,
     passiveVocab,
     preglossEnabled,
+    sentenceGlossEnabled,
     readerSettingsRef,
     viewRef,
     markerStyle,
@@ -1929,6 +1978,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     cancelPendingWordClick,
     openLearningInteraction,
     openPreglossCard,
+    openSentenceGlossCard,
     setContextMenu,
     onMissingPdfTextIntent,
     handleZoom,
@@ -3380,6 +3430,8 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 oneHandModeRef={oneHandModeRef}
                 preglossEnabled={preglossEnabled}
                 onPreglossTap={openPreglossCard}
+                sentenceGlossEnabled={sentenceGlossEnabled}
+                onSentenceGlossTap={openSentenceGlossCard}
               />
             ) : (
               <div
@@ -4141,6 +4193,16 @@ function ReaderSession({ bookId }: { bookId?: string }) {
           item={preglossCard.item}
           onAction={handlePreglossAction}
           onClose={closePreglossCard}
+        />
+      )}
+
+      {sentenceGlossCard && bookId && (
+        <SentenceGlossCard
+          key={`${sentenceGlossCard.interaction.location}:${sentenceGlossCard.item.key}`}
+          interaction={sentenceGlossCard.interaction}
+          item={sentenceGlossCard.item}
+          onAction={handleSentenceGlossAction}
+          onClose={closeSentenceGlossCard}
         />
       )}
 

@@ -14,7 +14,9 @@
 #   STEP <name>   a screenshot of the screen, <out-dir>/macos-<name>.png
 #   RESULT i/n    a piece of the report, joined into macos-report.json
 #   DONE
-# Both books must pass, as in e2e-pregloss.mjs.
+# The driver reloads the page once, into the English interface, carrying its
+# report across (RELOAD, then ENGLISH). Every part must pass, as in
+# e2e-pregloss.mjs.
 set -euo pipefail
 
 APP_BIN=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
@@ -60,7 +62,7 @@ RESULT="$WORK/result.txt"
 : >"$RESULT"
 SEEN=0
 STATUS=
-DEADLINE=$((SECONDS + 420))
+DEADLINE=$((SECONDS + 720))
 while [ -z "$STATUS" ]; do
   if [ "$SECONDS" -gt "$DEADLINE" ]; then STATUS=TIMEOUT; break; fi
   kill -0 "$APP_PID" 2>/dev/null || { STATUS=EXITED; break; }
@@ -77,6 +79,8 @@ while [ -z "$STATUS" ]; do
             printf '%s' "${message#RESULT * }" >>"$RESULT" ;;
           "DONE"*) STATUS=DONE ;;
           "START") echo "e2e: driver started" ;;
+          "RELOAD") echo "e2e: driver reloads into English" ;;
+          "ENGLISH") echo "e2e: driver back after the reload" ;;
         esac
       done < <(sed -n "$((SEEN + 1)),${TOTAL}p" "$LOG" | grep "webview fallback \[e2e-pregloss\]" || true)
       SEEN=$TOTAL
@@ -94,9 +98,9 @@ python3 - "$RESULT" "$OUT/macos-report.json" <<'EOF'
 import json, sys
 report = json.loads(open(sys.argv[1]).read() or "{}")
 failures = report.setdefault("failures", [])
-for kind in ("epub", "text"):
+for kind in ("epub", "text", "epubSentence", "textSentence", "english"):
     result = report.get(kind) or {}
-    print("e2e:", kind, result.get("status"), json.dumps(result.get("checks")), json.dumps((result.get("card") or {}).get("checks")))
+    print("e2e:", kind, result.get("status"), json.dumps(result.get("checks") or result.get("footer")), json.dumps((result.get("card") or {}).get("checks")))
     if result.get("status") != "pass" and not any(item.startswith(kind + ":") for item in failures):
         failures.append(f"{kind}: {result.get('status', 'not run')}")
 json.dump(report, open(sys.argv[2], "w"), indent=2, ensure_ascii=False)
