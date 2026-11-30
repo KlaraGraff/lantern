@@ -84,7 +84,7 @@ export default function PassiveVocabPreview({ style, limit }: { style: PassiveVo
                   {line.word !== "" && (
                     margin || !showGloss ? (
                       <span
-                        className={showMarker ? "underline decoration-dotted underline-offset-4 decoration-[1px]" : undefined}
+                        className={showMarker || showGloss ? "underline decoration-dotted underline-offset-4 decoration-[1px]" : undefined}
                         title={showMarker ? gloss : undefined}
                       >
                         {line.word}
@@ -92,7 +92,7 @@ export default function PassiveVocabPreview({ style, limit }: { style: PassiveVo
                     ) : (
                       // Without ruby-align the gloss is spread across the whole
                       // width of a long word, reading as letter-spaced.
-                      <ruby className="[ruby-align:center]">
+                      <ruby className="underline decoration-dotted underline-offset-4 decoration-[1px] [ruby-align:center]">
                         {line.word}
                         <rt className="font-sans text-[7px] font-normal leading-none" style={{ color: PAPER_INK_MUTED }}>
                           {gloss}

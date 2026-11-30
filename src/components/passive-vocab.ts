@@ -57,7 +57,16 @@ export interface PassiveVocabDomAnnotation {
   word?: string;
   /** Defaults to `definition` so a caller that has no mastery data still works. */
   stage?: PassiveVocabVisibleStage;
+  /**
+   * Whose gloss this is. `saved` (the default) is a word the reader looked up
+   * and kept; `pregloss` is one Lantern annotated ahead of time. The two share
+   * a position and a size and differ only in ink: a saved word's gloss sits on
+   * a hairline dotted rule, a pregloss is one shade fainter and has no rule.
+   */
+  kind?: PassiveVocabGlossKind;
 }
+
+export type PassiveVocabGlossKind = "saved" | "pregloss";
 
 export interface PassiveVocabDomInstallOptions {
   doc: Document;
@@ -122,6 +131,19 @@ const PASSIVE_VOCAB_MARKER_ATTRIBUTE = "data-passive-vocab-marker";
 const PASSIVE_VOCAB_MARKER_LABEL_ATTRIBUTE = "data-passive-vocab-marker-label";
 const PASSIVE_VOCAB_POPOVER_ATTRIBUTE = "data-passive-vocab-popover";
 const PASSIVE_VOCAB_STYLE_ATTRIBUTE = "data-passive-vocab-style";
+const PASSIVE_VOCAB_KIND_ATTRIBUTE = "data-passive-vocab-kind";
+/**
+ * Smallest the gloss may get, in CSS px. Half of an 18px body is 9px, which a
+ * Retina Mac renders cleanly and a 1080p Windows screen turns into a smudge —
+ * Chinese glyphs need the extra pixels more than Latin ones do.
+ */
+export const RUBY_GLOSS_MIN_PX = 10.5;
+/**
+ * Room reserved above the word at the floor size: the floor gloss's own line
+ * box plus its gap, rounded up. Below ~18px body text the em-based reserve
+ * would be smaller than a floored gloss and the gloss would touch the line above.
+ */
+const RUBY_GLOSS_MIN_RESERVE_PX = 13;
 
 /** Clamps a stored or stepped value into the range the settings screen offers. */
 export function clampPassiveVocabLimit(value: number) {
@@ -374,11 +396,17 @@ function transparentWrapper(doc: Document, range: Range, tag: "ruby" | "span") {
  * Returns the wrapper (not the gloss) because that is now the only element
  * there is — `spreadGlosses` measures the pseudo through it.
  */
-function installRuby(doc: Document, range: Range, label: string) {
+function installRuby(doc: Document, range: Range, label: string, kind: PassiveVocabGlossKind) {
   const ruby = transparentWrapper(doc, range, "ruby");
   ruby.className = "lantern-passive-vocab-ruby";
   ruby.setAttribute(PASSIVE_VOCAB_RUBY_TEXT_ATTRIBUTE, label);
+  ruby.setAttribute(PASSIVE_VOCAB_KIND_ATTRIBUTE, kind);
   return ruby;
+}
+
+/** The gloss's font size in px for a given body size, floor included. */
+export function passiveVocabGlossFontPx(basePx: number) {
+  return Math.max(RUBY_GLOSS_MIN_PX, basePx * RUBY_GLOSS_SCALE);
 }
 
 /**
@@ -422,7 +450,7 @@ function rubyStyleSheet(doc: Document) {
     ruby[${PASSIVE_VOCAB_ROOT_ATTRIBUTE}] {
       display: inline-block;
       position: relative;
-      margin-top: ${RUBY_GLOSS_RESERVE}em;
+      margin-top: max(${RUBY_GLOSS_RESERVE}em, ${RUBY_GLOSS_MIN_RESERVE_PX}px);
       line-height: 1;
       text-indent: 0;
       ruby-position: over;
@@ -437,10 +465,17 @@ function rubyStyleSheet(doc: Document) {
       text-indent: 0;
       color: inherit;
       opacity: .55;
-      font: 400 ${RUBY_GLOSS_SCALE}em/${RUBY_GLOSS_LINE_HEIGHT} system-ui, sans-serif;
+      font: 400 max(${RUBY_GLOSS_MIN_PX}px, ${RUBY_GLOSS_SCALE}em)/${RUBY_GLOSS_LINE_HEIGHT} system-ui, sans-serif;
       pointer-events: none;
       -webkit-user-select: none;
       user-select: none;
+    }
+    ruby[${PASSIVE_VOCAB_KIND_ATTRIBUTE}="saved"] {
+      border-bottom: 1px dotted currentColor;
+      border-bottom-color: color-mix(in srgb, currentColor 45%, transparent);
+    }
+    ruby[${PASSIVE_VOCAB_KIND_ATTRIBUTE}="pregloss"]::before {
+      opacity: .38;
     }
   `;
   return style;
@@ -487,7 +522,7 @@ function glossBox(wrapper: HTMLElement): PassiveVocabGlossBox {
   const rect = wrapper.getBoundingClientRect();
   const centre = (rect.left + rect.right) / 2;
   const base = view ? parseFloat(view.getComputedStyle(wrapper).fontSize) : NaN;
-  const fontSize = Number.isFinite(base) ? base * RUBY_GLOSS_SCALE : 0;
+  const fontSize = Number.isFinite(base) ? passiveVocabGlossFontPx(base) : 0;
   const label = wrapper.getAttribute(PASSIVE_VOCAB_RUBY_TEXT_ATTRIBUTE) ?? "";
 
   let width = view ? parseFloat(view.getComputedStyle(wrapper, "::before").width) : NaN;
@@ -712,6 +747,7 @@ function installMargin(
   doc: Document,
   range: Range,
   label: string,
+  kind: PassiveVocabGlossKind,
   id: string,
   rails: Map<"left" | "right", HTMLElement>,
   occupiedBottom: Map<"left" | "right", number>,
@@ -739,9 +775,13 @@ function installMargin(
   const wrapper = transparentWrapper(doc, range, "span");
   wrapper.className = "lantern-passive-vocab-anchor";
   wrapper.setAttribute("aria-describedby", id);
+  if (kind === "saved") {
+    wrapper.style.borderBottom = "1px dotted color-mix(in srgb, currentColor 45%, transparent)";
+  }
   const note = doc.createElement("span");
   note.id = id;
   note.setAttribute(PASSIVE_VOCAB_LABEL_ATTRIBUTE, "");
+  note.setAttribute(PASSIVE_VOCAB_KIND_ATTRIBUTE, kind);
   note.setAttribute("role", "note");
   note.textContent = label;
   Object.assign(note.style, {
@@ -752,6 +792,7 @@ function installMargin(
     // Inherits the reader theme's text colour, same as the ruby branch,
     // instead of a colour fixed to the light "paper" theme.
     color: "inherit",
+    opacity: kind === "pregloss" ? "0.6" : "",
     font: "500 0.72em/1.25 system-ui, sans-serif",
     overflowWrap: "anywhere",
   });
@@ -811,15 +852,16 @@ export function installPassiveVocabAnnotations(options: PassiveVocabDomInstallOp
   for (const annotation of annotations) {
     const range = resolveRange(annotation.cfi, annotation.word);
     if (!range || range.collapsed || !annotation.label) continue;
+    const kind = annotation.kind ?? "saved";
     try {
       if (annotation.stage === "marker") {
         installMarker(doc, range, annotation.label);
         markers += 1;
       } else if (useMargin) {
-        installMargin(doc, range, annotation.label, idForAnnotation(index), rails, occupiedBottom, overflow, spread);
+        installMargin(doc, range, annotation.label, kind, idForAnnotation(index), rails, occupiedBottom, overflow, spread);
         index += 1;
       } else {
-        rubies.push(installRuby(doc, range, annotation.label));
+        rubies.push(installRuby(doc, range, annotation.label, kind));
         index += 1;
       }
     } catch {
