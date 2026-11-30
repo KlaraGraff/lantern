@@ -1153,6 +1153,7 @@ pub fn run() {
             // Persisted AI explanations — cache (saved = 0) plus reader-saved
             // list (saved = 1). See docs/impls/q257-persist-explanations.md.
             commands::explanations::get_cached_explanation,
+            commands::pregloss::pregloss_section,
             commands::explanations::save_explanation,
             commands::explanations::set_explanation_saved,
             commands::explanations::list_explanations,
