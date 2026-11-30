@@ -105,6 +105,9 @@ interface TextBookReaderProps {
  * chunks, and the next one is prepared while the reader is in this one.
  */
 const PREGLOSS_WINDOW_CHARS = 30_000;
+// Comfortably more text than one screen holds, two columns of small type
+// included: the parts that start within it are asked for together.
+const PREGLOSS_SCREEN_CHARS = 8_000;
 
 const NO_PREGLOSS: BlockPregloss[] = [];
 
@@ -800,16 +803,16 @@ function TextBookReader({
    * read again, then prepare the next window. Every failure is silent — the
    * page reads without glosses, as it did before.
    */
-  const requestPreglossAt = useCallback((sourceOffset: number) => {
+  const requestPreglossWindow = useCallback((section: number, sourceOffset: number) => {
     if (!document || !preglossEnabled) return;
     const generation = preglossGenerationRef.current;
-    const section = tocIndexAtOffset(document, sourceOffset);
     const bounds = preglossSectionBounds(section);
     const windowIndex = Math.max(0, Math.floor((sourceOffset - bounds.start) / PREGLOSS_WINDOW_CHARS));
     const range = (target: number, index: number) => {
       const from = preglossSectionBounds(target).start + index * PREGLOSS_WINDOW_CHARS;
       return { bookId, sectionIndex: target, fromChar: from, toChar: from + PREGLOSS_WINDOW_CHARS };
     };
+    const visible = (target: number) => invoke<VisiblePregloss[]>("pregloss_visible", { bookId, sectionIndex: target });
     const prefetchNext = () => {
       const nextStart = bounds.start + (windowIndex + 1) * PREGLOSS_WINDOW_CHARS;
       const lastEnd = documentBlocks[documentBlocks.length - 1]?.source_end ?? 0;
@@ -820,24 +823,45 @@ function TextBookReader({
       const key = `${next.sectionIndex}:${next.fromChar}`;
       if (preglossRequestedRef.current.has(key) || preglossPrefetchedRef.current.has(key)) return;
       preglossPrefetchedRef.current.add(key);
-      void invoke("pregloss_section", next).catch(() => {});
+      // Show what the next part gets, too, so it is ready when it scrolls in.
+      void (async () => {
+        try {
+          await invoke("pregloss_section", next);
+          storePregloss(generation, next.sectionIndex, await visible(next.sectionIndex));
+        } catch {
+          // Silent, like every pregloss failure.
+        }
+      })();
     };
     const current = range(section, windowIndex);
     const key = `${section}:${current.fromChar}`;
     if (preglossRequestedRef.current.has(key)) return;
     preglossRequestedRef.current.add(key);
-    const visible = () => invoke<VisiblePregloss[]>("pregloss_visible", { bookId, sectionIndex: section });
     void (async () => {
-      storePregloss(generation, section, await visible().catch(() => [] as VisiblePregloss[]));
+      storePregloss(generation, section, await visible(section).catch(() => [] as VisiblePregloss[]));
       try {
         await invoke("pregloss_section", current);
-        storePregloss(generation, section, await visible());
+        storePregloss(generation, section, await visible(section));
       } catch {
         return;
       }
       if (generation === preglossGenerationRef.current) prefetchNext();
     })();
   }, [bookId, document, documentBlocks, preglossEnabled, preglossSectionBounds, storePregloss]);
+
+  // Every part that starts on this screen, not only the one at its top: a
+  // title line or a short chapter leaves the next ones in view too.
+  const requestPreglossAt = useCallback((sourceOffset: number) => {
+    if (!document || !preglossEnabled) return;
+    const first = tocIndexAtOffset(document, sourceOffset);
+    const screenEnd = sourceOffset + PREGLOSS_SCREEN_CHARS;
+    requestPreglossWindow(first, sourceOffset);
+    for (let section = first + 1; section < document.toc.length; section += 1) {
+      const { start } = preglossSectionBounds(section);
+      if (start >= screenEnd) break;
+      requestPreglossWindow(section, start);
+    }
+  }, [document, preglossEnabled, preglossSectionBounds, requestPreglossWindow]);
 
   useEffect(() => {
     requestPreglossAtRef.current = requestPreglossAt;
@@ -1468,7 +1492,12 @@ function TextBookReader({
     if (selection && !selection.isCollapsed) return;
     // A pregloss gloss opens its own small card instead of the word menu, on
     // every width — the same call the EPUB reader makes for the same tap.
-    const preglossTarget = (event.target as Element | null)?.closest?.("[data-pregloss]");
+    // The container holds pointer capture during a press, and Chromium (the
+    // Windows webview) then aims the click at the container rather than at
+    // the word, so look at what is under the pointer as well.
+    const pointed = window.document.elementFromPoint(event.clientX, event.clientY);
+    const preglossTarget = (event.target as Element | null)?.closest?.("[data-pregloss]")
+      ?? (pointed && containerRef.current?.contains(pointed) ? pointed.closest("[data-pregloss]") : null);
     const preglossData = preglossTarget?.getAttribute("data-pregloss");
     if (preglossTarget && preglossData && onPreglossTap) {
       const range = window.document.createRange();

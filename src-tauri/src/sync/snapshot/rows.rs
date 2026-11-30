@@ -58,6 +58,11 @@ pub struct SnapshotState {
     /// from it.
     #[serde(default)]
     pub auto_highlight_dismissals: BTreeMap<String, AutoHighlightDismissalRow>,
+    /// The reader's pregloss verdicts, keyed by `pregloss_feedback_id`.
+    /// Synced as `pregloss.feedback.set`; without them a device bootstrapping
+    /// from a snapshot would gloss again every word already marked known.
+    #[serde(default)]
+    pub pregloss_feedback: BTreeMap<String, PreglossFeedbackRow>,
     #[serde(default)]
     pub book_summaries: BTreeMap<String, BookSummaryRow>,
     #[serde(default)]
@@ -317,6 +322,20 @@ pub struct AutoHighlightDismissalRow {
     pub anchor: String,
     pub dismissed: bool,
     pub created_at: i64,
+    pub updated_at: i64,
+    pub updated_by_device: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PreglossFeedbackRow {
+    pub lemma: String,
+    pub sense: String,
+    pub known: bool,
+    pub source: String,
+    /// Absent for verdicts recorded before feedback synced; those pin the
+    /// word but do not move the vocabulary estimate.
+    #[serde(default)]
+    pub difficulty: Option<f64>,
     pub updated_at: i64,
     pub updated_by_device: String,
 }

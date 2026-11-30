@@ -53,7 +53,8 @@ pub const COMPACT_AGE_THRESHOLD_MS: i64 = 30 * 24 * 60 * 60 * 1_000; // 30 days
 // Version 11 adds `auto_highlight_dismissals`: a build reading at 10 does not
 // know the map, so it must reject the envelope rather than advance its
 // watermark past decisions it silently dropped.
-pub const SNAPSHOT_SCHEMA_VERSION: u32 = 11;
+// Version 12 adds `pregloss_feedback`, for the same reason.
+pub const SNAPSHOT_SCHEMA_VERSION: u32 = 12;
 pub const MIN_SUPPORTED_SNAPSHOT_SCHEMA_VERSION: u32 = 1;
 pub const MAX_SNAPSHOT_BYTES: u64 = 64 * 1024 * 1024;
 

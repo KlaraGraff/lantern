@@ -20,6 +20,9 @@ const MAX_NOTE_CONTENT_BYTES: usize = 100_000;
 const MAX_NOTE_SELECTED_TEXT_BYTES: usize = 100_000;
 const MAX_NOTE_LOCATION_BYTES: usize = 16 * 1024;
 const MAX_AUTO_HIGHLIGHT_ANCHOR_BYTES: usize = 512;
+const MAX_PREGLOSS_LEMMA_BYTES: usize = 128;
+/// ln of a frequency rank; even rank 10⁸ stays well under this.
+const MAX_PREGLOSS_DIFFICULTY: f64 = 20.0;
 const MAX_LEARNING_TERM_BYTES: usize = 256;
 const MAX_WORD_MARK_DISPLAY_BYTES: usize = 1_024;
 const MAX_WORD_MARK_COLOR_BYTES: usize = 64;
@@ -313,6 +316,34 @@ fn validate_auto_highlight_dismissal_payload(
     Ok(())
 }
 
+/// A verdict is library-wide and keyed by (lemma, sense), so the lemma must
+/// already be in the form the command stores — trimmed and lower-case — or two
+/// devices would keep two rows for one word.
+pub(crate) fn validate_pregloss_feedback_fields(
+    lemma: &str,
+    sense: &str,
+    source: &str,
+    difficulty: Option<f64>,
+) -> AppResult<()> {
+    let invalid = || AppError::Other("SYNC_PREGLOSS_FEEDBACK_INVALID".to_string());
+    if lemma.is_empty()
+        || lemma.len() > MAX_PREGLOSS_LEMMA_BYTES
+        || lemma.chars().any(char::is_control)
+        || lemma.trim() != lemma
+        || lemma.to_lowercase() != lemma
+        || !matches!(sense, "" | "rare" | "idiom")
+        || !matches!(source, "know_button" | "lookup")
+    {
+        return Err(invalid());
+    }
+    if let Some(difficulty) = difficulty {
+        if !difficulty.is_finite() || !(0.0..=MAX_PREGLOSS_DIFFICULTY).contains(&difficulty) {
+            return Err(invalid());
+        }
+    }
+    Ok(())
+}
+
 fn validate_lookup_occurrence_mark_payload(payload: &LookupOccurrenceMarkPayload) -> AppResult<()> {
     validate_lookup_occurrence_mark_fields(
         &payload.id,
@@ -438,6 +469,19 @@ pub fn validate_event(event: &Event, expected_device: &str) -> AppResult<()> {
             ensure_not_from_far_future(
                 payload.created_at,
                 "SYNC_AUTO_HIGHLIGHT_DISMISSAL_INVALID",
+            )?;
+        }
+        EventBody::PreglossFeedbackSet(payload) => {
+            if event.v < 16 {
+                return Err(AppError::Other(
+                    "SYNC_PREGLOSS_FEEDBACK_INVALID".to_string(),
+                ));
+            }
+            validate_pregloss_feedback_fields(
+                &payload.lemma,
+                &payload.sense,
+                &payload.source,
+                Some(payload.difficulty),
             )?;
         }
         EventBody::BookSummaryUpsert(payload) => {

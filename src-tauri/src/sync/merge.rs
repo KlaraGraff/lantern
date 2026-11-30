@@ -38,8 +38,8 @@ use crate::error::{AppError, AppResult};
 use super::events::{
     word_mark_exception_id, AutoHighlightDismissalPayload, BookAssetPayload, BookImportPayload,
     BookSummaryPayload, BookmarkPayload, ChatMessagePayload, CustomFontPayload, Event, EventBody,
-    HighlightPayload, LookupOccurrenceMarkPayload, NotePayload, SettingPayload, VocabPayload,
-    VocabReviewLogPayload, WordMarkExceptionPayload, WordMarkPayload,
+    HighlightPayload, LookupOccurrenceMarkPayload, NotePayload, PreglossFeedbackPayload,
+    SettingPayload, VocabPayload, VocabReviewLogPayload, WordMarkExceptionPayload, WordMarkPayload,
 };
 
 /// Fold `event` into `tx`. Idempotent — applying the same event twice is a
@@ -139,6 +139,7 @@ pub fn apply_event(tx: &Transaction, event: &Event) -> AppResult<()> {
         EventBody::AutoHighlightDismissalSet(payload) => {
             apply_auto_highlight_dismissal_set(tx, event, payload)
         }
+        EventBody::PreglossFeedbackSet(payload) => apply_pregloss_feedback_set(tx, event, payload),
         EventBody::BookSummaryUpsert(payload) => apply_book_summary_upsert(tx, event, payload),
 
         EventBody::TranslationAdd(_) | EventBody::TranslationDelete { .. } => Ok(()),
@@ -1640,6 +1641,37 @@ fn apply_auto_highlight_dismissal_set(
             payload.anchor,
             payload.dismissed as i64,
             payload.created_at,
+            event.ts,
+            event.device,
+        ],
+    )?;
+    Ok(())
+}
+
+/// Library-wide, so there is no parent to be tombstoned. The vocabulary
+/// estimate is recomputed from these rows on read, so a newer verdict arriving
+/// here moves it on this device too without anything else to update.
+fn apply_pregloss_feedback_set(
+    tx: &Transaction,
+    event: &Event,
+    payload: &PreglossFeedbackPayload,
+) -> AppResult<()> {
+    tx.execute(
+        "INSERT INTO pregloss_feedback
+         (lemma, sense, known, source, book_id, difficulty, updated_at, updated_by_device)
+         VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7)
+         ON CONFLICT(lemma, sense) DO UPDATE SET
+           known=excluded.known, source=excluded.source, book_id=NULL,
+           difficulty=excluded.difficulty,
+           updated_at=excluded.updated_at, updated_by_device=excluded.updated_by_device
+         WHERE (pregloss_feedback.updated_at, pregloss_feedback.updated_by_device)
+             < (excluded.updated_at, excluded.updated_by_device)",
+        params![
+            payload.lemma,
+            payload.sense,
+            payload.known as i64,
+            payload.source,
+            payload.difficulty,
             event.ts,
             event.device,
         ],
