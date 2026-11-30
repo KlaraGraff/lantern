@@ -25,11 +25,11 @@ listed below.
 - `--tabbar-clearance` — 0 by default; the tab bar writes its footprint onto the
   root element while it is mounted, and scrolling pages pad their foot with it.
 
-The numbers are tuned side by side against a real system tab bar: the glass
-lab (`scripts/glass-lab/`, workflow `glass-lab.yml`) builds a tiny SwiftUI app
-on the iOS Simulator that shows a native `TabView` and, in a `WKWebView` (the
-engine the app runs in), our `.glass-bar` over the same backdrops — a shelf of
-covers, a page of text, a photo — in light and dark.
+The numbers follow published web recreations of the system's default
+("regular") glass — blur 12–16px with saturate(180%), a white wash of about
+8–15% — set a little thicker (18% light, 22% dark) so the bar's labels hold up
+over dark covers and text, which the system handles by flipping its tint with
+the content. maple chose this over a simulator side-by-side (2026-11-30).
 
 ## Main change
 

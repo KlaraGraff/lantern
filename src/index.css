@@ -244,8 +244,13 @@
  * blurred, saturated backdrop, a bright hairline along the top edge where the
  * system draws its specular rim, a faint outer rim so the bar has an edge on
  * white, and a soft warm shadow. No SVG displacement maps or other tricks to
- * fake the refraction. The numbers are tuned side by side against the
- * system tab bar in the iOS simulator.
+ * fake the refraction. The numbers sit where published web recreations of
+ * the system's default ("regular") glass land — blur in the low-to-mid teens
+ * with saturate(180%), a white wash of roughly 8–15% — nudged a little
+ * thicker (18% light, 22% dark) so labels on the bar hold up over a dark
+ * cover or a page of text, which the system manages by flipping its tint
+ * with the content and CSS cannot. maple chose (2026-11-30) to set them this
+ * way rather than wait on a simulator side-by-side.
  *
  * Legibility is the constraint the alpha answers to: icons and labels on a
  * bar must stay readable over any page that scrolls beneath it. The blur does
@@ -264,8 +269,8 @@
 :root {
   --tabbar-clearance: 0px;
 
-  --glass-tint: rgba(253, 251, 247, 0.3);
-  --glass-filter: blur(20px) saturate(180%);
+  --glass-tint: rgba(253, 251, 247, 0.18);
+  --glass-filter: blur(16px) saturate(180%);
   --glass-edge: rgba(255, 255, 255, 0.7);
   --glass-rim: rgba(60, 45, 20, 0.1);
   --glass-shadow: 0px 8px 24px -10px rgba(60, 45, 20, 0.3);
@@ -273,7 +278,7 @@
 }
 
 .dark {
-  --glass-tint: rgba(29, 26, 23, 0.3);
+  --glass-tint: rgba(29, 26, 23, 0.22);
   --glass-edge: rgba(255, 245, 230, 0.16);
   --glass-rim: rgba(0, 0, 0, 0.4);
   --glass-shadow: 0px 8px 24px -10px rgba(0, 0, 0, 0.6);
