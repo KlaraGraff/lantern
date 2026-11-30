@@ -67,8 +67,8 @@ APP_PID=${LAUNCH##*: }
 echo "e2e: launched pid $APP_PID"
 
 crashed() {
-  # A crash leaves a report; the process going away before DONE is enough.
-  ! xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -q "UIKitApplication:$BUNDLE_ID"
+  # A Simulator app is a host process: gone before DONE means it died.
+  ! kill -0 "$APP_PID" 2>/dev/null
 }
 
 RESULT="$OUT/ios-result.txt"
