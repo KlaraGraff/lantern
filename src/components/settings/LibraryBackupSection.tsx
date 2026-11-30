@@ -8,6 +8,7 @@ import Toggle from "../ui/Toggle";
 import { platform } from "../../services/platform";
 import RestoreBackupDialog, { type RestorePreview } from "./RestoreBackupDialog";
 import { restoreErrorKey } from "./restore-backup";
+import { SETTINGS_ROW } from "./types";
 
 export interface LibraryBackupStatus {
   dir: string | null;
@@ -171,7 +172,7 @@ export default function LibraryBackupSection() {
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
+      <div className={SETTINGS_ROW}>
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
             {t("settings.libraryBackup.title")}
@@ -193,7 +194,7 @@ export default function LibraryBackupSection() {
         )}
       </div>
       <div className="h-px bg-border-light" />
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
+      <div className={SETTINGS_ROW}>
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
             {t("settings.libraryBackup.auto")}
@@ -208,7 +209,7 @@ export default function LibraryBackupSection() {
         />
       </div>
       <div className="h-px bg-border-light" />
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
+      <div className={SETTINGS_ROW}>
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
             {t("settings.libraryBackup.restoreTitle")}

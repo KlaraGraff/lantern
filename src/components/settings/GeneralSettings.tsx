@@ -5,9 +5,10 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import Select from "../ui/Select";
 import Toggle from "../ui/Toggle";
 import Button from "../ui/Button";
-import { ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
+import { SETTINGS_ROW_TEXT, SETTINGS_ROW, ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
 import { LANGUAGE_OPTIONS } from "./languageOptions";
 import { platform } from "../../services/platform";
+import { HAPTIC_FEEDBACK_SETTING_KEY, hapticsEnabledFrom } from "../../services/haptics";
 import {
   THEME_PREFERENCES,
   THEME_PREFERENCE_LABEL_KEYS,
@@ -68,6 +69,7 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
   };
 
   const theme = themePreferenceOf(settings.theme);
+  const hapticsEnabled = hapticsEnabledFrom(settings[HAPTIC_FEEDBACK_SETTING_KEY]);
 
   const [resetStep, setResetStep] = useState<ResetStep>("closed");
   const [resetSummary, setResetSummary] = useState<ResetDataSummary>({ bookCount: 0, syncEnabled: false });
@@ -111,8 +113,8 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
       {/* Interface Language — row 1. Errantly setting the app to a language
           you cannot read has to be recoverable by position alone: this is
           the first section, and this is its first row. */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.language")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.general.languageHint")}</p>
         </div>
@@ -133,8 +135,8 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
       {/* Theme — row 2, folded in from the former 外观 section (which held
           nothing else). On a touch device `Select` already raises itself as
           a bottom sheet, so no bespoke sheet mechanism is needed here. */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.appearance.theme")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.general.themeHint")}</p>
         </div>
@@ -155,8 +157,8 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
       </div>
 
       {/* Display Name */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.displayName")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.general.displayNameHint")}</p>
         </div>
@@ -183,8 +185,8 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
           an update happens in the toast; this row just decides whether the
           launch check runs at all. Gone where there is no updater to run. */}
       {platform.hasUpdater && (
-        <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-          <div className="min-w-0">
+        <div className={SETTINGS_ROW}>
+          <div className={SETTINGS_ROW_TEXT}>
             <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.autoCheckUpdates")}</p>
             <p className="text-[12px] text-text-muted mt-0.5">{t("settings.general.autoCheckUpdatesHint")}</p>
           </div>
@@ -199,10 +201,26 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
         </div>
       )}
 
+      {/* Taptic feedback on taps (`services/haptics.ts`). Only where the phone
+          has the engine; unset means on, the same as the listener reads it. */}
+      {platform.hasHaptics && (
+        <div className={SETTINGS_ROW}>
+          <div className={SETTINGS_ROW_TEXT}>
+            <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.haptics")}</p>
+            <p className="text-[12px] text-text-muted mt-0.5">{t("settings.general.hapticsHint")}</p>
+          </div>
+          <Toggle
+            label={t("settings.general.haptics")}
+            checked={hapticsEnabled}
+            onChange={(v) => void persist(HAPTIC_FEEDBACK_SETTING_KEY, String(v))}
+          />
+        </div>
+      )}
+
       {/* Lets someone who skipped or rushed through the first-launch card see
           it again, without a support request to reset a hidden flag. */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.onboarding.replay")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.onboarding.replayHint")}</p>
         </div>
@@ -223,8 +241,8 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
           on the user knowing about the menu. Nothing to reveal the logs
           *in* on a platform with no file manager, so the whole row goes. */}
       {platform.hasFileReveal && (
-        <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-          <div className="min-w-0">
+        <div className={SETTINGS_ROW}>
+          <div className={SETTINGS_ROW_TEXT}>
             <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.diagnostics.revealLogs")}</p>
             <p className="text-[12px] text-text-muted mt-0.5">{t("settings.diagnostics.revealLogsHint")}</p>
           </div>
@@ -249,8 +267,8 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
           <h3 id="settings-danger-zone" className="border-b border-black/10 dark:border-white/10 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.6px] text-danger-text">
             {t("settings.danger.title")}
           </h3>
-          <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-            <div className="min-w-0">
+          <div className={SETTINGS_ROW}>
+            <div className={SETTINGS_ROW_TEXT}>
               <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reset.title")}</p>
               <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reset.hint")}</p>
             </div>

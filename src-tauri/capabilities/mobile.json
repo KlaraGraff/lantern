@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile-haptics",
+  "description": "Taptic feedback on taps (src/services/haptics.ts). Phones only — the haptics plugin is compiled for mobile targets only, so this cannot live in default.json without breaking the desktop build.",
+  "platforms": ["iOS", "android"],
+  "windows": ["main", "reader-*"],
+  "permissions": ["haptics:allow-impact-feedback", "haptics:allow-selection-feedback"]
+}

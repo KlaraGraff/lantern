@@ -220,6 +220,39 @@
       await hold("reader-reopened");
       await navigate("/");
       await sleep(1500);
+
+      // 6. Settings: the root list with its icon tiles, the haptics switch in
+      //    通用, and a −/+ stepper in 阅读偏好 that moves the number and back.
+      const openSettingsAt = (detail) => window.dispatchEvent(new CustomEvent("open-settings", { detail }));
+      openSettingsAt("root");
+      await waitFor(() => document.querySelector('[role="dialog"] button[data-haptic]'), "the settings list", 15_000);
+      await hold("settings-root");
+      openSettingsAt("general");
+      const hapticsSwitch = await waitFor(
+        () => [...document.querySelectorAll('[role="dialog"] [role="switch"]')]
+          .find((el) => /haptic|触感/i.test(el.getAttribute("aria-label") ?? "")),
+        "the haptics switch",
+        15_000,
+      ).catch(() => null);
+      check("settings has the haptics switch", Boolean(hapticsSwitch), null);
+      await hold("settings-general");
+      openSettingsAt("reading");
+      const plus = await waitFor(() => document.querySelector('[role="dialog"] button[aria-label$=" +"]'), "a stepper", 15_000);
+      const field = plus.parentElement.querySelector("input");
+      const startValue = Number(field.value);
+      plus.click();
+      await sleep(600);
+      const raised = Number(field.value);
+      plus.parentElement.querySelector('button[aria-label$=" −"]').click();
+      await sleep(600);
+      check("a settings stepper steps up and back", raised > startValue && Number(field.value) === startValue, {
+        startValue, raised, back: field.value,
+      });
+      await hold("settings-reading");
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await sleep(400);
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await sleep(800);
     } catch (error) {
       report.failures.push(`${error?.message ?? error} | ${String(error?.stack ?? "").slice(0, 300)}`);
       report.notes.page = { path: window.location.pathname, text: document.body?.innerText.slice(0, 300) };

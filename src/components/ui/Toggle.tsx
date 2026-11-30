@@ -13,6 +13,7 @@ export default function Toggle({ checked, onChange, disabled, label }: TogglePro
       aria-checked={checked}
       aria-label={label}
       title={label}
+      data-haptic="select"
       onClick={() => !disabled && onChange(!checked)}
       disabled={disabled}
       className={`relative h-6 w-11 shrink-0 overflow-hidden rounded-full transition-colors ${

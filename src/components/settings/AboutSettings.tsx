@@ -20,7 +20,7 @@ import LanternLogo from "../LanternLogo";
 import { platform as platformCaps, type PlatformId } from "../../services/platform";
 import { useUpdater } from "../../hooks/useUpdater";
 import Button from "../ui/Button";
-import { ROW_CONTROL_WIDTH } from "./types";
+import { SETTINGS_ROW, ROW_CONTROL_WIDTH } from "./types";
 
 const CURRENT_REPOSITORY_URL = "https://github.com/KlaraGraff/lantern";
 const CURRENT_RELEASES_URL = `${CURRENT_REPOSITORY_URL}/releases`;
@@ -167,7 +167,7 @@ export default function AboutSettings() {
           rows use another with no divider between them — this copies the
           latter, since it needs the two-line title+hint layout. */}
       {platformCaps.hasUpdater && (
-        <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
+        <div className={SETTINGS_ROW}>
           <div className="min-w-0 flex-1 pr-4">
             <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
               {t("settings.about.checkForUpdates")}
