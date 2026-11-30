@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+	The privacy manifest App Store Connect requires before it accepts an upload,
+	TestFlight included (docs/roadmap/mobile-ios.md D-014).
+
+	No tracking and nothing collected: books, notes and vocabulary stay on the
+	phone or in the user's own iCloud container, and AI requests go straight
+	from the phone to the provider the user configured with their own key —
+	the developer never receives them (docs/privacy.md).
+
+	Required-reason APIs, each for the one reason that applies:
+	- File timestamps (C617.1): Rust std's fs::metadata and the sync engine
+	  read modification times of files inside the app's own containers.
+	- System boot time (35F9.1): std::time::Instant is mach_absolute_time /
+	  CLOCK_UPTIME_RAW, used only to measure elapsed time inside the app.
+	- User defaults (CA92.1): WebKit and the Tauri runtime keep the app's own
+	  settings there; nothing is shared with other apps.
+-->
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>35F9.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

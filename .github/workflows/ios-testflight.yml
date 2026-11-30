@@ -1,0 +1,169 @@
+name: iOS TestFlight
+
+# Builds the iPhone app for the App Store, uploads it to App Store Connect and
+# hands it to the public TestFlight group (scripts/testflight-distribute.mjs).
+#
+# Run it from the Actions tab (workflow_dispatch). It needs three repository
+# secrets, all from one App Store Connect API key (Users and Access →
+# Integrations → App Store Connect API, role Admin — Admin is what lets Xcode
+# create and use the cloud-managed distribution certificate, so no .p12 or
+# provisioning profile has to live in this repository):
+#   ASC_KEY_ID     the key's ID
+#   ASC_ISSUER_ID  the issuer ID shown above the key list
+#   ASC_KEY_P8     the full text of the downloaded AuthKey_<ID>.p8
+#
+# A pull request that touches the iPhone project runs the same release build
+# unsigned instead (`check` job), so a broken release build shows up before
+# anyone presses the button; it never needs the secrets.
+#
+# Build numbers: CFBundleVersion is the run number plus 1000, so every upload
+# is unique and increasing, whatever the marketing version
+# (CFBundleShortVersionString, from tauri.conf.json) is.
+#
+# Caches (project rule: every repeated download is cached):
+#   - Rust deps + target for aarch64-apple-ios release: rust-cache, shared key
+#     `ios-release`, keyed by OS, Cargo.lock and rustc;
+#   - npm's download cache: setup-node, keyed by package-lock.json;
+#   - xcodegen comes preinstalled or from Homebrew's bottle cache.
+on:
+  workflow_dispatch:
+    inputs:
+      what_to_test:
+        description: "What to Test (shown to Beta App Review and testers)"
+        required: false
+        default: "Lantern 是一款英文原著阅读器：导入 EPUB / PDF 等电子书，双击查词，AI 按你读到的位置讲解。请导入任意公版书（如 Project Gutenberg）试读、查词、划线。AI 功能需要在设置里填入自己的 API Key，其余功能无需登录。"
+      submit_for_review:
+        description: "Submit for Beta App Review (needed for the public link)"
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - .github/workflows/ios-testflight.yml
+      - scripts/testflight-distribute.mjs
+      - src-tauri/gen/apple/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-testflight-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  LANG: en_US.UTF-8
+  LC_ALL: en_US.UTF-8
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    name: Release build (unsigned)
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: ios-release
+      - run: command -v xcodegen || brew install xcodegen
+      - run: npm ci
+      - run: node --check scripts/testflight-distribute.mjs
+      - name: Archive the App Store build without signing
+        run: |
+          start=$SECONDS
+          npx tauri ios build --target aarch64 --ci --no-sign --archive-only \
+            --config '{"bundle":{"iOS":{"bundleVersion":"999999"}}}'
+          echo "ios: release archive took $((SECONDS - start))s"
+      - name: Check what App Store Connect checks on upload
+        run: |
+          app=$(find src-tauri/gen/apple/build -path '*.xcarchive/Products/Applications/*.app' -type d | head -1)
+          [ -n "$app" ] || { echo "ios: no .app in the archive"; find src-tauri/gen/apple/build -maxdepth 3; exit 1; }
+          echo "ios: $app"
+          plist="$app/Info.plist"
+          get() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist"; }
+          echo "CFBundleShortVersionString=$(get CFBundleShortVersionString) CFBundleVersion=$(get CFBundleVersion)"
+          [ "$(get CFBundleVersion)" = 999999 ] || { echo "ios: build number was not applied"; exit 1; }
+          [ "$(get CFBundleShortVersionString)" = "$(node -p 'require("./src-tauri/tauri.conf.json").version')" ] || { echo "ios: marketing version differs from tauri.conf.json"; exit 1; }
+          [ "$(get ITSAppUsesNonExemptEncryption)" = false ] || { echo "ios: ITSAppUsesNonExemptEncryption missing"; exit 1; }
+          [ -f "$app/PrivacyInfo.xcprivacy" ] || { echo "ios: PrivacyInfo.xcprivacy is not in the bundle"; exit 1; }
+          plutil -lint "$app/PrivacyInfo.xcprivacy"
+          # A copy of the Rust staticlib in the bundle once made the .ipa ~1 GB (project.yml).
+          if find "$app" -name '*.a' | grep -q .; then echo "ios: a static library was bundled"; exit 1; fi
+          du -sh "$app"
+
+  upload:
+    if: github.event_name == 'workflow_dispatch'
+    name: Build, upload, distribute
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: ios-release
+      - run: command -v xcodegen || brew install xcodegen
+      - run: npm ci
+      - name: Install the App Store Connect key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_KEY_P8" ] || { echo "::error::ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8 secrets are not set"; exit 1; }
+          dir="$HOME/.appstoreconnect/private_keys"
+          mkdir -p "$dir"
+          printf '%s\n' "$ASC_KEY_P8" > "$dir/AuthKey_$ASC_KEY_ID.p8"
+          chmod 600 "$dir/AuthKey_$ASC_KEY_ID.p8"
+          echo "ASC_KEY_PATH=$dir/AuthKey_$ASC_KEY_ID.p8" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 1000))" >> "$GITHUB_ENV"
+      - name: Build and sign for App Store Connect
+        env:
+          # Tauri hands these to xcodebuild -allowProvisioningUpdates, which
+          # signs with the cloud-managed distribution certificate.
+          APPLE_API_KEY: ${{ secrets.ASC_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          export APPLE_API_KEY_PATH="$ASC_KEY_PATH"
+          start=$SECONDS
+          npx tauri ios build --target aarch64 --ci --export-method app-store-connect \
+            --config "{\"bundle\":{\"iOS\":{\"bundleVersion\":\"$BUILD_NUMBER\"}}}"
+          echo "ios: build took $((SECONDS - start))s"
+          ipa=$(find src-tauri/gen/apple/build -name '*.ipa' | head -1)
+          [ -n "$ipa" ] || { echo "::error::no .ipa was produced"; exit 1; }
+          ls -lh "$ipa"
+          echo "IPA=$ipa" >> "$GITHUB_ENV"
+      - name: Upload to App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          xcrun altool --validate-app --type ios --file "$IPA" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          xcrun altool --upload-app --type ios --file "$IPA" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+      - name: Hand the build to the public TestFlight group
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          TESTFLIGHT_GROUP: Public
+          WHAT_TO_TEST: ${{ inputs.what_to_test }}
+          SKIP_REVIEW: ${{ inputs.submit_for_review && '0' || '1' }}
+        run: node scripts/testflight-distribute.mjs "$BUILD_NUMBER"
+      - if: always()
+        run: rm -rf "$HOME/.appstoreconnect"
