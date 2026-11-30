@@ -13,17 +13,8 @@
 # The app crashing, or no DONE within the deadline, fails the check.
 set -euo pipefail
 
-APP=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
-EPUB=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
-mkdir -p "$3"
-OUT=$(cd "$3" && pwd)
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
-BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
-DATA_ID=com.klaragraff.lantern-dev   # bundle_identifier_for_build() in a debug build
-AI_PORT=4891
-
-# The newest iPhone the runner's Xcode ships a runtime for.
-DEVICE=$(xcrun simctl list devices available -j | python3 -c '
+pick_device() {
+  xcrun simctl list devices available -j | python3 -c '
 import json, sys
 devices = json.load(sys.stdin)["devices"]
 best = None
@@ -36,7 +27,30 @@ for runtime, items in devices.items():
             key = (version, "Pro" in d["name"] and "Max" not in d["name"], d["name"])
             if best is None or key > best[0]:
                 best = (key, d["udid"], d["name"], runtime)
-print(best[1], best[2], best[3], sep="|")')
+print(best[1], best[2], best[3], sep="|")'
+}
+
+# `--pick`: choose the Simulator and start booting it, then return at once, so
+# its first boot (about 2 minutes of data migration) overlaps the build.
+if [ "${1:-}" = --pick ]; then
+  DEVICE=$(pick_device)
+  xcrun simctl boot "${DEVICE%%|*}" 2>/dev/null || true
+  echo "$DEVICE"
+  exit 0
+fi
+
+APP=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+EPUB=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+mkdir -p "$3"
+OUT=$(cd "$3" && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+DATA_ID=com.klaragraff.lantern-dev   # bundle_identifier_for_build() in a debug build
+AI_PORT=4891
+
+# The newest iPhone the runner's Xcode ships a runtime for, unless the caller
+# already picked and booted one (SIM_DEVICE, from --pick).
+DEVICE=${SIM_DEVICE:-$(pick_device)}
 UDID=${DEVICE%%|*}
 echo "e2e: simulator $DEVICE"
 echo "$DEVICE" >"$OUT/ios-device.txt"
@@ -54,7 +68,7 @@ LOG="$CONTAINER/Library/Logs/$DATA_ID/lantern.log"
 echo "e2e: data container $CONTAINER"
 
 (cd "$ROOT/src-tauri" && LANTERN_E2E_DIR="$DATA_DIR" LANTERN_E2E_OUT="$OUT" LANTERN_E2E_EPUB="$EPUB" \
-  LANTERN_E2E_AI_URL="http://127.0.0.1:$AI_PORT" \
+  LANTERN_E2E_AI_URL="http://127.0.0.1:$AI_PORT" CARGO_LOG="${E2E_CARGO_LOG:-}" \
   cargo test --lib -- --ignored --exact --nocapture commands::ai::learning_card::tests::e2e_dock_morph_phase)
 
 START=$(date +%s)

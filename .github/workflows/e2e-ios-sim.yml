@@ -41,6 +41,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      # First boot of a Simulator spends ~2 minutes migrating data; start it
+      # now so it overlaps the build instead of waiting after it.
+      - name: Pick an iPhone Simulator and start booting it
+        run: echo "SIM_DEVICE=$(scripts/e2e-ios-smoke.sh --pick)" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -76,6 +80,9 @@ jobs:
           cargo test --lib --no-run
           echo "e2e: test build took $((SECONDS - start))s"
       - name: Run the app on an iPhone Simulator
+        env:
+          # Says why cargo rebuilds anything the step above already built.
+          E2E_CARGO_LOG: cargo::core::compiler::fingerprint=info
         run: scripts/e2e-ios-smoke.sh "$APP" "${{ steps.assets.outputs.dir }}/pride.epub" "$RUNNER_TEMP/e2e-ios"
       - name: Print the results into the log
         if: always()
@@ -85,7 +92,7 @@ jobs:
             const fs = require("fs"), path = require("path");
             const dir = process.argv[1];
             for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
-              if (!/\.(png|json|txt|ips|crash)$/.test(name)) continue;
+              if (!/\.(json|txt|ips|crash)$/.test(name)) continue;
               const data = fs.readFileSync(path.join(dir, name)).toString("base64");
               console.log(`E2E-FILE ${name}`);
               for (let i = 0; i < data.length; i += 4000) console.log(data.slice(i, i + 4000));
