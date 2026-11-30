@@ -226,7 +226,11 @@ fn anchors(conn: &Connection, book_id: &str) -> AppResult<HashMap<String, Anchor
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-fn visible_for(db: &Db, book_id: &str, section_index: i64) -> AppResult<Vec<VisibleWeave>> {
+pub(crate) fn visible_for(
+    db: &Db,
+    book_id: &str,
+    section_index: i64,
+) -> AppResult<Vec<VisibleWeave>> {
     let (book, estimate, overrides, vocab, anchors) = {
         let conn = db.reader();
         (
