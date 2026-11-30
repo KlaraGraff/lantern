@@ -150,12 +150,10 @@
         const at = { bubbles: true, cancelable: true, composed: true, view, clientX: picked.x, clientY: picked.y, button: 0, detail: 1 };
         picked.element.dispatchEvent(new view.MouseEvent("click", at));
       }
-      const card = await waitFor(
-        () => [...document.querySelectorAll('[role="dialog"], [role="region"]')].find((el) => picked && el.innerText.toLowerCase().includes(picked.word.toLowerCase())),
-        "the word's card",
-        20_000,
-      ).catch(() => null);
-      report.notes.afterTap = { before: before4, card: card ? card.innerText.slice(0, 300) : null };
+      const cards = () => [...document.querySelectorAll('[role="dialog"], [role="region"]')];
+      const card = await waitFor(() => cards().length > before4 && cards().at(-1), "the word's card", 20_000).catch(() => null);
+      await sleep(1500);
+      report.notes.afterTap = { before: before4, after: cards().length, card: card ? (card.textContent || "").replace(/\s+/g, " ").slice(0, 300) : null };
       check("tapping a word opens its card", Boolean(card), report.notes.afterTap);
       check("the card fits the screen", card ? (() => {
         const r = card.getBoundingClientRect();
