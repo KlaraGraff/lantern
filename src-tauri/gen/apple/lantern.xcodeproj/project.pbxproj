@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7E3B1A2C4D5F60718293A4B5 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7E3B1A2C4D5F60718293A4B6 /* PrivacyInfo.xcprivacy */; };
 		04FDBA381E1E562357266C4A /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 621A635E52E61BC32EA63989 /* libapp.a */; };
 		3CE9F97BC82CA94EC452D1ED /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 73229AFEA3E8863B01934E84 /* MetalKit.framework */; };
 		5087433DCE9F81A3032F2D14 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 5236ED7F288D522ECC141C5C /* assets */; };
@@ -23,6 +24,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		7E3B1A2C4D5F60718293A4B6 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		01062D824C342E5D2C7EA1FD /* extract.rs */ = {isa = PBXFileReference; path = extract.rs; sourceTree = "<group>"; };
 		025E1AD201A6014507E69C15 /* approval.rs */ = {isa = PBXFileReference; path = approval.rs; sourceTree = "<group>"; };
 		026F9546254FF4C89D317215 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
@@ -236,6 +238,7 @@
 			children = (
 				3A5CEFB949B72A1A874DDBA9 /* Info.plist */,
 				3FBEF4A1B7F73C1521A12A3C /* lantern_iOS.entitlements */,
+				7E3B1A2C4D5F60718293A4B6 /* PrivacyInfo.xcprivacy */,
 			);
 			path = lantern_iOS;
 			sourceTree = "<group>";
@@ -692,6 +695,7 @@
 				85978102CAA047D63395C30E /* Assets.xcassets in Resources */,
 				9252B7FB49132AE18DA20B53 /* LaunchScreen.storyboard in Resources */,
 				5087433DCE9F81A3032F2D14 /* assets in Resources */,
+				7E3B1A2C4D5F60718293A4B5 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

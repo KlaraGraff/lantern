@@ -19,5 +19,6 @@ This directory contains implementation guides for the Lantern ebook reader. Comp
 ## Reference
 
 - [macOS distribution and signing](macos-distribution.md)
+- [iPhone builds on TestFlight](ios-testflight.md)
 - [Security notes — local credentials](security.md)
 - [Product screenshots — shot list and brief](screenshots.md)
