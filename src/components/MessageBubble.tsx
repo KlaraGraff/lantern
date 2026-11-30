@@ -400,7 +400,7 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
           <button
             key={`${quote.kind ?? "passage"}:${quote.text}`}
             onClick={() => quote.cfi && onNavigateToCfi?.(quote.cfi)}
-            className={`border-l-2 border-lavender pl-3 pt-0.5 text-left ${
+            className={`border-l-2 border-accent pl-3 pt-0.5 text-left ${
               quote.cfi && onNavigateToCfi ? "cursor-pointer hover:opacity-70" : "cursor-default"
             }`}
           >

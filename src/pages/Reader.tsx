@@ -9,7 +9,6 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
   ArrowLeft,
   BookOpen,
-  ChevronLeft,
   List,
   Sparkles,
   Layers,
@@ -21,6 +20,7 @@ import {
   Type,
   Volume2,
 } from "lucide-react";
+import BottomSheet from "../components/ui/BottomSheet";
 import Button from "../components/ui/Button";
 import Toast from "../components/ui/Toast";
 import AiPanel from "../components/AiPanel";
@@ -143,10 +143,9 @@ import { canFoldWithPage, foldedEar, isAnchorOffPage } from "./reader/answer-fol
 import { placeOnPage } from "./reader/foliate-continuous-source";
 import { confirmsLeave, escapeStep } from "./reader/reader-escape";
 import { useChromeFade } from "./reader/useChromeFade";
-import { closesOnNavigate, narrowPanel, panelShellVisible, type ReaderPanelId } from "./reader/narrow-panels";
+import { closesOnNavigate, narrowPanel, type ReaderPanelId } from "./reader/narrow-panels";
 import type { TapZone } from "./reader/tap-zones";
 import { isNarrowNow, useIsNarrow } from "../hooks/useIsNarrow";
-import { useEdgeSwipeBack } from "../hooks/useEdgeSwipeBack";
 import { isCoarsePointer } from "../hooks/useCoarsePointer";
 import type { PanelSelectionSource } from "../hooks/usePanelTextSelection";
 import {
@@ -415,6 +414,13 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     if (!isNarrow || (!tocOpen && !searchOpen)) return;
     setSidePanel(null);
   }, [isNarrow, tocOpen, searchOpen, setSidePanel]);
+
+  // Which of the two right-hand views the narrow sheet last showed, so a
+  // sheet sliding away keeps its content instead of emptying mid-fall.
+  const [sheetRightView, setSheetRightView] = useState<"ai" | "traces">("ai");
+  useEffect(() => {
+    if (isNarrow && sidePanel) setSheetRightView(sidePanel);
+  }, [isNarrow, sidePanel]);
   const [tocSavedState, setTocSavedState] = useState<TocSavedState | undefined>(undefined);
   const [chapters, setChapters] = useState<TocChapter[]>([]);
   const [currentChapterIndex, setCurrentChapterIndex] = useState(-1);
@@ -2289,21 +2295,6 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     setSidePanel(null);
   }, [setSearchOpen, setSidePanel, setTocOpen]);
 
-  // Left-edge swipe on whichever panel is covering the page — the touch
-  // spelling of the ⟨ in the panel's own bar, one level, never the book. The
-  // reading surface itself deliberately has no swipe-back (the edge belongs to
-  // page turns), which is why this enables only while a panel is up: the
-  // handlers live on the panel shells, and with no shell mounted the page
-  // never sees them.
-  const { ref: panelSwipeRef, pointerHandlers: panelSwipeHandlers } = useEdgeSwipeBack<HTMLDivElement>({
-    enabled: isNarrow && narrowPanel({ tocOpen, searchOpen, sidePanel }) !== null,
-    onBack: () => {
-      setTocOpen(false);
-      setSearchOpen(false);
-      setSidePanel(null);
-    },
-  });
-
   const handleTocNavigate = useCallback((page: number) => {
     const chapter = chapters[page - 1];
     if (!chapter?.targetHref) return;
@@ -2719,14 +2710,18 @@ function ReaderSession({ bookId }: { bookId?: string }) {
    * What the right card shows: the open view, or while it slides away, the one
    * it was showing.
    */
-  const rightShown = sidePanel ?? (!isNarrow && rightCardLingering ? sides.right.view : null);
+  const rightShown = sidePanel ?? (isNarrow ? sheetRightView : rightCardLingering ? sides.right.view : null);
 
   /**
-   * The right side's frame. Narrow, the panel is its own full-screen sheet and
-   * needs none. Wide, it goes inside the 「浮笺」 card, which carries the views,
+   * The right side's frame. Narrow, the panel rises in a bottom sheet (see
+   * `narrowSheetProps`). Wide, it goes inside the 「浮笺」 card, which carries the views,
    * the pin and the drag edge — and is the element a drag resizes.
    */
-  const wrapRightSide = (panel: ReactNode) => isNarrow ? panel : (
+  const wrapRightSide = (panel: ReactNode) => isNarrow ? (
+    <BottomSheet {...narrowSheetProps(rightShown === "traces" ? "traces" : "ai")} open={coveringPanel === "ai" || coveringPanel === "traces"}>
+      {panel}
+    </BottomSheet>
+  ) : (
     <ReaderRightSide
       side={sides.right}
       layoutMode={rightLayoutMode}
@@ -2749,51 +2744,29 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   );
 
   /**
-   * Where a panel sits.
+   * The sheet a narrow panel rises in. One shape for all four, so a reader
+   * learns one gesture: half the screen with the page still showing above,
+   * the grabber to pull it taller or down and away.
    *
-   * Wide: a column in the body's flex row, beside the page, exactly as before.
-   * Narrow: absolutely positioned over the whole reading area.
+   * Inline rather than portaled, so the sheet keeps the reader theme's colours
+   * (they are CSS variables on the shell), and kept mounted while closed, so
+   * a scroll position, a search or a half-typed question survives a look at
+   * the page — as it did when these were covering panels.
    *
-   * Over rather than instead of, deliberately — the difference is invisible
-   * (the panel covers the page either way) and it is the reason opening a panel
-   * on a phone does not make the book jump. Taking the page's width away would
-   * relayout it to zero and back, and foliate re-columnizes the whole chapter
-   * on a width change: the reader would watch the text re-wrap twice per panel
-   * visit and could land on a different page than they left. The overlay leaves
-   * the page's box exactly where it was.
+   * The assistant takes no title: its own header (the conversation picker)
+   * is the only bar it needs, and a second one above it was the doubled
+   * header this replaced.
    */
-  const panelShellClass = (open: boolean, width: string, covering: boolean) => (
-    panelShellVisible(open, isNarrow, covering)
-      // A covering panel is the whole screen, home indicator included, so it
-      // owns the bottom inset itself — the reader's footer, which reserves it
-      // the rest of the time, is underneath the panel and reserving nothing.
-      // `covering` is only ever true below the breakpoint, so the `md:` reset
-      // is belt and braces.
-      ? `absolute inset-0 z-50 flex flex-col md:static md:inset-auto md:z-auto md:h-full md:shrink-0 ${covering ? "pb-safe-bottom md:pb-0" : ""} ${width}`
-      : "hidden"
-  );
-
-  /**
-   * The nav bar a covering panel wears. It exists only below the breakpoint,
-   * where the panel is the whole screen and the toolbar button that opened it
-   * is a 36px icon in the corner — technically a way out, and not one anybody
-   * should have to find.
-   */
-  const coveringPanelBar = (panel: ReaderPanelId) => (
-    <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-bg-surface pl-1 pr-3">
-      <button
-        type="button"
-        onClick={closeAllPanels}
-        aria-label={t("reader.panelBack")}
-        className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-text-secondary hover:bg-bg-input"
-      >
-        <ChevronLeft size={20} />
-      </button>
-      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-text-primary">
-        {coveringPanelTitle(panel)}
-      </span>
-    </div>
-  );
+  const narrowSheetProps = (panel: ReaderPanelId) => ({
+    open: coveringPanel === panel,
+    onClose: closeAllPanels,
+    title: panel === "ai" ? undefined : coveringPanelTitle(panel),
+    detents: true,
+    inline: true,
+    keepMounted: true,
+    manageFocus: false,
+    scroll: false,
+  });
 
   /** X-Ray's primary entry point: the selection menu's "查看语境解释". Opens the traces panel on its 语境 tab with the interaction that seeds the answer. */
   const openXray = (interaction: ReaderInteraction) => {
@@ -2986,15 +2959,6 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     ? ""
     : backgroundPicture ? "border-b border-border" : "bg-bg-surface border-b border-border";
 
-  /**
-   * The raised bars have to be opaque — they sit over the page, not beside it.
-   * A standalone window paints its own theme rather than the app surface, the
-   * same way its header and footer do.
-   */
-  const chromeSurfaceStyle = isStandaloneWindow ? {
-    backgroundColor: getThemeStyles(readerSettings.theme, readerSettings.customTheme).body,
-    color: getThemeStyles(readerSettings.theme, readerSettings.customTheme).text,
-  } : undefined;
 
   // `relative` on the shell is the containing block for the raised chrome. The
   // two bars are absolute children of this box rather than flex siblings of
@@ -3039,21 +3003,26 @@ function ReaderSession({ bookId }: { bookId?: string }) {
       <div className="shrink-0" {...chromeHoverHandlers}>
       <header
         className={isNarrow
-          ? `flex shrink-0 relative select-none ${TOP_INSET} ${inFlowChromeClass}`
+          // Narrow, the strip is part of the page: its colour, no rule under
+          // it. The controls that need a surface float above it in glass.
+          ? `flex shrink-0 relative select-none ${TOP_INSET}`
           : `flex items-center justify-between gap-1 px-3 md:gap-0 md:px-section ${TOP_INSET} pb-2 shrink-0 relative select-none transition-opacity duration-[var(--motion-base)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${chromeFaded ? "opacity-0" : ""} ${inFlowChromeClass}`}
         inert={chromeFaded}
         style={isStandaloneWindow ? {
           backgroundColor: pageColor,
           color: themeColors.text,
-          borderBottom: `1px solid ${themeColors.text}1a`,
-        } : undefined}
+          borderBottom: isNarrow ? undefined : `1px solid ${themeColors.text}1a`,
+        } : isNarrow ? { backgroundColor: pageColor } : undefined}
       >
         {platform.hasTitleBarInset && (
           <div data-tauri-drag-region className="absolute top-0 left-0 right-0 h-titlebar-slim" />
         )}
 
         {isNarrow ? (
-          <div className="flex h-10 min-w-0 flex-1 items-center gap-1 px-1">
+          // Its controls step aside while the raised capsules sit over them —
+          // glass shows what is underneath, and two back arrows a few points
+          // apart read as a rendering fault. The box keeps its height.
+          <div className={`flex h-10 min-w-0 flex-1 items-center gap-1 px-1 ${chromeOpen ? "invisible" : ""}`}>
             {/* A standalone reader cannot route to its own shelf without
                 replacing the book, so the book mark reveals the main window's
                 library instead. */}
@@ -3382,23 +3351,13 @@ function ReaderSession({ bookId }: { bookId?: string }) {
         )}
         {isNarrow ? (
           <>
-            <div
-              className={panelShellClass(tocOpen, "md:w-80", coveringPanel === "toc")}
-              ref={coveringPanel === "toc" ? panelSwipeRef : undefined}
-              {...(coveringPanel === "toc" ? panelSwipeHandlers : undefined)}
-            >
-              {coveringPanel === "toc" && coveringPanelBar("toc")}
+            <BottomSheet {...narrowSheetProps("toc")}>
               <div className="min-h-0 flex-1">{tocPanel("column")}</div>
-            </div>
+            </BottomSheet>
             {supportsSearch && bookId && (
-              <div
-                className={panelShellClass(searchOpen, "md:w-80", coveringPanel === "search")}
-                ref={coveringPanel === "search" ? panelSwipeRef : undefined}
-                {...(coveringPanel === "search" ? panelSwipeHandlers : undefined)}
-              >
-                {coveringPanel === "search" && coveringPanelBar("search")}
+              <BottomSheet {...narrowSheetProps("search")}>
                 <div className="min-h-0 flex-1">{searchPanel("column", bookId)}</div>
-              </div>
+              </BottomSheet>
             )}
           </>
         ) : (
@@ -3675,11 +3634,11 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             // bar — and because it is a `shrink-0` sibling of <main>, whatever
             // it fails to reserve is room the text above it keeps and then has
             // clipped. `max()` so desktop is untouched: no inset, no change.
-            className={`${isNarrow ? "" : "px-page"} pb-[max(0.5rem,var(--spacing-safe-bottom))] pt-0 shrink-0 ${isStandaloneWindow || backgroundPicture ? "" : "bg-bg-surface"}`}
+            className={`${isNarrow ? "" : "px-page"} pb-[max(0.5rem,var(--spacing-safe-bottom))] pt-0 shrink-0 ${isStandaloneWindow || backgroundPicture || isNarrow ? "" : "bg-bg-surface"}`}
             style={isStandaloneWindow ? {
               backgroundColor: pageColor,
               color: themeColors.text,
-            } : undefined}
+            } : isNarrow ? { backgroundColor: pageColor } : undefined}
           >
             {isNarrow ? (
               // The silent strip: 24pt, one readout, no track. The scrubber and
@@ -3702,7 +3661,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                     : "pl-[max(var(--spacing-page),var(--spacing-safe-left))] pr-[max(var(--spacing-page),var(--spacing-safe-right))]"
                 } ${isStandaloneWindow ? "opacity-60" : "text-text-muted"}`}
               >
-                {readAloudBarVisible ? null : progressReadout(true)}
+                {readAloudBarVisible || chromeOpen ? null : progressReadout(true)}
               </div>
             ) : (
             <div className="flex flex-col gap-2">
@@ -3744,16 +3703,10 @@ function ReaderSession({ bookId }: { bookId?: string }) {
           ref={(node) => {
             // Wide, the card is what a drag resizes; see `wrapRightSide`.
             if (isNarrow) panelRef.current = node;
-            if (coveringPanel === "ai" || coveringPanel === "traces") panelSwipeRef(node);
           }}
-          className={isNarrow
-            ? panelShellClass(sidePanel !== null, "", coveringPanel === "ai" || coveringPanel === "traces")
-            : rightShown ? "flex min-h-0 flex-1 flex-col" : "hidden"}
+          className={isNarrow || rightShown ? "flex min-h-0 flex-1 flex-col" : "hidden"}
           onPointerDownCapture={blockPageTurnKeyboard}
-          {...(coveringPanel === "ai" || coveringPanel === "traces" ? panelSwipeHandlers : undefined)}
         >
-          {coveringPanel === "ai" && coveringPanelBar("ai")}
-          {coveringPanel === "traces" && coveringPanelBar("traces")}
           {/* No tab bar: X-Ray moved to the traces panel, so the conversation is
               the only thing in here and a one-tab switcher would be a label
               pretending to be a control. The panel gains back its 45px. */}
@@ -3865,121 +3818,135 @@ function ReaderSession({ bookId }: { bookId?: string }) {
         )}
       </div>
 
-      {/* The raised chrome.
+      {/* The raised chrome: three capsules along the top (back, where you
+          are, the assistant) and one tray along the bottom, floating on the
+          page in the floating-bar glass.
           Absolutely positioned over the shell rather than expanded into the
           flex column: an in-flow bar would change <main>'s height and make
           foliate re-columnize the chapter every time the reader tapped the
           middle of the page.
-          z-30 puts it over the page and under the covering panels (z-50), so a
-          panel opened from the function row simply covers it instead of having
-          to be sequenced against it. Clicks stop here so they do not reach the
-          viewport handler that clears the reader's selection. */}
-      {isNarrow && chromeOpen && (
-        <>
+          Always mounted below the breakpoint so it can fade and drift in and
+          out; hidden, it is `inert` and lets every touch through. Up, only the
+          capsules and the tray take touches — the rows that hold them do not,
+          so a tap between two capsules still lands on the page (and puts the
+          chrome away, see `useReaderInteractions`).
+          z-30 puts it over the page and under the sheets (z-80). Clicks on a
+          control stop there so they do not reach the viewport handler that
+          clears the reader's selection. */}
+      {isNarrow && (
+        <div
+          inert={!chromeOpen}
+          aria-hidden={!chromeOpen || undefined}
+          className={`pointer-events-none absolute inset-0 z-30 transition-[opacity,translate] duration-[var(--motion-base)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${
+            chromeOpen ? "opacity-100" : "opacity-0"
+          }`}
+        >
           <div
-            className={`absolute inset-x-0 top-0 z-30 shadow-popover ${TOP_INSET} ${isStandaloneWindow ? "" : "bg-bg-surface border-b border-border"}`}
-            style={chromeSurfaceStyle}
-            onClick={(event) => event.stopPropagation()}
+            className={`absolute inset-x-0 top-0 flex items-center gap-2 pl-[max(12px,var(--spacing-safe-left))] pr-[max(12px,var(--spacing-safe-right))] ${TOP_INSET} transition-[translate] duration-[var(--motion-base)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${
+              chromeOpen ? "translate-y-0" : "-translate-y-2"
+            }`}
           >
-            <div className="flex h-12 items-center gap-1 px-1">
-              {/* Same handoff as the silent strip above: reveal the library in
-                  the main window without replacing this reader window. */}
-              {isStandaloneWindow ? (
-                <button
-                  type="button"
-                  onClick={openMainLibrary}
-                  aria-label={t("reader.returnToLibrary")}
-                  className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg bg-accent"
-                >
-                  <BookOpen size={18} className="text-white" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => leaveReader()}
-                  aria-label={t("reader.returnToLibrary")}
-                  className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-text-muted"
-                >
-                  <ArrowLeft size={18} />
-                </button>
-              )}
-              {/* Two lines here, one in the silent strip: the strip has 40pt and
-                  says where you are; the raised bar has room to also say what
-                  you are in, which is the question a reader who just opened the
-                  controls is most likely asking. */}
-              <div className="flex min-w-0 flex-1 flex-col items-center">
-                <span className="w-full truncate text-center text-[14px] font-semibold leading-5 text-text-primary">
-                  {book.title}
-                </span>
-                <span className="w-full truncate text-center text-[12px] leading-4 text-text-muted">
-                  {narrowLocationLabel}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => { setChromeOpen(false); toggleAiPanel(); }}
-                aria-label={t("reader.aiAssistant")}
-                className={`grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg ${
-                  sidePanel === "ai" ? "text-accent-text" : "text-text-muted"
-                }`}
-              >
-                <Sparkles size={18} />
-              </button>
+            {/* Same handoff as the silent strip below: reveal the library in
+                the main window without replacing this reader window. */}
+            <button
+              type="button"
+              data-haptic="light"
+              onClick={(event) => {
+                event.stopPropagation();
+                if (isStandaloneWindow) openMainLibrary();
+                else leaveReader();
+              }}
+              aria-label={t("reader.returnToLibrary")}
+              className="glass-bar pointer-events-auto mt-1 grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-text-primary"
+            >
+              {isStandaloneWindow ? <BookOpen size={18} /> : <ArrowLeft size={19} />}
+            </button>
+            {/* Two lines: the strip underneath says where you are; the raised
+                capsule has room to also say what you are in, which is the
+                question a reader who just opened the controls is most likely
+                asking. */}
+            <div
+              className="glass-bar pointer-events-auto mt-1 flex h-11 min-w-0 flex-1 flex-col items-center justify-center rounded-full px-4"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <span className="w-full truncate text-center text-[13px] font-semibold leading-[18px] text-text-primary">
+                {book.title}
+              </span>
+              <span className="w-full truncate text-center text-[11px] leading-[14px] text-text-secondary">
+                {narrowLocationLabel}
+              </span>
             </div>
+            <button
+              type="button"
+              data-haptic="light"
+              onClick={(event) => { event.stopPropagation(); setChromeOpen(false); toggleAiPanel(); }}
+              aria-label={t("reader.aiAssistant")}
+              className={`glass-bar pointer-events-auto mt-1 grid size-11 shrink-0 cursor-pointer place-items-center rounded-full ${
+                sidePanel === "ai" ? "text-accent-text" : "text-text-primary"
+              }`}
+            >
+              <Sparkles size={18} />
+            </button>
           </div>
 
           <div
-            className={`absolute inset-x-0 bottom-0 z-30 shadow-popover pb-[max(0.5rem,var(--spacing-safe-bottom))] ${isStandaloneWindow ? "" : "bg-bg-surface border-t border-border"}`}
-            style={chromeSurfaceStyle}
-            onClick={(event) => event.stopPropagation()}
+            className={`absolute inset-x-0 bottom-0 pl-[max(12px,var(--spacing-safe-left))] pr-[max(12px,var(--spacing-safe-right))] pb-[max(12px,var(--spacing-safe-bottom))] transition-[translate] duration-[var(--motion-base)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${
+              chromeOpen ? "translate-y-0" : "translate-y-2"
+            }`}
           >
-            {/* The scrubber is unconditional here, unlike the desktop footer's
-                copy: `showChapterProgress` decides whether a *silent* strip
-                shows a progress line, and a reader who has deliberately raised
-                the controls is asking to move through the book. */}
-            {supportsScrubber && (
-              <div className="px-page pt-3">
-                <ProgressScrubber
-                  progress={progress}
-                  ticks={scrubberTicks}
-                  isStandaloneWindow={isStandaloneWindow}
-                  onCommit={handleScrubberCommit}
-                />
-              </div>
-            )}
-            {/* Zoom is absolutely placed so the readout stays centred on the
-                bar's midline whether or not the book is a PDF — the readout is
-                the same control as the one in the silent strip, and it should
-                not move when the chrome comes up. */}
-            <div className={`relative flex min-h-11 items-center justify-center gap-2 px-page text-[12px] tabular-nums ${isStandaloneWindow ? "opacity-60" : "text-text-muted"}`}>
-              {progressReadout(false)}
-              {book.format === "pdf" && (
-                <div className="absolute right-2 top-1/2 -translate-y-1/2">{pdfZoomControls}</div>
+            <div
+              className="glass-bar pointer-events-auto rounded-[26px] px-1 pb-1"
+              onClick={(event) => event.stopPropagation()}
+            >
+              {/* The scrubber is unconditional here, unlike the desktop footer's
+                  copy: `showChapterProgress` decides whether a *silent* strip
+                  shows a progress line, and a reader who has deliberately raised
+                  the controls is asking to move through the book. */}
+              {supportsScrubber && (
+                <div className="px-4 pt-3.5">
+                  <ProgressScrubber
+                    progress={progress}
+                    ticks={scrubberTicks}
+                    isStandaloneWindow={false}
+                    onCommit={handleScrubberCommit}
+                  />
+                </div>
               )}
-            </div>
-            <div className="flex items-stretch gap-1 px-1 pb-1">
-              {chromeActions.map((action) => {
-                const Icon = action.icon;
-                return (
-                  <button
-                    key={action.id}
-                    type="button"
-                    disabled={action.disabled}
-                    aria-disabled={action.disabled || undefined}
-                    title={action.label}
-                    onClick={() => { setChromeOpen(false); action.run(); }}
-                    className={`flex min-h-13 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg disabled:cursor-default disabled:opacity-35 ${
-                      action.active ? "text-accent-text" : "text-text-muted"
-                    }`}
-                  >
-                    <Icon size={20} />
-                    <span className="line-clamp-2 max-w-full text-center text-[10px] leading-3">{action.label}</span>
-                  </button>
-                );
-              })}
+              {/* Zoom is absolutely placed so the readout stays centred on the
+                  tray's midline whether or not the book is a PDF — the readout
+                  is the same control as the one in the silent strip, and it
+                  should not move when the chrome comes up. */}
+              <div className="relative flex min-h-10 items-center justify-center gap-2 px-3 text-[12px] tabular-nums text-text-secondary">
+                {progressReadout(false)}
+                {book.format === "pdf" && (
+                  <div className="absolute right-2 top-1/2 -translate-y-1/2">{pdfZoomControls}</div>
+                )}
+              </div>
+              <div className="flex items-stretch gap-0.5">
+                {chromeActions.map((action) => {
+                  const Icon = action.icon;
+                  return (
+                    <button
+                      key={action.id}
+                      type="button"
+                      data-haptic="select"
+                      disabled={action.disabled}
+                      aria-disabled={action.disabled || undefined}
+                      title={action.label}
+                      onClick={() => { setChromeOpen(false); action.run(); }}
+                      className={`flex min-h-13 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-[20px] disabled:cursor-default disabled:opacity-35 ${
+                        action.active ? "text-accent-text" : "text-text-primary"
+                      }`}
+                    >
+                      <Icon size={20} />
+                      <span className="line-clamp-2 max-w-full text-center text-[10px] leading-3">{action.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
-        </>
+        </div>
       )}
 
       {/* The one-time tap-zone guide, over everything including the raised

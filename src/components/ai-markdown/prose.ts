@@ -28,7 +28,7 @@ const BASE = [
   // The excerpt card: a `>` quote is the book's own words, so it sits on its
   // own surface in the serif reading face. Deliberately not italic — fake
   // italics mangle CJK text, and the face change already sets it apart.
-  "[&_blockquote]:my-2 [&_blockquote]:rounded-md [&_blockquote]:border-l-2 [&_blockquote]:border-lavender",
+  "[&_blockquote]:my-2 [&_blockquote]:rounded-md [&_blockquote]:border-l-2 [&_blockquote]:border-accent",
   "[&_blockquote]:bg-bg-muted [&_blockquote]:px-3 [&_blockquote]:py-2 [&_blockquote]:font-serif [&_blockquote]:not-italic",
   "[&_blockquote_p]:my-0 [&_blockquote_p+p]:mt-1.5",
   // Alert strips carry their own container styling in the component; these

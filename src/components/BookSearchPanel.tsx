@@ -193,14 +193,14 @@ export default function BookSearchPanel({
       aria-label={t("reader.search.title")}
       className={variant === "card"
         ? "flex h-full min-h-0 w-full flex-col"
-        : "flex h-full min-h-0 w-full flex-col bg-bg-muted md:border-r md:border-border"}
+        : "flex h-full min-h-0 w-full flex-col md:bg-bg-muted md:border-r md:border-border"}
     >
       <div className={variant === "card"
         ? "shrink-0 px-4 pb-2 flex flex-col gap-2"
-        : "shrink-0 border-b border-border px-5 py-3 bg-bg-surface flex flex-col gap-2"}>
-        {/* Below the breakpoint this panel covers the screen and wears the
-            reader's nav bar, which already names it — see `coveringPanelBar`.
-            Two identical titles stacked one on the other read as a bug. */}
+        : "shrink-0 px-4 pb-2 flex flex-col gap-2 md:border-b md:border-border md:px-5 md:py-3 md:bg-bg-surface"}>
+        {/* Below the breakpoint this panel rises in the reader's bottom sheet,
+            which already names it — see `narrowSheetProps`. Two identical
+            titles stacked one on the other read as a bug. */}
         <h2 className={variant === "card" ? "sr-only" : "hidden md:block text-[15px] font-semibold text-text-primary leading-5"}>
           {t("reader.search.title")}
         </h2>
