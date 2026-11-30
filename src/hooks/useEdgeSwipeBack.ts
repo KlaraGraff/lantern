@@ -61,8 +61,8 @@ const DRAG_SHADOW = "-12px 0 30px rgba(60,45,20,0.12)";
  * Wires `EdgeBackGestureController` to one page element: the pointer handlers
  * go on it, and so does the live transform. The split — and the "read
  * `fractionRef` off a subscription, write straight to `style`" wiring — is
- * copied from `useDrawerGesture` plus Home.tsx's paint effect, because that
- * is the proven answer in this codebase to a gesture that must track a finger
+ * copied from the shelf drawer's gesture (since removed) and its paint
+ * effect, because that was the proven answer in this codebase to a gesture that must track a finger
  * at 60fps on a phone: a `setState` per pointermove would re-render the whole
  * page underneath the drag that is the reason this hook exists.
  */
@@ -99,7 +99,7 @@ export function useEdgeSwipeBack<T extends HTMLElement>({
   // (`useState`'s initializer runs synchronously during render), which the
   // ref lint rule rejects outright. `configure()` below hands over the real
   // closure from inside an effect instead, the same deferral
-  // `useDrawerGesture` uses to let a re-rendered component pass in fresh
+  // the shelf drawer's gesture used to let a re-rendered component pass in fresh
   // closures without constructing a new controller.
   const [controller] = useState(() => new EdgeBackGestureController({ width: () => 1 }));
 

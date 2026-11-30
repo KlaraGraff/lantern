@@ -45,9 +45,11 @@ interface BookListProps {
   activeCollectionId?: string;
   onBooksChanged?: () => void;
   sortable?: boolean;
+  /** Touch: the book menu's 整理顺序, which turns on the shelf's arranging mode. */
+  onArrange?: () => void;
 }
 
-export default function BookList({ books, hasMore, loadMore, loadingMore, activeCollectionId, onBooksChanged, sortable = false }: BookListProps) {
+export default function BookList({ books, hasMore, loadMore, loadingMore, activeCollectionId, onBooksChanged, sortable = false, onArrange }: BookListProps) {
   const { t } = useTranslation();
   const requestOpen = useBookOpenGate();
   const navigate = useNavigate();
@@ -251,6 +253,7 @@ export default function BookList({ books, hasMore, loadMore, loadingMore, active
             setContextMenu(null);
           }}
           onBooksChanged={onBooksChanged}
+          onArrange={sortable && onArrange ? () => { setContextMenu(null); onArrange(); } : undefined}
         />
       )}
 

@@ -20,7 +20,7 @@ test("the default display name is translated", () => {
   assert.equal(zh[KEY], "读者");
 });
 
-for (const file of ["src/components/Sidebar.tsx", "src/components/settings/GeneralSettings.tsx"]) {
+for (const file of ["src/pages/home/HomeDashboard.tsx", "src/components/settings/GeneralSettings.tsx"]) {
   test(`${file} shows the localized fallback, not an English literal`, () => {
     const source = read(file);
     assert.doesNotMatch(source, /"Reader"/);

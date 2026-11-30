@@ -126,7 +126,7 @@ Aa 面板留：主题、字体、字号、行距、字距、词距、对齐、�
 侧边栏的条目分两类：
 
 - 书库（全部/在读/已读完）、聊天、生词、笔记、收藏集 → 改 `activeFilter`，**同页换内容**（[Home.tsx:259-265](../../src/pages/Home.tsx:259)）
-- 阅读统计 → `navigate("/reading-stats")`，**换路由跳走**（[Sidebar.tsx:241](../../src/components/Sidebar.tsx:241)）
+- 阅读统计 → `navigate("/reading-stats")`，**换路由跳走**（`Sidebar.tsx:241` (since removed)）
 
 同一列表里的两个条目，点下去一个换右半边、一个换整页，返回行为也不一样（前者没有返回，后者要按浏览器式返回）。
 

@@ -324,7 +324,7 @@ export default function CommandPalette() {
         aria-modal="true"
         aria-label={t("palette.label")}
         onKeyDown={onKeyDown}
-        className="motion-palette flex h-fit max-h-[76vh] w-full max-w-[640px] flex-col overflow-hidden rounded-[14px] border border-border bg-bg-surface shadow-popover"
+        className="motion-palette flex h-fit max-h-[min(76vh,calc(var(--app-viewport-height,100dvh)-12vh-16px))] w-full max-w-[640px] flex-col overflow-hidden rounded-[14px] border border-border bg-bg-surface shadow-popover"
       >
         <label className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-border-light px-4">
           <Search size={16} className="shrink-0 text-text-muted" />
@@ -340,7 +340,7 @@ export default function CommandPalette() {
             placeholder={t("palette.placeholder")}
             className="min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-placeholder"
           />
-          <kbd className="shrink-0 rounded border border-border bg-bg-page px-1.5 py-px font-sans text-[10.5px] text-text-muted">esc</kbd>
+          <kbd className="shrink-0 touch:hidden rounded border border-border bg-bg-page px-1.5 py-px font-sans text-[10.5px] text-text-muted">esc</kbd>
         </label>
 
         <div ref={listRef} id="palette-list" role="listbox" aria-label={t("palette.label")} className="min-h-0 overflow-y-auto px-1.5 pb-2 pt-1.5">
@@ -378,7 +378,7 @@ export default function CommandPalette() {
                       </span>
                       {row.subtitle && <span className="truncate text-[11.5px] text-text-muted">{row.subtitle}</span>}
                     </span>
-                    {isSelected && <span aria-hidden="true" className="shrink-0 text-[11px] text-text-muted">↵</span>}
+                    {isSelected && <span aria-hidden="true" className="shrink-0 text-[11px] text-text-muted touch:hidden">↵</span>}
                   </div>
                 </div>
               );
@@ -387,7 +387,8 @@ export default function CommandPalette() {
         </div>
 
         <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border-light bg-bg-page px-3.5 py-2 text-[11px] text-text-muted">
-          <span className="flex gap-3">
+          {/* Keys a phone does not have; the footer keeps only the promise. */}
+          <span className="flex gap-3 touch:hidden">
             <span>↑ ↓ {t("palette.hint.move")}</span>
             <span>↵ {t("palette.hint.open")}</span>
             {rows[selected]?.runInNewWindow && (

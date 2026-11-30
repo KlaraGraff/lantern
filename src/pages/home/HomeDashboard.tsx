@@ -10,6 +10,8 @@ import { useReadingPace } from "../../hooks/useOpenCardData";
 import { useBookDifficulty } from "../../hooks/useBookDifficulty";
 import { openCommandPalette } from "../../components/library-actions";
 import { platform } from "../../services/platform";
+import { openSettings } from "../../components/settings-open";
+import { avatarInitials } from "../../utils/avatar-initials";
 import { nameBookCover } from "../../utils/book-transition";
 import {
   greetingFor,
@@ -43,7 +45,11 @@ interface WeekNumbers {
  * (design v2 §5, 「首页 = 接着读」; canvas board 「v2 首页」). Everything below
  * it is the shelf, which `Home` still owns.
  *
- * Desktop only, like the rail: on a phone the shelf header keeps its own row.
+ * One component at every width. A phone stacks the date over a larger
+ * greeting, swaps the search field and the labelled import button for a round
+ * 「+」 and the avatar (the rail's settings door, which a phone has no rail
+ * for), tucks the chapter's words out of the 接着读 card, and stands the three
+ * 今日 tiles on end so they fit one row.
  */
 export default function HomeDashboard({ userName, dueForReviewCount, refreshKey, onImport, onReview, onOpenFilter }: HomeDashboardProps) {
   const { t, i18n } = useTranslation();
@@ -92,19 +98,19 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
   const date = new Intl.DateTimeFormat(i18n.language, { month: "long", day: "numeric", weekday: "short" }).format(now);
 
   return (
-    <div className="flex flex-col gap-5 pb-8">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-baseline gap-2.5">
-          <h1 className="truncate font-serif text-[24px] font-semibold tracking-[0.01em] text-text-primary">
+    <div className="flex flex-col gap-5 pb-8 pt-3 md:pt-0">
+      <header className="flex items-end justify-between gap-3 md:flex-wrap md:items-center">
+        <div className="flex min-w-0 flex-col-reverse gap-0.5 md:flex-row md:items-baseline md:gap-2.5">
+          <h1 className="truncate font-serif text-[28px] font-semibold leading-tight tracking-[0.01em] text-text-primary md:text-[24px]">
             {userName ? t("home.greeting.withName", { greeting, name: userName }) : greeting}
           </h1>
-          <span className="shrink-0 text-[12.5px] text-text-muted">{date}</span>
+          <span className="shrink-0 text-[12.5px] font-medium text-text-muted md:font-normal">{date}</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={openCommandPalette}
-            className="flex h-9 w-[260px] cursor-pointer items-center gap-2 rounded-lg border border-border bg-bg-surface px-3 text-left text-[13px] text-text-muted transition-colors duration-[var(--motion-instant)] hover:border-text-muted/40"
+            className="hidden h-9 w-[260px] cursor-pointer items-center gap-2 rounded-lg border border-border bg-bg-surface px-3 text-left text-[13px] text-text-muted transition-colors duration-[var(--motion-instant)] hover:border-text-muted/40"
           >
             <Search size={14} className="shrink-0" />
             <span className="flex-1 truncate">{t("palette.placeholder")}</span>
@@ -114,18 +120,29 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
           </button>
           <button
             type="button"
+            data-haptic="light"
             onClick={onImport}
-            className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-semibold text-white shadow-sm transition-colors duration-[var(--motion-instant)] hover:bg-accent-hover"
+            aria-label={t("home.import")}
+            className="flex size-10 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent text-[13px] font-semibold text-white shadow-sm transition-colors duration-[var(--motion-instant)] hover:bg-accent-hover md:size-auto md:h-9 md:rounded-lg md:px-3.5"
           >
-            <Plus size={14} strokeWidth={2.4} />
-            {t("home.import")}
+            <Plus size={14} strokeWidth={2.4} className="size-[18px] md:size-[14px]" />
+            <span className="hidden md:inline">{t("home.import")}</span>
+          </button>
+          <button
+            type="button"
+            data-haptic="light"
+            onClick={() => openSettings()}
+            aria-label={t("settings.title")}
+            className="flex size-10 cursor-pointer items-center justify-center rounded-full bg-text-primary font-serif text-[14px] font-semibold text-bg-page md:hidden"
+          >
+            {avatarInitials(userName || t("settings.general.displayNameDefault"))}
           </button>
         </div>
       </header>
 
       {book && <ContinueCard book={book} now={now} />}
 
-      <section aria-label={t("home.today.label")} className="grid grid-cols-3 gap-3">
+      <section aria-label={t("home.today.label")} className="grid grid-cols-3 gap-2 md:gap-3">
         <TodayTile
           icon={<GraduationCap size={16} />}
           onClick={onReview}
@@ -201,13 +218,13 @@ function ContinueCard({ book, now }: { book: Book; now: Date }) {
       aria-label={t("home.continue.label")}
       className="flex overflow-hidden rounded-2xl border border-border-light bg-bg-surface shadow-card"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-5 px-6 py-5">
+      <div className="flex min-w-0 flex-1 items-center gap-4 px-4 py-4 md:gap-5 md:px-6 md:py-5">
         <button
           type="button"
           ref={coverRef}
           onClick={resume}
           aria-label={t("home.continue.resumeBook", { title: book.title })}
-          className="book-cover relative h-[134px] w-[96px] shrink-0 cursor-pointer overflow-hidden rounded-[3px_8px_8px_3px] bg-bg-muted shadow-card"
+          className="book-cover relative h-[106px] w-[76px] shrink-0 md:h-[134px] md:w-[96px] cursor-pointer overflow-hidden rounded-[3px_8px_8px_3px] bg-bg-muted shadow-card"
         >
           {book.cover_data ? (
             <img src={book.cover_data} alt="" className="h-full w-full object-cover" />
@@ -219,7 +236,7 @@ function ContinueCard({ book, now }: { book: Book; now: Date }) {
           <div className="text-[11px] font-semibold tracking-[0.08em] text-accent-text">
             {t("home.continue.eyebrow", { when: lastReadLabel })}
           </div>
-          <div className="truncate font-serif text-[22px] font-semibold leading-tight text-text-primary">{book.title}</div>
+          <div className="truncate font-serif text-[19px] font-semibold leading-tight text-text-primary md:text-[22px]">{book.title}</div>
           <div className="truncate text-[12.5px] text-text-secondary">
             {[book.author, chapterWords?.chapter].filter(Boolean).join(" · ")}
           </div>
@@ -252,7 +269,7 @@ function ContinueCard({ book, now }: { book: Book; now: Date }) {
       {chapterWords && chapterWords.words.length > 0 && (
         <aside
           aria-label={t("home.continue.chapterLabel")}
-          className="flex w-[320px] shrink-0 flex-col gap-2 border-l border-border-light bg-bg-page px-5 py-5"
+          className="hidden w-[320px] shrink-0 flex-col gap-2 border-l border-border-light bg-bg-page px-5 py-5 md:flex"
         >
           <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-text-muted">
             <Sparkles size={12} className="text-accent" />
@@ -283,13 +300,13 @@ function TodayTile({ icon, title, detail, onClick, accent = false }: {
     <button
       type="button"
       onClick={onClick}
-      className="flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-border-light bg-bg-surface px-4 py-3.5 text-left transition-colors duration-[var(--motion-instant)] hover:border-border"
+      className="flex min-w-0 cursor-pointer flex-col items-start gap-2 rounded-xl border border-border-light bg-bg-surface px-3 py-3 text-left md:flex-row md:items-center md:gap-3 md:px-4 md:py-3.5 transition-colors duration-[var(--motion-instant)] hover:border-border"
     >
       <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${accent ? "bg-accent-bg text-accent-text" : "bg-bg-muted text-text-muted"}`}>
         {icon}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="truncate text-[13.5px] font-semibold text-text-primary">{title}</span>
+      <span className="flex w-full min-w-0 flex-1 flex-col gap-1">
+        <span className="line-clamp-2 break-keep text-[12.5px] font-semibold leading-snug text-text-primary md:truncate md:text-[13.5px]">{title}</span>
         {typeof detail === "string" ? <span className="truncate text-[11.5px] text-text-muted">{detail}</span> : detail}
       </span>
     </button>

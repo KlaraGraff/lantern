@@ -1,13 +1,13 @@
-import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
+import { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { Search, LayoutGrid, List, Plus, Upload, BookOpen, Loader, AlertCircle, X, Menu, RefreshCw } from "lucide-react";
+import { Search, LayoutGrid, Grid2x2, List, Plus, Upload, BookOpen, Loader, AlertCircle, X, RefreshCw } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import Sidebar from "../components/Sidebar";
 import NavRail from "../components/NavRail";
+import TabBar from "../components/TabBar";
 import ShelfChips from "../components/ShelfChips";
 import HomeDashboard from "./home/HomeDashboard";
 import Toast from "../components/ui/Toast";
@@ -26,13 +26,6 @@ import { useCollections } from "../hooks/useCollections";
 import { useIsNarrow } from "../hooks/useIsNarrow";
 import { platform } from "../services/platform";
 import { TOP_INSET } from "../utils/top-inset";
-import { getFocusableElements, resolveTabFocus } from "../components/focus-trap";
-import {
-  useDrawerGesture,
-  DRAWER_EDGE_ZONE_PX,
-  DRAWER_SETTLE_MS,
-  type DrawerGestureState,
-} from "../hooks/useDrawerGesture";
 
 // The shelf is the first paint. The other library tabs (and the markdown
 // renderer the Q&A list pulls in) load when the reader first switches to one.
@@ -65,30 +58,6 @@ function formatError(err: unknown): string {
 }
 
 
-/** Only the fallback for a panel that has not been measured yet. */
-const DRAWER_WIDTH_PX = 300;
-
-/**
- * Set once, from JSX, and never written again: React diffs style objects by
- * value and this one never changes, so it will not fight the imperative writes
- * that follow. The drawer starts closed, one panel-width to the left.
- */
-const CLOSED_PANEL_STYLE = { transform: "translate3d(-100%, 0, 0)" } as const;
-const CLOSED_SCRIM_STYLE = { opacity: 0, pointerEvents: "none" } as const;
-const EDGE_ZONE_STYLE = { width: DRAWER_EDGE_ZONE_PX } as const;
-
-/**
- * `inert` is the honest way to take the page behind a modal out of the tab
- * order and the accessibility tree at once. Safari 17 and WKWebView have it;
- * the fallback is the one the spec's polyfill advice gives — hide it from
- * assistive technology and rely on the drawer's own focus trap for the keys.
- */
-const SUPPORTS_INERT = typeof HTMLElement !== "undefined" && "inert" in HTMLElement.prototype;
-
-/** Applied both to the page behind an open drawer and to a closed drawer. */
-const unreachable = (yes: boolean): React.HTMLAttributes<HTMLDivElement> =>
-  !yes ? {} : SUPPORTS_INERT ? { inert: true } : { "aria-hidden": true };
-
 /**
  * Grid (2 or 3 columns) or list, remembered across visits.
  *
@@ -106,16 +75,20 @@ const unreachable = (yes: boolean): React.HTMLAttributes<HTMLDivElement> =>
  * The column count only ever applies on a narrow screen — a wide one always
  * shows the auto-fill grid regardless of which grid value is stored — but the
  * choice persists across both, so it's waiting there next time the window (or
- * the reader) goes narrow again.
+ * the reader) goes narrow again. A `grid4` stored before the phone lost its
+ * four-column mode reads as the three-column default.
  */
 const VIEW_MODE_STORAGE_KEY = "library-view-mode";
 const SORT_MODE_STORAGE_KEY = "library-sort-mode";
 
-type ViewMode = "grid2" | "grid3" | "grid4" | "list";
+type ViewMode = "grid2" | "grid3" | "list";
+
+/** The phone's layout button steps through these in order. */
+const NARROW_VIEW_CYCLE: readonly ViewMode[] = ["grid3", "grid2", "list"];
 
 function readStoredViewMode(): ViewMode {
   const stored = localStorage.getItem(VIEW_MODE_STORAGE_KEY);
-  return stored === "grid2" || stored === "grid3" || stored === "grid4" || stored === "list"
+  return stored === "grid2" || stored === "grid3" || stored === "list"
     ? stored
     : "grid3";
 }
@@ -168,36 +141,18 @@ export default function Home() {
   const collections = useCollections();
 
   const isNarrow = useIsNarrow();
-  const drawerPanelRef = useRef<HTMLDivElement>(null);
-  const drawerScrimRef = useRef<HTMLDivElement>(null);
-  const hamburgerRef = useRef<HTMLButtonElement>(null);
-  // Set when the drawer closes because it was *used* — a section was picked, or
-  // settings opened — rather than dismissed. See the focus effect below.
-  const drawerHandedOffRef = useRef(false);
-  // The gesture never measures the DOM itself, so the travel distance is read
-  // here and cached: reading `offsetWidth` inside a pointermove would force a
-  // synchronous layout on every frame of the drag.
-  const drawerTravelRef = useRef(DRAWER_WIDTH_PX);
-  const drawer = useDrawerGesture({ width: () => drawerTravelRef.current });
-  const drawerOpen = drawer.open;
-  const setDrawerOpen = drawer.setOpen;
-
-  // Picking anything in the sidebar is navigation, and navigation is done with
-  // the drawer. On the desktop there is nothing to close.
   const changeViewMode = useCallback((mode: ViewMode) => {
     setViewMode(mode);
     localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode);
   }, []);
 
   const handleFilterChange = useCallback((filter: string) => {
-    // Any explicit sidebar pick is a plain visit, not a review hand-off — see
+    // Any explicit navigation pick is a plain visit, not a review hand-off — see
     // `vocabInitialView` above.
     setVocabInitialView("all");
     setVocabFocusWord(undefined);
     setActiveFilter(filter);
-    drawerHandedOffRef.current = true;
-    setDrawerOpen(false);
-  }, [setDrawerOpen]);
+  }, []);
 
   // Written from the state rather than from `handleFilterChange`, because the
   // section also changes from places that never touch the sidebar: the reader's
@@ -206,121 +161,7 @@ export default function Home() {
     sessionStorage.setItem(ACTIVE_FILTER_SESSION_KEY, activeFilter);
   }, [activeFilter]);
 
-  // A window dragged back out to desktop width unmounts the drawer; leaving the
-  // controller open would mean the next drag back to narrow starts open.
-  useEffect(() => {
-    if (!isNarrow) setDrawerOpen(false);
-  }, [isNarrow, setDrawerOpen]);
-
-  // The finger owns the position, React owns only the settled flag. Every frame
-  // of a drag is written straight to the two elements' style — a setState per
-  // pointermove would re-render the whole shelf behind the drawer, which is the
-  // frame budget a phone does not have. The transition is attached only when
-  // the finger is off; while it is down, an easing curve would lag the drag.
-  useLayoutEffect(() => {
-    if (!isNarrow) return;
-    const panel = drawerPanelRef.current;
-    const scrim = drawerScrimRef.current;
-    if (!panel || !scrim) return;
-
-    const measure = () => {
-      drawerTravelRef.current = panel.offsetWidth || DRAWER_WIDTH_PX;
-    };
-    const paint = (state: DrawerGestureState) => {
-      const offset = (state.fraction - 1) * drawerTravelRef.current;
-      panel.style.transition = state.dragging ? "none" : `transform ${DRAWER_SETTLE_MS}ms ease-out`;
-      panel.style.transform = `translate3d(${offset}px, 0, 0)`;
-      scrim.style.transition = state.dragging ? "none" : `opacity ${DRAWER_SETTLE_MS}ms ease-out`;
-      scrim.style.opacity = String(state.fraction);
-      // A fully transparent scrim still swallows every tap on the shelf.
-      scrim.style.pointerEvents = state.fraction > 0 ? "auto" : "none";
-    };
-
-    measure();
-    paint(drawer.getState());
-    const unsubscribe = drawer.subscribe(paint);
-    window.addEventListener("resize", measure);
-    return () => {
-      unsubscribe();
-      window.removeEventListener("resize", measure);
-    };
-  }, [isNarrow, drawer]);
-
-  const wasDrawerOpen = useRef(false);
-  useEffect(() => {
-    if (!isNarrow) {
-      wasDrawerOpen.current = false;
-      return;
-    }
-    if (drawerOpen) {
-      drawerPanelRef.current?.focus({ preventScroll: true });
-    } else if (wasDrawerOpen.current && !drawerHandedOffRef.current) {
-      // Only after a drawer that was actually open — otherwise the page would
-      // steal focus to the hamburger on first paint — and only when it was
-      // dismissed rather than used. Picking a section or opening settings hands
-      // the screen to something else, and that something else is where a screen
-      // reader should land; pulling focus back to the ☰ would announce the
-      // button the reader just left instead of the page they asked for.
-      hamburgerRef.current?.focus({ preventScroll: true });
-    }
-    if (!drawerOpen) drawerHandedOffRef.current = false;
-    wasDrawerOpen.current = drawerOpen;
-  }, [drawerOpen, isNarrow]);
-
-  const handleDrawerKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      setDrawerOpen(false);
-      return;
-    }
-    if (event.key !== "Tab") return;
-    const panel = drawerPanelRef.current;
-    if (!panel) return;
-    // An iPad with a keyboard is an ordinary setup, so this path is not
-    // optional. `getFocusableElements` drops the controls the `touch:` variants
-    // have hidden — a tab stop nobody can see is a trap of its own.
-    const focusable = getFocusableElements(panel);
-    // The panel itself holds focus for a moment after it opens (it carries
-    // `tabIndex={-1}`). Shift+Tab from there should wrap to the end of the
-    // drawer rather than walk out of it, so read it as "on the first item".
-    const active = document.activeElement;
-    const effectiveActive =
-      event.shiftKey && active === panel ? focusable[0] ?? null : (active as HTMLElement | null);
-    const action = resolveTabFocus(focusable, effectiveActive, event.shiftKey, { parkWhenEmpty: true });
-    if (action.kind === "pass") return;
-    event.preventDefault();
-    if (action.kind === "park") panel.focus({ preventScroll: true });
-    else action.target.focus();
-  }, [setDrawerOpen]);
-
-  const drawerPointer = {
-    onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => {
-      // A `false` here means the drawer wants nothing to do with this pointer.
-      // Nothing is captured and nothing is prevented either way — doing either
-      // on a pointer the controller rejected is what stops the shelf scrolling.
-      drawer.onPointerDown({ pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY });
-    },
-    onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => {
-      drawer.onPointerMove({ pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY });
-      // Capture only once the direction lock has opened. Capturing on
-      // pointerdown would retarget the following `click` to this element, and
-      // every row inside the open drawer would go dead.
-      if (drawer.getState().dragging && !event.currentTarget.hasPointerCapture(event.pointerId)) {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      }
-    },
-    onPointerUp: (event: React.PointerEvent<HTMLDivElement>) => {
-      drawer.onPointerUp({ pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY });
-    },
-    onPointerCancel: (event: React.PointerEvent<HTMLDivElement>) => {
-      drawer.onPointerCancel({ pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY });
-    },
-    onLostPointerCapture: (event: React.PointerEvent<HTMLDivElement>) => {
-      drawer.onLostPointerCapture({ pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY });
-    },
-  };
-
-  // The name greets the reader in the sidebar. Tracking the save rather than
+  // The name greets the reader on the home dashboard. Tracking the save rather than
   // the settings modal closing keeps it correct wherever the edit came from —
   // the modal itself is mounted above this page now and never reports back.
   useEffect(() => {
@@ -554,6 +395,15 @@ export default function Home() {
 
   const displayBooks = books;
   const canMoveBooks = activeFilter === "all" && !searchQuery && !debouncedSearchQuery && !loading && !sortSaving;
+  // Touch's way to reorder: the book menu's 整理顺序 shows a grip on every
+  // cover until 完成. Leaving the full, unsearched shelf ends it, since there is
+  // nothing to arrange anywhere else. (`sortSaving` blinks during every move,
+  // so it is not part of the test.)
+  const [arranging, setArranging] = useState(false);
+  const arrangeable = activeFilter === "all" && !searchQuery;
+  useEffect(() => {
+    if (!arrangeable) setArranging(false);
+  }, [arrangeable]);
   const handleMoveBook = async (from: number, to: number) => {
     if (!canMoveBooks) return;
     const book = displayBooks[from];
@@ -624,91 +474,27 @@ export default function Home() {
     }
   }), [handleFilterChange]);
 
-  const title =
-    activeFilter === "all"
-      ? t("home.title.all")
-      : activeFilter === "reading"
-        ? t("home.title.reading")
-        : activeFilter === "finished"
-          ? t("home.title.finished")
-          : isCollectionFilter
-            ? t("home.title.collection")
-            : activeFilter;
-
-  // One set of props, two possible containers — the sidebar itself never learns
-  // which one it is in beyond the shell it should wear.
-  const sidebarProps = {
-    activeFilter,
-    onFilterChange: handleFilterChange,
-    bookCounts,
-    dueForReviewCount,
-    collections,
-    userName,
-    onOpenSettings: () => {
-      openSettings();
-      drawerHandedOffRef.current = true;
-      setDrawerOpen(false);
-    },
-    syncProgress,
-  };
-
-  const backgroundProps = unreachable(isNarrow && drawerOpen);
-
-  // The only way back to the library menu once the drawer has closed, so every
-  // panel gets one — not just the book list. Narrow has no persistent sidebar
-  // and these panels have no back button, so a panel without this button is a
-  // room with no door: picking 笔记 from the drawer used to strand the reader
-  // there until they relaunched the app.
-  const menuButton = isNarrow ? (
+  // The shelf's parts. One layout at every width: the home dashboard, then
+  // the shelf under its own heading with the chips beside it (design v2 §5).
+  // A phone wraps the chips onto a row of their own and finds books with the
+  // search button beside the tab bar rather than a field here.
+  const narrowViewIndex = Math.max(0, NARROW_VIEW_CYCLE.indexOf(viewMode));
+  const narrowViewLabel = (mode: ViewMode) =>
+    mode === "grid2" ? t("home.columnsTwo") : mode === "list" ? t("home.columnsList") : t("home.columnsThree");
+  const viewToggle = isNarrow ? (
+    // One button that steps 3 columns → 2 → list, showing what is on screen
+    // now; a four-way segmented control took a whole row of a phone.
     <Button
-      ref={hamburgerRef}
       variant="icon"
       size="md"
-      className="touch:size-11 -ml-2 mr-1 shrink-0"
-      aria-label={t("home.openSidebar")}
-      aria-expanded={drawerOpen}
-      onClick={() => setDrawerOpen(true)}
+      className="touch:size-11"
+      data-haptic="light"
+      aria-label={`${t("home.columnsLabel")}: ${narrowViewLabel(viewMode)}`}
+      title={narrowViewLabel(viewMode)}
+      onClick={() => changeViewMode(NARROW_VIEW_CYCLE[(narrowViewIndex + 1) % NARROW_VIEW_CYCLE.length])}
     >
-      <Menu size={20} />
+      {viewMode === "list" ? <List size={18} /> : viewMode === "grid2" ? <Grid2x2 size={18} /> : <LayoutGrid size={18} />}
     </Button>
-  ) : null;
-
-  // The shelf's parts, laid out two ways below: a phone keeps the header it
-  // has always had; a desktop scrolls one page — the home dashboard, then the
-  // shelf under its own heading with the chips beside it (design v2 §5).
-  const viewToggle = isNarrow ? (
-    // Replaces the two icon buttons below: on a phone the grid's
-    // column count is a reader choice worth a dedicated control,
-    // not a second click behind a single "grid" icon. Same
-    // segmented-control shape as `settings.ai.reasoningEffortScope`.
-    <div
-      role="group"
-      aria-label={t("home.columnsLabel")}
-      className="flex w-full rounded-md bg-bg-input p-0.5"
-    >
-      {(
-        [
-          { mode: "grid2", label: t("home.columnsTwo") },
-          { mode: "grid3", label: t("home.columnsThree") },
-          { mode: "grid4", label: t("home.columnsFour") },
-          { mode: "list", label: t("home.columnsList") },
-        ] as const
-      ).map((option) => (
-        <button
-          key={option.mode}
-          type="button"
-          aria-pressed={viewMode === option.mode}
-          onClick={() => changeViewMode(option.mode)}
-          className={`h-9 flex-1 cursor-pointer whitespace-nowrap rounded-sm px-2 text-[13px] font-medium transition-colors ${
-            viewMode === option.mode
-              ? "bg-bg-surface text-accent-text shadow-sm"
-              : "text-text-muted"
-          }`}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
   ) : (
     <>
       <Button
@@ -738,7 +524,7 @@ export default function Home() {
       placeholder={t("home.search")}
       value={searchQuery}
       onChange={(e) => setSearchQuery(e.target.value)}
-      className={isNarrow ? "min-w-0 flex-1" : "w-[220px] shrink-0"}
+      className="w-[220px] shrink-0"
     />
   );
 
@@ -752,16 +538,25 @@ export default function Home() {
         localStorage.setItem(SORT_MODE_STORAGE_KEY, next);
         setSortError(false);
       }}
-      className={`${isNarrow ? "ml-auto" : ""} h-10 shrink-0 cursor-pointer rounded-md border border-border bg-bg-surface px-3 text-[13px] text-text-primary`}
+      className={`shrink-0 cursor-pointer rounded-md border border-border bg-bg-surface text-text-primary ${isNarrow ? "h-9 px-2 text-[12.5px]" : "h-10 px-3 text-[13px]"}`}
     >
       <option value="recent">{t("home.sortRecent")}</option>
       <option value="manual">{t("home.sortManual")}</option>
     </select>
   );
 
+  const arrangeDone = (
+    <Button variant="primary" size="sm" data-haptic="light" onClick={() => setArranging(false)}>
+      {t("home.arrangeDone")}
+    </Button>
+  );
+
+  // The drag hints speak to a mouse; a finger reorders through 整理顺序, and
+  // gets its own line only while that is on.
   const shelfNotes = (
     <>
-      {(sortMode === "manual" || canMoveBooks) && <p className="mt-2 text-[12px] text-text-muted">{t(canMoveBooks ? sortMode === "recent" ? "home.sortRecentHint" : "home.sortHint" : "home.sortFilteredHint")}</p>}
+      {(sortMode === "manual" || canMoveBooks) && <p className="mt-2 text-[12px] text-text-muted touch:hidden">{t(canMoveBooks ? sortMode === "recent" ? "home.sortRecentHint" : "home.sortHint" : "home.sortFilteredHint")}</p>}
+      {arranging && <p className="mt-2 hidden text-[12px] text-text-muted touch:block">{t("home.arrangeHint")}</p>}
       {sortError && <p role="alert" className="mt-2 text-[12px] text-danger-text">{t("home.sortError")}</p>}
     </>
   );
@@ -788,17 +583,19 @@ export default function Home() {
     </div>
   );
 
+  const onBooksChanged = () => { refresh(); refreshCounts(); collections.refresh(); };
+  const activeCollectionId = isCollectionFilter ? activeFilter.replace("collection:", "") : undefined;
   const shelfBooks = loading ? (
     <p className="text-text-muted text-[14px]">{t("home.loading")}</p>
   ) : booksFailed && displayBooks.length === 0 ? (
-    <div role="alert" className={`flex flex-col items-center justify-center gap-4 ${isNarrow ? "h-full" : "py-16"}`}>
+    <div role="alert" className="flex flex-col items-center justify-center gap-4 py-16">
       <p className="text-text-muted text-[14px]">{t("home.loadFailed")}</p>
       <Button variant="secondary" size="md" onClick={() => void refresh()}>
         {t("common.retry")}
       </Button>
     </div>
   ) : displayBooks.length === 0 ? (
-    <div className={`flex flex-col items-center justify-center gap-4 ${isNarrow ? "h-full" : "py-16"}`}>
+    <div className="flex flex-col items-center justify-center gap-4 py-16">
       <p className="text-text-muted text-[14px]">
         {searchQuery
           ? t("home.noResults")
@@ -816,25 +613,21 @@ export default function Home() {
       )}
     </div>
   ) : (
-    <BookSortContext ids={displayBooks.map((book) => book.id)} enabled={canMoveBooks} list={viewMode === "list"} onMove={(from, to) => { void handleMoveBook(from, to); }}>
+    <BookSortContext ids={displayBooks.map((book) => book.id)} enabled={canMoveBooks} list={viewMode === "list"} arranging={arranging} onMove={(from, to) => { void handleMoveBook(from, to); }}>
     {viewMode === "list" ? (
-    <BookList books={displayBooks} hasMore={hasMore} loadMore={loadMore} loadingMore={loadingMore} sortable={canMoveBooks} activeCollectionId={isCollectionFilter ? activeFilter.replace("collection:", "") : undefined} onBooksChanged={() => { refresh(); refreshCounts(); collections.refresh();}} />
+    <BookList books={displayBooks} hasMore={hasMore} loadMore={loadMore} loadingMore={loadingMore} sortable={canMoveBooks} activeCollectionId={activeCollectionId} onBooksChanged={onBooksChanged} onArrange={() => setArranging(true)} />
     ) : (
     // The column count only ever narrows the grid on a narrow screen —
     // a wide window always gets the auto-fill grid, whichever of
-    // grid2/grid3 happens to be stored, because the segmented control
-    // that sets it isn't even on screen there.
-    <BookGrid books={displayBooks} hasMore={hasMore} loadMore={loadMore} loadingMore={loadingMore} sortable={canMoveBooks} activeCollectionId={isCollectionFilter ? activeFilter.replace("collection:", "") : undefined} onBooksChanged={() => { refresh(); refreshCounts(); collections.refresh();}} columns={isNarrow ? (viewMode === "grid2" ? 2 : viewMode === "grid4" ? 4 : 3) : undefined} trailing={isNarrow ? undefined : importTile} />
+    // grid2/grid3 happens to be stored, because the button that sets it
+    // isn't even on screen there.
+    <BookGrid books={displayBooks} hasMore={hasMore} loadMore={loadMore} loadingMore={loadingMore} sortable={canMoveBooks} activeCollectionId={activeCollectionId} onBooksChanged={onBooksChanged} onArrange={() => setArranging(true)} columns={isNarrow ? (viewMode === "grid2" ? 2 : 3) : undefined} trailing={isNarrow ? undefined : importTile} />
     )}
     </BookSortContext>
   );
 
-  // `100dvh` puts the bottom of the layout at the bottom of the visible
-  // viewport, which on a phone is where the home indicator sits. The
-  // inset is 0 everywhere else, so this only ever adds on a device
-  // that reports one.
   const importFooter = (
-    <div className={`shrink-0 mx-page ${isNarrow ? "mb-[calc(var(--spacing-safe-bottom)+var(--spacing-page))]" : "mb-page"} flex flex-col items-center gap-1.5`}>
+    <div className="shrink-0 mx-page mb-page flex flex-col items-center gap-1.5">
       <button
         onClick={handleImport}
         className="w-full rounded-lg border border-dashed border-text-muted/40 py-4 flex items-center justify-center gap-2 text-[14px] text-text-secondary hover:border-accent hover:text-accent transition-colors cursor-pointer"
@@ -856,37 +649,15 @@ export default function Home() {
     </div>
   );
 
-  const shelf = isNarrow ? (
-    <main className="flex-1 flex flex-col min-w-0">
-      <div className="border-b border-border px-page pb-section relative select-none">
-        {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute top-0 left-0 right-0 h-titlebar" />}
-        <div className={`${TOP_INSET} flex items-center justify-between mb-4`}>
-          {menuButton}
-          <h1 className="flex-1 font-serif text-[22px] font-semibold text-text-primary tracking-[0.01em]">
-            {title}
-          </h1>
-          <div data-tauri-drag-region className="flex items-center gap-0">{viewToggle}</div>
-        </div>
-        <div className="flex items-center gap-3">
-          {searchInput}
-          {sortSelect}
-        </div>
-        {shelfNotes}
-      </div>
-
-      <LibraryHintBanner />
-
-      <div className="flex-1 overflow-auto p-page pb-20">{shelfBooks}</div>
-
-      {importFooter}
-    </main>
-  ) : (
+  const shelf = (
     <main className="relative flex min-w-0 flex-1 flex-col">
       {/* Reserved for the traffic lights, and only where there are any.
           This is a platform question, not a width one — a macOS window
           dragged narrow still has them. */}
       {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute top-0 left-0 right-0 z-10 h-titlebar" />}
-      <div className="flex-1 overflow-auto">
+      {/* The foot leaves room for the tab bar where there is one, and for the
+          home indicator either way. */}
+      <div className="flex-1 overflow-auto pb-[max(var(--tabbar-clearance),var(--spacing-safe-bottom))]">
         <div className={`${TOP_INSET} mx-auto max-w-[1180px] px-page`}>
           {/* Searching is about the shelf; the dashboard steps aside so the
               results start at the top. */}
@@ -901,14 +672,21 @@ export default function Home() {
             />
           )}
           <div className="select-none border-b border-border pb-section">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-3 md:flex-nowrap">
               <h2 className="shrink-0 font-serif text-[18px] font-semibold text-text-primary">{t("home.shelf")}</h2>
-              <div className="min-w-0 flex-1">
+              {/* Full-bleed on a phone, so a long row of chips scrolls out
+                  from under the screen edge instead of stopping at the gutter. */}
+              <div className="order-last -mx-page min-w-0 basis-[calc(100%+2*var(--spacing-page))] px-page md:order-none md:mx-0 md:flex-1 md:basis-auto md:px-0">
                 <ShelfChips activeFilter={activeFilter} onFilterChange={handleFilterChange} bookCounts={bookCounts} collections={collections} />
               </div>
-              {searchInput}
-              {sortSelect}
-              <div className="flex items-center">{viewToggle}</div>
+              <div className="ml-auto flex items-center gap-2 md:ml-0 md:gap-3">
+                {arranging ? (
+                  <span className="hidden touch:contents">{arrangeDone}</span>
+                ) : null}
+                {!isNarrow && searchInput}
+                {sortSelect}
+                <div className="flex items-center">{viewToggle}</div>
+              </div>
             </div>
             {shelfNotes}
           </div>
@@ -916,26 +694,28 @@ export default function Home() {
 
         <LibraryHintBanner />
 
-        <div className="mx-auto max-w-[1180px] p-page pb-10">{shelfBooks}</div>
+        <div className="mx-auto max-w-[1180px] p-page md:pb-10">{shelfBooks}</div>
 
-        {/* The grid carries its own import tile; the list has no cell for one. */}
-        {viewMode === "list" && <div className="mx-auto max-w-[1180px]">{importFooter}</div>}
+        {/* The grid carries its own import tile on a wide screen; the list
+            has no cell for one, and the phone's grid keeps it out of the
+            way at the foot of the shelf. */}
+        {(viewMode === "list" || isNarrow) && <div className="mx-auto max-w-[1180px]">{importFooter}</div>}
       </div>
     </main>
   );
 
   const tabContent =
     activeFilter === "vocab" ? (
-        <DictionaryContent initialView={vocabInitialView} focusWord={vocabFocusWord} menuButton={menuButton} />
+        <DictionaryContent initialView={vocabInitialView} focusWord={vocabFocusWord} />
       ) : activeFilter === "qa" ? (
         // "问答" — one time-ordered list holding what used to be two pages,
         // 对话 and 解释 (docs/impls/home-ia-consolidation.md steps 1 and 7).
         // Rows dispatch on kind; there is no filter to pick between them.
-        <QaContent menuButton={menuButton} />
+        <QaContent />
       ) : activeFilter === "notes" ? (
-        <AnnotationsContent menuButton={menuButton} />
+        <AnnotationsContent />
       ) : activeFilter === "stats" ? (
-        <ReadingStatsContent menuButton={menuButton} onOpenReview={() => { setVocabInitialView("review"); setActiveFilter("vocab"); }} />
+        <ReadingStatsContent onOpenReview={() => { setVocabInitialView("review"); setActiveFilter("vocab"); }} />
       ) : shelf;
   // Keyed by workspace, not by filter: moving between the rail's workspaces
   // replays the arrival, flipping a shelf chip does not.
@@ -948,13 +728,10 @@ export default function Home() {
   return (
     // `h-dvh`, not `h-screen`: `100vh` on iOS measures the *largest* viewport,
     // which runs the bottom of the layout underneath the home indicator.
-    // The pointer handlers sit here rather than on the drawer because a drag
-    // that starts at the screen edge crosses the whole shelf, and everything
-    // in the page bubbles to this element. The controller rejects any pointer
-    // that is none of its business, and nothing is captured or prevented until
-    // it claims one.
-    <div className="relative flex h-dvh bg-bg-surface" {...(isNarrow ? drawerPointer : null)}>
-      {!isNarrow && (
+    <div className="relative flex h-dvh bg-bg-surface">
+      {isNarrow ? (
+        <TabBar activeFilter={activeFilter} onFilterChange={handleFilterChange} dueForReviewCount={dueForReviewCount} />
+      ) : (
         <NavRail
           activeFilter={activeFilter}
           onFilterChange={handleFilterChange}
@@ -964,48 +741,7 @@ export default function Home() {
         />
       )}
 
-      {isNarrow ? (
-        <div className="contents" {...backgroundProps}>
-          {content}
-        </div>
-      ) : (
-        content
-      )}
-
-      {isNarrow && (
-        <>
-          {/* The only place a closed drawer can be pulled from. It carries the
-              touch-action rather than any pixels: `pan-y` leaves the vertical
-              scroll to the browser and keeps the horizontal drag for us. */}
-          <div
-            aria-hidden="true"
-            style={EDGE_ZONE_STYLE}
-            className="fixed inset-y-0 left-0 z-30 touch-pan-y"
-          />
-          <div
-            ref={drawerScrimRef}
-            aria-hidden="true"
-            onClick={() => setDrawerOpen(false)}
-            style={CLOSED_SCRIM_STYLE}
-            className="fixed inset-0 z-40 bg-overlay touch-none"
-          />
-          <div
-            ref={drawerPanelRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label={t("home.sidebarLabel")}
-            tabIndex={-1}
-            // A closed drawer is off-screen, not gone: without this it stays in
-            // the tab order and a keyboard walks into an invisible sidebar.
-            {...unreachable(!drawerOpen)}
-            onKeyDown={handleDrawerKeyDown}
-            style={CLOSED_PANEL_STYLE}
-            className="fixed inset-y-0 left-0 z-50 w-[300px] max-w-[85%] touch-pan-y outline-none shadow-[8px_0_28px_0_rgba(60,45,20,0.22)]"
-          >
-            <Sidebar {...sidebarProps} />
-          </div>
-        </>
-      )}
+      {content}
 
       {isDragging && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm">
@@ -1023,8 +759,8 @@ export default function Home() {
 
       {/* Import, its failures and sync progress are toasts (design v2 §5): they
           report on work that runs on its own, so nothing about them needs the
-          whole window. On a desktop they share the bottom-right stack; the
-          phone drawer keeps its own sync indicator, so sync stays off there. */}
+          whole window. On a desktop they share the bottom-right stack; a
+          phone shows them at the top, clear of the tab bar. */}
       {importing && (
         <Toast icon={<Loader size={14} className="shrink-0 animate-spin text-accent" />}>
           <span className="flex flex-col">
@@ -1034,7 +770,7 @@ export default function Home() {
         </Toast>
       )}
 
-      {syncProgress && !isNarrow && (
+      {syncProgress && (
         <Toast icon={<RefreshCw size={14} className="shrink-0 animate-spin text-accent" />}>
           {syncProgress.total > 0
             ? t("shelf.syncingCount", { applied: syncProgress.applied, total: syncProgress.total })

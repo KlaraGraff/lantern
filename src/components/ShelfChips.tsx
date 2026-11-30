@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Pencil, Plus, Trash2 } from "lucide-react";
+import { useLongPress } from "../hooks/useLongPress";
 import type { Collection } from "../hooks/useCollections";
 
 interface ShelfChipsProps {
@@ -34,6 +35,11 @@ const CHIP_INPUT =
  * 「筛选进内容区」). 全部 / 正在读 / 读完, then every collection. Collections
  * keep everything the sidebar gave them: create, rename and delete from the
  * context menu, and drag to reorder.
+ *
+ * Under a finger the same menu opens on a long press, and 左移 / 右移 in it
+ * stand in for the drag: a horizontal drag on a chip in a row that itself
+ * scrolls sideways is a fight the scroll should win, so a touch never starts
+ * one and the row stays swipeable.
  */
 export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, collections: collectionsHook }: ShelfChipsProps) {
   const { t } = useTranslation();
@@ -50,6 +56,11 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
   // A drag ends in a `click` on the chip it started on; that click must not
   // also select the collection.
   const swallowClickRef = useRef(false);
+  const longPressCollection = useRef<Collection | null>(null);
+  const longPress = useLongPress((x, y) => {
+    const collection = longPressCollection.current;
+    if (collection) setMenu({ x, y, collection });
+  });
 
   const statusChips = [
     { id: "all", label: t("shelf.all"), count: bookCounts.all },
@@ -79,7 +90,7 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
   // centre the pointer has passed. Centres are measured once at press time —
   // the row does not reflow under the pointer in a way that matters for that.
   const startDrag = (event: React.PointerEvent<HTMLButtonElement>, id: string) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || event.pointerType === "touch") return;
     const row = event.currentTarget.parentElement;
     if (!row) return;
     const startX = event.clientX;
@@ -128,6 +139,16 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
     if (renamingId && name) await rename(renamingId, name);
     setRenamingId(null);
     setRenameValue("");
+  };
+
+  const moveCollection = async (id: string, delta: -1 | 1) => {
+    setMenu(null);
+    const ids = collections.map((c) => c.id);
+    const from = ids.indexOf(id);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    [ids[from], ids[to]] = [ids[to], ids[from]];
+    await reorder(ids);
   };
 
   const deleteCollection = async (id: string) => {
@@ -182,7 +203,12 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
             type="button"
             data-collection-chip
             aria-pressed={active}
-            onPointerDown={(event) => startDrag(event, collection.id)}
+            {...longPress}
+            onPointerDown={(event) => {
+              longPressCollection.current = collection;
+              longPress.onPointerDown(event);
+              startDrag(event, collection.id);
+            }}
             onClick={() => {
               if (swallowClickRef.current) { swallowClickRef.current = false; return; }
               onFilterChange(filter);
@@ -191,7 +217,7 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
               event.preventDefault();
               setMenu({ x: event.clientX, y: event.clientY, collection });
             }}
-            className={`${CHIP} ${chipTone(active)} touch-none ${dragId === collection.id ? "opacity-60" : ""}`}
+            className={`${CHIP} ${chipTone(active)} ${dragId === collection.id ? "opacity-60" : ""}`}
           >
             {collection.name}
             <span className={COUNT}>{collection.book_count}</span>
@@ -230,7 +256,7 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
           ref={menuRef}
           role="menu"
           className="motion-pop fixed z-50 w-[180px] rounded-[10px] border border-border bg-bg-surface py-1 shadow-popover"
-          style={{ left: Math.min(menu.x, window.innerWidth - 188), top: Math.min(menu.y, window.innerHeight - 96) }}
+          style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 188)), top: Math.max(8, Math.min(menu.y, window.innerHeight - 200)) }}
         >
           <button
             type="button"
@@ -240,17 +266,38 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
               setRenameValue(menu.collection.name);
               setMenu(null);
             }}
-            className="mx-1 flex h-[31.5px] w-[calc(100%-8px)] cursor-pointer items-center gap-3 rounded-sm px-3 text-left hover:bg-accent-bg"
+            className="mx-1 flex h-[31.5px] w-[calc(100%-8px)] cursor-pointer items-center gap-3 rounded-sm px-3 text-left hover:bg-accent-bg touch:h-11"
           >
             <Pencil size={14} className="text-text-muted" />
             <span className="text-[13px] font-medium text-text-primary">{t("sidebar.renameCollection")}</span>
           </button>
+          {(() => {
+            const index = collections.findIndex((c) => c.id === menu.collection.id);
+            const moves = [
+              { delta: -1 as const, label: t("shelf.moveLeft"), icon: ArrowLeft, disabled: index <= 0 },
+              { delta: 1 as const, label: t("shelf.moveRight"), icon: ArrowRight, disabled: index < 0 || index >= collections.length - 1 },
+            ];
+            return moves.map(({ delta, label, icon: Icon, disabled }) => (
+              <button
+                key={delta}
+                type="button"
+                role="menuitem"
+                disabled={disabled}
+                data-haptic="select"
+                onClick={() => { void moveCollection(menu.collection.id, delta); }}
+                className="mx-1 flex h-[31.5px] w-[calc(100%-8px)] cursor-pointer items-center gap-3 rounded-sm px-3 text-left hover:bg-accent-bg disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent touch:h-11"
+              >
+                <Icon size={14} className="text-text-muted" />
+                <span className="text-[13px] font-medium text-text-primary">{label}</span>
+              </button>
+            ));
+          })()}
           <div className="mx-3 my-1 h-px bg-border" />
           <button
             type="button"
             role="menuitem"
             onClick={() => { void deleteCollection(menu.collection.id); }}
-            className="mx-1 flex h-[31.5px] w-[calc(100%-8px)] cursor-pointer items-center gap-3 rounded-sm px-3 text-left hover:bg-accent-bg"
+            className="mx-1 flex h-[31.5px] w-[calc(100%-8px)] cursor-pointer items-center gap-3 rounded-sm px-3 text-left hover:bg-accent-bg touch:h-11"
           >
             <Trash2 size={14} className="text-danger-text" />
             <span className="text-[13px] font-medium text-danger-text">{t("sidebar.deleteCollection")}</span>

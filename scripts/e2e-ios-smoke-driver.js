@@ -85,6 +85,41 @@
       });
       await hold("shelf");
 
+      // 1b. The floating tab bar: five workspaces on glass, a search button
+      // beside it, and a shelf whose last row scrolls clear of it.
+      const tabBar = document.querySelector("nav.glass-bar");
+      const tabs = tabBar ? [...tabBar.querySelectorAll("button")] : [];
+      const glassStyle = tabBar ? getComputedStyle(tabBar) : null;
+      const blur = glassStyle ? glassStyle.webkitBackdropFilter || glassStyle.backdropFilter || "" : "";
+      check("tab bar shows the five workspaces on glass", tabs.length === 5 && /blur/.test(blur), {
+        tabs: tabs.map((tab) => tab.textContent),
+        blur,
+        background: glassStyle?.backgroundColor ?? null,
+      });
+      const scroller = document.querySelector("main .overflow-auto");
+      if (scroller && tabBar) {
+        scroller.scrollTop = scroller.scrollHeight;
+        await sleep(800);
+        const lastBook = [...scroller.querySelectorAll("[data-book-cover]")].pop()?.closest("button");
+        const footer = [...scroller.querySelectorAll("button")].pop();
+        const barTop = tabBar.getBoundingClientRect().top;
+        check("the shelf's last row scrolls clear of the tab bar", footer && footer.getBoundingClientRect().bottom <= barTop, {
+          lastBook: lastBook?.getBoundingClientRect().toJSON() ?? null,
+          footer: footer?.getBoundingClientRect().toJSON() ?? null,
+          barTop,
+        });
+        await hold("shelf-end");
+        scroller.scrollTop = 0;
+      }
+      if (tabs[1]) {
+        tabs[1].click();
+        await sleep(1500);
+        check("the 学习 tab switches the page", tabs[1].getAttribute("aria-current") === "page" && tabs[0].getAttribute("aria-current") !== "page", document.querySelector("h1")?.textContent ?? null);
+        await hold("tab-learn");
+        tabs[0].click();
+        await sleep(1500);
+      }
+
       // 2. Open the book.
       await navigate(`/reader/${pride.id}`);
       await waitFor(() => pageText().length > 200, "the chapter text", 90_000);
