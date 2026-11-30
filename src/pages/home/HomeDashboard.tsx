@@ -110,7 +110,7 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
           <button
             type="button"
             onClick={openCommandPalette}
-            className="hidden h-9 w-[260px] cursor-pointer items-center gap-2 rounded-lg border border-border bg-bg-surface px-3 text-left text-[13px] text-text-muted transition-colors duration-[var(--motion-instant)] hover:border-text-muted/40"
+            className="hidden h-9 w-[260px] cursor-pointer items-center md:flex gap-2 rounded-lg border border-border bg-bg-surface px-3 text-left text-[13px] text-text-muted transition-colors duration-[var(--motion-instant)] hover:border-text-muted/40"
           >
             <Search size={14} className="shrink-0" />
             <span className="flex-1 truncate">{t("palette.placeholder")}</span>
@@ -306,7 +306,7 @@ function TodayTile({ icon, title, detail, onClick, accent = false }: {
         {icon}
       </span>
       <span className="flex w-full min-w-0 flex-1 flex-col gap-1">
-        <span className="line-clamp-2 break-keep text-[12.5px] font-semibold leading-snug text-text-primary md:truncate md:text-[13.5px]">{title}</span>
+        <span className="line-clamp-2 break-keep text-[12.5px] font-semibold leading-snug text-text-primary md:truncate md:text-[13.5px] md:leading-normal">{title}</span>
         {typeof detail === "string" ? <span className="truncate text-[11.5px] text-text-muted">{detail}</span> : detail}
       </span>
     </button>
