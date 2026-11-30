@@ -41,10 +41,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
-      # First boot of a Simulator spends ~2 minutes migrating data; start it
-      # now so it overlaps the build instead of waiting after it.
-      - name: Pick an iPhone Simulator and start booting it
-        run: echo "SIM_DEVICE=$(scripts/e2e-ios-smoke.sh --pick)" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -73,16 +69,7 @@ jobs:
           # The frontend is embedded at compile time (AGENTS.md): check the driver shipped.
           strings -a "$app/Lantern" | grep -q e2e-ios-smoke-driver || { echo "e2e: the driver is not in the build"; exit 1; }
           echo "APP=$app" >> "$GITHUB_ENV"
-      - name: Build the seeding test
-        working-directory: src-tauri
-        run: |
-          start=$SECONDS
-          cargo test --lib --no-run
-          echo "e2e: test build took $((SECONDS - start))s"
       - name: Run the app on an iPhone Simulator
-        env:
-          # Says why cargo rebuilds anything the step above already built.
-          E2E_CARGO_LOG: cargo::core::compiler::fingerprint=info
         run: scripts/e2e-ios-smoke.sh "$APP" "${{ steps.assets.outputs.dir }}/pride.epub" "$RUNNER_TEMP/e2e-ios"
       - name: Print the results into the log
         if: always()
