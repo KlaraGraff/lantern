@@ -204,6 +204,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
         83,
         include_str!("../migrations/083_sentence_gloss_cache.sql"),
     ),
+    (84, include_str!("../migrations/084_weave.sql")),
 ];
 
 fn register_sqlite_vec() {

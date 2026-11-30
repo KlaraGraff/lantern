@@ -156,7 +156,7 @@ pub fn prompt(chunk: &PreglossChunk) -> Vec<ChatMessage> {
     ]
 }
 
-fn strip_code_fence(text: &str) -> &str {
+pub(crate) fn strip_code_fence(text: &str) -> &str {
     let trimmed = text.trim();
     let Some(after_open) = trimmed.strip_prefix("```") else {
         return trimmed;
@@ -190,7 +190,7 @@ struct RawEnvelope {
     items: Vec<RawItem>,
 }
 
-fn clean(value: Option<String>) -> Option<String> {
+pub(crate) fn clean(value: Option<String>) -> Option<String> {
     value
         .map(|value| value.split_whitespace().collect::<Vec<_>>().join(" "))
         .filter(|value| !value.is_empty())
@@ -205,7 +205,7 @@ fn parse_kind(value: &str) -> Option<PreglossKind> {
     }
 }
 
-fn parse_level(value: &str) -> Option<String> {
+pub(crate) fn parse_level(value: &str) -> Option<String> {
     let upper = value.trim().to_ascii_uppercase();
     ["A1", "A2", "B1", "B2", "C1", "C2"]
         .contains(&upper.as_str())

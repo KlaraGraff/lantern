@@ -179,6 +179,13 @@ pub const JOBS: &[AutoAnalysisJob] = &[
         // Ships off, with its own switch (user decision 2026-11-30).
         default_enabled: false,
     },
+    AutoAnalysisJob {
+        id: crate::commands::weave::JOB_ID,
+        // Pregloss's twin for Chinese books: same cadence, same reasons.
+        trigger: AutoAnalysisTrigger::ChapterOpened,
+        layer: AutoAnalysisLayer::Feature,
+        default_enabled: false,
+    },
 ];
 
 /// How many manual runs before the console offers to make a job automatic.
