@@ -76,8 +76,18 @@ import {
   capPreglossPerScreen,
   placePregloss,
   preglossRange,
+  quoteOccurrences,
   type VisiblePregloss,
 } from "../../components/pregloss";
+import {
+  SENTENCE_GLOSS_CHANGED_EVENT,
+  cleanupSentenceGlosses,
+  insideSentence,
+  installSentenceGlosses,
+  sentenceGlossDocumentText,
+  type PlacedSentence,
+  type VisibleSentenceGloss,
+} from "../../components/sentence-gloss";
 import { AUTO_LINE_SPACING_LATIN, isAutoLineSpacing } from "../../components/reader-paragraph-settings";
 import {
   cleanupChapterEndHint,
@@ -384,6 +394,8 @@ interface UseFoliateAnnotationsOptions {
   passiveVocab: PassiveVocabSettings;
   /** English-book pregloss (an auto-analysis job, default off). */
   preglossEnabled?: boolean;
+  /** English-book sentence translations (an auto-analysis job, default off). */
+  sentenceGlossEnabled?: boolean;
   readerSettingsRef: MutableRefObject<ReaderSettingsState>;
   viewRef: MutableRefObject<FoliateView | null>;
   markerStyle: MarkerStyleConfig;
@@ -417,6 +429,7 @@ export function useFoliateAnnotations({
   readerSettings,
   passiveVocab,
   preglossEnabled = false,
+  sentenceGlossEnabled = false,
   readerSettingsRef,
   viewRef,
   markerStyle,
@@ -452,6 +465,11 @@ export function useFoliateAnnotations({
   const preglossGenerationRef = useRef(0);
   const applyPassiveVocabRef = useRef<(() => void) | null>(null);
   const requestPreglossRef = useRef<((index: number) => void) | null>(null);
+  // Sentence translations per section, fetched the same way as pregloss.
+  const sentenceGlossRef = useRef(new Map<number, VisibleSentenceGloss[]>());
+  const sentenceGlossRequestedRef = useRef(new Set<number>());
+  const sentenceGlossGenerationRef = useRef(0);
+  const requestSentenceGlossRef = useRef<((index: number) => void) | null>(null);
   const wordMarkExceptionsRef = useRef(new Set<string>());
 
   const applyAnnotations = useCallback(async (reapplyVisible = false) => {
@@ -650,8 +668,15 @@ export function useFoliateAnnotations({
     for (const { doc, index } of contents as Array<{ doc?: Document; index?: number }>) {
       if (!doc || typeof index !== "number") continue;
       cleanupPassiveVocabAnnotations(doc);
+      cleanupSentenceGlosses(doc);
       if (!supportsWordMarkers || !supportsReflowSettings) continue;
       if (preglossEnabled) requestPreglossRef.current?.(index);
+      if (sentenceGlossEnabled) requestSentenceGlossRef.current?.(index);
+      // Sentence lines go in first: they add no text, so every offset and
+      // range found below is the same with or without them.
+      const sentences: PlacedSentence[] = sentenceGlossEnabled
+        ? installSentenceGlosses(doc, sentenceGlossRef.current.get(index) ?? [])
+        : [];
       if (!passiveVocab.enabled && !preglossEnabled) continue;
       const resolveRange = (cfi: string, word?: string) => {
         try {
@@ -697,9 +722,15 @@ export function useFoliateAnnotations({
       // Pregloss: candidates are found by their quoted text, not a CFI, and
       // are capped per screen on their own budget. A word that is in the
       // vocabulary book is left to the saved-word gloss above.
+      // A sentence that has its translation above it gets no word glosses.
       const pregloss = preglossEnabled ? (preglossRef.current.get(index) ?? []) : [];
+      const flatText = sentences.length > 0 ? sentenceGlossDocumentText(doc) : "";
       const preglossPlaced = pregloss.length === 0 ? [] : capPreglossPerScreen(
         placePregloss(doc, pregloss, vocab.map((word) => word.word)).flatMap((entry) => {
+          if (sentences.length > 0) {
+            const at = quoteOccurrences(flatText, entry.item.quote)[entry.ordinal];
+            if (at !== undefined && insideSentence(sentences, at)) return [];
+          }
           const range = preglossRange(doc, entry.item.quote, entry.ordinal);
           if (!range) return [];
           let screen = 0;
@@ -910,6 +941,7 @@ export function useFoliateAnnotations({
     preglossEnabled,
     readerSettingsRef,
     reviewChapterEndHint,
+    sentenceGlossEnabled,
     supportsReflowSettings,
     supportsWordMarkers,
     t,
@@ -976,6 +1008,53 @@ export function useFoliateAnnotations({
     };
     window.addEventListener(PREGLOSS_CHANGED_EVENT, onChanged);
     return () => window.removeEventListener(PREGLOSS_CHANGED_EVENT, onChanged);
+  }, []);
+
+  useEffect(() => {
+    sentenceGlossRef.current = new Map();
+    sentenceGlossRequestedRef.current = new Set();
+    sentenceGlossGenerationRef.current += 1;
+  }, [bookId, sentenceGlossEnabled]);
+
+  /** `requestPregloss`, for sentence translations. */
+  const requestSentenceGloss = useCallback((index: number) => {
+    if (!bookId || isTextBook || !sentenceGlossEnabled) return;
+    if (sentenceGlossRequestedRef.current.has(index)) return;
+    sentenceGlossRequestedRef.current.add(index);
+    const generation = sentenceGlossGenerationRef.current;
+    const store = (items: VisibleSentenceGloss[]) => {
+      if (generation !== sentenceGlossGenerationRef.current) return;
+      const previous = sentenceGlossRef.current.get(index) ?? [];
+      sentenceGlossRef.current.set(index, items);
+      if (items.length > 0 || previous.length > 0) applyPassiveVocabRef.current?.();
+    };
+    void (async () => {
+      store(await invoke<VisibleSentenceGloss[]>("sentence_gloss_visible", { bookId, sectionIndex: index })
+        .catch(() => [] as VisibleSentenceGloss[]));
+      try {
+        store(await invoke<VisibleSentenceGloss[]>("sentence_gloss_section", { bookId, sectionIndex: index }));
+      } catch {
+        return;
+      }
+      if (!sentenceGlossRequestedRef.current.has(index + 1)) {
+        void invoke("sentence_gloss_section", { bookId, sectionIndex: index + 1 }).catch(() => {});
+      }
+    })();
+  }, [bookId, isTextBook, sentenceGlossEnabled]);
+  useEffect(() => {
+    requestSentenceGlossRef.current = requestSentenceGloss;
+  }, [requestSentenceGloss]);
+
+  // 这句我懂 and a hand translation change what the backend selects.
+  useEffect(() => {
+    const onChanged = () => {
+      sentenceGlossRef.current = new Map();
+      sentenceGlossRequestedRef.current = new Set();
+      sentenceGlossGenerationRef.current += 1;
+      applyPassiveVocabRef.current?.();
+    };
+    window.addEventListener(SENTENCE_GLOSS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(SENTENCE_GLOSS_CHANGED_EVENT, onChanged);
   }, []);
 
   const applyFoliateMarkerStyles = useCallback(() => {
@@ -1228,7 +1307,7 @@ export function useFoliateAnnotations({
     readerSettings.showNewVocabMarkers,
     readerSettings.showLearningMarkers,
   ].join(":");
-  const passiveVocabSignature = `${passiveVocab.enabled}:${passiveVocab.style}:${passiveVocab.limit}:${preglossEnabled}:${preglossEnabled ? readerSettings.lineSpacing : ""}`;
+  const passiveVocabSignature = `${passiveVocab.enabled}:${passiveVocab.style}:${passiveVocab.limit}:${preglossEnabled}:${preglossEnabled ? readerSettings.lineSpacing : ""}:${sentenceGlossEnabled}`;
   // Theme is in here too, not just the toggle: the chapter-end line's colour is
   // baked into inline styles at install time (the iframe cannot see the host's
   // CSS variables), so a theme switch has to force a reinstall to repaint it,

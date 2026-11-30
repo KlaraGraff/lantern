@@ -31,6 +31,7 @@ import {
   rangeFromSelectionSnapshotAtPoint,
   replaceDocumentSelection,
   selectedRange,
+  serializableRect,
   snapshotSelectionRange,
   viewportRectForRange,
   wordRangeAtPoint,
@@ -57,7 +58,25 @@ import {
   type BlockPregloss,
   type VisiblePregloss,
 } from "./pregloss";
-import { passiveVocabRubyCss, spreadGlosses, uniformGlossLineHeight } from "./passive-vocab";
+import {
+  PASSIVE_VOCAB_CFI_TRANSPARENT_ATTRIBUTE,
+  passiveVocabRubyCss,
+  spreadGlosses,
+  uniformGlossLineHeight,
+} from "./passive-vocab";
+import {
+  SENTENCE_GLOSS_ATTRIBUTE,
+  SENTENCE_GLOSS_CHANGED_EVENT,
+  SENTENCE_GLOSS_TEXT_ATTRIBUTE,
+  insideSentence,
+  placeSentencesInBlocks,
+  sentenceGlossCss,
+  sentenceGlossPayload,
+  sentenceRangeAfter,
+  type BlockSentence,
+  type SentenceGlossCardItem,
+  type VisibleSentenceGloss,
+} from "./sentence-gloss";
 
 interface TextBookReaderProps {
   bookId: string;
@@ -96,10 +115,15 @@ interface TextBookReaderProps {
   preglossEnabled?: boolean;
   /** A tap on a pregloss gloss; `data` is the wrapper's `data-pregloss` JSON. */
   onPreglossTap?: (interaction: ReaderInteraction, data: string) => void;
+  /** English-book sentence translations (an auto-analysis job, default off). */
+  sentenceGlossEnabled?: boolean;
+  /** A tap on a translation line; `data` is the line's `data-sentence-gloss` JSON. */
+  onSentenceGlossTap?: (interaction: ReaderInteraction, data: string) => void;
 }
 
 /**
- * How much of a section one pregloss request covers, in characters. A text
+ * How much of a section one pregloss or sentence-translation request covers,
+ * in characters. A text
  * book without headings is a single section, and asking for all of it would
  * send the whole book at once; a window is about three of the backend's
  * chunks, and the next one is prepared while the reader is in this one.
@@ -110,6 +134,25 @@ const PREGLOSS_WINDOW_CHARS = 30_000;
 const PREGLOSS_SCREEN_CHARS = 8_000;
 
 const NO_PREGLOSS: BlockPregloss[] = [];
+const NO_SENTENCES: BlockSentence[] = [];
+
+/** An auto-analysis job's two section commands and its changed event. */
+interface SectionGlossJob {
+  visible: string;
+  section: string;
+  changed: string;
+}
+
+const PREGLOSS_JOB: SectionGlossJob = {
+  visible: "pregloss_visible",
+  section: "pregloss_section",
+  changed: PREGLOSS_CHANGED_EVENT,
+};
+const SENTENCE_GLOSS_JOB: SectionGlossJob = {
+  visible: "sentence_gloss_visible",
+  section: "sentence_gloss_section",
+  changed: SENTENCE_GLOSS_CHANGED_EVENT,
+};
 
 function preglossKey(entry: BlockPregloss) {
   return `${entry.block}:${entry.start}:${entry.end}`;
@@ -368,6 +411,7 @@ function renderHighlightedBlock(
   lookupOccurrenceMarks: ResolvedLookupMark[],
   pregloss: BlockPregloss[] = NO_PREGLOSS,
   hiddenPregloss: ReadonlySet<string> = new Set(),
+  sentences: BlockSentence[] = NO_SENTENCES,
 ): ReactNode[] {
   const manualRanges = highlights
     .flatMap((highlight, priority) => {
@@ -421,17 +465,20 @@ function renderHighlightedBlock(
     })),
   ].sort((a, b) => a.start - b.start || a.end - b.end || a.priority - b.priority);
 
-  if (ranges.length === 0 && pregloss.length === 0) return [block.text];
+  if (ranges.length === 0 && pregloss.length === 0 && sentences.length === 0) return [block.text];
 
   // Split at every boundary instead of advancing a single cursor per stored
   // range. The old renderer skipped an entire later range when its start was
   // inside an earlier one, including the non-overlapping text after it.
   // A pregloss span adds its own two boundaries, so every segment is either
   // wholly inside one gloss or outside them all, and the gloss wraps whole
-  // segments below. Placement never lets two glosses overlap.
+  // segments below. Placement never lets two glosses overlap. A translated
+  // sentence splits too, and no segment runs across its start, where its
+  // translation line goes.
   const boundaries = [...new Set([
     ...ranges.flatMap((range) => [range.start, range.end]),
     ...pregloss.flatMap((entry) => [entry.start, entry.end]),
+    ...sentences.flatMap((entry) => [entry.start, entry.end]),
   ])]
     .sort((left, right) => left - right);
   const glossAt = (start: number, end: number) => (
@@ -466,7 +513,8 @@ function renderHighlightedBlock(
     if (last?.end === segment.start
       && last.kind === segment.kind
       && last.highlight?.id === segment.highlight?.id
-      && last.gloss === gloss) {
+      && last.gloss === gloss
+      && !sentences.some((entry) => entry.start === segment.start)) {
       last.end = segment.end;
     } else {
       result.push({ ...segment, gloss });
@@ -513,6 +561,22 @@ function renderHighlightedBlock(
   for (let index = 0; index < coalesced.length; index += 1) {
     const segment = coalesced[index];
     const next = coalesced[index + 1]?.gloss;
+    const sentence = sentences.find((entry) => entry.start === segment.start);
+    if (sentence) {
+      // Same empty line the EPUB install writes; never inside a gloss, as
+      // no gloss straddles a translated sentence's start.
+      nodes.push(
+        <span
+          key={`sentence:${sentence.start}`}
+          lang="zh-Hans"
+          {...{
+            [SENTENCE_GLOSS_ATTRIBUTE]: sentenceGlossPayload(sentence.item),
+            [SENTENCE_GLOSS_TEXT_ATTRIBUTE]: sentence.item.translation,
+            [PASSIVE_VOCAB_CFI_TRANSPARENT_ATTRIBUTE]: "",
+          }}
+        />,
+      );
+    }
     if (segment.kind === "automatic" || segment.kind === "automaticFaded") {
       const faded = segment.kind === "automaticFaded";
       const configured = effectiveAutomaticMarkerStyle(markerStyle);
@@ -594,6 +658,13 @@ function lexicalSegmentsForBlock(block: TextBookBlock) {
   return segments;
 }
 
+/** One section's blocks, as pregloss and sentence placement take them. */
+function sectionTextBlocks(document: TextBookDocument, blocks: TextBookBlock[], section: number) {
+  return blocks
+    .filter((block) => tocIndexAtOffset(document, block.source_start) === section)
+    .map((block) => ({ start: block.source_start, text: block.text }));
+}
+
 function tocIndexAtOffset(document: TextBookDocument, sourceOffset: number) {
   let low = 0;
   let high = document.toc.length - 1;
@@ -667,6 +738,136 @@ function visibleBlockIndex(entries: RenderedBlockEntry[], targetTop: number) {
   return result;
 }
 
+/**
+ * One auto-analysis job's results for a text book, per section: pregloss
+ * words and sentence translations share the backend's sections and windows.
+ * A text book's "section" is a table-of-contents entry, exactly as the
+ * backend's text extraction numbers them: the blocks before the second entry
+ * are section 0, and a book with no contents is one section. The reader asks
+ * for the window around where it is, through `requestAtRef`.
+ */
+function useSectionGlosses<T>(
+  job: SectionGlossJob,
+  enabled: boolean,
+  bookId: string,
+  document: TextBookDocument | null,
+  documentBlocks: TextBookBlock[],
+  initialLocationRef: MutableRefObject<string | null | undefined>,
+  progressReadyRef: MutableRefObject<boolean>,
+) {
+  const [bySection, setBySection] = useState<ReadonlyMap<number, T[]>>(() => new Map());
+  const requestedRef = useRef(new Set<string>());
+  const prefetchedRef = useRef(new Set<string>());
+  const signaturesRef = useRef(new Map<number, string>());
+  const generationRef = useRef(0);
+  const requestAtRef = useRef<((sourceOffset: number) => void) | null>(null);
+
+  const sectionBounds = useCallback((section: number) => {
+    const toc = document?.toc ?? [];
+    const start = section === 0 ? 0 : (toc[section]?.source_offset ?? 0);
+    const end = toc[section + 1]?.source_offset ?? Number.POSITIVE_INFINITY;
+    return { start, end };
+  }, [document]);
+
+  const store = useCallback((generation: number, section: number, items: T[]) => {
+    if (generation !== generationRef.current) return;
+    const signature = JSON.stringify(items);
+    if (signaturesRef.current.get(section) === signature) return;
+    signaturesRef.current.set(section, signature);
+    setBySection((current) => new Map(current).set(section, items));
+  }, []);
+
+  /**
+   * Same order as the EPUB reader: whatever is cached first (instant, no AI),
+   * then let the backend fill the chunks of this window it has not seen and
+   * read again, then prepare the next window. Every failure is silent — the
+   * page reads without glosses, as it did before.
+   */
+  const requestWindow = useCallback((section: number, sourceOffset: number) => {
+    if (!document || !enabled) return;
+    const generation = generationRef.current;
+    const bounds = sectionBounds(section);
+    const windowIndex = Math.max(0, Math.floor((sourceOffset - bounds.start) / PREGLOSS_WINDOW_CHARS));
+    const range = (target: number, index: number) => {
+      const from = sectionBounds(target).start + index * PREGLOSS_WINDOW_CHARS;
+      return { bookId, sectionIndex: target, fromChar: from, toChar: from + PREGLOSS_WINDOW_CHARS };
+    };
+    const visible = (target: number) => invoke<T[]>(job.visible, { bookId, sectionIndex: target });
+    const prefetchNext = () => {
+      const nextStart = bounds.start + (windowIndex + 1) * PREGLOSS_WINDOW_CHARS;
+      const lastEnd = documentBlocks[documentBlocks.length - 1]?.source_end ?? 0;
+      const next = nextStart < Math.min(bounds.end, lastEnd)
+        ? range(section, windowIndex + 1)
+        : section + 1 < document.toc.length ? range(section + 1, 0) : null;
+      if (!next) return;
+      const key = `${next.sectionIndex}:${next.fromChar}`;
+      if (requestedRef.current.has(key) || prefetchedRef.current.has(key)) return;
+      prefetchedRef.current.add(key);
+      // Show what the next part gets, too, so it is ready when it scrolls in.
+      void (async () => {
+        try {
+          await invoke(job.section, next);
+          store(generation, next.sectionIndex, await visible(next.sectionIndex));
+        } catch {
+          // Silent, like every other failure here.
+        }
+      })();
+    };
+    const current = range(section, windowIndex);
+    const key = `${section}:${current.fromChar}`;
+    if (requestedRef.current.has(key)) return;
+    requestedRef.current.add(key);
+    void (async () => {
+      store(generation, section, await visible(section).catch(() => [] as T[]));
+      try {
+        await invoke(job.section, current);
+        store(generation, section, await visible(section));
+      } catch {
+        return;
+      }
+      if (generation === generationRef.current) prefetchNext();
+    })();
+  }, [bookId, document, documentBlocks, enabled, job, sectionBounds, store]);
+
+  // Every part that starts on this screen, not only the one at its top: a
+  // title line or a short chapter leaves the next ones in view too.
+  const requestAt = useCallback((sourceOffset: number) => {
+    if (!document || !enabled) return;
+    const first = tocIndexAtOffset(document, sourceOffset);
+    const screenEnd = sourceOffset + PREGLOSS_SCREEN_CHARS;
+    requestWindow(first, sourceOffset);
+    for (let section = first + 1; section < document.toc.length; section += 1) {
+      const { start } = sectionBounds(section);
+      if (start >= screenEnd) break;
+      requestWindow(section, start);
+    }
+  }, [document, enabled, sectionBounds, requestWindow]);
+
+  useEffect(() => {
+    requestAtRef.current = requestAt;
+  }, [requestAt]);
+
+  // New book, new document, or the switch flipped: forget what was fetched
+  // and ask again for where the reader is (the backend answers from its
+  // cache). The cards' feedback does the same, through the job's event.
+  useEffect(() => {
+    const reset = () => {
+      generationRef.current += 1;
+      requestedRef.current = new Set();
+      prefetchedRef.current = new Set();
+      signaturesRef.current = new Map();
+      setBySection((current) => (current.size === 0 ? current : new Map()));
+      const location = parseTextLocation(initialLocationRef.current);
+      if (location && progressReadyRef.current) requestAtRef.current?.(location.start);
+    };
+    reset();
+    window.addEventListener(job.changed, reset);
+    return () => window.removeEventListener(job.changed, reset);
+  }, [bookId, document, enabled, initialLocationRef, job, progressReadyRef]);
+
+  return { bySection, requestAtRef };
+}
+
 function TextBookReader({
   bookId,
   initialLocation,
@@ -686,6 +887,8 @@ function TextBookReader({
   oneHandModeRef,
   preglossEnabled = false,
   onPreglossTap,
+  sentenceGlossEnabled = false,
+  onSentenceGlossTap,
 }: TextBookReaderProps) {
   const [document, setDocument] = useState<TextBookDocument | null>(null);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
@@ -694,14 +897,8 @@ function TextBookReader({
   const [lookupOccurrenceMarks, setLookupOccurrenceMarks] = useState<LookupOccurrenceMark[]>([]);
   const [wordFormWords, setWordFormWords] = useState<string[]>([]);
   const [preparationPending, setPreparationPending] = useState(false);
-  const [preglossBySection, setPreglossBySection] = useState<ReadonlyMap<number, VisiblePregloss[]>>(() => new Map());
   const [hiddenPregloss, setHiddenPregloss] = useState<ReadonlySet<string>>(() => new Set());
   const [savedWords, setSavedWords] = useState<string[]>([]);
-  const preglossRequestedRef = useRef(new Set<string>());
-  const preglossPrefetchedRef = useRef(new Set<string>());
-  const preglossSignaturesRef = useRef(new Map<number, string>());
-  const preglossGenerationRef = useRef(0);
-  const requestPreglossAtRef = useRef<((sourceOffset: number) => void) | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
   const renderedBlocksRef = useRef<RenderedBlockEntry[]>([]);
@@ -778,112 +975,27 @@ function TextBookReader({
     [lookupOccurrenceMarks, settings.lookupMarkersNeverFade, settings.showLookupMarkers],
   );
 
-  // Pregloss. A text book's pregloss "section" is a table-of-contents entry,
-  // exactly as the backend's text extraction numbers them: the blocks before
-  // the second entry are section 0, and a book with no contents is one
-  // section. The reader asks for the window around where it is.
-  const preglossSectionBounds = useCallback((section: number) => {
-    const toc = document?.toc ?? [];
-    const start = section === 0 ? 0 : (toc[section]?.source_offset ?? 0);
-    const end = toc[section + 1]?.source_offset ?? Number.POSITIVE_INFINITY;
-    return { start, end };
-  }, [document]);
-
-  const storePregloss = useCallback((generation: number, section: number, items: VisiblePregloss[]) => {
-    if (generation !== preglossGenerationRef.current) return;
-    const signature = JSON.stringify(items);
-    if (preglossSignaturesRef.current.get(section) === signature) return;
-    preglossSignaturesRef.current.set(section, signature);
-    setPreglossBySection((current) => new Map(current).set(section, items));
-  }, []);
-
-  /**
-   * Same order as the EPUB reader: whatever is cached first (instant, no AI),
-   * then let the backend fill the chunks of this window it has not seen and
-   * read again, then prepare the next window. Every failure is silent — the
-   * page reads without glosses, as it did before.
-   */
-  const requestPreglossWindow = useCallback((section: number, sourceOffset: number) => {
-    if (!document || !preglossEnabled) return;
-    const generation = preglossGenerationRef.current;
-    const bounds = preglossSectionBounds(section);
-    const windowIndex = Math.max(0, Math.floor((sourceOffset - bounds.start) / PREGLOSS_WINDOW_CHARS));
-    const range = (target: number, index: number) => {
-      const from = preglossSectionBounds(target).start + index * PREGLOSS_WINDOW_CHARS;
-      return { bookId, sectionIndex: target, fromChar: from, toChar: from + PREGLOSS_WINDOW_CHARS };
-    };
-    const visible = (target: number) => invoke<VisiblePregloss[]>("pregloss_visible", { bookId, sectionIndex: target });
-    const prefetchNext = () => {
-      const nextStart = bounds.start + (windowIndex + 1) * PREGLOSS_WINDOW_CHARS;
-      const lastEnd = documentBlocks[documentBlocks.length - 1]?.source_end ?? 0;
-      const next = nextStart < Math.min(bounds.end, lastEnd)
-        ? range(section, windowIndex + 1)
-        : section + 1 < document.toc.length ? range(section + 1, 0) : null;
-      if (!next) return;
-      const key = `${next.sectionIndex}:${next.fromChar}`;
-      if (preglossRequestedRef.current.has(key) || preglossPrefetchedRef.current.has(key)) return;
-      preglossPrefetchedRef.current.add(key);
-      // Show what the next part gets, too, so it is ready when it scrolls in.
-      void (async () => {
-        try {
-          await invoke("pregloss_section", next);
-          storePregloss(generation, next.sectionIndex, await visible(next.sectionIndex));
-        } catch {
-          // Silent, like every pregloss failure.
-        }
-      })();
-    };
-    const current = range(section, windowIndex);
-    const key = `${section}:${current.fromChar}`;
-    if (preglossRequestedRef.current.has(key)) return;
-    preglossRequestedRef.current.add(key);
-    void (async () => {
-      storePregloss(generation, section, await visible(section).catch(() => [] as VisiblePregloss[]));
-      try {
-        await invoke("pregloss_section", current);
-        storePregloss(generation, section, await visible(section));
-      } catch {
-        return;
-      }
-      if (generation === preglossGenerationRef.current) prefetchNext();
-    })();
-  }, [bookId, document, documentBlocks, preglossEnabled, preglossSectionBounds, storePregloss]);
-
-  // Every part that starts on this screen, not only the one at its top: a
-  // title line or a short chapter leaves the next ones in view too.
-  const requestPreglossAt = useCallback((sourceOffset: number) => {
-    if (!document || !preglossEnabled) return;
-    const first = tocIndexAtOffset(document, sourceOffset);
-    const screenEnd = sourceOffset + PREGLOSS_SCREEN_CHARS;
-    requestPreglossWindow(first, sourceOffset);
-    for (let section = first + 1; section < document.toc.length; section += 1) {
-      const { start } = preglossSectionBounds(section);
-      if (start >= screenEnd) break;
-      requestPreglossWindow(section, start);
-    }
-  }, [document, preglossEnabled, preglossSectionBounds, requestPreglossWindow]);
-
-  useEffect(() => {
-    requestPreglossAtRef.current = requestPreglossAt;
-  }, [requestPreglossAt]);
-
-  // New book, new document, or the switch flipped: forget what was fetched
-  // and ask again for where the reader is (the backend answers from its
-  // cache). The card's 这个我会 / 详细讲讲 do the same, through the event.
-  useEffect(() => {
-    const reset = () => {
-      preglossGenerationRef.current += 1;
-      preglossRequestedRef.current = new Set();
-      preglossPrefetchedRef.current = new Set();
-      preglossSignaturesRef.current = new Map();
-      setPreglossBySection(new Map());
-      const location = parseTextLocation(initialLocationRef.current);
-      if (location && progressReadyRef.current) requestPreglossAtRef.current?.(location.start);
-    };
-    reset();
-    window.addEventListener(PREGLOSS_CHANGED_EVENT, reset);
-    return () => window.removeEventListener(PREGLOSS_CHANGED_EVENT, reset);
-  }, [bookId, document, preglossEnabled]);
+  const { bySection: preglossBySection, requestAtRef: requestPreglossAtRef } = useSectionGlosses<VisiblePregloss>(
+    PREGLOSS_JOB,
+    preglossEnabled,
+    bookId,
+    document,
+    documentBlocks,
+    initialLocationRef,
+    progressReadyRef,
+  );
+  const {
+    bySection: sentenceGlossBySection,
+    requestAtRef: requestSentenceGlossAtRef,
+  } = useSectionGlosses<VisibleSentenceGloss>(
+    SENTENCE_GLOSS_JOB,
+    sentenceGlossEnabled,
+    bookId,
+    document,
+    documentBlocks,
+    initialLocationRef,
+    progressReadyRef,
+  );
 
   // The vocabulary book, so a pregloss word that is in it is drawn as one of
   // the reader's own ("查过的") — text books have no saved-word gloss of
@@ -906,15 +1018,33 @@ function TextBookReader({
     };
   }, [bookId, preglossEnabled]);
 
+  const sentenceGlossByBlock = useMemo(() => {
+    const byBlock = new Map<number, BlockSentence[]>();
+    if (!sentenceGlossEnabled || !document) return byBlock;
+    for (const [section, items] of sentenceGlossBySection) {
+      if (items.length === 0) continue;
+      for (const entry of placeSentencesInBlocks(sectionTextBlocks(document, documentBlocks, section), items)) {
+        const list = byBlock.get(entry.block) ?? [];
+        list.push(entry);
+        byBlock.set(entry.block, list);
+      }
+    }
+    return byBlock;
+  }, [document, documentBlocks, sentenceGlossBySection, sentenceGlossEnabled]);
+  const hasSentenceGloss = sentenceGlossByBlock.size > 0;
+
   const preglossByBlock = useMemo(() => {
     const byBlock = new Map<number, BlockPregloss[]>();
     if (!preglossEnabled || !document) return byBlock;
     for (const [section, items] of preglossBySection) {
       if (items.length === 0) continue;
-      const blocks = documentBlocks
-        .filter((block) => tocIndexAtOffset(document, block.source_start) === section)
-        .map((block) => ({ start: block.source_start, text: block.text }));
+      const blocks = sectionTextBlocks(document, documentBlocks, section);
       for (const entry of placePreglossInBlocks(blocks, items, savedWords)) {
+        // A translated sentence gets no pregloss words on top; the reader's
+        // own words keep theirs, unless one straddles where the line goes.
+        const sentences = sentenceGlossByBlock.get(entry.block) ?? NO_SENTENCES;
+        if (!entry.saved && insideSentence(sentences, entry.start)) continue;
+        if (sentences.some((sentence) => entry.start < sentence.start && sentence.start < entry.end)) continue;
         const list = byBlock.get(entry.block) ?? [];
         list.push(entry);
         byBlock.set(entry.block, list);
@@ -922,7 +1052,7 @@ function TextBookReader({
     }
     byBlock.forEach((list) => list.sort((left, right) => left.start - right.start));
     return byBlock;
-  }, [document, documentBlocks, preglossBySection, preglossEnabled, savedWords]);
+  }, [document, documentBlocks, preglossBySection, preglossEnabled, savedWords, sentenceGlossByBlock]);
   const hasPregloss = preglossByBlock.size > 0;
 
   const updateEffectivePageColumns = useCallback(() => {
@@ -1281,6 +1411,7 @@ function TextBookReader({
           const normalizedLocation = textLocation(sourceOffset);
           initialLocationRef.current = normalizedLocation;
           requestPreglossAtRef.current?.(sourceOffset);
+          requestSentenceGlossAtRef.current?.(sourceOffset);
           const progress = Math.round((sourceOffset / Math.max(1, sourceEnd)) * 100);
           const tocIndex = tocIndexAtOffset(document, sourceOffset);
           onProgress(
@@ -1295,7 +1426,10 @@ function TextBookReader({
         }
         progressReadyRef.current = true;
         // A book opened at its start has no restore scroll to report from.
-        if (!restored) requestPreglossAtRef.current?.(0);
+        if (!restored) {
+          requestPreglossAtRef.current?.(0);
+          requestSentenceGlossAtRef.current?.(0);
+        }
       });
     });
     return () => {
@@ -1303,7 +1437,7 @@ function TextBookReader({
       cancelAnimationFrame(frame);
       if (settleFrame) cancelAnimationFrame(settleFrame);
     };
-  }, [document, documentBlocks, navigateToLocation, onProgress, paginationInfo]);
+  }, [document, documentBlocks, navigateToLocation, onProgress, paginationInfo, requestPreglossAtRef, requestSentenceGlossAtRef]);
 
   const reportScrollProgress = useCallback(() => {
     const container = containerRef.current;
@@ -1371,6 +1505,7 @@ function TextBookReader({
     const location = textLocation(sourceOffset);
     initialLocationRef.current = location;
     requestPreglossAtRef.current?.(sourceOffset);
+    requestSentenceGlossAtRef.current?.(sourceOffset);
     const tocIndex = tocIndexAtOffset(document, sourceOffset);
     onProgress(
       Math.min(100, Math.max(0, progress)),
@@ -1389,6 +1524,8 @@ function TextBookReader({
     isPaginated,
     onProgress,
     paginationInfo,
+    requestPreglossAtRef,
+    requestSentenceGlossAtRef,
     settings.margins,
     updateRenderedBlockCache,
   ]);
@@ -1496,8 +1633,26 @@ function TextBookReader({
     // Windows webview) then aims the click at the container rather than at
     // the word, so look at what is under the pointer as well.
     const pointed = window.document.elementFromPoint(event.clientX, event.clientY);
-    const preglossTarget = (event.target as Element | null)?.closest?.("[data-pregloss]")
-      ?? (pointed && containerRef.current?.contains(pointed) ? pointed.closest("[data-pregloss]") : null);
+    const tapped = (selector: string) => (event.target as Element | null)?.closest?.(selector)
+      ?? (pointed && containerRef.current?.contains(pointed) ? pointed.closest(selector) : null);
+    // A translation line opens its card the same way, with the sentence
+    // under it as the interaction's text and place.
+    const sentenceTarget = tapped(`[${SENTENCE_GLOSS_ATTRIBUTE}]`);
+    const sentenceData = sentenceTarget?.getAttribute(SENTENCE_GLOSS_ATTRIBUTE);
+    if (sentenceTarget && sentenceData && onSentenceGlossTap) {
+      const { sentence } = JSON.parse(sentenceData) as SentenceGlossCardItem;
+      const range = sentenceRangeAfter(sentenceTarget, sentence);
+      const interaction = range ? interactionFromRange(range, "selection-menu") : null;
+      if (interaction) {
+        doubleClickSelectionRef.current = null;
+        onSentenceGlossTap(
+          { ...interaction, anchorRect: serializableRect(sentenceTarget.getBoundingClientRect()) },
+          sentenceData,
+        );
+        return;
+      }
+    }
+    const preglossTarget = tapped("[data-pregloss]");
     const preglossData = preglossTarget?.getAttribute("data-pregloss");
     if (preglossTarget && preglossData && onPreglossTap) {
       const range = window.document.createRange();
@@ -1576,7 +1731,7 @@ function TextBookReader({
     // repaints the card mid-flight, the accepted cost of a first click that
     // never waits. Mirrors the foliate reader.
     onInteraction(interaction);
-  }, [chromeOpenRef, interactionFromRange, onInteraction, onPreglossTap, oneHandModeRef, onTapZone]);
+  }, [chromeOpenRef, interactionFromRange, onInteraction, onPreglossTap, onSentenceGlossTap, oneHandModeRef, onTapZone]);
 
   const handleTextDoubleClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     cancelSelectionMenu();
@@ -1801,6 +1956,7 @@ function TextBookReader({
             visibleLookupOccurrenceMarks,
             preglossByBlock.get(block.source_start),
             hiddenPregloss,
+            sentenceGlossByBlock.get(block.source_start),
           );
           const attributes = {
             "data-text-source-start": block.source_start,
@@ -1867,6 +2023,7 @@ function TextBookReader({
     preglossEnabled,
     readerFontFamily,
     paragraphSettings,
+    sentenceGlossByBlock,
     settings.lineSpacing,
     visibleLookupOccurrenceMarks,
   ]);
@@ -1973,6 +2130,9 @@ function TextBookReader({
               {`${passiveVocabRubyCss()}
               .text-book-reader ruby[data-passive-vocab-root] { margin-top: 0; }`}
             </style>
+          )}
+          {hasSentenceGloss && (
+            <style data-text-book-sentence-gloss="">{sentenceGlossCss()}</style>
           )}
           {renderedDocument}
         </article>

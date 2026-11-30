@@ -28,6 +28,7 @@ import {
   readingAssistanceSettingsChanged,
   PREGLOSS_ENABLED_SETTING_KEY,
 } from "../../components/reading-assistance-events";
+import { SENTENCE_GLOSS_ENABLED_SETTING_KEY } from "../../components/sentence-gloss";
 
 /**
  * Every global reading-assistance preference the reader reads, kept in step
@@ -65,9 +66,11 @@ export function useReadingAssistanceSettings() {
   });
 
   const [preglossEnabled, setPreglossEnabled] = useState(false);
+  const [sentenceGlossEnabled, setSentenceGlossEnabled] = useState(false);
 
   const applyReadingAssistanceSettings = useCallback((settings: Record<string, string>) => {
     setPreglossEnabled(settings[PREGLOSS_ENABLED_SETTING_KEY] === "true");
+    setSentenceGlossEnabled(settings[SENTENCE_GLOSS_ENABLED_SETTING_KEY] === "true");
     const doubleClick = settings.double_click_quick_lookup !== "false";
     const nextMarkerStyle = parseMarkerStyleConfig(settings[MARKER_STYLE_SETTING_KEY]);
     doubleClickQuickLookupRef.current = doubleClick;
@@ -145,6 +148,7 @@ export function useReadingAssistanceSettings() {
     passiveVocab,
     preglossEnabled,
     readerBindings,
+    sentenceGlossEnabled,
     readerBindingsRef,
     setMarkerStyle,
     setPassiveVocab,
