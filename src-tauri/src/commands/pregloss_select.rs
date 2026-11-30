@@ -169,6 +169,8 @@ pub struct VisiblePregloss {
     pub level: String,
     pub gloss: String,
     pub key: bool,
+    /// The reader looked this word up (详细讲讲) — drawn as a "查过的" gloss.
+    pub looked_up: bool,
     /// Where the chunk this came from starts in the section, for placing it.
     pub chunk_char_start: Option<i64>,
 }
@@ -185,6 +187,7 @@ pub fn select(
         .into_iter()
         .filter_map(|(chunk_char_start, item)| {
             let key = (lemma_key(&item.lemma), sense_key(item.kind).to_string());
+            let looked_up = overrides.get(&key) == Some(&false);
             let show = match overrides.get(&key) {
                 Some(known) => !known,
                 None => {
@@ -198,6 +201,7 @@ pub fn select(
                 level: item.level,
                 gloss: item.gloss,
                 key: item.key,
+                looked_up,
                 chunk_char_start,
             })
         })

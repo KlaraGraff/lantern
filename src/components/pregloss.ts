@@ -20,6 +20,8 @@ export interface VisiblePregloss {
   level: string;
   gloss: string;
   key: boolean;
+  /** Looked up through the card's 详细讲讲: drawn like a saved word. */
+  lookedUp?: boolean;
   chunkCharStart?: number | null;
 }
 
@@ -28,7 +30,19 @@ export interface PlacedPregloss {
   item: VisiblePregloss;
   /** Which occurrence of `item.quote` (0-based) in the document's text. */
   ordinal: number;
+  /**
+   * In the vocabulary book or looked up: drawn as a "查过的" gloss (dotted
+   * line, full strength). Where the saved-word gloss already wraps the same
+   * word, that one stays and this one is skipped at install.
+   */
+  saved: boolean;
 }
+
+/** Fired when pregloss feedback changes what should be drawn. */
+export const PREGLOSS_CHANGED_EVENT = "pregloss-changed";
+
+/** Attribute on a pregloss wrapper carrying what its card shows. */
+export const PREGLOSS_DATA_ATTRIBUTE = "data-pregloss";
 
 /** How many pregloss glosses one screen may carry at most. */
 export const PREGLOSS_PER_SCREEN = 12;
@@ -97,8 +111,8 @@ export function quoteOccurrences(text: string, quote: string): number[] {
  * candidate took. Candidates come back per chunk and the chunk offsets are
  * not known for EPUB, so document order is the only order there is; two
  * candidates with the same quote land on its first two occurrences.
- * Words already in the vocabulary book are skipped: those are "查过的" and
- * belong to the saved-word gloss, which wins when a word qualifies for both.
+ * Words already in the vocabulary book are marked saved: a word that
+ * qualifies for both is shown as "查过的".
  */
 export function placePregloss(
   doc: Document,
@@ -118,12 +132,12 @@ export function placePreglossInText(
   const claimed = new Map<string, number>();
   const placed: PlacedPregloss[] = [];
   for (const item of items) {
-    if (saved.has(item.lemma.toLowerCase()) || saved.has(item.quote.toLowerCase())) continue;
+    const isSaved = saved.has(item.lemma.toLowerCase()) || saved.has(item.quote.toLowerCase());
     const occurrences = quoteOccurrences(text, item.quote);
     const ordinal = claimed.get(item.quote) ?? 0;
     if (ordinal >= occurrences.length) continue;
     claimed.set(item.quote, ordinal + 1);
-    placed.push({ item, ordinal });
+    placed.push({ item, ordinal, saved: isSaved || Boolean(item.lookedUp) });
   }
   return placed;
 }
