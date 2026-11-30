@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import type { ReaderInteraction } from "../reader-interaction";
@@ -22,6 +22,13 @@ interface PreglossCardProps {
 }
 
 const CARD_WIDTH = 280;
+/**
+ * Widest the card may grow to keep its three buttons on one line. Chinese
+ * labels fit the base width; the English ones ("Add to vocabulary", "Explain
+ * more") need a little more, and a wrapped button row reads as two rows of
+ * actions.
+ */
+const CARD_MAX_WIDTH = 360;
 
 /**
  * The card a tap on a pregloss gloss opens. It already has everything it
@@ -33,6 +40,10 @@ export default function PreglossCard({ interaction, item, onAction, onClose }: P
   const { t } = useTranslation();
   const [busy, setBusy] = useState<PreglossCardAction | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(CARD_WIDTH);
+  useLayoutEffect(() => {
+    if (ref.current) setWidth(ref.current.offsetWidth);
+  }, [item]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -50,7 +61,7 @@ export default function PreglossCard({ interaction, item, onAction, onClose }: P
   }, [onClose]);
 
   const rect = interaction.anchorRect;
-  const left = Math.max(8, Math.min(rect.left, window.innerWidth - CARD_WIDTH - 8));
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
   const below = rect.bottom + 8;
   const top = below + 170 > window.innerHeight ? Math.max(8, rect.top - 178) : below;
 
@@ -64,14 +75,14 @@ export default function PreglossCard({ interaction, item, onAction, onClose }: P
     }
   };
 
-  const button = "rounded-md px-2.5 py-1.5 text-[12px] font-medium disabled:opacity-50";
+  const button = "whitespace-nowrap rounded-md px-2.5 py-1.5 text-[12px] font-medium disabled:opacity-50";
   return (
     <div
       ref={ref}
       role="dialog"
       aria-label={t("learningCard.pregloss.title")}
       className="fixed z-50 flex flex-col overflow-hidden rounded-[10px] border border-border bg-bg-surface shadow-lg"
-      style={{ left, top, width: CARD_WIDTH }}
+      style={{ left, top, width: "max-content", minWidth: CARD_WIDTH, maxWidth: `min(${CARD_MAX_WIDTH}px, calc(100vw - 16px))` }}
     >
       <div className="flex items-center gap-2 border-b border-border/60 bg-accent-bg px-4 py-2">
         <h2 className="min-w-0 flex-1 text-[13px] font-semibold leading-5 text-accent-text">
@@ -93,7 +104,7 @@ export default function PreglossCard({ interaction, item, onAction, onClose }: P
           {t(`learningCard.pregloss.reason.${item.kind}`, { level: item.level })}
         </p>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 px-3 py-2">
+      <div className="flex items-center gap-1.5 border-t border-border/70 px-3 py-2">
         <button type="button" disabled={busy !== null} onClick={() => void run("know")} className={`${button} text-text-secondary hover:bg-bg-input`}>
           {t("learningCard.pregloss.know")}
         </button>
