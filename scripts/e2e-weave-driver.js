@@ -54,7 +54,7 @@
   const CARD_TITLES = ["换词", "Swapped word"];
   const BUTTONS = {
     know: ["这个我会", "I know this"],
-    collect: ["不认识，加入生词本", "Add to vocabulary"],
+    collect: ["不认识，加入生词本", "Don't know it, add to vocabulary"],
   };
 
   /** Every swap of one book, with the frame it sits in (null for the main document). */
