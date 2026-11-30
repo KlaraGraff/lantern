@@ -22,7 +22,7 @@ test("a chosen name still gives up to two initials", () => {
 });
 
 const read = (file: string) => readFileSync(path.join(import.meta.dirname, "..", file), "utf8");
-for (const file of ["src/components/NavRail.tsx", "src/components/Sidebar.tsx"]) {
+for (const file of ["src/components/NavRail.tsx", "src/pages/home/HomeDashboard.tsx"]) {
   test(`${file} has no hard-coded "R" avatar`, () => {
     const source = read(file);
     assert.doesNotMatch(source, /:\s*"R"/);

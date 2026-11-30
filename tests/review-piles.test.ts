@@ -233,38 +233,33 @@ describe("pileKey", () => {
 // left to guard is that it stays gone, and that the shared memo-row template
 // keeps resolving badges through the vocab-only allowlist rather than growing
 // per-row count logic that a re-added review row could inherit.
-describe("sidebar review row", () => {
-  const sidebarSource = readFileSync(path.join(rootDir, "src/components/Sidebar.tsx"), "utf8");
+describe("navigation review entry", () => {
+  // The rail and the phone's tab bar both draw the one workspace list.
+  const workspacesSource = readFileSync(path.join(rootDir, "src/components/workspaces.ts"), "utf8");
+  const navSources = ["src/components/NavRail.tsx", "src/components/TabBar.tsx"].map((file) => ({
+    file,
+    source: readFileSync(path.join(rootDir, file), "utf8"),
+  }));
 
-  test("review is not a sidebar row at all", () => {
+  test("review is not a workspace at all", () => {
     assert.ok(
-      !/id:\s*"review"/.test(sidebarSource),
-      'a "review" row is back in the sidebar — the 回顾 board on the words page is the entry',
+      !/filter:\s*"review"/.test(workspacesSource),
+      'a "review" workspace is back — the 回顾 board on the words page is the entry',
     );
-    assert.ok(
-      !/sidebar\.review/.test(sidebarSource),
-      "Sidebar.tsx still references the retired sidebar.review key",
-    );
+    for (const { file, source } of navSources) {
+      assert.ok(!/sidebar\.review"/.test(source), `${file} references the retired sidebar.review key`);
+    }
   });
 
-  test("the shared memo-row template still fetches no count of its own", () => {
-    const start = sidebarSource.indexOf("memoFilters.map((filter) => {");
-    assert.ok(start >= 0, "no memoFilters.map(...) template found in Sidebar.tsx");
-    const end = sidebarSource.indexOf("})}", start);
-    assert.ok(end >= 0);
-    const block = sidebarSource.slice(start, end);
-
-    // The library rows (bookCounts/getCount) are a different data source with
-    // a different shape; the memo template must keep pulling its badge from
-    // the vocab-only allowlist (`memoRowBadgeCount`) rather than growing its
-    // own ad hoc count logic per row.
-    assert.ok(!/getCount\(/.test(block), "memo row template must not call getCount(...)");
-    assert.ok(!/bookCounts/.test(block), "memo row template must not reference bookCounts");
-    assert.match(
-      block,
-      /memoRowBadgeCount\(filter\.id,\s*dueForReviewCount\)/,
-      "memo row template must resolve its badge through memoRowBadgeCount, not a bespoke per-row count",
-    );
+  test("each navigation resolves its badge through the vocab-only allowlist", () => {
+    for (const { file, source } of navSources) {
+      assert.match(
+        source,
+        /memoRowBadgeCount\("vocab",\s*dueForReviewCount\)/,
+        `${file} must resolve its badge through memoRowBadgeCount, not a bespoke count`,
+      );
+      assert.ok(!/bookCounts/.test(source), `${file} must not reference bookCounts`);
+    }
   });
 });
 

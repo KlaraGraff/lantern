@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense, type ReactNode } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
@@ -172,13 +172,11 @@ interface DictionaryContentProps {
    * page with a different highlighted row.
    */
   initialView?: "all" | "review";
-  /** Narrow-layout drawer opener; see `Home.tsx`. Absent on desktop. */
-  menuButton?: ReactNode;
   /** A word picked in the command palette: land on the saved list, searched for it. */
   focusWord?: string;
 }
 
-export default function DictionaryContent({ initialView = "all", menuButton, focusWord }: DictionaryContentProps = {}) {
+export default function DictionaryContent({ initialView = "all", focusWord }: DictionaryContentProps = {}) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const openInReader = useOpenBook();
@@ -734,7 +732,6 @@ export default function DictionaryContent({ initialView = "all", menuButton, foc
         {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute top-0 left-0 right-0 h-titlebar" />}
         <div className={`${TOP_INSET} flex flex-col gap-3 mb-6 md:flex-row md:items-center md:justify-between`}>
           <div className="flex min-w-0 items-center gap-3">
-            {menuButton}
             <h1 className="text-[24px] font-semibold text-text-primary tracking-[0.07px]">
               {contentTab === "vocab" ? t("vocab.title") : t("vocab.history")}
             </h1>
@@ -999,7 +996,7 @@ export default function DictionaryContent({ initialView = "all", menuButton, foc
       )}
 
       {/* Content */}
-      <div className="flex-1 overflow-auto p-page pb-20">
+      <div className="flex-1 overflow-auto p-page pb-[max(5rem,calc(var(--tabbar-clearance)+var(--spacing-page)))]">
         {contentTab === "vocab" && (
           <LearnTodayRow
             dueCount={dueEntries.length}

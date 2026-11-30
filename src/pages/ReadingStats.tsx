@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, ArrowRight, BookOpen, CalendarDays, LockKeyhole, RefreshCw, Sparkles, X } from "lucide-react";
 import type {
   AutoReviewOffer,
@@ -27,7 +27,7 @@ import { useCoarsePointer } from "../hooks/useCoarsePointer";
  * What the OS puts above the header — traffic lights on macOS, the status bar
  * and notch on a phone. A platform question, never a width one: this window
  * has no minimum width, so a macOS user can drag it under 768px and still have
- * traffic lights to clear. Same ternary as `Home.tsx`, `Sidebar.tsx`,
+ * traffic lights to clear. Same ternary as `Home.tsx`,
  * `Reader.tsx` and `BookDetails.tsx`.
  */
 
@@ -57,13 +57,6 @@ export interface ReadingStatsProps {
   /** The "去复习 →" link on the learning view's due-for-review metric. Points
    * at the same review entry point the sidebar's own "Review" row opens. */
   onOpenReview?(): void;
-  /**
-   * The narrow layout's drawer opener, supplied by `Home.tsx` and absent on
-   * desktop. It has to reach the loading, error and empty states too, not just
-   * the full dashboard: narrow has no persistent sidebar, so a state without
-   * this button is a page the reader cannot leave.
-   */
-  menuButton?: ReactNode;
 }
 
 function reviewErrorCode(error: unknown): ReadingReviewErrorCode {
@@ -761,7 +754,6 @@ export default function ReadingStats({
   onOpenBook,
   onOpenLevelSettings,
   onOpenReview,
-  menuButton,
 }: ReadingStatsProps) {
   const [view, setView] = useState<ReadingStatsView>("history");
   const [range, setRange] = useState<ReadingStatsRange>("year");
@@ -895,17 +887,9 @@ export default function ReadingStats({
     await generateReview();
   }, [generateReview, onAcknowledgeAiReviewDisclosure]);
 
-  // Floated over the state rather than laid out with it: these three screens
-  // centre their whole content in the viewport, and giving them a header row
-  // would push that off-centre for the sake of one button.
-  const floatingMenu = menuButton ? (
-    <div className={`absolute left-page top-0 ${TOP_INSET}`}>{menuButton}</div>
-  ) : null;
-
   if (loading && !dashboard) {
     return (
       <div className="relative grid h-full place-items-center bg-bg-surface text-[12px] text-text-muted" role="status">
-        {floatingMenu}
         {labels.loading}
       </div>
     );
@@ -914,7 +898,6 @@ export default function ReadingStats({
   if (loadError && !dashboard) {
     return (
       <div className="relative grid h-full place-items-center bg-bg-surface">
-        {floatingMenu}
         <div className="text-center" role="alert">
           <AlertCircle size={24} className="mx-auto text-danger-text" aria-hidden="true" />
           <p className="mt-3 text-[12px] text-text-secondary">{labels.loadFailed}</p>
@@ -927,7 +910,6 @@ export default function ReadingStats({
   if (!dashboard || firstUse) {
     return (
       <div className="relative grid h-full place-items-center bg-bg-surface px-6 text-center">
-        {floatingMenu}
         <div className="max-w-md">
           <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-accent-bg text-accent"><BookOpen size={27} aria-hidden="true" /></span>
           <h1 className="mt-5 font-serif text-[21px] font-semibold text-text-primary">{labels.emptyTitle}</h1>
@@ -952,9 +934,6 @@ export default function ReadingStats({
           for the same line just squeezed it into three lines of its own. */}
       <header className={`sticky top-0 z-20 flex flex-col items-stretch justify-between gap-3 border-b border-border bg-bg-surface/95 px-4 pb-3 backdrop-blur md:min-h-[104px] md:flex-row md:items-end md:gap-6 md:px-8 md:pb-4 ${TOP_INSET}`}>
         <div className="flex min-w-0 items-start">
-          {/* Boxed to the title's own line height so the icon lands on the
-              heading rather than floating between it and the subtitle. */}
-          {menuButton && <div className="flex h-9 shrink-0 items-center">{menuButton}</div>}
           <div className="min-w-0">
           <h1 className="text-[19px] font-semibold md:text-[23px]">{labels.title}</h1>
           <p className="mt-1 text-[11px] text-text-muted">{view === "history" ? labels.subtitleHistory : view === "calendar" ? labels.subtitleCalendar : labels.subtitleLearning}</p>
@@ -985,9 +964,9 @@ export default function ReadingStats({
         </div>
       </header>
 
-      {/* pb carries the home indicator's inset — this is the page's own
-          scroll floor, nothing docked below it to absorb the overlap. */}
-      <div className="mx-auto w-full max-w-[1040px] space-y-6 px-4 pt-5 pb-[calc(var(--spacing-safe-bottom)+1.25rem)] md:px-7 md:pt-7 md:pb-7">
+      {/* pb carries the home indicator's inset, or the tab bar's footprint
+          where the tab bar floats over the page's foot. */}
+      <div className="mx-auto w-full max-w-[1040px] space-y-6 px-4 pt-5 pb-[calc(max(var(--spacing-safe-bottom),var(--tabbar-clearance))+1.25rem)] md:px-7 md:pt-7 md:pb-7">
         {/* Same 2×2 fold as the learning strip and the book page: four
             columns of 24px serif figures need about 320px more than a phone
             has. */}

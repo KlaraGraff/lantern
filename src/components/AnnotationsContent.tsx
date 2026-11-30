@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   AlertTriangle,
@@ -87,7 +87,7 @@ const SEGMENT_LABEL: Record<Segment, string> = {
   earlier: "notes.earlier",
 };
 
-export default function AnnotationsContent({ menuButton }: { menuButton?: ReactNode } = {}) {
+export default function AnnotationsContent() {
   const { t, i18n } = useTranslation();
   const openInReader = useOpenBook();
   const [items, setItems] = useState<Annotation[]>([]);
@@ -321,16 +321,11 @@ export default function AnnotationsContent({ menuButton }: { menuButton?: ReactN
     <main className="flex min-w-0 flex-1 flex-col bg-bg-surface">
       <header className={`relative shrink-0 border-b border-border px-page pb-5 ${TOP_INSET}`}>
 {/* macOS only: it is the traffic-light drag strip, and on a phone it
-            would be an invisible 44px sheet over the header. Harmless on a
-            notched device, where the safe inset already pushes the title clear
-            of it — and a dead zone over the ☰ button on an iPhone SE, whose
-            inset is 20pt. Same guard as `Home.tsx`. */}
+            would be an invisible 44px sheet over the header. Same guard as
+            `Home.tsx`. */}
         {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-titlebar" />}
         <div className="mb-4 flex items-end justify-between gap-4">
           <div className="flex min-w-0 items-start">
-            {/* Boxed to the title's own line height so the icon lands on the
-                heading rather than floating between it and the subtitle. */}
-            {menuButton && <div className="flex h-9 shrink-0 items-center">{menuButton}</div>}
             <div className="min-w-0">
               <h1 className="text-[24px] font-semibold text-text-primary">{t("annotations.title")}</h1>
               <p className="mt-1 text-[13px] text-text-muted">{t("annotations.subtitle")}</p>
@@ -357,7 +352,7 @@ export default function AnnotationsContent({ menuButton }: { menuButton?: ReactN
 
       {/* pb adds the home indicator's inset on top of the normal page
           padding, matching Home.tsx's book-list floor. */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-page pb-[calc(var(--spacing-safe-bottom)+var(--spacing-page))]">
+      <div className="min-h-0 flex-1 overflow-y-auto p-page pb-[calc(max(var(--spacing-safe-bottom),var(--tabbar-clearance))+var(--spacing-page))]">
         {loading ? (
           <p className="text-[13px] text-text-muted">{t("home.loading")}</p>
         ) : items.length === 0 ? (

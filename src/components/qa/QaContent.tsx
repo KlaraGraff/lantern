@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, lazy, Suspense, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowRightFromLine, BookOpen, Loader2, MessageSquare, Search, Sparkles, Trash2 } from "lucide-react";
 import Input from "../ui/Input";
@@ -26,7 +26,7 @@ const ChatDetailView = lazy(() => import("../ChatDetailView"));
  * shape-compatible, so each row still dispatches on `entry.kind` to decide
  * what it renders and what clicking it does.
  */
-export default function QaContent({ menuButton }: { menuButton?: ReactNode } = {}) {
+export default function QaContent() {
   const { t, i18n } = useTranslation();
   const openInReader = useOpenBook();
   const [search, setSearch] = useState("");
@@ -129,16 +129,11 @@ export default function QaContent({ menuButton }: { menuButton?: ReactNode } = {
     <main className="flex min-w-0 flex-1 flex-col bg-bg-surface">
       <header className={`relative shrink-0 border-b border-border px-page pb-5 ${TOP_INSET}`}>
 {/* macOS only: it is the traffic-light drag strip, and on a phone it
-            would be an invisible 44px sheet over the header. Harmless on a
-            notched device, where the safe inset already pushes the title clear
-            of it — and a dead zone over the ☰ button on an iPhone SE, whose
-            inset is 20pt. Same guard as `Home.tsx`. */}
+            would be an invisible 44px sheet over the header. Same guard as
+            `Home.tsx`. */}
         {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-titlebar" />}
         <div className="mb-4 flex items-end justify-between gap-4">
           <div className="flex min-w-0 items-start">
-            {/* Boxed to the title's own line height so the icon lands on the
-                heading rather than floating between it and the subtitle. */}
-            {menuButton && <div className="flex h-9 shrink-0 items-center">{menuButton}</div>}
             <div className="min-w-0">
               <h1 className="text-[24px] font-semibold text-text-primary">{t("qa.title")}</h1>
               <p className="mt-1 text-[13px] text-text-muted">{t("qa.subtitle")}</p>
@@ -164,7 +159,7 @@ export default function QaContent({ menuButton }: { menuButton?: ReactNode } = {
 
       {/* pb adds the home indicator's inset on top of the normal page
           padding, matching AnnotationsContent.tsx / Home.tsx. */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-page pb-[calc(var(--spacing-safe-bottom)+var(--spacing-page))]">
+      <div className="min-h-0 flex-1 overflow-y-auto p-page pb-[calc(max(var(--spacing-safe-bottom),var(--tabbar-clearance))+var(--spacing-page))]">
         {loading ? (
           <p className="text-[13px] text-text-muted">{t("home.loading")}</p>
         ) : isEmpty ? (

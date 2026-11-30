@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AppWindow,
+  ArrowUpDown,
   BookOpen,
   CheckCircle2,
   CircleDashed,
@@ -46,6 +47,12 @@ interface BookContextMenuProps {
   onManageIndex: () => void;
   onDelete: () => void;
   onBooksChanged?: () => void;
+  /**
+   * Enter the shelf's arranging mode. Touch only: a mouse drags a book where
+   * it is, a finger cannot (the press is already the long-press that opened
+   * this menu), so the menu is the way in.
+   */
+  onArrange?: () => void;
 }
 
 export default function BookContextMenu({
@@ -64,6 +71,7 @@ export default function BookContextMenu({
   onManageIndex,
   onDelete,
   onBooksChanged,
+  onArrange,
 }: BookContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [showCollections, setShowCollections] = useState(false);
@@ -252,6 +260,18 @@ export default function BookContextMenu({
             {t("bookMenu.viewDetails")}
           </span>
         </button>
+
+        {onArrange && (
+          <button
+            onClick={onArrange}
+            className="hidden touch:flex items-center gap-3 w-[calc(100%-8px)] mx-1 px-3 h-11 rounded-sm text-left cursor-pointer hover:bg-accent-bg transition-colors"
+          >
+            <ArrowUpDown size={16} className="text-text-muted" />
+            <span className="flex-1 text-[13px] font-medium text-text-primary tracking-[-0.08px]">
+              {t("bookMenu.arrange")}
+            </span>
+          </button>
+        )}
 
         <div className="mx-3 my-1 h-px bg-border/80" />
 

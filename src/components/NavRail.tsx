@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { BarChart3, GraduationCap, House, MessageCircleQuestion, Search, StickyNote, type LucideIcon } from "lucide-react";
+import { Search } from "lucide-react";
 import LanternLogo from "./LanternLogo";
 import { platform } from "../services/platform";
 import { avatarInitials } from "../utils/avatar-initials";
 import { memoRowBadgeCount } from "./sidebar-badges";
-import { isShelfFilter, openCommandPalette } from "./library-actions";
+import { openCommandPalette } from "./library-actions";
+import { WORKSPACES } from "./workspaces";
 
 interface NavRailProps {
   activeFilter: string;
@@ -14,28 +15,11 @@ interface NavRailProps {
   onOpenSettings: () => void;
 }
 
-interface Workspace {
-  /** The filter a click selects. */
-  filter: string;
-  labelKey: string;
-  icon: LucideIcon;
-  /** Whether a filter belongs to this workspace — the library owns every shelf filter. */
-  owns: (filter: string) => boolean;
-}
-
-const WORKSPACES: readonly Workspace[] = [
-  { filter: "all", labelKey: "nav.library", icon: House, owns: isShelfFilter },
-  { filter: "vocab", labelKey: "nav.learn", icon: GraduationCap, owns: (f) => f === "vocab" },
-  { filter: "notes", labelKey: "sidebar.notes", icon: StickyNote, owns: (f) => f === "notes" },
-  { filter: "qa", labelKey: "sidebar.qa", icon: MessageCircleQuestion, owns: (f) => f === "qa" },
-  { filter: "stats", labelKey: "nav.stats", icon: BarChart3, owns: (f) => f === "stats" },
-];
-
 /**
  * The library window's navigation on a desktop: 76px of icons that say which
- * workspace you are in (design v2 §5). It replaced the text `Sidebar`, which
- * now lives on only as the phone drawer. The shelf's own filters moved into
- * the shelf as chips (`ShelfChips`); search and commands are ⌘K.
+ * workspace you are in (design v2 §5). The phone gets the same five as a
+ * floating `TabBar`. The shelf's own filters live in the shelf as chips
+ * (`ShelfChips`); search and commands are ⌘K.
  *
  * 76px rather than the canvas's 64: macOS 26 draws its traffic lights about
  * 60px wide from an 8px inset, so a 64px rail left the green light sitting on

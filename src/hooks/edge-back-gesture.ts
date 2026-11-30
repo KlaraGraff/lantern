@@ -1,7 +1,8 @@
 /**
  * Gesture constants for BookDetails' left-edge swipe-to-go-back.
  *
- * Same shape as `useDrawerGesture.ts` and the same numbers — one direction
+ * Same shape as the shelf drawer's gesture had (the drawer is gone; the
+ * phone navigates with a tab bar now) and the same numbers — one direction
  * lock, one claim threshold, one flick-vs-position settle — because that
  * controller is the proven answer in this codebase to "recognise a horizontal
  * drag from the edge without stealing a vertical scroll", and there is no
