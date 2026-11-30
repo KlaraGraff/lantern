@@ -27,6 +27,14 @@
 // before its sentence. A tap opens `[data-sentence-gloss-card]` with 这句我懂 /
 // 详细讲讲 (I get this one / Explain more); 这句我懂 takes the line away.
 //
+// Real-model mode (`LANTERN_E2E_ANTHROPIC_API_KEY=… scripts/e2e-pregloss-macos.sh`,
+// seeded by `e2e_pregloss_real_phase`): the background AI profile is
+// `e2e-real-relay`, the answers come from a real model, so the checks are
+// structural only. Nothing is compared with the fixture's answer list; a
+// word must not be glossed twice in one chapter, every translation line must
+// hold Chinese, the lines must be at most half the sentences on the page,
+// and the waits are longer.
+//
 // Last, the interface goes English (setting `language` and the
 // `lantern-language` cache, then a reload) and a pregloss card's footer
 // buttons must sit on one line.
@@ -66,6 +74,29 @@
   const SENTENCE_KNOW = ["这句我懂", "I get this one"];
   const SENTENCE_EXPLAIN = ["详细讲讲", "Explain more"];
   const LANGUAGE_CACHE = "lantern-language";
+  // The profile `e2e_pregloss_real_phase` seeds; `steps.mode` looks for it.
+  const REAL_PROFILE = "e2e-real-relay";
+  const MAX_SENTENCE_SHARE = 0.5;
+  const HAN = /\p{Script=Han}/u;
+  let real = Boolean(config.real);
+
+  /**
+   * Sentences in the book text on the page, roughly as
+   * `commands::sentence_gloss::split_sentences` cuts them: one per
+   * paragraph end, and one per `.`/`!`/`?` before a capital.
+   */
+  function sentenceCount(kind) {
+    const roots = kind === "text"
+      ? [document.querySelector(".text-book-reader article")]
+      : [...document.querySelectorAll("foliate-view")].flatMap((view) => (view.renderer?.getContents?.() ?? []).map(({ doc }) => doc?.body));
+    let count = 0;
+    for (const root of roots) {
+      for (const block of root?.querySelectorAll("p") ?? []) {
+        count += block.textContent.trim().split(/[.!?…]["'”’)\]]*\s+(?=["'“‘(]?[A-Z0-9])/).filter((part) => part.trim()).length;
+      }
+    }
+    return count;
+  }
 
   /**
    * Every pregloss gloss of one book, with the frame it sits in (null for the
@@ -205,6 +236,14 @@
 
   const steps = {};
 
+  /** Whether this run is the real-model one (see the header). */
+  steps.mode = async () => {
+    if (config.real === undefined) {
+      real = (await invoke("get_setting", { key: "ai_background_profile_id" }).catch(() => null)) === REAL_PROFILE;
+    }
+    return { real };
+  };
+
   steps.books = async () => {
     await waitFor(() => window.__TAURI_INTERNALS__ && document.body?.innerText.trim().length > 0, "the app");
     const page = await invoke("list_books", { limit: 10 });
@@ -237,7 +276,7 @@
    * (cached glosses come first, generated ones after). Returns null, not an
    * error, when none came in `ms`: the caller decides what that means.
    */
-  steps.waitForGlosses = async ({ kind, ms = 120_000 }) => {
+  steps.waitForGlosses = async ({ kind, ms = real ? 240_000 : 120_000, settle = real ? 8000 : 2000 }) => {
     const end = Date.now() + ms;
     let count = 0;
     let since = Date.now();
@@ -247,7 +286,7 @@
         count = now;
         since = Date.now();
       }
-      if (count > 0 && Date.now() - since >= 2000) break;
+      if (count > 0 && Date.now() - since >= settle) break;
       if (Date.now() > end) {
         if (count === 0) return null;
         break;
@@ -255,7 +294,8 @@
       await sleep(250);
     }
     await sleep(500);
-    const glosses = glossElements(kind).map(describe);
+    const entries = glossElements(kind);
+    const glosses = entries.map(describe);
     const checks = {
       count: glosses.length,
       onScreen: glosses.filter((gloss) => gloss.onScreen).length,
@@ -270,9 +310,25 @@
       noCardData: glosses.filter((gloss) => !gloss.data).map((gloss) => gloss.word),
       chaptersWithoutGlosses: kind === "text" ? chaptersWithoutGlosses() : [],
     };
-    checks.pass = checks.count > 0 && checks.onScreen > 0 && expected.size > 0
+    if (real) {
+      // Which words the model picks is its business: no answer list.
+      checks.real = true;
+      checks.unknown = [];
+      checks.chaptersWithoutGlosses = [];
+      const seen = new Map();
+      entries.forEach(({ element }, index) => {
+        const doc = element.ownerDocument;
+        const words = seen.get(doc) ?? new Map();
+        const word = glosses[index].word.trim().toLowerCase();
+        words.set(word, (words.get(word) ?? 0) + 1);
+        seen.set(doc, words);
+      });
+      checks.glossTwice = [...seen.values()].flatMap((words) => [...words].filter(([, times]) => times > 1).map(([word]) => word));
+    }
+    checks.pass = checks.count > 0 && checks.onScreen > 0 && (real || expected.size > 0)
       && ["unknown", "notDrawn", "notLighter", "underlined", "noCardData", "chaptersWithoutGlosses"]
-        .every((key) => checks[key].length === 0);
+        .every((key) => checks[key].length === 0)
+      && (checks.glossTwice ?? []).length === 0;
     return { glosses, checks };
   };
 
@@ -359,7 +415,7 @@
    * Waits for translation lines, then for their number to hold still for two
    * seconds, like `waitForGlosses`. Null when none came in `ms`.
    */
-  steps.waitForSentences = async ({ kind, ms = 90_000 }) => {
+  steps.waitForSentences = async ({ kind, ms = real ? 240_000 : 90_000, settle = real ? 8000 : 2000 }) => {
     const end = Date.now() + ms;
     let count = 0;
     let since = Date.now();
@@ -369,7 +425,7 @@
         count = now;
         since = Date.now();
       }
-      if (count > 0 && Date.now() - since >= 2000) break;
+      if (count > 0 && Date.now() - since >= settle) break;
       if (Date.now() > end) {
         if (count === 0) return null;
         break;
@@ -389,8 +445,16 @@
       notBeforeSentence: lines.filter((line) => !line.beforeSentence).map((line) => line.sentence),
       noKey: lines.filter((line) => !line.key).map((line) => line.sentence),
     };
+    if (real) {
+      checks.real = true;
+      checks.noChinese = lines.filter((line) => !HAN.test(line.translation ?? "")).map((line) => line.sentence);
+      checks.sentences = sentenceCount(kind);
+      checks.tooMany = checks.count > Math.floor(checks.sentences * MAX_SENTENCE_SHARE)
+        ? [`${checks.count} lines for ${checks.sentences} sentences`] : [];
+    }
     checks.pass = checks.count > 0 && checks.onScreen > 0
-      && ["notDrawn", "notBlock", "notEmpty", "notAbove", "notBeforeSentence", "noKey"].every((key) => checks[key].length === 0);
+      && ["notDrawn", "notBlock", "notEmpty", "notAbove", "notBeforeSentence", "noKey"].every((key) => checks[key].length === 0)
+      && (checks.noChinese ?? []).length === 0 && (checks.tooMany ?? []).length === 0;
     return { lines, checks };
   };
 
@@ -662,12 +726,13 @@
     } catch {
       // no session storage: the run cannot have reloaded
     }
+    await steps.mode();
     if (carried) {
       Object.assign(report, JSON.parse(carried));
       await log("ENGLISH");
       await english();
     } else {
-      await log("START");
+      await log(real ? "START real" : "START");
       await book("epub");
       await book("text");
       try {

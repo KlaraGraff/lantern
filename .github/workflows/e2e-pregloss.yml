@@ -17,6 +17,7 @@ on:
       - .github/workflows/e2e-pregloss.yml
       - scripts/e2e-pregloss*
       - scripts/e2e-fake-ai.mjs
+      - scripts/e2e-ai-mode.sh
       - tests/fixtures/e2e/**
       - src/components/pregloss.ts
       - src/components/learning-card/PreglossCard.tsx
