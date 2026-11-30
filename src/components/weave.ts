@@ -90,8 +90,16 @@ const WEAVE_HIDDEN_ATTRIBUTE = "data-weave-hidden";
 const WEAVE_PAD_ATTRIBUTE = "data-weave-pad";
 const HAN_CHAR = /\p{Script=Han}/u;
 
-/** Share of a section's words swapped, and Han characters per Chinese word. */
-const WEAVE_DENSITY = 0.03;
+/**
+ * The most of a section's words that may be swapped, in percent: a ceiling the
+ * reader sets in Settings, never a quota. Only words the backend offered and
+ * the reader's level lets through are candidates, so a section with fewer of
+ * them simply gets fewer swaps.
+ */
+export const WEAVE_DEFAULT_PERCENT = 3;
+export const WEAVE_MIN_PERCENT = 1;
+export const WEAVE_MAX_PERCENT = 10;
+/** Han characters per Chinese word, to turn characters into words. */
 const HAN_CHARS_PER_WORD = 1.6;
 const MAX_PER_SENTENCE = 2;
 const MAX_PER_CLAUSE = 1;
@@ -102,10 +110,21 @@ const CLOSING_MARK = /[”’」』）)》〉】"']/u;
 const HAN = /\p{Script=Han}/gu;
 const LATIN = /[A-Za-z0-9]/;
 
-/** How many occurrences one section may swap. */
-export function weaveBudget(text: string) {
+/** Clamps a stored or stepped percent into the range the settings offer. */
+export function clampWeavePercent(value: number) {
+  if (!Number.isFinite(value)) return WEAVE_DEFAULT_PERCENT;
+  return Math.min(WEAVE_MAX_PERCENT, Math.max(WEAVE_MIN_PERCENT, Math.round(value)));
+}
+
+/** The ceiling from the settings blob; a row never written is the default. */
+export function parseWeavePercent(stored: string | undefined) {
+  return stored ? clampWeavePercent(Number(stored)) : WEAVE_DEFAULT_PERCENT;
+}
+
+/** How many occurrences one section may swap at most. */
+export function weaveBudget(text: string, percent = WEAVE_DEFAULT_PERCENT) {
   const han = text.match(HAN)?.length ?? 0;
-  return Math.max(1, Math.round((han / HAN_CHARS_PER_WORD) * WEAVE_DENSITY));
+  return Math.max(1, Math.round((han / HAN_CHARS_PER_WORD) * (clampWeavePercent(percent) / 100)));
 }
 
 /** Whether a section reads as Chinese (it gets the uniform line height). */
@@ -178,6 +197,8 @@ export interface WeavePlanOptions {
   breaks?: Iterable<number>;
   /** Whether a span can actually be drawn (EPUB: inside one text node). */
   canPlace?: (start: number, end: number) => boolean;
+  /** The reader's ceiling, in percent of the section's words. */
+  percent?: number;
 }
 
 /**
@@ -214,7 +235,7 @@ export function planWeave(text: string, items: VisibleWeave[], options: WeavePla
     });
 
   const { sentence, clause } = segments(text, options.breaks ?? []);
-  const budget = weaveBudget(text);
+  const budget = weaveBudget(text, options.percent);
   const perSentence = new Map<number, number>();
   const perClause = new Map<number, number>();
   const chosen: typeof candidates = [];
@@ -271,7 +292,7 @@ export interface BlockWeave {
  * breaks, which also end a sentence, so ordinals count over the whole section
  * as the backend counts them.
  */
-export function planWeaveInBlocks(blocks: PreglossTextBlock[], items: VisibleWeave[]) {
+export function planWeaveInBlocks(blocks: PreglossTextBlock[], items: VisibleWeave[], percent = WEAVE_DEFAULT_PERCENT) {
   const starts: number[] = [];
   let text = "";
   blocks.forEach((block, index) => {
@@ -285,6 +306,7 @@ export function planWeaveInBlocks(blocks: PreglossTextBlock[], items: VisibleWea
     return index;
   };
   const plan = planWeave(text, items, {
+    percent,
     canPlace: (start, end) => {
       const index = blockAt(start);
       return end <= starts[index] + blocks[index].text.length;
@@ -419,6 +441,8 @@ function nodeHolding(index: TextIndex, start: number, end: number) {
 export interface WeaveInstallOptions {
   /** The reader's line height (unitless); every line is raised to fit a hint. */
   uniformLineHeight?: number;
+  /** The reader's ceiling, in percent of the section's words. */
+  percent?: number;
 }
 
 /**
@@ -431,6 +455,7 @@ export function installWeave(doc: Document, items: VisibleWeave[], options: Weav
   const index = indexText(doc);
   const plan = items.length === 0 ? { placements: [], anchors: [] } : planWeave(index.text, items, {
     breaks: blockBreaks(index),
+    percent: options.percent,
     canPlace: (start, end) => {
       const node = nodeHolding(index, start, end);
       return node !== -1 && !index.nodes[node].parentElement?.closest(`[${PASSIVE_VOCAB_ROOT_ATTRIBUTE}]`);

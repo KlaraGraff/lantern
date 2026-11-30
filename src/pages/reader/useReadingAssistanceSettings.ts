@@ -28,7 +28,9 @@ import {
   readingAssistanceSettingsChanged,
   PREGLOSS_ENABLED_SETTING_KEY,
   WEAVE_ENABLED_SETTING_KEY,
+  WEAVE_MAX_PERCENT_SETTING_KEY,
 } from "../../components/reading-assistance-events";
+import { WEAVE_DEFAULT_PERCENT, parseWeavePercent } from "../../components/weave";
 import { SENTENCE_GLOSS_ENABLED_SETTING_KEY } from "../../components/sentence-gloss";
 
 /**
@@ -69,11 +71,13 @@ export function useReadingAssistanceSettings() {
   const [preglossEnabled, setPreglossEnabled] = useState(false);
   const [sentenceGlossEnabled, setSentenceGlossEnabled] = useState(false);
   const [weaveEnabled, setWeaveEnabled] = useState(false);
+  const [weavePercent, setWeavePercent] = useState(WEAVE_DEFAULT_PERCENT);
 
   const applyReadingAssistanceSettings = useCallback((settings: Record<string, string>) => {
     setPreglossEnabled(settings[PREGLOSS_ENABLED_SETTING_KEY] === "true");
     setSentenceGlossEnabled(settings[SENTENCE_GLOSS_ENABLED_SETTING_KEY] === "true");
     setWeaveEnabled(settings[WEAVE_ENABLED_SETTING_KEY] === "true");
+    setWeavePercent(parseWeavePercent(settings[WEAVE_MAX_PERCENT_SETTING_KEY]));
     const doubleClick = settings.double_click_quick_lookup !== "false";
     const nextMarkerStyle = parseMarkerStyleConfig(settings[MARKER_STYLE_SETTING_KEY]);
     doubleClickQuickLookupRef.current = doubleClick;
@@ -159,5 +163,6 @@ export function useReadingAssistanceSettings() {
     tripleClickQuickSelectRef,
     tripleClickScopeRef,
     weaveEnabled,
+    weavePercent,
   };
 }

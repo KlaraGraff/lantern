@@ -79,6 +79,7 @@ import {
 } from "./sentence-gloss";
 import {
   WEAVE_CHANGED_EVENT,
+  WEAVE_DEFAULT_PERCENT,
   planWeaveInBlocks,
   weaveCss,
   weaveWrapperAttributes,
@@ -131,6 +132,8 @@ interface TextBookReaderProps {
   onSentenceGlossTap?: (interaction: ReaderInteraction, data: string) => void;
   /** Chinese-book weave (an auto-analysis job, default off). */
   weaveEnabled?: boolean;
+  /** Weave's ceiling, in percent of a section's words. */
+  weavePercent?: number;
   /** A tap on a swapped word; `data` is the wrapper's `data-weave` JSON. */
   onWeaveTap?: (interaction: ReaderInteraction, data: string) => void;
 }
@@ -918,6 +921,7 @@ function TextBookReader({
   sentenceGlossEnabled = false,
   onSentenceGlossTap,
   weaveEnabled = false,
+  weavePercent = WEAVE_DEFAULT_PERCENT,
   onWeaveTap,
 }: TextBookReaderProps) {
   const [document, setDocument] = useState<TextBookDocument | null>(null);
@@ -1170,7 +1174,7 @@ function TextBookReader({
       const blocks = documentBlocks
         .filter((block) => tocIndexAtOffset(document, block.source_start) === section)
         .map((block) => ({ start: block.source_start, text: block.text }));
-      const plan = planWeaveInBlocks(blocks, items);
+      const plan = planWeaveInBlocks(blocks, items, weavePercent);
       for (const entry of plan.placed) {
         const list = byBlock.get(entry.block) ?? [];
         list.push(entry);
@@ -1179,7 +1183,7 @@ function TextBookReader({
       if (plan.anchors.length > 0) anchors.push({ section, anchors: plan.anchors });
     }
     return { byBlock, anchors };
-  }, [document, documentBlocks, weaveBySection, weaveEnabled]);
+  }, [document, documentBlocks, weaveBySection, weaveEnabled, weavePercent]);
   const hasWeave = weavePlan.byBlock.size > 0;
 
   // Remember the hints placed for the first time, so they stay where they
