@@ -227,6 +227,84 @@
   }
 }
 
+/* ══════════════════════════════════════════════════════════════════════
+ * Glass: the floating bars, and nothing else
+ *
+ * maple's call (2026-11-30): the bars that float over content — the phone's
+ * tab bar and search button, the reader's capsules and tool tray — wear the
+ * same glass as the system's own floating bars on current iOS, as see-through
+ * as the system makes them, not a faint frosting over an opaque bar. Content
+ * cards stay opaque; a card is something you read, a bar is something you
+ * read *through*.
+ *
+ * What the web can and cannot do here. The system material bends the light at
+ * its rim (refraction) and shifts its tint with what scrolls under it. A
+ * backdrop filter does neither: it blurs and saturates what is behind, and
+ * that is all. So this is the honest subset — a low-alpha paper tint over a
+ * blurred, saturated backdrop, a bright hairline along the top edge where the
+ * system draws its specular rim, a faint outer rim so the bar has an edge on
+ * white, and a soft warm shadow. No SVG displacement maps or other tricks to
+ * fake the refraction. The numbers are tuned side by side against the
+ * system tab bar in the iOS simulator.
+ *
+ * Legibility is the constraint the alpha answers to: icons and labels on a
+ * bar must stay readable over any page that scrolls beneath it. The blur does
+ * most of that work (it erases text under the bar into a wash of its colour);
+ * the tint does the rest.
+ *
+ * `--tabbar-clearance` is how much a scrolling page has to leave free at its
+ * foot so its last row clears the tab bar. 0 by default; the layout that
+ * renders the tab bar sets it, and pages read it rather than hard-coding the
+ * bar's height.
+ *
+ * Reduced transparency (an accessibility setting on iOS and macOS) gets the
+ * opaque paper back, and so does an engine without backdrop-filter — a
+ * see-through bar with nothing blurring the page behind it is unreadable.
+ * ══════════════════════════════════════════════════════════════════════ */
+:root {
+  --tabbar-clearance: 0px;
+
+  --glass-tint: rgba(253, 251, 247, 0.3);
+  --glass-filter: blur(20px) saturate(180%);
+  --glass-edge: rgba(255, 255, 255, 0.7);
+  --glass-rim: rgba(60, 45, 20, 0.1);
+  --glass-shadow: 0px 8px 24px -10px rgba(60, 45, 20, 0.3);
+  --glass-solid: var(--color-bg-surface);
+}
+
+.dark {
+  --glass-tint: rgba(29, 26, 23, 0.3);
+  --glass-edge: rgba(255, 245, 230, 0.16);
+  --glass-rim: rgba(0, 0, 0, 0.4);
+  --glass-shadow: 0px 8px 24px -10px rgba(0, 0, 0, 0.6);
+}
+
+@layer components {
+  .glass-bar {
+    background-color: var(--glass-tint);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    box-shadow:
+      inset 0 0.5px 0 var(--glass-edge),
+      0 0 0 0.5px var(--glass-rim),
+      var(--glass-shadow);
+  }
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass-bar {
+      background-color: var(--glass-solid);
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .glass-bar {
+      background-color: var(--glass-solid);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+}
+
 /* Text-field rings, light sheet; the dark values are in `.dark` below, and
    this block has to come first for them to win. See `.field-soft`. */
 :root {
