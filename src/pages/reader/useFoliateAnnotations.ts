@@ -88,7 +88,12 @@ import {
   type PlacedSentence,
   type VisibleSentenceGloss,
 } from "../../components/sentence-gloss";
-import { AUTO_LINE_SPACING_LATIN, isAutoLineSpacing } from "../../components/reader-paragraph-settings";
+import { WEAVE_CHANGED_EVENT, installWeave, withClaimedAnchors, type VisibleWeave } from "../../components/weave";
+import {
+  AUTO_LINE_SPACING_CJK,
+  AUTO_LINE_SPACING_LATIN,
+  isAutoLineSpacing,
+} from "../../components/reader-paragraph-settings";
 import {
   cleanupChapterEndHint,
   installChapterEndHint,
@@ -396,6 +401,8 @@ interface UseFoliateAnnotationsOptions {
   preglossEnabled?: boolean;
   /** English-book sentence translations (an auto-analysis job, default off). */
   sentenceGlossEnabled?: boolean;
+  /** Chinese-book weave (an auto-analysis job, default off). */
+  weaveEnabled?: boolean;
   readerSettingsRef: MutableRefObject<ReaderSettingsState>;
   viewRef: MutableRefObject<FoliateView | null>;
   markerStyle: MarkerStyleConfig;
@@ -430,6 +437,7 @@ export function useFoliateAnnotations({
   passiveVocab,
   preglossEnabled = false,
   sentenceGlossEnabled = false,
+  weaveEnabled = false,
   readerSettingsRef,
   viewRef,
   markerStyle,
@@ -470,6 +478,13 @@ export function useFoliateAnnotations({
   const sentenceGlossRequestedRef = useRef(new Set<number>());
   const sentenceGlossGenerationRef = useRef(0);
   const requestSentenceGlossRef = useRef<((index: number) => void) | null>(null);
+  // Weave, per section, the same way; plus the hints this reader claimed,
+  // kept until a fetch reports them so the page does not move meanwhile.
+  const weaveRef = useRef(new Map<number, VisibleWeave[]>());
+  const weaveRequestedRef = useRef(new Set<number>());
+  const weaveClaimedRef = useRef(new Map<number, Map<string, number>>());
+  const weaveGenerationRef = useRef(0);
+  const requestWeaveRef = useRef<((index: number) => void) | null>(null);
   const wordMarkExceptionsRef = useRef(new Set<string>());
 
   const applyAnnotations = useCallback(async (reapplyVisible = false) => {
@@ -665,6 +680,20 @@ export function useFoliateAnnotations({
     // `scrollProp` and the size Foliate reports are always on the same axis:
     // vertical writing and scrolled flow both page along the block axis.
     const alongBlockAxis = renderer?.scrollProp === "scrollTop";
+    // Weave goes in last, over whatever the glosses left: their install
+    // starts by clearing every wrapper, the weave ones included.
+    const installWeaveIn = (doc: Document, index: number) => {
+      if (!weaveEnabled || !bookId) return;
+      const lineSpacing = readerSettingsRef.current.lineSpacing;
+      const claimed = weaveClaimedRef.current.get(index) ?? new Map<string, number>();
+      const anchors = installWeave(doc, withClaimedAnchors(weaveRef.current.get(index) ?? [], claimed), {
+        uniformLineHeight: isAutoLineSpacing(lineSpacing) ? AUTO_LINE_SPACING_CJK : Number(lineSpacing),
+      });
+      if (anchors.length === 0) return;
+      anchors.forEach((anchor) => claimed.set(anchor.quote, anchor.ordinal));
+      weaveClaimedRef.current.set(index, claimed);
+      void invoke("weave_claim_anchors", { bookId, sectionIndex: index, anchors }).catch(() => {});
+    };
     for (const { doc, index } of contents as Array<{ doc?: Document; index?: number }>) {
       if (!doc || typeof index !== "number") continue;
       cleanupPassiveVocabAnnotations(doc);
@@ -672,12 +701,16 @@ export function useFoliateAnnotations({
       if (!supportsWordMarkers || !supportsReflowSettings) continue;
       if (preglossEnabled) requestPreglossRef.current?.(index);
       if (sentenceGlossEnabled) requestSentenceGlossRef.current?.(index);
+      if (weaveEnabled) requestWeaveRef.current?.(index);
       // Sentence lines go in first: they add no text, so every offset and
       // range found below is the same with or without them.
       const sentences: PlacedSentence[] = sentenceGlossEnabled
         ? installSentenceGlosses(doc, sentenceGlossRef.current.get(index) ?? [])
         : [];
-      if (!passiveVocab.enabled && !preglossEnabled) continue;
+      if (!passiveVocab.enabled && !preglossEnabled) {
+        installWeaveIn(doc, index);
+        continue;
+      }
       const resolveRange = (cfi: string, word?: string) => {
         try {
           const resolved = view.resolveCFI(cfi);
@@ -779,6 +812,7 @@ export function useFoliateAnnotations({
           ? (isAutoLineSpacing(settings.lineSpacing) ? AUTO_LINE_SPACING_LATIN : Number(settings.lineSpacing))
           : undefined,
       });
+      installWeaveIn(doc, index);
     }
     // A second pass over the same documents for the chapter-end line. Kept
     // separate from the loop above rather than merged into it: the line has
@@ -932,6 +966,7 @@ export function useFoliateAnnotations({
     }
   }, [
     bookFormat,
+    bookId,
     dismissBookFinishedHint,
     dismissChapterEndHint,
     isFinished,
@@ -946,6 +981,7 @@ export function useFoliateAnnotations({
     supportsWordMarkers,
     t,
     viewRef,
+    weaveEnabled,
   ]);
 
   useEffect(() => {
@@ -1055,6 +1091,53 @@ export function useFoliateAnnotations({
     };
     window.addEventListener(SENTENCE_GLOSS_CHANGED_EVENT, onChanged);
     return () => window.removeEventListener(SENTENCE_GLOSS_CHANGED_EVENT, onChanged);
+  }, []);
+
+  // Weave mirrors pregloss: a new book or the switch forgets everything.
+  useEffect(() => {
+    weaveRef.current = new Map();
+    weaveRequestedRef.current = new Set();
+    weaveClaimedRef.current = new Map();
+    weaveGenerationRef.current += 1;
+  }, [bookId, weaveEnabled]);
+  const requestWeave = useCallback((index: number) => {
+    if (!bookId || isTextBook || !weaveEnabled) return;
+    if (weaveRequestedRef.current.has(index)) return;
+    weaveRequestedRef.current.add(index);
+    const generation = weaveGenerationRef.current;
+    const store = (items: VisibleWeave[]) => {
+      if (generation !== weaveGenerationRef.current) return;
+      const previous = weaveRef.current.get(index) ?? [];
+      weaveRef.current.set(index, items);
+      if (JSON.stringify(items) !== JSON.stringify(previous)) applyPassiveVocabRef.current?.();
+    };
+    const visible = () => invoke<VisibleWeave[]>("weave_visible", { bookId, sectionIndex: index });
+    void (async () => {
+      store(await visible().catch(() => [] as VisibleWeave[]));
+      try {
+        await invoke("weave_section", { bookId, sectionIndex: index });
+        store(await visible());
+      } catch {
+        return;
+      }
+      if (!weaveRequestedRef.current.has(index + 1)) {
+        void invoke("weave_section", { bookId, sectionIndex: index + 1 }).catch(() => {});
+      }
+    })();
+  }, [bookId, isTextBook, weaveEnabled]);
+  useEffect(() => {
+    requestWeaveRef.current = requestWeave;
+  }, [requestWeave]);
+  // The card's answers keep what is drawn and only read it again, so the
+  // page does not flash back to Chinese while the new selection loads.
+  useEffect(() => {
+    const onChanged = () => {
+      weaveRequestedRef.current = new Set();
+      weaveGenerationRef.current += 1;
+      applyPassiveVocabRef.current?.();
+    };
+    window.addEventListener(WEAVE_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(WEAVE_CHANGED_EVENT, onChanged);
   }, []);
 
   const applyFoliateMarkerStyles = useCallback(() => {
@@ -1307,7 +1390,7 @@ export function useFoliateAnnotations({
     readerSettings.showNewVocabMarkers,
     readerSettings.showLearningMarkers,
   ].join(":");
-  const passiveVocabSignature = `${passiveVocab.enabled}:${passiveVocab.style}:${passiveVocab.limit}:${preglossEnabled}:${preglossEnabled ? readerSettings.lineSpacing : ""}:${sentenceGlossEnabled}`;
+  const passiveVocabSignature = `${passiveVocab.enabled}:${passiveVocab.style}:${passiveVocab.limit}:${preglossEnabled}:${weaveEnabled}:${preglossEnabled || weaveEnabled ? readerSettings.lineSpacing : ""}:${sentenceGlossEnabled}`;
   // Theme is in here too, not just the toggle: the chapter-end line's colour is
   // baked into inline styles at install time (the iframe cannot see the host's
   // CSS variables), so a theme switch has to force a reinstall to repaint it,

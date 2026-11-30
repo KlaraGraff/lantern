@@ -110,7 +110,7 @@ export const PASSIVE_VOCAB_SETTING_KEYS = [
 
 export const PASSIVE_VOCAB_CFI_TRANSPARENT_ATTRIBUTE = "data-cfi-transparent";
 
-const PASSIVE_VOCAB_ROOT_ATTRIBUTE = "data-passive-vocab-root";
+export const PASSIVE_VOCAB_ROOT_ATTRIBUTE = "data-passive-vocab-root";
 const PASSIVE_VOCAB_RAIL_ATTRIBUTE = "data-passive-vocab-margin-rail";
 const PASSIVE_VOCAB_LABEL_ATTRIBUTE = "data-passive-vocab-margin-label";
 const PASSIVE_VOCAB_RUBY_TEXT_ATTRIBUTE = "data-passive-vocab-ruby-text";
@@ -119,9 +119,9 @@ const PASSIVE_VOCAB_RUBY_TEXT_ATTRIBUTE = "data-passive-vocab-ruby-text";
  * measurer. Deliberately small: the gloss is there to be *available*, not to
  * compete with the sentence for the reader's eye.
  */
-const RUBY_GLOSS_SCALE = 0.5;
+export const RUBY_GLOSS_SCALE = 0.5;
 /** Line height of the gloss, as a multiple of its own font size. */
-const RUBY_GLOSS_LINE_HEIGHT = 1.1;
+export const RUBY_GLOSS_LINE_HEIGHT = 1.1;
 /**
  * Room reserved above the line for the gloss, in ems of the *base* font. It
  * only has to clear the gloss itself (`SCALE × LINE_HEIGHT` ≈ 0.55em) plus a
@@ -135,12 +135,12 @@ const RUBY_GLOSS_RESERVE = 0.72;
  * below it rather than to the line above, and the two gaps are competing —
  * whatever is left of the reserved strip is the gap on the other side.
  */
-const RUBY_GLOSS_GAP = 0.1;
+export const RUBY_GLOSS_GAP = 0.1;
 const PASSIVE_VOCAB_OVERFLOW_ATTRIBUTE = "data-passive-vocab-margin-overflow";
 const PASSIVE_VOCAB_MARKER_ATTRIBUTE = "data-passive-vocab-marker";
 const PASSIVE_VOCAB_MARKER_LABEL_ATTRIBUTE = "data-passive-vocab-marker-label";
 const PASSIVE_VOCAB_POPOVER_ATTRIBUTE = "data-passive-vocab-popover";
-const PASSIVE_VOCAB_STYLE_ATTRIBUTE = "data-passive-vocab-style";
+export const PASSIVE_VOCAB_STYLE_ATTRIBUTE = "data-passive-vocab-style";
 /** Opaque payload a caller hangs on the wrapper (pregloss: what its card shows). */
 const PASSIVE_VOCAB_DATA_ATTRIBUTE = "data-pregloss";
 const PASSIVE_VOCAB_KIND_ATTRIBUTE = "data-passive-vocab-kind";

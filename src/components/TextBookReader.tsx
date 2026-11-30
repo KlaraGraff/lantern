@@ -77,6 +77,16 @@ import {
   type SentenceGlossCardItem,
   type VisibleSentenceGloss,
 } from "./sentence-gloss";
+import {
+  WEAVE_CHANGED_EVENT,
+  planWeaveInBlocks,
+  weaveCss,
+  weaveWrapperAttributes,
+  withClaimedAnchors,
+  type BlockWeave,
+  type VisibleWeave,
+  type WeaveAnchor,
+} from "./weave";
 
 interface TextBookReaderProps {
   bookId: string;
@@ -119,6 +129,10 @@ interface TextBookReaderProps {
   sentenceGlossEnabled?: boolean;
   /** A tap on a translation line; `data` is the line's `data-sentence-gloss` JSON. */
   onSentenceGlossTap?: (interaction: ReaderInteraction, data: string) => void;
+  /** Chinese-book weave (an auto-analysis job, default off). */
+  weaveEnabled?: boolean;
+  /** A tap on a swapped word; `data` is the wrapper's `data-weave` JSON. */
+  onWeaveTap?: (interaction: ReaderInteraction, data: string) => void;
 }
 
 /**
@@ -153,6 +167,7 @@ const SENTENCE_GLOSS_JOB: SectionGlossJob = {
   section: "sentence_gloss_section",
   changed: SENTENCE_GLOSS_CHANGED_EVENT,
 };
+const NO_WEAVE: BlockWeave[] = [];
 
 function preglossKey(entry: BlockPregloss) {
   return `${entry.block}:${entry.start}:${entry.end}`;
@@ -409,10 +424,14 @@ function renderHighlightedBlock(
   automaticWords: Set<string>,
   automaticExceptions: Set<string>,
   lookupOccurrenceMarks: ResolvedLookupMark[],
-  pregloss: BlockPregloss[] = NO_PREGLOSS,
+  preglossOnly: BlockPregloss[] = NO_PREGLOSS,
   hiddenPregloss: ReadonlySet<string> = new Set(),
   sentences: BlockSentence[] = NO_SENTENCES,
+  weave: BlockWeave[] = NO_WEAVE,
 ): ReactNode[] {
+  // Swapped words wrap their segments exactly as glosses do; the two never
+  // overlap (one is English text, the other Chinese).
+  const pregloss: Array<BlockPregloss | BlockWeave> = weave.length === 0 ? preglossOnly : [...preglossOnly, ...weave];
   const manualRanges = highlights
     .flatMap((highlight, priority) => {
       const location = parseTextLocation(highlight.cfi_range);
@@ -536,6 +555,15 @@ function renderHighlightedBlock(
     if (next === gloss) return;
     const children = glossChildren;
     glossChildren = [];
+    if ("placement" in entry) {
+      const { outer, inner } = weaveWrapperAttributes(entry.placement);
+      nodes.push(
+        <span key={`weave:${entry.block}:${entry.start}`} {...outer}>
+          <span {...inner}>{children}</span>
+        </span>,
+      );
+      return;
+    }
     const key = preglossKey(entry);
     const payload = preglossPayload(entry.item);
     // Over the per-screen cap: kept as a measurable plain span (the cap is
@@ -889,6 +917,8 @@ function TextBookReader({
   onPreglossTap,
   sentenceGlossEnabled = false,
   onSentenceGlossTap,
+  weaveEnabled = false,
+  onWeaveTap,
 }: TextBookReaderProps) {
   const [document, setDocument] = useState<TextBookDocument | null>(null);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
@@ -899,6 +929,12 @@ function TextBookReader({
   const [preparationPending, setPreparationPending] = useState(false);
   const [hiddenPregloss, setHiddenPregloss] = useState<ReadonlySet<string>>(() => new Set());
   const [savedWords, setSavedWords] = useState<string[]>([]);
+  const [weaveBySection, setWeaveBySection] = useState<ReadonlyMap<number, VisibleWeave[]>>(() => new Map());
+  const weaveVisitedRef = useRef(new Set<string>());
+  const weaveFilledRef = useRef(new Set<string>());
+  const weaveClaimedRef = useRef(new Map<number, Map<string, number>>());
+  const weaveGenerationRef = useRef(0);
+  const requestWeaveAtRef = useRef<((sourceOffset: number) => void) | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
   const renderedBlocksRef = useRef<RenderedBlockEntry[]>([]);
@@ -1054,6 +1090,112 @@ function TextBookReader({
     return byBlock;
   }, [document, documentBlocks, preglossBySection, preglossEnabled, savedWords, sentenceGlossByBlock]);
   const hasPregloss = preglossByBlock.size > 0;
+
+  // Weave: the same windows as pregloss, kept to the essentials — the window
+  // the reader enters (cache first, then the backend fills it), then the next.
+  const weaveSectionBounds = useCallback((section: number) => {
+    const toc = document?.toc ?? [];
+    const start = section === 0 ? 0 : (toc[section]?.source_offset ?? 0);
+    const end = toc[section + 1]?.source_offset ?? Number.POSITIVE_INFINITY;
+    return { start, end };
+  }, [document]);
+  const requestWeaveAt = useCallback((sourceOffset: number) => {
+    if (!document || !weaveEnabled) return;
+    const generation = weaveGenerationRef.current;
+    const section = tocIndexAtOffset(document, sourceOffset);
+    const bounds = weaveSectionBounds(section);
+    const windowIndex = Math.max(0, Math.floor((sourceOffset - bounds.start) / PREGLOSS_WINDOW_CHARS));
+    const visitKey = `${section}:${windowIndex}`;
+    if (weaveVisitedRef.current.has(visitKey)) return;
+    weaveVisitedRef.current.add(visitKey);
+    const lastEnd = documentBlocks[documentBlocks.length - 1]?.source_end ?? 0;
+    const store = async (target: number) => {
+      const fetched = await invoke<VisibleWeave[]>("weave_visible", { bookId, sectionIndex: target });
+      if (generation !== weaveGenerationRef.current) return;
+      const items = withClaimedAnchors(fetched, weaveClaimedRef.current.get(target) ?? new Map());
+      setWeaveBySection((current) => (
+        JSON.stringify(current.get(target) ?? []) === JSON.stringify(items) ? current : new Map(current).set(target, items)
+      ));
+    };
+    const fill = async (target: number, index: number) => {
+      await store(target).catch(() => {});
+      const fromChar = weaveSectionBounds(target).start + index * PREGLOSS_WINDOW_CHARS;
+      const key = `${target}:${fromChar}`;
+      if (weaveFilledRef.current.has(key) || generation !== weaveGenerationRef.current) return;
+      weaveFilledRef.current.add(key);
+      await invoke("weave_section", { bookId, sectionIndex: target, fromChar, toChar: fromChar + PREGLOSS_WINDOW_CHARS });
+      await store(target);
+    };
+    void (async () => {
+      // Every failure is silent: the page simply reads as the book wrote it.
+      try {
+        await fill(section, windowIndex);
+        const nextStart = bounds.start + (windowIndex + 1) * PREGLOSS_WINDOW_CHARS;
+        if (nextStart < Math.min(bounds.end, lastEnd)) await fill(section, windowIndex + 1);
+        else if (section + 1 < document.toc.length) await fill(section + 1, 0);
+      } catch {
+        // Nothing more to draw.
+      }
+    })();
+  }, [bookId, document, documentBlocks, weaveSectionBounds, weaveEnabled]);
+
+  useEffect(() => {
+    requestWeaveAtRef.current = requestWeaveAt;
+  }, [requestWeaveAt]);
+
+  // New book, new document, or the switch flipped: start over. The card's
+  // answers keep what is drawn and only read it again, so the page does not
+  // flash back to Chinese while the new selection loads.
+  useEffect(() => {
+    const refetch = () => {
+      weaveGenerationRef.current += 1;
+      weaveVisitedRef.current = new Set();
+      const location = parseTextLocation(initialLocationRef.current);
+      if (location && progressReadyRef.current) requestWeaveAtRef.current?.(location.start);
+    };
+    weaveFilledRef.current = new Set();
+    weaveClaimedRef.current = new Map();
+    setWeaveBySection(new Map());
+    refetch();
+    window.addEventListener(WEAVE_CHANGED_EVENT, refetch);
+    return () => window.removeEventListener(WEAVE_CHANGED_EVENT, refetch);
+  }, [bookId, document, weaveEnabled]);
+
+  const weavePlan = useMemo(() => {
+    const byBlock = new Map<number, BlockWeave[]>();
+    const anchors: Array<{ section: number; anchors: WeaveAnchor[] }> = [];
+    if (!weaveEnabled || !document) return { byBlock, anchors };
+    for (const [section, items] of weaveBySection) {
+      if (items.length === 0) continue;
+      const blocks = documentBlocks
+        .filter((block) => tocIndexAtOffset(document, block.source_start) === section)
+        .map((block) => ({ start: block.source_start, text: block.text }));
+      const plan = planWeaveInBlocks(blocks, items);
+      for (const entry of plan.placed) {
+        const list = byBlock.get(entry.block) ?? [];
+        list.push(entry);
+        byBlock.set(entry.block, list);
+      }
+      if (plan.anchors.length > 0) anchors.push({ section, anchors: plan.anchors });
+    }
+    return { byBlock, anchors };
+  }, [document, documentBlocks, weaveBySection, weaveEnabled]);
+  const hasWeave = weavePlan.byBlock.size > 0;
+
+  // Remember the hints placed for the first time, so they stay where they
+  // are until the backend reports them (`store` keeps applying them), and
+  // tell the backend.
+  useEffect(() => {
+    for (const { section, anchors } of weavePlan.anchors) {
+      const claimed = weaveClaimedRef.current.get(section) ?? new Map<string, number>();
+      const fresh = anchors.filter((anchor) => !claimed.has(anchor.quote));
+      if (fresh.length === 0) continue;
+      fresh.forEach((anchor) => claimed.set(anchor.quote, anchor.ordinal));
+      weaveClaimedRef.current.set(section, claimed);
+      void invoke("weave_claim_anchors", { bookId, sectionIndex: section, anchors: fresh }).catch(() => {});
+      setWeaveBySection((current) => new Map(current).set(section, withClaimedAnchors(current.get(section) ?? [], claimed)));
+    }
+  }, [bookId, weavePlan]);
 
   const updateEffectivePageColumns = useCallback(() => {
     const container = containerRef.current;
@@ -1412,6 +1554,7 @@ function TextBookReader({
           initialLocationRef.current = normalizedLocation;
           requestPreglossAtRef.current?.(sourceOffset);
           requestSentenceGlossAtRef.current?.(sourceOffset);
+          requestWeaveAtRef.current?.(sourceOffset);
           const progress = Math.round((sourceOffset / Math.max(1, sourceEnd)) * 100);
           const tocIndex = tocIndexAtOffset(document, sourceOffset);
           onProgress(
@@ -1429,6 +1572,7 @@ function TextBookReader({
         if (!restored) {
           requestPreglossAtRef.current?.(0);
           requestSentenceGlossAtRef.current?.(0);
+          requestWeaveAtRef.current?.(0);
         }
       });
     });
@@ -1506,6 +1650,7 @@ function TextBookReader({
     initialLocationRef.current = location;
     requestPreglossAtRef.current?.(sourceOffset);
     requestSentenceGlossAtRef.current?.(sourceOffset);
+    requestWeaveAtRef.current?.(sourceOffset);
     const tocIndex = tocIndexAtOffset(document, sourceOffset);
     onProgress(
       Math.min(100, Math.max(0, progress)),
@@ -1652,6 +1797,18 @@ function TextBookReader({
         return;
       }
     }
+    const weaveTarget = tapped("[data-weave]");
+    const weaveData = weaveTarget?.getAttribute("data-weave");
+    if (weaveTarget && weaveData && onWeaveTap) {
+      const range = window.document.createRange();
+      range.selectNodeContents(weaveTarget);
+      const interaction = interactionFromRange(range, "word-menu");
+      if (interaction) {
+        doubleClickSelectionRef.current = null;
+        onWeaveTap(interaction, weaveData);
+        return;
+      }
+    }
     const preglossTarget = tapped("[data-pregloss]");
     const preglossData = preglossTarget?.getAttribute("data-pregloss");
     if (preglossTarget && preglossData && onPreglossTap) {
@@ -1731,7 +1888,7 @@ function TextBookReader({
     // repaints the card mid-flight, the accepted cost of a first click that
     // never waits. Mirrors the foliate reader.
     onInteraction(interaction);
-  }, [chromeOpenRef, interactionFromRange, onInteraction, onPreglossTap, onSentenceGlossTap, oneHandModeRef, onTapZone]);
+  }, [chromeOpenRef, interactionFromRange, onInteraction, onPreglossTap, onSentenceGlossTap, onWeaveTap, oneHandModeRef, onTapZone]);
 
   const handleTextDoubleClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     cancelSelectionMenu();
@@ -1957,7 +2114,11 @@ function TextBookReader({
             preglossByBlock.get(block.source_start),
             hiddenPregloss,
             sentenceGlossByBlock.get(block.source_start),
+            weavePlan.byBlock.get(block.source_start),
           );
+          // Weave on: Chinese lines get the same uniform height, for the
+          // one-time hint above a swapped word.
+          const uniformLines = preglossEnabled || (weaveEnabled && isCjkText(block.text));
           const attributes = {
             "data-text-source-start": block.source_start,
             "data-text-source-end": block.source_end,
@@ -1972,7 +2133,7 @@ function TextBookReader({
               ...(startsChapterPage
                 ? { breakBefore: "column", pageBreakBefore: "always" } as React.CSSProperties
                 : undefined),
-              ...(preglossEnabled ? { lineHeight: uniformGlossLineHeight(1.375) } : undefined),
+              ...(uniformLines ? { lineHeight: uniformGlossLineHeight(1.375) } : undefined),
             };
             return block.depth === 0 ? (
               <h2 key={block.source_start} {...attributes} style={headingStyle} className={`mb-8 mt-14 text-[1.35em] font-semibold leading-snug ${className}`}>
@@ -1996,7 +2157,7 @@ function TextBookReader({
             // Pregloss on: one line height for every line, whether or not it
             // carries a gloss yet — glosses arrive a window at a time, and an
             // uneven page would jump as they do.
-            lineHeight: preglossEnabled
+            lineHeight: uniformLines
               ? uniformGlossLineHeight(resolveLineSpacing(settings.lineSpacing, isCjkParagraph))
               : resolveLineSpacing(settings.lineSpacing, isCjkParagraph),
           };
@@ -2026,6 +2187,8 @@ function TextBookReader({
     sentenceGlossByBlock,
     settings.lineSpacing,
     visibleLookupOccurrenceMarks,
+    weaveEnabled,
+    weavePlan,
   ]);
 
   // The per-screen cap and the nudge that keeps two glosses on one line off
@@ -2134,6 +2297,7 @@ function TextBookReader({
           {hasSentenceGloss && (
             <style data-text-book-sentence-gloss="">{sentenceGlossCss()}</style>
           )}
+          {hasWeave && <style data-text-book-weave="">{weaveCss()}</style>}
           {renderedDocument}
         </article>
       )}

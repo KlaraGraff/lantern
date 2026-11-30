@@ -103,6 +103,8 @@ import {
   isSentenceLookup,
   type SentenceGlossCardItem,
 } from "../components/sentence-gloss";
+import WeaveCard, { type WeaveCardAction } from "../components/learning-card/WeaveCard";
+import { WEAVE_CHANGED_EVENT, type WeaveCardItem } from "../components/weave";
 import { useReaderOcr } from "./reader/useReaderOcr";
 import {
   useReaderSettingsSync,
@@ -498,6 +500,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     markerStyleRef,
     passiveVocab,
     preglossEnabled,
+    weaveEnabled,
     readerBindings,
     readerBindingsRef,
     sentenceGlossEnabled,
@@ -1243,6 +1246,48 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     if (!translation || !sentenceGlossEnabled || !isSentenceLookup(translation.text)) return;
     void sentenceGlossFeedback(translation.text, null, false, "lookup").catch(() => {});
   }, [sentenceGlossEnabled, sentenceGlossFeedback, translation]);
+  // A tap on a swapped word. Opening the card is itself the "don't know"
+  // signal; the page is only redrawn once the reader answers.
+  const [weaveCard, setWeaveCard] = useState<{ interaction: ReaderInteraction; item: WeaveCardItem } | null>(null);
+  const weaveFeedback = useCallback((item: WeaveCardItem, known: boolean, source: "know_button" | "lookup") => invoke("pregloss_feedback", {
+    input: { lemma: item.lemma, kind: "new_word", level: item.level, known, source, bookId: bookId ?? null },
+  }), [bookId]);
+  const openWeaveCard = useCallback((interaction: ReaderInteraction, data: string) => {
+    try {
+      const item = JSON.parse(data) as WeaveCardItem;
+      if (item && typeof item.lemma === "string" && typeof item.english === "string" && typeof item.quote === "string") {
+        setContextMenu(null);
+        setWeaveCard({ interaction, item });
+        void weaveFeedback(item, false, "lookup").catch(() => {});
+      }
+    } catch {
+      // A wrapper whose payload does not parse is just a word.
+    }
+  }, [weaveFeedback]);
+  const closeWeaveCard = useCallback(() => setWeaveCard(null), []);
+  const handleWeaveAction = useCallback(async (action: WeaveCardAction) => {
+    if (!weaveCard) return;
+    const { interaction, item } = weaveCard;
+    try {
+      if (action === "know") {
+        await weaveFeedback(item, true, "know_button");
+      } else {
+        await saveVocabWord({
+          bookId: bookId ?? null,
+          word: item.english,
+          gloss: item.quote,
+          contextSentence: interaction.context || null,
+          cfi: interaction.location || null,
+        });
+        window.dispatchEvent(new CustomEvent("vocab-changed", { detail: { bookId, cfi: interaction.location } }));
+      }
+      window.dispatchEvent(new Event(WEAVE_CHANGED_EVENT));
+      setWeaveCard(null);
+    } catch (error) {
+      console.error("Weave card action failed:", error);
+      setReaderToast(t("learningCard.weave.failed"));
+    }
+  }, [bookId, t, weaveCard, weaveFeedback]);
 
   const handleLookupSuccess = useCallback((interaction: ReaderInteraction) => {
     // A completed lookup is the strongest engagement signal, and also the
@@ -1572,6 +1617,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     passiveVocab,
     preglossEnabled,
     sentenceGlossEnabled,
+    weaveEnabled,
     readerSettingsRef,
     viewRef,
     markerStyle,
@@ -1979,6 +2025,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     openLearningInteraction,
     openPreglossCard,
     openSentenceGlossCard,
+    openWeaveCard,
     setContextMenu,
     onMissingPdfTextIntent,
     handleZoom,
@@ -3432,6 +3479,8 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 onPreglossTap={openPreglossCard}
                 sentenceGlossEnabled={sentenceGlossEnabled}
                 onSentenceGlossTap={openSentenceGlossCard}
+                weaveEnabled={weaveEnabled}
+                onWeaveTap={openWeaveCard}
               />
             ) : (
               <div
@@ -4203,6 +4252,15 @@ function ReaderSession({ bookId }: { bookId?: string }) {
           item={sentenceGlossCard.item}
           onAction={handleSentenceGlossAction}
           onClose={closeSentenceGlossCard}
+        />
+      )}
+      {weaveCard && bookId && (
+        <WeaveCard
+          key={`${weaveCard.interaction.location}:${weaveCard.item.lemma}`}
+          interaction={weaveCard.interaction}
+          item={weaveCard.item}
+          onAction={handleWeaveAction}
+          onClose={closeWeaveCard}
         />
       )}
 
