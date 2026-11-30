@@ -31,7 +31,7 @@ import {
   type LineSpacing,
 } from "../reader-paragraph-settings";
 import { loadCustomFonts, type CustomFontRecord } from "../custom-fonts";
-import { PREGLOSS_ENABLED_SETTING_KEY, notifyReadingAssistanceSettingsChanged } from "../reading-assistance-events";
+import { PREGLOSS_ENABLED_SETTING_KEY, WEAVE_ENABLED_SETTING_KEY, notifyReadingAssistanceSettingsChanged } from "../reading-assistance-events";
 import { SENTENCE_GLOSS_ENABLED_SETTING_KEY, SENTENCE_GLOSS_JOB_ID } from "../sentence-gloss";
 import { ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
 import { platform } from "../../services/platform";
@@ -211,6 +211,23 @@ export default function ReadingSettings({
       .catch((error) => {
         console.error("Failed to switch sentence translations:", error);
         setSentenceGlossEnabled(!enabled);
+      });
+  };
+  // Weave (中文书里换英文词) is an auto-analysis job too, switched the same way.
+  const [weaveEnabled, setWeaveEnabled] = useState(false);
+  useEffect(() => {
+    setWeaveEnabled(settings[WEAVE_ENABLED_SETTING_KEY] === "true");
+  }, [settings]);
+  const setWeave = (enabled: boolean) => {
+    setWeaveEnabled(enabled);
+    invoke("set_auto_analysis_enabled", { jobId: "weave", enabled })
+      .then(() => {
+        void notifyReadingAssistanceSettingsChanged([WEAVE_ENABLED_SETTING_KEY]).catch(() => {});
+        showSavedToast();
+      })
+      .catch((error) => {
+        console.error("Failed to switch weave:", error);
+        setWeaveEnabled(!enabled);
       });
   };
   const [readerTheme, setReaderTheme] = useState<ReaderTheme>(getDefaultReaderTheme());
@@ -1166,6 +1183,13 @@ export default function ReadingSettings({
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.sentenceGloss.hint")}</p>
         </div>
         <Toggle label={t("settings.reading.sentenceGloss.title")} checked={sentenceGlossEnabled} onChange={setSentenceGloss} />
+        </div>
+        <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
+          <div className="min-w-0">
+          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.weave.title")}</p>
+          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.weave.hint")}</p>
+        </div>
+        <Toggle label={t("settings.reading.weave.title")} checked={weaveEnabled} onChange={setWeave} />
       </div>
       {/* Restore defaults — last row, because it undoes every row above it. */}
       <div className="border-t border-border-light">

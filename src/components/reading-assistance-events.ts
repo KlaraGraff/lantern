@@ -3,6 +3,8 @@ import { SENTENCE_GLOSS_ENABLED_SETTING_KEY } from "./sentence-gloss.ts";
 
 /** The pregloss switch is an auto-analysis job, so its key follows that registry's naming. */
 export const PREGLOSS_ENABLED_SETTING_KEY = "auto_analysis_enabled_pregloss";
+/** The Chinese-book weave switch, an auto-analysis job like pregloss. */
+export const WEAVE_ENABLED_SETTING_KEY = "auto_analysis_enabled_weave";
 
 export const READING_ASSISTANCE_SETTINGS_CHANGED = "reading-assistance-settings-changed";
 
@@ -24,6 +26,7 @@ export const READING_ASSISTANCE_SETTING_KEYS = [
   "passive_vocab_limit",
   PREGLOSS_ENABLED_SETTING_KEY,
   SENTENCE_GLOSS_ENABLED_SETTING_KEY,
+  WEAVE_ENABLED_SETTING_KEY,
 ] as const;
 
 export async function notifyReadingAssistanceSettingsChanged(keys: string[]) {

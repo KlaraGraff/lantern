@@ -55,18 +55,21 @@ export const PREGLOSS_ANNOTATION_PREFIX = "pregloss:";
 const INJECTED_SELECTOR = [
   "[data-passive-vocab-margin-rail]",
   "[data-passive-vocab-popover]",
+  "[data-lantern-chapter-end]",
+  "[data-lantern-book-finished]",
   "script",
   "style",
   "noscript",
 ].join(",");
 
-interface TextIndex {
+export interface TextIndex {
   text: string;
   nodes: Text[];
   starts: number[];
 }
 
-function indexText(doc: Document): TextIndex {
+/** The section's book text flattened, with the text node each piece came from. */
+export function indexText(doc: Document): TextIndex {
   const nodes: Text[] = [];
   const starts: number[] = [];
   let text = "";

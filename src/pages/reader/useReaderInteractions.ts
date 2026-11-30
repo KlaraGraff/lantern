@@ -98,6 +98,8 @@ interface ReaderInteractionsOptions {
   openPreglossCard?(interaction: ReaderInteraction, data: string): void;
   /** A tap on a sentence translation line; `data` is its `data-sentence-gloss` JSON. */
   openSentenceGlossCard?(interaction: ReaderInteraction, data: string): void;
+  /** A tap on a swapped word; `data` is the wrapper's `data-weave` JSON. */
+  openWeaveCard?(interaction: ReaderInteraction, data: string): void;
   setContextMenu(value: ReaderInteraction | null): void;
   onMissingPdfTextIntent(pageIndex: number): void;
   handleZoom(delta: number): void;
@@ -172,6 +174,7 @@ export function useReaderInteractions({
   openLearningInteraction,
   openPreglossCard,
   openSentenceGlossCard,
+  openWeaveCard,
   setContextMenu,
   onMissingPdfTextIntent,
   handleZoom,
@@ -685,6 +688,19 @@ export function useReaderInteractions({
       // A pregloss gloss opens its own small card instead of the word menu:
       // the meaning is already on hand, and the card is where the reader says
       // "这个我会". Same on every width — it is a direct tap on a word either way.
+      // A swapped word opens its card the same way.
+      const weaveTarget = (event.target as Element | null)?.closest?.("[data-weave]");
+      const weaveData = weaveTarget?.getAttribute("data-weave");
+      if (weaveTarget && weaveData && openWeaveCard) {
+        const range = doc.createRange();
+        range.selectNodeContents(weaveTarget);
+        const interaction = interactionForRange(range, false);
+        if (interaction) {
+          event.preventDefault();
+          openWeaveCard(interaction, weaveData);
+          return;
+        }
+      }
       const preglossTarget = (event.target as Element | null)?.closest?.("[data-pregloss]");
       const preglossData = preglossTarget?.getAttribute("data-pregloss");
       if (preglossTarget && preglossData && openPreglossCard) {
@@ -1030,6 +1046,7 @@ export function useReaderInteractions({
     openLearningInteraction,
     openPreglossCard,
     openSentenceGlossCard,
+    openWeaveCard,
     pendingSelectionMenuRef,
     pendingWordClickRef,
     readerInteractionGenerationRef,
