@@ -195,6 +195,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
         include_str!("../migrations/079_default_display_name.sql"),
     ),
     (80, include_str!("../migrations/080_pregloss_cache.sql")),
+    (81, include_str!("../migrations/081_pregloss_feedback.sql")),
 ];
 
 fn register_sqlite_vec() {

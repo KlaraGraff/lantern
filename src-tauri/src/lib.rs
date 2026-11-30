@@ -1154,6 +1154,8 @@ pub fn run() {
             // list (saved = 1). See docs/impls/q257-persist-explanations.md.
             commands::explanations::get_cached_explanation,
             commands::pregloss::pregloss_section,
+            commands::pregloss_select::pregloss_visible,
+            commands::pregloss_select::pregloss_feedback,
             commands::explanations::save_explanation,
             commands::explanations::set_explanation_saved,
             commands::explanations::list_explanations,

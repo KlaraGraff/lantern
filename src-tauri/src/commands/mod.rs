@@ -20,6 +20,7 @@ pub mod enhanced_fonts;
 pub mod explanations;
 pub mod followup_difficulty;
 pub mod pregloss;
+pub mod pregloss_select;
 pub mod fonts;
 pub mod language_assessments;
 pub mod level_observation;
