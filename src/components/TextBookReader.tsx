@@ -105,6 +105,9 @@ interface TextBookReaderProps {
  * chunks, and the next one is prepared while the reader is in this one.
  */
 const PREGLOSS_WINDOW_CHARS = 30_000;
+// Comfortably more text than one screen holds, two columns of small type
+// included: the parts that start within it are asked for together.
+const PREGLOSS_SCREEN_CHARS = 8_000;
 
 const NO_PREGLOSS: BlockPregloss[] = [];
 
@@ -800,10 +803,9 @@ function TextBookReader({
    * read again, then prepare the next window. Every failure is silent — the
    * page reads without glosses, as it did before.
    */
-  const requestPreglossAt = useCallback((sourceOffset: number) => {
+  const requestPreglossWindow = useCallback((section: number, sourceOffset: number) => {
     if (!document || !preglossEnabled) return;
     const generation = preglossGenerationRef.current;
-    const section = tocIndexAtOffset(document, sourceOffset);
     const bounds = preglossSectionBounds(section);
     const windowIndex = Math.max(0, Math.floor((sourceOffset - bounds.start) / PREGLOSS_WINDOW_CHARS));
     const range = (target: number, index: number) => {
@@ -821,9 +823,7 @@ function TextBookReader({
       const key = `${next.sectionIndex}:${next.fromChar}`;
       if (preglossRequestedRef.current.has(key) || preglossPrefetchedRef.current.has(key)) return;
       preglossPrefetchedRef.current.add(key);
-      // Show what the next part gets, too: a short section (a title line, a
-      // brief chapter) leaves the next one on the same screen, and the scroll
-      // position alone would never ask for it.
+      // Show what the next part gets, too, so it is ready when it scrolls in.
       void (async () => {
         try {
           await invoke("pregloss_section", next);
@@ -848,6 +848,20 @@ function TextBookReader({
       if (generation === preglossGenerationRef.current) prefetchNext();
     })();
   }, [bookId, document, documentBlocks, preglossEnabled, preglossSectionBounds, storePregloss]);
+
+  // Every part that starts on this screen, not only the one at its top: a
+  // title line or a short chapter leaves the next ones in view too.
+  const requestPreglossAt = useCallback((sourceOffset: number) => {
+    if (!document || !preglossEnabled) return;
+    const first = tocIndexAtOffset(document, sourceOffset);
+    const screenEnd = sourceOffset + PREGLOSS_SCREEN_CHARS;
+    requestPreglossWindow(first, sourceOffset);
+    for (let section = first + 1; section < document.toc.length; section += 1) {
+      const { start } = preglossSectionBounds(section);
+      if (start >= screenEnd) break;
+      requestPreglossWindow(section, start);
+    }
+  }, [document, preglossEnabled, preglossSectionBounds, requestPreglossWindow]);
 
   useEffect(() => {
     requestPreglossAtRef.current = requestPreglossAt;
