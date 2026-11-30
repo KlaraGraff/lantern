@@ -5,6 +5,8 @@ import { SENTENCE_GLOSS_ENABLED_SETTING_KEY } from "./sentence-gloss.ts";
 export const PREGLOSS_ENABLED_SETTING_KEY = "auto_analysis_enabled_pregloss";
 /** The Chinese-book weave switch, an auto-analysis job like pregloss. */
 export const WEAVE_ENABLED_SETTING_KEY = "auto_analysis_enabled_weave";
+/** The most of a Chinese section weave may swap, in percent of its words. */
+export const WEAVE_MAX_PERCENT_SETTING_KEY = "weave_max_percent";
 
 export const READING_ASSISTANCE_SETTINGS_CHANGED = "reading-assistance-settings-changed";
 
@@ -27,6 +29,7 @@ export const READING_ASSISTANCE_SETTING_KEYS = [
   PREGLOSS_ENABLED_SETTING_KEY,
   SENTENCE_GLOSS_ENABLED_SETTING_KEY,
   WEAVE_ENABLED_SETTING_KEY,
+  WEAVE_MAX_PERCENT_SETTING_KEY,
 ] as const;
 
 export async function notifyReadingAssistanceSettingsChanged(keys: string[]) {

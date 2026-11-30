@@ -4,6 +4,8 @@ import {
   installWeave,
   planWeave,
   planWeaveInBlocks,
+  clampWeavePercent,
+  parseWeavePercent,
   weaveBudget,
   weaveOccurrences,
   withClaimedAnchors,
@@ -38,6 +40,39 @@ test("occurrences are plain, non-overlapping substring matches", () => {
 test("budget is about 3% of the section's words, at least one", () => {
   assert.equal(weaveBudget("abc"), 1);
   assert.equal(weaveBudget("天".repeat(1600)), 30);
+});
+
+test("the budget follows the reader's ceiling, kept within 1% to 10%", () => {
+  const text = "天".repeat(1600);
+  assert.equal(weaveBudget(text, 1), 10);
+  assert.equal(weaveBudget(text, 5), 50);
+  assert.equal(weaveBudget(text, 10), 100);
+  assert.equal(weaveBudget(text, 25), 100);
+  assert.equal(weaveBudget(text, 0), 10);
+  assert.equal(clampWeavePercent(Number.NaN), 3);
+  assert.equal(clampWeavePercent(4.4), 4);
+  assert.equal(parseWeavePercent(undefined), 3);
+  assert.equal(parseWeavePercent(""), 3);
+  assert.equal(parseWeavePercent("7"), 7);
+  assert.equal(parseWeavePercent("abc"), 3);
+});
+
+test("a higher ceiling swaps more where there are words to swap", () => {
+  // 400 one-clause sentences, each with one candidate: 1000 words in all.
+  const text = "他犹豫了。".repeat(400);
+  const count = (percent?: number) => planWeave(text, [item("犹豫", "hesitate")], { percent }).placements.length;
+  assert.equal(count(), 30);
+  assert.equal(count(1), 10);
+  assert.equal(count(10), 100);
+  const blocks = [{ start: 0, text }];
+  assert.equal(planWeaveInBlocks(blocks, [item("犹豫", "hesitate")], 5).placed.length, 50);
+});
+
+test("the ceiling is never a quota: too few candidates means fewer swaps", () => {
+  const text = `${"他犹豫了。".repeat(5)}${FILLER}`;
+  const plan = planWeave(text, [item("犹豫", "hesitate")], { percent: 10 });
+  assert.equal(weaveBudget(text, 10) > 200, true);
+  assert.equal(plan.placements.length, 5);
 });
 
 test("at most one per clause and two per sentence", () => {

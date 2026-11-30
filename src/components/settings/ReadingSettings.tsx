@@ -1,7 +1,7 @@
 import { createSettingsSaveFeedback, runSettingsSave } from "./settings-save-feedback";
 import { useCallback, useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, ChevronRight, Download, RotateCcw, Trash2 } from "lucide-react";
+import { Check, ChevronRight, Download, Minus, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import Select from "../ui/Select";
 import Toggle from "../ui/Toggle";
@@ -31,7 +31,13 @@ import {
   type LineSpacing,
 } from "../reader-paragraph-settings";
 import { loadCustomFonts, type CustomFontRecord } from "../custom-fonts";
-import { PREGLOSS_ENABLED_SETTING_KEY, WEAVE_ENABLED_SETTING_KEY, notifyReadingAssistanceSettingsChanged } from "../reading-assistance-events";
+import {
+  PREGLOSS_ENABLED_SETTING_KEY,
+  WEAVE_ENABLED_SETTING_KEY,
+  WEAVE_MAX_PERCENT_SETTING_KEY,
+  notifyReadingAssistanceSettingsChanged,
+} from "../reading-assistance-events";
+import { WEAVE_MAX_PERCENT, WEAVE_MIN_PERCENT, clampWeavePercent, parseWeavePercent } from "../weave";
 import { SENTENCE_GLOSS_ENABLED_SETTING_KEY, SENTENCE_GLOSS_JOB_ID } from "../sentence-gloss";
 import { SETTINGS_ROW_TEXT, SETTINGS_ROW, ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
 import { platform } from "../../services/platform";
@@ -192,6 +198,11 @@ export default function ReadingSettings({
         setWeaveEnabled(!enabled);
       });
   };
+  // Its ceiling: a percent of the section's words, never a quota.
+  const [weavePercent, setWeavePercentState] = useState(() => parseWeavePercent(settings[WEAVE_MAX_PERCENT_SETTING_KEY]));
+  useEffect(() => {
+    setWeavePercentState(parseWeavePercent(settings[WEAVE_MAX_PERCENT_SETTING_KEY]));
+  }, [settings]);
   const [readerTheme, setReaderTheme] = useState<ReaderTheme>(getDefaultReaderTheme());
   const [customTheme, setCustomTheme] = useState<ReaderCustomTheme>(() => parseReaderCustomTheme(null));
   const [readerBackground, setReaderBackground] = useState<ReaderBackground | null>(null);
@@ -437,6 +448,18 @@ export default function ReadingSettings({
         setWritesSettled((count) => count + 1);
       });
   }, [saveBulk, showSavedToast, t]);
+
+  // The reader redraws its swaps when told; the number is clamped here so a
+  // fast double tap cannot step past the range the buttons show.
+  const setWeavePercent = (value: number) => {
+    const next = clampWeavePercent(value);
+    if (next === weavePercent) return;
+    setWeavePercentState(next);
+    void persist({ [WEAVE_MAX_PERCENT_SETTING_KEY]: String(next) }, { toast: true }).then((saved) => {
+      if (saved) void notifyReadingAssistanceSettingsChanged([WEAVE_MAX_PERCENT_SETTING_KEY]).catch(() => {});
+      else setWeavePercentState(weavePercent);
+    });
+  };
 
   // One write for all twenty rows, and deliberately not recorded as applied:
   // `saveBulk` pushes the new values back into `settings`, and the effect above
@@ -1154,14 +1177,53 @@ export default function ReadingSettings({
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.sentenceGloss.hint")}</p>
         </div>
         <Toggle label={t("settings.reading.sentenceGloss.title")} checked={sentenceGlossEnabled} onChange={setSentenceGloss} />
-        </div>
-        <div className={SETTINGS_ROW}>
-          <div className={SETTINGS_ROW_TEXT}>
+      </div>
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.weave.title")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.weave.hint")}</p>
         </div>
         <Toggle label={t("settings.reading.weave.title")} checked={weaveEnabled} onChange={setWeave} />
       </div>
+      {/* The weave ceiling belongs to the switch above, so it only shows
+          while weave is on. A stepper like vocabulary assist's limit. */}
+      {weaveEnabled && (
+        <div className="flex items-center justify-between gap-4 pb-3">
+          <div className="min-w-0">
+            <p className="text-[13px] font-medium text-text-primary">{t("settings.reading.weave.limit", { percent: weavePercent })}</p>
+            <p className="mt-0.5 text-[11px] leading-[17px] text-text-muted">{t("settings.reading.weave.limitHint")}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1 rounded-lg bg-bg-input p-1">
+            <button
+              type="button"
+              onClick={() => setWeavePercent(weavePercent - 1)}
+              disabled={weavePercent <= WEAVE_MIN_PERCENT}
+              aria-label={t("settings.reading.weave.limitFewer")}
+              title={t("settings.reading.weave.limitFewer")}
+              className="flex size-[30px] items-center justify-center rounded-md text-text-secondary hover:bg-bg-surface hover:text-text-primary disabled:opacity-35 disabled:hover:bg-transparent"
+            >
+              <Minus size={14} />
+            </button>
+            <span
+              role="status"
+              aria-label={t("settings.reading.weave.limit", { percent: weavePercent })}
+              className="min-w-[44px] text-center text-[14px] font-semibold text-text-primary tabular-nums"
+            >
+              {weavePercent}%
+            </span>
+            <button
+              type="button"
+              onClick={() => setWeavePercent(weavePercent + 1)}
+              disabled={weavePercent >= WEAVE_MAX_PERCENT}
+              aria-label={t("settings.reading.weave.limitMore")}
+              title={t("settings.reading.weave.limitMore")}
+              className="flex size-[30px] items-center justify-center rounded-md text-text-secondary hover:bg-bg-surface hover:text-text-primary disabled:opacity-35 disabled:hover:bg-transparent"
+            >
+              <Plus size={14} />
+            </button>
+          </div>
+        </div>
+      )}
       {/* Restore defaults — last row, because it undoes every row above it. */}
       <div className="border-t border-border-light">
         <div className={SETTINGS_ROW}>

@@ -88,7 +88,13 @@ import {
   type PlacedSentence,
   type VisibleSentenceGloss,
 } from "../../components/sentence-gloss";
-import { WEAVE_CHANGED_EVENT, installWeave, withClaimedAnchors, type VisibleWeave } from "../../components/weave";
+import {
+  WEAVE_CHANGED_EVENT,
+  WEAVE_DEFAULT_PERCENT,
+  installWeave,
+  withClaimedAnchors,
+  type VisibleWeave,
+} from "../../components/weave";
 import {
   AUTO_LINE_SPACING_CJK,
   AUTO_LINE_SPACING_LATIN,
@@ -403,6 +409,8 @@ interface UseFoliateAnnotationsOptions {
   sentenceGlossEnabled?: boolean;
   /** Chinese-book weave (an auto-analysis job, default off). */
   weaveEnabled?: boolean;
+  /** Weave's ceiling, in percent of a section's words. */
+  weavePercent?: number;
   readerSettingsRef: MutableRefObject<ReaderSettingsState>;
   viewRef: MutableRefObject<FoliateView | null>;
   markerStyle: MarkerStyleConfig;
@@ -438,6 +446,7 @@ export function useFoliateAnnotations({
   preglossEnabled = false,
   sentenceGlossEnabled = false,
   weaveEnabled = false,
+  weavePercent = WEAVE_DEFAULT_PERCENT,
   readerSettingsRef,
   viewRef,
   markerStyle,
@@ -688,6 +697,7 @@ export function useFoliateAnnotations({
       const claimed = weaveClaimedRef.current.get(index) ?? new Map<string, number>();
       const anchors = installWeave(doc, withClaimedAnchors(weaveRef.current.get(index) ?? [], claimed), {
         uniformLineHeight: isAutoLineSpacing(lineSpacing) ? AUTO_LINE_SPACING_CJK : Number(lineSpacing),
+        percent: weavePercent,
       });
       if (anchors.length === 0) return;
       anchors.forEach((anchor) => claimed.set(anchor.quote, anchor.ordinal));
@@ -982,6 +992,7 @@ export function useFoliateAnnotations({
     t,
     viewRef,
     weaveEnabled,
+    weavePercent,
   ]);
 
   useEffect(() => {
@@ -1390,7 +1401,7 @@ export function useFoliateAnnotations({
     readerSettings.showNewVocabMarkers,
     readerSettings.showLearningMarkers,
   ].join(":");
-  const passiveVocabSignature = `${passiveVocab.enabled}:${passiveVocab.style}:${passiveVocab.limit}:${preglossEnabled}:${weaveEnabled}:${preglossEnabled || weaveEnabled ? readerSettings.lineSpacing : ""}:${sentenceGlossEnabled}`;
+  const passiveVocabSignature = `${passiveVocab.enabled}:${passiveVocab.style}:${passiveVocab.limit}:${preglossEnabled}:${weaveEnabled}:${weavePercent}:${preglossEnabled || weaveEnabled ? readerSettings.lineSpacing : ""}:${sentenceGlossEnabled}`;
   // Theme is in here too, not just the toggle: the chapter-end line's colour is
   // baked into inline styles at install time (the iframe cannot see the host's
   // CSS variables), so a theme switch has to force a reinstall to repaint it,
