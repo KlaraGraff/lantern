@@ -6,6 +6,8 @@ import {
   cleanupPassiveVocabAnnotations,
   formatPassiveVocabSummary,
   installPassiveVocabAnnotations,
+  passiveVocabGlossFontPx,
+  RUBY_GLOSS_MIN_PX,
   parsePassiveVocabSettings,
   passiveVocabGlossShifts,
   passiveVocabLabel,
@@ -598,4 +600,72 @@ test("unmeasurable glosses are skipped rather than shifted by NaN", () => {
     { left: undefined as unknown as number, right: 20, top: 10, bottom: 24 },
   ]);
   assert.deepEqual(shifts, [0, 0, 0]);
+});
+
+// Two kinds of gloss share one position and one size, and are told apart only
+// by ink: a word the reader looked up sits on a dotted rule, a gloss Lantern
+// added ahead of time is fainter and has no rule. No new colour, so every
+// paper theme and colour-blind readers see the same distinction.
+test("saved glosses carry a dotted rule; preglosses are fainter and unruled", () => {
+  const { doc } = createFakeDoc();
+  installPassiveVocabAnnotations({
+    doc,
+    annotations: [
+      { cfi: "epubcfi(/6/2)", label: "憔悴的", stage: "definition" },
+      { cfi: "epubcfi(/6/4)", label: "抹去", stage: "definition", kind: "pregloss" },
+    ],
+    resolveRange: () => fakeRange({ left: 10, top: 100, width: 20 }),
+    style: "ruby",
+  });
+  const wrappers = doc.querySelectorAll("[data-passive-vocab-root]") as unknown as FakeLike[];
+  // No kind means a saved word, so every existing caller keeps its meaning.
+  assert.deepEqual(wrappers.map((w) => w.getAttribute("data-passive-vocab-kind")), ["saved", "pregloss"]);
+  const css = (doc.querySelectorAll("[data-passive-vocab-style]") as unknown as { textContent: string }[])[0]
+    .textContent.replace(/\s+/g, " ");
+  assert.match(css, /ruby\[data-passive-vocab-kind="saved"\] \{[^}]*border-bottom: 1px dotted/);
+  assert.match(css, /ruby\[data-passive-vocab-kind="pregloss"\]::before \{[^}]*opacity: \.38/);
+  assert.doesNotMatch(css, /data-passive-vocab-kind="pregloss"\] \{[^}]*border/);
+});
+
+test("margin glosses follow the same split", () => {
+  const { doc, allElements } = createFakeDoc({ innerWidth: 1200 });
+  installPassiveVocabAnnotations({
+    doc,
+    annotations: [
+      { cfi: "epubcfi(/6/2)", label: "憔悴的", stage: "definition" },
+      { cfi: "epubcfi(/6/4)", label: "抹去", stage: "definition", kind: "pregloss" },
+    ],
+    resolveRange: () => fakeRange({ left: 10, top: 100, width: 20 }),
+    style: "margin",
+  });
+  const anchors = allElements.filter((el) => el.className === "lantern-passive-vocab-anchor");
+  assert.equal(anchors.length, 2);
+  assert.match(anchors[0].style.borderBottom ?? "", /dotted/);
+  assert.equal(anchors[1].style.borderBottom, undefined);
+  const notes = allElements.filter((el) => el.hasAttribute("data-passive-vocab-margin-label"));
+  assert.deepEqual(notes.map((n) => n.getAttribute("data-passive-vocab-kind")), ["saved", "pregloss"]);
+  assert.equal(notes[1].style.opacity, "0.6");
+});
+
+// Half of an 18px body is 9px, which a 1080p Windows screen renders as a smudge
+// of Chinese. The gloss never goes below the floor, and the strip reserved
+// above the word grows with it so a floored gloss cannot touch the line above.
+test("the ruby gloss has a minimum size, and the reserved strip grows to fit it", () => {
+  assert.equal(passiveVocabGlossFontPx(18), RUBY_GLOSS_MIN_PX);
+  assert.equal(passiveVocabGlossFontPx(14), RUBY_GLOSS_MIN_PX);
+  assert.equal(passiveVocabGlossFontPx(28), 14);
+  const { doc } = createFakeDoc();
+  installPassiveVocabAnnotations({
+    doc,
+    annotations: [{ cfi: "epubcfi(/6/2)", label: "憔悴的", stage: "definition" }],
+    resolveRange: () => fakeRange({ left: 10, top: 100, width: 20 }),
+    style: "ruby",
+  });
+  const css = (doc.querySelectorAll("[data-passive-vocab-style]") as unknown as { textContent: string }[])[0]
+    .textContent.replace(/\s+/g, " ");
+  assert.match(css, new RegExp(`font: 400 max\\(${RUBY_GLOSS_MIN_PX}px, 0\\.5em\\)`));
+  const reserve = /margin-top: max\([\d.]+em, ([\d.]+)px\)/.exec(css);
+  assert.ok(reserve, "reserve has a px floor");
+  // Floor gloss line box (1.1) plus its 0.1em gap must fit inside the reserve.
+  assert.ok(Number(reserve[1]) >= RUBY_GLOSS_MIN_PX * 1.2);
 });
