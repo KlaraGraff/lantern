@@ -20,6 +20,16 @@
 // A gloss is `ruby[data-passive-vocab-root][data-passive-vocab-kind="pregloss"]`
 // with its meaning in `data-passive-vocab-ruby-text`, drawn by `::before`; a
 // tap on it opens a dialog labelled `learningCard.pregloss.title`.
+//
+// Sentence translations (英文书难句译文), the same two places: an empty
+// `[data-sentence-gloss]` (its card JSON) with the Chinese line in
+// `data-sentence-gloss-text`, drawn by `::before`, `display: block`, right
+// before its sentence. A tap opens `[data-sentence-gloss-card]` with 这句我懂 /
+// 详细讲讲 (I get this one / Explain more); 这句我懂 takes the line away.
+//
+// Last, the interface goes English (setting `language` and the
+// `lantern-language` cache, then a reload) and a pregloss card's footer
+// buttons must sit on one line.
 (() => {
   if (window.__lanternPreglossE2E) return;
   const config = window.__LANTERN_PREGLOSS_E2E ?? {};
@@ -51,6 +61,11 @@
     ["加入生词本", "Add to vocabulary"],
     ["详细讲讲", "Explain more"],
   ];
+  const SENTENCE = "[data-sentence-gloss]";
+  const SENTENCE_CARD = "[data-sentence-gloss-card]";
+  const SENTENCE_KNOW = ["这句我懂", "I get this one"];
+  const SENTENCE_EXPLAIN = ["详细讲讲", "Explain more"];
+  const LANGUAGE_CACHE = "lantern-language";
 
   /**
    * Every pregloss gloss of one book, with the frame it sits in (null for the
@@ -69,6 +84,57 @@
       }
     }
     return found;
+  }
+
+  /** Every sentence translation line of one book, like `glossElements`. */
+  function sentenceElements(kind) {
+    if (kind === "text") {
+      return [...document.querySelectorAll(`.text-book-reader ${SENTENCE}`)].map((element) => ({ element, frame: null }));
+    }
+    const found = [];
+    for (const view of document.querySelectorAll("foliate-view")) {
+      for (const { doc } of view.renderer?.getContents?.() ?? []) {
+        const frame = doc?.defaultView?.frameElement ?? null;
+        for (const element of doc?.querySelectorAll?.(SENTENCE) ?? []) found.push({ element, frame });
+      }
+    }
+    return found;
+  }
+
+  /** What a line's `data-sentence-gloss` JSON says (key and sentence), or {}. */
+  function sentencePayload(element) {
+    try {
+      return JSON.parse(element.getAttribute("data-sentence-gloss")) ?? {};
+    } catch {
+      return {};
+    }
+  }
+
+  /**
+   * The book text right after a translation line: its first character's box
+   * (same coordinates as the line's own), and the first characters of what
+   * follows with whitespace dropped, to compare with the sentence's.
+   */
+  function textAfter(line, length) {
+    const doc = line.ownerDocument;
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    walker.currentNode = line;
+    let rect = null;
+    let text = "";
+    for (let node = walker.nextNode(); node && text.length < length; node = walker.nextNode()) {
+      if (node.parentElement?.closest(SENTENCE)) continue;
+      for (let i = 0; i < node.data.length && text.length < length; i += 1) {
+        if (/\s/.test(node.data[i])) continue;
+        if (!rect) {
+          const range = doc.createRange();
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          rect = range.getBoundingClientRect();
+        }
+        text += node.data[i];
+      }
+    }
+    return { rect, text };
   }
 
   /** Where an element is on the page, frame offset included. */
@@ -260,6 +326,191 @@
     return true;
   };
 
+  /** One translation line as the reader sees it. */
+  function describeSentence({ element, frame }) {
+    const view = element.ownerDocument.defaultView;
+    const own = view.getComputedStyle(element);
+    const before = view.getComputedStyle(element, "::before");
+    const box = element.getBoundingClientRect();
+    const payload = sentencePayload(element);
+    const want = String(payload.sentence ?? "").replace(/\s+/g, "").slice(0, 24);
+    const after = textAfter(element, want.length || 24);
+    const rect = pageRect(element, frame);
+    return {
+      key: payload.key ?? null,
+      sentence: String(payload.sentence ?? "").slice(0, 80),
+      translation: element.getAttribute("data-sentence-gloss-text"),
+      drawn: before.content,
+      display: own.display,
+      empty: element.childNodes.length === 0,
+      // The line ends at or above the top of the sentence's first letter.
+      above: Boolean(after.rect) && box.height > 0 && box.bottom <= after.rect.top + 1,
+      lineBottom: r1(box.bottom),
+      textTop: after.rect ? r1(after.rect.top) : null,
+      beforeSentence: want.length > 0 && after.text === want,
+      onScreen: onScreen(rect),
+      rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+    };
+  }
+
+  /**
+   * Waits for translation lines, then for their number to hold still for two
+   * seconds, like `waitForGlosses`. Null when none came in `ms`.
+   */
+  steps.waitForSentences = async ({ kind, ms = 90_000 }) => {
+    const end = Date.now() + ms;
+    let count = 0;
+    let since = Date.now();
+    for (;;) {
+      const now = sentenceElements(kind).length;
+      if (now !== count) {
+        count = now;
+        since = Date.now();
+      }
+      if (count > 0 && Date.now() - since >= 2000) break;
+      if (Date.now() > end) {
+        if (count === 0) return null;
+        break;
+      }
+      await sleep(250);
+    }
+    await sleep(300);
+    const lines = sentenceElements(kind).map(describeSentence);
+    const checks = {
+      count: lines.length,
+      onScreen: lines.filter((line) => line.onScreen).length,
+      // WebView2 resolves `attr()` in the computed `content`, WKWebView may not.
+      notDrawn: lines.filter((line) => !line.translation || ["", "none", "normal"].includes(line.drawn)).map((line) => line.sentence),
+      notBlock: lines.filter((line) => line.display !== "block").map((line) => `${line.sentence}: ${line.display}`),
+      notEmpty: lines.filter((line) => !line.empty).map((line) => line.sentence),
+      notAbove: lines.filter((line) => !line.above).map((line) => `${line.sentence}: line ends ${line.lineBottom}, text starts ${line.textTop}`),
+      notBeforeSentence: lines.filter((line) => !line.beforeSentence).map((line) => line.sentence),
+      noKey: lines.filter((line) => !line.key).map((line) => line.sentence),
+    };
+    checks.pass = checks.count > 0 && checks.onScreen > 0
+      && ["notDrawn", "notBlock", "notEmpty", "notAbove", "notBeforeSentence", "noKey"].every((key) => checks[key].length === 0);
+    return { lines, checks };
+  };
+
+  /** The first translation line on screen: its key, and where to tap it. */
+  steps.sentenceTarget = ({ kind }) => {
+    const entry = sentenceElements(kind).find(({ element, frame }) => onScreen(pageRect(element, frame)));
+    if (!entry) return null;
+    const rect = pageRect(entry.element, entry.frame);
+    return {
+      key: sentencePayload(entry.element).key ?? null,
+      translation: entry.element.getAttribute("data-sentence-gloss-text"),
+      point: { x: r1(rect.left + rect.width / 2), y: r1(rect.top + rect.height / 2) },
+      rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+    };
+  };
+
+  /** The tap on a translation line as a click event (macOS has no input path). */
+  steps.sentenceTap = ({ kind }) => {
+    const entry = sentenceElements(kind).find(({ element, frame }) => onScreen(pageRect(element, frame)));
+    if (!entry) return null;
+    const { element } = entry;
+    const view = element.ownerDocument.defaultView;
+    const { inner } = pageRect(element, entry.frame);
+    const target = steps.sentenceTarget({ kind });
+    element.dispatchEvent(new view.MouseEvent("click", {
+      bubbles: true, cancelable: true, composed: true, view, clientX: inner.x, clientY: inner.y, button: 0, detail: 1,
+    }));
+    return target;
+  };
+
+  const sentenceCard = () => document.querySelector(SENTENCE_CARD);
+  const buttonLabels = (element) => [...element.querySelectorAll("button")].map((button) => button.innerText.trim()).filter(Boolean);
+
+  /** Waits for the sentence card and checks its two buttons. */
+  steps.waitForSentenceCard = async ({ translation }) => {
+    const element = await waitFor(sentenceCard, `${SENTENCE_CARD} (SentenceGlossCard's root) after tapping a translation line`, 15_000);
+    await sleep(600);
+    const text = element.innerText;
+    const labels = buttonLabels(element);
+    const { left, top, width, height } = element.getBoundingClientRect();
+    const checks = {
+      know: labels.some((label) => SENTENCE_KNOW.includes(label)),
+      explain: labels.some((label) => SENTENCE_EXPLAIN.includes(label)),
+      onScreen: onScreen({ left, top, width, height }),
+    };
+    checks.pass = Object.values(checks).every(Boolean);
+    return {
+      text: text.slice(0, 300),
+      labels,
+      translationShown: Boolean(translation) && text.includes(translation),
+      rect: { left: r1(left), top: r1(top), width: r1(width), height: r1(height) },
+      checks,
+    };
+  };
+
+  /** Escape on the sentence card; whether it went (not a failure if not). */
+  steps.closeSentenceCard = async () => {
+    if (!sentenceCard()) return true;
+    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    try {
+      await waitFor(() => !sentenceCard(), "the sentence card to close", 3000);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  /** Presses 这句我懂 on the open sentence card; the tapped line must go. */
+  steps.sentenceKnow = async ({ kind, key }) => {
+    const element = sentenceCard();
+    if (!element) throw new Error(`no ${SENTENCE_CARD} open to press ${SENTENCE_KNOW[0]} on`);
+    const button = [...element.querySelectorAll("button")].find((item) => SENTENCE_KNOW.includes(item.innerText.trim()));
+    if (!button) throw new Error(`the sentence card has no ${SENTENCE_KNOW.join(" / ")} button: ${JSON.stringify(buttonLabels(element))}`);
+    if (!key) throw new Error("the tapped line has no key in its data-sentence-gloss JSON");
+    const start = Date.now();
+    button.click();
+    await waitFor(() => !sentenceElements(kind).some(({ element: line }) => sentencePayload(line).key === key),
+      `the line to go within 10 s after ${SENTENCE_KNOW[0]}`, 10_000);
+    return { ms: Date.now() - start, cardClosed: !sentenceCard(), linesLeft: sentenceElements(kind).length };
+  };
+
+  /**
+   * Switches the interface to English the way the settings page stores it:
+   * the `language` setting and its `lantern-language` cache. Takes effect on
+   * the reload the caller does next; back on the shelf first, so the reload
+   * lands where the driver runs.
+   */
+  steps.useEnglish = async () => {
+    await invoke("set_setting", { key: "language", value: "en" });
+    localStorage.setItem(LANGUAGE_CACHE, "en");
+    if (location.pathname !== "/") {
+      history.pushState({}, "", "/");
+      dispatchEvent(new PopStateEvent("popstate"));
+      await sleep(1000);
+    }
+    return { stored: await invoke("get_setting", { key: "language" }), lang: document.documentElement.lang };
+  };
+
+  /** The open pregloss card's footer: English labels, all on one line. */
+  steps.cardFooter = () => {
+    const element = card();
+    if (!element) throw new Error("no pregloss card open");
+    const buttons = [...element.querySelectorAll("button")]
+      .filter((button) => BUTTONS.some((names) => names.includes(button.innerText.trim())));
+    const labels = buttons.map((button) => button.innerText.trim());
+    const offsetTops = buttons.map((button) => button.offsetTop);
+    const { left, top, width, height } = element.getBoundingClientRect();
+    const checks = {
+      buttons: buttons.length === BUTTONS.length,
+      english: BUTTONS.every(([, english]) => labels.includes(english)),
+      oneLine: offsetTops.length > 0 && Math.max(...offsetTops) - Math.min(...offsetTops) <= 2,
+    };
+    checks.pass = Object.values(checks).every(Boolean);
+    return {
+      labels,
+      offsetTops,
+      widths: buttons.map((button) => r1(button.getBoundingClientRect().width)),
+      rect: { left: r1(left), top: r1(top), width: r1(width), height: r1(height) },
+      checks,
+    };
+  };
+
   /** What the page holds when a step gives up. */
   steps.probe = () => ({
     path: location.pathname,
@@ -268,6 +519,10 @@
     textBook: Boolean(document.querySelector(".text-book-reader")),
     epubGlosses: glossElements("epub").length,
     textGlosses: glossElements("text").length,
+    epubSentences: sentenceElements("epub").length,
+    textSentences: sentenceElements("text").length,
+    sentenceCard: Boolean(sentenceCard()),
+    language: localStorage.getItem(LANGUAGE_CACHE),
     anyRuby: document.querySelectorAll("ruby").length,
     text: document.body.innerText.slice(0, 300),
   });
@@ -284,13 +539,11 @@
     await sleep(ms);
   };
   const report = { failures: [] };
-  /** One book: glosses, then a tap and the card. */
-  const book = async (kind) => {
+  /** Pregloss in one book: glosses, then a tap and the card. */
+  const pregloss = async (kind) => {
     const result = { kind };
     report[kind] = result;
     try {
-      result.open = await steps.open(kind);
-      await hold(`${kind}-opened`, 1500);
       const glosses = await steps.waitForGlosses({ kind });
       if (!glosses) {
         result.status = "no-glosses";
@@ -315,12 +568,117 @@
       await hold(`${kind}-failed`, 2000);
     }
   };
+  /**
+   * Sentence translations in one book: the lines, a tap and the card; in the
+   * text book (checked second) 这句我懂 too, as it hides that sentence in
+   * every book.
+   */
+  const sentences = async (kind, came) => {
+    const name = `${kind}Sentence`;
+    const result = { kind };
+    report[name] = result;
+    try {
+      if (!came) {
+        result.status = "no-lines";
+        result.page = steps.probe();
+        report.failures.push(`${name}: no [data-sentence-gloss] line came`);
+        await hold(`sentence-${kind}-none`, 2000);
+        return;
+      }
+      await steps.closeCard().catch(() => {});
+      Object.assign(result, await steps.waitForSentences({ kind, ms: 10_000 }));
+      await hold(`sentence-${kind}`);
+      result.tapped = steps.sentenceTap({ kind });
+      if (!result.tapped) throw new Error("no translation line on screen to tap");
+      result.card = await steps.waitForSentenceCard(result.tapped);
+      await hold(kind === "epub" ? "sentence-card" : "sentence-card-text");
+      if (kind === "text") {
+        result.know = await steps.sentenceKnow({ kind, key: result.tapped.key });
+        await hold("sentence-text-known", 2000);
+      } else {
+        result.closed = await steps.closeSentenceCard();
+      }
+      if (!result.checks?.pass) throw new Error(`lines: ${JSON.stringify(result.checks)}`);
+      if (!result.card.checks.pass) throw new Error(`card: ${JSON.stringify(result.card.checks)}`);
+      result.status = "pass";
+    } catch (error) {
+      result.status = "fail";
+      result.page = steps.probe();
+      report.failures.push(`${name}: ${error?.message ?? error}`);
+      await hold(`sentence-${kind}-failed`, 2000);
+    }
+  };
+  const book = async (kind) => {
+    let came;
+    try {
+      report[`${kind}Open`] = await steps.open(kind);
+      await hold(`${kind}-opened`, 1500);
+      // Lines first: a line placed over a sentence takes that sentence's
+      // word glosses away, which must not happen under a gloss being tapped.
+      came = await steps.waitForSentences({ kind });
+    } catch (error) {
+      report[kind] = { kind, status: "fail", page: steps.probe() };
+      report.failures.push(`${kind}: could not open: ${error?.message ?? error}`);
+      await hold(`${kind}-failed`, 2000);
+      return;
+    }
+    await pregloss(kind);
+    await sentences(kind, came);
+  };
+  /** After the reload into English: a pregloss card's footer on one line. */
+  const english = async () => {
+    const result = {};
+    report.english = result;
+    try {
+      result.open = await steps.open("epub");
+      const glosses = await steps.waitForGlosses({ kind: "epub" });
+      if (!glosses) throw new Error("no pregloss glosses after switching to English");
+      result.tapped = steps.tap({ kind: "epub" });
+      result.card = await steps.waitForCard(result.tapped);
+      result.footer = steps.cardFooter();
+      await hold("pregloss-card-en");
+      if (!result.card.checks.pass) throw new Error(`card: ${JSON.stringify(result.card.checks)}`);
+      if (!result.footer.checks.pass) throw new Error(`footer: ${JSON.stringify(result.footer)}`);
+      await steps.closeCard();
+      result.status = "pass";
+    } catch (error) {
+      result.status = "fail";
+      result.page = steps.probe();
+      report.failures.push(`english: ${error?.message ?? error}`);
+      await hold("english-failed", 2000);
+    }
+  };
+  // The report so far rides across the reload into English here.
+  const CARRY = "lantern-e2e-pregloss-report";
   const main = async () => {
     // Only the library window drives; a reader window leaves it alone.
     if (location.pathname.startsWith("/reader")) return;
-    await log("START");
-    await book("epub");
-    await book("text");
+    let carried = null;
+    try {
+      carried = sessionStorage.getItem(CARRY);
+      sessionStorage.removeItem(CARRY);
+    } catch {
+      // no session storage: the run cannot have reloaded
+    }
+    if (carried) {
+      Object.assign(report, JSON.parse(carried));
+      await log("ENGLISH");
+      await english();
+    } else {
+      await log("START");
+      await book("epub");
+      await book("text");
+      try {
+        report.useEnglish = await steps.useEnglish();
+        sessionStorage.setItem(CARRY, JSON.stringify(report));
+        await log("RELOAD");
+        location.reload();
+        return;
+      } catch (error) {
+        report.english = { status: "fail" };
+        report.failures.push(`english: could not switch the interface: ${error?.message ?? error}`);
+      }
+    }
     const text = JSON.stringify(report);
     const size = 3500;
     const count = Math.ceil(text.length / size);

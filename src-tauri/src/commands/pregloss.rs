@@ -581,9 +581,11 @@ mod tests {
     /// Seeds the app's data dir for the real-app pregloss check
     /// (`scripts/e2e-pregloss.mjs`, `scripts/e2e-pregloss-macos.sh`): an
     /// English EPUB and an English plain-text book, the first-run card done,
-    /// pregloss switched on, and one keyless LM Studio profile — also the
-    /// background profile pregloss runs on — pointed at `$LANTERN_E2E_AI_URL`,
-    /// where the stand-in AI service answers. No real model or API key.
+    /// pregloss and sentence translations switched on, a Chinese interface,
+    /// reader level B1 (so the stand-in's C2 sentences clear the sentence
+    /// threshold), and one keyless LM Studio profile — also the background
+    /// profile both run on — pointed at `$LANTERN_E2E_AI_URL`, where the
+    /// stand-in AI service answers. No real model or API key.
     #[test]
     #[ignore = "run by scripts/e2e-pregloss.mjs and scripts/e2e-pregloss-macos.sh"]
     fn e2e_pregloss_phase() {
@@ -610,6 +612,9 @@ mod tests {
             for (key, value) in [
                 ("onboarding_state", "done"),
                 ("auto_analysis_enabled_pregloss", "true"),
+                ("auto_analysis_enabled_sentence_gloss", "true"),
+                ("language", "zh"),
+                ("cefr_level", "B1"),
                 ("ai_background_profile_id", "e2e-simulated-ai"),
             ] {
                 conn.execute(
@@ -621,6 +626,15 @@ mod tests {
                 .unwrap();
             }
             assert!(crate::commands::auto_analysis::is_enabled(&conn, JOB_ID));
+            assert!(crate::commands::auto_analysis::is_enabled(
+                &conn,
+                crate::commands::sentence_gloss::JOB_ID
+            ));
+            let threshold = crate::commands::sentence_gloss::load_threshold(&conn).unwrap();
+            assert!(
+                threshold < 6.0,
+                "C2 must clear the sentence threshold ({threshold})"
+            );
         }
         std::fs::write(
             out.join("books.json"),
@@ -631,7 +645,10 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        println!("e2e: seeded {} and {} with pregloss on", epub.id, text.id);
+        println!(
+            "e2e: seeded {} and {} with pregloss and sentence translations on",
+            epub.id, text.id
+        );
     }
 
     #[test]

@@ -5,8 +5,11 @@ name: E2E pregloss
 # reader's AI requests with a stand-in service (scripts/e2e-fake-ai.mjs: no
 # real model, no API key), then in the real app opens an English EPUB and an
 # English plain-text book with pregloss on, checks the small glosses drawn
-# above hard words, taps one and checks its card. Screenshots and the report
-# go up as the `e2e-pregloss-<os>` artifact and, base64, into the log.
+# above hard words, taps one and checks its card; checks the Chinese line
+# drawn above a hard sentence (英文书难句译文), taps it, checks its card and
+# 这句我懂; then, in the English interface, that a pregloss card's buttons sit
+# on one line. Screenshots and the report go up as the `e2e-pregloss-<os>`
+# artifact and, base64, into the log.
 on:
   workflow_dispatch:
   pull_request:
@@ -18,6 +21,9 @@ on:
       - src/components/pregloss.ts
       - src/components/learning-card/PreglossCard.tsx
       - src/components/TextBookReader.tsx
+      - src/components/sentence-gloss.ts
+      - src/components/learning-card/SentenceGlossCard.tsx
+      - src-tauri/src/commands/sentence_gloss.rs
 
 permissions:
   contents: read
