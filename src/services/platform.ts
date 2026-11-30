@@ -156,6 +156,13 @@ export interface PlatformCapabilities {
    * to an actual feature flag.
    */
   readonly hasCellularReachability: boolean;
+  /**
+   * The device has a Taptic engine Lantern can drive — `tauri-plugin-haptics`,
+   * compiled and permitted for mobile targets only (`src/services/haptics.ts`).
+   * Hardware, like `hasCellularReachability`, and exempt from the subset rule
+   * for the same reason: a Mac trackpad has no API Lantern could tap.
+   */
+  readonly hasHaptics: boolean;
 }
 
 /*
@@ -189,6 +196,7 @@ const ABSENT: Capability = {
   hasLocalModelRuntime: false,
   hasEmbeddingIndex: false,
   hasCellularReachability: false,
+  hasHaptics: false,
 };
 
 const DESKTOP: Capability = {
@@ -218,6 +226,7 @@ const MOBILE: Capability = {
   ...ABSENT,
   isMobile: true,
   hasSafeAreaInset: true,
+  hasHaptics: true,
 };
 
 const BY_PLATFORM: Record<PlatformId, Capability> = {

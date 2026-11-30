@@ -7,7 +7,7 @@ import Button from "../ui/Button";
 import Toggle from "../ui/Toggle";
 import Select from "../ui/Select";
 import { platform } from "../../services/platform";
-import { ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
+import { SETTINGS_ROW_TEXT, SETTINGS_ROW, ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
 import { CELLULAR_CONSENT_SETTING_KEY, type CellularDownloadConsent } from "../../hooks/useBooks";
 
 interface PeerInfo {
@@ -309,8 +309,8 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
             the button. Screen 19 of the mockup has no folder row at all. */}
         {platform.hasFileReveal && (
           <>
-            <div className="flex items-center justify-between min-h-[73px] gap-4">
-              <div className="min-w-0">
+            <div className={SETTINGS_ROW}>
+              <div className={SETTINGS_ROW_TEXT}>
                 <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
                   {t("settings.librarySync.folder")}
                 </p>
@@ -332,7 +332,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
           </>
         )}
         {/* Sync toggle */}
-        <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
+        <div className={SETTINGS_ROW}>
           {busy || initialStatusLoading ? (
             <div className="flex items-center gap-2">
               <Loader2 size={16} className="text-text-muted animate-spin" />
@@ -493,7 +493,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
         {platform.hasCellularReachability && (
           <>
             <div className="h-px bg-border-light mt-4" />
-            <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
+            <div className={SETTINGS_ROW}>
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
                   {t("settings.library.cellularConsent.label")}

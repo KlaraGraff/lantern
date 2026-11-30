@@ -33,7 +33,7 @@ import {
 import { loadCustomFonts, type CustomFontRecord } from "../custom-fonts";
 import { PREGLOSS_ENABLED_SETTING_KEY, WEAVE_ENABLED_SETTING_KEY, notifyReadingAssistanceSettingsChanged } from "../reading-assistance-events";
 import { SENTENCE_GLOSS_ENABLED_SETTING_KEY, SENTENCE_GLOSS_JOB_ID } from "../sentence-gloss";
-import { ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
+import { SETTINGS_ROW_TEXT, SETTINGS_ROW, ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
 import { platform } from "../../services/platform";
 import {
   PageTurnBindingButton,
@@ -53,7 +53,7 @@ import ReaderBackgroundSettings from "./ReaderBackgroundSettings";
 import Button from "../ui/Button";
 import ConfirmDialog from "./ConfirmDialog";
 import { buildReadingDefaultSettings } from "./reading-defaults";
-import { acceptedNumberDraft } from "./number-draft";
+import Stepper from "../ui/Stepper";
 import { createDefaultReaderSettings } from "../../pages/reader/useReaderSettingsSync";
 import {
   addPendingWrites,
@@ -113,44 +113,6 @@ const READER_THEME_OPTIONS: {
 ];
 
 const CUSTOM_THEME_PRESETS = ["#F4E6C7", "#DDE8D8", "#DDE7F1", "#E7DDEC", "#D8D9DC"] as const;
-
-// A keystroke that leaves a valid value goes straight into the caller's state;
-// one that does not ("2" on the way to "24", an emptied field) stays as a draft
-// on screen only, and is dropped at blur. Nothing is written until `onBlur`
-// (Enter blurs too), which is why the caller has to know when one of these has
-// focus — see `reading-rehydration.ts`.
-function NumberInput({ value, onChange, onFocus, onBlur, suffix, min, max }: {
-  value: number;
-  onChange: (v: number) => void;
-  onFocus: () => void;
-  onBlur: () => void;
-  suffix?: string;
-  min?: number;
-  max?: number;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  return (
-    <div className="flex items-center gap-1 shrink-0 w-[90px] justify-end">
-      <input
-        type="number"
-        value={draft ?? value}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          const v = acceptedNumberDraft(e.target.value, min, max);
-          if (v !== null) onChange(v);
-        }}
-        onFocus={onFocus}
-        onBlur={() => {
-          setDraft(null);
-          onBlur();
-        }}
-        onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-        className="field-soft w-[64px] h-8 bg-white dark:bg-bg-surface rounded-[10px] px-2 text-[13px] font-medium text-text-secondary text-center outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-      />
-      <span className="text-[12px] text-text-muted w-[16px] text-left">{suffix}</span>
-    </div>
-  );
-}
 
 /** The section shows either its own list or the vocabulary-assist sub-page. */
 type ReadingView = "list" | "passiveVocab";
@@ -501,12 +463,15 @@ export default function ReadingSettings({
   // also where the hold on its group is lifted: by then the digits are on their
   // way to the store and recorded as applied, and the same render that clears
   // the focus re-runs the effect above.
+  // A typed value is written at blur (Enter blurs too); a −/+ press is final at
+  // once and written straight away, without ever focusing the number.
   const numberRow = (key: string, value: number) => ({
     onFocus: () => setFocusedNumberKey(key),
     onBlur: () => {
       setFocusedNumberKey(null);
       void persist({ [key]: String(value) });
     },
+    onStep: (next: number) => void persist({ [key]: String(next) }),
   });
 
   const refreshCustomFonts = useCallback(async () => {
@@ -559,12 +524,14 @@ export default function ReadingSettings({
       </div>
       <div className="h-px bg-border-light" />
       {/* Theme */}
-      <div className="flex items-center justify-between gap-4 min-h-[88px] py-2">
-        <div className="min-w-0">
+      {/* The swatch row is the widest control in Settings: on a phone it always
+          wraps under its label, and spreads across the line once it has. */}
+      <div className="flex items-center justify-between gap-x-4 gap-y-2.5 min-h-[88px] py-2 max-md:flex-wrap">
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.theme")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.themeHint")}</p>
         </div>
-        <div className="grid grid-cols-6 gap-1 shrink-0">
+        <div className="grid grid-cols-6 gap-1 shrink-0 max-md:grow">
           {READER_THEME_OPTIONS.map((theme) => (
             <button
               key={theme.value}
@@ -622,8 +589,8 @@ export default function ReadingSettings({
         />
       )}
       {/* Font Family */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.fontFamily")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.fontFamilyHint")}</p>
         </div>
@@ -637,8 +604,8 @@ export default function ReadingSettings({
       {/* 中文字体 —— 和西文分开选。CSS 的字体匹配是逐字符的，一条链里排在
           通用关键字前面的中文字族会抢走它能渲染的西文字符，所以两边必须各自
           成链，不能共用一个下拉。 */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.cjkFontFamily")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.cjkFontFamilyHint")}</p>
         </div>
@@ -747,16 +714,16 @@ export default function ReadingSettings({
         </div>
       )}
       {/* Font Size */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.fontSize")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.fontSizeHint")}</p>
         </div>
-        <NumberInput value={fontSize} onChange={setFontSize} {...numberRow("font_size", fontSize)} suffix="px" min={FONT_SIZE_MIN} max={FONT_SIZE_MAX} />
+        <Stepper label={t("settings.layout.fontSize")} value={fontSize} onChange={setFontSize} {...numberRow("font_size", fontSize)} suffix="px" min={FONT_SIZE_MIN} max={FONT_SIZE_MAX} />
       </div>
       {/* Shrink the font on narrow windows */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.narrowFontShrink")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.narrowFontShrinkHint")}</p>
         </div>
@@ -772,8 +739,8 @@ export default function ReadingSettings({
       {/* Line Spacing —— 默认「自动」，按脚本分（中文 1.8 / 西文 1.6）。数字
           框没法表达「自动」，所以自动态下它显示两个默认值之间的落点，右边挂
           一句说明；一旦手输数字就接管成具体值，再想回自动点行尾的链接。 */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.lineSpacing")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">
             {isAutoLineSpacing(lineSpacing) ? t("settings.layout.lineSpacingAutoHint") : t("settings.layout.lineSpacingHint")}
@@ -788,7 +755,8 @@ export default function ReadingSettings({
             </button>
           )}
         </div>
-        <NumberInput
+        <Stepper
+          label={t("settings.layout.lineSpacing")}
           value={isAutoLineSpacing(lineSpacing) ? AUTO_LINE_SPACING_THUMB : lineSpacing}
           onChange={setLineSpacing}
           onFocus={() => setFocusedNumberKey("line_spacing")}
@@ -799,26 +767,29 @@ export default function ReadingSettings({
             setFocusedNumberKey(null);
             if (!isAutoLineSpacing(lineSpacing)) void persist({ line_spacing: String(lineSpacing) });
           }}
+          // A press leaves 自动 for a real number, so it is written like any other.
+          onStep={(next) => void persist({ line_spacing: String(next) })}
           suffix="x"
+          step={0.1}
           min={1}
           max={3}
         />
       </div>
       {/* Character Spacing */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.charSpacing")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.charSpacingHint")}</p>
         </div>
-        <NumberInput value={charSpacing} onChange={setCharSpacing} {...numberRow("char_spacing", charSpacing)} suffix="%" min={-5} max={20} />
+        <Stepper label={t("settings.layout.charSpacing")} value={charSpacing} onChange={setCharSpacing} {...numberRow("char_spacing", charSpacing)} suffix="%" min={-5} max={20} />
       </div>
       {/* Word Spacing */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.wordSpacing")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.wordSpacingHint")}</p>
         </div>
-        <NumberInput value={wordSpacing} onChange={setWordSpacing} {...numberRow("word_spacing", wordSpacing)} suffix="%" min={-10} max={50} />
+        <Stepper label={t("settings.layout.wordSpacing")} value={wordSpacing} onChange={setWordSpacing} {...numberRow("word_spacing", wordSpacing)} suffix="%" min={-10} max={50} />
       </div>
       {/* Margins */}
       <div className="border-y border-border-light py-4">
@@ -876,12 +847,12 @@ export default function ReadingSettings({
           </p>
         )}
       </div>
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.margins")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.marginsHint")}</p>
         </div>
-        <NumberInput value={margins} onChange={setMargins} {...numberRow("margins", margins)} suffix="%" min={0} max={30} />
+        <Stepper label={t("settings.layout.margins")} value={margins} onChange={setMargins} {...numberRow("margins", margins)} suffix="%" min={0} max={30} />
       </div>
       {/* 翻页与进度 — the five "set once and forget" rows Aa used to duplicate
           as per-book overrides. This section is now their only home; Aa keeps
@@ -891,8 +862,8 @@ export default function ReadingSettings({
       </div>
       <div className="h-px bg-border-light" />
       {/* Default Page Flow */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.readingMode")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.readingModeHint")}</p>
         </div>
@@ -911,8 +882,8 @@ export default function ReadingSettings({
         />
       </div>
       {/* Default Page Layout */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.pageLayout")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.pageLayoutHint")}</p>
         </div>
@@ -931,8 +902,8 @@ export default function ReadingSettings({
         />
       </div>
       {/* Page-turn Animation */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.pageTurnAnimation")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.pageTurnAnimationHint")}</p>
         </div>
@@ -957,8 +928,8 @@ export default function ReadingSettings({
           no tap zones to redirect, and offering the toggle there would promise
           a behavior the click never has. */}
       {coarsePointer && (
-        <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-          <div className="min-w-0">
+        <div className={SETTINGS_ROW}>
+          <div className={SETTINGS_ROW_TEXT}>
             <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.oneHandMode")}</p>
             <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.oneHandModeHint")}</p>
           </div>
@@ -975,8 +946,8 @@ export default function ReadingSettings({
       {/* Peek the contents from the left edge — a mouse gesture, so the row
           is shown only where there is a mouse to rest. */}
       {!coarsePointer && (
-        <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-          <div className="min-w-0">
+        <div className={SETTINGS_ROW}>
+          <div className={SETTINGS_ROW_TEXT}>
             <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.edgePeek")}</p>
             <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.edgePeekHint")}</p>
           </div>
@@ -1006,8 +977,8 @@ export default function ReadingSettings({
           reads the stored setting and never asks what the pointer is. */}
       {!coarsePointer && (
       <>
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.previousPageBinding")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("readerSettings.pageTurnBindingsHint")}</p>
         </div>
@@ -1028,8 +999,8 @@ export default function ReadingSettings({
         />
       </div>
       {/* Next-page Control */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.nextPageBinding")}</p>
         </div>
         <PageTurnBindingButton
@@ -1053,8 +1024,8 @@ export default function ReadingSettings({
       {/* Progress Display — a multi-select, not three independent toggles:
           the three displays are peers (all can be lit, or none), so the row
           reads better as chips than as a stack of on/off switches. */}
-      <div className="flex items-center justify-between min-h-[73px] py-3 gap-4">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.progressDisplay")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.progressDisplayHint")}</p>
         </div>
@@ -1093,8 +1064,8 @@ export default function ReadingSettings({
       </div>
       <div className="h-px bg-border-light" />
       {/* Auto Save */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.autoSave")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.autoSaveHint")}</p>
         </div>
@@ -1108,8 +1079,8 @@ export default function ReadingSettings({
         />
       </div>
       {/* Skip front matter on first open */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.skipFrontMatter")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.skipFrontMatterHint")}</p>
         </div>
@@ -1130,8 +1101,8 @@ export default function ReadingSettings({
         {t("settings.layout.groupOpenCard")}
       </div>
       <div className="h-px bg-border-light" />
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("bookOpenCard.settingsTitle")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("bookOpenCard.settingsBody")}</p>
           <p className="text-[11px] text-text-muted mt-1">
@@ -1170,22 +1141,22 @@ export default function ReadingSettings({
       </button>
       {/* 中英参杂 — English-book pregloss. Default off: it spends AI quota,
           which vocabulary assist above promises never to do. */}
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.pregloss.title")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.pregloss.hint")}</p>
         </div>
         <Toggle label={t("settings.reading.pregloss.title")} checked={preglossEnabled} onChange={setPregloss} />
       </div>
-      <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-        <div className="min-w-0">
+      <div className={SETTINGS_ROW}>
+        <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.sentenceGloss.title")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.sentenceGloss.hint")}</p>
         </div>
         <Toggle label={t("settings.reading.sentenceGloss.title")} checked={sentenceGlossEnabled} onChange={setSentenceGloss} />
         </div>
-        <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-          <div className="min-w-0">
+        <div className={SETTINGS_ROW}>
+          <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.weave.title")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.weave.hint")}</p>
         </div>
@@ -1193,8 +1164,8 @@ export default function ReadingSettings({
       </div>
       {/* Restore defaults — last row, because it undoes every row above it. */}
       <div className="border-t border-border-light">
-        <div className="flex items-center justify-between gap-4 min-h-[73px] py-3">
-          <div className="min-w-0">
+        <div className={SETTINGS_ROW}>
+          <div className={SETTINGS_ROW_TEXT}>
             <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.restoreDefaults")}</p>
             <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.restoreDefaultsHint")}</p>
           </div>
