@@ -1,0 +1,18 @@
+{
+  "items": [
+    { "quote": "oppressively", "lemma": "oppressively", "kind": "new_word", "level": "C1", "key": false, "gloss": "压抑地" },
+    { "quote": "dreary", "lemma": "dreary", "kind": "new_word", "level": "C1", "key": true, "gloss": "阴沉的" },
+    { "quote": "drew on", "lemma": "draw on", "kind": "idiom", "level": "C2", "key": true, "gloss": "渐渐临近" },
+    { "quote": "melancholy", "lemma": "melancholy", "kind": "new_word", "level": "C1", "key": false, "gloss": "忧郁的" },
+    { "quote": "insufferable", "lemma": "insufferable", "kind": "new_word", "level": "C2", "key": true, "gloss": "难以忍受的" },
+    { "quote": "pervaded", "lemma": "pervade", "kind": "new_word", "level": "C2", "key": true, "gloss": "弥漫" },
+    { "quote": "sternest", "lemma": "stern", "kind": "new_word", "level": "C1", "key": false, "gloss": "最严酷的" },
+    { "quote": "desolate", "lemma": "desolate", "kind": "new_word", "level": "C1", "key": false, "gloss": "荒凉的" },
+    { "quote": "sedges", "lemma": "sedge", "kind": "new_word", "level": "C2", "key": false, "gloss": "莎草" },
+    { "quote": "reveller", "lemma": "reveller", "kind": "new_word", "level": "C2", "key": false, "gloss": "狂欢者" },
+    { "quote": "unnerved", "lemma": "unnerve", "kind": "new_word", "level": "C2", "key": true, "gloss": "使心神不宁" },
+    { "quote": "insoluble", "lemma": "insoluble", "kind": "new_word", "level": "C2", "key": true, "gloss": "无法解答的" },
+    { "quote": "grapple", "lemma": "grapple", "kind": "new_word", "level": "C1", "key": false, "gloss": "设法应对" },
+    { "quote": "pondered", "lemma": "ponder", "kind": "new_word", "level": "C1", "key": false, "gloss": "沉思" }
+  ]
+}

@@ -7,8 +7,12 @@
 //
 // - POST …/chat/completions and …/responses stream a fixed answer: a learning
 //   card request (its user message is the card's JSON payload) gets
-//   tests/fixtures/e2e/learning-card-answer.json, anything else a short line
-//   of text. The answer goes out in small pieces, as a real model streams.
+//   tests/fixtures/e2e/learning-card-answer.json; a pregloss request (its
+//   system message is `commands::pregloss::prompt`) gets the items of
+//   tests/fixtures/e2e/pregloss-answer.json whose quotes are in the passage
+//   it was sent, as the app drops any quote that is not; anything else a short
+//   line of text. The answer goes out in small pieces, as a real model streams
+//   (or whole, to a request that asks for no stream).
 // - GET …/models lists one model.
 // Every request is appended to [requests.log] (path, and the first 300
 // characters of the last user message) so the check can show what was asked.
@@ -21,6 +25,8 @@ const port = Number(process.argv[2] ?? 4891);
 const logFile = process.argv[3];
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CARD = JSON.stringify(JSON.parse(readFileSync(join(root, "tests/fixtures/e2e/learning-card-answer.json"), "utf8")));
+const PREGLOSS = JSON.parse(readFileSync(join(root, "tests/fixtures/e2e/pregloss-answer.json"), "utf8")).items;
+const PREGLOSS_MARK = "You prepare reading glosses";
 const CHAT = "E2E simulated answer: this reply comes from the test's stand-in AI service, not a real model.";
 const MODEL = "e2e-simulated";
 
@@ -39,7 +45,20 @@ function lastUserText(body) {
   return typeof body.input === "string" ? body.input : "";
 }
 
+const textOf = (content) =>
+  typeof content === "string" ? content : Array.isArray(content) ? content.map((part) => part.text ?? "").join("") : "";
+
+/** Whole-word occurrence, so "drew on" does not match inside "drew one". */
+const quoted = (text, quote) =>
+  new RegExp(`(^|[^\\p{L}\\p{N}])${quote.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "u").test(text);
+
 function answerFor(body) {
+  const turns = Array.isArray(body.messages ?? body.input) ? (body.messages ?? body.input) : [];
+  const everything = [body.instructions ?? "", ...turns.map((turn) => textOf(turn.content))].join("\n");
+  if (everything.includes(PREGLOSS_MARK)) {
+    const passage = lastUserText(body);
+    return JSON.stringify({ items: PREGLOSS.filter((item) => quoted(passage, item.quote)) });
+  }
   try {
     if ("selectedText" in JSON.parse(lastUserText(body))) return CARD;
   } catch {
@@ -95,6 +114,15 @@ createServer((req, res) => {
     if (req.method === "GET" && path.endsWith("/models")) {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ object: "list", data: [{ id: MODEL, object: "model" }] }));
+    } else if (req.method === "POST" && path.endsWith("/chat/completions") && body.stream === false) {
+      const content = answerFor(body);
+      log(`answered whole: ${content.slice(0, 200)}`);
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({
+        id: "e2e", object: "chat.completion", model: MODEL,
+        choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 100, completion_tokens: 100, total_tokens: 200 },
+      }));
     } else if (req.method === "POST" && path.endsWith("/chat/completions")) {
       await streamChat(res, answerFor(body));
     } else if (req.method === "POST" && path.endsWith("/responses")) {
