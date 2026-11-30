@@ -52,6 +52,10 @@ pub enum AutoAnalysisTrigger {
     /// where one that fires on finishing bills a book at a time over months.
     /// A reader about to import a backlog needs to see that first.
     BookImported,
+    /// When a chapter is opened, for that chapter and the next — see
+    /// `commands::pregloss`. Pay-as-you-read: a chapter nobody opens costs
+    /// nothing, and a chapter read twice is paid for once (it is cached).
+    ChapterOpened,
 }
 
 /// Whether a job makes the app work better, or makes it fit this reader
@@ -155,6 +159,16 @@ pub const JOBS: &[AutoAnalysisJob] = &[
         trigger: AutoAnalysisTrigger::Batch,
         layer: AutoAnalysisLayer::Personalization,
         default_enabled: true,
+    },
+    AutoAnalysisJob {
+        id: crate::commands::pregloss::JOB_ID,
+        trigger: AutoAnalysisTrigger::ChapterOpened,
+        // Makes reading itself easier, the same way for everyone; the
+        // filtering to this reader's level happens locally and costs nothing.
+        layer: AutoAnalysisLayer::Feature,
+        // Ships off (user decision 2026-11-30): it spends quota on every new
+        // chapter, so it runs only once the reader switches it on.
+        default_enabled: false,
     },
 ];
 

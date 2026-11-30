@@ -343,6 +343,20 @@ where
 /// The superset of pregloss candidates for one section of a book, generating
 /// and caching whatever is missing. Refuses to spend anything unless the job
 /// is switched on.
+/// Whether the section's letters are mostly Latin script (an English book).
+pub fn mostly_latin(chunks: &[PreglossChunk]) -> bool {
+    let (mut latin, mut letters) = (0usize, 0usize);
+    for ch in chunks.iter().flat_map(|chunk| chunk.text.chars()) {
+        if ch.is_alphabetic() {
+            letters += 1;
+            if ch.is_ascii_alphabetic() {
+                latin += 1;
+            }
+        }
+    }
+    letters > 0 && latin * 10 >= letters * 6
+}
+
 #[tauri::command]
 pub async fn pregloss_section<R: Runtime>(
     app: AppHandle<R>,
@@ -369,6 +383,11 @@ pub async fn pregloss_section<R: Runtime>(
         return Ok(Vec::new());
     };
     let chunks = chunk_section(&section.blocks, CHUNK_TOKEN_BUDGET);
+    // English books only for now; a Chinese chapter would spend tokens and
+    // come back empty.
+    if !mostly_latin(&chunks) {
+        return Ok(Vec::new());
+    }
     let db_ref: &Db = &db;
     let secrets_ref: &Secrets = &secrets;
     ensure_chunks(db_ref, &book_id, section_index, &chunks, |messages| {
@@ -519,5 +538,22 @@ mod tests {
         let (_dir, db) = setup();
         let conn = db.reader();
         assert!(!crate::commands::auto_analysis::is_enabled(&conn, JOB_ID));
+    }
+
+    #[test]
+    fn only_latin_sections_are_sent() {
+        let english = vec![PreglossChunk {
+            text: "The ship hove to.".into(),
+            hash: String::new(),
+            char_start: None,
+        }];
+        let chinese = vec![PreglossChunk {
+            text: "他慢慢地走向门口。".into(),
+            hash: String::new(),
+            char_start: None,
+        }];
+        assert!(mostly_latin(&english));
+        assert!(!mostly_latin(&chinese));
+        assert!(!mostly_latin(&[]));
     }
 }
