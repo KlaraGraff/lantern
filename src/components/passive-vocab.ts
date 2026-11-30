@@ -64,6 +64,8 @@ export interface PassiveVocabDomAnnotation {
    * a hairline dotted rule, a pregloss is one shade fainter and has no rule.
    */
   kind?: PassiveVocabGlossKind;
+  /** Written on the wrapper as `data-pregloss` for whoever handles its tap. */
+  data?: string;
 }
 
 export type PassiveVocabGlossKind = "saved" | "pregloss";
@@ -139,6 +141,8 @@ const PASSIVE_VOCAB_MARKER_ATTRIBUTE = "data-passive-vocab-marker";
 const PASSIVE_VOCAB_MARKER_LABEL_ATTRIBUTE = "data-passive-vocab-marker-label";
 const PASSIVE_VOCAB_POPOVER_ATTRIBUTE = "data-passive-vocab-popover";
 const PASSIVE_VOCAB_STYLE_ATTRIBUTE = "data-passive-vocab-style";
+/** Opaque payload a caller hangs on the wrapper (pregloss: what its card shows). */
+const PASSIVE_VOCAB_DATA_ATTRIBUTE = "data-pregloss";
 const PASSIVE_VOCAB_KIND_ATTRIBUTE = "data-passive-vocab-kind";
 /**
  * Smallest the gloss may get, in CSS px. Half of an 18px body is 9px, which a
@@ -404,8 +408,9 @@ function transparentWrapper(doc: Document, range: Range, tag: "ruby" | "span") {
  * Returns the wrapper (not the gloss) because that is now the only element
  * there is — `spreadGlosses` measures the pseudo through it.
  */
-function installRuby(doc: Document, range: Range, label: string, kind: PassiveVocabGlossKind) {
+function installRuby(doc: Document, range: Range, label: string, kind: PassiveVocabGlossKind, data?: string) {
   const ruby = transparentWrapper(doc, range, "ruby");
+  if (data) ruby.setAttribute(PASSIVE_VOCAB_DATA_ATTRIBUTE, data);
   ruby.className = "lantern-passive-vocab-ruby";
   ruby.setAttribute(PASSIVE_VOCAB_RUBY_TEXT_ATTRIBUTE, label);
   ruby.setAttribute(PASSIVE_VOCAB_KIND_ATTRIBUTE, kind);
@@ -761,6 +766,7 @@ function installMargin(
   occupiedBottom: Map<"left" | "right", number>,
   overflow: Map<"left" | "right", number>,
   spread: boolean,
+  data?: string,
 ) {
   const rect = range.getBoundingClientRect();
   const side = railSide(rect, doc, spread, occupiedBottom);
@@ -782,6 +788,8 @@ function installMargin(
   }
   const wrapper = transparentWrapper(doc, range, "span");
   wrapper.className = "lantern-passive-vocab-anchor";
+  wrapper.setAttribute(PASSIVE_VOCAB_KIND_ATTRIBUTE, kind);
+  if (data) wrapper.setAttribute(PASSIVE_VOCAB_DATA_ATTRIBUTE, data);
   wrapper.setAttribute("aria-describedby", id);
   if (kind === "saved") {
     wrapper.style.borderBottom = "1px dotted color-mix(in srgb, currentColor 45%, transparent)";
@@ -866,10 +874,10 @@ export function installPassiveVocabAnnotations(options: PassiveVocabDomInstallOp
         installMarker(doc, range, annotation.label);
         markers += 1;
       } else if (useMargin) {
-        installMargin(doc, range, annotation.label, kind, idForAnnotation(index), rails, occupiedBottom, overflow, spread);
+        installMargin(doc, range, annotation.label, kind, idForAnnotation(index), rails, occupiedBottom, overflow, spread, annotation.data);
         index += 1;
       } else {
-        rubies.push(installRuby(doc, range, annotation.label, kind));
+        rubies.push(installRuby(doc, range, annotation.label, kind, annotation.data));
         index += 1;
       }
     } catch {

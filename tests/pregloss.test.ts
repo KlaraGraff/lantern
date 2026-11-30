@@ -26,9 +26,13 @@ test("each candidate takes the first occurrence nobody else took", () => {
   assert.deepEqual(placed.map((entry) => entry.ordinal), [0, 1]);
 });
 
-test("words in the vocabulary book are left to the saved gloss", () => {
-  const placed = placePreglossInText("He was wont to rise early.", [item("wont"), item("rise")], ["Wont"]);
-  assert.deepEqual(placed.map((entry) => entry.item.quote), ["rise"]);
+test("words in the vocabulary book or looked up are drawn as saved", () => {
+  const placed = placePreglossInText(
+    "He was wont to rise early and fell asleep.",
+    [item("wont"), item("rise"), item("fell", { lookedUp: true })],
+    ["Wont"],
+  );
+  assert.deepEqual(placed.map((entry) => [entry.item.quote, entry.saved]), [["wont", true], ["rise", false], ["fell", true]]);
 });
 
 test("a range ends in the node it finishes in", () => {

@@ -72,6 +72,7 @@ import {
 } from "../../components/passive-vocab";
 import {
   PREGLOSS_ANNOTATION_PREFIX,
+  PREGLOSS_CHANGED_EVENT,
   capPreglossPerScreen,
   placePregloss,
   preglossRange,
@@ -719,7 +720,13 @@ export function useFoliateAnnotations({
         word: entry.item.quote,
         label: entry.item.gloss,
         stage: "definition",
-        kind: "pregloss",
+        kind: entry.saved ? "saved" : "pregloss",
+        data: JSON.stringify({
+          lemma: entry.item.lemma,
+          kind: entry.item.kind,
+          level: entry.item.level,
+          gloss: entry.item.gloss,
+        }),
       }));
       const settings = readerSettingsRef.current;
       installPassiveVocabAnnotations({
@@ -957,6 +964,19 @@ export function useFoliateAnnotations({
   useEffect(() => {
     requestPreglossRef.current = requestPregloss;
   }, [requestPregloss]);
+
+  // The card's 这个我会 / 详细讲讲 change what the backend selects: forget
+  // this book's sections and ask again (cache only, no AI on a known chunk).
+  useEffect(() => {
+    const onChanged = () => {
+      preglossRef.current = new Map();
+      preglossRequestedRef.current = new Set();
+      preglossGenerationRef.current += 1;
+      applyPassiveVocabRef.current?.();
+    };
+    window.addEventListener(PREGLOSS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(PREGLOSS_CHANGED_EVENT, onChanged);
+  }, []);
 
   const applyFoliateMarkerStyles = useCallback(() => {
     const view = viewRef.current;

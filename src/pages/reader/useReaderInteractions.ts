@@ -93,6 +93,8 @@ interface ReaderInteractionsOptions {
   cancelPendingSelectionMenu(): void;
   cancelPendingWordClick(): void;
   openLearningInteraction(interaction: ReaderInteraction): void;
+  /** A tap on a pregloss gloss; `data` is the wrapper's `data-pregloss` JSON. */
+  openPreglossCard?(interaction: ReaderInteraction, data: string): void;
   setContextMenu(value: ReaderInteraction | null): void;
   onMissingPdfTextIntent(pageIndex: number): void;
   handleZoom(delta: number): void;
@@ -165,6 +167,7 @@ export function useReaderInteractions({
   cancelPendingSelectionMenu,
   cancelPendingWordClick,
   openLearningInteraction,
+  openPreglossCard,
   setContextMenu,
   onMissingPdfTextIntent,
   handleZoom,
@@ -675,6 +678,21 @@ export function useReaderInteractions({
       if (isInteractiveReaderTarget(event.target)) return;
       const selection = doc.getSelection?.();
       if (selection && !selection.isCollapsed) return;
+      // A pregloss gloss opens its own small card instead of the word menu:
+      // the meaning is already on hand, and the card is where the reader says
+      // "这个我会". Same on every width — it is a direct tap on a word either way.
+      const preglossTarget = (event.target as Element | null)?.closest?.("[data-pregloss]");
+      const preglossData = preglossTarget?.getAttribute("data-pregloss");
+      if (preglossTarget && preglossData && openPreglossCard) {
+        const range = doc.createRange();
+        range.selectNodeContents(preglossTarget);
+        const interaction = interactionForRange(range, false);
+        if (interaction) {
+          event.preventDefault();
+          openPreglossCard(interaction, preglossData);
+          return;
+        }
+      }
       // Below the breakpoint a tap that lands on a word opens it, and only a
       // tap that misses every word falls back to the three tap zones. Both
       // answers fire immediately — no double-click grace: the lookup is the
@@ -985,6 +1003,7 @@ export function useReaderInteractions({
     onOpenChapterPalette,
     onEscape,
     openLearningInteraction,
+    openPreglossCard,
     pendingSelectionMenuRef,
     pendingWordClickRef,
     readerInteractionGenerationRef,

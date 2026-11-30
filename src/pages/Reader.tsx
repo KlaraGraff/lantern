@@ -94,7 +94,9 @@ import { useSpeech } from "../hooks/useSpeech";
 import { READING_ACTIVITY_EVENT, useReadingSessionTracker } from "../hooks/useReadingSessionTracker";
 import { useReadingBehaviorTracking } from "./reader/useReadingBehaviorTracking";
 import type { FinalizedScreen } from "./reader/reading-behavior";
-import { collectWord } from "../components/vocab/collect";
+import { collectWord, saveVocabWord } from "../components/vocab/collect";
+import PreglossCard, { type PreglossCardAction, type PreglossCardItem } from "../components/learning-card/PreglossCard";
+import { PREGLOSS_CHANGED_EVENT } from "../components/pregloss";
 import { useReaderOcr } from "./reader/useReaderOcr";
 import {
   useReaderSettingsSync,
@@ -1150,6 +1152,50 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     selectionMenuRowCount,
   ]);
 
+  // A tap on a pregloss gloss. The card is local and instant; only its
+  // 详细讲讲 reaches AI, by handing the word on to the ordinary lookup card.
+  const [preglossCard, setPreglossCard] = useState<{ interaction: ReaderInteraction; item: PreglossCardItem } | null>(null);
+  const openPreglossCard = useCallback((interaction: ReaderInteraction, data: string) => {
+    try {
+      const item = JSON.parse(data) as PreglossCardItem;
+      if (item && typeof item.lemma === "string" && typeof item.gloss === "string") {
+        setContextMenu(null);
+        setPreglossCard({ interaction, item });
+      }
+    } catch {
+      // A wrapper whose payload does not parse is just a word.
+    }
+  }, []);
+  const closePreglossCard = useCallback(() => setPreglossCard(null), []);
+  const handlePreglossAction = useCallback(async (action: PreglossCardAction) => {
+    if (!preglossCard) return;
+    const { interaction, item } = preglossCard;
+    const feedback = (known: boolean, source: "know_button" | "lookup") => invoke("pregloss_feedback", {
+      input: { lemma: item.lemma, kind: item.kind, level: item.level, known, source, bookId: bookId ?? null },
+    }).then(() => window.dispatchEvent(new Event(PREGLOSS_CHANGED_EVENT)));
+    try {
+      if (action === "know") {
+        await feedback(true, "know_button");
+      } else if (action === "collect") {
+        await saveVocabWord({
+          bookId: bookId ?? null,
+          word: interaction.text,
+          gloss: item.gloss,
+          contextSentence: interaction.context || null,
+          cfi: interaction.location || null,
+        });
+        window.dispatchEvent(new CustomEvent("vocab-changed", { detail: { bookId, cfi: interaction.location } }));
+      } else {
+        void feedback(false, "lookup").catch(() => {});
+        openLearningCard({ ...interaction, trigger: "word-quick-lookup" });
+      }
+      setPreglossCard(null);
+    } catch (error) {
+      console.error("Pregloss card action failed:", error);
+      setReaderToast(t("learningCard.pregloss.failed"));
+    }
+  }, [bookId, openLearningCard, preglossCard, t]);
+
   const handleLookupSuccess = useCallback((interaction: ReaderInteraction) => {
     // A completed lookup is the strongest engagement signal, and also the
     // §2.1/§2.4 trigger that upweights the OTHER words on this screen — see
@@ -1882,6 +1928,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     cancelPendingSelectionMenu,
     cancelPendingWordClick,
     openLearningInteraction,
+    openPreglossCard,
     setContextMenu,
     onMissingPdfTextIntent,
     handleZoom,
@@ -4084,6 +4131,16 @@ function ReaderSession({ bookId }: { bookId?: string }) {
           onLookupSuccess={handleLookupSuccess}
         />
       ))}
+
+      {preglossCard && bookId && (
+        <PreglossCard
+          key={`${preglossCard.interaction.location}:${preglossCard.item.lemma}`}
+          interaction={preglossCard.interaction}
+          item={preglossCard.item}
+          onAction={handlePreglossAction}
+          onClose={closePreglossCard}
+        />
+      )}
 
       {customAction && bookId && (
         <Suspense fallback={null}>
