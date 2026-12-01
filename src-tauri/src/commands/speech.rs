@@ -1521,6 +1521,29 @@ mod tests {
         assert_eq!(error.to_string(), ERR_NOT_IN_DICTIONARY);
     }
 
+    /// The same connection as `fetch_edge`, without its error flattening, so a
+    /// failure here names the cause: a TLS setup panic, a refused handshake, or
+    /// the service rejecting the request.
+    #[tokio::test]
+    #[ignore = "requires network"]
+    async fn live_edge_connects_and_reports_why_not() {
+        use msedge_tts::tts::{client::tokio_runtime::connect_async, SpeechConfig};
+        crate::tls::install_crypto_provider();
+        let config = SpeechConfig {
+            voice_name: Accent::Us.edge_voice().to_string(),
+            audio_format: EDGE_AUDIO_FORMAT.to_string(),
+            pitch: 0,
+            rate: 0,
+            volume: 0,
+        };
+        let mut client = connect_async().await.expect("Edge websocket handshake");
+        let audio = client
+            .synthesize("The lantern is lit.", &config)
+            .await
+            .expect("Edge synthesis");
+        assert!(!audio.audio_bytes.is_empty());
+    }
+
     /// The Edge protocol is unofficial and Microsoft has broken it before, so
     /// this is the test that says whether the source still works at all. A
     /// failure here is the signal to check `msedge-tts` for a newer release.
