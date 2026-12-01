@@ -62,8 +62,9 @@ launch restore
 grep -q "restore: backup snapshot swapped in" "$LOG" || { echo "e2e: app did not swap the backup in"; exit 1; }
 phase after_restore
 launch after-restore
-if grep -qiE "panicked|\[ERROR\]" "$LOG"; then
-  echo "e2e: errors in the app log:"; grep -iE "panicked|\[ERROR\]" "$LOG"; exit 1
+# The launch-time update check talks to the real feed; a hiccup there says nothing about the restore.
+if grep -iE "panicked|\[ERROR\]" "$LOG" | grep -vq "tauri_plugin_updater"; then
+  echo "e2e: errors in the app log:"; grep -iE "panicked|\[ERROR\]" "$LOG" | grep -v "tauri_plugin_updater"; exit 1
 fi
 echo "e2e: PASS — book, highlight, note, word and progress survived backup → reset → restore"
 rm -rf "$WORK"

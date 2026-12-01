@@ -32,11 +32,13 @@ runs:
         echo "test-assets: no exact cache hit, fetching what is missing"
         [ -s "$DIR/pride.epub" ] || curl -fsSL --retry 3 -A "Mozilla/5.0" -o "$DIR/pride.epub" \
           "https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/jane-austen_pride-and-prejudice.epub?source=download"
-        file "$DIR/pride.epub" | grep -q EPUB
+        [ "$(head -c 2 "$DIR/pride.epub")" = "PK" ] || { echo "pride.epub is not a zip"; exit 1; }
         # Same pinned file and hash as ECDICT_* in src-tauri/src/commands/offline_dictionary.rs,
         # from this repository's own copy (release ecdict-39cfb96).
         [ -s "$DIR/ecdict.csv" ] || gh release download ecdict-39cfb96 --repo "$GITHUB_REPOSITORY" -p ecdict.csv -D "$DIR" --clobber
-        echo "d1ecbdf9ee2b920afb6f430ca6b6bb9f559588cf0dff86e04bd255f9390843cc  $DIR/ecdict.csv" | shasum -a 256 -c -
+        # macOS has shasum, Git Bash on Windows has sha256sum.
+        sum=$(if command -v sha256sum >/dev/null; then sha256sum < "$DIR/ecdict.csv"; else shasum -a 256 < "$DIR/ecdict.csv"; fi)
+        [ "${sum%% *}" = "d1ecbdf9ee2b920afb6f430ca6b6bb9f559588cf0dff86e04bd255f9390843cc" ] || { echo "ecdict.csv hash mismatch: $sum"; exit 1; }
     - if: steps.cache.outputs.cache-hit == 'true'
       shell: bash
       run: echo "test-assets - cache hit, nothing downloaded"
