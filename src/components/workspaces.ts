@@ -1,4 +1,4 @@
-import { BarChart3, GraduationCap, House, MessageCircleQuestion, StickyNote, type LucideIcon } from "lucide-react";
+import { BarChart3, GraduationCap, House, MessageCircleQuestion, NotebookPen, type LucideIcon } from "lucide-react";
 import { isShelfFilter } from "./library-actions";
 
 export interface Workspace {
@@ -18,7 +18,7 @@ export interface Workspace {
 export const WORKSPACES: readonly Workspace[] = [
   { filter: "all", labelKey: "nav.library", icon: House, owns: isShelfFilter },
   { filter: "vocab", labelKey: "nav.learn", icon: GraduationCap, owns: (f) => f === "vocab" },
-  { filter: "notes", labelKey: "sidebar.notes", icon: StickyNote, owns: (f) => f === "notes" },
+  { filter: "notes", labelKey: "sidebar.notes", icon: NotebookPen, owns: (f) => f === "notes" },
   { filter: "qa", labelKey: "sidebar.qa", icon: MessageCircleQuestion, owns: (f) => f === "qa" },
   { filter: "stats", labelKey: "nav.stats", icon: BarChart3, owns: (f) => f === "stats" },
 ];

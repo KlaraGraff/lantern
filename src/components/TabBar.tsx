@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { memoRowBadgeCount } from "./sidebar-badges";
 import { openCommandPalette } from "./library-actions";
 import { WORKSPACES } from "./workspaces";
+import FitLabel from "./ui/FitLabel";
 
 interface TabBarProps {
   activeFilter: string;
@@ -71,7 +72,7 @@ export default function TabBar({ activeFilter, onFilterChange, dueForReviewCount
               }`}
             >
               <Icon size={22} strokeWidth={current ? 2.1 : 1.8} aria-hidden="true" />
-              <span className="max-w-full truncate px-0.5">{label}</span>
+              <FitLabel maxPx={10} className="px-0.5">{label}</FitLabel>
               {badge !== null && (
                 <span aria-hidden="true" className="absolute right-[calc(50%-15px)] top-[7px] size-2 rounded-full bg-accent" />
               )}
