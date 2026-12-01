@@ -95,7 +95,7 @@ export default function ReaderChapterPalette({ open, chapters, currentPage, onJu
         // Keep focus in the field: a click on the hint bar or the empty text
         // would otherwise drop it to the page, where Esc and ↑↓ stop reaching here.
         onMouseDown={(event) => { if (event.target !== inputRef.current) event.preventDefault(); }}
-        className="motion-palette flex h-fit max-h-[76vh] w-full max-w-[560px] flex-col overflow-hidden rounded-[14px] border border-border bg-bg-surface shadow-popover"
+        className="motion-palette surface-palette flex h-fit max-h-[76vh] w-full max-w-[560px] flex-col overflow-hidden"
       >
         <label className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-border-light px-4">
           <Search size={16} className="shrink-0 text-text-muted" />

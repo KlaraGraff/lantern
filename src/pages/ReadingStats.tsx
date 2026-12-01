@@ -630,7 +630,7 @@ function Modal({ title, onClose, children }: { title: string; onClose(): void; c
     <div className="fixed inset-0 z-50 grid place-items-center bg-overlay p-4 md:p-6" role="presentation" onPointerDown={(event) => {
       if (event.currentTarget === event.target) onClose();
     }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="reading-stats-modal-title" className="w-full max-w-md rounded-xl bg-bg-surface p-4 shadow-popover md:p-5">
+      <section role="dialog" aria-modal="true" aria-labelledby="reading-stats-modal-title" className="surface-dialog w-full max-w-md p-4 md:p-5">
         <div className="flex items-center justify-between gap-4">
           <h2 id="reading-stats-modal-title" className="text-[15px] font-semibold text-text-primary">{title}</h2>
           <button ref={closeRef} type="button" onClick={onClose} className="grid size-8 place-items-center rounded-full text-text-muted hover:bg-bg-input touch:size-11">

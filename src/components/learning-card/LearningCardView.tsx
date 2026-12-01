@@ -189,7 +189,7 @@ export default function LearningCardView({
       aria-modal={presentationMode ? undefined : true}
       aria-labelledby={titleId}
       className={`flex min-h-0 max-w-full flex-col overflow-hidden bg-bg-surface ${
-        sheetPresentation ? "w-full" : "rounded-md border border-border/80 shadow-context"
+        sheetPresentation ? "w-full" : "rounded-[var(--radius-card)] border border-border/80 shadow-context"
       }`}
       style={sheetPresentation ? { maxHeight } : { width: `${width}px`, maxHeight }}
     >

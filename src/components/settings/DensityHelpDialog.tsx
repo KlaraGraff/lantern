@@ -35,7 +35,7 @@ export default function DensityHelpDialog({ initialKind, onClose }: DensityHelpD
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="flex max-h-[calc(100dvh-32px)] w-[min(900px,calc(100vw-32px))] flex-col overflow-hidden rounded-md border border-border bg-bg-surface shadow-context"
+        className="surface-dialog flex max-h-[calc(100dvh-32px)] w-[min(900px,calc(100vw-32px))] flex-col overflow-hidden"
       >
         <header className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-3">
           <div className="min-w-0 flex-1">

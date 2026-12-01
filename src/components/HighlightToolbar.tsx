@@ -91,7 +91,7 @@ export default function HighlightToolbar({
   return (
     <div
       ref={ref}
-      className="motion-pop fixed z-50 flex flex-col w-[220px] gap-2 p-2 bg-bg-surface/95 backdrop-blur-sm rounded-2xl shadow-context"
+      className="motion-pop surface-menu fixed z-50 flex flex-col w-[220px] gap-2 p-2"
       style={{ left: x, top: y - TOOLBAR_LIFT }}
     >
       <div className="flex items-center gap-2 px-1 h-7">
@@ -139,7 +139,7 @@ export default function HighlightToolbar({
             <Trash2 size={14} />
           </button>
           {deleteMenuOpen && (
-            <div className="absolute right-0 top-full mt-1 w-[172px] rounded-md border border-border bg-bg-surface py-1 shadow-context z-10">
+            <div className="surface-menu absolute right-0 top-full mt-1 w-[172px] z-10">
               <button
                 type="button"
                 onClick={() => { setDeleteMenuOpen(false); onDeleteNote(); }}

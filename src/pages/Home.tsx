@@ -538,7 +538,7 @@ export default function Home() {
         localStorage.setItem(SORT_MODE_STORAGE_KEY, next);
         setSortError(false);
       }}
-      className={`shrink-0 cursor-pointer rounded-md border border-border bg-bg-surface text-text-primary ${isNarrow ? "h-9 px-2 text-[12.5px]" : "h-10 px-3 text-[13px]"}`}
+      className={`shrink-0 cursor-pointer border border-border bg-bg-surface text-text-primary ${isNarrow ? "h-9 rounded-md px-2 text-[12.5px]" : "h-10 rounded-full px-4 text-[13px]"}`}
     >
       <option value="recent">{t("home.sortRecent")}</option>
       <option value="manual">{t("home.sortManual")}</option>

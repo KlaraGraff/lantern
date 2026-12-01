@@ -255,7 +255,7 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
         <div
           ref={menuRef}
           role="menu"
-          className="motion-pop fixed z-50 w-[180px] rounded-[var(--radius-menu)] border border-border bg-bg-surface py-1 shadow-popover"
+          className="motion-pop surface-menu fixed z-50 w-[180px]"
           style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 188)), top: Math.max(8, Math.min(menu.y, window.innerHeight - 200)) }}
         >
           <button
@@ -266,7 +266,7 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
               setRenameValue(menu.collection.name);
               setMenu(null);
             }}
-            className="mx-1 flex h-[31.5px] w-[calc(100%-8px)] cursor-pointer items-center gap-3 rounded-sm px-3 text-left hover:bg-accent-bg touch:h-11"
+            className="flex h-[30px] w-full cursor-pointer items-center gap-3 rounded-[var(--radius-item)] px-3 text-left hover:bg-accent-bg touch:h-11"
           >
             <Pencil size={14} className="text-text-muted" />
             <span className="text-[13px] font-medium text-text-primary">{t("sidebar.renameCollection")}</span>
@@ -285,7 +285,7 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
                 disabled={disabled}
                 data-haptic="select"
                 onClick={() => { void moveCollection(menu.collection.id, delta); }}
-                className="mx-1 flex h-[31.5px] w-[calc(100%-8px)] cursor-pointer items-center gap-3 rounded-sm px-3 text-left hover:bg-accent-bg disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent touch:h-11"
+                className="flex h-[30px] w-full cursor-pointer items-center gap-3 rounded-[var(--radius-item)] px-3 text-left hover:bg-accent-bg disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent touch:h-11"
               >
                 <Icon size={14} className="text-text-muted" />
                 <span className="text-[13px] font-medium text-text-primary">{label}</span>
@@ -297,7 +297,7 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
             type="button"
             role="menuitem"
             onClick={() => { void deleteCollection(menu.collection.id); }}
-            className="mx-1 flex h-[31.5px] w-[calc(100%-8px)] cursor-pointer items-center gap-3 rounded-sm px-3 text-left hover:bg-accent-bg touch:h-11"
+            className="flex h-[30px] w-full cursor-pointer items-center gap-3 rounded-[var(--radius-item)] px-3 text-left hover:bg-accent-bg touch:h-11"
           >
             <Trash2 size={14} className="text-danger-text" />
             <span className="text-[13px] font-medium text-danger-text">{t("sidebar.deleteCollection")}</span>

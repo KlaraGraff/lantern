@@ -85,7 +85,7 @@ export default function RestoreBackupDialog({ preview, busy, error, onCancel, on
         aria-labelledby={titleId}
         aria-busy={busy}
         tabIndex={-1}
-        className="w-[min(440px,calc(100vw-32px))] rounded-md border border-border bg-bg-surface p-5 shadow-context outline-none"
+        className="surface-dialog w-[min(440px,calc(100vw-32px))] p-5 outline-none"
       >
         {busy ? (
           <>

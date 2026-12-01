@@ -101,7 +101,7 @@ function ScopePicker({ scope, onChange }: { scope: AiChatScope; onChange: (scope
         <div
           role="menu"
           aria-label={t("ai.scope.label")}
-          className="absolute bottom-full right-0 z-50 mb-1.5 w-[250px] overflow-hidden rounded-[var(--radius-menu)] border border-border bg-bg-surface shadow-popover"
+          className="surface-menu absolute bottom-full right-0 z-50 mb-1.5 w-[250px] overflow-hidden"
         >
           {SCOPE_OPTIONS.map((option) => {
             const isActive = scope === option;
@@ -565,7 +565,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
 
         {/* Chat picker dropdown */}
         {pickerOpen && (
-          <div className="absolute top-[62px] left-3 right-3 bg-bg-surface border border-border rounded-[var(--radius-menu)] shadow-popover z-50 overflow-hidden">
+          <div className="surface-menu absolute top-[62px] left-3 right-3 z-50 overflow-hidden">
             <div className="max-h-[300px] overflow-auto pt-1">
               {chats.map((chat) => {
                 const isActive = chat.id === chatId;

@@ -86,7 +86,7 @@ export default function FootnotePopover({
       <div className="fixed inset-0 z-40" onClick={onClose} />
       <div
         ref={floatingRef}
-        className={`${motionClass} fixed z-50 rounded-lg border border-border/80 bg-bg-surface shadow-context`}
+        className={`${motionClass} fixed z-50 rounded-[var(--radius-card)] border border-border/80 bg-bg-surface shadow-context`}
         style={{ ...floatingStyle, width: FOOTNOTE_POPOVER_WIDTH }}
       >
         <div className="px-3.5 pt-3">

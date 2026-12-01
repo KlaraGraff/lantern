@@ -58,7 +58,7 @@ export type { ReaderMenuAction };
  * `touch:` variant at all: a long press now opens it (see `long-press.ts`), so
  * it is a control a thumb has to hit rather than one a cursor points at.
  */
-const MENU_ROW_CLASS = "mx-1 flex h-9 touch:h-11 w-[calc(100%-8px)] items-center gap-3 rounded-sm px-3 text-left text-[13px] touch:text-[15px] font-medium text-text-primary hover:bg-accent-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+const MENU_ROW_CLASS = "flex h-[30px] touch:h-11 w-full items-center gap-3 rounded-[var(--radius-item)] px-3 text-left text-[13px] touch:text-[15px] font-medium text-text-primary hover:bg-accent-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 /** A button in the word menu's quick bar: icon plus a one-word label. */
 const QUICK_ICON_CLASS = "flex h-8 touch:h-11 shrink-0 items-center justify-center gap-1 rounded-sm px-1.5 touch:px-2 text-[12px] touch:text-[14px] font-medium text-text-muted hover:bg-accent-bg hover:text-accent-text disabled:opacity-50 disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
@@ -491,7 +491,7 @@ export default function ReaderContextMenu({
       ref={menuRef}
       role="menu"
       aria-label={text}
-      className={`motion-pop fixed z-[62] max-w-[calc(100vw-16px)] ${showDictionary ? "w-[300px]" : "w-[220px]"} rounded-md border border-border bg-bg-surface py-1 shadow-context`}
+      className={`motion-pop surface-menu fixed z-[62] max-w-[calc(100vw-16px)] ${showDictionary ? "w-[300px]" : "w-[220px]"}`}
       style={{ left: anchorRect.right, top: anchorRect.bottom + 8 }}
     >
       {showDictionary ? (

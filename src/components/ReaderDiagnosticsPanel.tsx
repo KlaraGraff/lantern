@@ -56,7 +56,7 @@ export default function ReaderDiagnosticsPanel({ open, onClose }: ReaderDiagnost
       onClick={onClose}
     >
       <div
-        className="flex max-h-[80vh] w-full max-w-[560px] flex-col rounded-xl bg-bg-surface shadow-popover"
+        className="surface-dialog flex max-h-[80vh] w-full max-w-[560px] flex-col"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 px-5 pt-4">
