@@ -623,7 +623,8 @@ impl SyncWriter {
                     let id = uuid::Uuid::new_v4().to_string();
                     let body_json = serde_json::to_string(body)
                         .map_err(|e| AppError::Other(format!("event serialize: {e}")))?;
-                    tx.execute(
+                    crate::db::CachedSql::execute_cached(
+                        &*tx,
                         "INSERT INTO _pending_publish (id, ts, body_json, created_at)
                          VALUES (?1, ?2, ?3, ?2)",
                         params![id, ts, body_json],

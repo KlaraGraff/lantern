@@ -3046,3 +3046,44 @@ fn progress_save_below_finish_floor_skips_coverage_queries() {
         "at the finish floor the coverage check still runs"
     );
 }
+
+/// What a library page costs with and without inline covers, and what one
+/// manual-order drag costs on a large library.
+/// Run with `cargo test --release library_list_cost -- --ignored --nocapture`.
+#[test]
+#[ignore = "benchmark"]
+fn library_list_cost_benchmark() {
+    let (_dir, db) = setup();
+    for i in 0..2_000 {
+        insert_book_with_ts(&db, &format!("b{i}"), "reading", 1000 + i);
+    }
+    {
+        let conn = db.conn.lock().unwrap();
+        let cover: Vec<u8> = (0..300_000).map(|b| (b * 7) as u8).collect();
+        conn.execute("UPDATE books SET cover_data = ?1", params![cover])
+            .unwrap();
+    }
+    let time = |f: &mut dyn FnMut()| {
+        let started = std::time::Instant::now();
+        for _ in 0..10 {
+            f();
+        }
+        started.elapsed().as_secs_f64() * 1e3 / 10.0
+    };
+    let mut bytes = 0;
+    let with_covers = time(&mut || {
+        let page = super::query::query_books(&db, None, None, None, None, 20).unwrap();
+        bytes = serde_json::to_string(&page).unwrap().len();
+    });
+    let lite = time(&mut || {
+        let books = super::query::query_books_lite(&db, None, None, None, 20).unwrap();
+        serde_json::to_string(&books).unwrap();
+    });
+    let drag = time(&mut || {
+        super::query::move_book_in_manual_order(&db, "b5", "b1500", false, false).unwrap();
+    });
+    eprintln!(
+        "library: 20-book page with covers {with_covers:.1} ms ({} KB JSON), without {lite:.2} ms; manual-order drag over 2000 books {drag:.1} ms",
+        bytes / 1024
+    );
+}

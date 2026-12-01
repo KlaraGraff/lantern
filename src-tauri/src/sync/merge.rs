@@ -33,6 +33,7 @@ use std::collections::BTreeMap;
 use rusqlite::{params, OptionalExtension, Transaction};
 use serde_json::Value;
 
+use crate::db::CachedSql;
 use crate::error::{AppError, AppResult};
 
 use super::events::{
@@ -217,7 +218,7 @@ pub mod entity {
 }
 
 pub fn is_tombstoned(tx: &Transaction, entity: &str, id: &str) -> AppResult<bool> {
-    let exists: bool = tx.query_row(
+    let exists: bool = tx.query_row_cached(
         "SELECT EXISTS(SELECT 1 FROM _tombstones WHERE entity = ?1 AND id = ?2)",
         params![entity, id],
         |r| r.get(0),
@@ -226,7 +227,7 @@ pub fn is_tombstoned(tx: &Transaction, entity: &str, id: &str) -> AppResult<bool
 }
 
 pub fn tombstone_timestamp(tx: &Transaction, entity: &str, id: &str) -> AppResult<Option<i64>> {
-    tx.query_row(
+    tx.query_row_cached(
         "SELECT ts FROM _tombstones WHERE entity = ?1 AND id = ?2",
         params![entity, id],
         |row| row.get(0),
@@ -251,7 +252,7 @@ pub fn insert_tombstone(tx: &Transaction, entity: &str, id: &str, ts: i64) -> Ap
     } else {
         entity
     };
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO _tombstones (entity, id, ts) VALUES (?1, ?2, ?3)
          ON CONFLICT(entity, id) DO UPDATE SET ts = MAX(_tombstones.ts, excluded.ts)",
         params![entity, id, ts],
@@ -299,25 +300,25 @@ pub fn cascade_delete(tx: &Transaction, entity: &str, id: &str, ts: i64) -> AppR
         entity::CHAT => cascade_delete_chat(tx, id),
         entity::COLLECTION_BOOK => cascade_delete_collection_book(tx, id),
         entity::HIGHLIGHT => {
-            tx.execute("DELETE FROM highlights WHERE id = ?1", params![id])?;
+            tx.execute_cached("DELETE FROM highlights WHERE id = ?1", params![id])?;
             Ok(())
         }
         // Legacy tag from a pre-065 peer snapshot. The row it names is a
         // position note now.
         entity::BOOKMARK => {
-            tx.execute("DELETE FROM notes WHERE id = ?1", params![id])?;
+            tx.execute_cached("DELETE FROM notes WHERE id = ?1", params![id])?;
             Ok(())
         }
         entity::VOCAB => {
-            tx.execute("DELETE FROM vocab_words WHERE id = ?1", params![id])?;
+            tx.execute_cached("DELETE FROM vocab_words WHERE id = ?1", params![id])?;
             Ok(())
         }
         entity::NOTE => {
-            tx.execute("DELETE FROM notes WHERE id = ?1", params![id])?;
+            tx.execute_cached("DELETE FROM notes WHERE id = ?1", params![id])?;
             Ok(())
         }
         entity::WORD_MARK => {
-            tx.execute(
+            tx.execute_cached(
                 "UPDATE word_mark_rules SET enabled = 0, updated_at = MAX(updated_at, ?2)
                  WHERE id = ?1",
                 params![id, ts],
@@ -325,7 +326,7 @@ pub fn cascade_delete(tx: &Transaction, entity: &str, id: &str, ts: i64) -> AppR
             Ok(())
         }
         entity::WORD_MARK_EXCEPTION => {
-            tx.execute(
+            tx.execute_cached(
                 "UPDATE word_mark_exceptions SET excluded = 0, updated_at = MAX(updated_at, ?2)
                  WHERE id = ?1",
                 params![id, ts],
@@ -333,7 +334,7 @@ pub fn cascade_delete(tx: &Transaction, entity: &str, id: &str, ts: i64) -> AppR
             Ok(())
         }
         entity::LOOKUP_OCCURRENCE_MARK => {
-            tx.execute(
+            tx.execute_cached(
                 "UPDATE lookup_occurrence_marks SET enabled = 0, updated_at = MAX(updated_at, ?2)
                  WHERE id = ?1",
                 params![id, ts],
@@ -345,7 +346,7 @@ pub fn cascade_delete(tx: &Transaction, entity: &str, id: &str, ts: i64) -> AppR
             let Some((book_id, key)) = id.split_once(':') else {
                 return Ok(());
             };
-            tx.execute(
+            tx.execute_cached(
                 "DELETE FROM book_settings WHERE book_id = ?1 AND key = ?2 AND updated_at <= ?3",
                 params![book_id, key, ts],
             )?;
@@ -359,7 +360,7 @@ pub fn cascade_delete(tx: &Transaction, entity: &str, id: &str, ts: i64) -> AppR
             if !super::events::is_syncable_setting(false, id) {
                 return Ok(());
             }
-            tx.execute(
+            tx.execute_cached(
                 "DELETE FROM settings WHERE key = ?1 AND updated_at <= ?2",
                 params![id, ts],
             )?;
@@ -367,7 +368,7 @@ pub fn cascade_delete(tx: &Transaction, entity: &str, id: &str, ts: i64) -> AppR
         }
         "translation" => Ok(()),
         entity::CHAT_MESSAGE => {
-            tx.execute("DELETE FROM chat_messages WHERE id = ?1", params![id])?;
+            tx.execute_cached("DELETE FROM chat_messages WHERE id = ?1", params![id])?;
             Ok(())
         }
         other => {
@@ -493,48 +494,48 @@ fn cascade_delete_book(tx: &Transaction, id: &str, ts: i64) -> AppResult<()> {
     for asset_id in &asset_ids {
         insert_tombstone(tx, entity::BOOK_ASSET, asset_id, ts)?;
     }
-    tx.execute(
+    tx.execute_cached(
         "DELETE FROM book_asset_local_state
          WHERE asset_id IN (SELECT id FROM book_assets WHERE book_id = ?1)",
         params![id],
     )?;
-    tx.execute("DELETE FROM book_assets WHERE book_id = ?1", params![id])?;
+    tx.execute_cached("DELETE FROM book_assets WHERE book_id = ?1", params![id])?;
     // Grounding's FTS index and the optional sqlite-vec table are virtual
     // tables: the vector one may not exist at all, so neither can ride the
     // registry below.
-    tx.execute(
+    tx.execute_cached(
         "DELETE FROM book_chunks_fts WHERE book_id = ?1",
         params![id],
     )?;
-    let vector_table_exists: bool = tx.query_row(
+    let vector_table_exists: bool = tx.query_row_cached(
         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'book_chunk_vectors')",
         [],
         |row| row.get(0),
     )?;
     if vector_table_exists {
-        tx.execute(
+        tx.execute_cached(
             "DELETE FROM book_chunk_vectors WHERE book_id = ?1",
             params![id],
         )?;
     }
     // A book-scoped note goes with its book; a global note outlives it.
-    tx.execute(
+    tx.execute_cached(
         "DELETE FROM notes WHERE book_id = ?1 AND scope = 'book'",
         params![id],
     )?;
-    tx.execute(
+    tx.execute_cached(
         "UPDATE notes SET book_id = NULL WHERE book_id = ?1 AND scope = 'global'",
         params![id],
     )?;
     // The one global `settings` row keyed off a book. It needs no `setting`
     // tombstone: the key is not on the sync whitelist, so no peer ever had it,
     // and the book's own tombstone already makes this deletion converge.
-    tx.execute(
+    tx.execute_cached(
         "DELETE FROM settings WHERE key = ?1",
         params![format!("book_spoiler_guard_{id}")],
     )?;
     for (table, column) in BOOK_OWNED_TABLES {
-        tx.execute(
+        tx.execute_cached(
             &format!("DELETE FROM \"{table}\" WHERE \"{column}\" = ?1"),
             params![id],
         )?;
@@ -547,38 +548,38 @@ fn cascade_delete_book(tx: &Transaction, id: &str, ts: i64) -> AppResult<()> {
         collected
     };
     for chat_id in &chat_ids {
-        tx.execute(
+        tx.execute_cached(
             "DELETE FROM chat_messages WHERE chat_id = ?1",
             params![chat_id],
         )?;
         insert_tombstone(tx, entity::CHAT, chat_id, ts)?;
     }
-    tx.execute("DELETE FROM chats WHERE book_id = ?1", params![id])?;
-    tx.execute("DELETE FROM books WHERE id = ?1", params![id])?;
+    tx.execute_cached("DELETE FROM chats WHERE book_id = ?1", params![id])?;
+    tx.execute_cached("DELETE FROM books WHERE id = ?1", params![id])?;
     Ok(())
 }
 
 fn cascade_delete_book_asset(tx: &Transaction, id: &str) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "DELETE FROM book_asset_local_state WHERE asset_id = ?1",
         params![id],
     )?;
-    tx.execute("DELETE FROM book_assets WHERE id = ?1", params![id])?;
+    tx.execute_cached("DELETE FROM book_assets WHERE id = ?1", params![id])?;
     Ok(())
 }
 
 fn cascade_delete_collection(tx: &Transaction, id: &str) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "DELETE FROM collection_books WHERE collection_id = ?1",
         params![id],
     )?;
-    tx.execute("DELETE FROM collections WHERE id = ?1", params![id])?;
+    tx.execute_cached("DELETE FROM collections WHERE id = ?1", params![id])?;
     Ok(())
 }
 
 fn cascade_delete_chat(tx: &Transaction, id: &str) -> AppResult<()> {
-    tx.execute("DELETE FROM chat_messages WHERE chat_id = ?1", params![id])?;
-    tx.execute("DELETE FROM chats WHERE id = ?1", params![id])?;
+    tx.execute_cached("DELETE FROM chat_messages WHERE chat_id = ?1", params![id])?;
+    tx.execute_cached("DELETE FROM chats WHERE id = ?1", params![id])?;
     Ok(())
 }
 
@@ -589,7 +590,7 @@ fn cascade_delete_collection_book(tx: &Transaction, key: &str) -> AppResult<()> 
         );
         return Ok(());
     };
-    tx.execute(
+    tx.execute_cached(
         "DELETE FROM collection_books WHERE collection_id = ?1 AND book_id = ?2",
         params![col, book],
     )?;
@@ -608,7 +609,7 @@ fn apply_book_import(tx: &Transaction, event: &Event, p: &BookImportPayload) -> 
     // EPUBs (render epub from a non-epub source) are per-device local
     // artifacts, so a book arriving over sync must start 'pending' here and
     // re-derive them on this machine.
-    tx.execute(
+    tx.execute_cached(
         "INSERT OR IGNORE INTO books
          (id, title, author, description, cover_path, file_path, genre, pages,
           format, source_format, render_format, source_file_path, source_sha256, conversion_version, preparation_state, preparation_error, status, progress, current_cfi, created_at, updated_at, updated_by_device)
@@ -655,7 +656,7 @@ fn apply_book_asset_publish(
     {
         return Ok(());
     }
-    let inserted = tx.execute(
+    let inserted = tx.execute_cached(
         "INSERT OR IGNORE INTO book_assets (
              id, book_id, role, format, relative_path, content_sha256,
              byte_size, source_sha256, pipeline, pipeline_version,
@@ -686,7 +687,7 @@ fn apply_book_asset_publish(
         ],
     )?;
     if inserted > 0 {
-        tx.execute(
+        tx.execute_cached(
             "INSERT INTO book_asset_local_state (
                  asset_id, availability, verified_at, error_code, updated_at
              ) VALUES (?1, 'remote_only', NULL, NULL, ?2)",
@@ -711,7 +712,7 @@ pub(crate) fn apply_book_progress(
     if !super::book_fields::wins(tx, book, "progress", event.ts, &event.device)? {
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "UPDATE books SET progress = ?1, current_cfi = ?2 WHERE id = ?3",
         params![progress, cfi, book],
     )?;
@@ -727,7 +728,7 @@ pub(crate) fn apply_book_status(
     if !super::book_fields::wins(tx, book, "status", event.ts, &event.device)? {
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "UPDATE books SET status = ?1 WHERE id = ?2",
         params![status, book],
     )?;
@@ -765,7 +766,7 @@ pub(crate) fn apply_book_metadata(
                 )))
             }
         };
-        tx.execute(&sql, params![int_val, book])?;
+        tx.execute_cached(&sql, params![int_val, book])?;
     } else {
         let str_val = match value {
             Value::Null => None,
@@ -776,7 +777,7 @@ pub(crate) fn apply_book_metadata(
                 )))
             }
         };
-        tx.execute(&sql, params![str_val, book])?;
+        tx.execute_cached(&sql, params![str_val, book])?;
     }
     super::book_fields::stamp(tx, book, field, event.ts, &event.device)
 }
@@ -791,7 +792,7 @@ fn apply_highlight_add(tx: &Transaction, event: &Event, p: &HighlightPayload) ->
     {
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "INSERT OR IGNORE INTO highlights
          (id, book_id, cfi_range, color, text_content,
           created_at, updated_at, updated_by_device)
@@ -825,13 +826,13 @@ fn apply_highlight_add(tx: &Transaction, event: &Event, p: &HighlightPayload) ->
 //     tuple to compare because there's no scenario in which "the color edit
 //     should win" is representable once the row no longer exists.
 fn apply_highlight_delete(tx: &Transaction, event: &Event, id: &str) -> AppResult<()> {
-    tx.execute("DELETE FROM highlights WHERE id = ?1", params![id])?;
+    tx.execute_cached("DELETE FROM highlights WHERE id = ?1", params![id])?;
     insert_tombstone(tx, entity::HIGHLIGHT, id, event.ts)?;
     Ok(())
 }
 
 fn apply_highlight_color(tx: &Transaction, event: &Event, id: &str, color: &str) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "UPDATE highlights
          SET color = ?1, updated_at = ?2, updated_by_device = ?3
          WHERE id = ?4
@@ -876,7 +877,7 @@ fn apply_bookmark_add(tx: &Transaction, event: &Event, p: &BookmarkPayload) -> A
     // one that reached it by running the migration. Stamping the emitting
     // device here would leave the two disagreeing on exactly the column that
     // breaks a same-millisecond LWW tie in `apply_note_upsert`.
-    tx.execute(
+    tx.execute_cached(
         "INSERT OR IGNORE INTO notes
          (id, book_id, anchor_kind, normalized_word, scope, location, selected_text,
           content, content_format, created_at, updated_at, updated_by_device)
@@ -905,7 +906,7 @@ fn apply_bookmark_add(tx: &Transaction, event: &Event, p: &BookmarkPayload) -> A
 // `note.upsert` from a peer that already migrated will look — so an old
 // delete still outranks a newer-arriving edit of the row it deleted.
 fn apply_bookmark_delete(tx: &Transaction, event: &Event, id: &str) -> AppResult<()> {
-    tx.execute("DELETE FROM notes WHERE id = ?1", params![id])?;
+    tx.execute_cached("DELETE FROM notes WHERE id = ?1", params![id])?;
     insert_tombstone(tx, entity::NOTE, id, event.ts)?;
     Ok(())
 }
@@ -925,7 +926,7 @@ fn apply_vocab_add(tx: &Transaction, event: &Event, p: &VocabPayload) -> AppResu
     if is_tombstoned(tx, entity::VOCAB, &p.id)? || parent_tombstoned(tx, &parents)? {
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "INSERT OR IGNORE INTO vocab_words
          (id, book_id, word, definition, context_sentence, context_explanation, cfi,
           mastery, mastery_source, mastery_reason, review_count, next_review_at,
@@ -982,7 +983,7 @@ fn apply_vocab_list_status(
     list_status: &str,
     card_snapshot: Option<&str>,
 ) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "UPDATE vocab_words
          SET list_status = ?1, card_snapshot = COALESCE(?2, card_snapshot), updated_at = ?3, updated_by_device = ?4
          WHERE id = ?5
@@ -1015,7 +1016,7 @@ fn apply_vocab_definition(
     definition: &str,
 ) -> AppResult<()> {
     let Some((current, explanation)) = tx
-        .query_row(
+        .query_row_cached(
             "SELECT definition, context_explanation FROM vocab_words WHERE id = ?1",
             params![id],
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
@@ -1026,7 +1027,7 @@ fn apply_vocab_definition(
     };
     let displaced =
         crate::commands::vocab_regloss::displaced_explanation(&current, explanation.as_deref());
-    tx.execute(
+    tx.execute_cached(
         "UPDATE vocab_words
          SET definition = ?1,
              context_explanation = COALESCE(?2, context_explanation),
@@ -1069,7 +1070,7 @@ fn apply_vocab_card(
     context_explanation: Option<&str>,
     card_snapshot: Option<&str>,
 ) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "UPDATE vocab_words
          SET definition = ?1,
              context_explanation = COALESCE(?2, context_explanation),
@@ -1110,7 +1111,7 @@ fn apply_vocab_mastery(
     id: &str,
     update: VocabMasteryUpdate<'_>,
 ) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "UPDATE vocab_words
          SET mastery = ?1,
              next_review_at = ?2,
@@ -1168,7 +1169,7 @@ fn apply_vocab_review_append(
     if is_tombstoned(tx, entity::VOCAB, &payload.vocab_word_id)? {
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "INSERT OR IGNORE INTO vocab_review_log
          (id, vocab_word_id, reviewed_at, rating, state_before, stability_before,
           difficulty_before, elapsed_days, scheduled_days, fsrs_version,
@@ -1203,7 +1204,7 @@ fn apply_vocab_review_append(
 // `WHERE id = ?` matches zero rows regardless of replay order, so delete
 // always wins over any of them rather than the two being compared by tuple.
 fn apply_vocab_delete(tx: &Transaction, event: &Event, id: &str) -> AppResult<()> {
-    tx.execute("DELETE FROM vocab_words WHERE id = ?1", params![id])?;
+    tx.execute_cached("DELETE FROM vocab_words WHERE id = ?1", params![id])?;
     insert_tombstone(tx, entity::VOCAB, id, event.ts)?;
     Ok(())
 }
@@ -1229,12 +1230,12 @@ fn apply_note_upsert(tx: &Transaction, event: &Event, payload: &NotePayload) -> 
         // Parent deletion is an invariant, not a competing note edit. Repair
         // rows reattached by an older client even if their note LWW tuple is
         // newer than this incoming edit.
-        tx.execute(
+        tx.execute_cached(
             "UPDATE notes SET book_id = NULL WHERE id = ?1",
             params![payload.id],
         )?;
     }
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO notes (id, book_id, anchor_kind, normalized_word, scope, location, selected_text, content, content_format, created_at, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
          ON CONFLICT(id) DO UPDATE SET book_id = excluded.book_id, anchor_kind = excluded.anchor_kind,
@@ -1263,7 +1264,7 @@ fn apply_note_upsert(tx: &Transaction, event: &Event, payload: &NotePayload) -> 
 }
 
 fn apply_note_delete(tx: &Transaction, event: &Event, id: &str) -> AppResult<()> {
-    tx.execute("DELETE FROM notes WHERE id = ?1", params![id])?;
+    tx.execute_cached("DELETE FROM notes WHERE id = ?1", params![id])?;
     insert_tombstone(tx, entity::NOTE, id, event.ts)
 }
 
@@ -1343,7 +1344,7 @@ pub(crate) fn reconcile_legacy_word_mark_exceptions(
         }
     }
 
-    tx.execute(
+    tx.execute_cached(
         "DELETE FROM word_mark_exceptions WHERE rule_id = ?1 OR rule_id = ?2",
         params![legacy_rule_id, canonical_rule_id],
     )?;
@@ -1360,7 +1361,7 @@ pub(crate) fn reconcile_legacy_word_mark_exceptions(
             row.updated_by_device = barrier_device.to_string();
         }
         let id = word_mark_exception_id(canonical_rule_id, &row.location);
-        tx.execute(
+        tx.execute_cached(
             "INSERT INTO word_mark_exceptions
              (id, rule_id, book_id, normalized_word, location, excluded,
               created_at, updated_at, updated_by_device)
@@ -1412,19 +1413,19 @@ fn apply_word_mark_upsert(
     {
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "DELETE FROM _tombstones WHERE entity = ?1 AND id = ?2",
         params![entity::WORD_MARK, payload.id],
     )?;
     let prior_rule_id: Option<String> = tx
-        .query_row(
+        .query_row_cached(
             "SELECT id FROM word_mark_rules
              WHERE book_id = ?1 AND normalized_word = ?2 AND match_mode = ?3",
             params![payload.book_id, payload.normalized_word, payload.match_mode],
             |row| row.get(0),
         )
         .optional()?;
-    let changed = tx.execute(
+    let changed = tx.execute_cached(
         "INSERT INTO word_mark_rules (id, book_id, normalized_word, display_word, match_mode, color, enabled, created_at, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
          ON CONFLICT(book_id, normalized_word, match_mode) DO UPDATE SET id = excluded.id,
@@ -1454,7 +1455,7 @@ fn apply_word_mark_upsert(
         // incoming payload loses to a newer local tuple, the natural-key row
         // must use the canonical id or its exceptions and snapshots remain
         // invalid forever.
-        tx.execute(
+        tx.execute_cached(
             "UPDATE word_mark_rules SET id = ?1
              WHERE book_id = ?2 AND normalized_word = ?3 AND match_mode = ?4",
             params![
@@ -1464,7 +1465,7 @@ fn apply_word_mark_upsert(
                 payload.match_mode
             ],
         )?;
-        let (effective_ts, effective_device): (i64, String) = tx.query_row(
+        let (effective_ts, effective_device): (i64, String) = tx.query_row_cached(
             "SELECT updated_at, updated_by_device FROM word_mark_rules WHERE id = ?1",
             params![payload.id],
             |row| Ok((row.get(0)?, row.get(1)?)),
@@ -1483,7 +1484,7 @@ fn apply_word_mark_upsert(
         // The rule tuple is a reset barrier for its occurrence exceptions.
         // Store disabled rows rather than deleting them so delayed older
         // events cannot resurrect exclusions after an explicit re-mark.
-        tx.execute(
+        tx.execute_cached(
             "UPDATE word_mark_exceptions
              SET excluded = 0, updated_at = ?2, updated_by_device = ?3
              WHERE rule_id = ?1
@@ -1499,7 +1500,7 @@ fn apply_word_mark_delete(tx: &Transaction, event: &Event, id: &str) -> AppResul
     // commands publish WordMarkUpsert(enabled=false), but replaying the legacy
     // delete should converge to the same disabled state when the row exists.
     let current_tuple: Option<(i64, String)> = tx
-        .query_row(
+        .query_row_cached(
             "SELECT updated_at, updated_by_device FROM word_mark_rules WHERE id = ?1",
             params![id],
             |row| Ok((row.get(0)?, row.get(1)?)),
@@ -1511,13 +1512,13 @@ fn apply_word_mark_delete(tx: &Transaction, event: &Event, id: &str) -> AppResul
     {
         return Ok(());
     }
-    let changed = tx.execute(
+    let changed = tx.execute_cached(
         "UPDATE word_mark_rules SET enabled = 0, updated_at = ?2, updated_by_device = ?3
          WHERE id = ?1 AND (updated_at < ?2 OR (updated_at = ?2 AND updated_by_device < ?3))",
         params![id, event.ts, event.device],
     )?;
     if changed > 0 {
-        tx.execute(
+        tx.execute_cached(
             "UPDATE word_mark_exceptions
              SET excluded = 0, updated_at = ?2, updated_by_device = ?3
              WHERE rule_id = ?1
@@ -1544,7 +1545,7 @@ fn apply_word_mark_exception_set(
     // query paths join against an enabled rule, so the temporary orphan stays
     // invisible and becomes effective once the parent arrives.
     let parent_tuple = tx
-        .query_row(
+        .query_row_cached(
             "SELECT updated_at, updated_by_device FROM word_mark_rules WHERE id = ?1",
             params![payload.rule_id],
             |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
@@ -1560,7 +1561,7 @@ fn apply_word_mark_exception_set(
         }
         _ => (payload.excluded, event.ts, event.device.clone()),
     };
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO word_mark_exceptions
          (id, rule_id, book_id, normalized_word, location, excluded,
           created_at, updated_at, updated_by_device)
@@ -1596,7 +1597,7 @@ fn apply_lookup_occurrence_mark_set(
     if parent_tombstoned(tx, &[(entity::BOOK, &payload.book_id)])? {
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO lookup_occurrence_marks
          (id, book_id, normalized_word, display_word, location, enabled,
           created_at, updated_at, updated_by_device)
@@ -1634,7 +1635,7 @@ fn apply_auto_highlight_dismissal_set(
     if parent_tombstoned(tx, &[(entity::BOOK, &payload.book_id)])? {
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO auto_highlight_dismissals
          (id, book_id, anchor, dismissed, created_at, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -1664,7 +1665,7 @@ fn apply_pregloss_feedback_set(
     event: &Event,
     payload: &PreglossFeedbackPayload,
 ) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO pregloss_feedback
          (lemma, sense, known, source, book_id, difficulty, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7)
@@ -1695,7 +1696,7 @@ fn apply_book_summary_upsert(
     if is_tombstoned(tx, entity::BOOK, &payload.book_id)? {
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO book_summaries
          (id, book_id, scope, section_index, section_title, content, language, model,
           source_sha256, created_at, updated_at, user_edited, updated_by_device)
@@ -1740,7 +1741,7 @@ fn apply_collection_create(
     if is_tombstoned(tx, entity::COLLECTION, id)? {
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "INSERT OR IGNORE INTO collections
          (id, name, sort_order, created_at, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, ?4, ?5)",
@@ -1750,7 +1751,7 @@ fn apply_collection_create(
 }
 
 fn apply_collection_rename(tx: &Transaction, event: &Event, id: &str, name: &str) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "UPDATE collections
          SET name = ?1, updated_at = ?2, updated_by_device = ?3
          WHERE id = ?4
@@ -1766,7 +1767,7 @@ fn apply_collection_reorder(
     id: &str,
     sort_order: i32,
 ) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "UPDATE collections
          SET sort_order = ?1, updated_at = ?2, updated_by_device = ?3
          WHERE id = ?4
@@ -1817,14 +1818,14 @@ fn apply_collection_book_add(
     {
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "DELETE FROM _tombstones WHERE entity = ?1 AND id = ?2",
         params![entity::COLLECTION_BOOK, key],
     )?;
     // Newest-write-wins, matching `upsert_collection_book` on the snapshot
     // path: a re-add must move `updated_at` forward, otherwise a later remove
     // ordered after the original add would outrank it and delete the row.
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO collection_books
          (collection_id, book_id, created_at, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?3, ?4)
@@ -1846,7 +1847,7 @@ fn apply_collection_book_remove(
 ) -> AppResult<()> {
     let key = format!("{collection}:{book}");
     let current: Option<(i64, String)> = tx
-        .query_row(
+        .query_row_cached(
             "SELECT updated_at, updated_by_device FROM collection_books
              WHERE collection_id = ?1 AND book_id = ?2",
             params![collection, book],
@@ -1893,7 +1894,7 @@ fn apply_chat_create(
         insert_tombstone(tx, entity::CHAT, id, event.ts)?;
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "INSERT OR IGNORE INTO chats
          (id, book_id, title, model, pinned, created_at, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, 0, ?5, ?5, ?6)",
@@ -1903,7 +1904,7 @@ fn apply_chat_create(
 }
 
 fn apply_chat_rename(tx: &Transaction, event: &Event, id: &str, title: &str) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "UPDATE chats
          SET title = ?1, updated_at = ?2, updated_by_device = ?3
          WHERE id = ?4
@@ -1940,7 +1941,7 @@ fn apply_chat_message_add(
     {
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "INSERT OR IGNORE INTO chat_messages
          (id, chat_id, role, content, context, metadata, created_at, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8)",
@@ -1959,7 +1960,7 @@ fn apply_chat_message_add(
     // chat's recency drives chat-list ordering, so peers must see the bump
     // too. LWW guard prevents an older message event from dragging
     // `updated_at` backwards if the chat has been renamed since.
-    tx.execute(
+    tx.execute_cached(
         "UPDATE chats
          SET updated_at = ?1, updated_by_device = ?2
          WHERE id = ?3
@@ -1979,7 +1980,7 @@ fn apply_chat_message_replace(
     {
         return Ok(());
     }
-    let changed = tx.execute(
+    let changed = tx.execute_cached(
         "UPDATE chat_messages
          SET content = ?1, metadata = ?2, updated_at = ?3, updated_by_device = ?4
          WHERE id = ?5 AND chat_id = ?6 AND role = 'assistant'
@@ -1996,7 +1997,7 @@ fn apply_chat_message_replace(
     if changed == 0 {
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "UPDATE chats
          SET updated_at = ?1, updated_by_device = ?2
          WHERE id = ?3
@@ -2030,11 +2031,11 @@ fn apply_custom_font_upsert(
     {
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "DELETE FROM _tombstones WHERE entity = ?1 AND id = ?2",
         params![entity::CUSTOM_FONT, payload.id],
     )?;
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO custom_fonts
            (id, family_name, file_name, format, file_size, created_at, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
@@ -2060,7 +2061,7 @@ fn apply_custom_font_upsert(
 
 fn apply_custom_font_delete(tx: &Transaction, event: &Event, id: &str) -> AppResult<()> {
     let current: Option<(i64, String)> = tx
-        .query_row(
+        .query_row_cached(
             "SELECT updated_at, updated_by_device FROM custom_fonts WHERE id = ?1",
             params![id],
             |row| Ok((row.get(0)?, row.get(1)?)),
@@ -2089,7 +2090,7 @@ fn cascade_delete_custom_font(tx: &Transaction, id: &str, ts: i64) -> AppResult<
     // Same clearable-tombstone rule as `apply_custom_font_delete`: the id is
     // the hash of the bytes, so a font re-imported after this delete marker
     // was written outranks it — and its selection must survive too.
-    let reimported: bool = tx.query_row(
+    let reimported: bool = tx.query_row_cached(
         "SELECT EXISTS(SELECT 1 FROM custom_fonts WHERE id = ?1 AND updated_at > ?2)",
         params![id, ts],
         |row| row.get(0),
@@ -2097,13 +2098,13 @@ fn cascade_delete_custom_font(tx: &Transaction, id: &str, ts: i64) -> AppResult<
     if reimported {
         return Ok(());
     }
-    tx.execute("DELETE FROM custom_fonts WHERE id = ?1", params![id])?;
-    tx.execute(
+    tx.execute_cached("DELETE FROM custom_fonts WHERE id = ?1", params![id])?;
+    tx.execute_cached(
         "UPDATE settings SET value = 'system', updated_at = MAX(updated_at, ?2)
          WHERE key = 'font_family' AND value = ?1",
         params![id, ts],
     )?;
-    tx.execute(
+    tx.execute_cached(
         "UPDATE book_settings SET value = 'system', updated_at = MAX(updated_at, ?2)
          WHERE key = 'font' AND value = ?1",
         params![id, ts],
@@ -2136,11 +2137,11 @@ fn apply_setting_set(tx: &Transaction, event: &Event, payload: &SettingPayload) 
             {
                 return Ok(());
             }
-            tx.execute(
+            tx.execute_cached(
                 "DELETE FROM _tombstones WHERE entity = ?1 AND id = ?2",
                 params![entity::SETTING, payload.key],
             )?;
-            tx.execute(
+            tx.execute_cached(
                 "INSERT INTO settings (key, value, updated_at, updated_by_device)
                  VALUES (?1, ?2, ?3, ?4)
                  ON CONFLICT(key) DO UPDATE SET value = excluded.value,
@@ -2162,11 +2163,11 @@ fn apply_setting_set(tx: &Transaction, event: &Event, payload: &SettingPayload) 
             {
                 return Ok(());
             }
-            tx.execute(
+            tx.execute_cached(
                 "DELETE FROM _tombstones WHERE entity = ?1 AND id = ?2",
                 params![entity::BOOK_SETTING, tombstone_id],
             )?;
-            tx.execute(
+            tx.execute_cached(
                 "INSERT INTO book_settings (book_id, key, value, updated_at, updated_by_device)
                  VALUES (?1, ?2, ?3, ?4, ?5)
                  ON CONFLICT(book_id, key) DO UPDATE SET value = excluded.value,
@@ -2182,7 +2183,7 @@ fn apply_setting_set(tx: &Transaction, event: &Event, payload: &SettingPayload) 
             }
             let tombstone_id = format!("{book_id}:{}", payload.key);
             insert_tombstone(tx, entity::BOOK_SETTING, &tombstone_id, event.ts)?;
-            tx.execute(
+            tx.execute_cached(
                 "DELETE FROM book_settings
                  WHERE book_id = ?1 AND key = ?2
                    AND updated_at <= ?3",
@@ -2196,7 +2197,7 @@ fn apply_setting_set(tx: &Transaction, event: &Event, payload: &SettingPayload) 
         // without one the peer's next snapshot would simply put the row back.
         (None, None) => {
             insert_tombstone(tx, entity::SETTING, &payload.key, event.ts)?;
-            tx.execute(
+            tx.execute_cached(
                 "DELETE FROM settings WHERE key = ?1 AND updated_at <= ?2",
                 params![payload.key, event.ts],
             )?;
@@ -2457,7 +2458,11 @@ mod tests {
                 "`{table}.{column}` is listed but is not a book-keyed column in the schema"
             );
         }
-        assert!(keyed.len() >= 35, "only found {} book-keyed columns", keyed.len());
+        assert!(
+            keyed.len() >= 35,
+            "only found {} book-keyed columns",
+            keyed.len()
+        );
     }
 
     /// The per-book reading telemetry, AI caches and reviews added after the
@@ -2526,7 +2531,11 @@ mod tests {
                 )
                 .unwrap()
             };
-            assert_eq!(count("b1"), 0, "`{table}` still has rows for the deleted book");
+            assert_eq!(
+                count("b1"),
+                0,
+                "`{table}` still has rows for the deleted book"
+            );
             assert_eq!(count("b2"), 1, "`{table}` lost the other book's row");
         }
     }
