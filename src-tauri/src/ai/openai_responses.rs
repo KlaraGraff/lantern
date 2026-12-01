@@ -3,8 +3,9 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc, Mutex,
 };
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Runtime};
 
+use crate::ai::chunk_sink::emit_chunk;
 use crate::commands::ai::{AiStreamChunk, ChatMessage};
 use crate::error::{AppError, AppResult};
 
@@ -308,7 +309,8 @@ fn emit_completed_response<R: Runtime>(
         }));
     }
     emitted.store(true, Ordering::Relaxed);
-    let _ = app.emit(
+    emit_chunk(
+        app,
         event_name,
         AiStreamChunk {
             delta: text,
@@ -318,7 +320,8 @@ fn emit_completed_response<R: Runtime>(
             error: None,
         },
     );
-    let _ = app.emit(
+    emit_chunk(
+        app,
         event_name,
         AiStreamChunk {
             delta: String::new(),
@@ -350,7 +353,8 @@ fn process_data<R: Runtime>(
                 if !delta.trim().is_empty() {
                     state.emitted_text = true;
                 }
-                let _ = app.emit(
+                emit_chunk(
+                    app,
                     event_name,
                     AiStreamChunk {
                         delta: delta.to_string(),
@@ -365,7 +369,8 @@ fn process_data<R: Runtime>(
         "response.reasoning_summary_text.delta" | "response.reasoning_text.delta" => {
             if let Some(delta) = parsed["delta"].as_str().filter(|value| !value.is_empty()) {
                 emitted.store(true, Ordering::Relaxed);
-                let _ = app.emit(
+                emit_chunk(
+                    app,
                     event_name,
                     AiStreamChunk {
                         delta: String::new(),
@@ -406,7 +411,8 @@ fn process_data<R: Runtime>(
             if !state.emitted_text && !final_text.trim().is_empty() {
                 emitted.store(true, Ordering::Relaxed);
                 state.emitted_text = true;
-                let _ = app.emit(
+                emit_chunk(
+                    app,
                     event_name,
                     AiStreamChunk {
                         delta: final_text,
@@ -424,7 +430,8 @@ fn process_data<R: Runtime>(
                     "AI_EMPTY_RESPONSE".to_string()
                 }));
             }
-            let _ = app.emit(
+            emit_chunk(
+                app,
                 event_name,
                 AiStreamChunk {
                     delta: String::new(),
