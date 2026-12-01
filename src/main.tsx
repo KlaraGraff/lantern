@@ -6,7 +6,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import StartupFailure from "./components/StartupFailure";
 import type { StartupFailureInfo } from "./components/startup-failure";
 import "./index.css";
-import "./i18n";
+import { i18nReady } from "./i18n";
 import { installReaderDiagnostics } from "./utils/readerDiagnostics";
 import { installBuiltinFontFaces, installCjkFontFaces } from "./components/builtin-fonts";
 import { applyAppZoom, readAppZoom } from "./services/app-zoom-window";
@@ -70,18 +70,21 @@ applyAppZoom(readAppZoom());
 // not open, the backend registered none of the state `App` reads, so the
 // window shows the failure page instead of mounting the app at all.
 const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
-void invoke<StartupFailureInfo | null>("startup_failure")
-  .catch(() => null)
-  .then((failure) => {
-    root.render(
-      <React.StrictMode>
-        {/* Last resort. The boundaries inside `App` contain a page or a panel and
-            leave the rest usable; this one only exists so that a failure in the
-            shell itself — router, providers, `App`'s own effects — is an error
-            screen with a way out rather than an empty white window. */}
-        <ErrorBoundary scope="app">
-          {failure ? <StartupFailure info={failure} /> : <App />}
-        </ErrorBoundary>
-      </React.StrictMode>,
-    );
-  });
+void Promise.all([
+  invoke<StartupFailureInfo | null>("startup_failure").catch(() => null),
+  // A locale that failed to load still renders (keys show instead of text)
+  // rather than leaving the window blank.
+  i18nReady.catch(() => undefined),
+]).then(([failure]) => {
+  root.render(
+    <React.StrictMode>
+      {/* Last resort. The boundaries inside `App` contain a page or a panel and
+          leave the rest usable; this one only exists so that a failure in the
+          shell itself — router, providers, `App`'s own effects — is an error
+          screen with a way out rather than an empty white window. */}
+      <ErrorBoundary scope="app">
+        {failure ? <StartupFailure info={failure} /> : <App />}
+      </ErrorBoundary>
+    </React.StrictMode>,
+  );
+});

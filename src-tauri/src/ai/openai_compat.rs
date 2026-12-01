@@ -3,8 +3,9 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc, Mutex,
 };
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Runtime};
 
+use crate::ai::chunk_sink::emit_chunk;
 use crate::commands::ai::{AiStreamChunk, ChatMessage};
 use crate::error::{AppError, AppResult};
 
@@ -302,7 +303,8 @@ fn emit_chat_response<R: Runtime>(
     };
     validate_chat_completion(&state)?;
     emitted.store(true, Ordering::Relaxed);
-    let _ = app.emit(
+    emit_chunk(
+        app,
         event_name,
         AiStreamChunk {
             delta: text,
@@ -312,7 +314,8 @@ fn emit_chat_response<R: Runtime>(
             error: None,
         },
     );
-    let _ = app.emit(
+    emit_chunk(
+        app,
         event_name,
         AiStreamChunk {
             delta: String::new(),
@@ -355,7 +358,8 @@ fn process_data<R: Runtime>(
 ) -> AppResult<bool> {
     if data == "[DONE]" {
         validate_chat_completion(state)?;
-        let _ = app.emit(
+        emit_chunk(
+            app,
             event_name,
             AiStreamChunk {
                 delta: String::new(),
@@ -397,7 +401,8 @@ fn process_data<R: Runtime>(
     }
     if let Some(reasoning) = reasoning {
         emitted.store(true, Ordering::Relaxed);
-        let _ = app.emit(
+        emit_chunk(
+            app,
             event_name,
             AiStreamChunk {
                 delta: String::new(),
@@ -413,7 +418,8 @@ fn process_data<R: Runtime>(
             state.saw_text = true;
         }
         emitted.store(true, Ordering::Relaxed);
-        let _ = app.emit(
+        emit_chunk(
+            app,
             event_name,
             AiStreamChunk {
                 delta: delta.to_string(),

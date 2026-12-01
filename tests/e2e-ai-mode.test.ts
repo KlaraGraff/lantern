@@ -129,3 +129,65 @@ test("a simulated run keeps its work dir and skips the key check", () => {
     rmSync(box.dir, { recursive: true, force: true });
   }
 });
+
+// A real-model screenshot takes the app's window by its window number
+// (screencapture -l), never a rectangle of the screen: a rectangle also
+// takes whatever window covers the app at that moment.
+function shotStubs(box: ReturnType<typeof sandbox>, windowId: string) {
+  const shots = join(box.dir, "shots.log");
+  rmSync(shots, { force: true });
+  writeFileSync(join(box.bin, "osascript"), `#!/bin/sh\nprintf '%s' '${windowId}'\n`);
+  writeFileSync(join(box.bin, "screencapture"), `#!/bin/sh\necho "$*" >>"${shots}"\n`);
+  chmodSync(join(box.bin, "osascript"), 0o755);
+  chmodSync(join(box.bin, "screencapture"), 0o755);
+  return shots;
+}
+
+const SHOT = `
+e2e_ai_mode
+status=0
+e2e_ai_shot "$OUT/macos-card.png" 4242 || status=$?
+echo "status=$status"
+`;
+
+test("a real-model screenshot takes the app's window by number, not a piece of the screen", () => {
+  const box = sandbox();
+  try {
+    const shots = shotStubs(box, "8123");
+    const run = bash(SHOT, box, { OUT: box.out, LANTERN_E2E_ANTHROPIC_API_KEY: KEY });
+    assert.match(run.stdout, /^status=0$/m, run.stderr);
+    const args = readFileSync(shots, "utf8").trim();
+    assert.match(args, /(^| )-l8123( |$)/);
+    assert.doesNotMatch(args, /-R/);
+    assert.match(args, /\/out\/macos-card\.png$/);
+  } finally {
+    rmSync(box.dir, { recursive: true, force: true });
+  }
+});
+
+test("a real-model screenshot with no app window takes no picture at all", () => {
+  const box = sandbox();
+  try {
+    for (const id of ["", "missing value"]) {
+      const shots = shotStubs(box, id);
+      const run = bash(SHOT, box, { OUT: box.out, LANTERN_E2E_ANTHROPIC_API_KEY: KEY });
+      assert.match(run.stdout, /^status=1$/m, run.stderr);
+      assert.match(run.stdout, /no app window to take for macos-card\.png/);
+      assert.equal(existsSync(shots), false);
+    }
+  } finally {
+    rmSync(box.dir, { recursive: true, force: true });
+  }
+});
+
+test("a simulated run's screenshot is the whole screen, as before", () => {
+  const box = sandbox();
+  try {
+    const shots = shotStubs(box, "8123");
+    const run = bash(SHOT, box, { OUT: box.out });
+    assert.match(run.stdout, /^status=0$/m, run.stderr);
+    assert.equal(readFileSync(shots, "utf8").trim(), `-x ${box.out}/macos-card.png`);
+  } finally {
+    rmSync(box.dir, { recursive: true, force: true });
+  }
+});

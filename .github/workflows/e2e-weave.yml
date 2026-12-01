@@ -21,6 +21,9 @@ on:
       - src/components/learning-card/WeaveCard.tsx
       - src/components/TextBookReader.tsx
       - src-tauri/src/commands/weave*.rs
+      # How background AI answers reach their caller (two at once is the
+      # normal case when a chapter opens).
+      - src-tauri/src/ai/chunk_sink.rs
 
 permissions:
   contents: read

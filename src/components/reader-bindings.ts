@@ -292,3 +292,30 @@ export function menuShortcut(
   }
   return null;
 }
+
+/** The three quick actions a looked-up word offers as icons, in their fixed order. */
+export const WORD_MENU_QUICK_ACTIONS = ["save", "ask-ai", "highlight"] as const satisfies readonly ReaderMenuAction[];
+
+export interface WordMenuLayout {
+  /** The one full row under the dictionary card — the AI explanation, where the reader kept it. */
+  lead: ReaderMenuAction | null;
+  /** Icons under the card. Only the quick actions the reader's menu order still has. */
+  quick: ReaderMenuAction[];
+  /** Everything else, behind 「更多」, in the reader's own order. */
+  more: ReaderMenuAction[];
+}
+
+/**
+ * A single click on a word answers with the dictionary card; the menu under it
+ * should not ask seven more questions. The rows the reader's menu order holds
+ * are split three ways rather than dropped, so an action the reader turned off
+ * stays off and one they reordered keeps its place inside 「更多」.
+ */
+export function wordMenuLayout(rows: readonly ReaderMenuAction[]): WordMenuLayout {
+  const quickSet = new Set<ReaderMenuAction>(WORD_MENU_QUICK_ACTIONS);
+  return {
+    lead: rows.includes("primary") ? "primary" : null,
+    quick: WORD_MENU_QUICK_ACTIONS.filter((action) => rows.includes(action)),
+    more: rows.filter((action) => action !== "primary" && !quickSet.has(action)),
+  };
+}

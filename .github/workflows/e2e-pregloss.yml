@@ -25,6 +25,9 @@ on:
       - src/components/sentence-gloss.ts
       - src/components/learning-card/SentenceGlossCard.tsx
       - src-tauri/src/commands/sentence_gloss.rs
+      # How background AI answers reach their caller (two at once is the
+      # normal case when a chapter opens).
+      - src-tauri/src/ai/chunk_sink.rs
 
 permissions:
   contents: read

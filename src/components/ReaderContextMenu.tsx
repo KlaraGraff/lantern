@@ -3,12 +3,14 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   BookmarkPlus,
   Check,
+  ChevronDown,
   CircleHelp,
   Copy,
   Highlighter,
   Languages,
-  MessageSquareMore,
+  MessageCircleQuestion,
   Sparkles,
+  StickyNote,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -41,6 +43,7 @@ import {
   menuShortcut,
   readerMenuRows,
   reservedCopyShortcut,
+  wordMenuLayout,
   type ReaderActionBinding,
   type ReaderMenuAction,
 } from "./reader-bindings";
@@ -56,6 +59,9 @@ export type { ReaderMenuAction };
  * it is a control a thumb has to hit rather than one a cursor points at.
  */
 const MENU_ROW_CLASS = "mx-1 flex h-9 touch:h-11 w-[calc(100%-8px)] items-center gap-3 rounded-sm px-3 text-left text-[13px] touch:text-[15px] font-medium text-text-primary hover:bg-accent-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+
+/** A button in the word menu's quick bar: icon plus a one-word label. */
+const QUICK_ICON_CLASS = "flex h-8 touch:h-11 shrink-0 items-center justify-center gap-1 rounded-sm px-1.5 touch:px-2 text-[12px] touch:text-[14px] font-medium text-text-muted hover:bg-accent-bg hover:text-accent-text disabled:opacity-50 disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 interface ReaderContextMenuProps {
   anchorRect: SerializableRect;
@@ -146,6 +152,13 @@ export default function ReaderContextMenu({
   const [dictionaryLoading, setDictionaryLoading] = useState(false);
   const [dictionaryFailure, setDictionaryFailure] = useState<DictionaryFailure>(null);
   const [offlineQueued, setOfflineQueued] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  // A new word starts folded, whatever the last one was left at.
+  const [moreFor, setMoreFor] = useState(text);
+  if (moreFor !== text) {
+    setMoreFor(text);
+    setMoreOpen(false);
+  }
   const offlinePromptDismissed =
     dictionarySettings[OFFLINE_PROMPT_DISMISSED_KEY] === "true";
   // Single click already opens this menu after the double-click grace period
@@ -261,7 +274,10 @@ export default function ReaderContextMenu({
       const current = items.indexOf(document.activeElement as HTMLButtonElement);
       const activation = readerMenuActivationIndex(key, current, items.length, modified);
       if (activation !== null) {
-        items[activation]?.click();
+        // Enter with nothing focused runs the menu's default row — the word
+        // menu's AI explanation, which sits under its quick-action icons.
+        const preferred = menuRef.current?.querySelector<HTMLButtonElement>("[data-menu-default]:not(:disabled)");
+        (preferred ?? items[activation])?.click();
         return true;
       }
       const next = readerMenuFocusIndex(key, current, items.length, shiftKey, modified);
@@ -311,13 +327,13 @@ export default function ReaderContextMenu({
     },
     "ask-ai": {
       label: t("contextMenu.askAi", { defaultValue: "问 AI" }),
-      icon: MessageSquareMore,
+      icon: MessageCircleQuestion,
       run: onQuote,
     },
     save: {
       label: saved
-        ? t("contextMenu.saved", { defaultValue: "已收藏" })
-        : t("contextMenu.save", { defaultValue: "收藏" }),
+        ? t("contextMenu.saved", { defaultValue: "已在生词本" })
+        : t("contextMenu.save", { defaultValue: "加入生词本" }),
       icon: saved ? Check : BookmarkPlus,
       run: onSave,
     },
@@ -325,8 +341,8 @@ export default function ReaderContextMenu({
       label: marked
         ? kind === "word"
           ? t("contextMenu.removeCurrentMark", { defaultValue: "取消当前标记" })
-          : t("contextMenu.removeHighlight", { defaultValue: "取消标记" })
-        : t("contextMenu.mark", { defaultValue: "标记" }),
+          : t("contextMenu.removeHighlight", { defaultValue: "取消划线" })
+        : t("contextMenu.mark", { defaultValue: "划线" }),
       icon: Highlighter,
       run: onToggleMark ?? (() => {}),
     },
@@ -353,6 +369,118 @@ export default function ReaderContextMenu({
   // The card carries its own pronounce button beside the word, so the row
   // below would be a duplicate.
   const speakInCard = showDictionary && actions.includes("speak");
+  // A looked-up word gets the short menu: the card answers the question, one
+  // row offers the AI explanation, three icons cover what people do next, and
+  // the rest waits behind 「更多」. A phrase or passage keeps the full list.
+  const layout = showDictionary ? wordMenuLayout(actions) : null;
+
+  const shortcutFor = (action: ReaderMenuAction) => {
+    const shortcut = showShortcuts ? menuShortcut(bindings, action, kind, i18n.language) : null;
+    // A binding wins over ⌘C. Both really do copy, but the one the reader
+    // chose is the more useful of the two to print — and ⌘C is reserved, so
+    // it can never turn out to belong to some other row.
+    return shortcut
+      ?? (showShortcuts && action === "copy" ? reservedCopyShortcut(i18n.language) : null);
+  };
+  // The bar has room for a word each, not a phrase: 加入生词本 says 生词本.
+  const quickLabel = (action: ReaderMenuAction, full: string) => {
+    if (action === "save") return saved ? t("contextMenu.quick.saved") : t("contextMenu.quick.save");
+    return full;
+  };
+  const rowDisabled = (action: ReaderMenuAction) =>
+    (action === "highlight" && markStateLoading) || (action === "save" && saved);
+  const showRemoveBookWordMark = kind === "word" && marked && hasBookWordMark && Boolean(onRemoveBookWordMark);
+
+  const removeBookWordMarkRow = (
+    <button
+      key="remove-book-word-mark"
+      type="button"
+      role="menuitem"
+      onClick={onRemoveBookWordMark}
+      className={MENU_ROW_CLASS}
+    >
+      <Highlighter size={16} className="shrink-0 text-text-muted" />
+      <span className="min-w-0 flex-1 truncate">
+        {t("contextMenu.removeBookWordMark", { defaultValue: "取消全书同词标记" })}
+      </span>
+    </button>
+  );
+
+  const renderRow = (action: ReaderMenuAction, options: { isDefault?: boolean; withBookWordMark?: boolean } = {}) => {
+    const hint = shortcutFor(action);
+    // Owns its own playback and accent toggle, so it needs no wiring from
+    // the reader and does not dismiss the menu when used.
+    if (action === "speak") {
+      if (speakInCard) return null;
+      return (
+        <SpeakMenuRow
+          key={action}
+          text={text}
+          kind={kind}
+          shortcut={hint}
+          // Same rule the player uses to decide whether this row may still
+          // cancel the audio, so the menu never closes on a playback that
+          // dies with it.
+          onHandOff={playbackDetaches(kind) ? onClose : undefined}
+        />
+      );
+    }
+    const definition = definitions[action];
+    if (!definition) return null;
+    const Icon = definition.icon;
+    return (
+      <div key={action}>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={definition.run}
+          data-menu-default={options.isDefault ? "" : undefined}
+          disabled={rowDisabled(action)}
+          aria-busy={action === "highlight" && markStateLoading ? true : undefined}
+          className={`${MENU_ROW_CLASS} disabled:opacity-50 ${
+            action === "save" && saved ? "disabled:cursor-default" : "disabled:cursor-wait"
+          }`}
+        >
+          <Icon size={16} className="shrink-0 text-text-muted" />
+          <span className="min-w-0 flex-1 truncate">{definition.label}</span>
+          {hint ? <span className="shrink-0 text-[11px] text-text-muted">{hint}</span> : null}
+        </button>
+        {options.withBookWordMark && action === "highlight" && showRemoveBookWordMark && removeBookWordMarkRow}
+      </div>
+    );
+  };
+
+  const noteRow = onNote ? (
+    <button
+      key="note"
+      type="button"
+      role="menuitem"
+      onClick={onNote}
+      className={MENU_ROW_CLASS}
+    >
+      <StickyNote size={16} className="shrink-0 text-text-muted" />
+      <span className="min-w-0 flex-1 truncate">{t("readerNotes.menuAction")}</span>
+    </button>
+  ) : null;
+  const xrayRow = onXray ? (
+    <button
+      key="xray"
+      type="button"
+      role="menuitem"
+      onClick={onXray}
+      className={MENU_ROW_CLASS}
+    >
+      <CircleHelp size={16} className="shrink-0 text-text-muted" />
+      <span className="min-w-0 flex-1 truncate">{t("readerXray.menuAction")}</span>
+    </button>
+  ) : null;
+
+  const hasMore = layout !== null && (
+    layout.more.some((action) => action !== "speak" || !speakInCard)
+    || noteRow !== null
+    || xrayRow !== null
+    || showRemoveBookWordMark
+  );
 
   // The width cap below is a `max-w`, not a narrower fixed width under
   // `touch:`: 300px already fits a 390px phone, and only the smallest viewports
@@ -372,7 +500,7 @@ export default function ReaderContextMenu({
           loading={dictionaryLoading}
           entry={dictionaryEntry}
           showSpeak={speakInCard}
-          showAiHint={doubleClickLooksUp}
+          showAiHint={doubleClickLooksUp && (!isNarrow || layout?.lead === "primary")}
           failure={dictionaryFailure}
           offlineOffer={
             dictionaryFailure === "offline_missing" && !offlinePromptDismissed
@@ -390,92 +518,66 @@ export default function ReaderContextMenu({
           }
         />
       ) : null}
-      {onNote ? (
-        <button
-          type="button"
-          role="menuitem"
-          onClick={onNote}
-          className={MENU_ROW_CLASS}
-        >
-          <MessageSquareMore size={16} className="shrink-0 text-text-muted" />
-          <span className="min-w-0 flex-1 truncate">{t("readerNotes.menuAction")}</span>
-        </button>
-      ) : null}
-      {onXray ? (
-        <button
-          type="button"
-          role="menuitem"
-          onClick={onXray}
-          className={MENU_ROW_CLASS}
-        >
-          <CircleHelp size={16} className="shrink-0 text-text-muted" />
-          <span className="min-w-0 flex-1 truncate">{t("readerXray.menuAction")}</span>
-        </button>
-      ) : null}
-      {actions.map((action) => {
-        const shortcut = showShortcuts ? menuShortcut(bindings, action, kind, i18n.language) : null;
-        // Owns its own playback and accent toggle, so it needs no wiring from
-        // the reader and does not dismiss the menu when used.
-        if (action === "speak") {
-          if (speakInCard) return null;
-          return (
-            <SpeakMenuRow
-              key={action}
-              text={text}
-              kind={kind}
-              shortcut={shortcut}
-              // Same rule the player uses to decide whether this row may still
-              // cancel the audio, so the menu never closes on a playback that
-              // dies with it.
-              onHandOff={playbackDetaches(kind) ? onClose : undefined}
-            />
-          );
-        }
-        const definition = definitions[action];
-        if (!definition) return null;
-        const Icon = definition.icon;
-        // A binding wins over ⌘C. Both really do copy, but the one the reader
-        // chose is the more useful of the two to print — and ⌘C is reserved, so
-        // it can never turn out to belong to some other row.
-        const hint = shortcut
-          ?? (showShortcuts && action === "copy" ? reservedCopyShortcut(i18n.language) : null);
-        const showRemoveBookWordMark = action === "highlight"
-          && kind === "word"
-          && marked
-          && hasBookWordMark
-          && onRemoveBookWordMark;
-        return (
-          <div key={action}>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={definition.run}
-              disabled={(action === "highlight" && markStateLoading) || (action === "save" && saved)}
-              aria-busy={action === "highlight" && markStateLoading ? true : undefined}
-              className={`${MENU_ROW_CLASS} disabled:opacity-50 ${
-                action === "save" && saved ? "disabled:cursor-default" : "disabled:cursor-wait"
-              }`}
-            >
-              <Icon size={16} className="shrink-0 text-text-muted" />
-              <span className="min-w-0 flex-1 truncate">{definition.label}</span>
-              {hint ? <span className="shrink-0 text-[11px] text-text-muted">{hint}</span> : null}
-            </button>
-            {showRemoveBookWordMark && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={onRemoveBookWordMark}
-                className={MENU_ROW_CLASS}
-              >
-                <Highlighter size={16} className="shrink-0 text-text-muted" />
-                <span className="min-w-0 flex-1 truncate">
-                  {t("contextMenu.removeBookWordMark", { defaultValue: "取消全书同词标记" })}
-                </span>
-              </button>
-            )}
-          </div>
-        );
-      })}
+      {layout ? (
+        <>
+          {layout.lead ? renderRow(layout.lead, { isDefault: true }) : null}
+          {layout.quick.length > 0 || hasMore ? (
+            <div className="mx-1 flex items-center gap-0.5 px-1 pt-0.5">
+              {layout.quick.map((action) => {
+                const definition = definitions[action];
+                const Icon = definition.icon;
+                const hint = shortcutFor(action);
+                const title = hint ? `${definition.label} (${hint})` : definition.label;
+                return (
+                  <button
+                    key={action}
+                    type="button"
+                    role="menuitem"
+                    onClick={definition.run}
+                    disabled={rowDisabled(action)}
+                    aria-busy={action === "highlight" && markStateLoading ? true : undefined}
+                    aria-label={definition.label}
+                    title={title}
+                    className={QUICK_ICON_CLASS}
+                  >
+                    <Icon size={15} className="shrink-0" />
+                    <span>{quickLabel(action, definition.label)}</span>
+                  </button>
+                );
+              })}
+              {hasMore ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-expanded={moreOpen}
+                  aria-label={t("contextMenu.more")}
+                  title={t("contextMenu.more")}
+                  onClick={() => setMoreOpen((open) => !open)}
+                  {...{ [GLANCE_SAFE_ATTR]: "" }}
+                  className={`${QUICK_ICON_CLASS} ml-auto`}
+                >
+                  <span>{t("contextMenu.more")}</span>
+                  <ChevronDown size={14} className={`transition-transform ${moreOpen ? "rotate-180" : ""}`} />
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {moreOpen ? (
+            <div className="mt-1 border-t border-border-light pt-1">
+              {noteRow}
+              {xrayRow}
+              {layout.more.map((action) => renderRow(action))}
+              {showRemoveBookWordMark ? removeBookWordMarkRow : null}
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {noteRow}
+          {xrayRow}
+          {actions.map((action) => renderRow(action, { withBookWordMark: true }))}
+        </>
+      )}
     </div>
   );
 }

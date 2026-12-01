@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use chrono::Utc;
 use futures::StreamExt;
 use rusqlite::{params, OptionalExtension};
-use tauri::{AppHandle, Emitter, Listener, Runtime};
+use tauri::{AppHandle, Emitter, Runtime};
 use tokio::sync::{watch, Mutex as AsyncMutex, Notify};
 
 use crate::commands::ai::ChatMessage;
@@ -2312,13 +2312,10 @@ pub async fn complete_with_failover_cached<R: Runtime>(
     let listener_first_token = Arc::clone(&first_token_ms);
     let forward_event_name = forward_event_name.map(str::to_string);
     let forward_app = app.clone();
-    let listener_id = app.listen(event_name.clone(), move |event| {
-        let Ok(chunk) = serde_json::from_str::<crate::commands::ai::AiStreamChunk>(event.payload())
-        else {
-            return;
-        };
+    // Collected in-process, not over the event bus: see `chunk_sink`.
+    let collector = crate::ai::chunk_sink::collect(&event_name, move |chunk| {
         if let Some(event_name) = forward_event_name.as_deref() {
-            let _ = forward_app.emit(event_name, &chunk);
+            let _ = forward_app.emit(event_name, chunk);
         }
         if chunk.done || chunk.delta.is_empty() {
             return;
@@ -2355,7 +2352,7 @@ pub async fn complete_with_failover_cached<R: Runtime>(
     .await
     .map_err(|_| AppError::Ai("AI_TOTAL_TIMEOUT".to_string()))
     .and_then(|result| result);
-    app.unlisten(listener_id);
+    drop(collector);
     if let Some(id) = request_id {
         finish_request(id);
     }
@@ -2611,11 +2608,8 @@ pub async fn complete_with_profile<R: Runtime>(
     let event_name = format!("ai-internal-profile-completion-{}", uuid::Uuid::new_v4());
     let output = Arc::new(Mutex::new(String::new()));
     let listener_output = Arc::clone(&output);
-    let listener_id = app.listen(event_name.clone(), move |event| {
-        let Ok(chunk) = serde_json::from_str::<crate::commands::ai::AiStreamChunk>(event.payload())
-        else {
-            return;
-        };
+    // Collected in-process, not over the event bus: see `chunk_sink`.
+    let collector = crate::ai::chunk_sink::collect(&event_name, move |chunk| {
         if !chunk.done && !chunk.delta.is_empty() {
             if let Ok(mut text) = listener_output.lock() {
                 text.push_str(&chunk.delta);
@@ -2644,7 +2638,7 @@ pub async fn complete_with_profile<R: Runtime>(
     .await
     .map_err(|_| AppError::Ai("AI_TOTAL_TIMEOUT".to_string()))
     .and_then(|result| result);
-    app.unlisten(listener_id);
+    drop(collector);
     if let Some(id) = request_id {
         finish_request(id);
     }
@@ -6371,6 +6365,7 @@ mod tests {
         .unwrap();
         secrets.delete(&format!("ai_api_key/{}", gone.id)).unwrap();
 
+        use tauri::Listener;
         let app = tauri::test::mock_app();
         let announced = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counter = Arc::clone(&announced);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BookOpen, Search, Download } from "lucide-react";
 import { useDictionary } from "../hooks/useDictionary";
@@ -13,7 +13,7 @@ interface DictionaryPanelProps {
   onExport?: () => void;
 }
 
-export default function DictionaryPanel({ bookId, bookTitle, onNavigate, initialWordCfi, onWordDetailClosed, onExport }: DictionaryPanelProps) {
+function DictionaryPanel({ bookId, bookTitle, onNavigate, initialWordCfi, onWordDetailClosed, onExport }: DictionaryPanelProps) {
   const { t } = useTranslation();
   const [dictSearch, setDictSearch] = useState("");
   const [debouncedDictSearch, setDebouncedDictSearch] = useState("");
@@ -111,3 +111,7 @@ export default function DictionaryPanel({ bookId, bookTitle, onNavigate, initial
     </div>
   );
 }
+
+// Memoized so a page turn in the reader does not re-render the whole list; the
+// reader keeps this panel's props stable for that (see `tracesVocabProps` and `tracesNotesProps`).
+export default memo(DictionaryPanel);

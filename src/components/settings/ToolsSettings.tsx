@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Highlighter, LayoutPanelTop, MousePointer2, MousePointerClick, PanelRightOpen } from "lucide-react";
+import { PanelRightOpen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { defaultExplanationMode } from "../../i18n";
 import {
@@ -62,7 +62,7 @@ import {
   type TripleClickScope,
 } from "../reader-interaction";
 
-type ToolsView = "interaction" | "cards" | "menu" | "markers";
+export type ToolsView = "interaction" | "cards" | "menu" | "bindings" | "markers";
 
 export interface ToolsPreviewState {
   kind: LearningCardKind;
@@ -80,6 +80,12 @@ export interface ToolsPreviewState {
 }
 
 interface ToolsSettingsProps extends SettingsProps {
+  /**
+   * The pane Settings has open. 查词 (interaction) is a tab of 学习; 操作菜单,
+   * 卡片设计, 快捷键 and 正文标记 are rows of 高级. This component holds their
+   * shared state and no longer draws tabs of its own.
+   */
+  view: ToolsView;
   onPreviewChange?: (preview: ToolsPreviewState | null) => void;
   onNavigationGuardChange?: (guard: ((action: () => void) => void) | null) => void;
 }
@@ -192,11 +198,18 @@ export default function ToolsSettings({
   showSavedToast,
   onPreviewChange,
   onNavigationGuardChange,
+  view,
 }: ToolsSettingsProps) {
   const { t, i18n } = useTranslation();
   const isNarrow = useIsNarrow();
-  const [view, setView] = useState<ToolsView>("interaction");
-  const [previewOpen, setPreviewOpen] = useState(false);
+  // The card and menu designers open with their preview beside them; the
+  // other panes have none. Reset whenever Settings moves to another pane.
+  const [previewOpen, setPreviewOpen] = useState(view === "cards" || view === "menu");
+  const [previewFor, setPreviewFor] = useState(view);
+  if (previewFor !== view) {
+    setPreviewFor(view);
+    setPreviewOpen(view === "cards" || view === "menu");
+  }
   const [cardKind, setCardKind] = useState<LearningCardKind>("word");
   const [menuKind, setMenuKind] = useState<SelectionMenuKind>("word");
   const [densityHelpOpen, setDensityHelpOpen] = useState(false);
@@ -480,41 +493,8 @@ export default function ToolsSettings({
           prompt: item.prompt!,
         })))
   );
-  const views: { id: ToolsView; icon: typeof Highlighter; label: string }[] = [
-    { id: "interaction", icon: MousePointerClick, label: t("settings.tools.views.interaction") },
-    { id: "cards", icon: LayoutPanelTop, label: t("settings.tools.views.cards") },
-    { id: "menu", icon: MousePointer2, label: t("settings.tools.views.menu") },
-    {
-      id: "markers",
-      icon: Highlighter,
-      label: t("settings.tools.views.markers", { defaultValue: "正文标记" }),
-    },
-  ];
-
   return (
     <div className="w-full min-w-0 pb-10">
-      <div role="tablist" className="mb-4 flex min-w-0 gap-1 border-b border-border-light">
-        {views.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={view === item.id}
-              onClick={() => requestNavigation(() => {
-                setView(item.id);
-                setPreviewOpen(item.id === "cards" || item.id === "menu");
-              })}
-              className={`flex h-10 min-w-0 items-center gap-1.5 border-b-2 px-3 text-[12px] font-medium ${view === item.id ? "border-accent text-accent-text" : "border-transparent text-text-muted hover:text-text-primary"}`}
-            >
-              <Icon size={14} className="shrink-0" />
-              <span className="truncate">{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
       {view === "interaction" && (
         <div className="mx-auto w-full max-w-[620px]">
           <SettingsRow
@@ -600,6 +580,11 @@ export default function ToolsSettings({
               }}
             />
           </SettingsRow>
+        </div>
+      )}
+
+      {view === "bindings" && (
+        <div className="mx-auto w-full max-w-[620px]">
           <ReaderBindingsSettings
             value={readerBindings}
             config={config}

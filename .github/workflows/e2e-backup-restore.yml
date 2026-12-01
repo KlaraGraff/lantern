@@ -3,7 +3,9 @@ name: E2E backup and restore
 # Manual, plus PRs that touch backup/reset/restore. Builds a debug app on a macOS runner and runs
 # scripts/e2e-backup-restore.sh — a public-domain book with a highlight, a
 # note, a word and reading progress goes through 备份 → 重置全部数据 → 从备份恢复,
-# with the reset and the restore applied by the app's own relaunch.
+# with the reset and the restore applied by the app's own relaunch. Runs on macOS
+# (the shell script) and on Windows (scripts/e2e-backup-restore.mjs), where the
+# swap has to get past the old process still holding the database file.
 on:
   workflow_dispatch:
   pull_request:
@@ -11,6 +13,9 @@ on:
       - .github/workflows/e2e-backup-restore.yml
       - .github/actions/test-assets/**
       - scripts/e2e-backup-restore.sh
+      - scripts/e2e-backup-restore.mjs
+      - scripts/e2e-windows-lib.mjs
+      - .github/windows-test.manifest
       - src-tauri/src/commands/library_backup.rs
       - src-tauri/src/restore.rs
       - src-tauri/src/reset.rs
@@ -52,3 +57,55 @@ jobs:
 
       - name: Backup → reset → restore
         run: scripts/e2e-backup-restore.sh src-tauri/target/debug/lantern "${{ steps.assets.outputs.dir }}/pride.epub"
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          # Shared with warm-caches.yml, which saves it on main for every PR.
+          shared-key: e2e-debug
+
+      - run: npm ci
+
+      - name: Build debug app
+        run: npx tauri build --debug --no-bundle
+
+      # Same manifest step as e2e-images.yml: without it the lib's test binary
+      # dies on load before `e2e_backup_reset_restore_phase` can run.
+      - name: Build the test binary that seeds and checks the library
+        shell: pwsh
+        working-directory: src-tauri
+        run: |
+          $exe = cargo test --lib --no-run --message-format=json |
+            ForEach-Object { $_ | ConvertFrom-Json } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.executable -and $_.profile.test } |
+            Select-Object -Last 1 -ExpandProperty executable
+          if (-not $exe) { throw 'no lib test binary was built' }
+          $mt = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" |
+            Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+          & $mt -nologo -manifest ..\.github\windows-test.manifest "-outputresource:$exe;#1"
+          if ($LASTEXITCODE -ne 0) { throw "mt.exe failed ($LASTEXITCODE)" }
+          "LANTERN_TEST_EXE=$exe" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+
+      # Restored from the cache that warm-caches.yml keeps; downloaded only on a miss.
+      - name: Public-domain book (cached)
+        id: assets
+        uses: ./.github/actions/test-assets
+
+      - name: Backup → reset → restore
+        shell: bash
+        run: node scripts/e2e-backup-restore.mjs src-tauri/target/debug/lantern.exe "$LANTERN_TEST_EXE" "${{ steps.assets.outputs.dir }}/pride.epub"

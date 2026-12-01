@@ -1,8 +1,6 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import en from "./en.json";
-import zh from "./zh.json";
 
 const SUPPORTED_LANGUAGES = ["en", "zh"];
 const CACHE_KEY = "lantern-language";
@@ -30,12 +28,30 @@ function initialLanguage(): string {
   return detectSystemLanguage();
 }
 
-i18n.use(initReactI18next).init({
-  resources: { en: { translation: en }, zh: { translation: zh } },
-  lng: initialLanguage(),
-  fallbackLng: "en",
-  interpolation: { escapeValue: false },
-});
+// Each locale is ~250 KB and only one is ever shown, so each is its own chunk,
+// fetched when i18next first needs it (startup, or a switch in Settings —
+// `changeLanguage` resolves only once the new table is in). No fallback
+// language: tests/i18n-keys.test.ts holds both files to the same key set, so a
+// fallback would only download the second table for nothing.
+const localeBackend = {
+  type: "backend" as const,
+  init() {},
+  read(lng: string, _ns: string, done: (err: unknown, data?: Record<string, string>) => void) {
+    const load = lng === "zh" ? import("./zh.json") : import("./en.json");
+    load.then((m) => done(null, m.default), (err) => done(err));
+  },
+};
+
+/** Resolves once the startup language's strings are loaded; await before the first render. */
+export const i18nReady = i18n
+  .use(localeBackend)
+  .use(initReactI18next)
+  .init({
+    lng: initialLanguage(),
+    supportedLngs: SUPPORTED_LANGUAGES,
+    fallbackLng: false,
+    interpolation: { escapeValue: false },
+  });
 
 // Reconcile with the persisted setting in the DB after mount. If the stored
 // value differs from the cache, swap languages and update the cache. On first

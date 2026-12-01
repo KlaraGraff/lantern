@@ -63,23 +63,52 @@ e2e_ai_deadline() {
   fi
 }
 
+# e2e_ai_window_id <app-pid>: the window server's number for the app's main
+# window, or nothing. The main window is the one at the accessibility front
+# window's place and size; failing that, the largest ordinary window that is
+# on screen. WebKit keeps a hidden, never-shown 500x500 window in the app's
+# process, so "largest window" alone is not enough.
+e2e_ai_window_id() {
+  local front
+  front=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $1) to get {position, size} of front window" 2>/dev/null | tr -d ' ')
+  case "$front" in
+    *,*,*,*) ;;
+    *) front= ;;
+  esac
+  osascript -l JavaScript -e "
+ObjC.import('CoreGraphics');
+const front = '$front'.split(',').filter(Boolean).map(Number);
+const list = ObjC.castRefToObject(\$.CGWindowListCopyWindowInfo(\$.kCGWindowListOptionAll, 0));
+let match = null, best = null, area = 0;
+for (let i = 0; i < list.count; i++) {
+  const w = ObjC.deepUnwrap(list.objectAtIndex(i));
+  if (w.kCGWindowOwnerPID !== $1 || w.kCGWindowLayer !== 0) continue;
+  const b = w.kCGWindowBounds;
+  if (front.length === 4 && b.X === front[0] && b.Y === front[1] && b.Width === front[2] && b.Height === front[3]) match = w.kCGWindowNumber;
+  if (w.kCGWindowIsOnscreen && b.Width * b.Height > area) { area = b.Width * b.Height; best = w.kCGWindowNumber; }
+}
+const id = match ?? best;
+id === null ? '' : String(id)" 2>/dev/null || true
+}
+
 # e2e_ai_shot <file> <app-pid>: a screenshot. In a real-model run only the
-# app's front window is taken, so a terminal behind it never ends up in a
-# picture; with no window to take, no picture.
+# app's window is taken, by its window number, so whatever covers it (a
+# terminal, another app the person is using) never ends up in a picture;
+# with no window to take, no picture.
 e2e_ai_shot() {
   if [ "$E2E_REAL" != 1 ]; then
     screencapture -x "$1"
     return
   fi
-  local bounds
-  bounds=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $2) to get {position, size} of front window" 2>/dev/null | tr -d ' ')
-  case "$bounds" in
-    *,*,*,*) screencapture -x -R"$bounds" "$1" ;;
-    *)
+  local window
+  window=$(e2e_ai_window_id "$2")
+  case "$window" in
+    '' | *[!0-9]*)
       echo "e2e: no app window to take for $(basename "$1"); skipped rather than taking the whole screen"
       return 1
       ;;
   esac
+  screencapture -x -o -l"$window" "$1"
 }
 
 # e2e_ai_key_found <dir>: whether the key is in any file under <dir>; names
