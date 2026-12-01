@@ -658,7 +658,7 @@ export default function Home() {
       {/* The foot leaves room for the tab bar where there is one, and for the
           home indicator either way. */}
       <div className="flex-1 overflow-auto pb-[max(var(--tabbar-clearance),var(--spacing-safe-bottom))]">
-        <div className={`${TOP_INSET} mx-auto max-w-[1180px] px-page`}>
+        <div className={`${TOP_INSET} mx-auto max-w-[1560px] px-page`}>
           {/* Searching is about the shelf; the dashboard steps aside so the
               results start at the top. */}
           {!searchQuery && (
@@ -694,12 +694,12 @@ export default function Home() {
 
         <LibraryHintBanner />
 
-        <div className="mx-auto max-w-[1180px] p-page md:pb-10">{shelfBooks}</div>
+        <div className="mx-auto max-w-[1560px] p-page md:pb-10">{shelfBooks}</div>
 
         {/* The grid carries its own import tile on a wide screen; the list
             has no cell for one, and the phone's grid keeps it out of the
             way at the foot of the shelf. */}
-        {(viewMode === "list" || isNarrow) && <div className="mx-auto max-w-[1180px]">{importFooter}</div>}
+        {(viewMode === "list" || isNarrow) && <div className="mx-auto max-w-[1560px]">{importFooter}</div>}
       </div>
     </main>
   );

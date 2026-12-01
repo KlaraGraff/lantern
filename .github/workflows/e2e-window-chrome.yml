@@ -1,0 +1,83 @@
+name: E2E window chrome
+
+# Manual, plus PRs that touch where the macOS traffic lights sit or the chrome
+# laid out around them (services/window-chrome.ts). Builds a debug app on a
+# macOS runner, starts it with an empty library under a throwaway HOME and
+# photographs the screen, so the lights can be checked against the floating
+# rail and the top-row buttons in the real window — something the browser
+# harness cannot show, since the system draws the lights. Screenshots go up as
+# the `e2e-window-chrome-macos` artifact and, base64, into the log.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/e2e-window-chrome.yml
+      - src-tauri/tauri.conf.json
+      - src/services/window-chrome.ts
+      - src/components/NavRail.tsx
+      - src/components/TitlebarActions.tsx
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-window-chrome-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          # Shared with warm-caches.yml, which saves it on main for every PR.
+          shared-key: e2e-debug
+      - run: npm ci
+      - name: Build debug app
+        run: npx tauri build --debug --no-bundle
+      - name: Photograph the library window
+        run: |
+          OUT="$RUNNER_TEMP/e2e-window-chrome"
+          mkdir -p "$OUT"
+          HOME_DIR=$(mktemp -d)
+          sw_vers > "$OUT/os.txt"
+          HOME="$HOME_DIR" src-tauri/target/debug/lantern >"$OUT/app.log" 2>&1 &
+          APP_PID=$!
+          sleep 30
+          osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $APP_PID) to true" || true
+          sleep 3
+          screencapture -x "$OUT/macos-window.png"
+          # The light (dark) appearance pass: the rail card has to hold in both.
+          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' || true
+          sleep 4
+          screencapture -x "$OUT/macos-window-dark.png"
+          kill "$APP_PID" || true
+      - name: Print the results into the log
+        if: always()
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs"), path = require("path");
+            const dir = process.argv[1];
+            for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+              if (!/\.(png|txt)$/.test(name)) continue;
+              const data = fs.readFileSync(path.join(dir, name)).toString("base64");
+              console.log(`E2E-FILE ${name}`);
+              for (let i = 0; i < data.length; i += 4000) console.log(data.slice(i, i + 4000));
+              console.log("E2E-END");
+            }' "$RUNNER_TEMP/e2e-window-chrome"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-window-chrome-macos
+          path: ${{ runner.temp }}/e2e-window-chrome

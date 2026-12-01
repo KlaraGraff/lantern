@@ -10,6 +10,7 @@ import { i18nReady } from "./i18n";
 import { installReaderDiagnostics } from "./utils/readerDiagnostics";
 import { installBuiltinFontFaces, installCjkFontFaces } from "./components/builtin-fonts";
 import { applyAppZoom, readAppZoom } from "./services/app-zoom-window";
+import { markWindowChrome } from "./services/window-chrome";
 import { installFocusZoomGuard } from "./services/focus-zoom-guard";
 import { installKeyboardViewport } from "./services/keyboard-viewport";
 import { installHaptics } from "./services/haptics";
@@ -65,6 +66,9 @@ if (prefersDark) document.documentElement.classList.add("dark");
 // Same reason, for the window zoom: waiting for React would show one frame at
 // 100% before the app jumped to the size the user actually chose.
 applyAppZoom(readAppZoom());
+// And which window this is, before the first paint, so the traffic-light
+// room is right from the first frame (services/window-chrome.ts).
+markWindowChrome();
 
 // One IPC before the first render: when the library or the key store would
 // not open, the backend registered none of the state `App` reads, so the
