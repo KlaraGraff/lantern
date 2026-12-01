@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { X, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
+import { X, ChevronLeft, ChevronRight } from "lucide-react";
 import GeneralSettings from "./settings/GeneralSettings";
 import ProfileContent from "./ProfileContent";
 import ReadingSettings from "./settings/ReadingSettings";
@@ -18,13 +18,17 @@ import Toast from "./ui/Toast";
 import ErrorBoundary from "./ErrorBoundary";
 import { LANGUAGE_OPTIONS } from "./settings/languageOptions";
 import {
-  groupSettingsRootRows,
-  SETTINGS_ROOT_GROUPS,
-  SETTINGS_SECTION_ORDER,
-  SETTINGS_SECTIONS,
-  type SettingsRootGroup,
-  type SettingsRootRow,
+  availableHomes,
+  defaultViewOf,
+  homeEntry,
+  homeOf,
+  paneOf,
+  SETTINGS_HOME_GROUPS,
+  type SettingsHome,
+  type SettingsPane,
 } from "./settings/settings-sections";
+import { isServicesViewAvailable, type ServicesView } from "./settings/services-views";
+import type { ToolsView } from "./settings/ToolsSettings";
 import { useSettings } from "../hooks/useSettings";
 import { isNarrowNow, useIsNarrow } from "../hooks/useIsNarrow";
 import { useEdgeSwipeBack } from "../hooks/useEdgeSwipeBack";
@@ -51,6 +55,13 @@ interface SettingsModalProps {
  */
 function isSectionAvailable(id: SettingsSection): boolean {
   if (id === "mcp") return platform.hasMcpIntegration;
+  return true;
+}
+
+/** A pane is there when its section is, and — for AI's engines — when the platform runs that engine. */
+function isPaneAvailable(pane: SettingsPane): boolean {
+  if (!isSectionAvailable(pane.section)) return false;
+  if (pane.section === "services" && pane.view) return isServicesViewAvailable(pane.view as ServicesView);
   return true;
 }
 
@@ -82,9 +93,6 @@ const ROOT_ROW_CLASS =
 
 const ROOT_CARD_CLASS =
   "mb-4 overflow-hidden rounded-[10px] border border-border bg-bg-surface touch:mb-[22px] touch:rounded-[14px]";
-
-const ROOT_HEADING_CLASS =
-  "px-1.5 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.5px] text-text-muted touch:text-[11.5px]";
 
 /** 44px under a finger, and the 28px the same button is on a narrow window. */
 const NAV_BUTTON_CLASS =
@@ -156,20 +164,12 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
       }
     },
   });
-  const requestSection = (section: SettingsSection) => {
-    if (section === activeSection) return;
-    const changeSection = () => setActiveSection(section);
-    if (toolsNavigationGuardRef.current) {
-      toolsNavigationGuardRef.current(changeSection);
-    } else {
-      changeSection();
-    }
-  };
-  /** Push a root row onto its own level. Guarded like any other navigation. */
-  const requestRow = (row: SettingsRootRow) => {
+  /** Open a pane — a home's entry, a tab, a row of 高级. Guarded like any other navigation. */
+  const requestPane = (target: { section: SettingsSection; view?: SettingsView }) => {
+    if (target.section === activeSection && (target.view ?? defaultViewOf(target.section)) === (activeView ?? defaultViewOf(target.section))) return;
     const push = () => {
-      setActiveSection(row.section);
-      setActiveView(row.view);
+      setActiveSection(target.section);
+      setActiveView(target.view);
     };
     if (toolsNavigationGuardRef.current) {
       toolsNavigationGuardRef.current(push);
@@ -181,6 +181,19 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
   const requestRoot = useCallback(() => {
     const pop = () => {
       setActiveSection(null);
+      setActiveView(undefined);
+    };
+    if (toolsNavigationGuardRef.current) {
+      toolsNavigationGuardRef.current(pop);
+    } else {
+      pop();
+    }
+  }, []);
+
+  /** Back to 高级's list from one of its panes. */
+  const requestAdvanced = useCallback(() => {
+    const pop = () => {
+      setActiveSection("advanced");
       setActiveView(undefined);
     };
     if (toolsNavigationGuardRef.current) {
@@ -235,8 +248,15 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
   }, [escapePreviewDismiss, overlayPreviewOpen]);
 
   useEffect(() => {
-    levelBackRef.current = isNarrow && activeSection !== null ? requestRoot : null;
-  }, [isNarrow, activeSection, requestRoot]);
+    // A pane opened from 高级's list steps back to that list first, on either
+    // layout; after that the narrow layout pops to the root list.
+    const inAdvancedPane = activeSection !== null
+      && activeSection !== "advanced"
+      && homeOf(activeSection, activeView).layout === "list";
+    levelBackRef.current = inAdvancedPane
+      ? requestAdvanced
+      : isNarrow && activeSection !== null ? requestRoot : null;
+  }, [isNarrow, activeSection, activeView, requestRoot, requestAdvanced]);
 
   useEffect(() => {
     if (!open) return;
@@ -317,37 +337,76 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
 
   if (!open) return null;
 
-  // The desktop sidebar: one row per section, read off the same table the
-  // narrow root list reads (`settings-sections`), so a section cannot exist on
-  // one surface and be missing from the other. Order, icon, group and copy all
-  // come from there; what stays here is the translation, which needs `t`, and
-  // the platform question, which needs `platform`.
-  //
-  // Same three-way grouping as the narrow root list (`SETTINGS_ROOT_GROUPS`):
-  // "core"/"misc" carry no heading, "ai" and "library" do.
-  const allSections: { id: SettingsSection; label: string; subtitle: string; paneSubtitle?: string; icon: LucideIcon; group: SettingsRootGroup }[] =
-    SETTINGS_SECTION_ORDER.map((id) => {
-      const meta = SETTINGS_SECTIONS[id];
-      return {
-        id,
-        label: t(meta.labelKey),
-        subtitle: t(
-          typeof meta.subtitleKey === "function"
-            ? meta.subtitleKey({ hasOcr: platform.hasOcr })
-            : meta.subtitleKey,
-        ),
-        paneSubtitle: meta.paneSubtitleKey ? t(meta.paneSubtitleKey) : undefined,
-        icon: meta.icon,
-        group: meta.group,
-      };
-    });
-
-  const sections = allSections.filter((s) => isSectionAvailable(s.id));
-  const sectionLabel = (id: SettingsSection) => allSections.find((s) => s.id === id)?.label ?? "";
-
-  // Above `md:` this is always a section; the root list is the narrow layout's
+  // One list of homes for both surfaces — the desktop sidebar and the phone's
+  // root list — read off `settings-sections`, so an entry cannot exist on one
+  // and be missing from the other. What stays here is the translation and the
+  // platform question.
+  const homes = availableHomes(isPaneAvailable);
+  // Above `md:` there is always a pane; the root list is the narrow layout's
   // alone, so the desktop dialog keeps opening on 通用 with nothing asked for.
   const desktopSection: SettingsSection = activeSection ?? "general";
+  const currentSection = isNarrow ? activeSection : desktopSection;
+  const currentHome: SettingsHome | null = currentSection
+    ? homes.find((home) => home.id === homeOf(currentSection, activeView).id) ?? null
+    : null;
+  const currentPane = currentSection ? paneOf(currentSection, activeView) : undefined;
+  /** Inside 高级, on one of its rows (not the list itself). */
+  const inListPane = currentHome?.layout === "list" && currentSection !== "advanced";
+
+  const paneTabs = currentHome?.layout === "tabs" && currentHome.panes.length > 1 ? (
+    <div role="tablist" className="mb-4 flex min-w-0 gap-1 border-b border-border-light">
+      {currentHome.panes.map((pane) => {
+        const Icon = pane.icon;
+        const selected = pane === currentPane;
+        return (
+          <button
+            key={`${pane.section}:${pane.view ?? ""}`}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            data-haptic="light"
+            onClick={() => requestPane(pane)}
+            className={`flex h-10 touch:h-11 min-w-0 items-center gap-1.5 border-b-2 px-3 text-[12px] touch:text-[14px] font-medium ${
+              selected
+                ? "border-accent text-accent-text"
+                : "border-transparent text-text-muted hover:text-text-primary"
+            }`}
+          >
+            <Icon size={14} className="shrink-0" />
+            <span className="truncate">{t(pane.labelKey)}</span>
+          </button>
+        );
+      })}
+    </div>
+  ) : null;
+
+  const advancedHome = homes.find((home) => home.id === "advanced");
+  const advancedList = advancedHome ? (
+    <div className={`${ROOT_CARD_CLASS} mt-3`}>
+      {advancedHome.panes.map((pane) => {
+        const Icon = pane.icon;
+        return (
+          <button
+            key={`${pane.section}:${pane.view ?? ""}`}
+            type="button"
+            onClick={() => requestPane(pane)}
+            data-haptic="light"
+            data-press="none"
+            className="flex w-full cursor-pointer items-center gap-3 border-b border-border-light px-3 py-2.5 text-left last:border-b-0 hover:bg-bg-input active:bg-bg-input touch:py-3"
+          >
+            <Icon className="size-4 shrink-0 text-text-muted touch:size-[18px]" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-medium text-text-primary touch:text-[15.5px]">{t(pane.labelKey)}</span>
+              {pane.subtitleKey && (
+                <span className="block truncate text-[12px] text-text-muted touch:text-[13px]">{t(pane.subtitleKey)}</span>
+              )}
+            </span>
+            <ChevronRight className="size-3.5 shrink-0 text-text-muted/55 touch:size-4" />
+          </button>
+        );
+      })}
+    </div>
+  ) : null;
 
   const settingsProps = { settings, loading, refresh, save, saveBulk, showSavedToast };
 
@@ -371,10 +430,8 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
   const renderSection = (section: SettingsSection): ReactNode => {
     switch (section) {
       case "general": return <GeneralSettings {...settingsProps} />;
-      // Renders the same full-page component the old 用户画像 sidebar row used
-      // to (docs/impls/home-ia-consolidation.md step 2) — a container swap
-      // only, its internals are untouched. It carries its own header, which is
-      // why the desktop pane header is suppressed for this section below.
+      // 用户画像, a tab of AI. Renders the same full-page component it always
+      // has (docs/impls/home-ia-consolidation.md step 2), header included.
       case "personal": return <ProfileContent embedded />;
       case "reading": return (
         <ReadingSettings
@@ -397,6 +454,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
       case "tools": return (
         <ToolsSettings
           {...settingsProps}
+          view={(activeView ?? defaultViewOf("tools")) as ToolsView}
           onPreviewChange={setToolsPreview}
           onNavigationGuardChange={setToolsNavigationGuard}
         />
@@ -404,6 +462,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
       case "library": return <LibrarySettings {...settingsProps} />;
       case "mcp": return <McpSettings {...settingsProps} />;
       case "about": return <AboutSettings />;
+      case "advanced": return advancedList;
     }
   };
 
@@ -422,40 +481,32 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
   );
 
   if (isNarrow) {
-    const rootGroups = groupSettingsRootRows((row) => isSectionAvailable(row.section));
-    const rootRows = rootGroups.flatMap((group) => group.rows);
-    const rowLabel = (row: SettingsRootRow) => (row.labelKey ? t(row.labelKey) : sectionLabel(row.section));
+    const rootGroups = SETTINGS_HOME_GROUPS
+      .map((ids) => homes.filter((home) => ids.includes(home.id)))
+      .filter((group) => group.length > 0);
     // Only the summaries already sitting in `settings` — the asynchronous ones
     // (last sync, source count, provider status) arrive with their own stages.
-    const rowValue = (row: SettingsRootRow): string | undefined => {
-      if (row.id === "general") {
+    const rowValue = (home: SettingsHome): string | undefined => {
+      if (home.id === "general") {
         const language = settings.language || i18n.language;
         return LANGUAGE_OPTIONS.find((option) => option.value === language)?.label;
       }
-      if (row.id === "models" && modelsReady !== null) {
+      if (home.id === "ai" && modelsReady !== null) {
         return t(modelsReady ? "settings.rootValue.modelsConnected" : "settings.rootValue.modelsNone");
       }
-      if (row.id === "library" && syncOn !== null) {
+      if (home.id === "library" && syncOn !== null) {
         return t(syncOn ? "settings.rootValue.syncOn" : "settings.rootValue.syncOff");
       }
       return undefined;
     };
 
     const atRoot = activeSection === null;
-    // The row that was tapped, so the nav bar can be titled with the row's own
-    // name rather than its section's — 对话模型 and 语音 share a section. A deep
-    // link that named no row (Cmd+`,`, the reader's 生词辅助 link) falls through
-    // to the row that owns the section, and then to the section's own name.
-    const openRow = activeSection === null
-      ? undefined
-      : rootRows.find((row) => row.section === activeSection && row.view === activeView)
-        ?? rootRows.find((row) => row.section === activeSection && row.view === undefined)
-        ?? rootRows.find((row) => row.section === activeSection);
-    const title = activeSection === null
+    // A row of 高级 is titled with its own name; everything else with its home's.
+    const title = atRoot || !currentHome
       ? t("settings.title")
-      : openRow
-        ? rowLabel(openRow)
-        : sectionLabel(activeSection);
+      : inListPane && currentPane
+        ? t(currentPane.labelKey)
+        : t(currentHome.labelKey);
 
     return (
       <div
@@ -485,7 +536,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
             <div className="flex items-center gap-1 px-3 pb-2.5">
               <button
                 type="button"
-                onClick={atRoot ? requestClose : requestRoot}
+                onClick={atRoot ? requestClose : inListPane ? requestAdvanced : requestRoot}
                 aria-label={atRoot ? t("common.close") : t("common.back")}
                 title={atRoot ? t("common.close") : t("common.back")}
                 className={`${NAV_BUTTON_CLASS} ${atRoot ? "hidden touch:flex" : "flex"}`}
@@ -520,32 +571,28 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
             {activeSection === null ? (
               <div className="px-4 pt-3.5">
                 {rootGroups.map((group) => (
-                  <div key={group.id}>
-                    {group.headingKey && <p className={ROOT_HEADING_CLASS}>{t(group.headingKey)}</p>}
+                  <div key={group[0].id}>
                     <div className={ROOT_CARD_CLASS}>
-                      {group.rows.map((row) => {
+                      {group.map((home) => {
                         // The skeleton is the finished layout with the words
                         // taken out, so nothing moves when SQLite answers.
                         if (loading) {
                           return (
-                            <div key={row.id} className={ROOT_ROW_CLASS} aria-hidden="true">
+                            <div key={home.id} className={ROOT_ROW_CLASS} aria-hidden="true">
                               <span
                                 className="h-3 rounded-md bg-bg-input"
-                                style={{ width: row.skeletonWidth }}
+                                style={{ width: home.skeletonWidth }}
                               />
                             </div>
                           );
                         }
-                        // The row's own icon where it has one (服务配置's two
-                        // rows), its section's otherwise — resolved in
-                        // `settings-sections`, not here.
-                        const Icon = row.icon;
-                        const value = rowValue(row);
+                        const Icon = home.icon;
+                        const value = rowValue(home);
                         return (
                           <button
-                            key={row.id}
+                            key={home.id}
                             type="button"
-                            onClick={() => requestRow(row)}
+                            onClick={() => requestPane(homeEntry(home))}
                             data-haptic="light"
                             data-press="none"
                             className={`${ROOT_ROW_CLASS} cursor-pointer hover:bg-bg-input active:bg-bg-input`}
@@ -553,11 +600,11 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                             <span
                               aria-hidden="true"
                               className="flex size-6 shrink-0 items-center justify-center rounded-[6px] text-white touch:size-[30px] touch:rounded-[8px]"
-                              style={{ backgroundColor: row.tile }}
+                              style={{ backgroundColor: home.tile }}
                             >
                               <Icon className="size-3.5 touch:size-[18px]" strokeWidth={2.1} />
                             </span>
-                            <span className="truncate">{rowLabel(row)}</span>
+                            <span className="truncate">{t(home.labelKey)}</span>
                             <span className="ml-auto max-w-[150px] truncate pl-2 text-[13px] font-normal text-text-muted touch:text-[14px]">
                               {value}
                             </span>
@@ -570,7 +617,10 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                 ))}
               </div>
             ) : (
-              <div className="px-4">{renderContent(activeSection)}</div>
+              <div className="px-4">
+                {paneTabs && <div className="pt-2">{paneTabs}</div>}
+                {renderContent(activeSection)}
+              </div>
             )}
           </div>
         </div>
@@ -579,8 +629,6 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
       </div>
     );
   }
-
-  const active = sections.find((s) => s.id === desktopSection);
 
   return (
     <div
@@ -617,23 +665,18 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
               {t("settings.title")}
             </p>
             <nav className="grid grid-cols-2 gap-0.5 px-2 pb-2 sm:flex sm:flex-col sm:pb-0">
-              {sections.map((section, index) => {
-                const Icon = section.icon;
-                const isActive = desktopSection === section.id;
-                // Same three-way grouping as the narrow root list: "core"
-                // (first) and "misc" (last) carry no heading of their own.
-                const headingKey = section.group !== sections[index - 1]?.group
-                  ? SETTINGS_ROOT_GROUPS.find((g) => g.id === section.group)?.headingKey
-                  : undefined;
+              {homes.map((home) => {
+                const Icon = home.icon;
+                const isActive = currentHome?.id === home.id;
+                // Same two groups as the phone's root list: a rule above 高级.
+                const startsGroup = SETTINGS_HOME_GROUPS.some((ids, index) => index > 0 && ids[0] === home.id);
                 return (
-                  <div key={section.id} className="contents">
-                    {headingKey && (
-                      <p className="col-span-2 px-2 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.5px] text-text-muted sm:px-3">
-                        {t(headingKey)}
-                      </p>
+                  <div key={home.id} className="contents">
+                    {startsGroup && (
+                      <div aria-hidden="true" className="col-span-2 mx-2 my-2 h-px bg-border sm:mx-3" />
                     )}
                     <button
-                      onClick={() => requestSection(section.id)}
+                      onClick={() => requestPane(homeEntry(home))}
                       className={`flex h-[44px] w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left transition-colors sm:h-[56px] sm:gap-3 sm:rounded-[8px] sm:px-3 ${
                         isActive ? "bg-accent-bg" : "hover:bg-bg-input"
                       }`}
@@ -646,12 +689,12 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                         <p className={`text-[14px] font-medium leading-[20px] tracking-[-0.15px] ${
                           isActive ? "text-accent-text" : "text-text-secondary"
                         }`}>
-                          {section.label}
+                          {t(home.labelKey)}
                         </p>
                         <p className={`hidden text-[11px] font-medium leading-[16px] tracking-[0.06px] truncate sm:block ${
                           isActive ? "text-accent-text/60" : "text-text-muted"
                         }`}>
-                          {section.subtitle}
+                          {t(home.subtitleKey)}
                         </p>
                       </div>
                       <ChevronRight
@@ -687,20 +730,31 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
             >
               {/* Pane header — title + subtitle, then a rule with room
                   below it. Suppressed for About, which leads with its
-                  centered identity card, and for Personal, which renders
-                  `ProfileContent` verbatim — that component carries its own
-                  full header (title, subtitle, actions). */}
-              {desktopSection !== "about" && desktopSection !== "personal" && (
+                  centered identity card. A row of 高级 is titled with its own
+                  name and a way back to the list; a home with tabs carries
+                  them under the rule. */}
+              {desktopSection !== "about" && currentHome && (
                 <div className="flex flex-col gap-1">
+                  {inListPane && (
+                    <button
+                      type="button"
+                      onClick={requestAdvanced}
+                      className="-ml-1 mb-1 flex w-fit cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-[12px] font-medium text-text-muted hover:bg-bg-input hover:text-text-primary"
+                    >
+                      <ChevronLeft size={14} />
+                      {t(currentHome.labelKey)}
+                    </button>
+                  )}
                   <h3 className="text-[18px] font-semibold text-text-primary">
-                    {active?.label}
+                    {inListPane && currentPane ? t(currentPane.labelKey) : t(currentHome.labelKey)}
                   </h3>
                   <p className="text-[13px] text-text-muted">
-                    {active?.paneSubtitle ?? active?.subtitle}
+                    {inListPane && currentPane?.subtitleKey ? t(currentPane.subtitleKey) : t(currentHome.subtitleKey)}
                   </p>
-                  <div className="mt-3 h-px bg-border-light mb-2" />
+                  <div className={`mt-3 h-px bg-border-light ${paneTabs ? "mb-0" : "mb-2"}`} />
                 </div>
               )}
+              {paneTabs}
 
               {renderContent(desktopSection)}
             </div>

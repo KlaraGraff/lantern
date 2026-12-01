@@ -400,7 +400,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
           </p>
           {cardPresetFollowsLevel(settings) && (
             <p className="mt-1 max-w-[420px] text-[11px] leading-[17px] text-text-muted">
-              {t("settings.learner.cardPresetNote", { section: t("settings.tools.title") })}
+              {t("settings.learner.cardPresetNote", { section: t("settings.advanced.cardsPath") })}
             </p>
           )}
           {explanationFollowsLevel && (

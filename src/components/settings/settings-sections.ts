@@ -8,63 +8,50 @@ import {
   Info,
   Terminal,
   Sparkles,
+  SlidersHorizontal,
   Volume2,
   UserRound,
+  Radar,
+  ScanText,
+  LayoutPanelTop,
+  MousePointer2,
+  Keyboard,
   type LucideIcon,
 } from "lucide-react";
 import type { SettingsSection, SettingsView } from "../settings-destination";
 import { platform } from "../../services/platform.ts";
 
 /**
- * The single declarative source for every settings section: what it's called,
- * which icon and group it carries, and how it shows up in the two navigation
- * surfaces that read from it — the desktop sidebar (`SettingsModal`, one row
- * per section) and the narrow root list (`groupSettingsRootRows` below, one
- * row per section except 服务配置, which splits into two).
+ * What the reader sees when they open Settings: seven entries, the same on the
+ * desktop sidebar and the phone's root list. The 11-27 audit counted ten
+ * sections, two of them with four tabs each — every one a question put to every
+ * reader. Now the five things people come to change (通用, 阅读, 学习, AI, 书库)
+ * sit on top, the knobs few people touch wait behind 高级, and 关于 closes the
+ * list. Nothing was removed: every page that existed is still one of the panes
+ * below.
  *
- * Adding a section means adding one entry to `SETTINGS_SECTIONS` and one id to
- * `SETTINGS_SECTION_ORDER` — `Record<SettingsSection, …>` makes the entry
- * mandatory at compile time, and `SettingsModal`'s own `Record<SettingsSection,
- * () => ReactNode>` render map makes wiring the component mandatory the same
- * way. Availability per platform stays a separate concern
- * (`isSectionAvailable` in `SettingsModal`), not part of this data.
+ * Two layers, kept apart on purpose:
+ *  - a *home* is a sidebar/root-list entry (`SETTINGS_HOMES`);
+ *  - a *pane* is a page that renders (`SettingsSection` + an optional view).
+ *    Deep links and the command palette still address panes, so the reader's
+ *    生词辅助 link, the OCR nudge and the rest keep working unchanged.
  */
 
-export type SettingsRootGroup = "core" | "ai" | "library" | "misc";
+export type SettingsHomeId = "general" | "reading" | "learning" | "ai" | "library" | "advanced" | "about";
 
-/** Group order, and the heading each group carries. Two carry none. */
-export const SETTINGS_ROOT_GROUPS: readonly {
-  readonly id: SettingsRootGroup;
-  readonly headingKey?: string;
-}[] = [
-  { id: "core" },
-  { id: "ai", headingKey: "settings.groups.ai" },
-  { id: "library", headingKey: "settings.groups.library" },
-  { id: "misc" },
-];
-
-/**
- * One row this section contributes to the narrow root list. Most sections
- * contribute exactly one; 服务配置 contributes two (one per view), because its
- * two tabs don't survive as a single phone screen.
- */
-export interface SettingsSectionRootRow {
-  readonly id: string;
-  /** Which view inside the section the row addresses, where the section has several. */
+/** One page a home holds. `view` picks a view inside a section that has several. */
+export interface SettingsPane {
+  readonly section: SettingsSection;
   readonly view?: SettingsView;
-  /** Row-specific icon, where it differs from the section's own (服务配置's two rows). */
-  readonly icon?: LucideIcon;
-  /** Only where the row is not simply named after its section. */
-  readonly labelKey?: string;
-  /** Row-specific tile colour, where it differs from the section's own. */
-  readonly tile?: string;
-  /** Width of this row's loading bar, so the skeleton reads as a list of words. */
-  readonly skeletonWidth: number;
+  /** The pane's name inside its home (tab label, or 高级 row title). */
+  readonly labelKey: string;
+  readonly icon: LucideIcon;
+  /** 高级's list shows one line under each title. */
+  readonly subtitleKey?: string;
 }
 
-export interface SettingsSectionMeta {
-  readonly group: SettingsRootGroup;
-  /** Desktop sidebar icon, and the default for this section's own root row(s). */
+export interface SettingsHome {
+  readonly id: SettingsHomeId;
   readonly icon: LucideIcon;
   /**
    * The colour of the rounded tile the icon sits on in the narrow root list
@@ -73,213 +60,248 @@ export interface SettingsSectionMeta {
    */
   readonly tile: string;
   readonly labelKey: string;
+  readonly subtitleKey: string;
   /**
-   * Static for every section but 服务配置, whose copy names OCR only where the
-   * platform can run it — a function keeps that one exception from forcing a
-   * platform-flags parameter onto every other section.
+   * `single`: one pane, shown as is. `tabs`: two or three panes the reader
+   * moves between in place. `list`: a page of rows that each open a pane —
+   * 高级, whose panes are many and rarely visited.
    */
-  readonly subtitleKey: string | ((flags: { hasOcr: boolean }) => string);
-  /** Desktop pane header only; falls back to `subtitleKey` where absent. */
-  readonly paneSubtitleKey?: string;
-  readonly rootRows: readonly SettingsSectionRootRow[];
+  readonly layout: "single" | "tabs" | "list";
+  readonly panes: readonly SettingsPane[];
+  /** Width of this row's loading bar, so the skeleton reads as a list of words. */
+  readonly skeletonWidth: number;
 }
 
-/** Desktop nav order, and (via `rootRows`) narrow root list order. One place for both. */
+export const SETTINGS_HOMES: readonly SettingsHome[] = [
+  {
+    id: "general",
+    icon: Globe,
+    tile: "#7A7067",
+    labelKey: "settings.general.title",
+    subtitleKey: "settings.general.subtitle",
+    layout: "single",
+    panes: [{ section: "general", labelKey: "settings.general.title", icon: Globe }],
+    skeletonWidth: 52,
+  },
+  {
+    id: "reading",
+    icon: BookOpen,
+    tile: "#B4572A",
+    labelKey: "settings.reading.title",
+    subtitleKey: "settings.reading.subtitle",
+    layout: "single",
+    panes: [{ section: "reading", labelKey: "settings.reading.title", icon: BookOpen }],
+    skeletonWidth: 40,
+  },
+  {
+    id: "learning",
+    icon: GraduationCap,
+    tile: "#4E7A55",
+    labelKey: "settings.learning.title",
+    subtitleKey: "settings.learning.subtitle",
+    layout: "tabs",
+    panes: [
+      { section: "learning", labelKey: "settings.learning.levelTab", icon: GraduationCap },
+      // 单击查词, 离线词典, 双击 and 三击: what happens when you touch a word.
+      { section: "tools", view: "interaction", labelKey: "settings.tools.views.interaction", icon: Highlighter },
+    ],
+    skeletonWidth: 40,
+  },
+  {
+    id: "ai",
+    icon: Bot,
+    tile: "#8A6A1F",
+    labelKey: "settings.services.shortTitle",
+    subtitleKey: "settings.services.shortSubtitle",
+    layout: "tabs",
+    panes: [
+      { section: "services", view: "models", labelKey: "settings.services.views.models", icon: Bot },
+      { section: "services", view: "speech", labelKey: "settings.services.views.speech", icon: Volume2 },
+      // AI reads it before every answer, so it lives with the AI settings.
+      { section: "personal", labelKey: "settings.personal.title", icon: UserRound },
+    ],
+    skeletonWidth: 24,
+  },
+  {
+    id: "library",
+    icon: Library,
+    tile: "#3E5468",
+    labelKey: platform.hasFolderSync ? "settings.library.title" : "settings.library.titleNoSync",
+    subtitleKey: platform.hasFolderSync ? "settings.library.subtitle" : "settings.library.subtitleNoSync",
+    layout: "single",
+    panes: [{
+      section: "library",
+      labelKey: platform.hasFolderSync ? "settings.library.title" : "settings.library.titleNoSync",
+      icon: Library,
+    }],
+    skeletonWidth: 66,
+  },
+  {
+    id: "advanced",
+    icon: SlidersHorizontal,
+    tile: "#4A4744",
+    labelKey: "settings.advanced.title",
+    subtitleKey: "settings.advanced.subtitle",
+    layout: "list",
+    panes: [
+      {
+        section: "autoAnalysis",
+        labelKey: "settings.autoAnalysis.title",
+        subtitleKey: "settings.autoAnalysis.subtitle",
+        icon: Sparkles,
+      },
+      {
+        section: "tools",
+        view: "menu",
+        labelKey: "settings.tools.views.menu",
+        subtitleKey: "settings.advanced.menuSubtitle",
+        icon: MousePointer2,
+      },
+      {
+        section: "tools",
+        view: "cards",
+        labelKey: "settings.tools.views.cards",
+        subtitleKey: "settings.advanced.cardsSubtitle",
+        icon: LayoutPanelTop,
+      },
+      {
+        section: "tools",
+        view: "bindings",
+        labelKey: "settings.tools.views.bindings",
+        subtitleKey: "settings.advanced.bindingsSubtitle",
+        icon: Keyboard,
+      },
+      {
+        section: "tools",
+        view: "markers",
+        labelKey: "settings.tools.views.markers",
+        subtitleKey: "settings.advanced.markersSubtitle",
+        icon: Highlighter,
+      },
+      {
+        section: "services",
+        view: "embedding",
+        labelKey: "settings.services.views.embedding",
+        subtitleKey: "settings.advanced.embeddingSubtitle",
+        icon: Radar,
+      },
+      {
+        section: "services",
+        view: "ocr",
+        labelKey: "settings.services.views.ocr",
+        subtitleKey: "settings.advanced.ocrSubtitle",
+        icon: ScanText,
+      },
+      { section: "mcp", labelKey: "settings.mcp.title", subtitleKey: "settings.mcp.subtitle", icon: Terminal },
+    ],
+    skeletonWidth: 40,
+  },
+  {
+    id: "about",
+    icon: Info,
+    tile: "#8C8279",
+    labelKey: "settings.about.title",
+    subtitleKey: "settings.about.subtitle",
+    layout: "single",
+    panes: [{ section: "about", labelKey: "settings.about.title", icon: Info }],
+    skeletonWidth: 38,
+  },
+];
+
+/** The first two groups of the phone's root list: the five everyday homes, then 高级 and 关于. */
+export const SETTINGS_HOME_GROUPS: readonly (readonly SettingsHomeId[])[] = [
+  ["general", "reading", "learning", "ai", "library"],
+  ["advanced", "about"],
+];
+
+/** The view a section opens on when a link names the section alone. */
+const DEFAULT_VIEW: Partial<Record<SettingsSection, SettingsView>> = {
+  tools: "interaction",
+  services: "models",
+};
+
+export function defaultViewOf(section: SettingsSection): SettingsView | undefined {
+  return DEFAULT_VIEW[section];
+}
+
+function samePane(pane: SettingsPane, section: SettingsSection, view: SettingsView | undefined): boolean {
+  return pane.section === section && (pane.view ?? undefined) === (view ?? defaultViewOf(section));
+}
+
+/**
+ * Which home a pane belongs to. A view no pane names exactly (阅读's 生词辅助
+ * sub-page) belongs wherever its section does. 高级's own list is `advanced`.
+ */
+export function homeOf(section: SettingsSection, view?: SettingsView): SettingsHome {
+  if (section === "advanced") return SETTINGS_HOMES.find((home) => home.id === "advanced")!;
+  return SETTINGS_HOMES.find((home) => home.panes.some((pane) => samePane(pane, section, view)))
+    ?? SETTINGS_HOMES.find((home) => home.panes.some((pane) => pane.section === section))
+    ?? SETTINGS_HOMES[0];
+}
+
+/** The pane on screen, if it is one of its home's named panes. */
+export function paneOf(section: SettingsSection, view?: SettingsView): SettingsPane | undefined {
+  return homeOf(section, view).panes.find((pane) => samePane(pane, section, view));
+}
+
+/** Where a home opens: its only or first pane, or 高级's list. */
+export function homeEntry(home: SettingsHome): { section: SettingsSection; view?: SettingsView } {
+  if (home.layout === "list") return { section: "advanced" };
+  const first = home.panes[0];
+  return { section: first.section, view: first.view };
+}
+
+/**
+ * The homes and panes this platform can show. A pane whose section or view is
+ * missing here drops out; a home left with no panes drops out with it.
+ */
+export function availableHomes(
+  isAvailable: (pane: SettingsPane) => boolean,
+): SettingsHome[] {
+  return SETTINGS_HOMES
+    .map((home) => ({ ...home, panes: home.panes.filter(isAvailable) }))
+    .filter((home) => home.panes.length > 0);
+}
+
+/**
+ * Per-pane name, icon and subtitle, read by the command palette (which still
+ * lists every pane, so typing 「MCP」 or 「OCR」 goes straight there) and by
+ * the desktop pane header.
+ */
+export interface SettingsSectionMeta {
+  readonly icon: LucideIcon;
+  readonly labelKey: string;
+  readonly subtitleKey: string;
+}
+
 export const SETTINGS_SECTION_ORDER: readonly SettingsSection[] = [
   "general",
-  "personal",
   "reading",
   "learning",
   "tools",
   "services",
-  "autoAnalysis",
+  "personal",
   "library",
+  "advanced",
+  "autoAnalysis",
   "mcp",
   "about",
 ];
 
 export const SETTINGS_SECTIONS: Record<SettingsSection, SettingsSectionMeta> = {
-  general: {
-    group: "core",
-    icon: Globe,
-    tile: "#7A7067",
-    labelKey: "settings.general.title",
-    subtitleKey: "settings.general.subtitle",
-    // 主题 used to be its own one-row section raised as a sheet. It is now a
-    // normal row inside 通用 (`Select` already auto-sheets on a touch device),
-    // so it no longer has a root row of its own.
-    rootRows: [{ id: "general", skeletonWidth: 52 }],
-  },
-  personal: {
-    group: "core",
-    icon: UserRound,
-    tile: "#B07A3E",
-    labelKey: "settings.personal.title",
-    subtitleKey: "settings.personal.subtitle",
-    // 用户画像 moved here from its own sidebar row (docs/impls/home-ia-consolidation.md
-    // step 1); renders the existing `ProfileContent` unchanged for now.
-    rootRows: [{ id: "personal", skeletonWidth: 38 }],
-  },
-  reading: {
-    group: "core",
-    icon: BookOpen,
-    tile: "#B4572A",
-    labelKey: "settings.reading.title",
-    subtitleKey: "settings.reading.subtitle",
-    rootRows: [{ id: "reading", skeletonWidth: 74 }],
-  },
-  learning: {
-    group: "core",
-    icon: GraduationCap,
-    tile: "#4E7A55",
-    labelKey: "settings.learning.title",
-    subtitleKey: "settings.learning.subtitle",
-    rootRows: [{ id: "learning", skeletonWidth: 60 }],
-  },
-  tools: {
-    group: "core",
-    icon: Highlighter,
-    tile: "#3F7A78",
-    labelKey: "settings.tools.title",
-    subtitleKey: "settings.tools.subtitle",
-    paneSubtitleKey: "settings.tools.paneSubtitle",
-    rootRows: [{ id: "tools", skeletonWidth: 74 }],
-  },
-  services: {
-    group: "ai",
-    icon: Bot,
-    tile: "#8A6A1F",
-    labelKey: "settings.services.shortTitle",
-    // The subtitle lists what the tab holds, and OCR is not in it where the
-    // platform cannot run OCR — the tab would be advertising a missing view.
-    subtitleKey: ({ hasOcr }) =>
-      hasOcr ? "settings.services.shortSubtitle" : "settings.services.shortSubtitleNoOcr",
-    // 服务配置 does not survive as a layer on a phone: its four tabs are down to
-    // two, and two root rows read better than one row opening a two-tab bar.
-    rootRows: [
-      {
-        id: "models",
-        view: "models",
-        icon: Bot,
-        labelKey: "settings.services.views.models",
-        skeletonWidth: 66,
-      },
-      {
-        id: "speech",
-        view: "speech",
-        icon: Volume2,
-        tile: "#5E6B8C",
-        labelKey: "settings.services.views.speech",
-        skeletonWidth: 40,
-      },
-    ],
-  },
-  autoAnalysis: {
-    group: "ai",
-    icon: Sparkles,
-    tile: "#C0892C",
-    labelKey: "settings.autoAnalysis.title",
-    subtitleKey: "settings.autoAnalysis.subtitle",
-    // Directly under AI 配置 rather than beside the other AI features: the
-    // question this tab answers is "what runs without me", which is about
-    // the account that gets billed, not about the features themselves.
-    rootRows: [{ id: "autoAnalysis", skeletonWidth: 66 }],
-  },
+  general: { icon: Globe, labelKey: "settings.general.title", subtitleKey: "settings.general.subtitle" },
+  personal: { icon: UserRound, labelKey: "settings.personal.title", subtitleKey: "settings.personal.subtitle" },
+  reading: { icon: BookOpen, labelKey: "settings.reading.title", subtitleKey: "settings.reading.subtitle" },
+  learning: { icon: GraduationCap, labelKey: "settings.learning.title", subtitleKey: "settings.learning.subtitle" },
+  tools: { icon: Highlighter, labelKey: "settings.tools.title", subtitleKey: "settings.tools.subtitle" },
+  services: { icon: Bot, labelKey: "settings.services.shortTitle", subtitleKey: "settings.services.shortSubtitle" },
+  autoAnalysis: { icon: Sparkles, labelKey: "settings.autoAnalysis.title", subtitleKey: "settings.autoAnalysis.subtitle" },
   library: {
-    group: "library",
     icon: Library,
-    tile: "#3E5468",
     labelKey: platform.hasFolderSync ? "settings.library.title" : "settings.library.titleNoSync",
     subtitleKey: platform.hasFolderSync ? "settings.library.subtitle" : "settings.library.subtitleNoSync",
-    // 书籍来源 + 书库同步 merged into one section, so the phone gets one root
-    // row for it instead of two.
-    rootRows: [{ id: "library", skeletonWidth: 66 }],
   },
-  mcp: {
-    group: "misc",
-    icon: Terminal,
-    tile: "#4A4744",
-    labelKey: "settings.mcp.title",
-    subtitleKey: "settings.mcp.subtitle",
-    // Absent on a phone (`hasMcpIntegration`), so on a phone the last group is
-    // 关于 by itself and needs no heading to separate it from anything.
-    rootRows: [{ id: "mcp", skeletonWidth: 38 }],
-  },
-  about: {
-    group: "misc",
-    icon: Info,
-    tile: "#8C8279",
-    labelKey: "settings.about.title",
-    subtitleKey: "settings.about.subtitle",
-    rootRows: [{ id: "about", skeletonWidth: 38 }],
-  },
+  advanced: { icon: SlidersHorizontal, labelKey: "settings.advanced.title", subtitleKey: "settings.advanced.subtitle" },
+  mcp: { icon: Terminal, labelKey: "settings.mcp.title", subtitleKey: "settings.mcp.subtitle" },
+  about: { icon: Info, labelKey: "settings.about.title", subtitleKey: "settings.about.subtitle" },
 };
-
-/**
- * The mobile root list: which rows, in which order, under which headings.
- *
- * This is *not* a second answer to "which sections exist" — that stays with
- * `isSectionAvailable` in `SettingsModal`, and every row here is dropped when
- * its section is unavailable. It is the flattened, ordered view of
- * `SETTINGS_SECTIONS[*].rootRows`, one section at a time in
- * `SETTINGS_SECTION_ORDER`.
- */
-export interface SettingsRootRow {
-  readonly id: string;
-  readonly section: SettingsSection;
-  /** Which view inside the section the row addresses, where the section has several. */
-  readonly view?: SettingsView;
-  /**
-   * `push` opens the section on its own full-screen level; `sheet` raises the
-   * section's one control in place. The rule: a section holding exactly one
-   * control does not deserve a level of its own. A right chevron means push, a
-   * down chevron means sheet. No section currently uses `sheet` — 主题's old
-   * bottom sheet folded into 通用 once `Select` learned to auto-sheet itself —
-   * but the distinction stays real should a one-control section reappear.
-   */
-  readonly kind: "push" | "sheet";
-  readonly group: SettingsRootGroup;
-  readonly icon: LucideIcon;
-  readonly tile: string;
-  /** Only where the row is not named after its section. */
-  readonly labelKey?: string;
-  /** Width of this row's loading bar, so the skeleton reads as a list of words. */
-  readonly skeletonWidth: number;
-}
-
-export const SETTINGS_ROOT_ROWS: readonly SettingsRootRow[] = SETTINGS_SECTION_ORDER.flatMap(
-  (section) => {
-    const meta = SETTINGS_SECTIONS[section];
-    return meta.rootRows.map((row) => ({
-      id: row.id,
-      section,
-      view: row.view,
-      kind: "push" as const,
-      group: meta.group,
-      icon: row.icon ?? meta.icon,
-      tile: row.tile ?? meta.tile,
-      labelKey: row.labelKey,
-      skeletonWidth: row.skeletonWidth,
-    }));
-  },
-);
-
-export interface SettingsRootGroupedRows {
-  readonly id: SettingsRootGroup;
-  readonly headingKey?: string;
-  readonly rows: readonly SettingsRootRow[];
-}
-
-/**
- * The rows this platform can show, bucketed into their groups. A group whose
- * rows all fell away disappears with them, heading included.
- */
-export function groupSettingsRootRows(
-  isAvailable: (row: SettingsRootRow) => boolean,
-): SettingsRootGroupedRows[] {
-  return SETTINGS_ROOT_GROUPS.map((group) => ({
-    id: group.id,
-    headingKey: group.headingKey,
-    rows: SETTINGS_ROOT_ROWS.filter((row) => row.group === group.id && isAvailable(row)),
-  })).filter((group) => group.rows.length > 0);
-}

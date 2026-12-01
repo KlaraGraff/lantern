@@ -4,135 +4,111 @@ import { build } from "esbuild";
 import { runInNewContext } from "node:vm";
 
 import {
-  SETTINGS_ROOT_ROWS,
+  SETTINGS_HOME_GROUPS,
+  SETTINGS_HOMES,
   SETTINGS_SECTION_ORDER,
   SETTINGS_SECTIONS,
-  groupSettingsRootRows,
-  type SettingsRootRow,
+  availableHomes,
+  homeEntry,
+  homeOf,
+  paneOf,
+  type SettingsPane,
 } from "../src/components/settings/settings-sections.ts";
-import type { SettingsSection } from "../src/components/settings-destination.ts";
 
 /**
- * The mobile root list is the one part of the settings shell whose shape is a
- * product decision rather than a layout one — which rows, in which order, under
- * which headings. Asserting it here keeps a refactor of the modal from quietly
- * reordering or dropping an entry.
- *
- * Both navigation surfaces now read `SETTINGS_SECTIONS`, so the tests below
- * cover the table itself as well as the list derived from it. The compiler
- * carries part of that weight — `Record<SettingsSection, …>` will not let a
- * section go undescribed — but not all of it: `SETTINGS_SECTION_ORDER` is a
- * plain array, and a section missing from it vanishes from the sidebar and the
- * root list at once, with nothing to say so.
+ * Which entries Settings opens on, in which order, and where each old page now
+ * lives, is a product decision rather than a layout one (11-27 audit, 「做减法」:
+ * ten sections down to five plus 高级). Asserting it here keeps a refactor of
+ * the modal from quietly reordering, dropping or hiding a page.
  */
 
-/** What `isSectionAvailable` answers on a phone: no MCP, iCloud folder sync
- * gates only inside 书库's own sync block now, not the whole section. */
-const availableOnPhone = (row: SettingsRootRow) => row.section !== "mcp";
+const ids = (homes: readonly { id: string }[]) => homes.map((home) => home.id);
+const paneKey = (pane: SettingsPane) => (pane.view ? `${pane.section}/${pane.view}` : pane.section);
 
-function labels(rows: readonly SettingsRootRow[]): string[] {
-  return rows.map((row) => row.id);
-}
+/** What a phone has: no MCP, no OCR runtime, no embedding index. */
+const availableOnPhone = (pane: SettingsPane) =>
+  pane.section !== "mcp" && pane.view !== "ocr" && pane.view !== "embedding";
 
-test("the full root list is eleven rows in four groups", () => {
-  const groups = groupSettingsRootRows(() => true);
-  assert.deepEqual(
-    groups.map((group) => [group.id, group.headingKey ?? null, labels(group.rows)]),
-    [
-      ["core", null, ["general", "personal", "reading", "learning", "tools"]],
-      ["ai", "settings.groups.ai", ["models", "speech", "autoAnalysis"]],
-      ["library", "settings.groups.library", ["library"]],
-      ["misc", null, ["mcp", "about"]],
+test("seven entries: the five everyday ones, then 高级 and 关于", () => {
+  assert.deepEqual(ids(SETTINGS_HOMES), ["general", "reading", "learning", "ai", "library", "advanced", "about"]);
+  assert.deepEqual(SETTINGS_HOME_GROUPS, [
+    ["general", "reading", "learning", "ai", "library"],
+    ["advanced", "about"],
+  ]);
+  assert.deepEqual(SETTINGS_HOME_GROUPS.flat().sort(), ids(SETTINGS_HOMES).sort());
+});
+
+test("where every old page went", () => {
+  const panes = Object.fromEntries(SETTINGS_HOMES.map((home) => [home.id, home.panes.map(paneKey)]));
+  assert.deepEqual(panes, {
+    general: ["general"],
+    reading: ["reading"],
+    learning: ["learning", "tools/interaction"],
+    ai: ["services/models", "services/speech", "personal"],
+    library: ["library"],
+    advanced: [
+      "autoAnalysis",
+      "tools/menu",
+      "tools/cards",
+      "tools/bindings",
+      "tools/markers",
+      "services/embedding",
+      "services/ocr",
+      "mcp",
     ],
-  );
-  assert.equal(groups.flatMap((group) => group.rows).length, 11);
+    about: ["about"],
+  });
 });
 
-test("a section the platform lacks takes its row with it", () => {
-  // No MCP on a phone: the last group is 关于 alone rather than a heading
-  // over an empty card (it carries no heading in the first place).
-  const withoutMcp = groupSettingsRootRows(availableOnPhone);
-  const misc = withoutMcp.find((group) => group.id === "misc");
-  assert.deepEqual(labels(misc?.rows ?? []), ["about"]);
-  assert.equal(withoutMcp.flatMap((group) => group.rows).length, 10);
-
-  const withoutEverything = groupSettingsRootRows(() => false);
-  assert.equal(withoutEverything.length, 0);
-});
-
-test("every row points at a section the modal can render", () => {
-  const sections: SettingsSection[] = [
-    "general",
-    "personal",
-    "reading",
-    "learning",
-    "services",
-    "autoAnalysis",
-    "tools",
-    "library",
-    "mcp",
-    "about",
-  ];
-  for (const row of SETTINGS_ROOT_ROWS) {
-    assert.ok(sections.includes(row.section), `${row.id} names an unknown section`);
+test("nothing was removed: every page and view that had a home still has one", () => {
+  const placed = new Set(SETTINGS_HOMES.flatMap((home) => home.panes.map(paneKey)));
+  for (const page of [
+    "general", "personal", "reading", "learning", "autoAnalysis", "library", "mcp", "about",
+    "services/models", "services/embedding", "services/speech", "services/ocr",
+    "tools/interaction", "tools/cards", "tools/menu", "tools/bindings", "tools/markers",
+  ]) {
+    assert.ok(placed.has(page), `${page} has no home`);
   }
 });
 
-test("no row raises a bottom sheet anymore — 主题 lives inside 通用 now", () => {
-  // `Select` auto-sheets itself on a touch device, so the bespoke one-row
-  // sheet mechanism the old 外观 section needed no longer has a reason to
-  // exist. Every row pushes its own level.
-  assert.deepEqual(
-    SETTINGS_ROOT_ROWS.filter((row) => row.kind === "sheet").map((row) => row.id),
-    [],
-  );
-  assert.equal(SETTINGS_ROOT_ROWS.every((row) => row.kind === "push"), true);
+test("old deep links land in the right home", () => {
+  assert.equal(homeOf("services").id, "ai");
+  assert.equal(homeOf("services", "ocr").id, "advanced");
+  assert.equal(homeOf("tools").id, "learning");
+  assert.equal(homeOf("tools", "cards").id, "advanced");
+  assert.equal(homeOf("personal").id, "ai");
+  assert.equal(homeOf("autoAnalysis").id, "advanced");
+  assert.equal(homeOf("reading", "passiveVocab").id, "reading");
+  assert.equal(homeOf("advanced").id, "advanced");
+  assert.equal(paneOf("tools")?.view, "interaction");
+  assert.equal(paneOf("services")?.view, "models");
 });
 
-test("the two rows sharing a section are told apart by their view", () => {
-  const services = SETTINGS_ROOT_ROWS.filter((row) => row.section === "services");
-  assert.deepEqual(services.map((row) => row.view), ["models", "speech"]);
+test("a home opens on its first pane; 高级 opens on its list", () => {
+  assert.deepEqual(homeEntry(SETTINGS_HOMES.find((home) => home.id === "ai")!), { section: "services", view: "models" });
+  assert.deepEqual(homeEntry(SETTINGS_HOMES.find((home) => home.id === "advanced")!), { section: "advanced" });
 });
 
-test("书籍来源 and 书库同步 merged into one root row", () => {
-  const libraryRows = SETTINGS_ROOT_ROWS.filter((row) => row.section === "library");
-  assert.equal(libraryRows.length, 1);
-  assert.equal(libraryRows[0].id, "library");
+test("a pane the platform lacks drops out, and its home only when nothing is left", () => {
+  const phone = availableHomes(availableOnPhone);
+  assert.deepEqual(ids(phone), ids(SETTINGS_HOMES));
+  const advanced = phone.find((home) => home.id === "advanced");
+  assert.deepEqual(advanced?.panes.map(paneKey), ["autoAnalysis", "tools/menu", "tools/cards", "tools/bindings", "tools/markers"]);
+  assert.equal(availableHomes(() => false).length, 0);
 });
 
-test("the order names every described section, and each exactly once", () => {
-  // The gap the type system leaves open. A section described in
-  // `SETTINGS_SECTIONS` but absent from the order is unreachable from both
-  // navigation surfaces — no sidebar row, no root row — and the only symptom
-  // is a settings page the reader cannot find.
+test("tabbed homes stay small enough to read as tabs", () => {
+  for (const home of SETTINGS_HOMES) {
+    if (home.layout === "tabs") assert.ok(home.panes.length >= 2 && home.panes.length <= 3, home.id);
+    if (home.layout === "single") assert.equal(home.panes.length, 1, home.id);
+  }
+});
+
+test("the palette order names every described page, each exactly once", () => {
   const described = Object.keys(SETTINGS_SECTIONS).sort();
   assert.deepEqual([...SETTINGS_SECTION_ORDER].sort(), described);
   assert.equal(new Set(SETTINGS_SECTION_ORDER).size, SETTINGS_SECTION_ORDER.length);
 });
-
-test("the root list follows the sidebar's order, section by section", () => {
-  // One table, two surfaces: whatever order the sidebar reads is the order the
-  // root list is flattened from. Asserting it means a reordering can only be
-  // done in one place, which is the point of the merge.
-  const seen: SettingsSection[] = [];
-  for (const row of SETTINGS_ROOT_ROWS) {
-    if (seen[seen.length - 1] !== row.section) seen.push(row.section);
-  }
-  assert.deepEqual(seen, [...SETTINGS_SECTION_ORDER]);
-});
-
-test("every root row arrives with an icon, its own or its section's", () => {
-  // 服务配置's two rows override it; every other row inherits. The modal
-  // renders `row.icon` unconditionally, so an undefined here is a crash.
-  for (const row of SETTINGS_ROOT_ROWS) {
-    assert.ok(row.icon, `${row.id} has no icon`);
-  }
-  const services = SETTINGS_ROOT_ROWS.filter((row) => row.section === "services");
-  assert.notEqual(services[0].icon, services[1].icon);
-  const reading = SETTINGS_ROOT_ROWS.find((row) => row.id === "reading");
-  assert.equal(reading?.icon, SETTINGS_SECTIONS.reading.icon);
-});
-
 
 test("library navigation and pane copy match the platform's actual sync capability", async () => {
   for (const hasFolderSync of [false, true]) {
@@ -147,6 +123,8 @@ test("library navigation and pane copy match the platform's actual sync capabili
     const module = { exports: {} as typeof import("../src/components/settings/settings-sections.ts") };
     runInNewContext(result.outputFiles[0].text, { module, exports: module.exports, require: () => ({}) });
     const library = module.exports.SETTINGS_SECTIONS.library;
+    const home = module.exports.SETTINGS_HOMES.find((entry) => entry.id === "library");
+    assert.equal(home?.labelKey, library.labelKey);
     assert.equal(library.labelKey, hasFolderSync ? "settings.library.title" : "settings.library.titleNoSync");
     assert.equal(library.subtitleKey, hasFolderSync ? "settings.library.subtitle" : "settings.library.subtitleNoSync");
   }

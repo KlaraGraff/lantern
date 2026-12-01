@@ -78,3 +78,10 @@ test("settingsDestinationSection / settingsDestinationView unwrap every shape", 
   assert.equal(settingsDestinationView("general"), undefined);
   assert.equal(settingsDestinationView({ section: "services", view: "models" }), "models");
 });
+
+test("查词与卡片's views are addressable now that they live in two homes", () => {
+  for (const view of ["interaction", "cards", "menu", "bindings", "markers"]) {
+    assert.deepEqual(normalizeSettingsDestination({ section: "tools", view }), { section: "tools", view });
+  }
+  assert.equal(normalizeSettingsDestination("advanced"), "advanced");
+});

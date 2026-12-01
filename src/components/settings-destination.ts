@@ -8,10 +8,14 @@ export type SettingsSection =
   | "tools"
   | "library"
   | "mcp"
+  | "advanced"
   | "about";
 
 /** Views inside a section that other surfaces can deep-link to. */
-export type SettingsView = "models" | "embedding" | "speech" | "ocr" | "passiveVocab";
+export type SettingsView =
+  | "models" | "embedding" | "speech" | "ocr"
+  | "passiveVocab"
+  | "interaction" | "cards" | "menu" | "bindings" | "markers";
 
 /**
  * "No particular section" — open settings wherever it opens by default.
@@ -40,11 +44,13 @@ const SECTIONS = new Set<SettingsSection>([
   "tools",
   "library",
   "mcp",
+  "advanced",
   "about",
 ]);
 
 const SERVICES_VIEWS = new Set<SettingsView>(["models", "embedding", "speech", "ocr"]);
 const READING_VIEWS = new Set<SettingsView>(["passiveVocab"]);
+const TOOLS_VIEWS = new Set<SettingsView>(["interaction", "cards", "menu", "bindings", "markers"]);
 
 /**
  * Names that addressed a section before it was renamed, merged, or split off
@@ -79,6 +85,9 @@ export function normalizeSettingsDestination(value: unknown): SettingsDestinatio
     const section = resolveSection(candidate.section);
     if (section === "services" && SERVICES_VIEWS.has(candidate.view as SettingsView)) {
       return { section: "services", view: candidate.view as SettingsView };
+    }
+    if (section === "tools" && TOOLS_VIEWS.has(candidate.view as SettingsView)) {
+      return { section: "tools", view: candidate.view as SettingsView };
     }
     if (section === "reading" && READING_VIEWS.has(candidate.view as SettingsView)) {
       return { section: "reading", view: candidate.view as SettingsView };
