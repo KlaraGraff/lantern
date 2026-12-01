@@ -101,7 +101,7 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
     <div className="flex flex-col gap-5 pb-8 pt-3 md:pt-0">
       <header className="flex items-end justify-between gap-3 md:flex-wrap md:items-center">
         <div className="flex min-w-0 flex-col-reverse gap-0.5 md:flex-row md:items-baseline md:gap-2.5">
-          <h1 className="truncate font-serif text-[28px] font-semibold leading-tight tracking-[0.01em] text-text-primary md:text-[24px]">
+          <h1 data-large-title className="truncate font-serif text-[28px] font-semibold leading-tight tracking-[0.01em] text-text-primary md:text-[24px]">
             {userName ? t("home.greeting.withName", { greeting, name: userName }) : greeting}
           </h1>
           <span className="shrink-0 text-[12.5px] font-medium text-text-muted md:font-normal">{date}</span>

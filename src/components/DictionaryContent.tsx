@@ -741,7 +741,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
         {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute top-0 left-0 right-0 h-titlebar" />}
         <div className={`${TOP_INSET} flex flex-col gap-3 mb-6 md:flex-row md:items-center md:justify-between`}>
           <div className="flex min-w-0 items-center gap-3">
-            <h1 className="text-[24px] font-semibold text-text-primary tracking-[0.07px]">
+            <h1 data-large-title className="text-[24px] font-semibold text-text-primary tracking-[0.07px]">
               {contentTab === "vocab" ? t("vocab.title") : t("vocab.history")}
             </h1>
             {contentTab === "vocab" && !isEmpty && (

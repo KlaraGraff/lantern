@@ -406,7 +406,7 @@ export default function ExplainPopover({
   // so this is built once and dropped into whichever wrapper `isTouch` picks.
   const explainBody = (
     <>
-      <div className="border-l-2 border-[#c084fc] pl-3 pt-3 pb-1">
+      <div className="border-l-2 border-accent pl-3 pt-3 pb-1">
         <p className="text-[12px] italic text-text-muted line-clamp-3">{text}</p>
       </div>
 

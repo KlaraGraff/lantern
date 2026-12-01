@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
-import { BrowserRouter, Routes, Route, useLocation, useNavigate } from "react-router";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from "react";
+import { BrowserRouter, Routes, Route, useLocation, useNavigate, useNavigationType } from "react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { listen } from "@tauri-apps/api/event";
@@ -19,6 +19,9 @@ import { reconcileLanguage } from "./i18n";
 import { useAppZoom } from "./hooks/useAppZoom";
 import { useIsNarrow } from "./hooks/useIsNarrow";
 import { useOpenBook } from "./hooks/useOpenBook";
+import LargeTitleBar from "./components/LargeTitleBar";
+import { ROUTE_MOTION_MS, routeDirection, routeKeyframes } from "./components/route-motion";
+import { useCoarsePointer } from "./hooks/useCoarsePointer";
 import { BOOK_TRANSITION_TARGET, readerRouteCommitted } from "./utils/book-transition";
 import {
   installCustomFontFaces,
@@ -130,6 +133,21 @@ function AppContent() {
   // toast stack. Not on the reader route — where the reader runs inside this
   // window (a single-window platform), its own chrome owns those keys and
   // that corner.
+  const stageRef = useRef<HTMLDivElement>(null);
+  const navigationType = useNavigationType();
+  const coarse = useCoarsePointer();
+  const previousPath = useRef(location.pathname);
+  // Page push / pop (see `route-motion.ts`). `contents` keeps the wrapper out
+  // of layout, so the animation targets the page root it holds.
+  useLayoutEffect(() => {
+    const from = previousPath.current;
+    previousPath.current = location.pathname;
+    if (!coarse || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const direction = routeDirection(navigationType, from, location.pathname);
+    const page = stageRef.current?.firstElementChild;
+    if (!direction || !page || typeof page.animate !== "function") return;
+    page.animate(routeKeyframes(direction), { duration: ROUTE_MOTION_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+  }, [location.pathname, navigationType, coarse]);
   const libraryLayer = isMainWindow && !location.pathname.startsWith("/reader");
 
   // An MCP client asking for a book opens it the way a click would: in this
@@ -162,6 +180,7 @@ function AppContent() {
           atHome={location.pathname === "/"}
           onGoHome={() => navigate("/")}
         >
+          <div ref={stageRef} className="contents">
           <Routes>
             <Route path="/" element={<Home />} />
             <Route
@@ -177,7 +196,9 @@ function AppContent() {
               element={<Suspense fallback={<StudyPageFallback />}><FlashcardReview /></Suspense>}
             />
           </Routes>
+          </div>
         </ErrorBoundary>
+        <ErrorBoundary scope="silent"><LargeTitleBar /></ErrorBoundary>
         {/* Passive notices fail silently: a garnish that breaks should disappear,
             not seize the screen to announce itself. Same principle already
             applied to the footnote module — a garnish must never be able to stop
