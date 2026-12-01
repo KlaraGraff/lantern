@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef } from "react";
+import { useId, useRef } from "react";
 import { createPortal } from "react-dom";
-import { focusFirstElement, trapTabKey } from "../focus-trap";
+import { useModalKeys } from "../use-modal-keys";
 import Button from "../ui/Button";
 
 interface ConfirmDialogProps {
@@ -31,23 +31,8 @@ export default function ConfirmDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const continueEditing = onTertiary ?? onSecondary;
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    focusFirstElement(dialog);
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        continueEditing();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      trapTabKey(event, dialog, { stopPropagation: true });
-    };
-    document.addEventListener("keydown", handleKeyDown, true);
-    return () => document.removeEventListener("keydown", handleKeyDown, true);
-  }, [continueEditing]);
+  // It can open on top of a settings section that runs its own Tab logic.
+  useModalKeys(dialogRef, continueEditing, { stopTabPropagation: true });
 
   return createPortal(
     <div

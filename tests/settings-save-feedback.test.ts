@@ -168,3 +168,19 @@ test("useSettings serializes bulk/single writes, rejects failure, and continues 
   requests[1].result.resolve(); await b;
   assert.equal((states[0] as Record<string, string>).theme, "B"); assert.equal(notifications.length, 1); assert.equal(notifications[0].theme, "B");
 });
+
+test("cellular download answer: a failed save says so instead of Saved", async () => {
+  const feedback: string[] = []; const pending: ReturnType<typeof deferred<void>>[] = [];
+  const saveCellularConsent = sourceAction("src/components/settings/LibrarySyncSettings.tsx", "saveCellularConsent", {
+    saveFeedbackRef: { current: createSettingsSaveFeedback() }, runSettingsSave, CELLULAR_CONSENT_SETTING_KEY: "icloud_download_on_cellular",
+    save() { const result = deferred<void>(); pending.push(result); return result.promise; },
+    t: (key: string) => key, showSavedToast: (message?: string) => feedback.push(message ?? "saved"),
+  });
+  const failed = saveCellularConsent("allow");
+  assert.deepEqual(feedback, [], "nothing is claimed before the write settles");
+  pending[0].reject(new Error("db locked")); await failed;
+  assert.deepEqual(feedback, ["readerSettings.scope.actionFailed"]);
+  const retried = saveCellularConsent("allow");
+  pending[1].resolve(); await retried;
+  assert.deepEqual(feedback, ["readerSettings.scope.actionFailed", "saved"]);
+});

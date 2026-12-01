@@ -42,7 +42,10 @@ export default function EnhancedFontSettings() {
     setBusy(true);
     setFailed(false);
     try {
-      const command = enabled && value?.status.state === "not_downloaded"
+      // Only a package already on disk can just be switched on. After a failed
+      // download there is none, and the switch is the retry.
+      const hasPackage = value?.status.state === "enabled" || value?.status.state === "disabled_retained";
+      const command = enabled && !hasPackage
         ? "enhanced_font_download"
         : "enhanced_font_set_enabled";
       const next = await invoke<Availability>(command, command.endsWith("set_enabled") ? { enabled } : {});
@@ -59,7 +62,7 @@ export default function EnhancedFontSettings() {
   const total = status?.downloadSize ?? value?.manifest?.downloadSize ?? null;
   const downloaded = status?.downloadedBytes ?? 0;
   const progress = total ? Math.min(100, Math.round(downloaded / total * 100)) : 0;
-  const packageUnavailable = status?.state === "not_downloaded" && !value?.manifest;
+  const packageUnavailable = (status?.state === "not_downloaded" || status?.state === "failed") && !value?.manifest;
 
   return <section className="border-t border-border-light py-4">
     <div className="flex items-center justify-between gap-4">

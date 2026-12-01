@@ -37,3 +37,11 @@ test("leaving takes a second Esc inside the window", () => {
   assert.equal(confirmsLeave(1_000, 1_000 + LEAVE_CONFIRM_WINDOW_MS), false);
   assert.equal(confirmsLeave(5_000, 1_000), false);
 });
+
+test("on a phone, Esc lowers the raised toolbar before anything else", () => {
+  const narrow = { overlayOpen: false, narrow: true, sides: INITIAL_SIDES };
+  assert.equal(escapeStep({ ...narrow, chromeOpen: true, narrowPanelOpen: false }), "chrome");
+  assert.equal(escapeStep({ ...narrow, chromeOpen: true, narrowPanelOpen: true }), "chrome");
+  assert.equal(escapeStep({ ...narrow, chromeOpen: false, narrowPanelOpen: false }), "leave");
+  assert.equal(escapeStep({ ...narrow, overlayOpen: true, chromeOpen: true, narrowPanelOpen: false }), null);
+});

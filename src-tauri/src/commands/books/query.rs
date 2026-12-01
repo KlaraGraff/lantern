@@ -582,6 +582,10 @@ pub fn get_book(id: String, db: State<'_, Db>, app: AppHandle) -> AppResult<Book
 /// stays in agreement with the `available` flag `resolve_book_paths` computes.
 /// Probing the row's raw `file_path` would diagnose a different file than the
 /// one that failed to open.
+///
+/// On cellular with no remembered "allow" (D-016) it refuses with
+/// `BOOK_DOWNLOAD_NEEDS_CELLULAR_CONSENT` instead of asking iCloud, so the
+/// reader's poll can put the question on screen first.
 #[tauri::command]
 pub fn check_book_available(
     id: String,
@@ -658,13 +662,14 @@ pub(super) fn probe_book_availability_watched(
         Probe::Read => icloud::file_readability(&abs_path),
     };
     if availability == icloud::FileAvailability::ICloudPlaceholder {
+        // D-016: on cellular, a book download asks first and the answer is
+        // remembered. Both arms below ask iCloud for the bytes, so the gate
+        // runs before either — a refusal after would be theatre. That includes
+        // the unwatched nudge: the reader's availability poll goes through it
+        // on every ordinary open of a book that is not on the device yet.
+        icloud::cellular::enforce(db)?;
         match (watch, app) {
-            // D-016: on cellular, the first download of the session asks and
-            // the answer is remembered. Must run before `start_watch` — that
-            // call already asks iCloud, so a refusal after it would be
-            // theatre. A refusal here means the watch never started.
             (Some(request_id), Some(app)) => {
-                icloud::cellular::enforce(db)?;
                 icloud::download::start_watch(app, id, abs_path, request_id)?
             }
             // No reader is watching, so the request is all that can be made.

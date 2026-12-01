@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { FolderOpen, Loader2, Monitor, Smartphone, Laptop, Trash2 } from "lucide-react";
@@ -9,6 +9,7 @@ import Select from "../ui/Select";
 import { platform } from "../../services/platform";
 import { SETTINGS_ROW_TEXT, SETTINGS_ROW, ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
 import { CELLULAR_CONSENT_SETTING_KEY, type CellularDownloadConsent } from "../../hooks/useBooks";
+import { createSettingsSaveFeedback, runSettingsSave } from "./settings-save-feedback";
 
 interface PeerInfo {
   device_uuid: string;
@@ -294,6 +295,14 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
   // "deny" as unset, and this mirrors that on the display side.
   const cellularConsent =
     (settings[CELLULAR_CONSENT_SETTING_KEY] as CellularDownloadConsent | undefined) ?? "ask";
+  const saveFeedbackRef = useRef(createSettingsSaveFeedback());
+  const saveCellularConsent = (value: string) => runSettingsSave(
+    saveFeedbackRef.current,
+    [CELLULAR_CONSENT_SETTING_KEY],
+    () => save(CELLULAR_CONSENT_SETTING_KEY, value),
+    () => showSavedToast(t("readerSettings.scope.actionFailed")),
+    () => showSavedToast(),
+  );
 
   return (
     <>
@@ -505,10 +514,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
               <Select
                 className={ROW_CONTROL_WIDTH}
                 value={cellularConsent}
-                onChange={(value) => {
-                  void save(CELLULAR_CONSENT_SETTING_KEY, value);
-                  showSavedToast();
-                }}
+                onChange={(value) => { void saveCellularConsent(value); }}
                 options={CELLULAR_CONSENT_OPTIONS.map((option) => ({
                   value: option,
                   label: t(`settings.library.cellularConsent.${option}`),

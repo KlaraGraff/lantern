@@ -5,12 +5,21 @@ import {
   type Book,
   type BookAvailabilityStatus,
 } from "../../hooks/useBooks";
+import { isCellularConsentError } from "../../hooks/cellular-consent";
 
-export type ReaderAvailability = BookAvailabilityStatus | "checking" | "timeout" | "error";
+/** `cellular_denied`: the file is in iCloud and the reader said not to use cellular for it. */
+export type ReaderAvailability = BookAvailabilityStatus | "checking" | "timeout" | "error" | "cellular_denied";
 
+/**
+ * Wait for a book that is not on this device yet. Each check also asks iCloud
+ * for it, so on cellular the check is refused until D-016's question has an
+ * answer (`requestConsent`): "allow" carries on polling — the stored answer
+ * now lets the download start — and "deny" stops with a screen that says why.
+ */
 export function useBookAvailability(
   book: Book | null,
   setBook: Dispatch<SetStateAction<Book | null>>,
+  requestConsent: () => Promise<"allow" | "deny">,
 ) {
   const [availabilityState, setAvailabilityState] = useState<ReaderAvailability | null>(null);
   const [availabilityRetry, setAvailabilityRetry] = useState(0);
@@ -23,7 +32,7 @@ export function useBookAvailability(
 
     setAvailabilityState("checking");
     let cancelled = false;
-    const startTime = Date.now();
+    let startTime = Date.now();
 
     const poll = async () => {
       while (!cancelled) {
@@ -31,12 +40,26 @@ export function useBookAvailability(
           setAvailabilityState("timeout");
           return;
         }
-        const result = await checkBookAvailable(book.id).catch(() => null);
-        if (cancelled) return;
-        if (!result) {
-          setAvailabilityState("error");
-          return;
+        let result;
+        try {
+          result = await checkBookAvailable(book.id);
+        } catch (error) {
+          if (cancelled) return;
+          if (!isCellularConsentError(error)) {
+            setAvailabilityState("error");
+            return;
+          }
+          const answer = await requestConsent();
+          if (cancelled) return;
+          if (answer === "deny") {
+            setAvailabilityState("cellular_denied");
+            return;
+          }
+          // Time spent on the question is not time spent downloading.
+          startTime = Date.now();
+          continue;
         }
+        if (cancelled) return;
         if (result.available) {
           const updated = await getBook(book.id).catch(() => null);
           if (cancelled) return;
@@ -59,7 +82,7 @@ export function useBookAvailability(
 
     void poll();
     return () => { cancelled = true; };
-  }, [book, availabilityRetry, setBook]);
+  }, [book, availabilityRetry, setBook, requestConsent]);
 
   const retryAvailability = useCallback(() => {
     setAvailabilityRetry((value) => value + 1);

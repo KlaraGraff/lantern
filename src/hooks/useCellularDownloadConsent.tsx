@@ -21,9 +21,9 @@ import { CELLULAR_CONSENT_SETTING_KEY, type CellularDownloadConsent } from "./us
  * puts the probe on the watched path this gate lives on — it catches
  * `isCellularConsentError`, awaits `requestConsent()`, and retries with
  * `retryDiagnoseBookFileAfterConsent`, or falls back to the placeholder state
- * on a deny. `useBookAvailability.ts` still polls unwatched and so never
- * reaches the gate; that poll only asks whether the file is there, it never
- * asks for a download.
+ * on a deny. `useBookAvailability.ts` is the other caller: its poll on an
+ * ordinary open nudges iCloud too, so it goes through the same gate and the
+ * same dialog.
  */
 export function useCellularDownloadConsent() {
   const { t } = useTranslation();
