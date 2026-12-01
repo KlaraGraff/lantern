@@ -590,6 +590,11 @@ async fn fetch_edge(text: &str, accent: Accent) -> AppResult<Vec<u8>> {
     };
     let ssml_text = escape_ssml(text);
 
+    // Already done at launch; repeated here because this is the one connection
+    // that relies on rustls's process default (see `crate::tls`), and tests or
+    // any other entry point reach it without going through `run()`.
+    crate::tls::install_crypto_provider();
+
     let audio = tokio::time::timeout(EDGE_REQUEST_TIMEOUT, async {
         let mut client = connect_async().await?;
         client.synthesize(&ssml_text, &config).await

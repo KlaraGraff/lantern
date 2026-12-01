@@ -19,6 +19,7 @@ mod restore;
 mod secrets;
 mod startup_failure;
 mod sync;
+mod tls;
 mod word_frequency;
 
 use std::path::{Path, PathBuf};
@@ -183,6 +184,7 @@ pub(crate) fn resolve_app_data_dir() -> PathBuf {
 /// no event loop. Stderr is reserved for diagnostic messages so it
 /// doesn't pollute the MCP wire on stdout.
 pub fn mcp_stdio_main() {
+    tls::install_crypto_provider();
     let local_dir = resolve_app_data_dir();
     // Deliberately does not accept the pre-rename filename: the rename runs
     // in the app's own startup path, and a second process racing it on the
@@ -483,6 +485,7 @@ pub fn run() {
     // First line on purpose: the file target initializes lazily on the first
     // `log::` call, so a panic during plugin init still lands in the log.
     panic_hook::install();
+    tls::install_crypto_provider();
 
     let default_level = if cfg!(debug_assertions) {
         log::LevelFilter::Debug

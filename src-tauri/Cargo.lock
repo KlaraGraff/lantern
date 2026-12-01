@@ -2918,6 +2918,7 @@ dependencies = [
  "reqwest",
  "rmcp",
  "rusqlite",
+ "rustls",
  "schemars 1.2.1",
  "scraper",
  "serde",

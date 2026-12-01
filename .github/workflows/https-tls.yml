@@ -7,6 +7,10 @@ name: HTTPS on macOS and Windows
 # only ever sees Linux, so this runs a real handshake against the hosts the app
 # talks to on the two platforms users have, whenever the dependency graph or
 # the shared client changes.
+#
+# Edge read-aloud is checked here too: it opens its own websocket through
+# rustls rather than reqwest, and that path relies on the process-wide crypto
+# provider (src/tls.rs). It panicked on desktop until that existed.
 on:
   workflow_dispatch:
   pull_request:
@@ -14,6 +18,8 @@ on:
       - .github/workflows/https-tls.yml
       - .github/windows-test.manifest
       - src-tauri/src/ai/mod.rs
+      - src-tauri/src/tls.rs
+      - src-tauri/src/commands/speech.rs
       - src-tauri/Cargo.toml
       - src-tauri/Cargo.lock
 
@@ -49,7 +55,7 @@ jobs:
           # Only reads it, for the same reason as cover-decode.yml.
           save-if: false
       - if: runner.os != 'Windows'
-        run: cargo test --lib -- --ignored --nocapture ai::tests::https_handshake_with_real_hosts
+        run: cargo test --lib -- --ignored --nocapture ai::tests::https_handshake_with_real_hosts commands::speech::tests::live_edge
       # Same Common Controls manifest step as cover-decode.yml: without it the
       # lib's test binary dies on load on Windows before any test runs.
       - if: runner.os == 'Windows'
@@ -65,5 +71,5 @@ jobs:
           if (-not $mt) { throw 'mt.exe not found' }
           & $mt -nologo -manifest ..\.github\windows-test.manifest "-outputresource:$exe;#1"
           if ($LASTEXITCODE -ne 0) { throw "mt.exe failed ($LASTEXITCODE)" }
-          & $exe --ignored --nocapture ai::tests::https_handshake_with_real_hosts
+          & $exe --ignored --nocapture ai::tests::https_handshake_with_real_hosts commands::speech::tests::live_edge
           if ($LASTEXITCODE -ne 0) { throw "HTTPS test failed ($LASTEXITCODE)" }
