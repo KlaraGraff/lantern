@@ -14,9 +14,9 @@ interface PersonAliasGroup {
   canonical: string;
 }
 
-const CONFIRM_BUTTON = "px-3 py-1.5 rounded-full text-[12px] font-medium text-accent-text bg-accent-bg border border-accent/30 hover:opacity-80 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-default";
-const REJECT_BUTTON = "px-3 py-1.5 rounded-full text-[12px] font-medium text-text-secondary bg-bg-input border border-border hover:bg-bg-surface cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-default";
-const PICKER_CHIP = "px-2.5 py-1 rounded-full text-[11.5px] font-medium text-text-secondary border border-border hover:bg-bg-input cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-default";
+const CONFIRM_BUTTON = "px-3 py-1.5 rounded-full text-caption font-medium text-accent-text bg-accent-bg border border-accent/30 hover:opacity-80 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-default";
+const REJECT_BUTTON = "px-3 py-1.5 rounded-full text-caption font-medium text-text-secondary bg-bg-input border border-border hover:bg-bg-surface cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-default";
+const PICKER_CHIP = "px-2.5 py-1 rounded-full text-caption font-medium text-text-secondary border border-border hover:bg-bg-input cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-default";
 
 /** The matches that earn a line above the answer.
  *
@@ -90,7 +90,7 @@ export function AliasDisclosureLine({ resolution, precedingUserContent, bookId, 
     return (
       <div
         role="status"
-        className="mb-2 rounded-md bg-bg-input px-2.5 py-1.5 text-[11.5px] leading-[1.5] text-text-secondary"
+        className="mb-2 rounded-md bg-bg-input px-2.5 py-1.5 text-caption leading-[1.5] text-text-secondary"
       >
         {t("ai.aliasDisclosure.low.body", { phrase: referringPhrase(precedingUserContent) })}
       </div>
@@ -110,7 +110,7 @@ export function AliasDisclosureLine({ resolution, precedingUserContent, bookId, 
         return (
           <div
             key={match.alias}
-            className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-md bg-bg-input px-2.5 py-1.5 text-[11.5px] leading-[1.5] text-text-secondary"
+            className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-md bg-bg-input px-2.5 py-1.5 text-caption leading-[1.5] text-text-secondary"
           >
             {/* A description match says where the reading came from — the
                 reader taught this phrase themselves, and "searched X as Y"
@@ -289,7 +289,7 @@ export function AliasResolutionFooter({ message, precedingUserContent }: AliasRe
   // State 8: the strip becomes a one-line receipt in place, never a new turn.
   if (decision) {
     return (
-      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-2 text-[11.5px] text-text-secondary">
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-2 text-caption text-text-secondary">
         <span>
           {t("ai.aliasDisclosure.low.receipt", { phrase, canonical: decision.canonical })}
         </span>
@@ -298,13 +298,13 @@ export function AliasResolutionFooter({ message, precedingUserContent }: AliasRe
             type="button"
             disabled={busy}
             onClick={() => void undo()}
-            className="text-[11px] text-text-muted underline underline-offset-2 hover:text-text-secondary disabled:opacity-50"
+            className="text-caption text-text-muted underline underline-offset-2 hover:text-text-secondary disabled:opacity-50"
           >
             {t("ai.aliasDisclosure.low.undo")}
           </button>
         )}
         {saveFailed && (
-          <span className="text-[11px] text-danger-text">{t("ai.aliasDisclosure.low.saveFailed")}</span>
+          <span className="text-caption text-danger-text">{t("ai.aliasDisclosure.low.saveFailed")}</span>
         )}
       </div>
     );
@@ -336,14 +336,14 @@ export function AliasResolutionFooter({ message, precedingUserContent }: AliasRe
       </div>
       {pickerOpen && (
         <div className="flex flex-col gap-1.5">
-          <span className="text-[11px] text-text-muted">{t("ai.aliasDisclosure.low.pickerPrompt")}</span>
+          <span className="text-caption text-text-muted">{t("ai.aliasDisclosure.low.pickerPrompt")}</span>
           {canonicals === null ? (
-            <span className="flex items-center gap-1.5 text-[11px] text-text-muted">
+            <span className="flex items-center gap-1.5 text-caption text-text-muted">
               <Loader2 size={11} className="animate-spin" />
               {t("ai.aliasDisclosure.low.pickerLoading")}
             </span>
           ) : canonicals.length === 0 ? (
-            <span className="text-[11px] text-text-muted">{t("ai.aliasDisclosure.low.pickerEmpty")}</span>
+            <span className="text-caption text-text-muted">{t("ai.aliasDisclosure.low.pickerEmpty")}</span>
           ) : (
             <div className="flex flex-wrap gap-1.5">
               {canonicals.map((canonical) => (
@@ -362,7 +362,7 @@ export function AliasResolutionFooter({ message, precedingUserContent }: AliasRe
         </div>
       )}
       {saveFailed && (
-        <span className="text-[11px] text-danger-text">{t("ai.aliasDisclosure.low.saveFailed")}</span>
+        <span className="text-caption text-danger-text">{t("ai.aliasDisclosure.low.saveFailed")}</span>
       )}
     </div>
   );

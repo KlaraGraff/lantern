@@ -224,7 +224,7 @@ function TableOfContents({
           which already names it — see `narrowSheetProps`. Two identical
           titles stacked one on the other read as a bug. */}
       {!card && <div className="hidden shrink-0 border-b border-border px-5 py-3 bg-bg-surface md:block">
-        <h2 className="text-[15px] font-semibold text-text-primary leading-5">
+        <h2 className="text-subhead font-semibold text-text-primary leading-5">
           {t("reader.tocTitle")}
         </h2>
       </div>}
@@ -246,7 +246,7 @@ function TableOfContents({
               isActive ? "bg-accent-bg" : chapter.disabled ? "" : "hover:bg-bg-input",
             ].join(" ");
             const labelClassName = [
-              "block text-[13px] leading-5 break-words text-left",
+              "block text-body leading-5 break-words text-left",
               chapter.disabled ? "opacity-50 cursor-default" : "cursor-pointer",
               isActive
                 ? "font-semibold text-accent-text"

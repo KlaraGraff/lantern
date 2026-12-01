@@ -144,14 +144,14 @@ export default function HighlightToolbar({
               <button
                 type="button"
                 onClick={() => { setDeleteMenuOpen(false); onDeleteNote(); }}
-                className="flex w-full items-center px-3 h-8 text-left text-[12px] text-text-primary hover:bg-bg-input cursor-pointer"
+                className="flex w-full items-center px-3 h-8 text-left text-caption text-text-primary hover:bg-bg-input cursor-pointer"
               >
                 {t("bookmarks.deleteNoteOnly")}
               </button>
               <button
                 type="button"
                 onClick={() => { setDeleteMenuOpen(false); onDeleteHighlight(); }}
-                className="flex w-full items-center px-3 h-8 text-left text-[12px] text-danger-text hover:bg-danger-bg cursor-pointer"
+                className="flex w-full items-center px-3 h-8 text-left text-caption text-danger-text hover:bg-danger-bg cursor-pointer"
               >
                 {t("bookmarks.deleteHighlightAndNote")}
               </button>
@@ -172,18 +172,18 @@ export default function HighlightToolbar({
             onChange={(e) => setNoteDraft(e.target.value)}
             placeholder={t("bookmarks.highlightNotePlaceholder")}
             rows={3}
-            className="field-soft w-full resize-none rounded-md bg-bg-input px-2 py-1.5 text-[13px] text-text-primary placeholder:text-text-placeholder outline-none"
+            className="field-soft w-full resize-none rounded-md bg-bg-input px-2 py-1.5 text-body text-text-primary placeholder:text-text-placeholder outline-none"
           />
           <div className="flex items-center justify-end gap-2">
             {saveFailed && (
-              <span role="alert" className="mr-auto text-[11px] text-danger-text">
+              <span role="alert" className="mr-auto text-caption text-danger-text">
                 {t("notes.saveFailed")}
               </span>
             )}
             <button
               type="button"
               onClick={() => void handleSaveNote()}
-              className="text-[13px] font-medium text-accent-text hover:opacity-70 cursor-pointer"
+              className="text-body font-medium text-accent-text hover:opacity-70 cursor-pointer"
             >
               {t("common.save")}
             </button>

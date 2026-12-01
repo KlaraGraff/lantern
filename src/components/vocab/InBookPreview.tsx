@@ -24,7 +24,7 @@ const markerStyle: React.CSSProperties = {
 
 function Sentence({ sentence, children }: { sentence: InBookPreviewSentence; children?: React.ReactNode }) {
   return (
-    <span className="min-w-0 font-serif text-[14px] leading-[1.9] text-text-body">
+    <span className="min-w-0 font-serif text-callout leading-[1.9] text-text-body">
       {sentence.before}
       {children ?? sentence.answer}
       {sentence.after}
@@ -44,7 +44,7 @@ export default function InBookPreview({ word, definition, mastery, contextSenten
 
   if (plan.kind === "off") {
     return (
-      <div className="mt-2.5 rounded-lg border border-dashed border-border px-3 py-2.5 text-center text-[12px] text-text-muted">
+      <div className="mt-2.5 rounded-lg border border-dashed border-border px-3 py-2.5 text-center text-caption text-text-muted">
         {t("vocab.inBookPreview.annotationsOff")}
       </div>
     );
@@ -52,11 +52,12 @@ export default function InBookPreview({ word, definition, mastery, contextSenten
 
   return (
     <div className="mt-2.5 flex items-baseline gap-2.5 rounded-lg border border-border bg-bg-muted px-3 py-2.5">
-      <span className="shrink-0 pt-0.5 text-[10px] tracking-[0.4px] text-text-muted">
+      <span className="shrink-0 pt-0.5 text-micro tracking-[0.4px] text-text-muted">
         {t("vocab.inBookPreview.label")}
       </span>
       {plan.kind === "definition" && plan.style === "margin" ? (
         <div className="flex min-w-0 flex-1 items-start gap-3">
+          {/* type-scale-exempt: the in-book gloss drawn in proportion to the sentence beside it, as the book shows it */}
           <span className="w-[74px] shrink-0 border-r border-border pr-2 text-right font-sans text-[9.5px] leading-[1.9] text-accent-text">
             {plan.label}
           </span>
@@ -66,6 +67,7 @@ export default function InBookPreview({ word, definition, mastery, contextSenten
         <Sentence sentence={plan.sentence}>
           <ruby>
             {plan.sentence.answer}
+            {/* type-scale-exempt: the in-book gloss drawn in proportion to the sentence beside it, as the book shows it */}
             <rt className="font-sans text-[9.5px] font-medium text-accent-text">{plan.label}</rt>
           </ruby>
         </Sentence>

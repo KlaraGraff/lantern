@@ -59,7 +59,7 @@ export default function ReaderRightSide({
       role="tab"
       aria-selected={side.view === view}
       onClick={() => onShowView(view)}
-      className={`relative h-full cursor-pointer text-[14px] transition-colors ${
+      className={`relative h-full cursor-pointer text-callout transition-colors ${
         side.view === view ? "font-semibold text-text-primary" : "text-text-muted hover:text-text-secondary"
       }`}
     >

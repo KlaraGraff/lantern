@@ -122,25 +122,25 @@ export default function StepAi({ bookTitle, onComplete, onSkip }: StepAiProps) {
 
   return (
     <div>
-      <h2 className="text-[18px] font-semibold text-text-primary">{t("onboarding.step3.title")}</h2>
-      <p className="mt-2 text-[13px] leading-5 text-text-secondary">
+      <h2 className="text-title font-semibold text-text-primary">{t("onboarding.step3.title")}</h2>
+      <p className="mt-2 text-body leading-5 text-text-secondary">
         {bookTitle ? t("onboarding.step3.why", { title: bookTitle }) : t("onboarding.step3.whyFallback")}
       </p>
 
       <div className="mt-5 rounded-lg border border-accent/30 bg-accent-bg p-3.5">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[13px] font-semibold text-accent-text">{t(DEEPSEEK.nameKey)}</p>
-          <span className="rounded bg-accent px-1.5 py-0.5 text-[10px] font-medium text-white">
+          <p className="text-body font-semibold text-accent-text">{t(DEEPSEEK.nameKey)}</p>
+          <span className="rounded bg-accent px-1.5 py-0.5 text-micro font-medium text-white">
             {t("onboarding.step3.recommended")}
           </span>
         </div>
-        <p className="mt-1 text-[12px] leading-5 text-text-secondary">{t(DEEPSEEK.descriptionKey)}</p>
+        <p className="mt-1 text-caption leading-5 text-text-secondary">{t(DEEPSEEK.descriptionKey)}</p>
 
         {DEEPSEEK.keyPage && (
           <button
             type="button"
             onClick={() => { openUrl(DEEPSEEK.keyPage!).catch(() => {}); }}
-            className="mt-2 flex items-center gap-1.5 text-[12px] font-medium text-accent-text hover:opacity-70"
+            className="mt-2 flex items-center gap-1.5 text-caption font-medium text-accent-text hover:opacity-70"
           >
             <ExternalLink size={13} />
             {t("onboarding.step3.getKey")}
@@ -171,16 +171,16 @@ export default function StepAi({ bookTitle, onComplete, onSkip }: StepAiProps) {
         </div>
 
         {testState === "testing" && (
-          <p className="mt-2 text-[12px] text-text-muted">{t("onboarding.step3.testing")}</p>
+          <p className="mt-2 text-caption text-text-muted">{t("onboarding.step3.testing")}</p>
         )}
         {testState === "success" && (
-          <p className="mt-2 flex items-center gap-1.5 text-[12px] font-medium text-success-text">
+          <p className="mt-2 flex items-center gap-1.5 text-caption font-medium text-success-text">
             <CheckCircle2 size={14} />
             {t("onboarding.step3.testSuccess")}
           </p>
         )}
         {testState === "failure" && (
-          <div className="mt-2 rounded-md bg-danger-bg px-3 py-2 text-[12px] leading-5 text-danger-text">
+          <div className="mt-2 rounded-md bg-danger-bg px-3 py-2 text-caption leading-5 text-danger-text">
             <p className="flex items-center gap-1.5 font-medium">
               <XCircle size={14} />
               {t("onboarding.step3.testFailedTitle")}
@@ -196,27 +196,27 @@ export default function StepAi({ bookTitle, onComplete, onSkip }: StepAiProps) {
           type="button"
           aria-expanded={altOpen}
           onClick={() => setAltOpen((open) => !open)}
-          className="flex items-center gap-1.5 text-[12px] font-medium text-text-secondary hover:text-accent-text"
+          className="flex items-center gap-1.5 text-caption font-medium text-text-secondary hover:text-accent-text"
         >
           {altOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           {t("onboarding.step3.altOthers")}
         </button>
         {altOpen && (
           <div className="mt-3 rounded-md border border-border bg-bg-muted p-3">
-            <p className="text-[11px] leading-5 text-text-muted">{t("onboarding.step3.otherProvidersHint")}</p>
+            <p className="text-caption leading-5 text-text-muted">{t("onboarding.step3.otherProvidersHint")}</p>
             <div className="mt-2 space-y-1.5">
               {OTHER_PRESETS.map((preset) => (
                 <div
                   key={preset.provider}
                   className="flex items-center justify-between gap-2 rounded-md bg-bg-surface px-2.5 py-2"
                 >
-                  <span className="min-w-0 truncate text-[12px] font-medium text-text-primary">
+                  <span className="min-w-0 truncate text-caption font-medium text-text-primary">
                     {t(preset.nameKey)}
                   </span>
                   <button
                     type="button"
                     onClick={() => void chooseOtherProvider()}
-                    className="shrink-0 text-[11px] font-medium text-accent-text hover:opacity-70"
+                    className="shrink-0 text-caption font-medium text-accent-text hover:opacity-70"
                   >
                     {t("onboarding.step3.configureInSettings")}
                   </button>
@@ -227,13 +227,13 @@ export default function StepAi({ bookTitle, onComplete, onSkip }: StepAiProps) {
         )}
       </div>
 
-      <p className="mt-4 text-[11px] leading-5 text-text-muted">{t("onboarding.step3.privacy")}</p>
+      <p className="mt-4 text-caption leading-5 text-text-muted">{t("onboarding.step3.privacy")}</p>
 
       <div className="mt-6 flex items-center justify-between border-t border-border-light pt-4">
         <button
           type="button"
           onClick={() => void handleSkip()}
-          className="text-[13px] font-medium text-text-muted hover:text-text-secondary"
+          className="text-body font-medium text-text-muted hover:text-text-secondary"
         >
           {t("onboarding.skip")}
         </button>

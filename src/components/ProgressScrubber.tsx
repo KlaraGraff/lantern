@@ -177,7 +177,7 @@ export default function ProgressScrubber({
       {showTooltip && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-full mb-2 touch:mb-10 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#18181B]/90 px-2.5 py-1.5 text-center text-[12px] leading-4 text-white shadow-popover"
+          className="pointer-events-none absolute bottom-full mb-2 touch:mb-10 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#18181B]/90 px-2.5 py-1.5 text-center text-caption leading-4 text-white shadow-popover"
           style={{ left: `${clampPercent((previewFraction ?? 0) * 100)}%` }}
         >
           {previewChapter

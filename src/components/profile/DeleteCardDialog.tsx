@@ -57,21 +57,21 @@ export default function DeleteCardDialog({ slotLabel, onCancel, onMoveInstead, o
     >
       <div ref={dialogRef} role="dialog" aria-modal="true" className="w-[460px] max-w-full rounded-xl border border-border bg-bg-surface shadow-card">
         <div className="px-5 pt-[18px]">
-          <h2 className="text-[15.5px] font-semibold text-text-primary">{t("profile.deleteCard.title", { slot: slotLabel })}</h2>
-          <p className="mt-1.5 text-[12.5px] leading-[1.65] text-text-secondary">{t("profile.deleteCard.body")}</p>
+          <h2 className="text-subhead font-semibold text-text-primary">{t("profile.deleteCard.title", { slot: slotLabel })}</h2>
+          <p className="mt-1.5 text-body leading-[1.65] text-text-secondary">{t("profile.deleteCard.body")}</p>
 
           <ul className="mt-3.5 border-t border-border-light">
-            <li className="flex gap-2.5 border-b border-border-light py-2.5 text-[12.2px] leading-[1.55]">
+            <li className="flex gap-2.5 border-b border-border-light py-2.5 text-caption leading-[1.55]">
               <b className="w-[92px] shrink-0 font-semibold text-text-primary">{t("profile.deleteCard.comeBackQ")}</b>
               <span className="text-text-secondary">{t("profile.deleteCard.comeBackA")}</span>
             </li>
-            <li className="flex gap-2.5 border-b border-border-light py-2.5 text-[12.2px] leading-[1.55]">
+            <li className="flex gap-2.5 border-b border-border-light py-2.5 text-caption leading-[1.55]">
               <b className="w-[92px] shrink-0 font-semibold text-text-primary">{t("profile.deleteCard.untouchedQ")}</b>
               <span className="text-text-secondary">{t("profile.deleteCard.untouchedA")}</span>
             </li>
           </ul>
 
-          <p className="mt-3.5 rounded-lg bg-bg-muted px-3 py-2.5 text-[11.8px] leading-[1.6] text-text-secondary">
+          <p className="mt-3.5 rounded-lg bg-bg-muted px-3 py-2.5 text-caption leading-[1.6] text-text-secondary">
             {t("profile.deleteCard.suggestMove")}
           </p>
         </div>
@@ -91,7 +91,7 @@ export default function DeleteCardDialog({ slotLabel, onCancel, onMoveInstead, o
             type="button"
             disabled={busy !== null}
             onClick={() => void runDelete()}
-            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-danger px-3 text-[13px] font-medium text-white transition-colors hover:bg-danger-hover disabled:pointer-events-none disabled:opacity-50 touch:h-11 touch:px-3.5"
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-danger px-3 text-body font-medium text-white transition-colors hover:bg-danger-hover disabled:pointer-events-none disabled:opacity-50 touch:h-11 touch:px-3.5"
           >
             {busy === "delete" && <Loader2 size={14} className="animate-spin" />}
             {t("common.delete")}

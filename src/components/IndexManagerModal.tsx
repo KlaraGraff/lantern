@@ -29,8 +29,8 @@ const STAT_VALUE_TONE = {
 function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: keyof typeof STAT_VALUE_TONE }) {
   return (
     <div className={`rounded-md border p-3 ${tone === "flag" ? "border-warning/40 bg-warning/10" : "border-border"}`}>
-      <p className="text-[10px] text-text-muted">{label}</p>
-      <p className={`mt-1 truncate text-[13px] font-medium ${tone ? STAT_VALUE_TONE[tone] : "text-text-primary"}`}>
+      <p className="text-caption text-text-muted">{label}</p>
+      <p className={`mt-1 truncate text-body font-medium ${tone ? STAT_VALUE_TONE[tone] : "text-text-primary"}`}>
         {value}
       </p>
     </div>
@@ -197,7 +197,7 @@ export default function IndexManagerModal({
       // name, so it says only what it honestly knows.
       return (
         <div className="mt-3 rounded-md bg-bg-input px-3 py-2.5">
-          <p className="text-[12px] text-text-secondary">{t("indexManager.progress.starting")}</p>
+          <p className="text-caption text-text-secondary">{t("indexManager.progress.starting")}</p>
           <IndeterminateBar label={t("indexManager.progress.starting")} />
         </div>
       );
@@ -207,7 +207,7 @@ export default function IndexManagerModal({
       const phaseLabel = t(`indexManager.phase.${progress.phase}`);
       return (
         <div className="mt-3 rounded-md bg-bg-input px-3 py-2.5">
-          <div className="flex items-baseline justify-between gap-3 text-[12px] text-text-secondary">
+          <div className="flex items-baseline justify-between gap-3 text-caption text-text-secondary">
             <span>{t("indexManager.progress.step", { step: progress.step, total: progress.totalSteps, phase: phaseLabel })}</span>
             {counters && <span className="tabular-nums">{counters.done} / {counters.total}</span>}
           </div>
@@ -228,7 +228,7 @@ export default function IndexManagerModal({
           ) : (
             <IndeterminateBar label={phaseLabel} />
           )}
-          <p className="mt-2 flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-text-muted">
+          <p className="mt-2 flex flex-wrap items-center gap-x-1.5 text-caption text-text-muted">
             {trail.map((phase, position) => {
               const step = position + 1;
               return (
@@ -250,9 +250,9 @@ export default function IndexManagerModal({
         ? t(aiErrorMessageKey(code))
         : progress.message;
       return (
-        <div className="mt-3 rounded-md bg-danger-bg px-3 py-2.5 text-[12.5px] leading-[1.65] text-danger-text">
+        <div className="mt-3 rounded-md bg-danger-bg px-3 py-2.5 text-body leading-[1.65] text-danger-text">
           <p>{t("indexManager.progress.failed", { phase: t(`indexManager.phase.${progress.phase}`) })}</p>
-          {detail && <p className="mt-1 break-words text-[11px] text-text-muted">{detail}</p>}
+          {detail && <p className="mt-1 break-words text-caption text-text-muted">{detail}</p>}
         </div>
       );
     }
@@ -260,39 +260,39 @@ export default function IndexManagerModal({
     // nothing here to apologise for — only what to expect on the way back in.
     if (outcome === "stopped" && progress) {
       return (
-        <div className="mt-3 rounded-md bg-bg-input px-3 py-2.5 text-[12.5px] leading-[1.65] text-text-secondary">
+        <div className="mt-3 rounded-md bg-bg-input px-3 py-2.5 text-body leading-[1.65] text-text-secondary">
           {t("indexManager.progress.cancelled", { phase: t(`indexManager.phase.${progress.phase}`) })}
         </div>
       );
     }
     if (state === "unsupported") {
-      return <div className="mt-3 rounded-md bg-bg-input px-3 py-2.5 text-[12.5px] leading-[1.65] text-text-secondary">{t("indexManager.verdict.unsupported")}</div>;
+      return <div className="mt-3 rounded-md bg-bg-input px-3 py-2.5 text-body leading-[1.65] text-text-secondary">{t("indexManager.verdict.unsupported")}</div>;
     }
     if (state === "failed") {
-      return <div className="mt-3 rounded-md bg-danger-bg px-3 py-2.5 text-[12.5px] leading-[1.65] text-danger-text">{t("indexManager.verdict.failed")}</div>;
+      return <div className="mt-3 rounded-md bg-danger-bg px-3 py-2.5 text-body leading-[1.65] text-danger-text">{t("indexManager.verdict.failed")}</div>;
     }
     if (state === "none") {
-      return <div className="mt-3 rounded-md bg-bg-input px-3 py-2.5 text-[12.5px] leading-[1.65] text-text-secondary">{t("indexManager.verdict.none")}</div>;
+      return <div className="mt-3 rounded-md bg-bg-input px-3 py-2.5 text-body leading-[1.65] text-text-secondary">{t("indexManager.verdict.none")}</div>;
     }
     if (state === "building") {
       // The database says a build was under way and nothing is running now:
       // it was interrupted, and the same button resumes it.
-      return <div className="mt-3 rounded-md bg-warning/10 px-3 py-2.5 text-[12.5px] leading-[1.65] text-warning">{t("indexManager.verdict.interrupted")}</div>;
+      return <div className="mt-3 rounded-md bg-warning/10 px-3 py-2.5 text-body leading-[1.65] text-warning">{t("indexManager.verdict.interrupted")}</div>;
     }
     if (state === "partial") {
       return (
-        <div className="mt-3 rounded-md bg-warning/10 px-3 py-2.5 text-[12.5px] leading-[1.65] text-warning">
+        <div className="mt-3 rounded-md bg-warning/10 px-3 py-2.5 text-body leading-[1.65] text-warning">
           <b className="font-semibold">{t("indexManager.verdict.partialLead")}</b>
           {t("indexManager.verdict.partialBody")}
         </div>
       );
     }
     return (
-      <div className={`mt-3 rounded-md px-3 py-2.5 text-[12.5px] leading-[1.65] ${enhancementsPending ? "bg-warning/10 text-warning" : "bg-success/10 text-success-text"}`}>
+      <div className={`mt-3 rounded-md px-3 py-2.5 text-body leading-[1.65] ${enhancementsPending ? "bg-warning/10 text-warning" : "bg-success/10 text-success-text"}`}>
         <p>{enhancementsPending ? t("indexManager.verdict.enhancementsPending") : indexedAtLabel
           ? t("indexManager.verdict.ready", { date: indexedAtLabel })
           : t("indexManager.verdict.readyNoDate")}</p>
-        <p className="mt-1 text-[11.5px]">{t("indexManager.verdict.enhancementCounts", {
+        <p className="mt-1 text-caption">{t("indexManager.verdict.enhancementCounts", {
           lines: details!.contextLineCount,
           total: details!.chunkCount,
           summaries: details!.sections.length + (details!.overview ? 1 : 0),
@@ -327,7 +327,7 @@ export default function IndexManagerModal({
         <header className="flex items-center justify-between border-b border-border px-5 pb-4 pt-[calc(var(--spacing-safe-top)+1rem)] md:pt-4">
           <div className="flex min-w-0 items-center gap-2">
             <Database size={17} className="shrink-0 text-accent-text" />
-            <h3 className="truncate text-[15px] font-semibold text-text-primary">
+            <h3 className="truncate text-subhead font-semibold text-text-primary">
               {bookTitle ? t("indexManager.titleWithBook", { title: bookTitle }) : t("indexManager.title")}
             </h3>
           </div>
@@ -355,20 +355,20 @@ export default function IndexManagerModal({
                 <Stat label={t("indexManager.card.vectorModel")} value={details.embeddingModel || "—"} />
               </div>
               {verdict()}
-              {running && <p className="mt-2 text-[12px] leading-[1.65] text-text-muted">{t("indexManager.progress.background")}</p>}
-              {details.error && <p className="mt-3 text-[12px] text-danger-text">{details.error}</p>}
+              {running && <p className="mt-2 text-caption leading-[1.65] text-text-muted">{t("indexManager.progress.background")}</p>}
+              {details.error && <p className="mt-3 text-caption text-danger-text">{details.error}</p>}
 
               {showAdvanced && (
                 <details className="mt-3.5 border-t border-border-light pt-3">
-                  <summary className="cursor-pointer text-[12.5px] text-text-secondary">{t("indexManager.advanced")}</summary>
+                  <summary className="cursor-pointer text-body text-text-secondary">{t("indexManager.advanced")}</summary>
                   <div className="mt-3 flex flex-col gap-3">
                     {confirmRechunk ? (
                       <div className="rounded-md border border-danger-border bg-danger-bg p-3">
-                        <h5 className="mb-1.5 text-[12.5px] font-semibold text-danger-text">{t("indexManager.rechunk.confirmTitle")}</h5>
-                        <p className="mb-1.5 text-[12px] leading-[1.7] text-text-secondary">
+                        <h5 className="mb-1.5 text-body font-semibold text-danger-text">{t("indexManager.rechunk.confirmTitle")}</h5>
+                        <p className="mb-1.5 text-caption leading-[1.7] text-text-secondary">
                           {t("indexManager.rechunk.confirmBody", { chunks: details.chunkCount, vectors: details.embeddedCount })}
                         </p>
-                        <p className="mb-3 text-[11.5px] leading-[1.65] text-text-muted">{t("indexManager.rechunk.confirmNote")}</p>
+                        <p className="mb-3 text-caption leading-[1.65] text-text-muted">{t("indexManager.rechunk.confirmNote")}</p>
                         <div className="flex gap-2">
                           <Button size="sm" variant="ghost" disabled={locked} onClick={() => setConfirmRechunk(false)}>{t("common.cancel")}</Button>
                           <button
@@ -378,7 +378,7 @@ export default function IndexManagerModal({
                               setConfirmRechunk(false);
                               void run("rechunk", () => invoke("ai_reindex_book", { bookId }));
                             }}
-                            className="h-8 rounded-full bg-danger px-2.5 text-[12.5px] font-medium text-white disabled:opacity-50"
+                            className="h-8 rounded-full bg-danger px-2.5 text-body font-medium text-white disabled:opacity-50"
                           >
                             {t("indexManager.rechunk.title")}
                           </button>
@@ -386,9 +386,9 @@ export default function IndexManagerModal({
                       </div>
                     ) : (
                       <div className="flex items-start justify-between gap-4">
-                        <div className="text-[12.5px] text-text-primary">
+                        <div className="text-body text-text-primary">
                           {t("indexManager.rechunk.title")}
-                          <p className="mt-0.5 max-w-[340px] text-[11.5px] leading-[1.55] text-text-muted">{t("indexManager.rechunk.desc")}</p>
+                          <p className="mt-0.5 max-w-[340px] text-caption leading-[1.55] text-text-muted">{t("indexManager.rechunk.desc")}</p>
                         </div>
                         <Button size="sm" variant="secondary" disabled={locked} onClick={() => setConfirmRechunk(true)}>
                           {busy === "rechunk" ? <Loader2 size={13} className="animate-spin" /> : null}
@@ -397,9 +397,9 @@ export default function IndexManagerModal({
                       </div>
                     )}
                     <div className="flex items-start justify-between gap-4">
-                      <div className="text-[12.5px] text-text-primary">
+                      <div className="text-body text-text-primary">
                         {t("indexManager.rewriteSummaries.title")}
-                        <p className="mt-0.5 max-w-[340px] text-[11.5px] leading-[1.55] text-text-muted">{t("indexManager.rewriteSummaries.desc")}</p>
+                        <p className="mt-0.5 max-w-[340px] text-caption leading-[1.55] text-text-muted">{t("indexManager.rewriteSummaries.desc")}</p>
                       </div>
                       <Button
                         size="sm"
@@ -417,8 +417,8 @@ export default function IndexManagerModal({
                         this button silently did nothing at all. */}
                     {hasEditedSummary && (confirmOverwrite ? (
                       <div className="rounded-md border border-danger-border bg-danger-bg p-3">
-                        <h5 className="mb-1.5 text-[12.5px] font-semibold text-danger-text">{t("indexManager.overwriteEdited")}</h5>
-                        <p className="mb-3 text-[12px] leading-[1.7] text-text-secondary">{t("indexManager.overwriteConfirm")}</p>
+                        <h5 className="mb-1.5 text-body font-semibold text-danger-text">{t("indexManager.overwriteEdited")}</h5>
+                        <p className="mb-3 text-caption leading-[1.7] text-text-secondary">{t("indexManager.overwriteConfirm")}</p>
                         <div className="flex gap-2">
                           <Button size="sm" variant="ghost" disabled={locked} onClick={() => setConfirmOverwrite(false)}>{t("common.cancel")}</Button>
                           <button
@@ -432,7 +432,7 @@ export default function IndexManagerModal({
                                 overwriteEdited: true,
                               }));
                             }}
-                            className="h-8 rounded-full bg-danger px-2.5 text-[12.5px] font-medium text-white disabled:opacity-50"
+                            className="h-8 rounded-full bg-danger px-2.5 text-body font-medium text-white disabled:opacity-50"
                           >
                             {t("indexManager.overwriteEditedAction")}
                           </button>
@@ -440,9 +440,9 @@ export default function IndexManagerModal({
                       </div>
                     ) : (
                       <div className="flex items-start justify-between gap-4">
-                        <div className="text-[12.5px] text-text-primary">
+                        <div className="text-body text-text-primary">
                           {t("indexManager.overwriteEdited")}
-                          <p className="mt-0.5 max-w-[340px] text-[11.5px] leading-[1.55] text-text-muted">{t("indexManager.overwriteEditedDesc")}</p>
+                          <p className="mt-0.5 max-w-[340px] text-caption leading-[1.55] text-text-muted">{t("indexManager.overwriteEditedDesc")}</p>
                         </div>
                         <Button
                           size="sm"
@@ -460,37 +460,37 @@ export default function IndexManagerModal({
               )}
 
               <section className="mt-5">
-                <div className="mb-2 flex items-center justify-between"><h4 className="text-[13px] font-medium text-text-primary">{t("indexManager.overview")}</h4>{details.overview?.userEdited && <span className="text-[10px] text-accent-text">{t("indexManager.edited")}</span>}</div>
-                <textarea value={overviewDraft} onChange={(event) => setOverviewDraft(event.target.value)} className="field-soft min-h-28 w-full resize-y rounded-md bg-bg-input p-3 text-[13px] text-text-primary outline-none" />
+                <div className="mb-2 flex items-center justify-between"><h4 className="text-body font-medium text-text-primary">{t("indexManager.overview")}</h4>{details.overview?.userEdited && <span className="text-caption text-accent-text">{t("indexManager.edited")}</span>}</div>
+                <textarea value={overviewDraft} onChange={(event) => setOverviewDraft(event.target.value)} className="field-soft min-h-28 w-full resize-y rounded-md bg-bg-input p-3 text-body text-text-primary outline-none" />
                 <Button className="mt-2" size="sm" variant="secondary" disabled={!details.overview || locked} onClick={() => void run("overview", () => invoke("update_book_overview", { bookId, content: overviewDraft }))}><Save size={13} />{t("indexManager.saveOverview")}</Button>
               </section>
               <section className="mt-5 space-y-2">
-                <h4 className="text-[13px] font-medium text-text-primary">{t("indexManager.sections")}</h4>
+                <h4 className="text-body font-medium text-text-primary">{t("indexManager.sections")}</h4>
                 {/* A half-built index has chunks but no summaries yet, and the
                     heading then sits directly on top of the next section's
                     heading — it reads as a section that failed to render rather
                     than one that has nothing in it yet. */}
                 {details.sections.every((section) => section.sectionIndex == null) && (
-                  <p className="text-[12px] text-text-muted">{t("indexManager.sectionsEmpty")}</p>
+                  <p className="text-caption text-text-muted">{t("indexManager.sectionsEmpty")}</p>
                 )}
                 {details.sections.map((section) => section.sectionIndex == null ? null : (
                   <details key={section.sectionIndex} className="rounded-md border border-border p-3">
-                    <summary className="cursor-pointer text-[12px] font-medium text-text-primary">{section.sectionTitle || t("indexManager.section", { index: section.sectionIndex + 1 })}{section.userEdited ? ` · ${t("indexManager.edited")}` : ""}</summary>
-                    <textarea value={sectionDrafts[section.sectionIndex] ?? ""} onChange={(event) => setSectionDrafts((current) => ({ ...current, [section.sectionIndex!]: event.target.value }))} className="field-soft mt-3 min-h-24 w-full resize-y rounded-md bg-bg-input p-3 text-[12px] text-text-primary outline-none" />
+                    <summary className="cursor-pointer text-caption font-medium text-text-primary">{section.sectionTitle || t("indexManager.section", { index: section.sectionIndex + 1 })}{section.userEdited ? ` · ${t("indexManager.edited")}` : ""}</summary>
+                    <textarea value={sectionDrafts[section.sectionIndex] ?? ""} onChange={(event) => setSectionDrafts((current) => ({ ...current, [section.sectionIndex!]: event.target.value }))} className="field-soft mt-3 min-h-24 w-full resize-y rounded-md bg-bg-input p-3 text-caption text-text-primary outline-none" />
                     <Button className="mt-2" size="sm" variant="secondary" disabled={locked} onClick={() => void run(`section-${section.sectionIndex}`, () => invoke("update_book_section_summary", { bookId, sectionIndex: section.sectionIndex, content: sectionDrafts[section.sectionIndex!] }))}><Save size={13} />{t("indexManager.saveSection")}</Button>
                   </details>
                 ))}
               </section>
               <PersonAliasesSection bookId={bookId} focusAlias={focusAlias} onLeaveForSettings={onClose} />
-              <details className="mt-5"><summary className="cursor-pointer text-[13px] font-medium text-text-primary">{t("indexManager.chunkPreview")}</summary><div className="mt-2 space-y-2">{details.chunks.map((chunk) => <div key={chunk.index} className="rounded-md bg-bg-input p-3 text-[11px] leading-5 text-text-secondary"><p className="font-medium text-text-primary">{chunk.sectionTitle || `#${chunk.index + 1}`}</p>{chunk.snippet}</div>)}</div></details>
+              <details className="mt-5"><summary className="cursor-pointer text-body font-medium text-text-primary">{t("indexManager.chunkPreview")}</summary><div className="mt-2 space-y-2">{details.chunks.map((chunk) => <div key={chunk.index} className="rounded-md bg-bg-input p-3 text-caption leading-5 text-text-secondary"><p className="font-medium text-text-primary">{chunk.sectionTitle || `#${chunk.index + 1}`}</p>{chunk.snippet}</div>)}</div></details>
             </>
           )}
-          {error && <p role="alert" className="mt-3 text-[12px] text-danger-text">{error}</p>}
+          {error && <p role="alert" className="mt-3 text-caption text-danger-text">{error}</p>}
         </div>
         {/* Full-bleed means the footer's buttons end up where the home
             indicator lives, so the bottom inset joins the padding here too. */}
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 pt-3 pb-[calc(var(--spacing-safe-bottom)+0.75rem)] md:pb-3">
-          <span className="text-[11.5px] text-text-muted">
+          <span className="text-caption text-text-muted">
             {outcome === "running" && inLibraryBatch
               ? t("indexManager.stopAffectsLibraryRun")
               : state === "ready" && !running ? t("indexManager.readyHint") : ""}
@@ -504,7 +504,7 @@ export default function IndexManagerModal({
               <button
                 type="button"
                 onClick={stopIndexUpdate}
-                className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border border-border px-2.5 text-[13px] font-medium text-danger-text transition-colors hover:bg-bg-input"
+                className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border border-border px-2.5 text-body font-medium text-danger-text transition-colors hover:bg-bg-input"
               >
                 {t("indexManager.stop")}
               </button>

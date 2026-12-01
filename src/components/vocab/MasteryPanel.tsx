@@ -56,8 +56,8 @@ function TimelineEvent({ event }: { event: MasteryEvent }) {
         aria-hidden="true"
         className={`absolute left-0 top-[3px] size-2 rounded-full border-2 bg-bg-surface ${TIMELINE_DOT_COLOR[direction]}`}
       />
-      <p className="text-[12.5px] leading-[1.6] text-text-primary">{t(explanation.key, params)}</p>
-      <p className="mt-0.5 text-[11px] text-text-muted">{timeAgo(event.created_at)}</p>
+      <p className="text-body leading-[1.6] text-text-primary">{t(explanation.key, params)}</p>
+      <p className="mt-0.5 text-caption text-text-muted">{timeAgo(event.created_at)}</p>
     </div>
   );
 }
@@ -110,11 +110,11 @@ export default function MasteryPanel({ word, onSetMastery, sharedBookCount, shar
   return (
     <div className="flex flex-col gap-3 border-t border-border-light px-3 pb-3 pt-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="rounded-full bg-accent-bg px-2.5 py-1 text-[12px] font-medium text-accent-text">
+        <span className="rounded-full bg-accent-bg px-2.5 py-1 text-caption font-medium text-accent-text">
           {t(`vocab.mastery.${word.mastery}`)}
         </span>
         {word.mastery_source === "auto" && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-bg-input px-2 py-0.5 text-[11px] text-text-muted">
+          <span className="inline-flex items-center gap-1 rounded-full bg-bg-input px-2 py-0.5 text-caption text-text-muted">
             <Sparkles size={11} className="shrink-0" />
             {t("vocab.mastery.autoBadge")}
           </span>
@@ -131,7 +131,7 @@ export default function MasteryPanel({ word, onSetMastery, sharedBookCount, shar
       />
 
       {because && (
-        <p className="rounded-lg bg-accent-bg px-3.5 py-3 text-[13.5px] leading-[1.65] text-accent-text">
+        <p className="rounded-lg bg-accent-bg px-3.5 py-3 text-body leading-[1.65] text-accent-text">
           {t(because.key, because.params)}
         </p>
       )}
@@ -144,7 +144,7 @@ export default function MasteryPanel({ word, onSetMastery, sharedBookCount, shar
               type="button"
               aria-pressed={word.mastery === level}
               onClick={() => onSetMastery(level)}
-              className={`h-6 rounded px-2 text-[11px] cursor-pointer ${
+              className={`h-6 rounded px-2 text-caption cursor-pointer ${
                 word.mastery === level
                   ? "bg-bg-surface font-semibold text-accent-text"
                   : "text-text-muted hover:text-text-primary"
@@ -155,7 +155,7 @@ export default function MasteryPanel({ word, onSetMastery, sharedBookCount, shar
           ))}
         </div>
         {sharedBookCount !== undefined && sharedBookCount > 1 && (
-          <span className="ml-auto flex items-center gap-1.5 text-[10px] text-text-muted">
+          <span className="ml-auto flex items-center gap-1.5 text-caption text-text-muted">
             <RotateCcw size={10} className="shrink-0" />
             {t(sharedSourcesMixed ? "vocab.merged.masterySharedHintMixed" : "vocab.merged.masterySharedHint", { count: sharedBookCount })}
           </span>
@@ -164,7 +164,7 @@ export default function MasteryPanel({ word, onSetMastery, sharedBookCount, shar
 
       {events.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h3 className="text-[10px] font-semibold uppercase tracking-[0.4px] text-text-muted">
+          <h3 className="text-micro font-semibold uppercase tracking-[0.4px] text-text-muted">
             {t("vocab.mastery.timelineHeading")}
           </h3>
           <div className="flex flex-col gap-2.5">
@@ -176,14 +176,14 @@ export default function MasteryPanel({ word, onSetMastery, sharedBookCount, shar
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-light pt-2.5">
-        <p className="max-w-[420px] text-[11.5px] leading-[1.5] text-text-muted">
+        <p className="max-w-[420px] text-caption leading-[1.5] text-text-muted">
           {t("vocab.mastery.tierEffectNote")}
         </p>
         {word.mastery !== "new" && (
           <button
             type="button"
             onClick={() => onSetMastery("learning")}
-            className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-danger-border bg-danger-bg px-3 text-[12.5px] font-medium text-danger-text cursor-pointer"
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-danger-border bg-danger-bg px-3 text-body font-medium text-danger-text cursor-pointer"
           >
             <RotateCcw size={13} className="shrink-0" />
             {t("vocab.mastery.iDontKnowThis")}

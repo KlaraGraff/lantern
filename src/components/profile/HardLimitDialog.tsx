@@ -42,11 +42,11 @@ export default function HardLimitDialog({ softLimit, hardLimit, onBackToEdit, on
     >
       <div ref={dialogRef} role="dialog" aria-modal="true" className="w-[460px] max-w-full rounded-xl border border-border bg-bg-surface shadow-card">
         <div className="px-5 pt-[18px]">
-          <h2 className="text-[15.5px] font-semibold text-text-primary">{t("profile.hardLimit.title")}</h2>
-          <p className="mt-1.5 text-[12.5px] leading-[1.65] text-text-secondary">
+          <h2 className="text-subhead font-semibold text-text-primary">{t("profile.hardLimit.title")}</h2>
+          <p className="mt-1.5 text-body leading-[1.65] text-text-secondary">
             {t("profile.hardLimit.body", { softLimit, hardLimit })}
           </p>
-          <p className="mt-3 rounded-lg bg-bg-muted px-3 py-2.5 text-[11.8px] leading-[1.6] text-text-secondary">
+          <p className="mt-3 rounded-lg bg-bg-muted px-3 py-2.5 text-caption leading-[1.6] text-text-secondary">
             {t("profile.hardLimit.keep")}
           </p>
         </div>

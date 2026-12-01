@@ -837,7 +837,7 @@ html:not([data-focus-source="keyboard"]) :focus {
  * manual pinch. Every text field in the app is 10–14px, so this fires on the
  * first tap into search.
  *
- * The fix has to beat the `text-[13px]` utility sitting on the element, which
+ * The fix has to beat the `text-body` utility sitting on the element, which
  * means it cannot live in `@layer base` like the rules above; the whole point
  * there was to lose to utilities. It is safe to give this one the higher
  * ground because `pointer: coarse` fences it off from every mouse-driven

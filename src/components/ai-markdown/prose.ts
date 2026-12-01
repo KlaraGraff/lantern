@@ -48,8 +48,8 @@ const BASE = [
 // preflight strips them).
 export const AI_PROSE_CHAT = [
   BASE,
-  "text-[14px] text-text-secondary leading-[1.7] tracking-[-0.15px]",
-  "[&_h1]:text-[15px] [&_h2]:text-[14px] [&_h3]:text-[14px]",
+  "text-callout text-text-secondary leading-[1.7] tracking-[-0.15px]",
+  "[&_h1]:text-subhead [&_h2]:text-callout [&_h3]:text-callout",
   "[&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold",
   "[&_h1]:text-text-primary [&_h2]:text-text-primary [&_h3]:text-text-primary",
   "[&_h1]:mt-4 [&_h1]:mb-1.5 [&_h2]:mt-4 [&_h2]:mb-1.5 [&_h3]:mt-3 [&_h3]:mb-1",
@@ -61,13 +61,13 @@ export const AI_PROSE_CHAT = [
   "[&_p.answer-lead]:mt-4 [&_p.answer-lead]:mb-1",
   "[&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-[1.2em] [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-[1.5em]",
   "[&_li]:my-1 [&_li]:pl-0.5 [&_li::marker]:text-text-muted",
-  "[&_code]:text-[13px]",
+  "[&_code]:text-body",
   // GFM tables. Preflight strips every default table border, so without these
   // a comparison table renders as cells jammed together. The header sits on
   // the muted fill rather than a heavier rule so a three-column table does not
   // outweigh the prose above it. Vertical margin lives on the scroll wrapper,
   // not here, so the first/last-child reset can still reach it.
-  "[&_table]:w-full [&_table]:border-collapse [&_table]:text-[13px]",
+  "[&_table]:w-full [&_table]:border-collapse [&_table]:text-body",
   "[&_th]:border [&_th]:border-border [&_th]:bg-bg-muted [&_th]:px-2.5 [&_th]:py-1.5",
   "[&_th]:text-left [&_th]:font-semibold [&_th]:text-text-primary",
   "[&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:align-top",
@@ -87,12 +87,12 @@ export const AI_PROSE_COMPACT = [
   "[&_p]:my-0 [&_p+p]:mt-1.5",
   "[&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-[1.2em] [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-[1.4em]",
   "[&_li]:my-0.5 [&_li::marker]:text-text-muted",
-  "[&_h1]:text-[13px] [&_h2]:text-[13px] [&_h3]:text-[12px]",
+  "[&_h1]:text-body [&_h2]:text-body [&_h3]:text-caption",
   "[&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold",
   "[&_h1]:text-text-primary [&_h2]:text-text-primary [&_h3]:text-text-primary",
   "[&_h1]:mt-2 [&_h1]:mb-1 [&_h2]:mt-2 [&_h2]:mb-1 [&_h3]:mt-2 [&_h3]:mb-0.5",
-  "[&_code]:text-[12px]",
-  "[&_table]:w-full [&_table]:border-collapse [&_table]:text-[12px]",
+  "[&_code]:text-caption",
+  "[&_table]:w-full [&_table]:border-collapse [&_table]:text-caption",
   "[&_th]:border [&_th]:border-border [&_th]:bg-bg-muted [&_th]:px-2 [&_th]:py-1",
   "[&_th]:text-left [&_th]:font-semibold [&_th]:text-text-primary",
   "[&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1 [&_td]:align-top",

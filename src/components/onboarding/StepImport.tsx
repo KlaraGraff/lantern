@@ -74,15 +74,15 @@ export default function StepImport({
 
   return (
     <div>
-      <h2 className="text-[18px] font-semibold text-text-primary">{t("onboarding.step2.title")}</h2>
-      <p className="mt-2 text-[13px] leading-5 text-text-secondary">{t("onboarding.step2.why")}</p>
+      <h2 className="text-title font-semibold text-text-primary">{t("onboarding.step2.title")}</h2>
+      <p className="mt-2 text-body leading-5 text-text-secondary">{t("onboarding.step2.why")}</p>
 
       {importedBooks.length > 0 ? (
         <div className="mt-5 flex items-center gap-3 rounded-md border border-border bg-bg-muted px-3 py-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-success/10 text-success-text">
             <Check size={16} />
           </div>
-          <p className="min-w-0 truncate text-[13px] font-medium text-text-primary">
+          <p className="min-w-0 truncate text-body font-medium text-text-primary">
             {importedBooks.length === 1
               ? t("onboarding.step2.importedTitle", { title: importedBooks[0].title })
               : t("onboarding.step2.importedCount", { count: importedBooks.length })}
@@ -100,12 +100,12 @@ export default function StepImport({
           ) : (
             <Upload size={22} className="text-text-secondary" />
           )}
-          <span className="text-[14px] font-medium text-text-secondary">
+          <span className="text-callout font-medium text-text-secondary">
             {importing ? t("home.importing") : t("onboarding.step2.chooseFile")}
           </span>
-          {!importing && <span className="text-[11px] text-text-muted">{t("onboarding.step2.dropFormats")}</span>}
+          {!importing && <span className="text-caption text-text-muted">{t("onboarding.step2.dropFormats")}</span>}
           {importing && importSlow && (
-            <span className="max-w-[280px] text-[11px] leading-4 text-text-muted">
+            <span className="max-w-[280px] text-caption leading-4 text-text-muted">
               {t("home.importingSlow")} {t("onboarding.step2.importSlowNonBlocking")}
             </span>
           )}
@@ -113,7 +113,7 @@ export default function StepImport({
       )}
 
       {importError && (
-        <div className="mt-3 flex items-start gap-2 rounded-md bg-danger-bg px-3 py-2 text-[12px] leading-5 text-danger-text">
+        <div className="mt-3 flex items-start gap-2 rounded-md bg-danger-bg px-3 py-2 text-caption leading-5 text-danger-text">
           <AlertCircle size={14} className="mt-0.5 shrink-0" />
           <div>
             <p className="font-medium">{t("home.importError")}</p>
@@ -127,7 +127,7 @@ export default function StepImport({
           type="button"
           aria-expanded={sourcesOpen}
           onClick={() => setSourcesOpen((open) => !open)}
-          className="flex items-center gap-1.5 text-[12px] font-medium text-text-secondary hover:text-accent-text"
+          className="flex items-center gap-1.5 text-caption font-medium text-text-secondary hover:text-accent-text"
         >
           {sourcesOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           {t("onboarding.step2.sourcesDisclosure")}
@@ -140,10 +140,10 @@ export default function StepImport({
               if (items.length === 0) return null;
               return (
                 <div key={kind}>
-                  <p className="text-[11px] font-semibold text-text-primary">
+                  <p className="text-caption font-semibold text-text-primary">
                     {t(`settings.bookSources.kindLabel.${kind}`)}
                   </p>
-                  <p className="mt-0.5 text-[10px] leading-4 text-text-muted">
+                  <p className="mt-0.5 text-caption leading-4 text-text-muted">
                     {t(`settings.bookSources.kindHint.${kind}`)}
                   </p>
                   <div className="mt-2 space-y-1.5">
@@ -154,7 +154,7 @@ export default function StepImport({
                         onClick={() => { openUrl(source.url).catch(() => {}); }}
                         className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-item)] bg-bg-surface px-2.5 py-2 text-left hover:border-accent"
                       >
-                        <span className="min-w-0 truncate text-[12px] text-text-primary">{source.name}</span>
+                        <span className="min-w-0 truncate text-caption text-text-primary">{source.name}</span>
                         <ExternalLink size={13} className="shrink-0 text-text-muted" />
                       </button>
                     ))}
@@ -170,7 +170,7 @@ export default function StepImport({
         <button
           type="button"
           onClick={onSkip}
-          className="text-[13px] font-medium text-text-muted hover:text-text-secondary"
+          className="text-body font-medium text-text-muted hover:text-text-secondary"
         >
           {t("onboarding.skip")}
         </button>

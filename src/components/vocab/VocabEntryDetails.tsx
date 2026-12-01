@@ -168,7 +168,7 @@ export default function VocabEntryDetails({
           <button
             type="button"
             onClick={onOpenInReader}
-            className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 text-[12px] font-medium text-accent-text hover:bg-accent-bg"
+            className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 text-caption font-medium text-accent-text hover:bg-accent-bg"
           >
             {t("vocab.detail.openInReader")}
             <ArrowRight size={13} />
@@ -182,7 +182,7 @@ export default function VocabEntryDetails({
           reword a valid but unhelpful one. */}
       <section className="flex flex-col gap-1">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-[10px] font-semibold uppercase tracking-[0.4px] text-text-muted">
+          <h3 className="text-micro font-semibold uppercase tracking-[0.4px] text-text-muted">
             {t("vocab.detail.contextualDefinition")}
           </h3>
           <button
@@ -191,19 +191,19 @@ export default function VocabEntryDetails({
             disabled={regenerating}
             title={t("vocab.detail.regenerate")}
             aria-label={t("vocab.detail.regenerate")}
-            className="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-accent-text hover:bg-accent-bg disabled:cursor-default disabled:text-text-muted disabled:hover:bg-transparent"
+            className="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-caption font-medium text-accent-text hover:bg-accent-bg disabled:cursor-default disabled:text-text-muted disabled:hover:bg-transparent"
           >
             <RefreshCw size={11} className={regenerating ? "animate-spin" : ""} />
             {regenerating ? t("vocab.detail.regenerating") : t("vocab.detail.regenerate")}
           </button>
         </div>
         {definition && (
-          <AiMarkdown size="compact" className="text-[13px] text-text-primary">
+          <AiMarkdown size="compact" className="text-body text-text-primary">
             {definition}
           </AiMarkdown>
         )}
         {regenerateError && (
-          <p className="text-[11px] leading-[1.5] text-danger-text">
+          <p className="text-caption leading-[1.5] text-danger-text">
             {t("vocab.detail.regenerateFailed")}
           </p>
         )}
@@ -213,20 +213,20 @@ export default function VocabEntryDetails({
 
       {dictionary && (
         <section className="flex flex-col gap-1">
-          <h3 className="text-[10px] font-semibold uppercase tracking-[0.4px] text-text-muted">
+          <h3 className="text-micro font-semibold uppercase tracking-[0.4px] text-text-muted">
             {t("vocab.detail.dictionary")}
           </h3>
-          <p className="text-[12px] leading-[1.55] text-text-secondary">{dictionary}</p>
+          <p className="text-caption leading-[1.55] text-text-secondary">{dictionary}</p>
         </section>
       )}
 
       {encounters ?? (contextSentence && (
         <section className="flex flex-col gap-1">
-          <h3 className="text-[10px] font-semibold uppercase tracking-[0.4px] text-text-muted">
+          <h3 className="text-micro font-semibold uppercase tracking-[0.4px] text-text-muted">
             {t("vocab.detail.fromBook")}
           </h3>
           <blockquote className="border-l-2 border-lavender py-0.5 pl-3">
-            <p className="text-[12px] italic leading-[1.5] text-text-secondary">
+            <p className="text-caption italic leading-[1.5] text-text-secondary">
               &ldquo;{contextSentence}&rdquo;
             </p>
           </blockquote>
@@ -235,10 +235,10 @@ export default function VocabEntryDetails({
 
       {contextExplanation && (
         <section className="flex flex-col gap-1">
-          <h3 className="text-[10px] font-semibold uppercase tracking-[0.4px] text-text-muted">
+          <h3 className="text-micro font-semibold uppercase tracking-[0.4px] text-text-muted">
             {t("vocab.detail.inContext")}
           </h3>
-          <AiMarkdown size="compact" highlightTerm={word.word} className="text-[12px] text-text-secondary">
+          <AiMarkdown size="compact" highlightTerm={word.word} className="text-caption text-text-secondary">
             {contextExplanation}
           </AiMarkdown>
         </section>
@@ -246,15 +246,15 @@ export default function VocabEntryDetails({
 
       {notes.length > 0 && (
         <section className="flex flex-col gap-1.5">
-          <h3 className="text-[10px] font-semibold uppercase tracking-[0.4px] text-text-muted">
+          <h3 className="text-micro font-semibold uppercase tracking-[0.4px] text-text-muted">
             {t("vocab.detail.myNotes")}
           </h3>
           {notes.map((note) => (
             <div key={note.id} className="rounded-md border border-border-light bg-bg-muted px-2.5 py-2">
-              <p className="whitespace-pre-line text-[12px] leading-[1.55] text-text-primary">
+              <p className="whitespace-pre-line text-caption leading-[1.55] text-text-primary">
                 {note.content}
               </p>
-              <p className="mt-1 text-[10px] text-text-muted">
+              <p className="mt-1 text-caption text-text-muted">
                 {note.scope === "global"
                   ? t("vocab.detail.noteGlobal")
                   : t("vocab.detail.noteFromBook", {
@@ -275,7 +275,7 @@ export default function VocabEntryDetails({
         refreshToken={snapshotToken}
       />
 
-      <div className="flex items-baseline justify-between gap-3 border-t border-border-light pt-2 text-[11px] text-text-muted">
+      <div className="flex items-baseline justify-between gap-3 border-t border-border-light pt-2 text-caption text-text-muted">
         <span className="min-w-0 truncate">
           {t("vocab.entry.savedIn", { source: truncateMiddle(source) })}
         </span>

@@ -62,7 +62,7 @@ export default function PronounceButton({
         // rather than as the quiet accent label it is. The hover fill is the
         // affordance instead.
         className={`tap-44 flex items-center justify-center rounded px-1 font-medium leading-none transition-colors ${
-          size === "md" ? "h-[18px] text-[11px] touch:h-7 touch:px-2 touch:text-[13px]" : "h-4 text-[10px]"
+          size === "md" ? "h-[18px] text-caption touch:h-7 touch:px-2 touch:text-body" : "h-4 text-micro"
         } text-text-muted hover:bg-bg-surface/70 hover:text-accent-text`}
       >
         {accentLabel}
@@ -70,7 +70,7 @@ export default function PronounceButton({
       {notice && (
         <span
           role="status"
-          className="absolute left-0 top-full z-10 mt-1 w-max max-w-[240px] whitespace-normal rounded-md border border-border bg-bg-surface px-2 py-1 text-[11px] leading-[15px] text-text-secondary shadow-context"
+          className="absolute left-0 top-full z-10 mt-1 w-max max-w-[240px] whitespace-normal rounded-md border border-border bg-bg-surface px-2 py-1 text-caption leading-[15px] text-text-secondary shadow-context"
         >
           {notice}
         </span>

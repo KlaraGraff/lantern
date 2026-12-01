@@ -43,10 +43,10 @@ export default function ReaderZoneGuide({ oneHand, onDismiss }: ReaderZoneGuideP
     >
       <div className="flex min-h-0 flex-1 pt-safe-top">
         <div className={column}>
-          <div className="text-lg font-semibold">
+          <div className="text-title font-semibold">
             {oneHand ? t("reader.zoneGuide.oneHandLeft") : t("reader.zoneGuide.previous")}
           </div>
-          <div className="text-sm opacity-90">
+          <div className="text-callout opacity-90">
             {oneHand ? t("reader.zoneGuide.oneHandLeftHint") : t("reader.zoneGuide.previousHint")}
           </div>
         </div>
@@ -56,17 +56,17 @@ export default function ReaderZoneGuide({ oneHand, onDismiss }: ReaderZoneGuideP
               the controls in this column would be promising the rarer outcome.
               The controls get the last line, pointing at the strip that always
               answers. */}
-          <div className="text-lg font-semibold">{t("reader.zoneGuide.lookup")}</div>
-          <div className="text-sm opacity-90">{t("reader.zoneGuide.lookupHint")}</div>
-          <div className="mt-3.5 text-sm opacity-65">{t("reader.zoneGuide.menuHint")}</div>
+          <div className="text-title font-semibold">{t("reader.zoneGuide.lookup")}</div>
+          <div className="text-callout opacity-90">{t("reader.zoneGuide.lookupHint")}</div>
+          <div className="mt-3.5 text-callout opacity-65">{t("reader.zoneGuide.menuHint")}</div>
         </div>
         <div className={`${column} border-l border-dashed border-white/35`}>
-          <div className="text-lg font-semibold">{t("reader.zoneGuide.next")}</div>
-          <div className="text-sm opacity-90">{t("reader.zoneGuide.nextHint")}</div>
+          <div className="text-title font-semibold">{t("reader.zoneGuide.next")}</div>
+          <div className="text-callout opacity-90">{t("reader.zoneGuide.nextHint")}</div>
         </div>
       </div>
       <div className="flex shrink-0 justify-center pb-[max(1.5rem,var(--spacing-safe-bottom))]">
-        <span className="rounded-full bg-white/15 px-5 py-2 text-sm text-white">
+        <span className="rounded-full bg-white/15 px-5 py-2 text-callout text-white">
           {t("reader.zoneGuide.dismiss")}
         </span>
       </div>

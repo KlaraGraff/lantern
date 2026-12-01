@@ -170,10 +170,10 @@ export default function ReaderLeftSide({
         onPointerLeave={scheduleEndPeek}
       >
         <div className="flex shrink-0 items-center gap-0.5 py-2.5 pl-4 pr-2">
-          <h2 className="flex min-w-0 flex-1 items-baseline gap-1.5 text-[15px] font-semibold leading-5 text-text-primary">
+          <h2 className="flex min-w-0 flex-1 items-baseline gap-1.5 text-subhead font-semibold leading-5 text-text-primary">
             <span className="truncate">{title}</span>
             {side.view === "toc" && chapterCount > 0 && (
-              <span className="shrink-0 text-[12px] font-normal text-text-muted">
+              <span className="shrink-0 text-caption font-normal text-text-muted">
                 {t("reader.side.chapterCount", { count: chapterCount })}
               </span>
             )}

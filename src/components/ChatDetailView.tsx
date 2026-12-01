@@ -100,12 +100,12 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
                   if (isPaletteRowActivation(e.nativeEvent)) handleTitleSubmit();
                   if (e.key === "Escape") setEditingTitle(false);
                 }}
-                className="text-[15px] font-semibold text-text-primary bg-transparent outline-none border-b border-accent min-w-0"
+                className="text-subhead font-semibold text-text-primary bg-transparent outline-none border-b border-accent min-w-0"
               />
             ) : (
               <div className="flex items-center gap-1 min-w-0">
                 <span
-                  className="text-[15px] font-semibold text-text-primary tracking-[-0.23px] truncate cursor-default"
+                  className="text-subhead font-semibold text-text-primary tracking-[-0.23px] truncate cursor-default"
                   onDoubleClick={() => {
                     if (titling) return;
                     setTitleDraft(currentTitle);
@@ -142,7 +142,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
                 )}
               </div>
             )}
-            <span className="text-[12px] text-text-muted">
+            <span className="text-caption text-text-muted">
               {chat.book_title || t("common.unknownBook")}
             </span>
           </div>
@@ -150,7 +150,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
         <div className="flex items-center gap-2.5 shrink-0">
           <button
             onClick={() => openInReader(chat.book_id, { openChat: true, chatId: chat.id })}
-            className="flex items-center gap-1 h-7 px-3 rounded-full bg-accent-bg text-[12px] font-medium text-accent-text tracking-[0.06px] cursor-pointer hover:opacity-70"
+            className="flex items-center gap-1 h-7 px-3 rounded-full bg-accent-bg text-caption font-medium text-accent-text tracking-[0.06px] cursor-pointer hover:opacity-70"
           >
             {t("chats.openInReader")}
             <ArrowRight size={12} />
@@ -171,10 +171,10 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
             <div className="size-14 rounded-full bg-bg-input flex items-center justify-center">
               <Sparkles size={28} className="text-text-muted" />
             </div>
-            <h3 className="text-[16px] font-semibold text-text-primary tracking-[-0.31px]">
+            <h3 className="text-subhead font-semibold text-text-primary tracking-[-0.31px]">
               {t("chats.detailEmpty")}
             </h3>
-            <p className="text-[13px] text-text-muted text-center tracking-[-0.08px] max-w-[260px]">
+            <p className="text-body text-text-muted text-center tracking-[-0.08px] max-w-[260px]">
               {t("chats.detailEmptySub")}
             </p>
           </div>
@@ -223,7 +223,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
             autoCorrect="off"
             autoCapitalize="off"
             rows={2}
-            className="field-soft flex-1 h-[60px] bg-bg-input rounded-lg px-3 py-2 text-[14px] text-text-primary placeholder:text-text-placeholder tracking-[-0.15px] leading-5 outline-none resize-none"
+            className="field-soft flex-1 h-[60px] bg-bg-input rounded-lg px-3 py-2 text-callout text-text-primary placeholder:text-text-placeholder tracking-[-0.15px] leading-5 outline-none resize-none"
           />
           <button
             onClick={handleSend}
@@ -239,7 +239,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
             )}
           </button>
         </div>
-        <p className="text-[12px] text-text-muted">
+        <p className="text-caption text-text-muted">
           {t(chatSendHintKey(coarsePointer, platform.id))}
         </p>
       </div>
@@ -248,10 +248,10 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
       {deleteConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay">
           <div className="bg-bg-surface rounded-xl shadow-lg w-[400px] max-w-[calc(100vw-32px)] p-6">
-            <h3 className="text-[18px] font-semibold text-text-primary mb-2">
+            <h3 className="text-title font-semibold text-text-primary mb-2">
               {t("chats.deleteTitle")}
             </h3>
-            <p className="text-[14px] text-text-secondary leading-5 mb-6">
+            <p className="text-callout text-text-secondary leading-5 mb-6">
               {t("chats.deleteMsg", { title: currentTitle })}
             </p>
             <div className="flex justify-end gap-3">
@@ -260,7 +260,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
               </Button>
               <button
                 onClick={handleDelete}
-                className="h-9 px-4 rounded-full bg-red-500 text-white text-[14px] font-medium cursor-pointer hover:bg-red-600 transition-colors"
+                className="h-9 px-4 rounded-full bg-red-500 text-white text-callout font-medium cursor-pointer hover:bg-red-600 transition-colors"
               >
                 {t("common.delete")}
               </button>

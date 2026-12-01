@@ -230,7 +230,7 @@ export default function BookContextMenu({
           className="flex items-center gap-3 w-full px-3 h-[30px] touch:h-11 rounded-[var(--radius-item)] text-left cursor-default"
         >
           <BookOpen size={16} className="text-text-muted" />
-          <span className="flex-1 text-[13px] font-medium text-text-muted tracking-[-0.08px]">
+          <span className="flex-1 text-body font-medium text-text-muted tracking-[-0.08px]">
             {statusLabel}
           </span>
         </button>
@@ -247,7 +247,7 @@ export default function BookContextMenu({
             className="flex items-center gap-3 w-full px-3 h-[30px] touch:h-11 rounded-[var(--radius-item)] text-left cursor-pointer hover:bg-accent-bg transition-colors"
           >
             <AppWindow size={16} className="text-text-muted" />
-            <span className="flex-1 text-[13px] font-medium text-text-primary tracking-[-0.08px]">
+            <span className="flex-1 text-body font-medium text-text-primary tracking-[-0.08px]">
               {t("bookMenu.openInNewWindow")}
             </span>
           </button>
@@ -257,7 +257,7 @@ export default function BookContextMenu({
           className="flex items-center gap-3 w-full px-3 h-[30px] touch:h-11 rounded-[var(--radius-item)] text-left cursor-pointer hover:bg-accent-bg transition-colors"
         >
           <Info size={16} className="text-text-muted" />
-          <span className="flex-1 text-[13px] font-medium text-text-primary tracking-[-0.08px]">
+          <span className="flex-1 text-body font-medium text-text-primary tracking-[-0.08px]">
             {t("bookMenu.viewDetails")}
           </span>
         </button>
@@ -268,7 +268,7 @@ export default function BookContextMenu({
             className="hidden touch:flex items-center gap-3 w-full px-3 h-11 rounded-[var(--radius-item)] text-left cursor-pointer hover:bg-accent-bg transition-colors"
           >
             <ArrowUpDown size={16} className="text-text-muted" />
-            <span className="flex-1 text-[13px] font-medium text-text-primary tracking-[-0.08px]">
+            <span className="flex-1 text-body font-medium text-text-primary tracking-[-0.08px]">
               {t("bookMenu.arrange")}
             </span>
           </button>
@@ -283,7 +283,7 @@ export default function BookContextMenu({
             className="flex items-center gap-3 w-full px-3 h-[30px] touch:h-11 rounded-[var(--radius-item)] text-left cursor-pointer hover:bg-accent-bg transition-colors"
           >
             <BookOpen size={16} className="text-text-muted" />
-            <span className="flex-1 text-[13px] font-medium text-text-primary tracking-[-0.08px]">
+            <span className="flex-1 text-body font-medium text-text-primary tracking-[-0.08px]">
               {t("bookMenu.currentlyReading")}
             </span>
           </button>
@@ -294,7 +294,7 @@ export default function BookContextMenu({
             className="flex items-center gap-3 w-full px-3 h-[30px] touch:h-11 rounded-[var(--radius-item)] text-left cursor-pointer hover:bg-accent-bg transition-colors"
           >
             <CheckCircle2 size={16} className="text-text-muted" />
-            <span className="flex-1 text-[13px] font-medium text-text-primary tracking-[-0.08px]">
+            <span className="flex-1 text-body font-medium text-text-primary tracking-[-0.08px]">
               {t("bookMenu.markFinished")}
             </span>
           </button>
@@ -305,7 +305,7 @@ export default function BookContextMenu({
             className="flex items-center gap-3 w-full px-3 h-[30px] touch:h-11 rounded-[var(--radius-item)] text-left cursor-pointer hover:bg-accent-bg transition-colors"
           >
             <CircleDashed size={16} className="text-text-muted" />
-            <span className="flex-1 text-[13px] font-medium text-text-primary tracking-[-0.08px]">
+            <span className="flex-1 text-body font-medium text-text-primary tracking-[-0.08px]">
               {t("bookMenu.markUnread")}
             </span>
           </button>
@@ -319,7 +319,7 @@ export default function BookContextMenu({
           className="flex items-center gap-3 w-full px-3 h-[30px] touch:h-11 rounded-[var(--radius-item)] text-left cursor-pointer hover:bg-accent-bg transition-colors"
         >
           <Pencil size={16} className="text-text-muted" />
-          <span className="flex-1 text-[13px] font-medium text-text-primary tracking-[-0.08px]">
+          <span className="flex-1 text-body font-medium text-text-primary tracking-[-0.08px]">
             {t("bookMenu.editInfo")}
           </span>
         </button>
@@ -329,7 +329,7 @@ export default function BookContextMenu({
             className="flex h-[30px] w-full items-center gap-3 rounded-[var(--radius-item)] px-3 text-left hover:bg-accent-bg"
           >
             <Database size={16} className="text-text-muted" />
-            <span className="flex-1 truncate text-[13px] font-medium text-text-primary">
+            <span className="flex-1 truncate text-body font-medium text-text-primary">
               {indexState
                 ? t("bookMenu.aiIndexWithState", { state: t(`indexManager.stateShort.${indexState}`) })
                 : t("bookMenu.aiIndex")}
@@ -353,7 +353,7 @@ export default function BookContextMenu({
           className={`flex items-center gap-3 w-full px-3 h-[30px] touch:h-11 rounded-[var(--radius-item)] text-left cursor-pointer transition-colors ${showCollections ? "bg-accent-bg" : "hover:bg-accent-bg"}`}
         >
           <FolderPlus size={16} className="text-text-muted" />
-          <span className="flex-1 text-[13px] font-medium text-text-primary tracking-[-0.08px]">
+          <span className="flex-1 text-body font-medium text-text-primary tracking-[-0.08px]">
             {t("bookMenu.addToCollection")}
           </span>
           <ChevronRight size={12} className="text-text-muted" />
@@ -366,7 +366,7 @@ export default function BookContextMenu({
             className="flex items-center gap-3 w-full px-3 h-[30px] touch:h-11 rounded-[var(--radius-item)] text-left cursor-pointer hover:bg-accent-bg transition-colors"
           >
             <FolderMinus size={16} className="text-text-muted" />
-            <span className="flex-1 text-[13px] font-medium text-text-primary tracking-[-0.08px] whitespace-nowrap">
+            <span className="flex-1 text-body font-medium text-text-primary tracking-[-0.08px] whitespace-nowrap">
               {t("bookMenu.removeFromCollection")}
             </span>
           </button>
@@ -380,7 +380,7 @@ export default function BookContextMenu({
           className="flex items-center gap-3 w-full px-3 h-[30px] touch:h-11 rounded-[var(--radius-item)] text-left cursor-pointer hover:bg-accent-bg transition-colors"
         >
           <Trash2 size={16} className="text-red-400" />
-          <span className="flex-1 text-[13px] font-medium text-red-400 tracking-[-0.08px]">
+          <span className="flex-1 text-body font-medium text-red-400 tracking-[-0.08px]">
             {t("bookMenu.deleteBook")}
           </span>
         </button>
@@ -400,7 +400,7 @@ export default function BookContextMenu({
           }}
         >
           {collections.length === 0 && !creatingNew && (
-            <div className="px-4 py-2 text-[12px] text-text-muted">
+            <div className="px-4 py-2 text-caption text-text-muted">
               {t("bookMenu.noCollections")}
             </div>
           )}
@@ -410,7 +410,7 @@ export default function BookContextMenu({
               onClick={() => handleAddToCollection(c.id)}
               className="flex items-center gap-3 w-full px-3 h-[30px] touch:h-11 rounded-[var(--radius-item)] text-left cursor-pointer hover:bg-accent-bg transition-colors"
             >
-              <span className="flex-1 text-[13px] font-medium text-text-primary tracking-[-0.08px] truncate">
+              <span className="flex-1 text-body font-medium text-text-primary tracking-[-0.08px] truncate">
                 {c.name}
               </span>
             </button>
@@ -430,7 +430,7 @@ export default function BookContextMenu({
                   if (e.key === "Escape") setCreatingNew(false);
                 }}
                 placeholder={t("bookMenu.collectionPlaceholder")}
-                className="flex-1 min-w-0 text-[13px] bg-transparent outline-none placeholder:text-text-muted"
+                className="flex-1 min-w-0 text-body bg-transparent outline-none placeholder:text-text-muted"
               />
               <button
                 onClick={handleCreateAndAdd}
@@ -445,7 +445,7 @@ export default function BookContextMenu({
               className="flex items-center gap-3 w-full px-3 h-[30px] touch:h-11 rounded-[var(--radius-item)] text-left cursor-pointer hover:bg-accent-bg transition-colors"
             >
               <Plus size={16} className="text-text-muted" />
-              <span className="flex-1 text-[13px] font-medium text-text-primary tracking-[-0.08px]">
+              <span className="flex-1 text-body font-medium text-text-primary tracking-[-0.08px]">
                 {t("bookMenu.newCollection")}
               </span>
             </button>

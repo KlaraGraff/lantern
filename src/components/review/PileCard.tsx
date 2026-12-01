@@ -53,31 +53,31 @@ export default function PileCard({ pile, quiet = false, onOpen }: PileCardProps)
         >
           <Icon size={15} />
         </div>
-        <h4 className="text-[14.5px] font-semibold leading-[1.45] tracking-[-0.15px] text-text-primary">
+        <h4 className="text-callout font-semibold leading-[1.45] tracking-[-0.15px] text-text-primary">
           {t(title.key, title.params)}
         </h4>
         <span
-          className={`ml-auto shrink-0 rounded-full px-[9px] py-0.5 text-[13px] font-semibold ${
+          className={`ml-auto shrink-0 rounded-full px-[9px] py-0.5 text-body font-semibold ${
             quiet ? "bg-bg-input text-text-secondary" : "bg-accent-bg text-accent"
           }`}
         >
           {pile.word_ids.length}
         </span>
       </div>
-      <p className="text-[12.8px] leading-[1.6] text-text-secondary">{pileCopyText(reason, t)}</p>
+      <p className="text-body leading-[1.6] text-text-secondary">{pileCopyText(reason, t)}</p>
       {/* Piles have no minimum size: a 1-word pile still shows every chip it has, no padding, no overflow. */}
       {!quiet && visible.length > 0 && (
         <div className="mt-px flex flex-wrap gap-[5px]">
           {visible.map((word) => (
             <span
               key={word.id}
-              className="rounded-md bg-bg-input px-[9px] py-[2.5px] font-serif text-[12px] tracking-[0.1px] text-text-secondary"
+              className="rounded-md bg-bg-input px-[9px] py-[2.5px] font-serif text-caption tracking-[0.1px] text-text-secondary"
             >
               {word.word}
             </span>
           ))}
           {overflow > 0 && (
-            <span className="rounded-md bg-transparent py-[2.5px] pl-0.5 pr-[9px] font-serif text-[12px] tracking-[0.1px] text-text-muted">
+            <span className="rounded-md bg-transparent py-[2.5px] pl-0.5 pr-[9px] font-serif text-caption tracking-[0.1px] text-text-muted">
               {t("reviewBoard.pile.moreChips", { count: overflow })}
             </span>
           )}

@@ -127,7 +127,7 @@ function useUpdateToastToast() {
           <button
             type="button"
             onClick={() => void check(true)}
-            className="h-7 shrink-0 rounded-full border border-border px-2.5 text-[12px] font-medium text-text-secondary hover:border-accent"
+            className="h-7 shrink-0 rounded-full border border-border px-2.5 text-caption font-medium text-text-secondary hover:border-accent"
           >
             {t("common.retry")}
           </button>
@@ -152,7 +152,7 @@ function useUpdateToastToast() {
     <button
       type="button"
       onClick={() => void (staged ? install() : download())}
-      className="h-7 shrink-0 rounded-full bg-accent px-2.5 text-[12px] font-medium text-white"
+      className="h-7 shrink-0 rounded-full bg-accent px-2.5 text-caption font-medium text-white"
     >
       {staged ? t("update.toast.restartNow") : t("update.toast.update")}
     </button>
@@ -178,7 +178,7 @@ function useUpdateToastToast() {
 
   return (
     <Toast variant="panel">
-      <div className="w-[360px] text-[13px] tracking-[-0.08px] text-text-secondary">
+      <div className="w-[360px] text-body tracking-[-0.08px] text-text-secondary">
         <div className="flex items-start gap-3 py-2.5 pr-2 pl-4">
           <span className="mt-[3px]">{icon}</span>
           <span className="flex-1">{headline}</span>
@@ -199,7 +199,7 @@ function useUpdateToastToast() {
               type="button"
               onClick={() => setNotesExpanded((open) => !open)}
               aria-expanded={notesExpanded}
-              className="flex items-center gap-1 text-[12px] text-text-muted hover:text-accent-text"
+              className="flex items-center gap-1 text-caption text-text-muted hover:text-accent-text"
             >
               {notesExpanded ? t("update.toast.notes.collapse") : t("update.toast.notes.expand")}
               {notesExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
@@ -208,7 +208,7 @@ function useUpdateToastToast() {
           <button
             type="button"
             onClick={() => { openUrl(releasePageUrl(state.version)).catch(() => {}); }}
-            className="text-[12px] text-text-muted hover:text-accent-text"
+            className="text-caption text-text-muted hover:text-accent-text"
           >
             {t("update.toast.notes.viewOnGitHub")}
           </button>

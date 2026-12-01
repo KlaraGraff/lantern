@@ -29,21 +29,21 @@ export default function LearnTodayRow({ dueCount, dueBookCount }: LearnTodayRowP
         }`}
       >
         <span
-          className={`flex size-12 shrink-0 items-center justify-center rounded-full border-[3px] font-serif text-[18px] font-semibold tabular-nums ${
+          className={`flex size-12 shrink-0 items-center justify-center rounded-full border-[3px] font-serif text-title font-semibold tabular-nums ${
             due ? "border-accent bg-bg-surface text-accent-text" : "border-border bg-bg-muted text-text-muted"
           }`}
         >
           {dueCount}
         </span>
         <div className="min-w-0 flex-1">
-          <div className={`text-[11px] font-semibold tracking-[0.08em] ${due ? "text-accent-text" : "text-text-muted"}`}>
+          <div className={`text-caption font-semibold tracking-[0.08em] ${due ? "text-accent-text" : "text-text-muted"}`}>
             {t("learn.today.review")}
           </div>
-          <div className="mt-0.5 truncate font-serif text-[17px] font-semibold text-text-primary">
+          <div className="mt-0.5 truncate font-serif text-subhead font-semibold text-text-primary">
             {due ? t("home.today.due", { count: dueCount }) : t("home.today.noneDue")}
           </div>
           {(!due || dueBookCount > 0) && (
-            <div className="mt-0.5 truncate text-[12px] text-text-muted">
+            <div className="mt-0.5 truncate text-caption text-text-muted">
               {due ? t("learn.today.dueFrom", { count: dueBookCount }) : t("learn.today.noneDueDetail")}
             </div>
           )}
@@ -52,7 +52,7 @@ export default function LearnTodayRow({ dueCount, dueBookCount }: LearnTodayRowP
           <button
             type="button"
             onClick={() => navigate("/flashcards")}
-            className="h-9 shrink-0 cursor-pointer rounded-full bg-accent px-4 text-[13px] font-semibold text-white shadow-sm transition-opacity duration-[var(--motion-instant)] hover:opacity-90"
+            className="h-9 shrink-0 cursor-pointer rounded-full bg-accent px-4 text-body font-semibold text-white shadow-sm transition-opacity duration-[var(--motion-instant)] hover:opacity-90"
           >
             {t("home.today.dueAction")}
           </button>

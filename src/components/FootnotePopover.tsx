@@ -90,7 +90,7 @@ export default function FootnotePopover({
         style={{ ...floatingStyle, width: FOOTNOTE_POPOVER_WIDTH }}
       >
         <div className="px-3.5 pt-3">
-          <span className="text-[12px] font-medium text-text-muted">
+          <span className="text-caption font-medium text-text-muted">
             {marker ? t("reader.footnote.label", { marker }) : t("reader.footnote.labelGeneric")}
           </span>
         </div>
@@ -102,7 +102,7 @@ export default function FootnotePopover({
         <div className="border-t border-border/40 px-3.5 py-2">
           <button
             onClick={onJumpToSource}
-            className="flex items-center gap-1.5 text-[13px] font-medium text-accent-text hover:opacity-70 cursor-pointer"
+            className="flex items-center gap-1.5 text-body font-medium text-accent-text hover:opacity-70 cursor-pointer"
           >
             <ArrowRight size={14} />
             {t("reader.footnote.jumpToSource")}

@@ -46,7 +46,7 @@ export default function RidgeChart({
         ))}
       </div>
       {showAxisLabels ? (
-        <div className="mt-1.5 flex justify-between text-[9.5px] text-text-muted">
+        <div className="mt-1.5 flex justify-between text-micro text-text-muted">
           <span>{t("bookOpenCard.chapterAxisStart")}</span>
           <span>{t("bookOpenCard.chapterAxisEnd")}</span>
         </div>

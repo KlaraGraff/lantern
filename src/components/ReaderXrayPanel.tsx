@@ -340,7 +340,7 @@ export default function ReaderXrayPanel({
       {interaction && view !== "confirm" ? (
         <div className="flex h-[45px] shrink-0 items-center gap-2 px-3">
           <span
-            className={`inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium ${
+            className={`inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-full px-2.5 text-caption font-medium ${
               wholeBook ? "bg-danger/10 text-danger-text" : "bg-bg-input text-text-secondary"
             }`}
           >
@@ -353,7 +353,7 @@ export default function ReaderXrayPanel({
               type="button"
               disabled={wholeBook}
               onClick={() => setView("confirm")}
-              className="ml-auto flex h-[28px] shrink-0 items-center rounded-lg border border-border px-2.5 text-[12px] font-medium text-accent-text hover:bg-accent-bg disabled:cursor-default disabled:border-transparent disabled:text-text-muted disabled:hover:bg-transparent"
+              className="ml-auto flex h-[28px] shrink-0 items-center rounded-lg border border-border px-2.5 text-caption font-medium text-accent-text hover:bg-accent-bg disabled:cursor-default disabled:border-transparent disabled:text-text-muted disabled:hover:bg-transparent"
             >
               {wholeBook ? t("readerXray.wholeBookActive") : t("readerXray.viewWholeBook")}
             </button>
@@ -376,13 +376,13 @@ export default function ReaderXrayPanel({
         <div className={`flex shrink-0 items-start gap-3 border-b border-border px-4 pb-3.5 pt-3 ${result.kind === "term" ? "bg-[#FFF7EB]" : "bg-accent-bg"}`}>
           <KindIcon size={17} className="mt-0.5 shrink-0 text-accent-text" />
           <div className="min-w-0 flex-1">
-            <div className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-accent-text">
+            <div className="text-micro font-semibold uppercase tracking-[0.09em] text-accent-text">
               {result.kind === "person" ? t("readerXray.person") : result.kind === "term" ? t("readerXray.term") : t("readerXray.title")}
             </div>
-            <h2 className="mt-0.5 truncate text-[18px] font-semibold leading-tight text-text-primary">
+            <h2 className="mt-0.5 truncate text-title font-semibold leading-tight text-text-primary">
               {result.title || interaction?.text}
             </h2>
-            {result.subtitle ? <p className="mt-0.5 text-[12px] text-text-muted">{result.subtitle}</p> : null}
+            {result.subtitle ? <p className="mt-0.5 text-caption text-text-muted">{result.subtitle}</p> : null}
           </div>
           <button
             type="button"
@@ -398,7 +398,7 @@ export default function ReaderXrayPanel({
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {navigationError ? (
-          <div role="alert" aria-live="assertive" className="mx-4 mt-3 rounded-md border border-danger/30 bg-danger/5 px-3 py-2 text-[12px] text-danger-text">
+          <div role="alert" aria-live="assertive" className="mx-4 mt-3 rounded-md border border-danger/30 bg-danger/5 px-3 py-2 text-caption text-danger-text">
             <strong className="block">{t("readerXray.navigationFailed")}</strong>
             <span>{t("readerXray.navigationFailedHint")}</span>
           </div>
@@ -408,16 +408,16 @@ export default function ReaderXrayPanel({
             <div className="grid size-[46px] place-items-center rounded-full bg-accent-bg">
               <CircleHelp size={20} className="text-accent-text" />
             </div>
-            <p className="text-[13.5px] font-semibold text-text-secondary">{t("readerXray.entryTitle")}</p>
-            <p className="max-w-[270px] text-[12px] leading-relaxed text-text-muted">{t("readerXray.entryHint")}</p>
+            <p className="text-body font-semibold text-text-secondary">{t("readerXray.entryTitle")}</p>
+            <p className="max-w-[270px] text-caption leading-relaxed text-text-muted">{t("readerXray.entryHint")}</p>
           </div>
         ) : loading ? (
           <div role="status" aria-live="polite" className="flex h-full flex-col items-center justify-center gap-2.5 px-10 text-center">
             <div className="grid size-[46px] place-items-center rounded-full bg-accent-bg">
               <Loader2 size={20} className="animate-spin text-accent-text" />
             </div>
-            <p className="text-[13.5px] font-semibold text-text-secondary">{t("readerXray.loading")}</p>
-            <p className="max-w-[270px] text-[12px] leading-relaxed text-text-muted">{t("readerXray.loadingHint")}</p>
+            <p className="text-body font-semibold text-text-secondary">{t("readerXray.loading")}</p>
+            <p className="max-w-[270px] text-caption leading-relaxed text-text-muted">{t("readerXray.loadingHint")}</p>
           </div>
         ) : error && errorPresentation ? (
           <div role="alert" aria-live="assertive" className="flex h-full flex-col items-center justify-center gap-2.5 px-10 text-center">
@@ -428,14 +428,14 @@ export default function ReaderXrayPanel({
             </div>
             {errorPresentation.kind === "ai" && errorPresentation.aiErrorCode ? (
               <>
-                <p className="text-[13.5px] font-semibold text-text-secondary">{t("readerXray.failed")}</p>
-                <p className="max-w-[270px] text-[12px] leading-relaxed text-text-muted">{t(aiErrorMessageKey(errorPresentation.aiErrorCode))}</p>
+                <p className="text-body font-semibold text-text-secondary">{t("readerXray.failed")}</p>
+                <p className="max-w-[270px] text-caption leading-relaxed text-text-muted">{t(aiErrorMessageKey(errorPresentation.aiErrorCode))}</p>
                 <div className="mt-1 flex items-center gap-3">
-                  <button type="button" className="flex items-center gap-1.5 text-[12px] font-medium text-accent-text" onClick={() => void openAiSettings()}>
+                  <button type="button" className="flex items-center gap-1.5 text-caption font-medium text-accent-text" onClick={() => void openAiSettings()}>
                     <Settings size={13} /> {t("ai.openSettings")}
                   </button>
                   {isAiRetryableError(errorPresentation.aiErrorCode) ? (
-                    <button type="button" className="rounded-lg border border-border px-3 py-[7px] text-[12px] font-medium text-accent-text hover:bg-accent-bg" onClick={() => void load(false, true)}>
+                    <button type="button" className="rounded-lg border border-border px-3 py-[7px] text-caption font-medium text-accent-text hover:bg-accent-bg" onClick={() => void load(false, true)}>
                       {t("common.retry")}
                     </button>
                   ) : null}
@@ -443,27 +443,27 @@ export default function ReaderXrayPanel({
               </>
             ) : errorPresentation.kind === "indexBuilding" ? (
               <>
-                <p className="text-[13.5px] font-semibold text-text-secondary">{t("readerXray.indexBuildingTitle")}</p>
-                <p className="max-w-[270px] text-[12px] leading-relaxed text-text-muted">{t("readerXray.indexBuildingHint")}</p>
-                <button type="button" className="mt-1 rounded-lg border border-border px-3 py-[7px] text-[12px] font-medium text-accent-text hover:bg-accent-bg" onClick={() => void load(false, true)}>
+                <p className="text-body font-semibold text-text-secondary">{t("readerXray.indexBuildingTitle")}</p>
+                <p className="max-w-[270px] text-caption leading-relaxed text-text-muted">{t("readerXray.indexBuildingHint")}</p>
+                <button type="button" className="mt-1 rounded-lg border border-border px-3 py-[7px] text-caption font-medium text-accent-text hover:bg-accent-bg" onClick={() => void load(false, true)}>
                   {t("common.retry")}
                 </button>
               </>
             ) : errorPresentation.kind === "indexFailed" ? (
               <>
-                <p className="text-[13.5px] font-semibold text-text-secondary">{t("readerXray.indexFailedTitle")}</p>
-                <p className="max-w-[270px] text-[12px] leading-relaxed text-text-muted">{t("readerXray.indexFailedHint")}</p>
+                <p className="text-body font-semibold text-text-secondary">{t("readerXray.indexFailedTitle")}</p>
+                <p className="max-w-[270px] text-caption leading-relaxed text-text-muted">{t("readerXray.indexFailedHint")}</p>
               </>
             ) : errorPresentation.kind === "indexUnsupported" ? (
               <>
-                <p className="text-[13.5px] font-semibold text-text-secondary">{t("readerXray.indexUnsupportedTitle")}</p>
-                <p className="max-w-[270px] text-[12px] leading-relaxed text-text-muted">{t("readerXray.indexUnsupportedHint")}</p>
+                <p className="text-body font-semibold text-text-secondary">{t("readerXray.indexUnsupportedTitle")}</p>
+                <p className="max-w-[270px] text-caption leading-relaxed text-text-muted">{t("readerXray.indexUnsupportedHint")}</p>
               </>
             ) : (
               <>
-                <p className="text-[13.5px] font-semibold text-text-secondary">{t("readerXray.failed")}</p>
-                <p className="max-w-[270px] text-[12px] leading-relaxed text-text-muted">{t("readerXray.failedHint")}</p>
-                <button type="button" className="mt-1 rounded-lg border border-border px-3 py-[7px] text-[12px] font-medium text-accent-text hover:bg-accent-bg" onClick={() => void load(false, true)}>
+                <p className="text-body font-semibold text-text-secondary">{t("readerXray.failed")}</p>
+                <p className="max-w-[270px] text-caption leading-relaxed text-text-muted">{t("readerXray.failedHint")}</p>
+                <button type="button" className="mt-1 rounded-lg border border-border px-3 py-[7px] text-caption font-medium text-accent-text hover:bg-accent-bg" onClick={() => void load(false, true)}>
                   {t("common.retry")}
                 </button>
               </>
@@ -472,17 +472,17 @@ export default function ReaderXrayPanel({
         ) : view === "confirm" ? (
           <div className="px-4 py-5">
             <AlertTriangle size={30} className="text-danger-text" />
-            <h3 className="mt-3.5 text-[15px] font-semibold text-text-primary">{t("readerXray.spoilerTitle")}</h3>
-            <p className="mt-2 text-[12px] leading-relaxed text-text-muted">{t("readerXray.spoilerHint")}</p>
-            <div className="mt-4 rounded-lg bg-bg-input p-3 text-[12px] leading-relaxed text-text-secondary">
+            <h3 className="mt-3.5 text-subhead font-semibold text-text-primary">{t("readerXray.spoilerTitle")}</h3>
+            <p className="mt-2 text-caption leading-relaxed text-text-muted">{t("readerXray.spoilerHint")}</p>
+            <div className="mt-4 rounded-lg bg-bg-input p-3 text-caption leading-relaxed text-text-secondary">
               <strong className="block text-text-primary">{t("readerXray.sessionOnly")}</strong>
               {t("readerXray.sessionOnlyHint")}
             </div>
             <div className="mt-5 flex justify-end gap-2">
-              <button type="button" className="rounded-lg border border-border px-3 py-2 text-[12px] font-medium text-text-secondary hover:bg-bg-input" onClick={() => setView("summary")}>
+              <button type="button" className="rounded-lg border border-border px-3 py-2 text-caption font-medium text-text-secondary hover:bg-bg-input" onClick={() => setView("summary")}>
                 {t("readerXray.keepSafe")}
               </button>
-              <button type="button" className="rounded-lg bg-danger px-3 py-2 text-[12px] font-medium text-white" onClick={() => void load(true, true)}>
+              <button type="button" className="rounded-lg bg-danger px-3 py-2 text-caption font-medium text-white" onClick={() => void load(true, true)}>
                 {t("readerXray.confirmWholeBook")}
               </button>
             </div>
@@ -492,21 +492,21 @@ export default function ReaderXrayPanel({
             <div className="grid size-[46px] place-items-center rounded-full bg-bg-input">
               <CircleHelp size={20} className="text-text-muted" />
             </div>
-            <p className="text-[13.5px] font-semibold text-text-secondary">{t("readerXray.empty")}</p>
-            <p className="max-w-[270px] text-[12px] leading-relaxed text-text-muted">{result?.summary || t("readerXray.emptyHint")}</p>
+            <p className="text-body font-semibold text-text-secondary">{t("readerXray.empty")}</p>
+            <p className="max-w-[270px] text-caption leading-relaxed text-text-muted">{result?.summary || t("readerXray.emptyHint")}</p>
           </div>
         ) : view === "relations" && result ? (
           <div className="px-4 pb-4 pt-3.5">
-            <button type="button" className="mb-3 flex items-center gap-1 text-[12px] text-accent-text" onClick={() => setView("summary")}>
+            <button type="button" className="mb-3 flex items-center gap-1 text-caption text-accent-text" onClick={() => setView("summary")}>
               <ArrowLeft size={13} /> {t(result.kind === "term" ? "readerXray.backToDefinition" : "readerXray.backToSummary")}
             </button>
-            <h3 className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-text-muted">{t("readerXray.relationPaths")}</h3>
+            <h3 className="mb-2 text-micro font-semibold uppercase tracking-[0.09em] text-text-muted">{t("readerXray.relationPaths")}</h3>
             <div className="grid gap-2">
               {result.relationPaths.map((path) => (
                 <div key={`${path.target}:${path.label}`} className="rounded-lg border border-border p-3">
-                  <div className="flex items-center gap-2 text-[13px] font-semibold text-text-primary"><Route size={14} />{result.title} → {path.target}</div>
-                  <div className="mt-1 text-[11px] font-medium text-accent-text">{path.label}</div>
-                  <p className="mt-1 text-[12px] leading-5 text-text-secondary">{path.explanation}</p>
+                  <div className="flex items-center gap-2 text-body font-semibold text-text-primary"><Route size={14} />{result.title} → {path.target}</div>
+                  <div className="mt-1 text-caption font-medium text-accent-text">{path.label}</div>
+                  <p className="mt-1 text-caption leading-5 text-text-secondary">{path.explanation}</p>
                 </div>
               ))}
             </div>
@@ -514,10 +514,10 @@ export default function ReaderXrayPanel({
         ) : result ? (
           <div className="divide-y divide-border-light px-4">
             <section className="py-3.5">
-              <h3 className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-text-muted">{result.kind === "term" ? t("readerXray.definition") : t("readerXray.summary")}</h3>
-              <p className="text-[13px] leading-6 text-text-secondary">{result.summary}</p>
+              <h3 className="mb-2 text-micro font-semibold uppercase tracking-[0.09em] text-text-muted">{result.kind === "term" ? t("readerXray.definition") : t("readerXray.summary")}</h3>
+              <p className="text-body leading-6 text-text-secondary">{result.summary}</p>
               {result.facts.map((fact) => (
-                <div key={fact.label} className="mt-2 grid grid-cols-[72px_1fr] gap-2 text-[12px] leading-5">
+                <div key={fact.label} className="mt-2 grid grid-cols-[72px_1fr] gap-2 text-caption leading-5">
                   <span className="text-text-muted">{fact.label}</span><span className="text-text-secondary">{fact.value}</span>
                 </div>
               ))}
@@ -525,20 +525,20 @@ export default function ReaderXrayPanel({
             {result.relations.length > 0 ? (
               <section className="py-3.5">
                 <div className="mb-2 flex items-center justify-between">
-                  <h3 className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-text-muted">{t("readerXray.relations")}</h3>
-                  {result.relationPaths.length > 0 ? <button type="button" className="text-[11px] text-accent-text" onClick={() => setView("relations")}>{t("readerXray.viewPaths")}</button> : null}
+                  <h3 className="text-micro font-semibold uppercase tracking-[0.09em] text-text-muted">{t("readerXray.relations")}</h3>
+                  {result.relationPaths.length > 0 ? <button type="button" className="text-caption text-accent-text" onClick={() => setView("relations")}>{t("readerXray.viewPaths")}</button> : null}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {result.relations.map((relation) => (
-                    <div key={relation.name} className="max-w-full rounded-lg border border-border bg-bg-input px-3 py-2 text-[11px] leading-4 text-text-secondary">
-                      <strong className="block text-[12px] text-text-primary">{relation.name}</strong>{relation.description}
+                    <div key={relation.name} className="max-w-full rounded-lg border border-border bg-bg-input px-3 py-2 text-caption leading-4 text-text-secondary">
+                      <strong className="block text-caption text-text-primary">{relation.name}</strong>{relation.description}
                     </div>
                   ))}
                 </div>
               </section>
             ) : null}
             <section className="py-3.5">
-              <h3 className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-text-muted">
+              <h3 className="mb-2 text-micro font-semibold uppercase tracking-[0.09em] text-text-muted">
                 {wholeBook
                   ? t("readerXray.scopeWholeBook")
                   : result.kind === "person"
@@ -551,7 +551,7 @@ export default function ReaderXrayPanel({
                     type="button"
                     disabled={navigatingKey !== null}
                     aria-busy={navigatingKey === "current"}
-                    className="rounded-md border border-accent/30 bg-accent-bg px-2.5 py-2 text-left text-[11px] text-text-secondary disabled:cursor-wait disabled:opacity-60"
+                    className="rounded-md border border-accent/30 bg-accent-bg px-2.5 py-2 text-left text-caption text-text-secondary disabled:cursor-wait disabled:opacity-60"
                     onClick={() => void navigate("current", () => onNavigateCurrent(interaction.location))}
                   >
                     <strong className="mr-2 text-accent-text">{t("readerXray.current")}</strong>{interaction.context}
@@ -563,7 +563,7 @@ export default function ReaderXrayPanel({
                     key={source.chunkId}
                     disabled={navigatingKey !== null}
                     aria-busy={navigatingKey === source.chunkId}
-                    className="rounded-md bg-bg-input px-2.5 py-2 text-left text-[11px] text-text-secondary hover:bg-accent-bg disabled:cursor-wait disabled:opacity-60"
+                    className="rounded-md bg-bg-input px-2.5 py-2 text-left text-caption text-text-secondary hover:bg-accent-bg disabled:cursor-wait disabled:opacity-60"
                     onClick={() => void navigate(source.chunkId, () => onNavigate(source))}
                   >
                     <strong className="mr-2 text-text-muted">
@@ -575,7 +575,7 @@ export default function ReaderXrayPanel({
                     </strong>{source.snippet}
                   </button>
                 ))}
-                {result.sources.length === 0 && !interaction.location ? <p className="text-[12px] text-text-muted">{t("readerXray.noOccurrences")}</p> : null}
+                {result.sources.length === 0 && !interaction.location ? <p className="text-caption text-text-muted">{t("readerXray.noOccurrences")}</p> : null}
               </div>
             </section>
           </div>
@@ -587,7 +587,7 @@ export default function ReaderXrayPanel({
           strip every traces tab ends with — "N 处提及" beside "N 个书签". */}
       {result && !empty && result.kind !== "unknown" && !loading && !error && view !== "confirm" ? (
         <div className="shrink-0 border-t border-border px-4 pb-3 pt-[11px]">
-          <p className="text-center text-[11px] tracking-[0.06px] text-text-muted">
+          <p className="text-center text-caption tracking-[0.06px] text-text-muted">
             {t("readerXray.mentionCount", { count: mentionCount })}
           </p>
         </div>

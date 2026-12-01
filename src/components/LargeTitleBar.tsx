@@ -49,7 +49,7 @@ export default function LargeTitleBar() {
         title ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0"
       }`}
     >
-      <span className="truncate text-[15px] font-semibold text-text-primary">{title}</span>
+      <span className="truncate text-subhead font-semibold text-text-primary">{title}</span>
     </div>
   );
 }

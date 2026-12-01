@@ -161,10 +161,10 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
     if (job && job.state === "failed") {
       return (
         <>
-          <h2 className="m-0 font-serif text-[18px] leading-[1.5] text-text-primary">
+          <h2 className="m-0 font-serif text-title leading-[1.5] text-text-primary">
             {t("bookOpenCard.recognitionFailedHeading")}
           </h2>
-          <p className="mt-2 text-[12.5px] leading-[1.7] text-text-secondary">
+          <p className="mt-2 text-body leading-[1.7] text-text-secondary">
             {t("bookOpenCard.recognitionFailedBody")}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
@@ -181,11 +181,11 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
         <>
           <div className="flex items-center gap-2">
             <Loader2 size={16} className="shrink-0 animate-spin text-accent-text" />
-            <h2 className="m-0 font-serif text-[18px] leading-[1.5] text-text-primary">
+            <h2 className="m-0 font-serif text-title leading-[1.5] text-text-primary">
               {known ? t("bookOpenCard.recognizing", { done: job.pagesDone, total: job.pagesTotal }) : t("ocr.reader.working")}
             </h2>
           </div>
-          <p className="mt-2 text-[12.5px] leading-[1.7] text-text-secondary">{t("bookOpenCard.recognizingHint")}</p>
+          <p className="mt-2 text-body leading-[1.7] text-text-secondary">{t("bookOpenCard.recognizingHint")}</p>
           {known ? (
             <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-bg-input">
               <div
@@ -207,13 +207,13 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
         <>
           <div className="flex items-center gap-2">
             <Loader2 size={16} className="shrink-0 animate-spin text-accent-text" />
-            <h2 className="m-0 font-serif text-[18px] leading-[1.5] text-text-primary">
+            <h2 className="m-0 font-serif text-title leading-[1.5] text-text-primary">
               {t(`ocr.package.state.${pkg.state}`)}
             </h2>
           </div>
           {pkg.state === "downloading" ? (
             <>
-              <p className="mt-2 text-[12.5px] leading-[1.7] text-text-secondary">
+              <p className="mt-2 text-body leading-[1.7] text-text-secondary">
                 {t("ocr.package.downloadSummary", {
                   downloaded: formatOcrBytes(pkg.downloadedBytes),
                   total: formatOcrBytes(pkg.totalBytes),
@@ -237,9 +237,9 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
 
     return (
       <>
-        <h2 className="m-0 font-serif text-[18px] leading-[1.5] text-text-primary">{t("bookOpenCard.scannedHeading")}</h2>
-        <p className="mt-2 text-[12.5px] leading-[1.7] text-text-secondary">{t("bookOpenCard.scannedBody")}</p>
-        <p className="mt-2 text-[11.5px] leading-[1.7] text-text-muted">
+        <h2 className="m-0 font-serif text-title leading-[1.5] text-text-primary">{t("bookOpenCard.scannedHeading")}</h2>
+        <p className="mt-2 text-body leading-[1.7] text-text-secondary">{t("bookOpenCard.scannedBody")}</p>
+        <p className="mt-2 text-caption leading-[1.7] text-text-muted">
           {t("bookOpenCard.scannedOcrHint", { size: formatOcrBytes(pkg?.totalBytes) })}
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -253,8 +253,8 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
   function renderNeverComputed() {
     return (
       <>
-        <h2 className="m-0 font-serif text-[18px] leading-[1.5] text-text-primary">{t("bookOpenCard.neverComputedHeading")}</h2>
-        <p className="mt-2 text-[12.5px] leading-[1.7] text-text-secondary">{t("bookOpenCard.neverComputedBody")}</p>
+        <h2 className="m-0 font-serif text-title leading-[1.5] text-text-primary">{t("bookOpenCard.neverComputedHeading")}</h2>
+        <p className="mt-2 text-body leading-[1.7] text-text-secondary">{t("bookOpenCard.neverComputedBody")}</p>
         <div className="mt-4">
           <Button onClick={() => void compute()}>{t("bookOpenCard.computeNow")}</Button>
         </div>
@@ -267,9 +267,9 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
       <>
         <div className="flex items-center gap-2">
           <Loader2 size={16} className="shrink-0 animate-spin text-accent-text" />
-          <h2 className="m-0 font-serif text-[18px] leading-[1.5] text-text-primary">{t("bookOpenCard.computingHeading")}</h2>
+          <h2 className="m-0 font-serif text-title leading-[1.5] text-text-primary">{t("bookOpenCard.computingHeading")}</h2>
         </div>
-        <p className="mt-2 text-[12.5px] leading-[1.7] text-text-secondary">{t("bookOpenCard.computingBody")}</p>
+        <p className="mt-2 text-body leading-[1.7] text-text-secondary">{t("bookOpenCard.computingBody")}</p>
       </>
     );
   }
@@ -279,8 +279,8 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
     if (difficulty.status === "too_short") {
       return (
         <>
-          <h2 className="m-0 font-serif text-[18px] leading-[1.5] text-text-primary">{t("bookOpenCard.tooShortHeading")}</h2>
-          <p className="mt-2 text-[12.5px] leading-[1.7] text-text-secondary">
+          <h2 className="m-0 font-serif text-title leading-[1.5] text-text-primary">{t("bookOpenCard.tooShortHeading")}</h2>
+          <p className="mt-2 text-body leading-[1.7] text-text-secondary">
             {t("bookOpenCard.tooShortBody", { tokens: numbers.format(difficulty.totalTokens), floor: numbers.format(5000) })}
           </p>
         </>
@@ -289,15 +289,15 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
     if (difficulty.status === "unsupported") {
       return (
         <>
-          <h2 className="m-0 font-serif text-[18px] leading-[1.5] text-text-primary">{t("bookOpenCard.unsupportedHeading")}</h2>
-          <p className="mt-2 text-[12.5px] leading-[1.7] text-text-secondary">{t("bookOpenCard.unsupportedBody")}</p>
+          <h2 className="m-0 font-serif text-title leading-[1.5] text-text-primary">{t("bookOpenCard.unsupportedHeading")}</h2>
+          <p className="mt-2 text-body leading-[1.7] text-text-secondary">{t("bookOpenCard.unsupportedBody")}</p>
         </>
       );
     }
     return (
       <>
-        <h2 className="m-0 font-serif text-[18px] leading-[1.5] text-text-primary">{t("bookOpenCard.genericFailedHeading")}</h2>
-        <p className="mt-2 text-[12.5px] leading-[1.7] text-text-secondary">{t("bookOpenCard.genericFailedBody")}</p>
+        <h2 className="m-0 font-serif text-title leading-[1.5] text-text-primary">{t("bookOpenCard.genericFailedHeading")}</h2>
+        <p className="mt-2 text-body leading-[1.7] text-text-secondary">{t("bookOpenCard.genericFailedBody")}</p>
       </>
     );
   }
@@ -307,8 +307,8 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
     if (ridge.kind === "backfilling") {
       return (
         <div className="mt-5 rounded-lg border border-border-light bg-bg-muted px-3.5 py-3">
-          <p className="m-0 text-[12px] font-medium text-text-secondary">{t("bookOpenCard.chapterBackfilling")}</p>
-          <p className="mt-1 text-[11px] leading-[1.7] text-text-muted">{t("bookOpenCard.chapterBackfillingBody")}</p>
+          <p className="m-0 text-caption font-medium text-text-secondary">{t("bookOpenCard.chapterBackfilling")}</p>
+          <p className="mt-1 text-caption leading-[1.7] text-text-muted">{t("bookOpenCard.chapterBackfillingBody")}</p>
         </div>
       );
     }
@@ -316,8 +316,8 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
     const body = ridge.kind === "peak" ? t("bookOpenCard.chapterPeakBody") : t("bookOpenCard.chapterFlatBody");
     return (
       <div className="mt-5">
-        <p className="m-0 text-[12.5px] font-medium text-text-primary">{peakLine}</p>
-        <p className="mt-1 text-[11px] leading-[1.7] text-text-muted">{body}</p>
+        <p className="m-0 text-body font-medium text-text-primary">{peakLine}</p>
+        <p className="mt-1 text-caption leading-[1.7] text-text-muted">{body}</p>
         <RidgeChart bars={ridge.bars} className="mt-3" />
       </div>
     );
@@ -338,7 +338,7 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
         </div>
         <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
           {slices.map((slice) => (
-            <span key={slice.band ?? "unlisted"} className="inline-flex items-center gap-1.5 text-[10px] text-text-muted">
+            <span key={slice.band ?? "unlisted"} className="inline-flex items-center gap-1.5 text-micro text-text-muted">
               <i className="size-2 shrink-0 rounded-[2.5px]" style={{ background: slice.color }} aria-hidden="true" />
               {slice.band === null ? t("bookDifficulty.bandUnlisted") : t("bookDifficulty.bandName", { band: slice.band })}
             </span>
@@ -356,7 +356,7 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
         <button
           type="button"
           onClick={() => setDisclosureOpen((v) => !v)}
-          className="flex items-center gap-1 text-[11.5px] font-medium text-accent-text touch:min-h-11"
+          className="flex items-center gap-1 text-caption font-medium text-accent-text touch:min-h-11"
         >
           {t("bookOpenCard.disclosureToggle")}
           {disclosureOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
@@ -368,7 +368,7 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
              column enough width to still be a bar rather than a stub, so the
              row stays on one line and no column is dropped. */
           <div className="mt-3 border-t border-border-light">
-            <div className="grid grid-cols-[minmax(78px,1.1fr)_54px_62px_1fr] items-center gap-2 border-b border-border-light py-1.5 text-[9.5px] tracking-[0.03em] text-text-muted md:grid-cols-[minmax(120px,1.2fr)_70px_90px_1fr]">
+            <div className="grid grid-cols-[minmax(78px,1.1fr)_54px_62px_1fr] items-center gap-2 border-b border-border-light py-1.5 text-micro tracking-[0.03em] text-text-muted md:grid-cols-[minmax(120px,1.2fr)_70px_90px_1fr]">
               <span>{t("bookOpenCard.disclosureColBand")}</span>
               <span>{t("bookOpenCard.disclosureColShare")}</span>
               <span>{t("bookOpenCard.disclosureColPassRate")}</span>
@@ -376,20 +376,20 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
             </div>
             {rows.map((row) => (
               <div key={row.band} className="grid grid-cols-[minmax(78px,1.1fr)_54px_62px_1fr] items-center gap-2 border-b border-border-light py-1.5 md:grid-cols-[minmax(120px,1.2fr)_70px_90px_1fr]">
-                <span className="text-[11px] text-text-secondary">{t("bookDifficulty.bandName", { band: row.band })}</span>
-                <span className="text-[11px] tabular-nums text-text-secondary">{row.bookSharePercent}%</span>
-                <span className="text-[11px] tabular-nums text-text-secondary">
+                <span className="text-caption text-text-secondary">{t("bookDifficulty.bandName", { band: row.band })}</span>
+                <span className="text-caption tabular-nums text-text-secondary">{row.bookSharePercent}%</span>
+                <span className="text-caption tabular-nums text-text-secondary">
                   {row.passRatePercent === null ? "—" : `${row.passRatePercent}%`}
                 </span>
                 <span className="h-2 rounded-[2px] bg-accent/70" style={{ width: `${Math.max(row.contributionWidthPercent, 4)}%` }} />
               </div>
             ))}
-            <div className="flex items-center justify-between py-1.5 text-[11px] font-medium text-text-primary">
+            <div className="flex items-center justify-between py-1.5 text-caption font-medium text-text-primary">
               <span>{t("bookOpenCard.disclosureSum")}</span>
               <span className="tabular-nums">{weightedPercent}%</span>
             </div>
-            <p className="mt-1 text-[10px] leading-[1.7] text-text-muted">{t("bookOpenCard.disclosureFootnote1")}</p>
-            <p className="mt-1 text-[10px] leading-[1.7] text-text-muted">{t("bookOpenCard.disclosureFootnote2")}</p>
+            <p className="mt-1 text-caption leading-[1.7] text-text-muted">{t("bookOpenCard.disclosureFootnote1")}</p>
+            <p className="mt-1 text-caption leading-[1.7] text-text-muted">{t("bookOpenCard.disclosureFootnote2")}</p>
           </div>
         ) : null}
       </div>
@@ -407,7 +407,7 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
     if (hours !== null) {
       parts.push(t(`bookOpenCard.${hoursKey}`, { wpm: Math.round(wpm ?? 0), hours }));
     }
-    return <p className="mt-4 text-[11px] leading-[1.7] text-text-muted">{parts.join(" · ")}</p>;
+    return <p className="mt-4 text-caption leading-[1.7] text-text-muted">{parts.join(" · ")}</p>;
   }
 
   function renderInsufficientRecord() {
@@ -415,14 +415,14 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
     const bookOnlyPercent = roundPercent(hardShare(difficulty));
     return (
       <>
-        <p className="m-0 font-serif text-[18px] leading-[1.6] text-text-primary">
+        <p className="m-0 font-serif text-title leading-[1.6] text-text-primary">
           {splitEmphasis(t("bookOpenCard.verdictBookOnlyHard", { percent: markEmphasis(bookOnlyPercent) })).map((part, index) => (
             part.emphasis
               ? <strong key={index} className="font-semibold text-accent-text">{part.text}</strong>
               : <span key={index}>{part.text}</span>
           ))}
         </p>
-        <p className="mt-2.5 max-w-[480px] text-[11px] leading-[1.8] text-text-secondary">
+        <p className="mt-2.5 max-w-[480px] text-caption leading-[1.8] text-text-secondary">
           {t("bookOpenCard.insufficientNote")}
         </p>
         {renderChapterBlock()}
@@ -446,7 +446,7 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
     });
     return (
       <>
-        <p className="m-0 font-serif text-[18px] leading-[1.6] text-text-primary">
+        <p className="m-0 font-serif text-title leading-[1.6] text-text-primary">
           {splitEmphasis(verdictLine).map((part, index) => (
             part.emphasis
               ? <strong key={index} className="font-semibold text-accent-text">{part.text}</strong>
@@ -454,7 +454,7 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
           ))}
         </p>
         {referenceLine ? (
-          <p className="mt-1.5 text-[12px] leading-[1.7] text-text-secondary">{referenceLine}</p>
+          <p className="mt-1.5 text-caption leading-[1.7] text-text-secondary">{referenceLine}</p>
         ) : null}
         {renderChapterBlock()}
         {renderBandBar()}
@@ -503,13 +503,13 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
         >
           <X size={15} />
         </button>
-        <p className="m-0 max-w-[420px] pr-8 text-[13px] font-medium text-text-muted touch:pr-14">{book.title}</p>
+        <p className="m-0 max-w-[420px] pr-8 text-body font-medium text-text-muted touch:pr-14">{book.title}</p>
 
         {showStaleBanner ? (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-bg-muted px-3.5 py-3">
             <div className="flex items-start gap-2">
               <AlertCircle size={14} className="mt-0.5 shrink-0 text-warning" />
-              <p className="m-0 max-w-[380px] text-[11px] leading-[1.7] text-text-secondary">{t("bookOpenCard.staleNote")}</p>
+              <p className="m-0 max-w-[380px] text-caption leading-[1.7] text-text-secondary">{t("bookOpenCard.staleNote")}</p>
             </div>
             <Button size="sm" onClick={() => void compute()}>{t("bookOpenCard.recompute")}</Button>
           </div>
@@ -521,7 +521,7 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
           <button
             type="button"
             onClick={onHideForever}
-            className="text-[11.5px] text-text-muted hover:text-text-secondary touch:inline-flex touch:min-h-11 touch:items-center"
+            className="text-caption text-text-muted hover:text-text-secondary touch:inline-flex touch:min-h-11 touch:items-center"
           >
             {t("bookOpenCard.hideForever")}
           </button>

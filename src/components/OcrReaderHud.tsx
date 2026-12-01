@@ -101,7 +101,7 @@ export default function OcrReaderHud({
       className="pointer-events-auto flex max-w-[min(680px,calc(100%_-_24px))] items-center gap-3 rounded-md border border-border bg-bg-surface px-3 py-2 shadow-popover"
     >
       {icon}
-      <p className="min-w-0 flex-1 text-[12px] leading-5 text-text-secondary">{message}</p>
+      <p className="min-w-0 flex-1 text-caption leading-5 text-text-secondary">{message}</p>
       <div className="flex shrink-0 items-center gap-2">{action}</div>
       <button
         type="button"

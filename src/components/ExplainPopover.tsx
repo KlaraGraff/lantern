@@ -407,13 +407,13 @@ export default function ExplainPopover({
   const explainBody = (
     <>
       <div className="border-l-2 border-accent pl-3 pt-3 pb-1">
-        <p className="text-[12px] italic text-text-muted line-clamp-3">{text}</p>
+        <p className="text-caption italic text-text-muted line-clamp-3">{text}</p>
       </div>
 
       {/* Cache-hit replay marker — content appeared at once, not streamed */}
       {fromCache && cachedAt != null && (
         <div className="pl-3 pt-1">
-          <span className="text-[12px] text-text-muted">
+          <span className="text-caption text-text-muted">
             {t("explain.cachedAt", { when: timeAgo(cachedAt) })}
           </span>
         </div>
@@ -422,12 +422,12 @@ export default function ExplainPopover({
       {aiError === "AI_NOT_CONFIGURED" ? (
         <div className="flex flex-col gap-3 py-3 text-left">
           <div>
-            <p className="text-[13px] font-medium text-text-primary">{t("ai.notConfiguredExplain.title")}</p>
-            <p className="mt-1 text-[12px] leading-5 text-text-muted">{t("ai.notConfiguredExplain.body")}</p>
+            <p className="text-body font-medium text-text-primary">{t("ai.notConfiguredExplain.title")}</p>
+            <p className="mt-1 text-caption leading-5 text-text-muted">{t("ai.notConfiguredExplain.body")}</p>
           </div>
           <button
             onClick={() => void openAiSettings()}
-            className="flex items-center gap-1.5 self-start text-[13px] font-medium text-accent-text hover:opacity-70 cursor-pointer touch:min-h-11 touch:text-[14px]"
+            className="flex items-center gap-1.5 self-start text-body font-medium text-accent-text hover:opacity-70 cursor-pointer touch:min-h-11 touch:text-callout"
           >
             <Settings size={14} />
             {t("ai.notConfiguredExplain.connect")}
@@ -437,34 +437,34 @@ export default function ExplainPopover({
             {dictState === "idle" ? (
               <button
                 onClick={checkLocalDictionary}
-                className="flex items-center gap-1.5 text-[12px] font-medium text-text-secondary hover:text-accent-text cursor-pointer touch:min-h-11 touch:text-[13px]"
+                className="flex items-center gap-1.5 text-caption font-medium text-text-secondary hover:text-accent-text cursor-pointer touch:min-h-11 touch:text-body"
               >
                 <BookOpenCheck size={13} />
                 {t("ai.notConfiguredExplain.checkDictionary")}
               </button>
             ) : dictState === "loading" ? (
-              <div className="flex items-center gap-1.5 text-[12px] text-text-muted">
+              <div className="flex items-center gap-1.5 text-caption text-text-muted">
                 <Loader2 size={13} className="animate-spin" />
                 {t("ai.notConfiguredExplain.dictLoading")}
               </div>
             ) : dictState === "notFound" ? (
-              <p className="text-[12px] text-text-muted">{t("ai.notConfiguredExplain.dictNotFound")}</p>
+              <p className="text-caption text-text-muted">{t("ai.notConfiguredExplain.dictNotFound")}</p>
             ) : (
               <div>
-                <p className="text-[10px] font-medium uppercase tracking-[0.5px] text-text-muted">
+                <p className="text-micro font-medium uppercase tracking-[0.5px] text-text-muted">
                   {t("ai.notConfiguredExplain.dictLabel")}
                 </p>
-                <p className="mt-1 text-[13px] leading-5 text-text-primary">{dictText}</p>
+                <p className="mt-1 text-body leading-5 text-text-primary">{dictText}</p>
               </div>
             )}
           </div>
         </div>
       ) : aiError ? (
         <div className="flex flex-col items-center gap-2 py-4 text-center">
-          <p className="text-[13px] text-text-muted">{t(aiErrorMessageKey(aiError))}</p>
+          <p className="text-body text-text-muted">{t(aiErrorMessageKey(aiError))}</p>
           <button
             onClick={() => void openAiSettings()}
-            className="flex items-center gap-1.5 text-[13px] font-medium text-accent-text hover:opacity-70 cursor-pointer touch:min-h-11 touch:text-[14px]"
+            className="flex items-center gap-1.5 text-body font-medium text-accent-text hover:opacity-70 cursor-pointer touch:min-h-11 touch:text-callout"
           >
             <Settings size={14} />
             {t("ai.openSettings")}
@@ -474,16 +474,16 @@ export default function ExplainPopover({
       ) : streaming && !content ? (
         <div className="flex items-center gap-1.5 py-3">
           <Loader2 size={14} className="animate-spin text-text-muted" />
-          <span className="text-[13px] text-text-muted">{t("explain.thinking")}</span>
+          <span className="text-body text-text-muted">{t("explain.thinking")}</span>
         </div>
       ) : streamError ? (
         <div className="flex flex-col items-center gap-2 py-3 text-center">
-          <p className="text-[13px] text-text-muted">{t("ai.requestFailed")}</p>
+          <p className="text-body text-text-muted">{t("ai.requestFailed")}</p>
           <AiRetryButton onClick={retry} />
         </div>
       ) : (
         <div className="pt-2.5">
-          <AiMarkdown size="compact" streaming={streaming} className="text-[13px] text-text-primary">
+          <AiMarkdown size="compact" streaming={streaming} className="text-body text-text-primary">
             {content}
           </AiMarkdown>
           {streaming && (
@@ -505,7 +505,7 @@ export default function ExplainPopover({
           <button
             onClick={handleSave}
             disabled={saved}
-            className="flex items-center gap-1.5 text-[13px] font-medium cursor-pointer text-accent-text hover:opacity-70 disabled:opacity-50 disabled:cursor-default touch:min-h-11 touch:text-[14px]"
+            className="flex items-center gap-1.5 text-body font-medium cursor-pointer text-accent-text hover:opacity-70 disabled:opacity-50 disabled:cursor-default touch:min-h-11 touch:text-callout"
           >
             {saved ? <Check size={14} className="motion-check-pop" /> : <BookmarkPlus size={14} />}
             {saved ? t("lookup.saved") : t("lookup.saveToDict")}
@@ -517,7 +517,7 @@ export default function ExplainPopover({
           <button
             onClick={handleSaveExplanation}
             disabled={!savedId || explanationSaved}
-            className="flex items-center gap-1.5 text-[13px] font-medium cursor-pointer text-accent-text hover:opacity-70 disabled:opacity-50 disabled:cursor-default touch:min-h-11 touch:text-[14px]"
+            className="flex items-center gap-1.5 text-body font-medium cursor-pointer text-accent-text hover:opacity-70 disabled:opacity-50 disabled:cursor-default touch:min-h-11 touch:text-callout"
           >
             {explanationSaved ? <Check size={14} className="motion-check-pop" /> : <BookmarkPlus size={14} />}
             {explanationSaved ? t("explain.explanationSaved") : t("explain.saveExplanation")}
@@ -534,7 +534,7 @@ export default function ExplainPopover({
               onAskFollowUp(quote, cfi, focusWordFor(text));
               onClose();
             }}
-            className="flex items-center gap-1.5 text-[13px] font-medium cursor-pointer text-text-secondary hover:text-accent-text touch:min-h-11 touch:text-[14px]"
+            className="flex items-center gap-1.5 text-body font-medium cursor-pointer text-text-secondary hover:text-accent-text touch:min-h-11 touch:text-callout"
           >
             <MessageSquareMore size={14} />
             {t("lookup.askFollowUp")}
@@ -543,7 +543,7 @@ export default function ExplainPopover({
       </div>
       <button
         onClick={handleCopy}
-        className="flex items-center gap-1.5 text-[13px] font-medium cursor-pointer text-text-muted hover:opacity-70 touch:min-h-11 touch:text-[14px]"
+        className="flex items-center gap-1.5 text-body font-medium cursor-pointer text-text-muted hover:opacity-70 touch:min-h-11 touch:text-callout"
       >
         {copied ? <Check size={14} className="motion-check-pop" /> : <Copy size={14} />}
         {copied ? t("explain.copied") : t("explain.copy")}
@@ -560,7 +560,7 @@ export default function ExplainPopover({
         <div className="sticky top-0 z-10 flex items-center justify-between bg-accent-bg px-4 py-3 border-b border-border/40">
           <div className="flex items-center gap-2">
             <WandSparkles size={16} className="text-accent-text" />
-            <span className="text-[15px] font-medium text-accent-text tracking-[-0.15px]">
+            <span className="text-subhead font-medium text-accent-text tracking-[-0.15px]">
               {customAction?.name ?? t("explain.title")}
             </span>
           </div>
@@ -607,7 +607,7 @@ export default function ExplainPopover({
       <div className="flex items-center justify-between px-4 pt-3 pb-2.5 bg-accent-bg rounded-t-xl border-b border-border/40">
         <div className="flex items-center gap-2">
           <WandSparkles size={16} className="text-accent-text" />
-          <span className="text-[14px] font-medium text-accent-text tracking-[-0.15px]">
+          <span className="text-callout font-medium text-accent-text tracking-[-0.15px]">
             {customAction?.name ?? t("explain.title")}
           </span>
         </div>

@@ -94,7 +94,7 @@ export default function EditMetadataModal({
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <div className="motion-dialog surface-dialog w-[400px] max-w-[calc(100vw-32px)] p-6">
-        <h3 className="text-[18px] font-semibold text-text-primary mb-5">
+        <h3 className="text-title font-semibold text-text-primary mb-5">
           {t("editInfo.title")}
         </h3>
 
@@ -108,16 +108,16 @@ export default function EditMetadataModal({
               )}
             </div>
             <div className="min-w-0">
-              <p className="mb-2 text-[13px] font-medium text-text-secondary">{t("editInfo.cover")}</p>
+              <p className="mb-2 text-body font-medium text-text-secondary">{t("editInfo.cover")}</p>
               <Button variant="secondary" size="sm" onClick={() => { void chooseCover(); }}>
                 <ImagePlus size={14} />
                 {t("editInfo.changeCover")}
               </Button>
-              <p className="mt-2 text-[11px] leading-4 text-text-muted">{t("editInfo.coverHint")}</p>
+              <p className="mt-2 text-caption leading-4 text-text-muted">{t("editInfo.coverHint")}</p>
             </div>
           </div>
           <div>
-            <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
+            <label className="block text-body font-medium text-text-secondary mb-1.5">
               {t("editInfo.bookTitle")}
             </label>
             <Input
@@ -127,7 +127,7 @@ export default function EditMetadataModal({
             />
           </div>
           <div>
-            <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
+            <label className="block text-body font-medium text-text-secondary mb-1.5">
               {t("editInfo.bookAuthor")}
             </label>
             <Input
@@ -137,7 +137,7 @@ export default function EditMetadataModal({
           </div>
         </div>
 
-        {error && <p role="alert" className="mt-3 text-[12px] text-danger-text">{error}</p>}
+        {error && <p role="alert" className="mt-3 text-caption text-danger-text">{error}</p>}
 
         <div className="flex justify-end gap-3 mt-6">
           <Button variant="ghost" size="md" onClick={onClose}>

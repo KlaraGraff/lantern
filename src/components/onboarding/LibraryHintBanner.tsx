@@ -62,7 +62,7 @@ export default function LibraryHintBanner() {
 
   return (
     <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-bg-muted px-page py-2">
-      <div className="flex min-w-0 items-center gap-2 text-[12px] text-text-secondary">
+      <div className="flex min-w-0 items-center gap-2 text-caption text-text-secondary">
         <AlertCircle size={14} className="shrink-0 text-text-muted" />
         {/* Wraps rather than truncates. Both hints spend their second half
             saying what stops working — "…查词和解释暂时用不了" — and a phone
@@ -74,7 +74,7 @@ export default function LibraryHintBanner() {
       <button
         type="button"
         onClick={() => openSettings(reason === "aiNotConfigured" ? "services" : "general")}
-        className="tap-44 shrink-0 text-[12px] font-medium text-accent-text hover:opacity-70"
+        className="tap-44 shrink-0 text-caption font-medium text-accent-text hover:opacity-70"
       >
         {t("home.onboardingHint.openSettings")}
       </button>

@@ -61,7 +61,7 @@ export default function CardEvidencePanel({ slot, load }: CardEvidencePanelProps
 
   if (loading) {
     return (
-      <div className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-bg-muted px-2.5 py-2 text-[11.5px] text-text-muted">
+      <div className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-bg-muted px-2.5 py-2 text-caption text-text-muted">
         <Loader2 size={12} className="animate-spin" />
         {t("profile.evidence.loading")}
       </div>
@@ -70,7 +70,7 @@ export default function CardEvidencePanel({ slot, load }: CardEvidencePanelProps
 
   if (failed || !evidence) {
     return (
-      <div className="mt-1.5 rounded-lg bg-bg-muted px-2.5 py-2 text-[11.5px] leading-[1.65] text-text-muted">
+      <div className="mt-1.5 rounded-lg bg-bg-muted px-2.5 py-2 text-caption leading-[1.65] text-text-muted">
         {t("profile.evidence.unavailable")}
       </div>
     );
@@ -81,10 +81,10 @@ export default function CardEvidencePanel({ slot, load }: CardEvidencePanelProps
       {/* Where this sits in the chain — records to conclusion to prompt. The
           reader is one click deep into "凭什么这么说我"; the answer is only
           honest if the destination of the sentence is on screen too. */}
-      <p className="mb-2 text-[11px] leading-[1.6] text-text-muted">{t("profile.evidence.chain")}</p>
+      <p className="mb-2 text-caption leading-[1.6] text-text-muted">{t("profile.evidence.chain")}</p>
       <EvidenceBody kind={evidence.kind} payload={evidence.payload} />
       {evidence.capturedAt !== null && (
-        <p className="mt-2 border-t border-border-light pt-1.5 text-[10.8px] leading-[1.6] text-text-placeholder">
+        <p className="mt-2 border-t border-border-light pt-1.5 text-caption leading-[1.6] text-text-placeholder">
           {t("profile.evidence.capturedAt", { when: timeAgo(evidence.capturedAt) })}
         </p>
       )}
@@ -109,12 +109,12 @@ function EvidenceBody({ kind, payload }: { kind: string; payload: EvidencePayloa
 
 function UnknownBody() {
   const { t } = useTranslation();
-  return <p className="text-[11.5px] leading-[1.65] text-text-muted">{t("profile.evidence.unavailable")}</p>;
+  return <p className="text-caption leading-[1.65] text-text-muted">{t("profile.evidence.unavailable")}</p>;
 }
 
 /** Section label above a list of records. */
 function Summary({ children }: { children: React.ReactNode }) {
-  return <p className="text-[11.8px] font-medium leading-[1.65] text-text-secondary">{children}</p>;
+  return <p className="text-caption font-medium leading-[1.65] text-text-secondary">{children}</p>;
 }
 
 function FollowupBody({ payload }: { payload: FollowupEvidence }) {
@@ -125,14 +125,14 @@ function FollowupBody({ payload }: { payload: FollowupEvidence }) {
       <Summary>{t("profile.evidence.followup.summary", { count: payload.count })}</Summary>
       {examples.length > 0 && (
         <>
-          <p className="mt-1.5 text-[11px] leading-[1.6] text-text-muted">
+          <p className="mt-1.5 text-caption leading-[1.6] text-text-muted">
             {t("profile.evidence.followup.sampleNote", { count: examples.length })}
           </p>
           <ul className="mt-1.5 flex flex-col gap-1.5">
             {examples.map((example, index) => (
               <li key={index} className="rounded-md bg-bg-surface px-2 py-1.5">
-                <p className="text-[11.3px] leading-[1.6] text-text-muted">“{example.passage}”</p>
-                <p className="mt-0.5 text-[11.8px] leading-[1.6] text-text-primary">{example.question}</p>
+                <p className="text-caption leading-[1.6] text-text-muted">“{example.passage}”</p>
+                <p className="mt-0.5 text-caption leading-[1.6] text-text-primary">{example.question}</p>
               </li>
             ))}
           </ul>
@@ -160,11 +160,11 @@ function LookupPatternBody({ payload }: { payload: LookupPatternEvidence }) {
         <ul className="mt-1.5 flex flex-col gap-1">
           {bands.map(({ band, count }) => (
             <li key={band} className="flex items-center gap-2">
-              <span className="w-[4.5rem] shrink-0 text-[11.2px] text-text-muted">
+              <span className="w-[4.5rem] shrink-0 text-caption text-text-muted">
                 {t("bookDifficulty.bandName", { band })}
               </span>
               <span className="h-1.5 min-w-[2px] rounded-full bg-lavender" style={{ width: `${(count / classified) * 60}%` }} />
-              <span className="text-[11px] tabular-nums text-text-placeholder">
+              <span className="text-caption tabular-nums text-text-placeholder">
                 {t("profile.evidence.lookup.bandCount", { count })}
               </span>
             </li>
@@ -173,12 +173,12 @@ function LookupPatternBody({ payload }: { payload: LookupPatternEvidence }) {
       )}
       {words.length > 0 && (
         <>
-          <p className="mt-2 text-[11px] leading-[1.6] text-text-muted">
+          <p className="mt-2 text-caption leading-[1.6] text-text-muted">
             {t("profile.evidence.lookup.sampleNote", { count: words.length })}
           </p>
           <div className="mt-1 flex flex-wrap gap-1">
             {words.map((word) => (
-              <span key={word} className="rounded-md bg-bg-surface px-1.5 py-0.5 text-[11.3px] text-text-primary">
+              <span key={word} className="rounded-md bg-bg-surface px-1.5 py-0.5 text-caption text-text-primary">
                 {word}
               </span>
             ))}
@@ -198,12 +198,12 @@ function ExampleSourceBody({ payload }: { payload: ExampleSourceEvidence }) {
       <ul className="mt-1.5 flex flex-col gap-1">
         {books.map((book, index) => (
           <li key={index} className="flex items-baseline gap-2 rounded-md bg-bg-surface px-2 py-1.5">
-            <span className="min-w-0 flex-1 truncate text-[11.8px] text-text-primary">{book.title}</span>
+            <span className="min-w-0 flex-1 truncate text-caption text-text-primary">{book.title}</span>
             {/* Capped rather than `shrink-0`: a long author name would
                 otherwise eat the whole row on a phone and leave the title,
                 which is what the row is about, truncated to nothing. */}
-            <span className="max-w-[40%] shrink-0 truncate text-[11.2px] text-text-muted">{book.author}</span>
-            <span className="shrink-0 text-[11px] tabular-nums text-text-placeholder">
+            <span className="max-w-[40%] shrink-0 truncate text-caption text-text-muted">{book.author}</span>
+            <span className="shrink-0 text-caption tabular-nums text-text-placeholder">
               {t("profile.evidence.exampleSource.share", { share: Math.round((book.share ?? 0) * 100) })}
             </span>
           </li>
@@ -219,12 +219,12 @@ function ReplyPacingBody({ payload }: { payload: ReplyPacingEvidence }) {
     <>
       <Summary>{t("profile.evidence.replyPacing.summary", { count: payload.count })}</Summary>
       <ul className="mt-1.5 flex flex-col gap-1">
-        <li className="rounded-md bg-bg-surface px-2 py-1.5 text-[11.5px] leading-[1.6] text-text-primary">
+        <li className="rounded-md bg-bg-surface px-2 py-1.5 text-caption leading-[1.6] text-text-primary">
           {t("profile.evidence.replyPacing.averageLength", {
             chars: Math.round(payload.average_question_length ?? 0),
           })}
         </li>
-        <li className="rounded-md bg-bg-surface px-2 py-1.5 text-[11.5px] leading-[1.6] text-text-primary">
+        <li className="rounded-md bg-bg-surface px-2 py-1.5 text-caption leading-[1.6] text-text-primary">
           {t("profile.evidence.replyPacing.singleTurn", {
             share: Math.round((payload.single_turn_share ?? 0) * 100),
           })}

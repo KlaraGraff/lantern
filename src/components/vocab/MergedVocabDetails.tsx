@@ -37,7 +37,7 @@ function Encounter({
   const bookless = isBooklessVocabRow(row);
   return (
     <div className="rounded-md border border-border-light bg-bg-muted px-2.5 py-2">
-      <div className="flex items-center gap-1.5 text-[10px] text-text-muted">
+      <div className="flex items-center gap-1.5 text-caption text-text-muted">
         {bookless ? <ClipboardList size={10} className="shrink-0" /> : <BookOpen size={10} className="shrink-0" />}
         <span className="max-w-[180px] truncate">{vocabSourceText(row, t)}</span>
         {row.chapter && <>
@@ -50,14 +50,14 @@ function Encounter({
           <button
             type="button"
             onClick={onOpen}
-            className="ml-auto flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[10px] text-accent-text hover:bg-accent-bg cursor-pointer"
+            className="ml-auto flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-caption text-accent-text hover:bg-accent-bg cursor-pointer"
           >
             {t("vocab.merged.backToSource")}
           </button>
         )}
       </div>
       {sentence && (
-        <p className="mt-1.5 font-serif text-[12px] leading-[1.7] text-text-secondary">
+        <p className="mt-1.5 font-serif text-caption leading-[1.7] text-text-secondary">
           {marked
             ? <>{marked.before}<mark className="rounded bg-accent-bg px-0.5 font-semibold text-accent-text">{marked.answer}</mark>{marked.after}</>
             : sentence}
@@ -89,34 +89,34 @@ export default function MergedVocabDetails({
         onOpenInReader={isBooklessVocabRow(entry.primary) ? undefined : () => onOpenRow(entry.primary)}
         afterDefinition={entry.altRows.length > 0 && (
           <details className="rounded-md border border-dashed border-border bg-bg-muted px-2.5 py-2">
-            <summary className="cursor-pointer text-[11px] text-accent-text">
+            <summary className="cursor-pointer text-caption text-accent-text">
               {t("vocab.merged.altDefinitions", { count: entry.altRows.length })}
             </summary>
             {entry.altRows.map((row) => (
               <div key={row.id} className="mt-2 border-t border-border-light pt-2">
-                <p className="text-[12px] leading-[1.6] text-text-secondary">
+                <p className="text-caption leading-[1.6] text-text-secondary">
                   {glossOf(parseDefinition(row.definition).definition)}
                 </p>
-                <div className="mt-1 flex items-center gap-2 text-[10px] text-text-muted">
+                <div className="mt-1 flex items-center gap-2 text-caption text-text-muted">
                   <span className="min-w-0 truncate">
                     {t("vocab.entry.savedIn", { source: vocabSourceText(row, t) })}
                   </span>
                   <button
                     type="button"
                     onClick={() => onSetPrimary(row.id)}
-                    className="ml-auto flex h-5 shrink-0 items-center rounded px-1.5 text-[10px] text-accent-text hover:bg-accent-bg cursor-pointer"
+                    className="ml-auto flex h-5 shrink-0 items-center rounded px-1.5 text-caption text-accent-text hover:bg-accent-bg cursor-pointer"
                   >
                     {t("vocab.merged.makePrimary")}
                   </button>
                 </div>
               </div>
             ))}
-            <p className="mt-2 text-[10px] leading-[1.5] text-text-muted">{t("vocab.merged.altHint")}</p>
+            <p className="mt-2 text-caption leading-[1.5] text-text-muted">{t("vocab.merged.altHint")}</p>
           </details>
         )}
         encounters={(
           <section className="flex flex-col gap-1.5">
-            <h3 className="text-[10px] font-semibold uppercase tracking-[0.4px] text-text-muted">
+            <h3 className="text-micro font-semibold uppercase tracking-[0.4px] text-text-muted">
               {t(mixedSources ? "vocab.merged.encountersMixed" : "vocab.merged.encounters", { count: bookCount })}
             </h3>
             {entry.rows.map((row) => (

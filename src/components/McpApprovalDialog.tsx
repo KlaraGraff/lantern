@@ -139,16 +139,16 @@ export default function McpApprovalDialog() {
                 <Icon size={18} />
               </div>
               <div className="min-w-0">
-                <h2 id={titleId} className="text-[16px] font-semibold text-text-primary">
+                <h2 id={titleId} className="text-subhead font-semibold text-text-primary">
                   {t(isPaid ? "mcpApproval.paidTitle" : "mcpApproval.irreversibleTitle")}
                 </h2>
-                <p id={descriptionId} className="mt-1 break-words text-[13px] leading-5 text-text-secondary">
+                <p id={descriptionId} className="mt-1 break-words text-body leading-5 text-text-secondary">
                   {confirmation.effect}
                 </p>
               </div>
             </div>
 
-            <dl className="mt-4 grid gap-2 rounded-md border border-border bg-bg-muted/40 p-3 text-[12px] leading-5">
+            <dl className="mt-4 grid gap-2 rounded-md border border-border bg-bg-muted/40 p-3 text-caption leading-5">
               <div>
                 <dt className="font-medium text-text-muted">{t("mcpApproval.scope")}</dt>
                 <dd className="break-words text-text-primary">{confirmation.scope}</dd>
@@ -176,11 +176,11 @@ export default function McpApprovalDialog() {
             </dl>
 
             {requests.length > 1 && (
-              <p className="mt-3 text-[12px] text-text-muted">
+              <p className="mt-3 text-caption text-text-muted">
                 {t("mcpApproval.remaining", { count: requests.length - 1 })}
               </p>
         )}
-            {error && <p role="alert" className="mt-3 text-[12px] text-danger-text">{t("mcpApproval.error")}</p>}
+            {error && <p role="alert" className="mt-3 text-caption text-danger-text">{t("mcpApproval.error")}</p>}
 
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="secondary" size="md" disabled={busy !== null} onClick={() => void resolve("reject")}>

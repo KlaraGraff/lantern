@@ -52,7 +52,7 @@ export default function WeaveCard({ interaction, item, onAction, onClose }: Weav
     }
   };
 
-  const button = "rounded-md px-2.5 py-1.5 text-[12px] font-medium disabled:opacity-50";
+  const button = "rounded-md px-2.5 py-1.5 text-caption font-medium disabled:opacity-50";
   return (
     <div
       ref={ref}
@@ -62,7 +62,7 @@ export default function WeaveCard({ interaction, item, onAction, onClose }: Weav
       style={{ width: CARD_WIDTH }}
     >
       <div className="flex items-center gap-2 border-b border-border/60 bg-accent-bg px-4 py-2">
-        <h2 className="min-w-0 flex-1 text-[13px] font-semibold leading-5 text-accent-text">
+        <h2 className="min-w-0 flex-1 text-body font-semibold leading-5 text-accent-text">
           {t("learningCard.weave.title")}
         </h2>
         <button
@@ -75,10 +75,10 @@ export default function WeaveCard({ interaction, item, onAction, onClose }: Weav
         </button>
       </div>
       <div className="px-4 py-3">
-        <p className="font-serif text-[18px] font-semibold text-text-primary">{item.english}</p>
-        <p className="mt-1 text-[14px] leading-5 text-text-primary">{item.quote}</p>
+        <p className="font-serif text-title font-semibold text-text-primary">{item.english}</p>
+        <p className="mt-1 text-callout leading-5 text-text-primary">{item.quote}</p>
         {item.inVocab && (
-          <p className="mt-2 text-[11px] leading-4 text-text-muted">{t("learningCard.weave.inVocab")}</p>
+          <p className="mt-2 text-caption leading-4 text-text-muted">{t("learningCard.weave.inVocab")}</p>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 px-3 py-2">

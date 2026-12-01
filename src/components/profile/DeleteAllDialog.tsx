@@ -45,15 +45,15 @@ export default function DeleteAllDialog({ onCancel, onConfirm }: DeleteAllDialog
       onPointerDown={(event) => event.target === event.currentTarget && !busy && onCancel()}
     >
       <div ref={dialogRef} role="dialog" aria-modal="true" className="w-[440px] max-w-full rounded-xl border border-border bg-bg-surface shadow-card p-5">
-        <h2 className="text-[15.5px] font-semibold text-text-primary">{t("profile.deleteAll.title")}</h2>
-        <p className="mt-1.5 text-[12.5px] leading-[1.65] text-text-secondary">{t("profile.deleteAll.body")}</p>
+        <h2 className="text-subhead font-semibold text-text-primary">{t("profile.deleteAll.title")}</h2>
+        <p className="mt-1.5 text-body leading-[1.65] text-text-secondary">{t("profile.deleteAll.body")}</p>
         <div className="mt-4 flex items-center justify-end gap-2">
           <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>{t("common.cancel")}</Button>
           <button
             type="button"
             disabled={busy}
             onClick={() => void confirm()}
-            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-danger px-3 text-[13px] font-medium text-white transition-colors hover:bg-danger-hover disabled:pointer-events-none disabled:opacity-50"
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-danger px-3 text-body font-medium text-white transition-colors hover:bg-danger-hover disabled:pointer-events-none disabled:opacity-50"
           >
             {busy && <Loader2 size={14} className="animate-spin" />}
             {t("profile.deleteAll.confirm")}

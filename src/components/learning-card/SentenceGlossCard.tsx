@@ -56,7 +56,7 @@ export default function SentenceGlossCard({ interaction, item, onAction, onClose
     }
   };
 
-  const button = "whitespace-nowrap rounded-md px-2.5 py-1.5 text-[12px] font-medium disabled:opacity-50";
+  const button = "whitespace-nowrap rounded-md px-2.5 py-1.5 text-caption font-medium disabled:opacity-50";
   return (
     <div
       ref={ref}
@@ -67,7 +67,7 @@ export default function SentenceGlossCard({ interaction, item, onAction, onClose
       style={{ width }}
     >
       <div className="flex items-center gap-2 border-b border-border/60 bg-accent-bg px-4 py-2">
-        <h2 className="min-w-0 flex-1 text-[13px] font-semibold leading-5 text-accent-text">
+        <h2 className="min-w-0 flex-1 text-body font-semibold leading-5 text-accent-text">
           {t("learningCard.sentenceGloss.title")}
         </h2>
         <button
@@ -80,8 +80,8 @@ export default function SentenceGlossCard({ interaction, item, onAction, onClose
         </button>
       </div>
       <div className="max-h-[40vh] overflow-y-auto px-4 py-3">
-        <p lang="zh-Hans" className="text-[14px] leading-6 text-text-primary">{item.translation}</p>
-        <p className="mt-2 text-[11px] leading-4 text-text-muted">
+        <p lang="zh-Hans" className="text-callout leading-6 text-text-primary">{item.translation}</p>
+        <p className="mt-2 text-caption leading-4 text-text-muted">
           {t(`learningCard.sentenceGloss.reason.${item.reason}`, { level: item.level })}
         </p>
       </div>

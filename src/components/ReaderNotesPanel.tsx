@@ -464,10 +464,10 @@ function ReaderNotesPanel({
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void commit(); }
         }}
         placeholder={t("notes.writePlaceholder")}
-        className="field-soft w-full resize-y rounded-md bg-bg-surface p-2 text-[12.5px] leading-5 text-text-primary outline-none"
+        className="field-soft w-full resize-y rounded-md bg-bg-surface p-2 text-body leading-5 text-text-primary outline-none"
       />
       <div className="mt-1 flex items-center justify-between gap-2">
-        <p className="flex items-center gap-1 text-[10.5px] text-text-muted">
+        <p className="flex items-center gap-1 text-caption text-text-muted">
           {saving && <Loader2 size={11} className="animate-spin motion-reduce:animate-none" />}
           {/* A phone has neither a click nor an Esc key. Same split as
               `ai.sendHint` — the gesture is the same, only its name changes. */}
@@ -483,7 +483,7 @@ function ReaderNotesPanel({
           onMouseDown={(event) => event.preventDefault()}
           onPointerDown={() => { discardingRef.current = true; }}
           onClick={closeEditor}
-          className="shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium text-text-muted hover:bg-bg-input hover:text-text-primary touch:min-h-11 touch:px-2.5"
+          className="shrink-0 rounded px-1.5 py-0.5 text-caption font-medium text-text-muted hover:bg-bg-input hover:text-text-primary touch:min-h-11 touch:px-2.5"
         >
           {t("common.cancel")}
         </button>
@@ -504,7 +504,7 @@ function ReaderNotesPanel({
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            className="min-w-0 flex-1 bg-transparent text-[12px] text-text-primary outline-none placeholder:text-text-placeholder"
+            className="min-w-0 flex-1 bg-transparent text-caption text-text-primary outline-none placeholder:text-text-placeholder"
           />
         </div>
         <button
@@ -513,7 +513,7 @@ function ReaderNotesPanel({
           className="flex h-[28px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-bg-input px-2.5 hover:bg-border"
         >
           <Bookmark size={14} className="text-text-primary" />
-          <span className="text-[12.5px] font-medium tracking-[-0.15px] text-text-primary">{t("notes.keepThisPlace")}</span>
+          <span className="text-body font-medium tracking-[-0.15px] text-text-primary">{t("notes.keepThisPlace")}</span>
         </button>
         {onExport && (
           <button type="button" onClick={onExport} title={t("readerExport.open")} aria-label={t("readerExport.open")} className="grid size-7 touch:size-11 shrink-0 place-items-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary">
@@ -523,7 +523,7 @@ function ReaderNotesPanel({
       </div>
 
       {failed && (
-        <div role="alert" className="mx-3 mb-2 flex items-center gap-2 rounded-md bg-danger-bg p-2 text-[11px] text-danger-text">
+        <div role="alert" className="mx-3 mb-2 flex items-center gap-2 rounded-md bg-danger-bg p-2 text-caption text-danger-text">
           <span className="min-w-0 flex-1">{t("notes.loadFailed")}</span>
           <button type="button" onClick={() => void refreshNotes()} className="font-medium">{t("common.retry")}</button>
         </div>
@@ -533,7 +533,7 @@ function ReaderNotesPanel({
         {editing?.key === "new" && (
           <div className="border-b border-border px-3 py-2.5">
             {editing.anchor.selectedText && (
-              <blockquote className="mb-1.5 border-l-2 border-accent/40 pl-2 text-[11.5px] leading-5 text-text-muted">
+              <blockquote className="mb-1.5 border-l-2 border-accent/40 pl-2 text-caption leading-5 text-text-muted">
                 {editing.anchor.selectedText}
               </blockquote>
             )}
@@ -549,11 +549,11 @@ function ReaderNotesPanel({
             <div className="mx-auto grid size-[46px] place-items-center rounded-full bg-bg-input">
               <Bookmark size={19} className="text-text-muted" />
             </div>
-            <p className="mt-2.5 text-[13px] text-text-secondary">
+            <p className="mt-2.5 text-body text-text-secondary">
               {rows.length === 0 ? t("notes.readerEmpty") : t("notes.noMatch")}
             </p>
             {rows.length === 0 && (
-              <p className="mt-1 text-[11.5px] leading-relaxed text-text-muted">{t("notes.readerEmptyHint")}</p>
+              <p className="mt-1 text-caption leading-relaxed text-text-muted">{t("notes.readerEmptyHint")}</p>
             )}
           </div>
         ) : (
@@ -562,7 +562,7 @@ function ReaderNotesPanel({
               {index === hereIndex && (
                 <div className="flex items-center gap-2 px-3 py-1.5">
                   <span className="h-px flex-1 bg-accent/30" />
-                  <span className="text-[10.5px] text-accent-text">{t("notes.youAreHere")}</span>
+                  <span className="text-micro text-accent-text">{t("notes.youAreHere")}</span>
                   <span className="h-px flex-1 bg-accent/30" />
                 </div>
               )}
@@ -596,7 +596,7 @@ function ReaderNotesPanel({
       </div>
 
       <div className="shrink-0 border-t border-border px-4 pb-3 pt-[11px]">
-        <p className="text-center text-[11px] tracking-[0.06px] text-text-muted">
+        <p className="text-center text-caption tracking-[0.06px] text-text-muted">
           {t("notes.readerCount", { count: rows.length })}
         </p>
       </div>
@@ -684,8 +684,8 @@ function MarkRowView({
   if (row.kind === "auto" && undoPending) {
     return (
       <div className="flex items-center gap-3 py-3 pl-[18px] pr-4">
-        <div className="min-w-0 flex-1 truncate text-[12.5px] text-text-muted">{t("bookmarks.highlightsHidden")}</div>
-        <button onClick={onUndoAuto} className="flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[12px] font-medium text-accent-text hover:bg-accent-bg">
+        <div className="min-w-0 flex-1 truncate text-body text-text-muted">{t("bookmarks.highlightsHidden")}</div>
+        <button onClick={onUndoAuto} className="flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-caption font-medium text-accent-text hover:bg-accent-bg">
           <Undo2 size={13} />
           {t("common.undo")}
         </button>
@@ -736,7 +736,7 @@ function MarkRowView({
           <button
             type="button"
             onClick={() => row.location && onNavigate(row.location)}
-            className="block max-w-full truncate text-left text-[12.5px] font-medium text-text-primary hover:text-accent-text"
+            className="block max-w-full truncate text-left text-body font-medium text-text-primary hover:text-accent-text"
           >
             {chapter || t("notes.keptPlace")}
           </button>
@@ -746,7 +746,7 @@ function MarkRowView({
             onClick={() => row.location && onNavigate(row.location)}
             className="block w-full text-left"
           >
-            <span className="line-clamp-2 text-[12.5px] leading-5 text-text-primary">&ldquo;{quote}&rdquo;</span>
+            <span className="line-clamp-2 text-body leading-5 text-text-primary">&ldquo;{quote}&rdquo;</span>
           </button>
         ) : null}
 
@@ -754,15 +754,15 @@ function MarkRowView({
           editor()
         ) : row.kind === "auto" ? null : body ? (
           <button type="button" onClick={onWrite} className="mt-1 block w-full text-left">
-            <span className="line-clamp-3 whitespace-pre-wrap break-words text-[12px] leading-5 text-text-secondary">{body}</span>
+            <span className="line-clamp-3 whitespace-pre-wrap break-words text-caption leading-5 text-text-secondary">{body}</span>
           </button>
         ) : (
-          <button type="button" onClick={onWrite} className="mt-1 block text-left text-[11.5px] text-text-placeholder hover:text-accent-text">
+          <button type="button" onClick={onWrite} className="mt-1 block text-left text-caption text-text-placeholder hover:text-accent-text">
             {t("notes.writeSomething")}
           </button>
         )}
 
-        <div className="mt-1 flex items-center gap-2 text-[10.5px] text-text-muted">
+        <div className="mt-1 flex items-center gap-2 text-caption text-text-muted">
           {row.kind === "auto" && (
             <span className="flex items-center gap-1">
               <AutoIcon size={11} />
@@ -776,15 +776,15 @@ function MarkRowView({
 
         {confirming && (
           <div className="mt-1.5 rounded-md border border-danger-border bg-danger-bg p-2">
-            <p className="text-[11px] font-medium text-danger-text">
+            <p className="text-caption font-medium text-danger-text">
               {t(row.kind === "position" ? "notes.deletePlaceTitle" : "notes.deleteMarkTitle")}
             </p>
-            <p className="mt-0.5 text-[10.5px] leading-[1.55] text-danger-text/80">
+            <p className="mt-0.5 text-caption leading-[1.55] text-danger-text/80">
               {t(row.kind === "position" ? "notes.deletePlaceBody" : "notes.deleteMarkBody")}
             </p>
             <div className="mt-1.5 flex justify-end gap-1.5">
-              <button type="button" onClick={onCancelDelete} className="h-6 rounded-md border border-danger-border bg-bg-surface px-2 text-[10.5px] text-danger-text">{t("common.cancel")}</button>
-              <button type="button" onClick={onDelete} className="h-6 rounded-md bg-danger px-2 text-[10.5px] text-white">{t("common.delete")}</button>
+              <button type="button" onClick={onCancelDelete} className="h-6 rounded-md border border-danger-border bg-bg-surface px-2 text-caption text-danger-text">{t("common.cancel")}</button>
+              <button type="button" onClick={onDelete} className="h-6 rounded-md bg-danger px-2 text-caption text-white">{t("common.delete")}</button>
             </div>
           </div>
         )}
@@ -793,10 +793,10 @@ function MarkRowView({
       <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 touch:opacity-100">
         {row.kind === "auto" ? (
           <>
-            <button type="button" onClick={onKeepAuto} className="cursor-pointer rounded-md px-1.5 py-1 text-[11px] font-medium text-accent-text hover:bg-accent-bg">
+            <button type="button" onClick={onKeepAuto} className="cursor-pointer rounded-md px-1.5 py-1 text-caption font-medium text-accent-text hover:bg-accent-bg">
               {t("bookmarks.highlightsKeep")}
             </button>
-            <button type="button" onClick={onDismissAuto} className="cursor-pointer rounded-md px-1.5 py-1 text-[11px] text-text-muted hover:bg-bg-surface hover:text-text-primary">
+            <button type="button" onClick={onDismissAuto} className="cursor-pointer rounded-md px-1.5 py-1 text-caption text-text-muted hover:bg-bg-surface hover:text-text-primary">
               {t("bookmarks.highlightsDismiss")}
             </button>
           </>

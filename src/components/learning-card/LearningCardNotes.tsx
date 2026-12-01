@@ -45,11 +45,11 @@ export default function LearningCardNotes({
   return (
     <section className="border-t border-border/70 px-4 py-3" aria-labelledby="learning-card-notes-title">
       <div className="mb-2 flex items-center justify-between gap-3">
-        <h3 id="learning-card-notes-title" className="text-[12px] font-semibold text-text-primary">
+        <h3 id="learning-card-notes-title" className="text-caption font-semibold text-text-primary">
           {t("learningCard.notes.title")}
         </h3>
         {notes.length > 2 && onViewAll && (
-          <button type="button" onClick={onViewAll} className="text-[11px] font-medium text-accent-text hover:opacity-70">
+          <button type="button" onClick={onViewAll} className="text-caption font-medium text-accent-text hover:opacity-70">
             {t("learningCard.notes.viewAll")}
           </button>
         )}
@@ -57,10 +57,10 @@ export default function LearningCardNotes({
 
       {notes.slice(0, 2).map((note) => (
         <article key={note.id} className="group border-t border-border-light py-2 first:border-t-0 first:pt-0">
-          <p className="whitespace-pre-wrap break-words text-[12px] leading-[1.55] text-text-secondary">
+          <p className="whitespace-pre-wrap break-words text-caption leading-[1.55] text-text-secondary">
             {note.content}
           </p>
-          <div className="mt-1.5 flex min-h-6 items-center gap-2 text-[10px] text-text-muted">
+          <div className="mt-1.5 flex min-h-6 items-center gap-2 text-caption text-text-muted">
             {note.scope && <span>{t(`learningCard.notes.scope.${note.scope}`)}</span>}
             {note.updatedAt && <span>{formatter.format(note.updatedAt)}</span>}
             {/* `touch:opacity-100` is not a nicety. Tailwind 4 compiles
@@ -108,7 +108,7 @@ export default function LearningCardNotes({
             value={draft}
             onChange={(event) => onDraftChange?.(event.target.value)}
             placeholder={t("learningCard.notes.placeholder")}
-            className="field-soft w-full resize-y rounded-md bg-bg-input px-3 py-2 text-[12px] leading-[1.5] text-text-primary outline-none placeholder:text-text-placeholder"
+            className="field-soft w-full resize-y rounded-md bg-bg-input px-3 py-2 text-caption leading-[1.5] text-text-primary outline-none placeholder:text-text-placeholder"
           />
           {showScope ? (
             <div className="mt-2 flex w-fit rounded-md border border-border p-0.5" role="group" aria-label={t("learningCard.notes.scopeLabel")}>
@@ -118,7 +118,7 @@ export default function LearningCardNotes({
                   type="button"
                   aria-pressed={scope === value}
                   onClick={() => onScopeChange?.(value)}
-                  className={`h-7 rounded-sm px-2 text-[11px] font-medium ${scope === value ? "bg-accent-bg text-accent-text" : "text-text-muted hover:text-text-primary"}`}
+                  className={`h-7 rounded-sm px-2 text-caption font-medium ${scope === value ? "bg-accent-bg text-accent-text" : "text-text-muted hover:text-text-primary"}`}
                 >
                   {t(`learningCard.notes.scope.${value}`)}
                 </button>
@@ -130,7 +130,7 @@ export default function LearningCardNotes({
               <button
                 type="button"
                 onClick={onCancel}
-                className="flex h-8 items-center gap-1.5 px-2 text-[12px] font-medium text-text-muted hover:text-text-primary"
+                className="flex h-8 items-center gap-1.5 px-2 text-caption font-medium text-text-muted hover:text-text-primary"
               >
                 <X size={13} />
                 {t("common.cancel")}
@@ -141,7 +141,7 @@ export default function LearningCardNotes({
                 type="button"
                 disabled={saving || draft.trim().length === 0}
                 onClick={onSave}
-                className="flex h-8 items-center gap-1.5 rounded-full bg-accent px-3 text-[12px] font-medium text-white disabled:cursor-default disabled:opacity-40"
+                className="flex h-8 items-center gap-1.5 rounded-full bg-accent px-3 text-caption font-medium text-white disabled:cursor-default disabled:opacity-40"
               >
                 {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
                 {t("common.save")}
