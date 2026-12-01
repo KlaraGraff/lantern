@@ -92,9 +92,15 @@
    * `--spring-smooth`, read from the tokens and normalised the way the
    * browser reports an animation's easing.
    */
+  /** A time token in ms: the engine may hand it back as "440ms" or as "0.44s". */
+  const tokenMs = (name) => {
+    const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const number = parseFloat(value);
+    return /\ds$/.test(value) && !value.endsWith("ms") ? Math.round(number * 1000) : number;
+  };
   const designTiming = () => {
     const root = getComputedStyle(document.documentElement);
-    const duration = parseFloat(root.getPropertyValue("--motion-travel"));
+    const duration = tokenMs("--motion-travel");
     const probe = document.createElement("div");
     let easing = null;
     try {
@@ -186,11 +192,10 @@
   steps.arm = ({ scrub = false } = {}) => {
     const dialog = answerCard();
     const from = dialog ? rectOf(dialog) : null;
-    const root = getComputedStyle(document.documentElement);
     const state = {
       scrub,
       // useDockMorph's safety timer: the move, both fades, and 200 ms.
-      fallbackMs: designTiming().duration + 2 * parseFloat(root.getPropertyValue("--motion-exit")) + 200,
+      fallbackMs: designTiming().duration + 2 * tokenMs("--motion-exit") + 200,
       from,
       rightOpenBefore: rightOpen(),
       startedAt: performance.now(),
