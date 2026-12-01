@@ -35,7 +35,9 @@ import DeleteBookDialog from "../components/DeleteBookDialog";
 import BottomSheet from "../components/ui/BottomSheet";
 import { useIsNarrow } from "../hooks/useIsNarrow";
 import { useEdgeSwipeBack } from "../hooks/useEdgeSwipeBack";
-import { TOP_INSET } from "../utils/top-inset";
+import { RAIL_LESS_TOP_ROW, TOP_INSET } from "../utils/top-inset";
+import Button from "../components/ui/Button";
+import { platform } from "../services/platform";
 
 
 /**
@@ -230,28 +232,28 @@ export default function BookDetails() {
         className={`h-screen overflow-y-auto bg-bg-surface text-text-primary ${isNarrow ? "touch-pan-y" : ""}`}
         {...(isNarrow ? swipeBackPointerHandlers : null)}
       >
-        <header className={`sticky top-0 z-20 flex min-h-[72px] items-end justify-between gap-3 border-b border-border bg-bg-surface/95 px-4 pb-2.5 ${TOP_INSET} backdrop-blur md:min-h-[96px] md:gap-5 md:px-7 md:pb-3.5`}>
-          <button
-            type="button"
-            onClick={() => navigate("/")}
-            aria-label={isNarrow ? t("bookDetails.backToLibrary") : undefined}
-            className="flex h-11 min-w-11 shrink-0 items-center gap-1.5 text-[13px] text-text-secondary hover:text-text-primary md:h-auto md:min-w-0"
-          >
-            <ArrowLeft size={isNarrow ? 20 : 15} aria-hidden="true" />
-            <span className="hidden md:inline">{t("bookDetails.backToLibrary")}</span>
-          </button>
-          <div className="flex min-w-0 items-center gap-2">
+        {isNarrow ? (
+          <header className={`sticky top-0 z-20 flex min-h-[72px] items-end justify-between gap-3 border-b border-border bg-bg-surface/95 px-4 pb-2.5 ${TOP_INSET} backdrop-blur md:min-h-[96px] md:gap-5 md:px-7 md:pb-3.5`}>
             <button
               type="button"
-              onClick={() => requestOpen(book)}
-              className="inline-flex h-11 min-w-0 items-center gap-1.5 rounded-lg bg-accent px-4 text-[14px] font-medium text-white md:h-8 md:px-3 md:text-[12px]"
+              onClick={() => navigate("/")}
+              aria-label={t("bookDetails.backToLibrary")}
+              className="flex h-11 min-w-11 shrink-0 items-center gap-1.5 text-[13px] text-text-secondary hover:text-text-primary md:h-auto md:min-w-0"
             >
-              <BookOpen size={14} aria-hidden="true" className="shrink-0" />
-              <span className="truncate">
-                {book.progress > 0 ? t("bookDetails.continueReading") : t("bookDetails.startReading")}
-              </span>
+              <ArrowLeft size={20} aria-hidden="true" />
+              <span className="hidden md:inline">{t("bookDetails.backToLibrary")}</span>
             </button>
-            {isNarrow ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => requestOpen(book)}
+                className="inline-flex h-11 min-w-0 items-center gap-1.5 rounded-lg bg-accent px-4 text-[14px] font-medium text-white md:h-8 md:px-3 md:text-[12px]"
+              >
+                <BookOpen size={14} aria-hidden="true" className="shrink-0" />
+                <span className="truncate">
+                  {book.progress > 0 ? t("bookDetails.continueReading") : t("bookDetails.startReading")}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={() => setMoreOpen(true)}
@@ -260,26 +262,35 @@ export default function BookDetails() {
               >
                 <MoreHorizontal size={20} aria-hidden="true" />
               </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setEditing(true)}
-                  className="h-8 rounded-full border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input"
-                >
+            </div>
+          </header>
+        ) : (
+          <header className={`scroll-edge-header sticky top-0 z-20 flex items-center justify-between gap-5 ${RAIL_LESS_TOP_ROW}`}>
+            {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-titlebar" />}
+            <div className="toolbar-group relative">
+              <Button variant="ghost" size="toolbar" className="text-text-secondary" onClick={() => navigate("/")}>
+                <ArrowLeft size={15} aria-hidden="true" />
+                {t("bookDetails.backToLibrary")}
+              </Button>
+            </div>
+            <div className="relative flex min-w-0 items-center gap-2">
+              <Button variant="primary" size="md" className="min-w-0 shadow-sm" onClick={() => requestOpen(book)}>
+                <BookOpen size={14} aria-hidden="true" className="shrink-0" />
+                <span className="truncate">
+                  {book.progress > 0 ? t("bookDetails.continueReading") : t("bookDetails.startReading")}
+                </span>
+              </Button>
+              <div className="toolbar-group">
+                <Button variant="ghost" size="toolbar" className="text-text-secondary" onClick={() => setEditing(true)}>
                   {t("bookMenu.editInfo")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDeleting(true)}
-                  className="h-8 rounded-full px-3 text-[12px] text-text-muted hover:bg-bg-input"
-                >
+                </Button>
+                <Button variant="ghost" size="toolbar" onClick={() => setDeleting(true)}>
                   {t("bookMenu.deleteBook")}
-                </button>
-              </>
-            )}
-          </div>
-        </header>
+                </Button>
+              </div>
+            </div>
+          </header>
+        )}
 
         <BottomSheet
           open={isNarrow && moreOpen}

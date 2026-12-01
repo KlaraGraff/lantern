@@ -99,8 +99,8 @@ test("the pin toggles between floating and pinned, and does nothing to a closed 
 });
 
 test("only a pinned side on a wide screen takes room from the page", () => {
-  assert.equal(slotWidth({ view: "toc", mode: "pinned" }, 272, false), 296);
-  assert.equal(slotWidth({ view: "ai", mode: "pinned" }, 380, false), 404);
+  assert.equal(slotWidth({ view: "toc", mode: "pinned" }, 272, false), 288);
+  assert.equal(slotWidth({ view: "ai", mode: "pinned" }, 380, false), 396);
   assert.equal(slotWidth({ view: "toc", mode: "float" }, 272, false), 0);
   assert.equal(slotWidth({ view: "toc", mode: "peek" }, 272, false), 0);
   assert.equal(slotWidth({ view: "toc", mode: "pinned" }, 272, true), 0);

@@ -147,6 +147,25 @@ try {
   await palette(books[3].title);
   await sleep(5000);
   await shot("windows-11-reader");
+  // The top row at other window zooms: Ctrl+= twice is 125%, Ctrl+- from 100% twice is 80%.
+  const zoom = async (keyName, code, keyCode) => key(keyName, code, keyCode, 2);
+  await zoom("=", "Equal", 187);
+  await zoom("=", "Equal", 187);
+  await sleep(1500);
+  await shot("windows-11-reader-zoom125");
+  await zoom("0", "Digit0", 48);
+  await zoom("-", "Minus", 189);
+  await zoom("-", "Minus", 189);
+  await sleep(1500);
+  await shot("windows-11-reader-zoom80");
+  await zoom("0", "Digit0", 48);
+  const go = (path) => run(`history.pushState({}, "", ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent("popstate"));`);
+  await go(`/book/${books[3].id}`);
+  await sleep(3000);
+  await shot("windows-09-details");
+  await go("/flashcards");
+  await sleep(3000);
+  await shot("windows-10-review");
 } catch (error) {
   failures.push(error.message);
 } finally {

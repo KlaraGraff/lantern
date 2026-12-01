@@ -2999,7 +2999,17 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   const pageColor = backgroundPicture ? "transparent" : themeColors.body;
   const inFlowChromeClass = isStandaloneWindow
     ? ""
-    : backgroundPicture ? "border-b border-border" : "bg-bg-surface border-b border-border";
+    : backgroundPicture ? "" : "bg-bg-surface";
+  // The wide top row. In the library window on macOS it is the window's own
+  // row: as tall as the lights' row and clear of them on the left, the way
+  // the library pages put their tools level with the lights. A standalone
+  // reader keeps the system's default lights and its slimmer strip.
+  const wideHeaderBox = isStandaloneWindow
+    ? `px-3 md:gap-0 md:px-section ${TOP_INSET} pb-2`
+    : platform.hasTitleBarInset
+      ? "h-titlebar pl-lights-clear pr-section"
+      : "px-section py-2";
+  const toolSize = isStandaloneWindow ? "md" : "toolbar";
 
 
   // `relative` on the shell is the containing block for the raised chrome. The
@@ -3048,16 +3058,15 @@ function ReaderSession({ bookId }: { bookId?: string }) {
           // Narrow, the strip is part of the page: its colour, no rule under
           // it. The controls that need a surface float above it in glass.
           ? `flex shrink-0 relative select-none ${TOP_INSET}`
-          : `flex items-center justify-between gap-1 px-3 md:gap-0 md:px-section ${TOP_INSET} pb-2 shrink-0 relative select-none transition-opacity duration-[var(--motion-base)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${chromeFaded ? "opacity-0" : ""} ${inFlowChromeClass}`}
+          : `flex items-center justify-between gap-1 ${wideHeaderBox} shrink-0 relative select-none transition-opacity duration-[var(--motion-base)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${chromeFaded ? "opacity-0" : ""} ${inFlowChromeClass}`}
         inert={chromeFaded}
         style={isStandaloneWindow ? {
           backgroundColor: pageColor,
           color: themeColors.text,
-          borderBottom: isNarrow ? undefined : `1px solid ${themeColors.text}1a`,
         } : isNarrow ? { backgroundColor: pageColor } : undefined}
       >
         {platform.hasTitleBarInset && (
-          <div data-tauri-drag-region className="absolute top-0 left-0 right-0 h-titlebar-slim" />
+          <div data-tauri-drag-region className={`absolute top-0 left-0 right-0 ${isStandaloneWindow || isNarrow ? "h-titlebar-slim" : "h-titlebar"}`} />
         )}
 
         {isNarrow ? (
@@ -3143,17 +3152,18 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             <>
               {/* 「← 书架」: the way out names where it goes. Button's own
                   `touch:` sizes take it to 44px on a coarse pointer. */}
-              <Button
-                variant="ghost"
-                size="md"
-                className="-ml-1 px-2"
-                title={t("reader.returnToLibrary")}
-                onClick={() => leaveReader()}
-              >
-                <ArrowLeft size={16} />
-                {t("reader.backToShelf")}
-              </Button>
-              <div className="w-px h-6 bg-border" />
+              <div className="toolbar-group">
+                <Button
+                  variant="ghost"
+                  size="toolbar"
+                  className="text-text-secondary"
+                  title={t("reader.returnToLibrary")}
+                  onClick={() => leaveReader()}
+                >
+                  <ArrowLeft size={15} />
+                  {t("reader.backToShelf")}
+                </Button>
+              </div>
             </>
           )}
 
@@ -3227,13 +3237,13 @@ function ReaderSession({ bookId }: { bookId?: string }) {
         )}
 
         {/* Right section */}
-        <div className="flex shrink-0 items-center">
+        <div className={isStandaloneWindow ? "flex shrink-0 items-center" : "toolbar-group shrink-0"}>
           {/* TOC button in main window */}
           {!isStandaloneWindow && (
             <>
               <Button
                 variant="icon"
-                size="md"
+                size={toolSize}
                 active={tocOpen}
                 className={`touch:size-11 ${tocOpen ? "bg-accent-bg" : ""}`}
                 aria-label={t(tocOpen ? "reader.tocClose" : "reader.tocOpen")}
@@ -3246,7 +3256,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               {supportsSearch && (
                 <Button
                   variant="icon"
-                  size="md"
+                  size={toolSize}
                   active={searchOpen}
                   className={`touch:size-11 ${searchOpen ? "bg-accent-bg" : ""}`}
                   aria-label={t(searchOpen ? "reader.search.close" : "reader.search.open")}
@@ -3282,7 +3292,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             ) : (
               <Button
                 variant="icon"
-                size="md"
+                size={toolSize}
                 active={continuousReadAloud.state.status !== "idle"}
                 className="touch:size-11"
                 disabled={!bookReady}
@@ -3311,7 +3321,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             }}
             aria-label={t("reader.typography")}
             title={t("reader.typography")}
-            className={`hidden md:flex items-center justify-center gap-1 size-9 touch:size-11 rounded-full cursor-pointer transition-colors ${
+            className={`hidden md:flex items-center justify-center gap-1 ${isStandaloneWindow ? "size-9" : "size-7"} touch:size-11 rounded-full cursor-pointer transition-colors ${
               settingsOpen ? "text-accent-text" : isStandaloneWindow ? "opacity-60 hover:opacity-100" : "text-text-muted hover:bg-bg-input"
             }`}
           >
@@ -3322,7 +3332,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
           {supportsCfiNavigation && (
             <Button
               variant="icon"
-              size="md"
+              size={toolSize}
               active={sidePanel === "traces"}
               className="touch:size-11"
               aria-label={t("reader.side.chapter")}
@@ -3335,7 +3345,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
 
           <Button
             variant="icon"
-            size="md"
+            size={toolSize}
             active={sidePanel === "ai"}
             className="touch:size-11"
             aria-label={t("reader.aiAssistant")}

@@ -80,7 +80,7 @@ export default function ReaderRightSide({
       />
       <div
         ref={cardRef}
-        className={`absolute top-3 right-3 bottom-3 z-30 flex flex-col overflow-hidden rounded-[16px] bg-bg-muted transition-[translate,opacity,box-shadow] duration-[var(--motion-base)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${
+        className={`absolute top-2 right-2 bottom-2 z-30 flex flex-col overflow-hidden rounded-[var(--radius-panel)] bg-bg-muted transition-[translate,opacity,box-shadow] duration-[var(--motion-base)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${
           open ? "" : "pointer-events-none translate-x-[calc(100%+12px)] opacity-0"
         } ${pinned ? "border border-border shadow-card" : "shadow-popover"}`}
         style={{ width }}

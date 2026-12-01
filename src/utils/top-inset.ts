@@ -30,3 +30,11 @@ export const TOP_INSET = platform.hasTitleBarInset ? "pt-titlebar" : "pt-safe-to
  * the same inset as everywhere else.
  */
 export const TOP_INSET_SLIM = platform.hasTitleBarInset ? "pt-titlebar-slim" : "pt-safe-top";
+
+/**
+ * The top row of a desktop page with no rail (a book's page, review): on
+ * macOS it is the window's own row, as tall as the lights' row and clear of
+ * the lights on the left (`--spacing-lights-clear`, from window-chrome.ts);
+ * elsewhere a plain padded row, since Windows draws its own title bar above.
+ */
+export const RAIL_LESS_TOP_ROW = platform.hasTitleBarInset ? "h-titlebar pl-lights-clear pr-page" : "px-page py-2";

@@ -72,6 +72,12 @@ palette "Switch to dark appearance"
 pages "-dark"
 palette "Switch to light appearance"
 palette "$BOOK"; sleep 5; shot "macos-11-reader"
+# The top row has to stay level with the lights at every window zoom.
+keys 'keystroke "=" using command down'; keys 'keystroke "=" using command down'; sleep 2; shot "macos-11-reader-zoom125"
+keys 'keystroke "0" using command down'; keys 'keystroke "-" using command down'; keys 'keystroke "-" using command down'; sleep 2; shot "macos-11-reader-zoom80"
+keys 'keystroke "0" using command down'; sleep 1
+keys 'key code 53'; sleep 1
+palette "Start review"; sleep 2; shot "macos-10-review"
 
 kill "$PID" 2>/dev/null || true
 cp "$WORK/app.out" "$OUT/macos-app-output.txt" 2>/dev/null || true

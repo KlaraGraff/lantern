@@ -37,7 +37,8 @@ import { pileKey, type ReviewPile, type ReviewPileKind } from "../components/rev
 import { notifyReaders } from "../utils/notifyReaders";
 import { reviewKeyAction } from "./flashcards/review-keyboard";
 import { isCoarsePointer } from "../hooks/useCoarsePointer";
-import { TOP_INSET } from "../utils/top-inset";
+import { RAIL_LESS_TOP_ROW, TOP_INSET } from "../utils/top-inset";
+import { platform } from "../services/platform";
 
 type Rating = "again" | "hard" | "good" | "easy";
 
@@ -348,23 +349,42 @@ export default function FlashcardReview() {
       className="flex h-screen flex-col bg-bg-page text-text-primary outline-none"
       {...swipeBackHandlers}
     >
-      <header className={`sticky top-0 z-10 flex min-h-[52px] shrink-0 items-center gap-3 border-b border-border bg-bg-surface/95 px-4 backdrop-blur ${TOP_INSET}`}>
-        <button
-          type="button"
-          onClick={goBack}
-          className="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2 text-[13px] text-text-secondary hover:bg-bg-input hover:text-text-primary cursor-pointer"
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-          {t("common.back")}
-        </button>
-        <h1 className="flex-1 min-w-0 truncate text-center text-[15px] font-semibold text-text-primary">
-          {t("flashcards.title")}
-          {pileSuffix && <span className="font-normal text-text-muted"> · {pileSuffix}</span>}
-        </h1>
-        <span className="w-12 shrink-0 text-right text-[12px] tabular-nums text-text-muted">
-          {!done && queue ? `${reviewProgress.position} / ${reviewProgress.total}` : ""}
-        </span>
-      </header>
+      {isNarrow ? (
+        <header className={`sticky top-0 z-10 flex min-h-[52px] shrink-0 items-center gap-3 border-b border-border bg-bg-surface/95 px-4 backdrop-blur ${TOP_INSET}`}>
+          <button
+            type="button"
+            onClick={goBack}
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2 text-[13px] text-text-secondary hover:bg-bg-input hover:text-text-primary cursor-pointer"
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            {t("common.back")}
+          </button>
+          <h1 className="flex-1 min-w-0 truncate text-center text-[15px] font-semibold text-text-primary">
+            {t("flashcards.title")}
+            {pileSuffix && <span className="font-normal text-text-muted"> · {pileSuffix}</span>}
+          </h1>
+          <span className="w-12 shrink-0 text-right text-[12px] tabular-nums text-text-muted">
+            {!done && queue ? `${reviewProgress.position} / ${reviewProgress.total}` : ""}
+          </span>
+        </header>
+      ) : (
+        <header className={`relative z-10 flex shrink-0 items-center gap-3 ${RAIL_LESS_TOP_ROW}`}>
+          {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-titlebar" />}
+          <div className="toolbar-group relative">
+            <Button variant="ghost" size="toolbar" className="text-text-secondary" onClick={goBack}>
+              <ArrowLeft size={15} aria-hidden="true" />
+              {t("common.back")}
+            </Button>
+          </div>
+          <h1 className="flex-1 min-w-0 truncate text-center text-[15px] font-semibold text-text-primary">
+            {t("flashcards.title")}
+            {pileSuffix && <span className="font-normal text-text-muted"> · {pileSuffix}</span>}
+          </h1>
+          <span className="w-12 shrink-0 text-right text-[12px] tabular-nums text-text-muted">
+            {!done && queue ? `${reviewProgress.position} / ${reviewProgress.total}` : ""}
+          </span>
+        </header>
+      )}
       <div
         role="progressbar"
         aria-hidden={done || !reviewing}
