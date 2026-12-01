@@ -64,8 +64,8 @@ export default function ReaderDiagnosticsPanel({ open, onClose }: ReaderDiagnost
         >
           <div className="flex items-start justify-between gap-3 px-5 pt-4">
             <div>
-              <p className="text-[15px] font-medium text-text-primary">{t("reader.diagnostics.title")}</p>
-              <p className="mt-1 text-[12px] leading-5 text-text-muted">{t("reader.diagnostics.description")}</p>
+              <p className="text-subhead font-medium text-text-primary">{t("reader.diagnostics.title")}</p>
+              <p className="mt-1 text-caption leading-5 text-text-muted">{t("reader.diagnostics.description")}</p>
             </div>
             <button
               type="button"
@@ -77,14 +77,14 @@ export default function ReaderDiagnosticsPanel({ open, onClose }: ReaderDiagnost
             </button>
           </div>
 
-          <pre className="mx-5 mt-3 flex-1 overflow-auto rounded-md bg-bg-input px-3 py-2 font-mono text-[11px] leading-5 text-text-muted whitespace-pre-wrap break-words">
+          <pre className="mx-5 mt-3 flex-1 overflow-auto rounded-md bg-bg-input px-3 py-2 font-mono text-caption leading-5 text-text-muted whitespace-pre-wrap break-words">
             {report}
           </pre>
 
           <div className="flex items-center justify-end gap-2 px-5 py-4">
             <button
               type="button"
-              className="flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-[13px] font-medium text-text-secondary hover:border-accent"
+              className="flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-body font-medium text-text-secondary hover:border-accent"
               onClick={() => setReport(getReaderDiagnosticReport())}
             >
               <RefreshCw size={14} />
@@ -93,7 +93,7 @@ export default function ReaderDiagnosticsPanel({ open, onClose }: ReaderDiagnost
             {platform.hasFileReveal && (
               <button
                 type="button"
-                className="flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-[13px] font-medium text-text-secondary hover:border-accent"
+                className="flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-body font-medium text-text-secondary hover:border-accent"
                 onClick={() => {
                   invoke("reveal_logs").catch(() => {});
                 }}
@@ -104,7 +104,7 @@ export default function ReaderDiagnosticsPanel({ open, onClose }: ReaderDiagnost
             )}
             <button
               type="button"
-              className="flex h-8 items-center gap-1.5 rounded-full bg-accent-bg px-3 text-[13px] font-medium text-accent-text hover:opacity-80"
+              className="flex h-8 items-center gap-1.5 rounded-full bg-accent-bg px-3 text-body font-medium text-accent-text hover:opacity-80"
               onClick={copy}
             >
               {copied ? <Check size={14} className="motion-check-pop" /> : <Copy size={14} />}

@@ -155,8 +155,8 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
 
   return (
     <div>
-      <h2 className="text-[18px] font-semibold text-text-primary">{t("onboarding.step1.title")}</h2>
-      <p className="mt-2 text-[13px] leading-5 text-text-secondary">{t("onboarding.step1.why")}</p>
+      <h2 className="text-title font-semibold text-text-primary">{t("onboarding.step1.title")}</h2>
+      <p className="mt-2 text-body leading-5 text-text-secondary">{t("onboarding.step1.why")}</p>
 
       <div className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-6">
         {CEFR_LEVELS.map((option) => (
@@ -170,7 +170,7 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
               setConversionResult(null);
               setTouched(true);
             }}
-            className={`h-11 rounded-md border text-[13px] font-semibold transition-colors ${
+            className={`h-11 rounded-md border text-body font-semibold transition-colors ${
               level === option
                 ? "border-accent bg-accent-bg text-accent-text"
                 : "border-border bg-bg-surface text-text-secondary hover:border-accent"
@@ -182,7 +182,7 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
       </div>
 
       {followsLevel && (
-        <p className="mt-2.5 text-[11.5px] leading-[17px] text-text-muted">
+        <p className="mt-2.5 text-caption leading-[17px] text-text-muted">
           {t("onboarding.step1.cardPresetNote", { section: t("settings.advanced.cardsPath") })}
         </p>
       )}
@@ -192,7 +192,7 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
           type="button"
           aria-expanded={examOpen}
           onClick={() => setExamOpen((open) => !open)}
-          className="flex items-center gap-1.5 text-[12px] font-medium text-text-secondary hover:text-accent-text"
+          className="flex items-center gap-1.5 text-caption font-medium text-text-secondary hover:text-accent-text"
         >
           {examOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           {t("onboarding.step1.examDisclosure")}
@@ -233,12 +233,12 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
               </Button>
             </div>
             {conversionResult && (
-              <p className="mt-2 text-[12px] leading-5 text-accent-text">
+              <p className="mt-2 text-caption leading-5 text-accent-text">
                 {t("onboarding.step1.conversionResult", conversionResult)}
               </p>
             )}
             {conversionError && (
-              <p role="alert" className="mt-2 text-[12px] text-danger-text">
+              <p role="alert" className="mt-2 text-caption text-danger-text">
                 {t("onboarding.step1.conversionFailed")}
               </p>
             )}
@@ -247,8 +247,8 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
       </div>
 
       <div className="mt-4 border-t border-border-light pt-3.5">
-        <p className="text-[13px] font-semibold text-text-primary">{t("onboarding.step1.langHead")}</p>
-        <p className="mt-1 text-[12px] leading-[18px] text-text-muted">{t("onboarding.step1.langSub")}</p>
+        <p className="text-body font-semibold text-text-primary">{t("onboarding.step1.langHead")}</p>
+        <p className="mt-1 text-caption leading-[18px] text-text-muted">{t("onboarding.step1.langSub")}</p>
 
         <div className="mt-3 flex flex-col gap-2">
           {EXPLANATION_MODES.map((mode) => {
@@ -277,30 +277,30 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
                       <span className="absolute inset-[3px] rounded-full bg-accent" />
                     )}
                   </span>
-                  <span className="text-[13px] font-semibold text-text-primary">{t(MODE_NAME_KEY[mode])}</span>
+                  <span className="text-body font-semibold text-text-primary">{t(MODE_NAME_KEY[mode])}</span>
                   {mode === recommendedMode && (
-                    <span className="rounded bg-accent-bg px-1.5 py-0.5 text-[11px] font-medium text-accent-text">
+                    <span className="rounded bg-accent-bg px-1.5 py-0.5 text-caption font-medium text-accent-text">
                       {t("onboarding.step1.recommendedTag")}
                     </span>
                   )}
-                  <span className="ml-auto text-[12px] text-text-muted">{t(MODE_NOTE_KEY[mode])}</span>
+                  <span className="ml-auto text-caption text-text-muted">{t(MODE_NOTE_KEY[mode])}</span>
                 </button>
 
                 {selected && (
                   <div className="border-t border-dashed border-border bg-bg-muted px-3 py-2.5 pl-[37px]">
-                    <p className="mb-1.5 flex items-center gap-1 text-[11px] text-text-muted">
+                    <p className="mb-1.5 flex items-center gap-1 text-caption text-text-muted">
                       {mode === "english_by_level"
                         ? t("onboarding.step1.sampleLabelLeveled", { level })
                         : t("onboarding.step1.sampleLabel")}
                     </p>
-                    <p className="mb-1.5 text-[12px] italic text-text-muted">
+                    <p className="mb-1.5 text-caption italic text-text-muted">
                       {t("onboarding.step1.sampleBefore")}
                       <b className="border-b-[1.5px] border-accent font-normal not-italic text-text-secondary">
                         {t("onboarding.step1.sampleWord")}
                       </b>
                       {t("onboarding.step1.sampleAfter")}
                     </p>
-                    <p className="text-[12.5px] leading-[19px] text-text-secondary">
+                    <p className="text-body leading-[19px] text-text-secondary">
                       {t(explanationSampleKey(mode, level))}
                     </p>
                   </div>
@@ -310,7 +310,7 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
           })}
         </div>
 
-        <p className="mt-2.5 text-[11.5px] leading-[17px] text-text-muted">{t("onboarding.step1.langFootnote")}</p>
+        <p className="mt-2.5 text-caption leading-[17px] text-text-muted">{t("onboarding.step1.langFootnote")}</p>
       </div>
 
       <div className="mt-5 flex items-center justify-end border-t border-border-light pt-4">

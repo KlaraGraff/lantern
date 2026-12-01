@@ -164,10 +164,10 @@ export default function ReaderChapterPanel({
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="flex-1 px-4 py-3">
         {chapterTitle && (
-          <p className="mb-3 truncate text-[12px] text-text-muted">{chapterTitle}</p>
+          <p className="mb-3 truncate text-caption text-text-muted">{chapterTitle}</p>
         )}
         {empty && (
-          <p className="py-6 text-[13px] leading-6 text-text-muted">{t("reader.chapter.empty")}</p>
+          <p className="py-6 text-body leading-6 text-text-muted">{t("reader.chapter.empty")}</p>
         )}
         {chapterWords.length > 0 && (
           <Section title={t("reader.chapter.words")} count={chapterWords.length}>
@@ -178,7 +178,7 @@ export default function ReaderChapterPanel({
                   type="button"
                   title={word.definition}
                   onClick={() => word.cfi && onNavigate(word.cfi)}
-                  className="cursor-pointer rounded-full border border-border bg-bg-surface px-2.5 py-1 text-[13px] text-text-primary transition-colors hover:border-accent/40 hover:bg-accent-bg"
+                  className="cursor-pointer rounded-full border border-border bg-bg-surface px-2.5 py-1 text-body text-text-primary transition-colors hover:border-accent/40 hover:bg-accent-bg"
                 >
                   {word.word}
                 </button>
@@ -215,7 +215,7 @@ export default function ReaderChapterPanel({
                 <span
                   key={person.canonical}
                   title={t("reader.chapter.peopleNew")}
-                  className="inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent-bg px-2.5 py-1 text-[13px] text-text-primary"
+                  className="inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent-bg px-2.5 py-1 text-body text-text-primary"
                 >
                   <span aria-hidden className="size-1.5 rounded-full bg-accent" />
                   {person.canonical}
@@ -223,7 +223,7 @@ export default function ReaderChapterPanel({
                 </span>
               ))}
               {shownEarlier.map((person) => (
-                <span key={person.canonical} className="rounded-full border border-border px-2.5 py-1 text-[13px] text-text-secondary">
+                <span key={person.canonical} className="rounded-full border border-border px-2.5 py-1 text-body text-text-secondary">
                   {person.canonical}
                 </span>
               ))}
@@ -231,14 +231,14 @@ export default function ReaderChapterPanel({
                 <button
                   type="button"
                   onClick={() => setShowAllEarlier(true)}
-                  className="cursor-pointer rounded-full px-2 py-1 text-[12px] text-text-muted underline-offset-2 hover:text-text-primary hover:underline"
+                  className="cursor-pointer rounded-full px-2 py-1 text-caption text-text-muted underline-offset-2 hover:text-text-primary hover:underline"
                 >
                   {t("reader.chapter.peopleMore", { count: earlier.length - shownEarlier.length })}
                 </button>
               )}
             </div>
             {newcomers.length > 0 && (
-              <p className="mt-2 flex items-center gap-1.5 text-[11.5px] text-text-muted">
+              <p className="mt-2 flex items-center gap-1.5 text-caption text-text-muted">
                 <span aria-hidden className="size-1.5 rounded-full bg-accent" />
                 {t("reader.chapter.peopleNew")}
               </p>
@@ -246,7 +246,7 @@ export default function ReaderChapterPanel({
           </Section>
         )}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-2.5 text-[12px] text-text-muted">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-2.5 text-caption text-text-muted">
         <span>{t("reader.chapter.wholeBook")}</span>
         {(["notes", "vocab", "xray"] as const).map((tab) => (
           <button
@@ -266,7 +266,7 @@ export default function ReaderChapterPanel({
 function Section({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   return (
     <section className="mb-5">
-      <h3 className="mb-2 flex items-baseline gap-1.5 text-[12px] font-semibold text-text-secondary">
+      <h3 className="mb-2 flex items-baseline gap-1.5 text-caption font-semibold text-text-secondary">
         {title}
         <span className="font-normal text-text-muted">{count}</span>
       </h3>
@@ -294,12 +294,12 @@ function MarkButton({ row, bookmarkLabel, onNavigate }: { row: MarkRow; bookmark
       )}
       <span className="flex min-w-0 flex-col gap-0.5">
         {quote ? (
-          <span className="line-clamp-2 text-[12.5px] leading-5 text-text-primary">&ldquo;{quote}&rdquo;</span>
+          <span className="line-clamp-2 text-body leading-5 text-text-primary">&ldquo;{quote}&rdquo;</span>
         ) : row.kind === "position" && !body?.trim() ? (
-          <span className="text-[12.5px] leading-5 text-text-secondary">{bookmarkLabel}</span>
+          <span className="text-body leading-5 text-text-secondary">{bookmarkLabel}</span>
         ) : null}
         {body?.trim() && (
-          <span className="line-clamp-3 whitespace-pre-wrap break-words text-[12px] leading-5 text-text-secondary">{body}</span>
+          <span className="line-clamp-3 whitespace-pre-wrap break-words text-caption leading-5 text-text-secondary">{body}</span>
         )}
       </span>
     </button>
@@ -310,7 +310,7 @@ function QuestionButton({ question, onOpenChat }: { question: ChapterQuestion; o
   return (
     <button type="button" className={rowClass} onClick={() => onOpenChat(question.chatId)}>
       <MessageCircleQuestion size={13} className="mt-1 shrink-0 text-text-muted" />
-      <span className="line-clamp-2 text-[12.5px] leading-5 text-text-primary">{question.text}</span>
+      <span className="line-clamp-2 text-body leading-5 text-text-primary">{question.text}</span>
     </button>
   );
 }

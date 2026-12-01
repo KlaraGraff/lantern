@@ -38,13 +38,13 @@ export default function InjectionPreviewBlock({ preview, enabled }: InjectionPre
     <section className="mb-6 rounded-xl border border-soft-lilac bg-bg-muted p-3.5">
       <div className="flex flex-wrap items-center gap-2">
         <Sparkles size={14} className="shrink-0 text-text-secondary" />
-        <h2 className="text-[13px] font-semibold tracking-tight text-text-primary">
+        <h2 className="text-body font-semibold tracking-tight text-text-primary">
           {t("profile.injection.heading")}
         </h2>
         <span className="flex-1" />
         {text !== null && (
           <>
-            <span className="text-[11.2px] tabular-nums text-text-muted">
+            <span className="text-caption tabular-nums text-text-muted">
               {t("profile.injection.count", { count: preview.charCount })}
             </span>
             <Button variant="ghost" size="sm" onClick={() => setExpanded((value) => !value)}>
@@ -55,7 +55,7 @@ export default function InjectionPreviewBlock({ preview, enabled }: InjectionPre
         )}
       </div>
 
-      <p className="mt-1 text-[11.8px] leading-[1.65] text-text-muted">
+      <p className="mt-1 text-caption leading-[1.65] text-text-muted">
         {text === null
           ? enabled
             ? t("profile.injection.emptyProfile")
@@ -65,14 +65,14 @@ export default function InjectionPreviewBlock({ preview, enabled }: InjectionPre
 
       {expanded && text !== null && (
         <>
-          <pre className="mt-2 max-h-[340px] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border-light bg-bg-surface p-2.5 text-[11.5px] leading-[1.75] text-text-primary">
+          <pre className="mt-2 max-h-[340px] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border-light bg-bg-surface p-2.5 text-caption leading-[1.75] text-text-primary">
             {text.trim()}
           </pre>
           {/* The scaffolding around the reader's own words is written in
               English on purpose — the model reads it, the reader normally
               never does. Saying so here keeps the block from looking like a
               language bug. */}
-          <p className="mt-1.5 text-[10.8px] leading-[1.6] text-text-placeholder">
+          <p className="mt-1.5 text-caption leading-[1.6] text-text-placeholder">
             {t("profile.injection.scaffoldingNote")}
           </p>
         </>

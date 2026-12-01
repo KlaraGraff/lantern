@@ -58,10 +58,10 @@ export type { ReaderMenuAction };
  * `touch:` variant at all: a long press now opens it (see `long-press.ts`), so
  * it is a control a thumb has to hit rather than one a cursor points at.
  */
-const MENU_ROW_CLASS = "flex h-[30px] touch:h-11 w-full items-center gap-3 rounded-[var(--radius-item)] px-3 text-left text-[13px] touch:text-[15px] font-medium text-text-primary hover:bg-accent-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+const MENU_ROW_CLASS = "flex h-[30px] touch:h-11 w-full items-center gap-3 rounded-[var(--radius-item)] px-3 text-left text-body touch:text-subhead font-medium text-text-primary hover:bg-accent-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 /** A button in the word menu's quick bar: icon plus a one-word label. */
-const QUICK_ICON_CLASS = "flex h-8 touch:h-11 shrink-0 items-center justify-center gap-1 rounded-sm px-1.5 touch:px-2 text-[12px] touch:text-[14px] font-medium text-text-muted hover:bg-accent-bg hover:text-accent-text disabled:opacity-50 disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+const QUICK_ICON_CLASS = "flex h-8 touch:h-11 shrink-0 items-center justify-center gap-1 rounded-sm px-1.5 touch:px-2 text-caption touch:text-callout font-medium text-text-muted hover:bg-accent-bg hover:text-accent-text disabled:opacity-50 disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 interface ReaderContextMenuProps {
   anchorRect: SerializableRect;
@@ -443,7 +443,7 @@ export default function ReaderContextMenu({
         >
           <Icon size={16} className="shrink-0 text-text-muted" />
           <span className="min-w-0 flex-1 truncate">{definition.label}</span>
-          {hint ? <span className="shrink-0 text-[11px] text-text-muted">{hint}</span> : null}
+          {hint ? <span className="shrink-0 text-caption text-text-muted">{hint}</span> : null}
         </button>
         {options.withBookWordMark && action === "highlight" && showRemoveBookWordMark && removeBookWordMarkRow}
       </div>

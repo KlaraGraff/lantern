@@ -116,16 +116,16 @@ export default function StartupFailure({ info }: { info: StartupFailureInfo }) {
         <AlertTriangle size={21} aria-hidden="true" />
       </div>
       <div className="max-w-[560px]">
-        <p className="text-[16px] font-medium text-text-primary">{t(titleKey)}</p>
-        <p className="mt-2 text-[13px] leading-5 text-text-muted break-words">{t(bodyKey)}</p>
+        <p className="text-subhead font-medium text-text-primary">{t(titleKey)}</p>
+        <p className="mt-2 text-body leading-5 text-text-muted break-words">{t(bodyKey)}</p>
         {actions.includes("restore") && (
-          <p className="mt-1 text-[13px] leading-5 text-text-muted break-words">{t("startupFailure.restoreHint")}</p>
+          <p className="mt-1 text-body leading-5 text-text-muted break-words">{t("startupFailure.restoreHint")}</p>
         )}
         <details className="mx-auto mt-3 max-w-[520px] text-left">
-          <summary className="cursor-pointer text-center text-[12px] text-text-secondary">
+          <summary className="cursor-pointer text-center text-caption text-text-secondary">
             {t("reader.errorDetails")}
           </summary>
-          <p className="mt-2 max-h-[200px] overflow-auto whitespace-pre-wrap rounded-md bg-bg-input px-3 py-2 font-mono text-[11px] leading-5 text-text-muted break-words">
+          <p className="mt-2 max-h-[200px] overflow-auto whitespace-pre-wrap rounded-md bg-bg-input px-3 py-2 font-mono text-caption leading-5 text-text-muted break-words">
             {info.detail}
           </p>
         </details>
@@ -134,7 +134,7 @@ export default function StartupFailure({ info }: { info: StartupFailureInfo }) {
         {actions.map(renderAction)}
       </div>
       {pageError && (
-        <p role="status" className="max-w-[520px] text-[12px] leading-5 text-danger-text">
+        <p role="status" className="max-w-[520px] text-caption leading-5 text-danger-text">
           {pageError}
         </p>
       )}

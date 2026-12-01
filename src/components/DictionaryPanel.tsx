@@ -62,7 +62,7 @@ function DictionaryPanel({ bookId, bookTitle, onNavigate, initialWordCfi, onWord
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
-            className="flex-1 text-[12px] text-text-primary bg-transparent outline-none placeholder:text-text-placeholder [&::-webkit-search-cancel-button]:hidden"
+            className="flex-1 text-caption text-text-primary bg-transparent outline-none placeholder:text-text-placeholder [&::-webkit-search-cancel-button]:hidden"
           />
         </div>
         <button onClick={onExport} title={t("readerExport.open")} aria-label={t("readerExport.open")} className="grid size-8 shrink-0 place-items-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary">
@@ -77,11 +77,11 @@ function DictionaryPanel({ bookId, bookTitle, onNavigate, initialWordCfi, onWord
             <div className="size-12 rounded-full bg-bg-input flex items-center justify-center mb-3">
               <BookOpen size={20} className="text-text-muted" />
             </div>
-            <p className="text-[14px] text-text-muted text-center">
+            <p className="text-callout text-text-muted text-center">
               {words.length === 0 ? t("vocab.panelEmpty") : t("vocab.noMatches")}
             </p>
             {words.length === 0 && (
-              <p className="text-[12px] text-text-muted text-center mt-1">
+              <p className="text-caption text-text-muted text-center mt-1">
                 {t("vocab.panelEmptySub")}
               </p>
             )}
@@ -104,7 +104,7 @@ function DictionaryPanel({ bookId, bookTitle, onNavigate, initialWordCfi, onWord
 
       {/* Footer */}
       <div className="border-t border-border px-4 pt-[11px] pb-3 shrink-0">
-        <p className="text-[11px] text-text-muted tracking-[0.06px] text-center">
+        <p className="text-caption text-text-muted tracking-[0.06px] text-center">
           {t("vocab.wordCount", { count: filteredWords.length })}
         </p>
       </div>

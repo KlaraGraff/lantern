@@ -54,20 +54,20 @@ function Item({
   return (
     <li className="break-words">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <AiMarkdown size="compact" inline className="text-[12px] font-semibold text-text-primary">
+        <AiMarkdown size="compact" inline className="text-caption font-semibold text-text-primary">
           {item.title}
         </AiMarkdown>
         {item.meta && density !== "compact" && (
-          <span className="text-[10px] text-text-muted">{item.meta.join(" · ")}</span>
+          <span className="text-caption text-text-muted">{item.meta.join(" · ")}</span>
         )}
       </div>
       {item.text && (
-        <AiMarkdown size="compact" inline className="mt-0.5 text-[12px] text-text-secondary">
+        <AiMarkdown size="compact" inline className="mt-0.5 text-caption text-text-secondary">
           {item.text}
         </AiMarkdown>
       )}
       {density !== "compact" && item.examples?.slice(0, exampleCount).map((example, index) => (
-        <div key={`${example.source}:${index}`} className="mt-1 border-l-2 border-border pl-2 text-[11px] leading-[1.5]">
+        <div key={`${example.source}:${index}`} className="mt-1 border-l-2 border-border pl-2 text-caption leading-[1.5]">
           <p className="text-text-secondary">{example.source}</p>
           {example.target && <p className="text-text-muted">{example.target}</p>}
         </div>
@@ -154,14 +154,14 @@ export function LearningModuleBody({
   const heading = isRedundantHeading(content.heading, title) ? undefined : content.heading;
 
   return (
-    <div className="break-words text-[12px] leading-[1.55]">
+    <div className="break-words text-caption leading-[1.55]">
       {heading && (
         <AiMarkdown size="compact" inline className="mb-1 font-semibold text-text-primary">
           {heading}
         </AiMarkdown>
       )}
       {meta && meta.length > 0 && (
-        <p className="mb-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-text-muted">
+        <p className="mb-1 flex flex-wrap gap-x-2 gap-y-0.5 text-caption text-text-muted">
           {meta.map((value) => <span key={value}>{value}</span>)}
         </p>
       )}
@@ -237,10 +237,10 @@ function ModuleSection({
         {expanded
           ? <ChevronDown size={14} className="mt-0.5 shrink-0 text-text-muted" />
           : <ChevronRight size={14} className="mt-0.5 shrink-0 text-text-muted" />}
-        <span className="min-w-0 flex-1 break-words text-[12px] font-semibold text-text-primary">
+        <span className="min-w-0 flex-1 break-words text-caption font-semibold text-text-primary">
           {title}
         </span>
-        <span className="shrink-0 text-[10px] text-text-muted">{t(`settings.tools.density.${density}`)}</span>
+        <span className="shrink-0 text-micro text-text-muted">{t(`settings.tools.density.${density}`)}</span>
       </button>
       {expanded && (
         <div id={panelId} className="pt-2 pl-[22px]">

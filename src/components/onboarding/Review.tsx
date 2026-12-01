@@ -20,13 +20,13 @@ export default function Review({ bookTitle, cefrLevel, aiConfigured, onStartRead
 
   return (
     <div>
-      <h2 className="text-[18px] font-semibold text-text-primary">{t("onboarding.review.title")}</h2>
-      <p className="mt-2 text-[13px] leading-5 text-text-secondary">
+      <h2 className="text-title font-semibold text-text-primary">{t("onboarding.review.title")}</h2>
+      <p className="mt-2 text-body leading-5 text-text-secondary">
         {bookTitle ? t("onboarding.review.why", { title: bookTitle }) : t("onboarding.review.whyFallback")}
       </p>
 
       <div className="mt-5 rounded-lg border border-border bg-bg-muted p-4">
-        <p className="text-[10px] font-medium uppercase tracking-[0.5px] text-text-muted">
+        <p className="text-micro font-medium uppercase tracking-[0.5px] text-text-muted">
           {t("onboarding.review.demoLabel")}
         </p>
         <div className="mt-2 flex items-start gap-3">
@@ -34,16 +34,16 @@ export default function Review({ bookTitle, cefrLevel, aiConfigured, onStartRead
             <BookOpen size={15} />
           </div>
           <div className="min-w-0">
-            <p className="text-[13px] leading-5 text-text-primary">
+            <p className="text-body leading-5 text-text-primary">
               It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in
               want of a <span className="rounded bg-accent-bg px-1 py-0.5 font-medium text-accent-text">wife</span>.
             </p>
-            <p className="mt-1 text-[11px] text-text-muted">Pride and Prejudice</p>
+            <p className="mt-1 text-caption text-text-muted">Pride and Prejudice</p>
           </div>
         </div>
       </div>
 
-      <p className="mt-3 text-[12px] leading-5 text-text-muted">
+      <p className="mt-3 text-caption leading-5 text-text-muted">
         {aiConfigured
           ? t("onboarding.review.aiConnectedHint", { level: cefrLevel ?? "B1" })
           : t("onboarding.review.aiNotConnectedHint")}

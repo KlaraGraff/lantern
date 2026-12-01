@@ -240,18 +240,18 @@ export default function DictionaryCard({
   return (
     <div className="mx-1 mb-1 border-b border-border-light px-2 pb-2 pt-1.5">
       <div className="flex items-center gap-2">
-        <span className="text-[13px] font-semibold text-text-primary">
+        <span className="text-body font-semibold text-text-primary">
           {word}
         </span>
         {loading ? (
           <span className="h-[10px] w-14 animate-pulse rounded-sm bg-border" />
         ) : entry?.phonetic ? (
-          <span className="text-[11px] text-text-muted">
+          <span className="text-caption text-text-muted">
             /{entry.phonetic}/
           </span>
         ) : null}
         {!loading && entry?.source ? (
-          <span className="min-w-0 truncate text-[10px] text-text-placeholder">
+          <span className="min-w-0 truncate text-caption text-text-placeholder">
             {entry.source === "ECDICT" ? t("dictionary.sourceOffline") : entry.source}
           </span>
         ) : null}
@@ -279,7 +279,7 @@ export default function DictionaryCard({
               onClick={toggleAccent}
               title={switchAccentLabel}
               aria-label={switchAccentLabel}
-              className="flex h-[18px] touch:h-11 touch:px-2.5 touch:text-[12px] shrink-0 items-center rounded border border-border/70 px-1 text-[10px] font-medium leading-none text-text-muted transition-colors hover:border-accent/60 hover:text-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="flex h-[18px] touch:h-11 touch:px-2.5 touch:text-caption shrink-0 items-center rounded border border-border/70 px-1 text-micro font-medium leading-none text-text-muted transition-colors hover:border-accent/60 hover:text-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {accentLabel}
             </button>
@@ -290,7 +290,7 @@ export default function DictionaryCard({
       {notice && (
         <p
           role="status"
-          className="mt-1 rounded-sm bg-bg-muted px-2 py-1 text-[11px] leading-[15px] text-text-secondary"
+          className="mt-1 rounded-sm bg-bg-muted px-2 py-1 text-caption leading-[15px] text-text-secondary"
         >
           {notice}
         </p>
@@ -321,13 +321,13 @@ export default function DictionaryCard({
         </div>
         <div className="motion-crossfade-in" aria-hidden={loading} inert={loading}>
           {!entry && offlineOffer ? (
-            <div className="text-[12px] leading-5 text-text-secondary">
+            <div className="text-caption leading-5 text-text-secondary">
               {offlineOffer.queued ? (
                 <p role="status">{t("dictionary.offlineQueued")}</p>
               ) : (
                 <>
                   <p>{t("dictionary.offlinePrompt", { size: OFFLINE_DICTIONARY_DOWNLOAD_MB })}</p>
-                  <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+                  <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-caption">
                     <button
                       type="button"
                       role="menuitem"
@@ -351,7 +351,7 @@ export default function DictionaryCard({
               )}
             </div>
           ) : !entry ? (
-            <p className="text-[12px] leading-5 text-text-secondary">
+            <p className="text-caption leading-5 text-text-secondary">
               {failure
                 ? t("dictionary.offline")
                 : t("dictionary.notFound", { defaultValue: "词典里没有这个词" })}
@@ -359,7 +359,7 @@ export default function DictionaryCard({
           ) : entry.fallbackSummary ? (
             // Degraded fallback: no phonetic, no part-of-speech grouping — one
             // line, already hard-truncated by the backend.
-            <p className="text-[12px] leading-5 text-text-secondary">
+            <p className="text-caption leading-5 text-text-secondary">
               {entry.fallbackSummary}
             </p>
           ) : (
@@ -372,7 +372,7 @@ export default function DictionaryCard({
                   <p
                     key={index}
                     data-group
-                    className={`text-[12px] leading-5 text-text-secondary ${expanded ? "" : CLAMP_CLASS[lines]}`}
+                    className={`text-caption leading-5 text-text-secondary ${expanded ? "" : CLAMP_CLASS[lines]}`}
                   >
                     {group.pos ? (
                       <span className="mr-1 font-medium text-text-primary">
@@ -389,7 +389,7 @@ export default function DictionaryCard({
                 ))}
               </div>
               {hiddenCount > 0 || expanded ? (
-                <p className="mt-1 text-[11px] leading-4 text-text-muted">
+                <p className="mt-1 text-caption leading-4 text-text-muted">
                   {/* The count string carries its own trailing separator: only
                       the verb is a link, and which comma joins them is the
                       translator's call, not the layout's. */}
@@ -416,7 +416,7 @@ export default function DictionaryCard({
               those meanings is on this page, and that second question is worth
               asking even when the entry came back complete. */}
           {showAiHint ? (
-            <p className="mt-1 text-[11px] leading-4 text-text-muted">{aiHint}</p>
+            <p className="mt-1 text-caption leading-4 text-text-muted">{aiHint}</p>
           ) : null}
         </div>
       </div>

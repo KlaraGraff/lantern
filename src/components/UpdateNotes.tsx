@@ -66,7 +66,7 @@ const COMPONENTS: Components = {
   ol: ({ children }) => <ol className="mb-2 list-decimal pl-[17px] last:mb-0">{children}</ol>,
   li: ({ children }) => <li className="mb-[5px] marker:text-text-muted last:mb-0">{children}</li>,
   code: ({ children }) => (
-    <code className="rounded bg-bg-input px-1 py-px font-mono text-[11.5px]">{children}</code>
+    <code className="rounded bg-bg-input px-1 py-px font-mono text-caption">{children}</code>
   ),
   a: NotesLink,
   hr: () => <hr className="my-3 border-border-light" />,
@@ -75,7 +75,7 @@ const COMPONENTS: Components = {
 
 function NotesHeading({ children }: { children?: React.ReactNode }) {
   return (
-    <h3 className="mt-3.5 mb-1.5 text-[12px] font-semibold tracking-[0.2px] text-text-muted first:mt-0">
+    <h3 className="mt-3.5 mb-1.5 text-caption font-semibold tracking-[0.2px] text-text-muted first:mt-0">
       {children}
     </h3>
   );
@@ -138,7 +138,7 @@ export default function UpdateNotes({
         // Only the expanded panel is focusable: a scroll region the keyboard
         // can reach but cannot scroll (because it is clamped) is a trap.
         tabIndex={expanded ? 0 : undefined}
-        className={`px-4 pt-3 pb-3.5 text-[12.5px] leading-[1.62] text-text-secondary ${
+        className={`px-4 pt-3 pb-3.5 text-body leading-[1.62] text-text-secondary ${
           expanded ? "overflow-y-auto" : "overflow-hidden"
         }`}
         style={{ maxHeight: expanded ? EXPANDED_MAX_PX : COLLAPSED_MAX_PX }}

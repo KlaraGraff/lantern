@@ -82,11 +82,11 @@ export default function VocabEntry({
           {expanded
             ? <ChevronDown size={13} className="shrink-0 text-text-muted" />
             : <ChevronRight size={13} className="shrink-0 text-text-muted" />}
-          <span className="shrink-0 text-[14px] font-semibold leading-5 text-text-primary">
+          <span className="shrink-0 text-callout font-semibold leading-5 text-text-primary">
             {word.word}
           </span>
           {gloss && (
-            <span className="min-w-0 flex-1 truncate text-[12px] leading-5 text-text-secondary">
+            <span className="min-w-0 flex-1 truncate text-caption leading-5 text-text-secondary">
               {gloss}
             </span>
           )}

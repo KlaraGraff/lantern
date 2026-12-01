@@ -65,7 +65,7 @@ function SectionContextNotice({
   const { t } = useTranslation();
   if (isViewportRoute(route)) {
     return (
-      <span className="mt-2 inline-flex rounded bg-bg-muted px-1.5 py-0.5 text-[10px] text-text-muted">
+      <span className="mt-2 inline-flex rounded bg-bg-muted px-1.5 py-0.5 text-micro text-text-muted">
         {t("ai.sectionContext.viewport")}
       </span>
     );
@@ -75,7 +75,7 @@ function SectionContextNotice({
   const unavailableNotice = (
     <div
       role="status"
-      className="mt-2 flex items-start gap-1.5 border-t border-border pt-2 text-[11px] text-text-muted"
+      className="mt-2 flex items-start gap-1.5 border-t border-border pt-2 text-caption text-text-muted"
     >
       <AlertTriangle size={12} className="mt-0.5 shrink-0" />
       <span>{t(route === "whole_book_vocabulary_unavailable"
@@ -95,7 +95,7 @@ function SectionContextNotice({
 
   if (!context.truncated && !context.spoilerLimited) {
     return (
-      <span className="mt-2 inline-flex rounded bg-bg-muted px-1.5 py-0.5 text-[10px] text-text-muted">
+      <span className="mt-2 inline-flex rounded bg-bg-muted px-1.5 py-0.5 text-micro text-text-muted">
         {t("ai.sectionContext.source")}
       </span>
     );
@@ -122,7 +122,7 @@ function SectionContextNotice({
         visibleTokens: context.visibleTokens,
         totalTokens: context.totalTokens,
       })}
-      className="mt-2 flex items-start gap-1.5 border-t border-border pt-2 text-[11px] text-text-muted"
+      className="mt-2 flex items-start gap-1.5 border-t border-border pt-2 text-caption text-text-muted"
     >
       <AlertTriangle size={12} className="mt-0.5 shrink-0" />
       <span>{details.join(" ")}</span>
@@ -185,7 +185,7 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
       const canRetry = onRetry != null && isAiRetryableError(errorCode);
       return (
         <div className={`bg-bg-surface rounded-xl px-[13px] py-[13px] ${ANSWER_WIDTH}`}>
-          <p className={`text-[14px] text-text-muted ${needsSettings || canRetry ? "mb-2" : ""}`}>
+          <p className={`text-callout text-text-muted ${needsSettings || canRetry ? "mb-2" : ""}`}>
             {t(aiErrorMessageKey(errorCode))}
           </p>
           <div className="flex flex-wrap items-center gap-3">
@@ -200,7 +200,7 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
                   const main = await WebviewWindow.getByLabel("main");
                   await main?.setFocus();
                 }}
-                className="flex items-center gap-1.5 text-[13px] font-medium text-accent-text hover:opacity-70 cursor-pointer"
+                className="flex items-center gap-1.5 text-body font-medium text-accent-text hover:opacity-70 cursor-pointer"
               >
                 <Settings size={14} />
                 {t("ai.openSettings")}
@@ -247,7 +247,7 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
               type="button"
               aria-expanded={reasoningOpen}
               onClick={() => setReasoningExpanded(!reasoningOpen)}
-              className="flex w-full items-center gap-1.5 text-left text-[12px] font-medium text-text-muted hover:text-text-primary cursor-pointer"
+              className="flex w-full items-center gap-1.5 text-left text-caption font-medium text-text-muted hover:text-text-primary cursor-pointer"
             >
               <ChevronRight
                 size={13}
@@ -272,7 +272,7 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
                 <div
                   ref={reasoningRef}
                   aria-busy={reasoningInProgress}
-                  className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg bg-bg-muted px-2.5 py-2 text-[12px] leading-[18px] text-text-muted"
+                  className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg bg-bg-muted px-2.5 py-2 text-caption leading-[18px] text-text-muted"
                 >
                   {hasReasoning ? msg.reasoning : (
                     <div role="status" aria-label={t("ai.thinking")} className="space-y-2 py-0.5">
@@ -320,7 +320,7 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
             message list a horizontal scrollbar. */}
         {citedSources.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-1">
-            <span className="mr-1 text-[11px] text-text-muted">{t("ai.sources")}</span>
+            <span className="mr-1 text-caption text-text-muted">{t("ai.sources")}</span>
             {citedSources.map((source) => (
               <CitationChip key={source.marker} source={source} onClick={() => onNavigateToSource?.(source)} />
             ))}
@@ -332,7 +332,7 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
             it will take them somewhere else. */}
         {usedQuotes.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-1">
-            <span className="mr-1 text-[11px] text-text-muted">{t("ai.quotedExamples")}</span>
+            <span className="mr-1 text-caption text-text-muted">{t("ai.quotedExamples")}</span>
             {usedQuotes.map((quote) => (
               <QuoteChip
                 key={quote.marker}
@@ -349,13 +349,13 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
         {/* A conversation that quietly loses its opening reads as the
             assistant forgetting; if the budget had to drop turns, say so. */}
         {(msg.contextBudget?.historyOmitted ?? 0) > 0 && !(streaming && isLast) && (
-          <div className="mt-3 text-[11px] text-text-muted">
+          <div className="mt-3 text-caption text-text-muted">
             {t("ai.contextBudget.historyOmitted", { messages: msg.contextBudget?.historyOmitted })}
           </div>
         )}
         {msg.spoilerGuard?.active && !(streaming && isLast) && (
           msg.spoilerGuard.wholeBookIntent ? (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-muted">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-caption text-text-muted">
               <span>{t("ai.spoilerGuard.notice", { progress: msg.spoilerGuard.progress })}</span>
               {onRetryWithWholeBook && msg.dbId && isLast && (
                 <button
@@ -370,7 +370,7 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
           ) : (
             <span
               title={t("ai.spoilerGuard.badgeHint")}
-              className="mt-2 inline-flex rounded bg-bg-muted px-1.5 py-0.5 text-[10px] text-text-muted"
+              className="mt-2 inline-flex rounded bg-bg-muted px-1.5 py-0.5 text-micro text-text-muted"
             >
               {t("ai.spoilerGuard.badge")}
             </span>
@@ -382,7 +382,7 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
               type="button"
               onClick={handleQuote}
               title={t("ai.quoteReply.hint")}
-              className="flex items-center gap-1 rounded px-1 py-0.5 text-[11px] text-text-muted opacity-0 transition-opacity hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100 touch:opacity-100 cursor-pointer"
+              className="flex items-center gap-1 rounded px-1 py-0.5 text-caption text-text-muted opacity-0 transition-opacity hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100 touch:opacity-100 cursor-pointer"
             >
               <Quote size={11} />
               {t("ai.quoteReply.action")}
@@ -407,17 +407,17 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
             {/* Without the label a quoted answer reads as book text, which is
                 exactly the confusion the separate context kind exists to avoid. */}
             {quote.kind === "reply" && (
-              <p className="text-[11px] font-medium text-text-muted">
+              <p className="text-caption font-medium text-text-muted">
                 {t("aiPanel.quoteChip.replyLabel")}
               </p>
             )}
-            <p className="text-[12px] italic text-text-muted line-clamp-2">
+            <p className="text-caption italic text-text-muted line-clamp-2">
               {quote.text}
             </p>
           </button>
         ))}
         <div className="bg-bg-input rounded-xl px-[13px] py-[13px]">
-          <p className="text-[14px] text-text-primary leading-5 tracking-[-0.15px]">
+          <p className="text-callout text-text-primary leading-5 tracking-[-0.15px]">
             {msg.content}
           </p>
         </div>

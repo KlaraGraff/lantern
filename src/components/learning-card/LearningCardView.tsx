@@ -206,7 +206,7 @@ export default function LearningCardView({
         }`}
       >
         <Sparkles size={15} className="shrink-0 text-accent-text" aria-hidden="true" />
-        <h2 id={titleId} className="min-w-0 flex-1 break-words text-[13px] font-semibold leading-5 text-accent-text">
+        <h2 id={titleId} className="min-w-0 flex-1 break-words text-body font-semibold leading-5 text-accent-text">
           {title}
         </h2>
         <PronounceButton text={result.sourceText} kind={result.kind} />
@@ -241,7 +241,7 @@ export default function LearningCardView({
       {receiptLine && (
         <p
           aria-label={t("learningCard.receipt.label")}
-          className="flex shrink-0 items-start gap-1.5 border-b border-border/60 bg-bg-surface px-4 py-1.5 text-[11px] leading-4 text-text-muted"
+          className="flex shrink-0 items-start gap-1.5 border-b border-border/60 bg-bg-surface px-4 py-1.5 text-caption leading-4 text-text-muted"
         >
           <span aria-hidden="true" className="mt-[5px] size-1.5 shrink-0 rounded-full bg-accent" />
           <span className="min-w-0 break-words">{receiptLine}</span>
@@ -249,7 +249,7 @@ export default function LearningCardView({
       )}
 
       {memoryLine && !error && (
-        <p className="flex shrink-0 items-center gap-1.5 border-b border-border/60 bg-bg-muted px-4 py-1.5 text-[11px] leading-4 text-text-muted">
+        <p className="flex shrink-0 items-center gap-1.5 border-b border-border/60 bg-bg-muted px-4 py-1.5 text-caption leading-4 text-text-muted">
           <History size={11} className="shrink-0" aria-hidden="true" />
           <span className="min-w-0 break-words">{t(memoryLine.key, memoryLine.values)}</span>
         </p>
@@ -265,7 +265,7 @@ export default function LearningCardView({
         {error && !partial ? (
           <div className="flex min-h-32 flex-col items-center justify-center gap-2 px-5 py-6 text-center" role="alert">
             <AlertCircle size={18} className="text-danger-text" />
-            <p className="max-w-full break-words text-[12px] text-text-secondary">{error}</p>
+            <p className="max-w-full break-words text-caption text-text-secondary">{error}</p>
             {isAiSettingsError(aiErrorCode) && (
               <button
                 type="button"
@@ -282,7 +282,7 @@ export default function LearningCardView({
                   const main = await WebviewWindow.getByLabel("main");
                   await main?.setFocus();
                 }}
-                className="mt-1 flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-[12px] font-medium text-accent-text hover:bg-bg-input"
+                className="mt-1 flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-caption font-medium text-accent-text hover:bg-bg-input"
               >
                 <Settings size={13} />
                 {t("ai.openSettings")}
@@ -292,7 +292,7 @@ export default function LearningCardView({
               <button
                 type="button"
                 onClick={onRetry}
-                className="mt-1 flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-[12px] font-medium text-text-primary hover:bg-bg-input"
+                className="mt-1 flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-caption font-medium text-text-primary hover:bg-bg-input"
               >
                 <RotateCw size={13} />
                 {t("common.retry")}
@@ -307,7 +307,7 @@ export default function LearningCardView({
                   type="button"
                   aria-expanded={reasoningOpen}
                   onClick={() => setReasoningExpanded(!reasoningOpen)}
-                  className="flex w-full cursor-pointer items-center gap-1.5 text-left text-[11px] font-medium text-text-muted hover:text-text-primary"
+                  className="flex w-full cursor-pointer items-center gap-1.5 text-left text-caption font-medium text-text-muted hover:text-text-primary"
                 >
                   {reasoningOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                   {thinking && <Loader2 size={11} className="shrink-0 animate-spin" aria-hidden="true" />}
@@ -317,7 +317,7 @@ export default function LearningCardView({
                   <div
                     ref={reasoningRef}
                     aria-busy={thinking}
-                    className="mt-1.5 max-h-28 overflow-y-auto whitespace-pre-wrap text-[11px] leading-[17px] text-text-muted"
+                    className="mt-1.5 max-h-28 overflow-y-auto whitespace-pre-wrap text-caption leading-[17px] text-text-muted"
                   >
                     {hasReasoning ? reasoning : (
                       <div role="status" aria-label={t("ai.thinking")} className="space-y-2 py-0.5">
@@ -345,14 +345,14 @@ export default function LearningCardView({
                 className="flex items-center gap-2 border-t border-border/60 bg-bg-muted px-4 py-2.5"
               >
                 <AlertCircle size={13} className="shrink-0 text-danger-text" aria-hidden="true" />
-                <p className="min-w-0 flex-1 break-words text-[11px] leading-4 text-text-muted">
+                <p className="min-w-0 flex-1 break-words text-caption leading-4 text-text-muted">
                   {error || t("learningCard.partialAnswer")}
                 </p>
                 {onRetry && (
                   <button
                     type="button"
                     onClick={onRetry}
-                    className="flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border px-2.5 text-[11px] font-medium text-text-primary hover:bg-bg-input"
+                    className="flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border px-2.5 text-caption font-medium text-text-primary hover:bg-bg-input"
                   >
                     <RotateCw size={12} />
                     {t("common.retry")}

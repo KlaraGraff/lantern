@@ -145,10 +145,10 @@ export default function ClearVocabProfileDialog({
             <Trash2 size={18} />
           </div>
           <div className="min-w-0">
-            <h2 id="clear-vocab-profile-title" className="text-[16px] font-semibold text-text-primary">
+            <h2 id="clear-vocab-profile-title" className="text-subhead font-semibold text-text-primary">
               {busy ? t("vocabProfileClear.busyTitle") : t("vocabProfileClear.title")}
             </h2>
-            <p className="mt-1 text-[13px] leading-5 text-text-secondary">
+            <p className="mt-1 text-body leading-5 text-text-secondary">
               {busy
                 ? progress && progress.total > 0
                   ? t("vocabProfileClear.busyMessage", {
@@ -186,13 +186,13 @@ export default function ClearVocabProfileDialog({
         )}
 
         {error ? (
-          <p role="alert" className="mt-3 text-[12px] text-danger-text">
+          <p role="alert" className="mt-3 text-caption text-danger-text">
             {error}
           </p>
         ) : null}
 
         <div className="mt-4 flex items-center justify-end gap-2.5">
-          <span className="mr-auto max-w-[250px] text-[10.5px] leading-[1.6] text-text-muted">
+          <span className="mr-auto max-w-[250px] text-caption leading-[1.6] text-text-muted">
             {t("vocabProfileClear.deviceNote")}
           </span>
           <Button ref={cancelRef} type="button" variant="ghost" size="md" disabled={busy} onClick={onClose}>
@@ -202,7 +202,7 @@ export default function ClearVocabProfileDialog({
             type="button"
             disabled={busy || preview === null}
             onClick={() => void start()}
-            className="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-full bg-danger px-3 text-[14px] font-medium text-white transition-colors hover:bg-danger-hover disabled:pointer-events-none disabled:opacity-60"
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-full bg-danger px-3 text-callout font-medium text-white transition-colors hover:bg-danger-hover disabled:pointer-events-none disabled:opacity-60"
           >
             {busy ? t("vocabProfileClear.busyConfirm") : t("vocabProfileClear.confirm")}
           </button>
@@ -225,15 +225,15 @@ function ClearColumn({
 }) {
   return (
     <div className={`rounded-lg border p-3 ${danger ? "border-danger-border" : "border-border"}`}>
-      <h3 className={`text-[11.5px] font-semibold ${danger ? "text-danger-text" : "text-text-primary"}`}>
+      <h3 className={`text-caption font-semibold ${danger ? "text-danger-text" : "text-text-primary"}`}>
         {heading}
       </h3>
       <ul>
         {lines.length === 0 ? (
-          <li className="mt-[7px] text-[11px] leading-[1.6] text-text-muted">{placeholder}</li>
+          <li className="mt-[7px] text-caption leading-[1.6] text-text-muted">{placeholder}</li>
         ) : (
           lines.map((line) => (
-            <li key={line} className="relative mt-[7px] pl-3 text-[11px] leading-[1.6] text-text-muted">
+            <li key={line} className="relative mt-[7px] pl-3 text-caption leading-[1.6] text-text-muted">
               <span
                 className="absolute left-0 top-[7px] size-1 rounded-full bg-current opacity-50"
                 aria-hidden="true"

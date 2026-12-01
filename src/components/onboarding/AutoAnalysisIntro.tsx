@@ -47,8 +47,8 @@ export default function AutoAnalysisIntro({ onDone }: { onDone: () => void }) {
 
   return (
     <div>
-      <h3 className="text-[15px] font-semibold text-text-primary">{t("onboarding.autoAnalysis.title")}</h3>
-      <p className="mt-2 text-[12.5px] leading-[1.65] text-text-secondary">
+      <h3 className="text-subhead font-semibold text-text-primary">{t("onboarding.autoAnalysis.title")}</h3>
+      <p className="mt-2 text-body leading-[1.65] text-text-secondary">
         {t("onboarding.autoAnalysis.why")}
       </p>
 
@@ -57,10 +57,10 @@ export default function AutoAnalysisIntro({ onDone }: { onDone: () => void }) {
           <div key={id} className="flex items-start gap-2">
             <Check size={13} className="mt-[3px] shrink-0 text-success-text" aria-hidden="true" />
             <div className="min-w-0">
-              <p className="text-[12.5px] leading-[1.45] text-text-primary">
+              <p className="text-body leading-[1.45] text-text-primary">
                 {t(`settings.autoAnalysis.job.${id}.title`)}
               </p>
-              <p className="mt-0.5 text-[11.5px] leading-[1.5] text-text-muted">
+              <p className="mt-0.5 text-caption leading-[1.5] text-text-muted">
                 {t(`settings.autoAnalysis.job.${id}.sends`)}
               </p>
             </div>
@@ -68,7 +68,7 @@ export default function AutoAnalysisIntro({ onDone }: { onDone: () => void }) {
         ))}
       </div>
 
-      <p className="mt-3.5 text-[11.5px] leading-[1.6] text-text-muted">
+      <p className="mt-3.5 text-caption leading-[1.6] text-text-muted">
         {t("onboarding.autoAnalysis.canTurnOff")}
       </p>
 

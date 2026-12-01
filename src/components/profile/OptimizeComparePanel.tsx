@@ -101,17 +101,17 @@ export default function OptimizeComparePanel({
   return (
     <div className="rounded-xl border border-border bg-bg-surface shadow-card">
       <div className="px-5 pt-4">
-        <h3 className="text-[15.5px] font-semibold text-text-primary">{t(`${prefix}.title`)}</h3>
-        <p className="mt-1 text-[12.3px] leading-[1.6] text-text-secondary">{t(`${prefix}.subtitle`)}</p>
+        <h3 className="text-subhead font-semibold text-text-primary">{t(`${prefix}.title`)}</h3>
+        <p className="mt-1 text-caption leading-[1.6] text-text-secondary">{t(`${prefix}.subtitle`)}</p>
       </div>
 
       {loading ? (
-        <div className="flex items-center gap-2 px-5 py-8 text-[13px] text-text-muted">
+        <div className="flex items-center gap-2 px-5 py-8 text-body text-text-muted">
           <Loader2 size={16} className="animate-spin" />
           {t(`${prefix}.loading`)}
         </div>
       ) : failed ? (
-        <div className="flex items-center gap-3 px-5 py-8 text-[13px] text-danger-text">
+        <div className="flex items-center gap-3 px-5 py-8 text-body text-danger-text">
           {t(`${prefix}.failed`)}
           <AiRetryButton onClick={() => { setLoading(true); runInitial().finally(() => setLoading(false)); }} />
         </div>
@@ -119,17 +119,17 @@ export default function OptimizeComparePanel({
         <>
           <div className="mt-3.5 grid grid-cols-1 gap-0 border-t border-border-light sm:grid-cols-2">
             <div className="p-4 sm:pr-5">
-              <h4 className="flex items-baseline gap-2 text-[10.8px] font-bold uppercase tracking-wide text-text-muted">
+              <h4 className="flex items-baseline gap-2 text-micro font-bold uppercase tracking-wide text-text-muted">
                 {t(`${prefix}.original`)}
                 <span className="flex-1" />
-                <span className={`text-[11.2px] normal-case tracking-normal ${countClass(leftText.length, softLimit, hardLimit)}`}>
+                <span className={`text-caption normal-case tracking-normal ${countClass(leftText.length, softLimit, hardLimit)}`}>
                   {leftText.length} / {softLimit}
                 </span>
               </h4>
               <textarea
                 value={leftText}
                 onChange={(event) => setLeftText(event.target.value)}
-                className="field-soft mt-2 min-h-[132px] w-full resize-y rounded-lg bg-bg-surface p-2.5 text-[12.3px] leading-[1.65] text-text-primary outline-none"
+                className="field-soft mt-2 min-h-[132px] w-full resize-y rounded-lg bg-bg-surface p-2.5 text-caption leading-[1.65] text-text-primary outline-none"
               />
               <div className="mt-2 flex items-center gap-2">
                 <Button
@@ -142,33 +142,33 @@ export default function OptimizeComparePanel({
                 </Button>
               </div>
               {leftText.length > hardLimit && (
-                <p className="mt-1.5 text-[11px] leading-[1.5] text-text-muted">{t(`${prefix}.originalStillOver`)}</p>
+                <p className="mt-1.5 text-caption leading-[1.5] text-text-muted">{t(`${prefix}.originalStillOver`)}</p>
               )}
             </div>
             <div className="border-t border-border-light p-4 sm:border-t-0 sm:border-l sm:pl-5">
-              <h4 className="flex items-baseline gap-2 text-[10.8px] font-bold uppercase tracking-wide text-accent-text">
+              <h4 className="flex items-baseline gap-2 text-micro font-bold uppercase tracking-wide text-accent-text">
                 {t(`${prefix}.optimized`)}
                 <span className="flex-1" />
-                <span className={`text-[11.2px] normal-case tracking-normal ${countClass(rightText.length, softLimit, hardLimit)}`}>
+                <span className={`text-caption normal-case tracking-normal ${countClass(rightText.length, softLimit, hardLimit)}`}>
                   {rightText.length} / {softLimit}
                 </span>
               </h4>
               <textarea
                 value={rightText}
                 onChange={(event) => setRightText(event.target.value)}
-                className="field-soft mt-2 min-h-[132px] w-full resize-y rounded-lg border border-lavender bg-bg-surface p-2.5 text-[12.3px] leading-[1.65] text-text-primary outline-none"
+                className="field-soft mt-2 min-h-[132px] w-full resize-y rounded-lg border border-lavender bg-bg-surface p-2.5 text-caption leading-[1.65] text-text-primary outline-none"
               />
               <div className="mt-2 flex items-center gap-2">
                 <Button size="sm" disabled={rightText.length > hardLimit} onClick={() => onUse(rightText)}>
                   {t(`${prefix}.use`)}
                 </Button>
               </div>
-              <p className="mt-1.5 text-[11px] leading-[1.5] text-text-muted">{t(`${prefix}.optimizedEditable`)}</p>
+              <p className="mt-1.5 text-caption leading-[1.5] text-text-muted">{t(`${prefix}.optimizedEditable`)}</p>
             </div>
           </div>
 
           <div className="border-t border-border-light bg-bg-muted px-5 py-3.5">
-            <label className="block text-[11px] font-bold uppercase tracking-wide text-text-muted">
+            <label className="block text-caption font-bold uppercase tracking-wide text-text-muted">
               {t(`${prefix}.directionLabel`)}
             </label>
             <div className="mt-1.5 flex gap-2">
@@ -177,16 +177,16 @@ export default function OptimizeComparePanel({
                 value={direction}
                 onChange={(event) => setDirection(event.target.value)}
                 placeholder={t(`${prefix}.directionPlaceholder`)}
-                className="field-soft h-9 flex-1 rounded-lg bg-bg-surface px-3 text-[12.5px] text-text-primary outline-none"
+                className="field-soft h-9 flex-1 rounded-lg bg-bg-surface px-3 text-body text-text-primary outline-none"
               />
               <Button variant="secondary" size="sm" disabled={reoptimizing} onClick={() => void rerun()}>
                 {reoptimizing ? <Loader2 size={14} className="animate-spin" /> : null}
                 {t(`${prefix}.reoptimize`)}
               </Button>
             </div>
-            <p className="mt-2 text-[11.3px] leading-[1.6] text-text-muted">{t(`${prefix}.directionHint`)}</p>
+            <p className="mt-2 text-caption leading-[1.6] text-text-muted">{t(`${prefix}.directionHint`)}</p>
             {reoptimizeFailed && (
-              <p className="mt-1.5 text-[11.5px] leading-[1.5] text-danger-text">{t(`${prefix}.reoptimizeFailed`)}</p>
+              <p className="mt-1.5 text-caption leading-[1.5] text-danger-text">{t(`${prefix}.reoptimizeFailed`)}</p>
             )}
           </div>
         </>

@@ -67,7 +67,7 @@ export default function ReadingPlaybackBar() {
       {loading
         ? <Loader2 size={14} className="animate-spin text-text-muted" />
         : <Volume2 size={14} className={paused ? "text-text-muted" : "animate-pulse text-accent-text"} />}
-      <span className="text-[12px] leading-none text-text-secondary">
+      <span className="text-caption leading-none text-text-secondary">
         {paused
           ? t("speech.playback.paused")
           : loading

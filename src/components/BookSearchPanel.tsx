@@ -201,7 +201,7 @@ export default function BookSearchPanel({
         {/* Below the breakpoint this panel rises in the reader's bottom sheet,
             which already names it — see `narrowSheetProps`. Two identical
             titles stacked one on the other read as a bug. */}
-        <h2 className={variant === "card" ? "sr-only" : "hidden md:block text-[15px] font-semibold text-text-primary leading-5"}>
+        <h2 className={variant === "card" ? "sr-only" : "hidden md:block text-subhead font-semibold text-text-primary leading-5"}>
           {t("reader.search.title")}
         </h2>
         <div className="flex items-center gap-1.5 h-[30px] touch:h-11 px-2 rounded-lg bg-bg-input border border-border">
@@ -217,7 +217,7 @@ export default function BookSearchPanel({
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
-            className="flex-1 min-w-0 text-[13px] text-text-primary bg-transparent outline-none placeholder:text-text-placeholder [&::-webkit-search-cancel-button]:hidden"
+            className="flex-1 min-w-0 text-body text-text-primary bg-transparent outline-none placeholder:text-text-placeholder [&::-webkit-search-cancel-button]:hidden"
           />
         </div>
         <div className="flex gap-1">
@@ -226,7 +226,7 @@ export default function BookSearchPanel({
               key={candidate}
               type="button"
               onClick={() => setScope(candidate)}
-              className={`flex-1 h-[26px] touch:h-9 rounded-full text-[12px] font-medium cursor-pointer transition-colors ${
+              className={`flex-1 h-[26px] touch:h-9 rounded-full text-caption font-medium cursor-pointer transition-colors ${
                 scope === candidate
                   ? "bg-accent-bg text-accent-text"
                   : "text-text-muted hover:bg-bg-input"
@@ -237,7 +237,7 @@ export default function BookSearchPanel({
           ))}
         </div>
         {hasQuery && (
-          <p className="text-[12px] text-text-muted leading-4">
+          <p className="text-caption text-text-muted leading-4">
             {isSearching
               ? t("reader.search.progress", { percent: Math.round((searchProgress ?? 0) * 100) })
               : t("reader.search.resultCount", { count: resultCount })}
@@ -262,14 +262,14 @@ export default function BookSearchPanel({
             <div className="size-12 rounded-full bg-bg-input flex items-center justify-center mb-3">
               <Search size={20} className="text-text-muted" />
             </div>
-            <p className="text-[14px] text-text-muted">{t("reader.search.empty")}</p>
+            <p className="text-callout text-text-muted">{t("reader.search.empty")}</p>
           </div>
         ) : displayGroups.length === 0 && !isSearching ? (
           <div className="flex flex-col items-center justify-center h-full px-4 text-center">
             <div className="size-12 rounded-full bg-bg-input flex items-center justify-center mb-3">
               <SearchX size={20} className="text-text-muted" />
             </div>
-            <p className="text-[14px] text-text-muted">
+            <p className="text-callout text-text-muted">
               {t("reader.search.noResults", { query: activeQuery })}
             </p>
           </div>
@@ -277,7 +277,7 @@ export default function BookSearchPanel({
           <div className="flex flex-col gap-3">
             {displayGroups.map((group) => (
               <div key={group.label}>
-                <h3 className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-text-muted">
+                <h3 className="px-1 pb-1 text-caption font-semibold uppercase tracking-wide text-text-muted">
                   {group.label}
                 </h3>
                 <div className="flex flex-col gap-0.5">
@@ -293,7 +293,7 @@ export default function BookSearchPanel({
                           isActive ? "bg-accent-bg" : "hover:bg-bg-input"
                         }`}
                       >
-                        <span className="text-[13px] leading-5 text-text-secondary break-words">
+                        <span className="text-body leading-5 text-text-secondary break-words">
                           {parts.pre}
                           <mark className="bg-transparent text-accent-text font-semibold">
                             {parts.match}

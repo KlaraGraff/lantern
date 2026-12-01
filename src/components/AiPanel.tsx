@@ -88,7 +88,7 @@ function ScopePicker({ scope, onChange }: { scope: AiChatScope; onChange: (scope
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={`flex items-center gap-0.5 rounded-full border py-[3px] pl-2.5 pr-1.5 text-[11px] font-medium cursor-pointer transition-colors ${
+        className={`flex items-center gap-0.5 rounded-full border py-[3px] pl-2.5 pr-1.5 text-caption font-medium cursor-pointer transition-colors ${
           // A pinned scope changes every answer, so it never looks like the default.
           scope === "auto"
             ? "border-transparent bg-bg-input/60 text-text-muted hover:bg-bg-input"
@@ -121,10 +121,10 @@ function ScopePicker({ scope, onChange }: { scope: AiChatScope; onChange: (scope
                 }`}
               >
                 <span className="min-w-0 flex-1">
-                  <span className={`block text-[12px] font-medium ${isActive ? "text-accent-text" : "text-text-primary"}`}>
+                  <span className={`block text-caption font-medium ${isActive ? "text-accent-text" : "text-text-primary"}`}>
                     {t(`ai.scope.${option}`)}
                   </span>
-                  <span className="block text-[11px] leading-[1.5] text-text-muted">
+                  <span className="block text-caption leading-[1.5] text-text-muted">
                     {t(`ai.scope.hint.${option}`)}
                   </span>
                 </span>
@@ -444,11 +444,11 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
           >
             <div className="flex-1 min-w-0">
               {quote.kind === "reply" && (
-                <p className="text-[11px] font-medium text-text-muted tracking-[-0.08px]">
+                <p className="text-caption font-medium text-text-muted tracking-[-0.08px]">
                   {t("aiPanel.quoteChip.replyLabel")}
                 </p>
               )}
-              <p className="text-[12px] italic text-text-muted line-clamp-2 tracking-[-0.08px]">
+              <p className="text-caption italic text-text-muted line-clamp-2 tracking-[-0.08px]">
                 {quote.text}
               </p>
             </div>
@@ -481,7 +481,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
                 if (isPaletteRowActivation(e.nativeEvent)) handleTitleSubmit();
                 if (e.key === "Escape") setEditingTitle(false);
               }}
-              className="text-[15px] font-semibold text-text-primary bg-transparent outline-none border-b border-accent w-full min-w-0"
+              className="text-subhead font-semibold text-text-primary bg-transparent outline-none border-b border-accent w-full min-w-0"
             />
           ) : (
             <button
@@ -494,12 +494,12 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
               className="flex items-center gap-1.5 min-w-0 cursor-pointer"
             >
               {titling ? (
-                <span className="flex items-center gap-1.5 text-[15px] font-semibold text-text-muted tracking-[-0.23px]">
+                <span className="flex items-center gap-1.5 text-subhead font-semibold text-text-muted tracking-[-0.23px]">
                   <Loader2 size={14} className="animate-spin" />
                   {t("ai.generatingTitle")}
                 </span>
               ) : (
-                <span className="text-[15px] font-semibold text-text-primary tracking-[-0.23px] truncate">
+                <span className="text-subhead font-semibold text-text-primary tracking-[-0.23px] truncate">
                   {currentChat?.title || t("ai.newChat")}
                 </span>
               )}
@@ -581,12 +581,12 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
                       onClick={() => handleSelectChat(chat.id)}
                       className="flex-1 flex flex-col gap-0.5 text-left cursor-pointer min-w-0"
                     >
-                      <span className={`text-[13px] tracking-[-0.08px] truncate ${
+                      <span className={`text-body tracking-[-0.08px] truncate ${
                         isActive ? "font-semibold text-text-primary" : "font-normal text-text-primary"
                       }`}>
                         {chat.title}
                       </span>
-                      <span className="text-[11px] font-medium text-text-muted tracking-[0.06px]">
+                      <span className="text-caption font-medium text-text-muted tracking-[0.06px]">
                         {timeAgo(chat.updated_at)}
                       </span>
                     </button>
@@ -604,7 +604,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
                 );
               })}
               {chats.length === 0 && (
-                <p className="px-3 py-3 text-[13px] text-text-muted">{t("ai.noChats")}</p>
+                <p className="px-3 py-3 text-body text-text-muted">{t("ai.noChats")}</p>
               )}
             </div>
           </div>
@@ -632,10 +632,10 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
             <div className="size-14 rounded-full bg-bg-input flex items-center justify-center">
               <Sparkles size={28} className="text-text-muted" />
             </div>
-            <h3 className="text-[16px] font-semibold text-text-primary tracking-[-0.31px]">
+            <h3 className="text-subhead font-semibold text-text-primary tracking-[-0.31px]">
               {t("ai.startChat")}
             </h3>
-            <p className="text-[13px] text-text-muted text-center tracking-[-0.08px] max-w-[215px]">
+            <p className="text-body text-text-muted text-center tracking-[-0.08px] max-w-[215px]">
               {t("ai.startChatSub")}
             </p>
             <div className="flex flex-wrap justify-center gap-2 mt-2">
@@ -655,7 +655,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
                     clearQuotes();
                   }}
                   disabled={initializing || contextRouting}
-                  className="px-3 py-1.5 rounded-full text-[12px] font-medium text-accent-text bg-accent-bg border border-accent/30 hover:opacity-80 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-default"
+                  className="px-3 py-1.5 rounded-full text-caption font-medium text-accent-text bg-accent-bg border border-accent/30 hover:opacity-80 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-default"
                 >
                   {prompt}
                 </button>
@@ -666,7 +666,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
                 type="button"
                 onClick={() => void prepareBookOverview()}
                 disabled={bookAiState.indexStatus !== "ready" || summaryProgress?.phase === "sections" || summaryProgress?.phase === "book"}
-                className="mt-1 text-[12px] font-medium text-accent-text hover:opacity-75 disabled:cursor-default disabled:opacity-50"
+                className="mt-1 text-caption font-medium text-accent-text hover:opacity-75 disabled:cursor-default disabled:opacity-50"
               >
                 {t("ai.prepareOverview")}
               </button>
@@ -690,13 +690,13 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
       {/* Input */}
       <div className="px-4 pt-3 pb-4 flex flex-col gap-2">
         {groundingStatus === "building" && (
-          <p role="status" className="flex items-center gap-1.5 text-[12px] text-text-muted">
+          <p role="status" className="flex items-center gap-1.5 text-caption text-text-muted">
             <Loader2 size={12} className="animate-spin" />
             {t("ai.groundingPreparing")}
           </p>
         )}
         {summaryProgress && (summaryProgress.phase === "sections" || summaryProgress.phase === "book") && (
-          <p role="status" className="flex items-center gap-1.5 text-[12px] text-text-muted">
+          <p role="status" className="flex items-center gap-1.5 text-caption text-text-muted">
             <Loader2 size={12} className="animate-spin" />
             {t("ai.overviewPreparing", { done: summaryProgress.done, total: summaryProgress.total })}
           </p>
@@ -714,7 +714,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
             autoCorrect="off"
             autoCapitalize="off"
             rows={2}
-            className="h-[92px] w-full resize-none field-soft rounded-[14px] bg-bg-input pb-10 pl-3 pr-12 pt-2 text-[14px] leading-5 tracking-[-0.15px] text-text-primary outline-none placeholder:text-text-placeholder"
+            className="h-[92px] w-full resize-none field-soft rounded-[14px] bg-bg-input pb-10 pl-3 pr-12 pt-2 text-callout leading-5 tracking-[-0.15px] text-text-primary outline-none placeholder:text-text-placeholder"
           />
           <button
             onClick={streaming ? cancel : handleSend}
@@ -733,7 +733,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
           </button>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[12px] text-text-muted truncate">
+          <p className="text-caption text-text-muted truncate">
             {t(chatSendHintKey(coarsePointer, platform.id))}
           </p>
           <ScopePicker scope={scope} onChange={setScope} />

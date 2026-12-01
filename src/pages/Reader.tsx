@@ -2482,7 +2482,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     return (
       <div className="flex flex-col items-center justify-center h-screen gap-3" style={BOOK_TRANSITION_TARGET}>
         <Loader2 size={24} className="animate-spin text-text-muted" />
-        <p className="text-text-muted text-[14px]">{t("reader.loading")}</p>
+        <p className="text-text-muted text-callout">{t("reader.loading")}</p>
       </div>
     );
   }
@@ -2526,7 +2526,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
         <>
         <div role="status" className="flex h-screen flex-col items-center justify-center gap-4 px-6 text-center">
           <Loader2 size={24} className="animate-spin text-text-muted" aria-hidden="true" />
-          <p className="max-w-[420px] text-[14px] text-text-muted">
+          <p className="max-w-[420px] text-callout text-text-muted">
             {percent === undefined
               ? t("reader.downloadingFromICloud")
               : t("reader.downloadingFromICloudPercent", { percent: Math.round(percent) })}
@@ -2553,10 +2553,10 @@ function ReaderSession({ bookId }: { bookId?: string }) {
           </div>
         )}
         <div className="max-w-[560px]">
-          <p className="text-text-primary text-[16px] font-medium">
+          <p className="text-text-primary text-subhead font-medium">
             {t(invalidPdf ? "reader.pdfInvalidTitle" : "reader.initializationFailed")}
           </p>
-          <p className="mt-2 text-[13px] leading-5 text-text-muted break-words">
+          <p className="mt-2 text-body leading-5 text-text-muted break-words">
             {fileProblem ? fileMessage : invalidPdf ? t("reader.pdfInvalidDescription") : readerError.detail}
           </p>
           {/* The structure names above the raw parser message: enough to act on
@@ -2567,16 +2567,16 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               never got far enough to have any. */}
           {(invalidPdf || (fileProblem && readerError.detail)) && (
             <details className="mx-auto mt-3 max-w-[520px] text-left">
-              <summary className="cursor-pointer text-center text-[12px] text-text-secondary">
+              <summary className="cursor-pointer text-center text-caption text-text-secondary">
                 {t("reader.errorDetails")}
               </summary>
               {invalidPdf && (
-                <p className="mt-2 text-[12px] leading-5 text-text-muted">
+                <p className="mt-2 text-caption leading-5 text-text-muted">
                   {t("reader.pdfInvalidTechnical")}
                 </p>
               )}
               {readerError.detail && (
-                <p className="mt-2 rounded-md bg-bg-input px-3 py-2 font-mono text-[11px] leading-5 text-text-muted break-words">
+                <p className="mt-2 rounded-md bg-bg-input px-3 py-2 font-mono text-caption leading-5 text-text-muted break-words">
                   {readerError.detail}
                 </p>
               )}
@@ -2632,7 +2632,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   if (!book) {
     return (
       <div role="alert" className="flex h-screen flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="max-w-[420px] text-[14px] text-text-muted">{t("reader.bookNotFound")}</p>
+        <p className="max-w-[420px] text-callout text-text-muted">{t("reader.bookNotFound")}</p>
         <Button variant="ghost" size="sm" onClick={returnToLibrary}>
           <ArrowLeft size={14} />
           {t("reader.returnToLibrary")}
@@ -2657,7 +2657,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     return (
       <div className="flex flex-col items-center justify-center h-screen gap-4 px-6 text-center">
         {waitingForCloud && <Loader2 size={24} className="animate-spin text-text-muted" />}
-        <p className="text-text-muted text-[14px] max-w-[420px]">{message}</p>
+        <p className="text-text-muted text-callout max-w-[420px]">{message}</p>
         {!waitingForCloud && (
           <div className="flex items-center gap-2">
             <Button variant="secondary" size="sm" onClick={retryAvailability}>
@@ -2724,15 +2724,15 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     : null;
   const tocPositionCard = currentChapterTitle ? (
     <div className="mx-2 mb-2 rounded-[var(--radius-field)] bg-accent-bg px-3 py-2.5">
-      <p className="text-[11px] font-medium leading-4 text-text-muted">{t("reader.side.position")}</p>
-      <p className="mt-0.5 truncate text-[13px] font-semibold leading-5 text-text-primary" title={currentChapterTitle}>
+      <p className="text-caption font-medium leading-4 text-text-muted">{t("reader.side.position")}</p>
+      <p className="mt-0.5 truncate text-body font-semibold leading-5 text-text-primary" title={currentChapterTitle}>
         {currentChapterTitle}
       </p>
       <div className="mt-2 flex items-center gap-2">
         <div className="h-1 flex-1 overflow-hidden rounded-full bg-border">
           <div className="h-full rounded-full bg-accent" style={{ width: `${chapterProgress}%` }} />
         </div>
-        <span className="shrink-0 text-[11px] tabular-nums leading-4 text-text-muted">
+        <span className="shrink-0 text-caption tabular-nums leading-4 text-text-muted">
           {pagesLeft !== null
             ? t("reader.side.pagesLeft", { count: pagesLeft })
             : t("reader.side.chapterPercent", { progress: chapterProgress })}
@@ -2936,7 +2936,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
         type="button"
         onClick={handleZoomFit}
         title={t("reader.zoom.fitTooltip")}
-        className={`text-[12px] font-medium min-w-[36px] px-1 text-center tabular-nums hover:opacity-100 touch:inline-flex touch:min-h-11 touch:min-w-11 touch:items-center touch:justify-center ${isStandaloneWindow ? "opacity-60" : "text-text-muted"} ${zoom === "fit" ? "" : "cursor-pointer"}`}
+        className={`text-caption font-medium min-w-[36px] px-1 text-center tabular-nums hover:opacity-100 touch:inline-flex touch:min-h-11 touch:min-w-11 touch:items-center touch:justify-center ${isStandaloneWindow ? "opacity-60" : "text-text-muted"} ${zoom === "fit" ? "" : "cursor-pointer"}`}
       >
         {zoom === "fit" ? t("reader.zoom.fit") : `${zoom}%`}
       </button>
@@ -3147,7 +3147,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               type="button"
               onClick={() => setChromeOpen(true)}
               aria-label={t("reader.showControls")}
-              className="h-10 min-w-0 flex-1 cursor-pointer truncate px-1 text-center text-[12px] leading-4 text-text-muted"
+              className="h-10 min-w-0 flex-1 cursor-pointer truncate px-1 text-center text-caption leading-4 text-text-muted"
             >
               {narrowLocationLabel}
             </button>
@@ -3233,10 +3233,10 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               {/* `min-w-0` + `truncate` only below the breakpoint: a wide header
                   has room to let a long title wrap, and did. */}
               <div className="flex min-w-0 flex-col md:min-w-[auto]">
-                <h1 className="truncate text-[16px] font-semibold text-text-primary leading-5 md:overflow-visible md:whitespace-normal">
+                <h1 className="truncate text-subhead font-semibold text-text-primary leading-5 md:overflow-visible md:whitespace-normal">
                   {book.title}
                 </h1>
-                <span className="truncate text-[13px] text-text-muted leading-4 md:overflow-visible md:whitespace-normal">
+                <span className="truncate text-body text-text-muted leading-4 md:overflow-visible md:whitespace-normal">
                   {narrowLocationLabel}
                 </span>
               </div>
@@ -3250,10 +3250,10 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             the only place a standalone window names the book. */}
         {isStandaloneWindow && (
           <div className="absolute left-1/2 max-w-[45%] -translate-x-1/2 flex flex-col items-center pointer-events-none md:max-w-none">
-            <h1 className="max-w-full truncate text-[14px] font-semibold leading-5 md:overflow-visible md:whitespace-normal" style={{ color: "inherit" }}>
+            <h1 className="max-w-full truncate text-callout font-semibold leading-5 md:overflow-visible md:whitespace-normal" style={{ color: "inherit" }}>
               {book.title}
             </h1>
-            <span className="max-w-full truncate text-[12px] leading-4 opacity-60 md:overflow-visible md:whitespace-normal">
+            <span className="max-w-full truncate text-caption leading-4 opacity-60 md:overflow-visible md:whitespace-normal">
               {narrowLocationLabel}
             </span>
           </div>
@@ -3348,8 +3348,8 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               settingsOpen ? "text-accent-text" : isStandaloneWindow ? "opacity-60 hover:opacity-100" : "text-text-muted hover:bg-bg-input"
             }`}
           >
-            <span className="text-[16px] font-semibold leading-6">A</span>
-            <span className="text-[12px] font-semibold leading-4">A</span>
+            <span className="text-subhead font-semibold leading-6">A</span>
+            <span className="text-caption font-semibold leading-4">A</span>
           </button>
 
           {supportsCfiNavigation && (
@@ -3555,7 +3555,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 ) : (
                   <div
                     role="status"
-                    className="max-w-[min(520px,calc(100%_-_24px))] rounded-md bg-[#18181B]/90 px-3 py-2 text-center text-[12px] leading-5 text-white shadow-popover"
+                    className="max-w-[min(520px,calc(100%_-_24px))] rounded-md bg-[#18181B]/90 px-3 py-2 text-center text-caption leading-5 text-white shadow-popover"
                   >
                     {bindingHud}
                   </div>
@@ -3566,11 +3566,11 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               <div className="absolute inset-0 z-20 bg-bg-surface flex items-center justify-center">
                 <div className="flex flex-col items-center gap-3">
                   <Loader2 size={24} className="animate-spin text-text-muted" />
-                  <span className="text-[14px] text-text-muted">{t("reader.preparingBook")}</span>
+                  <span className="text-callout text-text-muted">{t("reader.preparingBook")}</span>
                   {showStuckHint && (
                     <button
                       type="button"
-                      className="mt-1 cursor-pointer text-[12px] text-accent-text underline-offset-2 hover:underline"
+                      className="mt-1 cursor-pointer text-caption text-accent-text underline-offset-2 hover:underline"
                       onClick={() => setDiagnosticsPanelOpen(true)}
                     >
                       {t("reader.diagnostics.stuckHint")}
@@ -3588,7 +3588,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             {crossBookJump && (
               <div
                 role="status"
-                className="absolute inset-x-0 top-0 z-20 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-border bg-bg-surface/95 px-4 py-2 text-[12px] text-text-muted backdrop-blur"
+                className="absolute inset-x-0 top-0 z-20 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-border bg-bg-surface/95 px-4 py-2 text-caption text-text-muted backdrop-blur"
               >
                 <span>
                   {quoteAnchorMissed
@@ -3629,7 +3629,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 <button
                   type="button"
                   onClick={() => setQuoteJumpUnavailable(null)}
-                  className="max-w-[min(520px,calc(100%_-_24px))] cursor-pointer rounded-md bg-[#18181B]/90 px-3 py-2 text-center text-[12px] leading-5 text-white shadow-popover"
+                  className="max-w-[min(520px,calc(100%_-_24px))] cursor-pointer rounded-md bg-[#18181B]/90 px-3 py-2 text-center text-caption leading-5 text-white shadow-popover"
                 >
                   {t("reader.crossBookJump.unavailable", { book: quoteJumpUnavailable })}
                 </button>
@@ -3655,7 +3655,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 }`}
               >
                 <ArrowLeft size={14} />
-                <span className="text-[13px] font-medium">
+                <span className="text-body font-medium">
                   {t("reader.jumpHistory.return", { label: jumpHistoryLabel })}
                 </span>
               </button>
@@ -3727,7 +3727,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               // its contents. Emptying the box instead would change <main>'s
               // height and re-columnize the chapter on every play and stop.
               <div
-                className={`flex h-6 items-center justify-start gap-2 text-[12px] tabular-nums ${
+                className={`flex h-6 items-center justify-start gap-2 text-caption tabular-nums ${
                   // The EPUB readout is a button that carries its own px-4 —
                   // its tap target has to reach the edge of the strip even
                   // though its text does not. The static spans (PDF, text
@@ -3761,7 +3761,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                   `touch:` and a 32px row would let the PDF zoom controls hang
                   out over the progress readout. */}
               <div className="flex items-center justify-between h-8 touch:h-11">
-                <div className={`flex min-w-0 items-center gap-2 text-[12px] tabular-nums transition-opacity duration-[var(--motion-fast)] ${isStandaloneWindow ? "opacity-60" : "text-text-muted"} ${footerScrubberOpen ? "!opacity-0" : ""}`}>
+                <div className={`flex min-w-0 items-center gap-2 text-caption tabular-nums transition-opacity duration-[var(--motion-fast)] ${isStandaloneWindow ? "opacity-60" : "text-text-muted"} ${footerScrubberOpen ? "!opacity-0" : ""}`}>
                   {progressReadout(false)}
                 </div>
                 {book.format === "pdf" && pdfZoomControls}
@@ -3781,7 +3781,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                     onCommit={handleScrubberCommit}
                     raised
                   />
-                  <div className="mt-1 flex items-center justify-between gap-3 text-[12px] tabular-nums text-text-secondary">
+                  <div className="mt-1 flex items-center justify-between gap-3 text-caption tabular-nums text-text-secondary">
                     <span className="min-w-0 truncate">{footerScrubberLabel}</span>
                     <span className="shrink-0">{t("reader.bookProgress", { progress })}</span>
                   </div>
@@ -3939,10 +3939,10 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               className="glass-bar pointer-events-auto mt-1 flex h-11 min-w-0 flex-1 flex-col items-center justify-center rounded-full px-4"
               onClick={(event) => event.stopPropagation()}
             >
-              <span className="w-full truncate text-center text-[13px] font-semibold leading-[18px] text-text-primary">
+              <span className="w-full truncate text-center text-body font-semibold leading-[18px] text-text-primary">
                 {book.title}
               </span>
-              <span className="w-full truncate text-center text-[11px] leading-[14px] text-text-secondary">
+              <span className="w-full truncate text-center text-caption leading-[14px] text-text-secondary">
                 {narrowLocationLabel}
               </span>
             </div>
@@ -3984,7 +3984,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                   tray's midline whether or not the book is a PDF — the readout
                   is the same control as the one in the silent strip, and it
                   should not move when the chrome comes up. */}
-              <div className="relative flex min-h-10 items-center justify-center gap-2 px-3 text-[12px] tabular-nums text-text-secondary">
+              <div className="relative flex min-h-10 items-center justify-center gap-2 px-3 text-caption tabular-nums text-text-secondary">
                 {progressReadout(false)}
                 {book.format === "pdf" && (
                   <div className="absolute right-2 top-1/2 -translate-y-1/2">{pdfZoomControls}</div>
@@ -4007,7 +4007,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                       }`}
                     >
                       <Icon size={20} />
-                      <span className="line-clamp-2 max-w-full text-center text-[10px] leading-3">{action.label}</span>
+                      <span className="line-clamp-2 max-w-full text-center text-micro leading-3">{action.label}</span>
                     </button>
                   );
                 })}

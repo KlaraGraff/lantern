@@ -300,12 +300,12 @@ export default function TranslationPopover({
         </button>
         {expanded ? (
           <div className="pr-7 max-h-[120px] overflow-auto">
-            <p className="text-[13px] text-text-muted italic leading-[1.55]">
+            <p className="text-body text-text-muted italic leading-[1.55]">
               {text}
             </p>
           </div>
         ) : (
-          <p className="text-[13px] text-text-muted italic leading-[1.55] line-clamp-2 pr-7">
+          <p className="text-body text-text-muted italic leading-[1.55] line-clamp-2 pr-7">
             {text}
           </p>
         )}
@@ -316,7 +316,7 @@ export default function TranslationPopover({
       {/* Not configured state */}
       {hasConfigurationError ? (
         <div className="flex flex-col items-center gap-2 py-4 text-center">
-          <p className="text-[13px] text-text-muted">
+          <p className="text-body text-text-muted">
             {languageNotConfigured
               ? t("translation.languageNotConfigured")
               : aiError ? t(aiErrorMessageKey(aiError)) : null}
@@ -331,7 +331,7 @@ export default function TranslationPopover({
               const main = await WebviewWindow.getByLabel("main");
               await main?.setFocus();
             }}
-            className="flex items-center gap-1.5 text-[13px] font-medium text-accent-text hover:opacity-70 cursor-pointer touch:min-h-11 touch:text-[14px]"
+            className="flex items-center gap-1.5 text-body font-medium text-accent-text hover:opacity-70 cursor-pointer touch:min-h-11 touch:text-callout"
           >
             <Settings size={14} />
             {languageNotConfigured ? t("translation.openSettings") : t("ai.openSettings")}
@@ -345,12 +345,12 @@ export default function TranslationPopover({
         (streaming && !content ? (
           <div className="flex items-center gap-1.5 py-1">
             <Loader2 size={14} className="animate-spin text-text-muted" />
-            <span className="text-[13px] text-text-muted">
+            <span className="text-body text-text-muted">
               {t("translation.translating")}
             </span>
           </div>
         ) : (
-          <p className="text-[13px] text-text-primary leading-[1.55]">
+          <p className="text-body text-text-primary leading-[1.55]">
             {content}
             {streaming && (
               <Loader2
@@ -362,7 +362,7 @@ export default function TranslationPopover({
         ))}
       {!hasConfigurationError && streamError && (
         <div className="flex flex-col items-center gap-2 py-3 text-center">
-          <p className="text-[13px] text-text-muted">{t("ai.requestFailed")}</p>
+          <p className="text-body text-text-muted">{t("ai.requestFailed")}</p>
           <AiRetryButton onClick={retry} />
         </div>
       )}
@@ -379,7 +379,7 @@ export default function TranslationPopover({
           <button
             onClick={handleSave}
             disabled={saved}
-            className="flex items-center gap-1.5 text-[13px] font-medium cursor-pointer text-accent-text hover:opacity-70 disabled:opacity-50 disabled:cursor-default touch:min-h-11 touch:text-[14px]"
+            className="flex items-center gap-1.5 text-body font-medium cursor-pointer text-accent-text hover:opacity-70 disabled:opacity-50 disabled:cursor-default touch:min-h-11 touch:text-callout"
           >
             {saved ? <Check size={14} className="motion-check-pop" /> : <BookmarkPlus size={14} />}
             {saved ? t("lookup.saved") : t("lookup.saveToDict")}
@@ -396,7 +396,7 @@ export default function TranslationPopover({
               onAskFollowUp(quote, cfi, focusWordFor(text));
               onClose();
             }}
-            className="flex items-center gap-1.5 text-[13px] font-medium cursor-pointer text-text-secondary hover:text-accent-text touch:min-h-11 touch:text-[14px]"
+            className="flex items-center gap-1.5 text-body font-medium cursor-pointer text-text-secondary hover:text-accent-text touch:min-h-11 touch:text-callout"
           >
             <MessageSquareMore size={14} />
             {t("lookup.askFollowUp")}
@@ -405,7 +405,7 @@ export default function TranslationPopover({
       </div>
       <button
         onClick={handleCopy}
-        className="flex items-center gap-1.5 text-[13px] font-medium cursor-pointer text-text-muted hover:opacity-70 touch:min-h-11 touch:text-[14px]"
+        className="flex items-center gap-1.5 text-body font-medium cursor-pointer text-text-muted hover:opacity-70 touch:min-h-11 touch:text-callout"
       >
         {copied ? <Check size={14} className="motion-check-pop" /> : <Copy size={14} />}
         {copied ? t("translation.copied") : t("translation.copy")}
@@ -422,11 +422,11 @@ export default function TranslationPopover({
         <div className="sticky top-0 z-10 flex items-center justify-between bg-accent-bg px-4 py-3 border-b border-border/40">
           <div className="flex items-center gap-2">
             <Languages size={16} className="text-accent-text" />
-            <span className="text-[15px] font-medium text-accent-text tracking-[-0.15px]">
+            <span className="text-subhead font-medium text-accent-text tracking-[-0.15px]">
               {t("translation.title")}
             </span>
             {langName && (
-              <span className="text-[13px] text-accent-text/60">{langName}</span>
+              <span className="text-body text-accent-text/60">{langName}</span>
             )}
           </div>
           <button
@@ -461,11 +461,11 @@ export default function TranslationPopover({
       <div className="flex items-center justify-between px-4 pt-3 pb-2.5 bg-accent-bg rounded-t-xl border-b border-border/40">
         <div className="flex items-center gap-2">
           <Languages size={16} className="text-accent-text" />
-          <span className="text-[14px] font-medium text-accent-text tracking-[-0.15px]">
+          <span className="text-callout font-medium text-accent-text tracking-[-0.15px]">
             {t("translation.title")}
           </span>
           {langName && (
-            <span className="text-[13px] text-accent-text/60">{langName}</span>
+            <span className="text-body text-accent-text/60">{langName}</span>
           )}
         </div>
         <button

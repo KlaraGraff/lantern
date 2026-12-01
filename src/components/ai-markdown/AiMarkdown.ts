@@ -57,7 +57,7 @@ export function AlertStrip({ tag, children }: { tag: AlertTag; children?: ReactN
       { className: "ai-alert-body flex min-w-0 flex-1 flex-col gap-0.5" },
       h(
         "p",
-        { className: `text-[10px] font-semibold uppercase tracking-[0.5px] ${accent}` },
+        { className: `text-micro font-semibold uppercase tracking-[0.5px] ${accent}` },
         t(`ai.markdown.alert.${tag}`),
       ),
       children,

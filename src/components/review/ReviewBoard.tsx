@@ -46,13 +46,13 @@ export default function ReviewBoard({ totalWordCount, onSeeAllWords }: ReviewBoa
     <div className="mb-6">
       <div className="mb-3 flex items-center gap-[9px]">
         <RotateCcw size={17} className="text-accent" />
-        <h3 className="text-[15px] font-semibold tracking-[-0.2px] text-text-primary">{t("reviewBoard.title")}</h3>
-        <span className="ml-auto text-[12.5px] text-text-muted">{t("reviewBoard.subtitle")}</span>
+        <h3 className="text-subhead font-semibold tracking-[-0.2px] text-text-primary">{t("reviewBoard.title")}</h3>
+        <span className="ml-auto text-body text-text-muted">{t("reviewBoard.subtitle")}</span>
       </div>
       {isEmpty ? (
         <div className="flex flex-col items-start gap-2">
-          <h4 className="text-[15px] font-semibold text-text-primary">{t("reviewBoard.empty.heading")}</h4>
-          <p className="max-w-[480px] text-[13.5px] text-text-secondary">{t("reviewBoard.empty.body")}</p>
+          <h4 className="text-subhead font-semibold text-text-primary">{t("reviewBoard.empty.heading")}</h4>
+          <p className="max-w-[480px] text-body text-text-secondary">{t("reviewBoard.empty.body")}</p>
           <Button variant="ghost" size="sm" className="mt-2" onClick={onSeeAllWords}>
             {t("reviewBoard.empty.seeAllWords", { count: totalWordCount })}
           </Button>
@@ -74,7 +74,7 @@ export default function ReviewBoard({ totalWordCount, onSeeAllWords }: ReviewBoa
           )}
           {longUnseen && (
             <div className="mt-3.5 border-t border-border pt-3.5">
-              <p className="mb-[9px] text-[12.5px] text-text-muted">{t("reviewBoard.also")}</p>
+              <p className="mb-[9px] text-body text-text-muted">{t("reviewBoard.also")}</p>
               <PileCard
                 pile={longUnseen}
                 quiet

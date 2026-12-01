@@ -91,10 +91,10 @@ export default function VocabCardSnapshot({
     return (
       <div className="border-t border-border-light pt-[9px]">
         <div className="mb-[9px] flex items-baseline justify-between gap-2">
-          <h3 className="text-[10px] font-semibold uppercase tracking-[0.4px] text-text-muted">
+          <h3 className="text-micro font-semibold uppercase tracking-[0.4px] text-text-muted">
             {t("vocab.detail.cardSnapshot.title")}
           </h3>
-          <span className="shrink-0 text-[10px] text-text-muted">
+          <span className="shrink-0 text-micro text-text-muted">
             {t("vocab.detail.cardSnapshot.loading")}
           </span>
         </div>
@@ -113,10 +113,10 @@ export default function VocabCardSnapshot({
     // tell the reader it never was.
     return (
       <div className="border-t border-border-light pt-[9px]">
-        <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-[0.4px] text-text-muted">
+        <h3 className="mb-1 text-micro font-semibold uppercase tracking-[0.4px] text-text-muted">
           {t("vocab.detail.cardSnapshot.title")}
         </h3>
-        <p className="text-[12px] leading-[1.55] text-warning">
+        <p className="text-caption leading-[1.55] text-warning">
           {t("vocab.detail.cardSnapshot.unreadable")}
         </p>
       </div>
@@ -129,7 +129,7 @@ export default function VocabCardSnapshot({
         type="button"
         onClick={toggle}
         aria-expanded={false}
-        className="flex w-full cursor-pointer items-center gap-1.5 border-t border-border-light pt-[7px] text-left text-[12px] font-medium text-accent-text"
+        className="flex w-full cursor-pointer items-center gap-1.5 border-t border-border-light pt-[7px] text-left text-caption font-medium text-accent-text"
       >
         <ChevronRight size={13} className="shrink-0" />
         {t("vocab.detail.cardSnapshot.expand")}
@@ -155,12 +155,12 @@ export default function VocabCardSnapshot({
           type="button"
           onClick={toggle}
           aria-expanded
-          className="flex cursor-pointer items-center gap-1.5 text-left text-[12px] font-medium text-accent-text"
+          className="flex cursor-pointer items-center gap-1.5 text-left text-caption font-medium text-accent-text"
         >
           <ChevronDown size={13} className="shrink-0" />
           {t("vocab.detail.cardSnapshot.title")}
         </button>
-        <span className="shrink-0 text-[10px] text-text-muted">
+        <span className="shrink-0 text-micro text-text-muted">
           {view.refreshedAt
             ? t("vocab.detail.cardSnapshot.refreshedOn", { date: stamped })
             : t("vocab.detail.cardSnapshot.savedOn", { date: stamped })}
@@ -172,7 +172,7 @@ export default function VocabCardSnapshot({
           its own sake. */}
       {view.modules.map((module) => (
         <section key={module.id} className="border-t border-border-light py-[9px]">
-          <h4 className="mb-[3px] text-[10px] font-semibold uppercase tracking-[0.4px] text-text-muted">
+          <h4 className="mb-[3px] text-micro font-semibold uppercase tracking-[0.4px] text-text-muted">
             {t(module.labelKey)}
           </h4>
           <LearningModuleBody

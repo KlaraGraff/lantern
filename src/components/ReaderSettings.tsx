@@ -230,7 +230,7 @@ export function PageTurnBindingButton({
       type="button"
       aria-pressed={active}
       onClick={() => onActivate(active ? null : direction)}
-      className={`inline-flex h-8 min-w-[92px] shrink-0 items-center justify-center gap-1.5 rounded-full border px-2 text-[12px] font-medium transition-colors touch:h-11 touch:text-[13px] ${
+      className={`inline-flex h-8 min-w-[92px] shrink-0 items-center justify-center gap-1.5 rounded-full border px-2 text-caption font-medium transition-colors touch:h-11 touch:text-body ${
         active
           ? "border-accent bg-accent-bg text-accent-text"
           : "border-border bg-bg-input text-text-secondary hover:border-accent/50"
@@ -542,7 +542,7 @@ function ReaderSettings({
   };
   const overrideNote = (key: PerBookOverrideKey) => (
     bookOverrides[perBookSettingKeys[key]] !== undefined ? (
-      <div className="mt-1.5 flex items-center gap-1 text-[11px] text-accent-text">
+      <div className="mt-1.5 flex items-center gap-1 text-caption text-accent-text">
         <span className="size-1 rounded-full bg-accent" aria-hidden="true" />
         <span>{t("readerSettings.scope.bookSpecific")}</span>
         <span aria-hidden="true">·</span>
@@ -576,7 +576,7 @@ function ReaderSettings({
       >
         <ChevronLeft size={20} />
       </button>
-      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-text-primary">
+      <span className="min-w-0 flex-1 truncate text-subhead font-semibold text-text-primary">
         {title}
       </span>
     </div>
@@ -629,12 +629,12 @@ function ReaderSettings({
             >
               <ChevronLeft size={17} />
             </button>
-            <h2 className="text-[13px] font-medium text-text-primary">
+            <h2 className="text-body font-medium text-text-primary">
               {t(`readerSettings.scope.${scopeView}Title`)}
             </h2>
             <button
               type="button"
-              className="ml-auto flex size-8 items-center justify-center rounded-full text-[18px] text-text-muted hover:bg-bg-input"
+              className="ml-auto flex size-8 items-center justify-center rounded-full text-title text-text-muted hover:bg-bg-input"
               onClick={onClose}
               aria-label={t("common.close")}
             >
@@ -646,16 +646,16 @@ function ReaderSettings({
         {scopeView === "manage" && (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
             <div className="rounded-lg bg-accent-bg p-3">
-              <p className="text-[13px] font-medium text-text-primary">
+              <p className="text-body font-medium text-text-primary">
                 {t("readerSettings.scope.overrideCount", { count: overrideStateKeys.length })}
               </p>
-              <p className="mt-1 text-[11px] leading-4 text-text-muted">{t("readerSettings.scope.manageHint")}</p>
+              <p className="mt-1 text-caption leading-4 text-text-muted">{t("readerSettings.scope.manageHint")}</p>
             </div>
             <div className="mt-3 overflow-hidden rounded-lg border border-border">
               {overrideStateKeys.map((key) => (
                 <div key={key} className="flex items-center justify-between gap-3 border-t border-border-light px-3 py-2.5 first:border-t-0">
-                  <span className="text-[12px] font-medium text-text-primary">{settingLabel(key)}</span>
-                  <span className="max-w-[170px] text-right text-[11px] leading-4">
+                  <span className="text-caption font-medium text-text-primary">{settingLabel(key)}</span>
+                  <span className="max-w-[170px] text-right text-caption leading-4">
                     <span className="block truncate text-text-muted">
                       {t(promotableKeys.includes(perBookSettingKeys[key])
                         ? "readerSettings.scope.globalValue"
@@ -676,7 +676,7 @@ function ReaderSettings({
                   className="flex w-full items-center rounded-lg border border-border px-3 py-3 text-left hover:bg-bg-input disabled:opacity-50"
                   onClick={() => void openPromotion()}
                 >
-                  <span><strong className="block text-[12px] font-medium">{t("readerSettings.scope.promote", { count: promotableKeys.length })}</strong><span className="mt-1 block text-[11px] text-text-muted">{t("readerSettings.scope.promoteHint")}</span></span>
+                  <span><strong className="block text-caption font-medium">{t("readerSettings.scope.promote", { count: promotableKeys.length })}</strong><span className="mt-1 block text-caption text-text-muted">{t("readerSettings.scope.promoteHint")}</span></span>
                   {scopeBusy ? <Loader2 className="ml-auto animate-spin" size={15} /> : <ChevronRight className="ml-auto text-text-muted" size={16} />}
                 </button>
               )}
@@ -689,20 +689,20 @@ function ReaderSettings({
                   t("readerSettings.scope.restoredAll"),
                 )}
               >
-                <span><strong className="block text-[12px] font-medium">{t("readerSettings.scope.restoreAll")}</strong><span className="mt-1 block text-[11px] text-text-muted">{t("readerSettings.scope.restoreAllHint")}</span></span>
+                <span><strong className="block text-caption font-medium">{t("readerSettings.scope.restoreAll")}</strong><span className="mt-1 block text-caption text-text-muted">{t("readerSettings.scope.restoreAllHint")}</span></span>
                 <ChevronRight className="ml-auto text-text-muted" size={16} />
               </button>
             </div>
-            {scopeError && <p role="alert" className="mt-3 text-[11px] text-danger-text">{t("readerSettings.scope.actionFailed")}</p>}
+            {scopeError && <p role="alert" className="mt-3 text-caption text-danger-text">{t("readerSettings.scope.actionFailed")}</p>}
           </div>
         )}
 
         {scopeView === "confirm" && (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
             <div className="flex size-9 items-center justify-center rounded-full bg-accent-bg text-accent"><Check size={17} /></div>
-            <h3 className="mt-3 text-[15px] font-medium text-text-primary">{t("readerSettings.scope.confirmHeading")}</h3>
-            <p className="mt-1.5 text-[11px] leading-4 text-text-muted">{t("readerSettings.scope.confirmHint", { count: promotableKeys.length })}</p>
-            <div className="mt-3 rounded-lg bg-bg-input px-3 py-2.5 text-[11px] leading-5 text-text-secondary">
+            <h3 className="mt-3 text-subhead font-medium text-text-primary">{t("readerSettings.scope.confirmHeading")}</h3>
+            <p className="mt-1.5 text-caption leading-4 text-text-muted">{t("readerSettings.scope.confirmHint", { count: promotableKeys.length })}</p>
+            <div className="mt-3 rounded-lg bg-bg-input px-3 py-2.5 text-caption leading-5 text-text-secondary">
               {overrideStateKeys.filter((key) => promotableKeys.includes(perBookSettingKeys[key])).map((key) => (
                 <div key={key} className="flex justify-between gap-3"><span>{settingLabel(key)}</span><span className="truncate text-text-primary">{settingValue(key)}</span></div>
               ))}
@@ -713,19 +713,19 @@ function ReaderSettings({
                 className="mt-3 flex w-full items-center rounded-lg border border-border px-3 py-3 text-left hover:bg-bg-input"
                 onClick={() => setScopeView("choose")}
               >
-                <span><strong className="block text-[12px] font-medium">{t("readerSettings.scope.extraApply")}</strong><span className="mt-1 block text-[11px] text-text-muted">{selectedCount > 0 ? t("readerSettings.scope.selectedBooks", { count: selectedCount }) : t("readerSettings.scope.keepOthers")}</span></span>
+                <span><strong className="block text-caption font-medium">{t("readerSettings.scope.extraApply")}</strong><span className="mt-1 block text-caption text-text-muted">{selectedCount > 0 ? t("readerSettings.scope.selectedBooks", { count: selectedCount }) : t("readerSettings.scope.keepOthers")}</span></span>
                 <ChevronRight className="ml-auto text-text-muted" size={16} />
               </button>
             )}
-            <p className="mt-3 rounded-lg border border-accent/20 bg-accent-bg px-3 py-2.5 text-[11px] leading-4 text-text-muted">
+            <p className="mt-3 rounded-lg border border-accent/20 bg-accent-bg px-3 py-2.5 text-caption leading-4 text-text-muted">
               {selectedCount > 0
                 ? t("readerSettings.scope.impactSelected", { count: selectedCount })
                 : t("readerSettings.scope.impactDefault", { count: conflicts.length })}
             </p>
-            {scopeError && <p role="alert" className="mt-3 text-[11px] text-danger-text">{t("readerSettings.scope.actionFailed")}</p>}
+            {scopeError && <p role="alert" className="mt-3 text-caption text-danger-text">{t("readerSettings.scope.actionFailed")}</p>}
             <div className="mt-4 flex gap-2">
-              <button type="button" className="h-9 flex-1 rounded-full border border-border text-[12px] hover:bg-bg-input" onClick={() => setScopeView("manage")}>{t("common.back")}</button>
-              <button type="button" disabled={scopeBusy} className="h-9 flex-1 rounded-full bg-accent px-2 text-[12px] font-medium text-white disabled:opacity-50" onClick={() => void promoteOverrides()}>
+              <button type="button" className="h-9 flex-1 rounded-full border border-border text-caption hover:bg-bg-input" onClick={() => setScopeView("manage")}>{t("common.back")}</button>
+              <button type="button" disabled={scopeBusy} className="h-9 flex-1 rounded-full bg-accent px-2 text-caption font-medium text-white disabled:opacity-50" onClick={() => void promoteOverrides()}>
                 {scopeBusy ? <Loader2 className="mx-auto animate-spin" size={15} /> : t("readerSettings.scope.confirmPromote")}
               </button>
             </div>
@@ -735,15 +735,15 @@ function ReaderSettings({
         {scopeView === "choose" && (
           <>
             <div className="shrink-0 border-b border-border-light bg-bg-surface px-3 pb-2.5 pt-3">
-              <h3 className="text-[13px] font-medium text-text-primary">{t("readerSettings.scope.chooseHeading", { count: promotableKeys.length })}</h3>
-              <p className="mt-1 text-[11px] leading-4 text-text-muted">{t("readerSettings.scope.chooseHint")}</p>
+              <h3 className="text-body font-medium text-text-primary">{t("readerSettings.scope.chooseHeading", { count: promotableKeys.length })}</h3>
+              <p className="mt-1 text-caption leading-4 text-text-muted">{t("readerSettings.scope.chooseHint")}</p>
               {conflicts.length >= 6 && (
                 <>
                   <label className="field-soft mt-3 flex h-9 items-center gap-2 rounded-md bg-bg-input px-2.5">
                     <Search size={14} className="text-text-muted" />
-                    <input value={conflictQuery} onChange={(event) => setConflictQuery(event.target.value)} className="min-w-0 flex-1 bg-transparent text-[12px] text-text-primary outline-none" placeholder={t("readerSettings.scope.searchBooks")} />
+                    <input value={conflictQuery} onChange={(event) => setConflictQuery(event.target.value)} className="min-w-0 flex-1 bg-transparent text-caption text-text-primary outline-none" placeholder={t("readerSettings.scope.searchBooks")} />
                   </label>
-                  <div className="mt-2 flex items-center text-[11px]">
+                  <div className="mt-2 flex items-center text-caption">
                     <span className="text-text-muted">{conflictQuery.trim() ? t("readerSettings.scope.searchResults", { count: visibleConflicts.length }) : t("readerSettings.scope.conflictCount", { count: conflicts.length })}</span>
                     <button
                       type="button"
@@ -777,16 +777,16 @@ function ReaderSettings({
                       return next;
                     })}
                   >
-                    <span className="min-w-0 flex-1"><strong className="block truncate text-[12px] font-medium text-text-primary">{conflict.title}</strong><span className="mt-1 block truncate text-[11px] text-text-muted">{conflict.author || t("common.unknownAuthor")} · {t("readerSettings.scope.keysWillUpdate", { count: conflict.conflicting_keys.length })}</span></span>
-                    <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] ${selected ? "bg-accent text-white" : "bg-bg-input text-text-muted"}`}>{t(selected ? "readerSettings.scope.willUpdate" : "readerSettings.scope.keepOriginal")}</span>
+                    <span className="min-w-0 flex-1"><strong className="block truncate text-caption font-medium text-text-primary">{conflict.title}</strong><span className="mt-1 block truncate text-caption text-text-muted">{conflict.author || t("common.unknownAuthor")} · {t("readerSettings.scope.keysWillUpdate", { count: conflict.conflicting_keys.length })}</span></span>
+                    <span className={`shrink-0 rounded-full px-2 py-1 text-micro ${selected ? "bg-accent text-white" : "bg-bg-input text-text-muted"}`}>{t(selected ? "readerSettings.scope.willUpdate" : "readerSettings.scope.keepOriginal")}</span>
                   </button>
                 );
               })}
-              {visibleConflicts.length === 0 && <p className="py-8 text-center text-[12px] text-text-muted">{t("readerSettings.scope.noSearchResults")}</p>}
+              {visibleConflicts.length === 0 && <p className="py-8 text-center text-caption text-text-muted">{t("readerSettings.scope.noSearchResults")}</p>}
             </div>
             <div className="shrink-0 border-t border-border bg-bg-surface px-4 pb-3 pt-2.5 shadow-[0_-8px_20px_rgba(60,45,20,0.04)]">
-              <p className="mb-2 text-center text-[11px] text-text-muted">{selectedCount > 0 ? t("readerSettings.scope.selectionTotal", { selected: selectedCount, total: conflicts.length }) : t("readerSettings.scope.noneSelected")}</p>
-              <button type="button" className="h-9 w-full rounded-full bg-accent text-[12px] font-medium text-white" onClick={() => setScopeView("confirm")}>{t("readerSettings.scope.confirmSelection", { count: selectedCount })}</button>
+              <p className="mb-2 text-center text-caption text-text-muted">{selectedCount > 0 ? t("readerSettings.scope.selectionTotal", { selected: selectedCount, total: conflicts.length }) : t("readerSettings.scope.noneSelected")}</p>
+              <button type="button" className="h-9 w-full rounded-full bg-accent text-caption font-medium text-white" onClick={() => setScopeView("confirm")}>{t("readerSettings.scope.confirmSelection", { count: selectedCount })}</button>
             </div>
           </>
         )}
@@ -804,13 +804,13 @@ function ReaderSettings({
           onClick={() => setScopeView("manage")}
         >
           <span className="size-1.5 shrink-0 rounded-full bg-accent" />
-          <span className="min-w-0"><strong className="block text-[12px] font-medium text-text-primary">{t("readerSettings.scope.overrideCount", { count: overrideStateKeys.length })}</strong><span className="mt-0.5 block text-[11px] text-text-muted">{t("readerSettings.scope.summaryHint")}</span></span>
+          <span className="min-w-0"><strong className="block text-caption font-medium text-text-primary">{t("readerSettings.scope.overrideCount", { count: overrideStateKeys.length })}</strong><span className="mt-0.5 block text-caption text-text-muted">{t("readerSettings.scope.summaryHint")}</span></span>
           <ChevronRight className="ml-auto shrink-0 text-text-muted" size={16} />
         </button>
       ) : (
         <div className="m-3 mb-0 flex shrink-0 items-start gap-2 rounded-lg bg-bg-input px-3 py-2.5">
           <span className="mt-1 size-1.5 shrink-0 rounded-full bg-text-muted" />
-          <span><strong className="block text-[12px] font-medium text-text-primary">{t("readerSettings.scope.followingAll")}</strong><span className="mt-0.5 block text-[11px] leading-4 text-text-muted">{t("readerSettings.scope.followingAllHint")}</span></span>
+          <span><strong className="block text-caption font-medium text-text-primary">{t("readerSettings.scope.followingAll")}</strong><span className="mt-0.5 block text-caption leading-4 text-text-muted">{t("readerSettings.scope.followingAllHint")}</span></span>
         </div>
       )}
       {/* Font size toggle */}
@@ -820,16 +820,16 @@ function ReaderSettings({
           onClick={() => update({ fontSize: Math.max(FONT_SIZE_MIN, settings.fontSize - 2) })}
           className="flex-1 flex items-center justify-center h-7 border-r border-border cursor-pointer text-text-primary hover:bg-bg-input"
         >
-          <span className="text-[14px] font-medium">A-</span>
+          <span className="text-callout font-medium">A-</span>
         </button>
-        <span className="flex-1 flex items-center justify-center text-[14px] font-medium text-text-primary">
+        <span className="flex-1 flex items-center justify-center text-callout font-medium text-text-primary">
           {settings.fontSize}px
         </span>
         <button
           onClick={() => update({ fontSize: Math.min(FONT_SIZE_MAX, settings.fontSize + 2) })}
           className="flex-1 flex items-center justify-center h-9 border-l border-border cursor-pointer text-text-primary hover:bg-bg-input"
         >
-          <span className="text-[20px] font-medium tracking-[-0.45px]">A+</span>
+          <span className="text-headline font-medium tracking-[-0.45px]">A+</span>
         </button>
         </div>
         {overrideNote("fontSize")}
@@ -856,7 +856,7 @@ function ReaderSettings({
                 />
               )}
             </div>
-            <span className="text-[10px] font-medium text-text-muted tracking-[0.12px]">
+            <span className="text-micro font-medium text-text-muted tracking-[0.12px]">
               {themeLabels[theme.id]}
             </span>
           </button>
@@ -869,9 +869,9 @@ function ReaderSettings({
       {/* Font family — hidden for PDFs */}
       {capabilities.supportsReflowSettings && (
       <div className="px-4 py-3 border-b border-border-light">
-        <p className="text-[11px] font-medium text-text-muted tracking-[0.5px] uppercase mb-2">{t("readerSettings.font")}</p>
+        <p className="text-caption font-medium text-text-muted tracking-[0.5px] uppercase mb-2">{t("readerSettings.font")}</p>
         <div className="flex flex-col gap-1">
-          <span className="text-[11px] text-text-muted">{t("readerSettings.fontLatin")}</span>
+          <span className="text-caption text-text-muted">{t("readerSettings.fontLatin")}</span>
           <Select
             value={settings.font}
             onChange={(v) => update({ font: v as ReaderFont })}
@@ -880,7 +880,7 @@ function ReaderSettings({
         </div>
         {overrideNote("font")}
         <div className="mt-3 flex flex-col gap-1">
-          <span className="text-[11px] text-text-muted">{t("readerSettings.fontCjk")}</span>
+          <span className="text-caption text-text-muted">{t("readerSettings.fontCjk")}</span>
           <Select
             value={settings.cjkFont}
             onChange={(v) => update({ cjkFont: v })}
@@ -897,20 +897,20 @@ function ReaderSettings({
           while looking at the actual page. */}
 
       {capabilities.supportsReflowSettings && (<div className="px-4 py-3 flex flex-col gap-4">
-        <p className="text-[11px] font-medium text-text-muted tracking-[0.5px] uppercase">{t("readerSettings.layout")}</p>
+        <p className="text-caption font-medium text-text-muted tracking-[0.5px] uppercase">{t("readerSettings.layout")}</p>
 
         {/* Line Spacing */}
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[13px] font-medium text-text-primary">{t("readerSettings.lineSpacing")}</span>
+            <span className="text-body font-medium text-text-primary">{t("readerSettings.lineSpacing")}</span>
             {isAutoLineSpacing(settings.lineSpacing) ? (
-              <span className="text-[13px] text-text-muted">{t("readerSettings.lineSpacingAuto")}</span>
+              <span className="text-body text-text-muted">{t("readerSettings.lineSpacingAuto")}</span>
             ) : (
-              <span className="flex items-center gap-2 text-[13px] text-text-muted">
+              <span className="flex items-center gap-2 text-body text-text-muted">
                 {settings.lineSpacing}
                 <button
                   type="button"
-                  className="text-[11px] text-accent-text underline underline-offset-2"
+                  className="text-caption text-accent-text underline underline-offset-2"
                   onClick={() => update({ lineSpacing: "auto" })}
                 >
                   {t("readerSettings.lineSpacingAuto")}
@@ -930,7 +930,7 @@ function ReaderSettings({
             className={sliderClass}
           />
           {isAutoLineSpacing(settings.lineSpacing) && (
-            <p className="text-[11px] leading-4 text-text-muted">{t("readerSettings.lineSpacingAutoHint")}</p>
+            <p className="text-caption leading-4 text-text-muted">{t("readerSettings.lineSpacingAutoHint")}</p>
           )}
           {overrideNote("lineSpacing")}
         </div>
@@ -938,8 +938,8 @@ function ReaderSettings({
         {/* Character Spacing */}
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[13px] font-medium text-text-primary">{t("readerSettings.charSpacing")}</span>
-            <span className="text-[13px] text-text-muted">{settings.charSpacing}%</span>
+            <span className="text-body font-medium text-text-primary">{t("readerSettings.charSpacing")}</span>
+            <span className="text-body text-text-muted">{settings.charSpacing}%</span>
           </div>
           <input
             type="range"
@@ -956,8 +956,8 @@ function ReaderSettings({
         {/* Word Spacing */}
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[13px] font-medium text-text-primary">{t("readerSettings.wordSpacing")}</span>
-            <span className="text-[13px] text-text-muted">{settings.wordSpacing}%</span>
+            <span className="text-body font-medium text-text-primary">{t("readerSettings.wordSpacing")}</span>
+            <span className="text-body text-text-muted">{settings.wordSpacing}%</span>
           </div>
           <input
             type="range"
@@ -972,19 +972,19 @@ function ReaderSettings({
         </div>
 
         <div className="border-t border-border-light pt-4">
-          <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">{t("readerSettings.paragraph")}</p>
+          <p className="mb-3 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">{t("readerSettings.paragraph")}</p>
           <div className="flex items-center justify-between gap-4">
             <div>
-              <span className="text-[13px] font-medium text-text-primary">{t("readerSettings.justify")}</span>
-              <p className="mt-0.5 text-[11px] leading-4 text-text-muted">{t("readerSettings.justifyHint")}</p>
+              <span className="text-body font-medium text-text-primary">{t("readerSettings.justify")}</span>
+              <p className="mt-0.5 text-caption leading-4 text-text-muted">{t("readerSettings.justifyHint")}</p>
             </div>
             <Toggle label={t("readerSettings.justify")} checked={settings.textJustification} onChange={(checked) => update({ textJustification: checked })} />
           </div>
           {overrideNote("textJustification")}
           <div className="mt-3">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[13px] font-medium text-text-primary">{t("readerSettings.paragraphSpacing")}</span>
-              {settings.paragraphSpacing === "original" && <span className="text-[11px] text-text-muted">{t("readerSettings.publisherDefault")}</span>}
+              <span className="text-body font-medium text-text-primary">{t("readerSettings.paragraphSpacing")}</span>
+              {settings.paragraphSpacing === "original" && <span className="text-caption text-text-muted">{t("readerSettings.publisherDefault")}</span>}
             </div>
             {/* Three columns over two rows below `md:`, five across above it.
                 Five equal columns of a 320px popover is 54px a piece, and
@@ -999,7 +999,7 @@ function ReaderSettings({
                   type="button"
                   aria-pressed={settings.paragraphSpacing === value}
                   onClick={() => update(withParagraphSpacing(value, settings))}
-                  className={`h-7 min-w-0 truncate rounded-full px-1 text-[11px] transition-colors touch:h-10 ${settings.paragraphSpacing === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted hover:text-text-primary"}`}
+                  className={`h-7 min-w-0 truncate rounded-full px-1 text-caption transition-colors touch:h-10 ${settings.paragraphSpacing === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted hover:text-text-primary"}`}
                 >
                   {t(`readerSettings.paragraphSpacing.${value}`)}
                 </button>
@@ -1009,14 +1009,14 @@ function ReaderSettings({
           </div>
           <div className="mt-3 flex items-center justify-between gap-4">
             <div>
-              <span className="text-[13px] font-medium text-text-primary">{t("readerSettings.firstLineIndent")}</span>
-              <p className="mt-0.5 text-[11px] leading-4 text-text-muted">{t("readerSettings.firstLineIndentHint")}</p>
+              <span className="text-body font-medium text-text-primary">{t("readerSettings.firstLineIndent")}</span>
+              <p className="mt-0.5 text-caption leading-4 text-text-muted">{t("readerSettings.firstLineIndentHint")}</p>
             </div>
             <Toggle label={t("readerSettings.firstLineIndent")} checked={settings.firstLineIndent} onChange={(checked) => update(withFirstLineIndent(checked, settings))} />
           </div>
           {overrideNote("firstLineIndent")}
           {paragraphStyleMode(settings) !== "neutral" && (
-            <p className="mt-2 text-[11px] leading-4 text-text-muted">
+            <p className="mt-2 text-caption leading-4 text-text-muted">
               {t(paragraphStyleMode(settings) === "indent"
                 ? "readerSettings.paragraphExclusive.indent"
                 : "readerSettings.paragraphExclusive.spacing")}
@@ -1027,8 +1027,8 @@ function ReaderSettings({
         {/* Margins */}
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[13px] font-medium text-text-primary">{t("readerSettings.margins")}</span>
-            <span className="text-[13px] text-text-muted">{settings.margins}%</span>
+            <span className="text-body font-medium text-text-primary">{t("readerSettings.margins")}</span>
+            <span className="text-body text-text-muted">{settings.margins}%</span>
           </div>
           <input
             type="range"
@@ -1045,7 +1045,7 @@ function ReaderSettings({
 
       {capabilities.supportsWordMarkers && (
         <div className="px-4 py-3 border-t border-border-light flex flex-col gap-3">
-          <p className="text-[11px] font-medium text-text-muted tracking-[0.5px] uppercase">{t("readerSettings.wordMarkers")}</p>
+          <p className="text-caption font-medium text-text-muted tracking-[0.5px] uppercase">{t("readerSettings.wordMarkers")}</p>
           {/* Three switches for four mastery tiers: a mastered word is never
               marked, and a familiar one rides with 「学习中」 — see
               `WORD_MARKER_BY_MASTERY` in `mark-palette.ts`. */}
@@ -1056,7 +1056,7 @@ function ReaderSettings({
           ].map(([key, label]) => (
             <div key={key}>
               <div className="flex items-center justify-between gap-4">
-                <span className="text-[13px] text-text-primary">{t(label)}</span>
+                <span className="text-body text-text-primary">{t(label)}</span>
                 <Toggle
                   label={t(label)}
                   checked={settings[key as keyof Pick<ReaderSettingsState, "showLookupMarkers" | "showNewVocabMarkers" | "showLearningMarkers">]}
@@ -1070,12 +1070,12 @@ function ReaderSettings({
       )}
 
       <div className="px-4 py-3 border-t border-border-light flex flex-col gap-3">
-        <p className="text-[11px] font-medium text-text-muted tracking-[0.5px] uppercase">{t("readerSettings.learning")}</p>
+        <p className="text-caption font-medium text-text-muted tracking-[0.5px] uppercase">{t("readerSettings.learning")}</p>
         <div>
           <div className="flex items-center justify-between gap-4">
             <div>
-              <p className="text-[13px] font-medium text-text-primary">{t("readerSettings.passiveVocab")}</p>
-              <p className="mt-0.5 text-[11px] leading-4 text-text-muted">
+              <p className="text-body font-medium text-text-primary">{t("readerSettings.passiveVocab")}</p>
+              <p className="mt-0.5 text-caption leading-4 text-text-muted">
                 {passiveVocabAvailable ? t("readerSettings.passiveVocabHint") : t("readerSettings.passiveVocabUnavailable")}
               </p>
             </div>
@@ -1087,15 +1087,15 @@ function ReaderSettings({
             />
           </div>
           {passiveVocabAvailable && onOpenPassiveVocabSettings && (
-            <button type="button" onClick={onOpenPassiveVocabSettings} className="mt-2 -ml-2 h-7 px-2 rounded-full text-[12px] text-accent-text hover:bg-accent-bg">
+            <button type="button" onClick={onOpenPassiveVocabSettings} className="mt-2 -ml-2 h-7 px-2 rounded-full text-caption text-accent-text hover:bg-accent-bg">
               {t("readerSettings.passiveVocabSettings")}
             </button>
           )}
         </div>
         <div className="flex items-center justify-between gap-4">
           <div>
-            <span className="text-[13px] font-medium text-text-primary">{t("readerSettings.chapterEndHint")}</span>
-            <p className="mt-0.5 text-[11px] leading-4 text-text-muted">
+            <span className="text-body font-medium text-text-primary">{t("readerSettings.chapterEndHint")}</span>
+            <p className="mt-0.5 text-caption leading-4 text-text-muted">
               {settings.chapterEndReviewHint
                 ? t("readerSettings.chapterEndHintDesc")
                 : t("readerSettings.chapterEndHintDescOff")}
@@ -1113,11 +1113,11 @@ function ReaderSettings({
         <div className="px-4 py-3 border-t border-border-light">
           {clearLookupConfirm ? (
             <div className="flex flex-col gap-2">
-              <p className="text-[12px] leading-5 text-text-muted">
+              <p className="text-caption leading-5 text-text-muted">
                 {t("readerSettings.clearLookupMarksConfirm")}
               </p>
               {clearLookupError && (
-                <p role="alert" className="text-[12px] text-danger-text">
+                <p role="alert" className="text-caption text-danger-text">
                   {t("readerSettings.clearLookupMarksFailed")}
                 </p>
               )}
@@ -1125,7 +1125,7 @@ function ReaderSettings({
                 <button
                   type="button"
                   disabled={clearLookupBusy}
-                  className="h-8 px-2 rounded-full text-[12px] text-text-muted hover:bg-bg-input disabled:opacity-50"
+                  className="h-8 px-2 rounded-full text-caption text-text-muted hover:bg-bg-input disabled:opacity-50"
                   onClick={() => {
                     setClearLookupConfirm(false);
                     setClearLookupError(false);
@@ -1136,7 +1136,7 @@ function ReaderSettings({
                 <button
                   type="button"
                   disabled={clearLookupBusy}
-                  className="h-8 px-2 rounded-full inline-flex items-center gap-1.5 text-[12px] text-danger-text hover:bg-danger-bg disabled:opacity-50"
+                  className="h-8 px-2 rounded-full inline-flex items-center gap-1.5 text-caption text-danger-text hover:bg-danger-bg disabled:opacity-50"
                   onClick={async () => {
                     setClearLookupBusy(true);
                     setClearLookupError(false);
@@ -1158,7 +1158,7 @@ function ReaderSettings({
           ) : (
             <button
               type="button"
-              className="h-8 -mx-2 px-2 rounded-full inline-flex items-center gap-2 text-[12px] text-danger-text hover:bg-danger-bg"
+              className="h-8 -mx-2 px-2 rounded-full inline-flex items-center gap-2 text-caption text-danger-text hover:bg-danger-bg"
               onClick={() => setClearLookupConfirm(true)}
             >
               <Trash2 size={13} />
@@ -1170,11 +1170,11 @@ function ReaderSettings({
       {pendingUndo && isPendingUndoActionable(pendingUndo) && (
         <div className="sticky bottom-2 mx-3 mt-2 flex flex-col gap-1.5">
           {undoError && (
-            <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-[11px] leading-4 text-danger-text">
+            <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-caption leading-4 text-danger-text">
               {undoError}
             </p>
           )}
-          <div role="status" className="flex items-center rounded-lg bg-text-primary px-3 py-2.5 text-[11px] text-bg-surface shadow-popover">
+          <div role="status" className="flex items-center rounded-lg bg-text-primary px-3 py-2.5 text-caption text-bg-surface shadow-popover">
             <span className="min-w-0 flex-1 truncate">{pendingUndo.label}</span>
             <button
               type="button"

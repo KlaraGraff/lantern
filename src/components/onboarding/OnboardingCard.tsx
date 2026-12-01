@@ -203,7 +203,7 @@ export default function OnboardingCard() {
                   return (
                     <span
                       key={dot}
-                      className={`flex size-5 items-center justify-center rounded-full text-[10px] font-semibold ${
+                      className={`flex size-5 items-center justify-center rounded-full text-micro font-semibold ${
                         done
                           ? "bg-success/15 text-success-text"
                           : current
@@ -216,7 +216,7 @@ export default function OnboardingCard() {
                   );
                 })}
               </div>
-              <p id={titleId} className="text-[12px] font-medium text-text-muted">{progressLabel}</p>
+              <p id={titleId} className="text-caption font-medium text-text-muted">{progressLabel}</p>
             </div>
 
             <div className="overflow-y-auto px-5 py-5">

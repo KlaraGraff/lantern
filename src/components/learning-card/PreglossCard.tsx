@@ -69,7 +69,7 @@ export default function PreglossCard({ interaction, item, onAction, onClose }: P
     }
   };
 
-  const button = "whitespace-nowrap rounded-md px-2.5 py-1.5 text-[12px] font-medium disabled:opacity-50";
+  const button = "whitespace-nowrap rounded-md px-2.5 py-1.5 text-caption font-medium disabled:opacity-50";
   return (
     <div
       ref={ref}
@@ -79,7 +79,7 @@ export default function PreglossCard({ interaction, item, onAction, onClose }: P
       style={{ width: "max-content", minWidth: CARD_WIDTH, maxWidth: `min(${CARD_MAX_WIDTH}px, calc(100vw - 16px))` }}
     >
       <div className="flex items-center gap-2 border-b border-border/60 bg-accent-bg px-4 py-2">
-        <h2 className="min-w-0 flex-1 text-[13px] font-semibold leading-5 text-accent-text">
+        <h2 className="min-w-0 flex-1 text-body font-semibold leading-5 text-accent-text">
           {t("learningCard.pregloss.title")}
         </h2>
         <button
@@ -92,9 +92,9 @@ export default function PreglossCard({ interaction, item, onAction, onClose }: P
         </button>
       </div>
       <div className="px-4 py-3">
-        <p className="font-serif text-[16px] font-semibold text-text-primary">{interaction.text}</p>
-        <p className="mt-1 text-[14px] leading-5 text-text-primary">{item.gloss}</p>
-        <p className="mt-2 text-[11px] leading-4 text-text-muted">
+        <p className="font-serif text-subhead font-semibold text-text-primary">{interaction.text}</p>
+        <p className="mt-1 text-callout leading-5 text-text-primary">{item.gloss}</p>
+        <p className="mt-2 text-caption leading-4 text-text-muted">
           {t(`learningCard.pregloss.reason.${item.kind}`, { level: item.level })}
         </p>
       </div>

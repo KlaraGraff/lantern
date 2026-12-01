@@ -86,7 +86,7 @@ export default function ContinuousReadAloudToolbar({ state, labels, onStart, onP
     if (event.key === "Escape" && onCollapsedChange) { event.preventDefault(); onCollapsedChange(true); }
   };
   if (state.collapsed && active) {
-    return <button type="button" onClick={() => onCollapsedChange?.(false)} className="flex h-8 items-center gap-2 rounded-full border border-border-light bg-bg-surface px-3 text-xs text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={labels.expand}><Volume2 size={14} className={playing ? "animate-pulse text-accent-text" : ""} />{state.status === "paused" ? labels.paused : labels.reading} · {labels.speed(state.rate)}<ChevronDown size={13} /></button>;
+    return <button type="button" onClick={() => onCollapsedChange?.(false)} className="flex h-8 items-center gap-2 rounded-full border border-border-light bg-bg-surface px-3 text-caption text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={labels.expand}><Volume2 size={14} className={playing ? "animate-pulse text-accent-text" : ""} />{state.status === "paused" ? labels.paused : labels.reading} · {labels.speed(state.rate)}<ChevronDown size={13} /></button>;
   }
 
   const statusLabel = state.status === "paused"
@@ -142,9 +142,9 @@ export default function ContinuousReadAloudToolbar({ state, labels, onStart, onP
 
     <div className="min-w-0 flex-1">
       <div className="flex min-w-0 items-baseline gap-2" aria-live="polite">
-        <span className="shrink-0 text-[12.5px] font-semibold text-text-primary">{statusLabel}</span>
+        <span className="shrink-0 text-body font-semibold text-text-primary">{statusLabel}</span>
         {state.current?.text
-          ? <span className="min-w-0 flex-1 truncate font-serif text-[12.5px] text-text-muted max-[720px]:hidden">{state.current.text}</span>
+          ? <span className="min-w-0 flex-1 truncate font-serif text-body text-text-muted max-[720px]:hidden">{state.current.text}</span>
           : null}
       </div>
       <div className="mt-1.5 flex items-center gap-2.5">
@@ -163,7 +163,7 @@ export default function ContinuousReadAloudToolbar({ state, labels, onStart, onP
             style={percent === null ? undefined : { width: `${percent}%` }}
           />
         </span>
-        <span className="shrink-0 text-[10px] tabular-nums text-text-muted">
+        <span className="shrink-0 text-micro tabular-nums text-text-muted">
           {waitingText}
           {positionText}
           {tailText ? <span className="max-[920px]:hidden">{positionText ? " · " : ""}{tailText}</span> : null}

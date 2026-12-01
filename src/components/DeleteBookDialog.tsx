@@ -47,8 +47,8 @@ export default function DeleteBookDialog({ title, onCancel, onConfirm }: DeleteB
             <BookX size={18} />
           </div>
           <div className="min-w-0">
-            <h2 id="delete-book-title" className="text-[16px] font-semibold text-text-primary">{t("bookDelete.title")}</h2>
-            <p className="mt-1 break-words text-[13px] leading-5 text-text-secondary">{t("bookDelete.message", { title })}</p>
+            <h2 id="delete-book-title" className="text-subhead font-semibold text-text-primary">{t("bookDelete.title")}</h2>
+            <p className="mt-1 break-words text-body leading-5 text-text-secondary">{t("bookDelete.message", { title })}</p>
           </div>
         </div>
 
@@ -56,20 +56,20 @@ export default function DeleteBookDialog({ title, onCancel, onConfirm }: DeleteB
           <button type="button" disabled={busy !== null} onClick={() => confirm("preserve")} className="flex min-h-[88px] items-start gap-3 rounded-md border border-border p-3 text-left transition-colors hover:bg-bg-input disabled:opacity-50">
             {busy === "preserve" ? <Loader2 size={17} className="mt-0.5 shrink-0 animate-spin" /> : <FileText size={17} className="mt-0.5 shrink-0 text-accent-text" />}
             <span>
-              <span className="block text-[13px] font-medium text-text-primary">{t("bookDelete.preserve")}</span>
-              <span className="mt-1 block text-[11px] leading-4 text-text-muted">{t("bookDelete.preserveHint")}</span>
+              <span className="block text-body font-medium text-text-primary">{t("bookDelete.preserve")}</span>
+              <span className="mt-1 block text-caption leading-4 text-text-muted">{t("bookDelete.preserveHint")}</span>
             </span>
           </button>
           <button type="button" disabled={busy !== null} onClick={() => confirm("delete")} className="flex min-h-[88px] items-start gap-3 rounded-md border border-danger-text/30 p-3 text-left transition-colors hover:bg-danger-bg disabled:opacity-50">
             {busy === "delete" ? <Loader2 size={17} className="mt-0.5 shrink-0 animate-spin" /> : <Trash2 size={17} className="mt-0.5 shrink-0 text-danger-text" />}
             <span>
-              <span className="block text-[13px] font-medium text-danger-text">{t("bookDelete.deleteNotes")}</span>
-              <span className="mt-1 block text-[11px] leading-4 text-text-muted">{t("bookDelete.deleteNotesHint")}</span>
+              <span className="block text-body font-medium text-danger-text">{t("bookDelete.deleteNotes")}</span>
+              <span className="mt-1 block text-caption leading-4 text-text-muted">{t("bookDelete.deleteNotesHint")}</span>
             </span>
           </button>
         </div>
 
-        {error && <p role="alert" className="mt-3 text-[12px] text-danger-text">{t("bookDelete.error")}</p>}
+        {error && <p role="alert" className="mt-3 text-caption text-danger-text">{t("bookDelete.error")}</p>}
         <div className="mt-4 flex justify-end">
           <Button ref={cancelRef} type="button" variant="ghost" size="md" disabled={busy !== null} onClick={onCancel}>{t("common.cancel")}</Button>
         </div>
