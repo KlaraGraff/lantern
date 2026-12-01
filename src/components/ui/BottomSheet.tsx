@@ -256,7 +256,7 @@ export default function BottomSheet({
         >
           <div className="mx-auto h-1 w-[38px] rounded-full bg-border" aria-hidden="true" />
           {title ? (
-            <h2 id={titleId} className="px-[18px] pb-1 pt-2 text-[16px] font-semibold tracking-[-0.2px] text-text-primary">
+            <h2 id={titleId} className="px-[18px] pb-1 pt-2 text-subhead font-semibold tracking-[-0.2px] text-text-primary">
               {title}
             </h2>
           ) : (
@@ -264,7 +264,7 @@ export default function BottomSheet({
           )}
         </div>
         {description && (
-          <p id={descriptionId} className="shrink-0 px-[18px] pb-2.5 text-[12.5px] leading-[1.6] text-text-muted">
+          <p id={descriptionId} className="shrink-0 px-[18px] pb-2.5 text-body leading-[1.6] text-text-muted">
             {description}
           </p>
         )}

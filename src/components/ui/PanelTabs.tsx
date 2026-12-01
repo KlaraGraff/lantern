@@ -47,7 +47,7 @@ export default function PanelTabs<T extends string>({ tabs, active, onChange, la
               role="tab"
               aria-selected={selected}
               onClick={() => onChange(tab.id)}
-              className="min-w-0 justify-center !px-1 !text-[13px] font-medium tracking-[-0.1px]"
+              className="min-w-0 justify-center !px-1 !text-body font-medium tracking-[-0.1px]"
             >
               <span className="truncate">{tab.label}</span>
             </button>

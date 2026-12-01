@@ -46,7 +46,7 @@ export default function ColorControl({
   return (
     <div className="space-y-3">
       <div>
-        <p className="mb-2 text-[11px] text-text-muted">{colorLabel}</p>
+        <p className="mb-2 text-caption text-text-muted">{colorLabel}</p>
         <div className="flex flex-wrap items-center gap-2">
           {presets.length > 0 && <ColorSwatches color={color} presets={presets} onSelect={updateColor} />}
           <label className="relative size-7 shrink-0 overflow-hidden rounded-full border border-border" title={pickerLabel}>
@@ -69,12 +69,12 @@ export default function ColorControl({
               event.preventDefault();
               commitColor();
             }}
-            className="field-soft h-8 w-[88px] rounded-md bg-bg-input px-2 font-mono text-[11px] uppercase text-text-primary outline-none"
+            className="field-soft h-8 w-[88px] rounded-md bg-bg-input px-2 font-mono text-caption uppercase text-text-primary outline-none"
           />
         </div>
       </div>
       <div className="flex items-center gap-3">
-        <span className="w-[72px] shrink-0 text-[11px] text-text-muted">{opacityLabel}</span>
+        <span className="w-[72px] shrink-0 text-caption text-text-muted">{opacityLabel}</span>
         <input
           type="range"
           min={minOpacity}
@@ -85,7 +85,7 @@ export default function ColorControl({
           onChange={(event) => onChange({ color, opacity: Number(event.target.value) })}
           className="h-1 flex-1 cursor-pointer accent-accent"
         />
-        <span className="w-10 text-right text-[11px] tabular-nums text-text-secondary">{opacity}%</span>
+        <span className="w-10 text-right text-caption tabular-nums text-text-secondary">{opacity}%</span>
       </div>
     </div>
   );

@@ -37,10 +37,10 @@ const variantStyles: Record<ButtonVariant, string> = {
  */
 const sizeStyles: Record<ButtonSize, string> = {
   // Inside a 36px `.toolbar-group` capsule: 28px, so the capsule keeps a 4px rim.
-  toolbar: "h-7 px-3 text-[13px] rounded-full gap-1.5 touch:h-11 touch:px-3",
-  sm: "h-8 px-3 text-[13px] rounded-full gap-1.5 touch:h-11 touch:px-3",
-  md: "h-9 px-4 text-[14px] rounded-full gap-2 touch:h-11 touch:px-3.5",
-  lg: "h-10 px-5 text-[14px] rounded-full gap-2 touch:h-11",
+  toolbar: "h-7 px-3 text-body rounded-full gap-1.5 touch:h-11 touch:px-3",
+  sm: "h-8 px-3 text-body rounded-full gap-1.5 touch:h-11 touch:px-3",
+  md: "h-9 px-4 text-callout rounded-full gap-2 touch:h-11 touch:px-3.5",
+  lg: "h-10 px-5 text-callout rounded-full gap-2 touch:h-11",
 };
 
 const iconSizeStyles: Record<ButtonSize, string> = {

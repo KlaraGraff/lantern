@@ -112,14 +112,14 @@ export default function ReaderChapterPalette({ open, chapters, currentPage, onJu
               value={query}
               onChange={(event) => { setQuery(event.target.value); setSelected(0); }}
               placeholder={t("palette.chapters.placeholder")}
-              className="min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-placeholder"
+              className="min-w-0 flex-1 bg-transparent text-subhead text-text-primary outline-none placeholder:text-text-placeholder"
             />
-            <kbd className="shrink-0 rounded border border-border bg-bg-page px-1.5 py-px font-sans text-[10.5px] text-text-muted">esc</kbd>
+            <kbd className="shrink-0 rounded border border-border bg-bg-page px-1.5 py-px font-sans text-micro text-text-muted">esc</kbd>
           </label>
 
           <div ref={listRef} id="chapter-palette-list" role="listbox" aria-label={t("palette.chapters.label")} className="min-h-0 overflow-y-auto px-1.5 pb-2 pt-1.5">
             {rows.length === 0 ? (
-              <p className="px-3 py-6 text-center text-[13px] text-text-muted">{t("palette.empty")}</p>
+              <p className="px-3 py-6 text-center text-body text-text-muted">{t("palette.empty")}</p>
             ) : (
               rows.map((row, index) => {
                 const isSelected = index === selected;
@@ -140,20 +140,20 @@ export default function ReaderChapterPalette({ open, chapters, currentPage, onJu
                     style={{ paddingLeft: 10 + (q ? 0 : Math.min(row.depth, 4) * 14) }}
                   >
                     {isCurrent && <BookOpen size={14} aria-hidden="true" className="shrink-0 text-accent-text" />}
-                    <span className={`min-w-0 flex-1 truncate font-serif text-[14px] ${isCurrent ? "font-semibold text-accent-text" : "text-text-primary"}`}>
+                    <span className={`min-w-0 flex-1 truncate font-serif text-callout ${isCurrent ? "font-semibold text-accent-text" : "text-text-primary"}`}>
                       {before}
                       {match && <mark className="bg-transparent text-accent-text">{match}</mark>}
                       {after}
                     </span>
-                    {isCurrent && <span className="shrink-0 text-[11px] text-text-muted">{t("palette.chapters.current")}</span>}
-                    {isSelected && <span aria-hidden="true" className="shrink-0 text-[11px] text-text-muted">↵</span>}
+                    {isCurrent && <span className="shrink-0 text-caption text-text-muted">{t("palette.chapters.current")}</span>}
+                    {isSelected && <span aria-hidden="true" className="shrink-0 text-caption text-text-muted">↵</span>}
                   </div>
                 );
               })
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-3 border-t border-border-light bg-bg-page px-3.5 py-2 text-[11px] text-text-muted">
+          <div className="flex shrink-0 items-center gap-3 border-t border-border-light bg-bg-page px-3.5 py-2 text-caption text-text-muted">
             <span>↑ ↓ {t("palette.hint.move")}</span>
             <span>↵ {t("palette.chapters.jump")}</span>
           </div>

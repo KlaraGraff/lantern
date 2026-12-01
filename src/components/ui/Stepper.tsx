@@ -99,9 +99,9 @@ export default function Stepper({
           onKeyDown={(e) => {
             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
           }}
-          className="min-w-0 bg-transparent text-center text-[13px] font-medium tabular-nums text-text-primary outline-none [appearance:textfield] touch:text-[15px] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="min-w-0 bg-transparent text-center text-body font-medium tabular-nums text-text-primary outline-none [appearance:textfield] touch:text-subhead [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
-        {suffix && <span className="text-[11px] text-text-muted touch:text-[12px]">{suffix}</span>}
+        {suffix && <span className="text-caption text-text-muted touch:text-caption">{suffix}</span>}
       </label>
       <button
         type="button"

@@ -93,7 +93,7 @@ function initialLevel(section: SettingsSection | undefined): SettingsSection | n
  * whose 73px is a density choice and stays put.
  */
 const ROOT_ROW_CLASS =
-  "flex w-full items-center gap-2.5 border-b border-border-light px-3 text-left text-[14px] font-medium tracking-[-0.15px] text-text-primary last:border-b-0 h-10 touch:h-14 touch:gap-3 touch:px-3.5 touch:text-[15.5px]";
+  "flex w-full items-center gap-2.5 border-b border-border-light px-3 text-left text-callout font-medium tracking-[-0.15px] text-text-primary last:border-b-0 h-10 touch:h-14 touch:gap-3 touch:px-3.5 touch:text-subhead";
 
 const ROOT_CARD_CLASS =
   "mb-4 overflow-hidden rounded-[var(--radius-field)] border border-border bg-bg-surface touch:mb-[22px] touch:rounded-[14px]";
@@ -393,7 +393,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
             aria-selected={selected}
             data-haptic="light"
             onClick={() => requestPane(pane)}
-            className={`relative flex h-10 touch:h-11 min-w-0 items-center gap-1.5 border-b-2 border-transparent px-3 text-[12px] touch:text-[14px] font-medium ${
+            className={`relative flex h-10 touch:h-11 min-w-0 items-center gap-1.5 border-b-2 border-transparent px-3 text-caption touch:text-callout font-medium ${
               selected
                 ? "text-accent-text"
                 : "text-text-muted hover:text-text-primary"
@@ -423,9 +423,9 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
           >
             <Icon className="size-4 shrink-0 text-text-muted touch:size-[18px]" />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14px] font-medium text-text-primary touch:text-[15.5px]">{t(pane.labelKey)}</span>
+              <span className="block truncate text-callout font-medium text-text-primary touch:text-subhead">{t(pane.labelKey)}</span>
               {pane.subtitleKey && (
-                <span className="block truncate text-[12px] text-text-muted touch:text-[13px]">{t(pane.subtitleKey)}</span>
+                <span className="block truncate text-caption text-text-muted touch:text-body">{t(pane.subtitleKey)}</span>
               )}
             </span>
             <ChevronRight className="size-3.5 shrink-0 text-text-muted/55 touch:size-4" />
@@ -497,7 +497,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
     <button
       onClick={() => aiSaveRef.current?.()}
       disabled={!aiDirty}
-      className={`text-[13px] font-medium px-3 py-1 rounded-lg cursor-pointer transition-colors ${
+      className={`text-body font-medium px-3 py-1 rounded-lg cursor-pointer transition-colors ${
         aiDirty
           ? "text-accent-text hover:bg-accent-bg"
           : "text-text-muted/40 cursor-default"
@@ -571,7 +571,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                 >
                   <ChevronLeft className="size-4 touch:size-[22px]" />
                 </button>
-                <h2 className="min-w-0 flex-1 truncate pl-1 text-[18px] font-semibold tracking-[-0.3px] text-text-primary touch:text-[21px]">
+                <h2 className="min-w-0 flex-1 truncate pl-1 text-title font-semibold tracking-[-0.3px] text-text-primary touch:text-headline">
                   {title}
                 </h2>
                 {activeSection === "services" && saveAction}
@@ -635,7 +635,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                                 <Icon className="size-3.5 touch:size-[18px]" strokeWidth={2.1} />
                               </span>
                               <span className="truncate">{t(home.labelKey)}</span>
-                              <span className="ml-auto max-w-[150px] truncate pl-2 text-[13px] font-normal text-text-muted touch:text-[14px]">
+                              <span className="ml-auto max-w-[150px] truncate pl-2 text-body font-normal text-text-muted touch:text-callout">
                                 {value}
                               </span>
                               <ChevronRight className="size-3.5 shrink-0 text-text-muted/55 touch:size-4" />
@@ -692,8 +692,8 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
             style={{ width: "min(780px, calc(100vw - 32px))" }}
           >
             {/* Sidebar */}
-            <div className="max-h-[148px] shrink-0 overflow-y-auto bg-bg-muted sm:m-2 sm:max-h-none sm:w-[212px] sm:rounded-[var(--radius-card)]">
-              <p className="text-[13px] font-semibold text-text-primary px-4 pt-4 pb-2">
+            <div className="max-h-[148px] shrink-0 overflow-y-auto bg-bg-muted sm:m-2 sm:max-h-none sm:w-[224px] sm:rounded-[var(--radius-card)]">
+              <p className="text-body font-semibold text-text-primary px-4 pt-4 pb-2">
                 {t("settings.title")}
               </p>
               <nav className="relative grid grid-cols-2 gap-0.5 px-2 pb-2 sm:flex sm:flex-col sm:pb-0">
@@ -724,12 +724,12 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                           className={`shrink-0 ${isActive ? "text-accent-text" : "text-text-muted"}`}
                         />
                         <div className="flex-1 min-w-0">
-                          <p className={`text-[14px] font-medium leading-[20px] tracking-[-0.15px] ${
+                          <p className={`text-callout font-medium leading-[20px] tracking-[-0.15px] ${
                             isActive ? "text-accent-text" : "text-text-secondary"
                           }`}>
                             {t(home.labelKey)}
                           </p>
-                          <p className={`hidden text-[11px] font-medium leading-[16px] tracking-[0.06px] truncate sm:block ${
+                          <p className={`hidden text-caption font-medium leading-[16px] tracking-[0.06px] truncate sm:block ${
                             isActive ? "text-accent-text/60" : "text-text-muted"
                           }`}>
                             {t(home.subtitleKey)}
@@ -778,16 +778,16 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                       <button
                         type="button"
                         onClick={requestAdvanced}
-                        className="-ml-1 mb-1 flex w-fit cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-[12px] font-medium text-text-muted hover:bg-bg-input hover:text-text-primary"
+                        className="-ml-1 mb-1 flex w-fit cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-caption font-medium text-text-muted hover:bg-bg-input hover:text-text-primary"
                       >
                         <ChevronLeft size={14} />
                         {t(currentHome.labelKey)}
                       </button>
                     )}
-                    <h3 className="text-[18px] font-semibold text-text-primary">
+                    <h3 className="text-title font-semibold text-text-primary">
                       {inListPane && currentPane ? t(currentPane.labelKey) : t(currentHome.labelKey)}
                     </h3>
-                    <p className="text-[13px] text-text-muted">
+                    <p className="text-body text-text-muted">
                       {inListPane && currentPane?.subtitleKey ? t(currentPane.subtitleKey) : t(currentHome.subtitleKey)}
                     </p>
                     <div className={paneTabs ? "mt-2" : "mt-1"} />

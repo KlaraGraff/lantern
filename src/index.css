@@ -265,6 +265,41 @@
   --color-mastery-mastered: #2e1065;
 }
 
+/* The type scale: eight steps, and nothing between them (docs/impls/type-scale.md).
+ * Each `--text-*` makes the utility of the same name, with its line height.
+ *
+ *   micro    11/14  marks that are not sentences: shortcuts, badges, chart ticks, rail labels
+ *   caption  12/17  notes, times, sources, hints: the smallest a sentence is ever set
+ *   body     13/19  lists, buttons, menus, the words in a card
+ *   callout  14/21  setting names, fields, the AI's answers
+ *   subhead  16/23  group headings, small headings in a card
+ *   title    18/25  card and dialog titles
+ *   headline 22/28  a book's title, big numbers
+ *   display  26/32  page titles
+ *
+ * Components write these classes, never `text-[Npx]`; `scripts/check-type-scale.mjs`
+ * (part of `npm run lint`) holds the line. A step that reads too close to its
+ * neighbour is told apart by colour and weight, not by a half-pixel step.
+ * `static` so a step no class happens to use yet still exists for `var()`. */
+@theme static {
+  --text-micro: 11px;
+  --text-micro--line-height: 14px;
+  --text-caption: 12px;
+  --text-caption--line-height: 17px;
+  --text-body: 13px;
+  --text-body--line-height: 19px;
+  --text-callout: 14px;
+  --text-callout--line-height: 21px;
+  --text-subhead: 16px;
+  --text-subhead--line-height: 23px;
+  --text-title: 18px;
+  --text-title--line-height: 25px;
+  --text-headline: 22px;
+  --text-headline--line-height: 28px;
+  --text-display: 26px;
+  --text-display--line-height: 32px;
+}
+
 /* One page gutter, two viewports.
  *
  * 24px is a desktop margin. On a 402px phone the same number takes 48px off
@@ -507,7 +542,7 @@
     height: 26px;
     padding: 0 12px;
     border-radius: 9999px;
-    font-size: 12.5px;
+    font-size: var(--text-body);
     color: var(--color-text-muted);
     cursor: pointer;
     white-space: nowrap;

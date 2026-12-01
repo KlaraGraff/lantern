@@ -27,9 +27,9 @@ export default function DetailedHint({ hint, detail, className = "" }: DetailedH
 
   return (
     <div className={className}>
-      <p className="text-[11px] leading-[1.55] text-text-muted">{hint}</p>
+      <p className="text-caption leading-[1.55] text-text-muted">{hint}</p>
       <details className="group mt-1">
-        <summary className="inline-flex cursor-pointer list-none items-center gap-0.5 text-[11px] text-text-secondary [&::-webkit-details-marker]:hidden">
+        <summary className="inline-flex cursor-pointer list-none items-center gap-0.5 text-caption text-text-secondary [&::-webkit-details-marker]:hidden">
           <ChevronRight
             size={11}
             aria-hidden="true"
@@ -37,7 +37,7 @@ export default function DetailedHint({ hint, detail, className = "" }: DetailedH
           />
           {t("common.moreDetail")}
         </summary>
-        <p className="mt-1 whitespace-pre-line text-[11px] leading-[1.55] text-text-muted">{detail}</p>
+        <p className="mt-1 whitespace-pre-line text-caption leading-[1.55] text-text-muted">{detail}</p>
       </details>
     </div>
   );

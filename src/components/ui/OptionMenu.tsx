@@ -164,7 +164,7 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose 
         return (
           <div key={`${item.group ?? ""}:${item.value}`}>
             {showGroup && (
-              <div className="flex h-6 items-end px-2.5 pb-1 text-[10px] font-medium text-text-muted">
+              <div className="flex h-6 items-end px-2.5 pb-1 text-micro font-medium text-text-muted">
                 {item.group}
               </div>
             )}
@@ -175,7 +175,7 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose 
                 onClose();
               }}
               style={{ height: item.description ? OPTION_HEIGHT_DESCRIBED : OPTION_HEIGHT }}
-              className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-item)] px-2.5 text-[13px] transition-colors ${
+              className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-item)] px-2.5 text-body transition-colors ${
                 isActive ? "bg-accent-bg text-accent-text" : "text-text-primary hover:bg-bg-input"
               }`}
             >
@@ -183,7 +183,7 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose 
                 <span className="block truncate">{item.label}</span>
                 {item.description && (
                   <span
-                    className={`mt-0.5 block truncate text-[10px] leading-4 ${
+                    className={`mt-0.5 block truncate text-caption leading-4 ${
                       isActive ? "text-accent-text opacity-75" : "text-text-muted"
                     }`}
                   >

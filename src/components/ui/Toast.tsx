@@ -35,7 +35,7 @@ export default function Toast({ children, icon, className = "", variant = "row" 
     ) : (
       <div className={`flex min-w-[260px] max-w-full items-center gap-3 py-2.5 pl-4 pr-3 ${surface}`}>
         {icon ?? <Check size={14} className="shrink-0 text-success-text" />}
-        <span className="flex-1 break-words text-[13px] font-normal tracking-[-0.08px] text-text-secondary md:whitespace-nowrap">
+        <span className="flex-1 break-words text-body font-normal tracking-[-0.08px] text-text-secondary md:whitespace-nowrap">
           {children}
         </span>
       </div>
