@@ -671,7 +671,7 @@ export default function ReadingSettings({
                   setFontBusy(false);
                 }
               }}
-              className="flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-[11px] font-medium text-text-secondary hover:bg-bg-input disabled:opacity-50 touch:h-11"
+              className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border px-2.5 text-[11px] font-medium text-text-secondary hover:bg-bg-input disabled:opacity-50 touch:h-11"
             >
               <Download size={13} />
               {t("settings.layout.importFonts")}
@@ -721,7 +721,7 @@ export default function ReadingSettings({
                         setFontBusy(false);
                       }
                     }}
-                    className="flex size-7 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-bg-surface hover:text-danger-text disabled:cursor-not-allowed disabled:opacity-50 touch:size-11"
+                    className="flex size-7 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-surface hover:text-danger-text disabled:cursor-not-allowed disabled:opacity-50 touch:size-11"
                   >
                     <Trash2 size={13} />
                   </button>
@@ -853,7 +853,7 @@ export default function ReadingSettings({
                   paragraph_spacing: next.paragraphSpacing,
                   first_line_indent: String(next.firstLineIndent),
                 }, { toast: true });
-              }} className={`h-8 rounded-md text-[12px] touch:h-11 ${paragraphSpacing === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted hover:text-text-primary"}`}>
+              }} className={`h-8 rounded-full text-[12px] touch:h-11 ${paragraphSpacing === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted hover:text-text-primary"}`}>
                 {t(`readerSettings.paragraphSpacing.${value}`)}
               </button>
             ))}

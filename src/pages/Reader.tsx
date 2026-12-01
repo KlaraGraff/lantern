@@ -2696,7 +2696,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     ? Math.max(0, pageInfo.total - (pageInfo.visibleEnd ?? pageInfo.current))
     : null;
   const tocPositionCard = currentChapterTitle ? (
-    <div className="mx-2 mb-2 rounded-[10px] bg-accent-bg px-3 py-2.5">
+    <div className="mx-2 mb-2 rounded-[var(--radius-field)] bg-accent-bg px-3 py-2.5">
       <p className="text-[11px] font-medium leading-4 text-text-muted">{t("reader.side.position")}</p>
       <p className="mt-0.5 truncate text-[13px] font-semibold leading-5 text-text-primary" title={currentChapterTitle}>
         {currentChapterTitle}
@@ -3073,7 +3073,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 type="button"
                 onClick={openMainLibrary}
                 aria-label={t("reader.returnToLibrary")}
-                className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg bg-accent"
+                className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-accent"
               >
                 <BookOpen size={18} className="text-white" />
               </button>
@@ -3093,7 +3093,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                   leaveReader();
                 }}
                 aria-label={coveringPanel ? t("reader.panelBack") : t("reader.returnToLibrary")}
-                className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-text-muted"
+                className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-text-muted"
               >
                 <ArrowLeft size={18} />
               </button>
@@ -3119,7 +3119,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               type="button"
               onClick={toggleAiPanel}
               aria-label={t("reader.aiAssistant")}
-              className={`grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg ${
+              className={`grid size-10 shrink-0 cursor-pointer place-items-center rounded-full ${
                 sidePanel === "ai" ? "text-accent-text" : "text-text-muted"
               }`}
             >
@@ -3135,7 +3135,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               type="button"
               onClick={openMainLibrary}
               aria-label={t("reader.returnToLibrary")}
-              className="hidden size-10 cursor-pointer items-center justify-center rounded-lg bg-accent md:flex"
+              className="hidden size-10 cursor-pointer items-center justify-center rounded-full bg-accent md:flex"
             >
               <BookOpen size={18} className="text-white" />
             </button>
@@ -3311,7 +3311,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             }}
             aria-label={t("reader.typography")}
             title={t("reader.typography")}
-            className={`hidden md:flex items-center justify-center gap-1 size-9 touch:size-11 rounded-lg cursor-pointer transition-colors ${
+            className={`hidden md:flex items-center justify-center gap-1 size-9 touch:size-11 rounded-full cursor-pointer transition-colors ${
               settingsOpen ? "text-accent-text" : isStandaloneWindow ? "opacity-60 hover:opacity-100" : "text-text-muted hover:bg-bg-input"
             }`}
           >

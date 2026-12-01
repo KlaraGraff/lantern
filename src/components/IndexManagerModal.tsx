@@ -331,7 +331,7 @@ export default function IndexManagerModal({
               {bookTitle ? t("indexManager.titleWithBook", { title: bookTitle }) : t("indexManager.title")}
             </h3>
           </div>
-          <button type="button" onClick={onClose} aria-label={t("common.close")} className="flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-bg-input touch:size-11"><X size={15} /></button>
+          <button type="button" onClick={onClose} aria-label={t("common.close")} className="flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-bg-input touch:size-11"><X size={15} /></button>
         </header>
         <div className="flex-1 overflow-auto px-5 py-4">
           {!details || !state ? <Loader2 size={18} className="animate-spin text-text-muted" /> : (
@@ -378,7 +378,7 @@ export default function IndexManagerModal({
                               setConfirmRechunk(false);
                               void run("rechunk", () => invoke("ai_reindex_book", { bookId }));
                             }}
-                            className="h-8 rounded-md bg-danger px-2.5 text-[12.5px] font-medium text-white disabled:opacity-50"
+                            className="h-8 rounded-full bg-danger px-2.5 text-[12.5px] font-medium text-white disabled:opacity-50"
                           >
                             {t("indexManager.rechunk.title")}
                           </button>
@@ -432,7 +432,7 @@ export default function IndexManagerModal({
                                 overwriteEdited: true,
                               }));
                             }}
-                            className="h-8 rounded-md bg-danger px-2.5 text-[12.5px] font-medium text-white disabled:opacity-50"
+                            className="h-8 rounded-full bg-danger px-2.5 text-[12.5px] font-medium text-white disabled:opacity-50"
                           >
                             {t("indexManager.overwriteEditedAction")}
                           </button>
@@ -504,7 +504,7 @@ export default function IndexManagerModal({
               <button
                 type="button"
                 onClick={stopIndexUpdate}
-                className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-md border border-border px-2.5 text-[13px] font-medium text-danger-text transition-colors hover:bg-bg-input"
+                className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border border-border px-2.5 text-[13px] font-medium text-danger-text transition-colors hover:bg-bg-input"
               >
                 {t("indexManager.stop")}
               </button>

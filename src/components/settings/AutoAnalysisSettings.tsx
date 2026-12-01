@@ -153,7 +153,7 @@ export default function AutoAnalysisSettings() {
         {t("settings.autoAnalysis.lede")}
       </p>
 
-      <div className="flex items-center gap-3 rounded-[10px] border border-accent-bg bg-accent-bg px-3.5 py-3">
+      <div className="flex items-center gap-3 rounded-[var(--radius-field)] border border-accent-bg bg-accent-bg px-3.5 py-3">
         <div className="min-w-0">
           {/* The ratio leads when there is one. With no manual spend to
               compare against it is not "0%" — it is a question that has no

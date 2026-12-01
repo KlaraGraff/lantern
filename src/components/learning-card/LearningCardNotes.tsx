@@ -141,7 +141,7 @@ export default function LearningCardNotes({
                 type="button"
                 disabled={saving || draft.trim().length === 0}
                 onClick={onSave}
-                className="flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-[12px] font-medium text-white disabled:cursor-default disabled:opacity-40"
+                className="flex h-8 items-center gap-1.5 rounded-full bg-accent px-3 text-[12px] font-medium text-white disabled:cursor-default disabled:opacity-40"
               >
                 {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
                 {t("common.save")}

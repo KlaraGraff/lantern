@@ -94,7 +94,7 @@ export default function ReaderBackgroundSettings({ background, pageColor, onChan
               title={t("settings.layout.backgroundRemove")}
               aria-label={t("settings.layout.backgroundRemove")}
               onClick={() => void remove()}
-              className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-text-primary disabled:opacity-50 touch:size-11"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary disabled:opacity-50 touch:size-11"
             >
               <Trash2 size={14} />
             </button>

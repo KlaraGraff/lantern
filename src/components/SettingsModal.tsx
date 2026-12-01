@@ -92,7 +92,7 @@ const ROOT_ROW_CLASS =
   "flex w-full items-center gap-2.5 border-b border-border-light px-3 text-left text-[14px] font-medium tracking-[-0.15px] text-text-primary last:border-b-0 h-10 touch:h-14 touch:gap-3 touch:px-3.5 touch:text-[15.5px]";
 
 const ROOT_CARD_CLASS =
-  "mb-4 overflow-hidden rounded-[10px] border border-border bg-bg-surface touch:mb-[22px] touch:rounded-[14px]";
+  "mb-4 overflow-hidden rounded-[var(--radius-field)] border border-border bg-bg-surface touch:mb-[22px] touch:rounded-[14px]";
 
 /** 44px under a finger, and the 28px the same button is on a narrow window. */
 const NAV_BUTTON_CLASS =
@@ -597,6 +597,8 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                             data-press="none"
                             className={`${ROOT_ROW_CLASS} cursor-pointer hover:bg-bg-input active:bg-bg-input`}
                           >
+                            {/* Exception to the shape scale: a coloured icon tile, cornered like
+                                the app-icon squares in System Settings, not like a control. */}
                             <span
                               aria-hidden="true"
                               className="flex size-6 shrink-0 items-center justify-center rounded-[6px] text-white touch:size-[30px] touch:rounded-[8px]"
@@ -677,7 +679,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                     )}
                     <button
                       onClick={() => requestPane(homeEntry(home))}
-                      className={`flex h-[44px] w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left transition-colors sm:h-[56px] sm:gap-3 sm:rounded-[8px] sm:px-3 ${
+                      className={`flex h-[44px] w-full cursor-pointer items-center gap-2 rounded-[var(--radius-item)] px-2 text-left transition-colors sm:h-[56px] sm:gap-3 sm:px-3 ${
                         isActive ? "bg-accent-bg" : "hover:bg-bg-input"
                       }`}
                     >
@@ -717,7 +719,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                 onClick={requestClose}
                 aria-label={t("common.close")}
                 title={t("common.close")}
-                className="size-7 flex items-center justify-center rounded-[10px] hover:bg-bg-input cursor-pointer"
+                className="size-7 flex items-center justify-center rounded-full hover:bg-bg-input cursor-pointer"
               >
                 <X size={16} className="text-text-muted" />
               </button>
@@ -778,7 +780,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                 onClick={() => dismissPreview?.()}
                 aria-label={t("common.close")}
                 title={t("common.close")}
-                className="flex size-7 items-center justify-center rounded-md text-text-muted hover:bg-bg-input"
+                className="flex size-7 items-center justify-center rounded-full text-text-muted hover:bg-bg-input"
               >
                 <X size={15} />
               </button>

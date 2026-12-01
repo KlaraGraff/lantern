@@ -111,7 +111,7 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
           <button
             type="button"
             onClick={openCommandPalette}
-            className="hidden h-9 w-[260px] cursor-pointer items-center md:flex gap-2 rounded-lg border border-border bg-bg-surface px-3 text-left text-[13px] text-text-muted transition-colors duration-[var(--motion-instant)] hover:border-text-muted/40"
+            className="hidden h-9 w-[260px] cursor-pointer items-center md:flex gap-2 rounded-full border border-border bg-bg-surface px-3 text-left text-[13px] text-text-muted transition-colors duration-[var(--motion-instant)] hover:border-text-muted/40"
           >
             <Search size={14} className="shrink-0" />
             <span className="flex-1 truncate">{t("palette.placeholder")}</span>

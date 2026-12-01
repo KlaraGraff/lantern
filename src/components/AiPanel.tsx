@@ -101,7 +101,7 @@ function ScopePicker({ scope, onChange }: { scope: AiChatScope; onChange: (scope
         <div
           role="menu"
           aria-label={t("ai.scope.label")}
-          className="absolute bottom-full right-0 z-50 mb-1.5 w-[250px] overflow-hidden rounded-[10px] border border-border bg-bg-surface shadow-popover"
+          className="absolute bottom-full right-0 z-50 mb-1.5 w-[250px] overflow-hidden rounded-[var(--radius-menu)] border border-border bg-bg-surface shadow-popover"
         >
           {SCOPE_OPTIONS.map((option) => {
             const isActive = scope === option;
@@ -543,7 +543,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
           disabled={!bookId}
           title={t(spoilerGuardEnabled ? "ai.spoilerGuard.bookOn" : "ai.spoilerGuard.bookOff")}
           aria-label={t(spoilerGuardEnabled ? "ai.spoilerGuard.bookOn" : "ai.spoilerGuard.bookOff")}
-          className={`flex size-7 touch:size-11 shrink-0 items-center justify-center rounded-lg hover:bg-bg-input disabled:opacity-40 ${spoilerGuardEnabled ? "text-accent-text" : "text-text-muted"}`}
+          className={`flex size-7 touch:size-11 shrink-0 items-center justify-center rounded-full hover:bg-bg-input disabled:opacity-40 ${spoilerGuardEnabled ? "text-accent-text" : "text-text-muted"}`}
         >
           <BookOpen size={15} />
         </button>
@@ -552,20 +552,20 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
           onClick={() => setIndexOpen(true)}
           disabled={!bookId}
           title={t("indexManager.title")}
-          className="flex size-7 touch:size-11 shrink-0 items-center justify-center rounded-lg hover:bg-bg-input disabled:opacity-40"
+          className="flex size-7 touch:size-11 shrink-0 items-center justify-center rounded-full hover:bg-bg-input disabled:opacity-40"
         >
           <Database size={15} className="text-text-muted" />
         </button>
         <button
           onClick={handleNewChat}
-          className="shrink-0 size-7 touch:size-11 rounded-lg flex items-center justify-center hover:bg-bg-input cursor-pointer"
+          className="shrink-0 size-7 touch:size-11 rounded-full flex items-center justify-center hover:bg-bg-input cursor-pointer"
         >
           <Plus size={16} className="text-text-muted" />
         </button>
 
         {/* Chat picker dropdown */}
         {pickerOpen && (
-          <div className="absolute top-[62px] left-3 right-3 bg-bg-surface border border-border rounded-[10px] shadow-popover z-50 overflow-hidden">
+          <div className="absolute top-[62px] left-3 right-3 bg-bg-surface border border-border rounded-[var(--radius-menu)] shadow-popover z-50 overflow-hidden">
             <div className="max-h-[300px] overflow-auto pt-1">
               {chats.map((chat) => {
                 const isActive = chat.id === chatId;

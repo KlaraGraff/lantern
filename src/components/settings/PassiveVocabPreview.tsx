@@ -59,7 +59,7 @@ export default function PassiveVocabPreview({ style, limit }: { style: PassiveVo
         </span>
       </div>
       <div
-        className="rounded-[10px] border border-black/10 px-5 py-6"
+        className="rounded-[var(--radius-field)] border border-black/10 px-5 py-6"
         style={{ backgroundColor: "var(--color-reader-paper-bg)", color: PAPER_INK }}
       >
         <p className="mb-4 text-center font-serif text-[17px] font-semibold leading-[26px]">

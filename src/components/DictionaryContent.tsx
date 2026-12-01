@@ -785,7 +785,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                     aria-label={t("vocab.backup.export")}
                     onClick={() => setBackupMenuOpen((open) => !open)}
                     disabled={exporting || importing}
-                    className="tap-44 size-9 flex items-center justify-center rounded-lg text-text-muted hover:bg-bg-input disabled:opacity-50 cursor-pointer"
+                    className="tap-44 size-9 flex items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-50 cursor-pointer"
                   >
                     <Download size={16} />
                   </button>
@@ -806,7 +806,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                   aria-label={t("vocab.backup.import")}
                   onClick={() => chooseVocabBackup().catch(() => {})}
                   disabled={exporting || importing}
-                  className="tap-44 size-9 flex items-center justify-center rounded-lg text-text-muted hover:bg-bg-input disabled:opacity-50 cursor-pointer"
+                  className="tap-44 size-9 flex items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-50 cursor-pointer"
                 >
                   <Upload size={16} />
                 </button>
@@ -818,7 +818,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                 aria-label={t("vocab.export")}
                 onClick={exportCsv}
                 disabled={exporting}
-                className="tap-44 size-9 flex items-center justify-center rounded-lg text-text-muted hover:bg-bg-input disabled:opacity-50 cursor-pointer"
+                className="tap-44 size-9 flex items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-50 cursor-pointer"
               >
                 <Download size={16} />
               </button>
@@ -872,13 +872,13 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             <option value="learning">{t("vocab.mastery.learning")}</option>
             <option value="mastered">{t("vocab.mastery.mastered")}</option>
           </select>
-          <button type="button" onClick={() => applyBulkMastery().catch(() => {})} disabled={bulkBusy} className="flex h-8 items-center gap-1 rounded-md border border-border px-2 text-[12px] text-text-secondary hover:bg-bg-input disabled:opacity-50 cursor-pointer">
+          <button type="button" onClick={() => applyBulkMastery().catch(() => {})} disabled={bulkBusy} className="flex h-8 items-center gap-1 rounded-full border border-border px-2 text-[12px] text-text-secondary hover:bg-bg-input disabled:opacity-50 cursor-pointer">
             <Check size={13} /> {t("vocab.bulk.apply")}
           </button>
-          <button type="button" onClick={() => setConfirmBulkDelete(true)} disabled={bulkBusy} className="flex h-8 items-center gap-1 rounded-md px-2 text-[12px] text-danger-text hover:bg-bg-input disabled:opacity-50 cursor-pointer">
+          <button type="button" onClick={() => setConfirmBulkDelete(true)} disabled={bulkBusy} className="flex h-8 items-center gap-1 rounded-full px-2 text-[12px] text-danger-text hover:bg-bg-input disabled:opacity-50 cursor-pointer">
             <Trash2 size={13} /> {t("common.delete")}
           </button>
-          <button type="button" onClick={() => setSelectedWordIds(new Set())} className="ml-auto size-8 flex items-center justify-center rounded-md text-text-muted hover:bg-bg-input cursor-pointer" title={t("common.cancel")} aria-label={t("common.cancel")}>
+          <button type="button" onClick={() => setSelectedWordIds(new Set())} className="ml-auto size-8 flex items-center justify-center rounded-full text-text-muted hover:bg-bg-input cursor-pointer" title={t("common.cancel")} aria-label={t("common.cancel")}>
             <X size={15} />
           </button>
         </div>
@@ -969,13 +969,13 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
               onClick={toggleSelectVisible}
               title={t("vocab.bulk.selectVisible")}
               aria-label={t("vocab.bulk.selectVisible")}
-              className="tap-44 size-7 rounded-md flex items-center justify-center text-text-muted hover:bg-bg-input cursor-pointer"
+              className="tap-44 size-7 rounded-full flex items-center justify-center text-text-muted hover:bg-bg-input cursor-pointer"
             >
               {sorted.length > 0 && sorted.every((word) => selectedWordIds.has(word.id)) ? <CheckSquare size={14} /> : <Square size={14} />}
             </button>
             <button
               onClick={() => setSort("newest")}
-              className={`flex items-center gap-1 h-7 px-2.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
+              className={`flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
                 sort === "newest" ? "text-accent-text" : "text-text-muted hover:text-text-primary"
               }`}
             >
@@ -984,7 +984,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             </button>
             <button
               onClick={() => setSort("oldest")}
-              className={`flex items-center gap-1 h-7 px-2.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
+              className={`flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
                 sort === "oldest" ? "text-accent-text" : "text-text-muted hover:text-text-primary"
               }`}
             >
@@ -993,7 +993,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             </button>
             <button
               onClick={() => { setSort("az"); setView("list"); }}
-              className={`flex items-center gap-1 h-7 px-2.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
+              className={`flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
                 sort === "az" ? "text-accent-text" : "text-text-muted hover:text-text-primary"
               }`}
             >
@@ -1123,7 +1123,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                   type="button"
                   onClick={() => loadMoreHistory(historySearch, historyBookFilter)}
                   disabled={historyLoadingMore}
-                  className="mx-auto mt-4 flex h-9 items-center rounded-md border border-border px-3 text-[12px] font-medium text-text-secondary hover:bg-bg-input disabled:opacity-50 cursor-pointer"
+                  className="mx-auto mt-4 flex h-9 items-center rounded-full border border-border px-3 text-[12px] font-medium text-text-secondary hover:bg-bg-input disabled:opacity-50 cursor-pointer"
                 >
                   {historyLoadingMore ? t("home.loading") : t("vocab.loadMore")}
                 </button>
@@ -1266,7 +1266,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                       );
                     }
                     return (
-                      <div key={entryKey} className="rounded-[10px] hover:bg-bg-input group">
+                      <div key={entryKey} className="rounded-[var(--radius-item)] hover:bg-bg-input group">
                         {/* Three columns on a desktop table; on a phone the
                           * arithmetic does not work — a 160px word column plus
                           * an action cluster that can carry three buttons, two
@@ -1347,7 +1347,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                                 type="button"
                                 onClick={(event) => { event.stopPropagation(); navigate(`/flashcards?word=${encodeURIComponent(entry.key)}`); }}
                                 title={t("vocab.review")}
-                                className="tap-44 size-7 rounded-md flex items-center justify-center text-text-muted hover:bg-bg-surface hover:text-accent-text cursor-pointer"
+                                className="tap-44 size-7 rounded-full flex items-center justify-center text-text-muted hover:bg-bg-surface hover:text-accent-text cursor-pointer"
                               >
                                 <RotateCcw size={14} />
                               </button>
@@ -1357,7 +1357,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                                 type="button"
                                 onClick={(event) => { event.stopPropagation(); void setEntryMastery(entry, "mastered"); }}
                                 title={t("vocab.markMastered")}
-                                className="tap-44 size-7 rounded-md flex items-center justify-center text-text-muted hover:bg-bg-surface hover:text-success-text cursor-pointer"
+                                className="tap-44 size-7 rounded-full flex items-center justify-center text-text-muted hover:bg-bg-surface hover:text-success-text cursor-pointer"
                               >
                                 <CheckCircle2 size={14} />
                               </button>
@@ -1367,7 +1367,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                                 type="button"
                                 onClick={(event) => { event.stopPropagation(); void setEntryMastery(entry, "learning"); }}
                                 title={t("vocab.startLearning")}
-                                className="tap-44 size-7 rounded-md flex items-center justify-center text-text-muted hover:bg-bg-surface hover:text-accent-text cursor-pointer"
+                                className="tap-44 size-7 rounded-full flex items-center justify-center text-text-muted hover:bg-bg-surface hover:text-accent-text cursor-pointer"
                               >
                                 <GraduationCap size={14} />
                               </button>
@@ -1405,7 +1405,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                 <h2 className="text-[16px] font-semibold text-text-primary">{t("vocab.backup.importPreview")}</h2>
                 <p className="mt-1 text-[12px] text-text-muted">{t("vocab.backup.format", { format: importFormat?.toUpperCase() })}</p>
               </div>
-              <button type="button" onClick={resetImport} className="size-8 rounded-md flex items-center justify-center text-text-muted hover:bg-bg-input cursor-pointer" aria-label={t("common.cancel")}>
+              <button type="button" onClick={resetImport} className="size-8 rounded-full flex items-center justify-center text-text-muted hover:bg-bg-input cursor-pointer" aria-label={t("common.cancel")}>
                 <X size={16} />
               </button>
             </div>
@@ -1458,7 +1458,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             <p className="mt-2 text-[13px] leading-5 text-text-secondary">{t("vocab.bulk.deleteBody", { count: selectedWordIds.size })}</p>
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="ghost" size="md" onClick={() => setConfirmBulkDelete(false)}>{t("common.cancel")}</Button>
-              <button type="button" onClick={() => deleteSelectedWords().catch(() => {})} disabled={bulkBusy} className="h-9 rounded-md bg-red-500 px-3 text-[13px] font-medium text-white hover:bg-red-600 disabled:opacity-50 cursor-pointer">{t("common.delete")}</button>
+              <button type="button" onClick={() => deleteSelectedWords().catch(() => {})} disabled={bulkBusy} className="h-9 rounded-full bg-red-500 px-3 text-[13px] font-medium text-white hover:bg-red-600 disabled:opacity-50 cursor-pointer">{t("common.delete")}</button>
             </div>
           </div>
         </div>
@@ -1478,7 +1478,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="ghost" size="md" onClick={() => setDeleteEntry(null)}>{t("common.cancel")}</Button>
-              <button type="button" onClick={() => deleteMergedEntry(deleteEntry).catch(() => {})} disabled={bulkBusy} className="h-9 rounded-md bg-red-500 px-3 text-[13px] font-medium text-white hover:bg-red-600 disabled:opacity-50 cursor-pointer">{t("vocab.merged.deleteAll")}</button>
+              <button type="button" onClick={() => deleteMergedEntry(deleteEntry).catch(() => {})} disabled={bulkBusy} className="h-9 rounded-full bg-red-500 px-3 text-[13px] font-medium text-white hover:bg-red-600 disabled:opacity-50 cursor-pointer">{t("vocab.merged.deleteAll")}</button>
             </div>
           </div>
         </div>

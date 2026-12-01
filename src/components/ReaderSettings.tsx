@@ -229,7 +229,7 @@ export function PageTurnBindingButton({
       type="button"
       aria-pressed={active}
       onClick={() => onActivate(active ? null : direction)}
-      className={`inline-flex h-8 min-w-[92px] shrink-0 items-center justify-center gap-1.5 rounded-md border px-2 text-[12px] font-medium transition-colors touch:h-11 touch:text-[13px] ${
+      className={`inline-flex h-8 min-w-[92px] shrink-0 items-center justify-center gap-1.5 rounded-full border px-2 text-[12px] font-medium transition-colors touch:h-11 touch:text-[13px] ${
         active
           ? "border-accent bg-accent-bg text-accent-text"
           : "border-border bg-bg-input text-text-secondary hover:border-accent/50"
@@ -621,7 +621,7 @@ function ReaderSettings({
           <div className="flex h-12 shrink-0 items-center border-b border-border-light px-3">
             <button
               type="button"
-              className="mr-1 flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input"
+              className="mr-1 flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input"
               onClick={stepBack}
               aria-label={t("common.back")}
             >
@@ -632,7 +632,7 @@ function ReaderSettings({
             </h2>
             <button
               type="button"
-              className="ml-auto flex size-8 items-center justify-center rounded-md text-[18px] text-text-muted hover:bg-bg-input"
+              className="ml-auto flex size-8 items-center justify-center rounded-full text-[18px] text-text-muted hover:bg-bg-input"
               onClick={onClose}
               aria-label={t("common.close")}
             >
@@ -722,8 +722,8 @@ function ReaderSettings({
             </p>
             {scopeError && <p role="alert" className="mt-3 text-[11px] text-danger-text">{t("readerSettings.scope.actionFailed")}</p>}
             <div className="mt-4 flex gap-2">
-              <button type="button" className="h-9 flex-1 rounded-md border border-border text-[12px] hover:bg-bg-input" onClick={() => setScopeView("manage")}>{t("common.back")}</button>
-              <button type="button" disabled={scopeBusy} className="h-9 flex-1 rounded-md bg-accent px-2 text-[12px] font-medium text-white disabled:opacity-50" onClick={() => void promoteOverrides()}>
+              <button type="button" className="h-9 flex-1 rounded-full border border-border text-[12px] hover:bg-bg-input" onClick={() => setScopeView("manage")}>{t("common.back")}</button>
+              <button type="button" disabled={scopeBusy} className="h-9 flex-1 rounded-full bg-accent px-2 text-[12px] font-medium text-white disabled:opacity-50" onClick={() => void promoteOverrides()}>
                 {scopeBusy ? <Loader2 className="mx-auto animate-spin" size={15} /> : t("readerSettings.scope.confirmPromote")}
               </button>
             </div>
@@ -784,7 +784,7 @@ function ReaderSettings({
             </div>
             <div className="shrink-0 border-t border-border bg-bg-surface px-4 pb-3 pt-2.5 shadow-[0_-8px_20px_rgba(60,45,20,0.04)]">
               <p className="mb-2 text-center text-[11px] text-text-muted">{selectedCount > 0 ? t("readerSettings.scope.selectionTotal", { selected: selectedCount, total: conflicts.length }) : t("readerSettings.scope.noneSelected")}</p>
-              <button type="button" className="h-9 w-full rounded-md bg-accent text-[12px] font-medium text-white" onClick={() => setScopeView("confirm")}>{t("readerSettings.scope.confirmSelection", { count: selectedCount })}</button>
+              <button type="button" className="h-9 w-full rounded-full bg-accent text-[12px] font-medium text-white" onClick={() => setScopeView("confirm")}>{t("readerSettings.scope.confirmSelection", { count: selectedCount })}</button>
             </div>
           </>
         )}
@@ -997,7 +997,7 @@ function ReaderSettings({
                   type="button"
                   aria-pressed={settings.paragraphSpacing === value}
                   onClick={() => update(withParagraphSpacing(value, settings))}
-                  className={`h-7 min-w-0 truncate rounded-md px-1 text-[11px] transition-colors touch:h-10 ${settings.paragraphSpacing === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted hover:text-text-primary"}`}
+                  className={`h-7 min-w-0 truncate rounded-full px-1 text-[11px] transition-colors touch:h-10 ${settings.paragraphSpacing === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted hover:text-text-primary"}`}
                 >
                   {t(`readerSettings.paragraphSpacing.${value}`)}
                 </button>
@@ -1085,7 +1085,7 @@ function ReaderSettings({
             />
           </div>
           {passiveVocabAvailable && onOpenPassiveVocabSettings && (
-            <button type="button" onClick={onOpenPassiveVocabSettings} className="mt-2 -ml-2 h-7 px-2 rounded-md text-[12px] text-accent-text hover:bg-accent-bg">
+            <button type="button" onClick={onOpenPassiveVocabSettings} className="mt-2 -ml-2 h-7 px-2 rounded-full text-[12px] text-accent-text hover:bg-accent-bg">
               {t("readerSettings.passiveVocabSettings")}
             </button>
           )}
@@ -1123,7 +1123,7 @@ function ReaderSettings({
                 <button
                   type="button"
                   disabled={clearLookupBusy}
-                  className="h-8 px-2 rounded-md text-[12px] text-text-muted hover:bg-bg-input disabled:opacity-50"
+                  className="h-8 px-2 rounded-full text-[12px] text-text-muted hover:bg-bg-input disabled:opacity-50"
                   onClick={() => {
                     setClearLookupConfirm(false);
                     setClearLookupError(false);
@@ -1134,7 +1134,7 @@ function ReaderSettings({
                 <button
                   type="button"
                   disabled={clearLookupBusy}
-                  className="h-8 px-2 rounded-md inline-flex items-center gap-1.5 text-[12px] text-danger-text hover:bg-danger-bg disabled:opacity-50"
+                  className="h-8 px-2 rounded-full inline-flex items-center gap-1.5 text-[12px] text-danger-text hover:bg-danger-bg disabled:opacity-50"
                   onClick={async () => {
                     setClearLookupBusy(true);
                     setClearLookupError(false);
@@ -1156,7 +1156,7 @@ function ReaderSettings({
           ) : (
             <button
               type="button"
-              className="h-8 -mx-2 px-2 rounded-md inline-flex items-center gap-2 text-[12px] text-danger-text hover:bg-danger-bg"
+              className="h-8 -mx-2 px-2 rounded-full inline-flex items-center gap-2 text-[12px] text-danger-text hover:bg-danger-bg"
               onClick={() => setClearLookupConfirm(true)}
             >
               <Trash2 size={13} />

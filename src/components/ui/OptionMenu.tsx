@@ -30,12 +30,14 @@ interface OptionMenuProps {
 }
 
 const MENU_GAP = 4;
-const OPTION_HEIGHT = 40;
+const OPTION_HEIGHT = 32;
 // A described row carries a second line, so it is measured — and rendered —
 // taller. Both heights are fixed on the element itself, which keeps the
 // pre-render placement math exact without a measuring pass.
-const OPTION_HEIGHT_DESCRIBED = 56;
+const OPTION_HEIGHT_DESCRIBED = 48;
 const GROUP_HEIGHT = 24;
+// `.surface-menu` pads its items 6px on every side.
+const MENU_PADDING = 6;
 const VIEWPORT_MARGIN = 8;
 const PORTALED_THEME_VARS = [
   "--color-bg-page",
@@ -122,7 +124,7 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose 
     const anchor = anchorRef.current;
     if (!anchor) return;
     const rect = anchor.getBoundingClientRect();
-    const menuHeight = itemsHeight + groupCount * GROUP_HEIGHT + 2;
+    const menuHeight = itemsHeight + groupCount * GROUP_HEIGHT + MENU_PADDING * 2;
     const spaceBelow = window.innerHeight - rect.bottom - MENU_GAP - VIEWPORT_MARGIN;
     const spaceAbove = rect.top - MENU_GAP - VIEWPORT_MARGIN;
     const openUp = menuHeight > spaceBelow && spaceAbove > spaceBelow;
@@ -154,7 +156,7 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose 
       // sends after it. Stopping only the later event would leave the ancestor's
       // listener seeing the pointerdown first and closing before this fires.
       onPointerDown={(event) => event.stopPropagation()}
-      className="motion-pop fixed z-[70] bg-bg-surface border border-border rounded-xl shadow-popover overflow-y-auto"
+      className="motion-pop fixed z-[70] surface-menu overflow-y-auto"
     >
       {items.map((item, index) => {
         const isActive = item.value === value;
@@ -162,7 +164,7 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose 
         return (
           <div key={`${item.group ?? ""}:${item.value}`}>
             {showGroup && (
-              <div className="flex h-6 items-end px-4 pb-1 text-[10px] font-medium text-text-muted">
+              <div className="flex h-6 items-end px-2.5 pb-1 text-[10px] font-medium text-text-muted">
                 {item.group}
               </div>
             )}
@@ -173,7 +175,7 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose 
                 onClose();
               }}
               style={{ height: item.description ? OPTION_HEIGHT_DESCRIBED : OPTION_HEIGHT }}
-              className={`flex w-full cursor-pointer items-center justify-between gap-3 px-4 text-[14px] transition-colors ${
+              className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-item)] px-2.5 text-[13px] transition-colors ${
                 isActive ? "bg-accent-bg text-accent-text" : "text-text-primary hover:bg-bg-input"
               }`}
             >

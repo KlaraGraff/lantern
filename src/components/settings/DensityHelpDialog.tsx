@@ -47,7 +47,7 @@ export default function DensityHelpDialog({ initialKind, onClose }: DensityHelpD
             onClick={onClose}
             title={t("common.close")}
             aria-label={t("common.close")}
-            className="flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input"
+            className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input"
           >
             <X size={15} />
           </button>

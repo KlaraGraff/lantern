@@ -228,7 +228,7 @@ function CoverageBody({
             <button
               type="button"
               onClick={onStartReading}
-              className="h-8 rounded-lg bg-accent px-3 text-[12px] font-medium text-white touch:h-11 touch:px-4 touch:text-[13px]"
+              className="h-8 rounded-full bg-accent px-3 text-[12px] font-medium text-white touch:h-11 touch:px-4 touch:text-[13px]"
             >
               {t("bookCoverage.empty.start")}
             </button>
@@ -992,7 +992,7 @@ function QuietButton({ onClick, children }: { onClick(): void; children: React.R
     <button
       type="button"
       onClick={onClick}
-      className="h-8 rounded-lg border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input touch:h-11 touch:px-4 touch:text-[13px]"
+      className="h-8 rounded-full border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input touch:h-11 touch:px-4 touch:text-[13px]"
     >
       {children}
     </button>

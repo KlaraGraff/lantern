@@ -65,7 +65,7 @@ function DictionaryPanel({ bookId, bookTitle, onNavigate, initialWordCfi, onWord
             className="flex-1 text-[12px] text-text-primary bg-transparent outline-none placeholder:text-text-placeholder [&::-webkit-search-cancel-button]:hidden"
           />
         </div>
-        <button onClick={onExport} title={t("readerExport.open")} aria-label={t("readerExport.open")} className="grid size-8 shrink-0 place-items-center rounded-lg text-text-muted hover:bg-bg-input hover:text-text-primary">
+        <button onClick={onExport} title={t("readerExport.open")} aria-label={t("readerExport.open")} className="grid size-8 shrink-0 place-items-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary">
           <Download size={16} />
         </button>
       </div>

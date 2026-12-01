@@ -401,7 +401,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
                     return (
                       <div
                         key={p.device_uuid}
-                        className="flex items-center gap-3 bg-bg-muted rounded-[10px] px-3 py-2.5"
+                        className="flex items-center gap-3 bg-bg-muted rounded-[var(--radius-field)] px-3 py-2.5"
                       >
                         <Icon size={16} className="text-text-muted shrink-0" />
                         <div className="flex-1 min-w-0">

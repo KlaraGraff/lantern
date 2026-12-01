@@ -322,7 +322,7 @@ function TreatmentToggle({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`h-8 rounded-md border px-3 text-[11px] font-medium transition-colors touch:h-11 ${
+      className={`h-8 rounded-full border px-3 text-[11px] font-medium transition-colors touch:h-11 ${
         active
           ? "border-accent bg-accent-bg text-accent-text"
           : "border-border bg-bg-surface text-text-secondary hover:bg-bg-input"

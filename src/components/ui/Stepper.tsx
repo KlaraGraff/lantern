@@ -63,7 +63,7 @@ export default function Stepper({
     "flex h-full w-8 shrink-0 items-center justify-center text-text-secondary transition-colors hover:bg-black/5 disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent dark:hover:bg-white/5 touch:w-10";
   return (
     <div
-      className={`field-soft flex h-8 shrink-0 items-stretch overflow-hidden rounded-[10px] bg-bg-input touch:h-10 ${className}`}
+      className={`field-soft flex h-8 shrink-0 items-stretch overflow-hidden rounded-full bg-bg-input touch:h-10 ${className}`}
     >
       <button
         type="button"

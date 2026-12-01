@@ -37,7 +37,7 @@ export default function PronounceButton({
         onClick={play}
         title={playLabel}
         aria-label={playLabel}
-        className={`tap-44 flex items-center justify-center rounded-md transition-colors ${
+        className={`tap-44 flex items-center justify-center rounded-full transition-colors ${
           size === "md" ? "size-7 touch:size-11" : "size-6"
         } ${
           status === "error"

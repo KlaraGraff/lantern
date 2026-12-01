@@ -152,7 +152,7 @@ export default function StepImport({
                         key={source.id}
                         type="button"
                         onClick={() => { openUrl(source.url).catch(() => {}); }}
-                        className="flex w-full items-center justify-between gap-2 rounded-md bg-bg-surface px-2.5 py-2 text-left hover:border-accent"
+                        className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-item)] bg-bg-surface px-2.5 py-2 text-left hover:border-accent"
                       >
                         <span className="min-w-0 truncate text-[12px] text-text-primary">{source.name}</span>
                         <ExternalLink size={13} className="shrink-0 text-text-muted" />

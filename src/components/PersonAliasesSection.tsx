@@ -983,7 +983,7 @@ export default function PersonAliasesSection({
                   type="button"
                   disabled={busy != null}
                   onClick={() => void run("clear", () => invoke("clear_person_aliases", { bookId })).then(() => setConfirmClear(false))}
-                  className="h-7 rounded-md bg-danger px-2.5 text-[11px] text-white disabled:opacity-50"
+                  className="h-7 rounded-full bg-danger px-2.5 text-[11px] text-white disabled:opacity-50"
                 >
                   {t("indexManager.aliases.clearConfirmAction")}
                 </button>
@@ -1089,7 +1089,7 @@ export default function PersonAliasesSection({
                     type="button"
                     disabled={busy != null}
                     onClick={() => setConfirmClear(true)}
-                    className="flex h-8 items-center gap-1 rounded-md px-2 text-[13px] text-danger-text hover:bg-bg-input disabled:opacity-50"
+                    className="flex h-8 items-center gap-1 rounded-full px-2 text-[13px] text-danger-text hover:bg-bg-input disabled:opacity-50"
                   >
                     {t("indexManager.aliases.clearAll")}
                   </button>

@@ -183,7 +183,7 @@ export default function MasteryPanel({ word, onSetMastery, sharedBookCount, shar
           <button
             type="button"
             onClick={() => onSetMastery("learning")}
-            className="flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-danger-border bg-danger-bg px-3 text-[12.5px] font-medium text-danger-text cursor-pointer"
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-danger-border bg-danger-bg px-3 text-[12.5px] font-medium text-danger-text cursor-pointer"
           >
             <RotateCcw size={13} className="shrink-0" />
             {t("vocab.mastery.iDontKnowThis")}

@@ -125,7 +125,7 @@ export default function ResetDataDialog({
               autoCorrect="off"
               spellCheck={false}
               aria-label={t("settings.reset.inputLabel")}
-              className="field-soft mt-2 h-9 w-full rounded-[10px] bg-white px-3 font-mono text-[14px] tracking-[0.08em] text-text-primary outline-none dark:bg-bg-input"
+              className="field-soft mt-2 h-9 w-full rounded-full bg-white px-3 font-mono text-[14px] tracking-[0.08em] text-text-primary outline-none dark:bg-bg-input"
             />
             {error && <p role="alert" className="mt-2 text-[12px] leading-5 text-danger-text">{error}</p>}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
