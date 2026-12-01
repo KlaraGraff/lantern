@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Presence } from "../presence";
 import { invoke } from "@tauri-apps/api/core";
 import { AlertTriangle, ChevronDown, ChevronRight, Info, Pipette } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -278,8 +279,8 @@ function CustomColorButton({
           style={isCustom ? { color: relativeLuma(color) > 0.6 ? "#1B1B1F" : "#FFFFFF" } : undefined}
         />
       </button>
-      {open && (
-        <div className="surface-menu absolute right-0 top-full z-20 mt-2 flex items-center gap-2 p-2">
+      <Presence>{open && (
+        <div className="motion-pop surface-menu absolute right-0 top-full z-20 mt-2 flex items-center gap-2 p-2">
           <label className="relative size-7 shrink-0 overflow-hidden rounded-full border border-border" title={pickerLabel}>
             <input
               type="color"
@@ -303,7 +304,7 @@ function CustomColorButton({
             className="field-soft h-7 w-[88px] rounded-md bg-bg-input px-2 font-mono text-[11px] uppercase text-text-primary outline-none"
           />
         </div>
-      )}
+      )}</Presence>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from "react";
+import { Presence } from "./presence";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
@@ -761,8 +762,8 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
           >
             <Download size={16} />
           </button>
-          {backupMenuOpen && (
-            <div className="surface-menu absolute right-0 top-[calc(100%+6px)] z-30 w-44">
+          <Presence>{backupMenuOpen && (
+            <div className="motion-pop surface-menu absolute right-0 top-[calc(100%+6px)] z-30 w-44">
               <button type="button" onClick={() => exportVocabBackup("json")} className="flex w-full h-[30px] items-center px-2.5 rounded-[var(--radius-item)] text-left text-[13px] text-text-primary hover:bg-bg-input cursor-pointer">
                 {t("vocab.backup.exportJson")}
               </button>
@@ -770,7 +771,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                 {t("vocab.backup.exportCsv")}
               </button>
             </div>
-          )}
+          )}</Presence>
         </div>
         <button
           type="button"
@@ -1452,9 +1453,9 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
         )}
       </div>
 
-      {importPreview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={resetImport}>
-          <div className="surface-dialog w-[480px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
+      <Presence>{importPreview && (
+        <div className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={resetImport}>
+          <div className="motion-dialog surface-dialog w-[480px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between gap-4">
               <div>
                 <h2 className="text-[16px] font-semibold text-text-primary">{t("vocab.backup.importPreview")}</h2>
@@ -1496,19 +1497,19 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             </div>
           </div>
         </div>
-      )}
-      {importError && !importPreview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={() => setImportError(null)}>
-          <div className="surface-dialog w-[400px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
+      )}</Presence>
+      <Presence>{importError && !importPreview && (
+        <div className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={() => setImportError(null)}>
+          <div className="motion-dialog surface-dialog w-[400px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
             <h2 className="text-[16px] font-semibold text-text-primary">{t("vocab.backup.import")}</h2>
             <p className="mt-3 text-[13px] leading-5 text-text-secondary">{importError}</p>
             <div className="mt-5 flex justify-end"><Button variant="primary" size="md" onClick={() => setImportError(null)}>{t("common.cancel")}</Button></div>
           </div>
         </div>
-      )}
-      {confirmBulkDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={() => setConfirmBulkDelete(false)}>
-          <div className="surface-dialog w-[400px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
+      )}</Presence>
+      <Presence>{confirmBulkDelete && (
+        <div className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={() => setConfirmBulkDelete(false)}>
+          <div className="motion-dialog surface-dialog w-[400px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
             <h2 className="text-[16px] font-semibold text-text-primary">{t("vocab.bulk.deleteTitle")}</h2>
             <p className="mt-2 text-[13px] leading-5 text-text-secondary">{t("vocab.bulk.deleteBody", { count: selectedWordIds.size })}</p>
             <div className="mt-5 flex justify-end gap-2">
@@ -1517,10 +1518,10 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             </div>
           </div>
         </div>
-      )}
-      {deleteEntry && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={() => setDeleteEntry(null)}>
-          <div className="surface-dialog w-[400px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
+      )}</Presence>
+      <Presence>{deleteEntry && (
+        <div className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={() => setDeleteEntry(null)}>
+          <div className="motion-dialog surface-dialog w-[400px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
             <h2 className="text-[16px] font-semibold text-text-primary">{t("vocab.merged.deleteTitle", { word: deleteEntry.word })}</h2>
             <p className="mt-2 text-[13px] leading-5 text-text-secondary">
               {t("vocab.merged.deleteBody", {
@@ -1537,12 +1538,12 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             </div>
           </div>
         </div>
-      )}
-      {bulkMasteryFailed !== null && (
+      )}</Presence>
+      <Presence>{bulkMasteryFailed !== null && (
         <Toast icon={<AlertCircle size={14} className="shrink-0 text-danger-text" />}>
           {t("vocab.bulk.masteryFailed", { count: bulkMasteryFailed })}
         </Toast>
-      )}
+      )}</Presence>
     </div>
   );
 }

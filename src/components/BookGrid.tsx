@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { Presence } from "./presence";
 import { isReadingOnlyBook } from "./reader-settings";
 import { AlertCircle, Loader2 } from "lucide-react";
 import type { Book } from "../hooks/useBooks";
@@ -256,7 +257,7 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
         {trailing}
       </div>
 
-      {contextMenu && (
+      <Presence>{contextMenu && (
         <BookContextMenu
           x={contextMenu.x}
           y={contextMenu.y}
@@ -301,9 +302,9 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
           onBooksChanged={onBooksChanged}
           onArrange={sortable && onArrange ? () => { setContextMenu(null); onArrange(); } : undefined}
         />
-      )}
+      )}</Presence>
 
-      {deleteTarget && (
+      <Presence>{deleteTarget && (
         <DeleteBookDialog
           title={deleteTarget.title}
           onCancel={() => setDeleteTarget(null)}
@@ -313,9 +314,9 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
             onBooksChanged?.();
           }}
         />
-      )}
+      )}</Presence>
 
-      {editBook && (
+      <Presence>{editBook && (
         <EditMetadataModal
           bookId={editBook.id}
           currentTitle={editBook.title}
@@ -327,14 +328,14 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
             onBooksChanged?.();
           }}
         />
-      )}
-      {indexBookId && (
+      )}</Presence>
+      <Presence>{indexBookId && (
         <IndexManagerModal
           bookId={indexBookId}
           bookTitle={books.find((book) => book.id === indexBookId)?.title}
           onClose={() => setIndexBookId(null)}
         />
-      )}
+      )}</Presence>
 
       {hasMore && <LoadMoreSentinel loadMore={loadMore} loadingMore={loadingMore} />}
     </>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Presence } from "../presence";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
@@ -236,7 +237,7 @@ export default function LibraryBackupSection() {
           <span className="text-[12px] text-danger-text leading-[1.45]">{t(errorKey)}</span>
         </div>
       )}
-      {restorePreview && (
+      <Presence>{restorePreview && (
         <RestoreBackupDialog
           preview={restorePreview}
           busy={restoreBusy}
@@ -244,7 +245,7 @@ export default function LibraryBackupSection() {
           onCancel={() => setRestorePreview(null)}
           onConfirm={(name) => void confirmRestore(name)}
         />
-      )}
+      )}</Presence>
     </div>
   );
 }

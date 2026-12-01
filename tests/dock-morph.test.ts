@@ -2,9 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  DOCK_MORPH_FADE_MS,
-  DOCK_MORPH_MS,
   dockMorphFrames,
+  dockMorphTiming,
   morphLayer,
   READER_SHELL_ATTRIBUTE,
   shouldMorph,
@@ -52,9 +51,11 @@ test("a right card with no box on screen gets no move", () => {
   assert.equal(dockMorphFrames(card, { ...rightCard, height: 0 }), null);
 });
 
-test("the move keeps to the motion caps: travel 260ms, fades at 140ms", () => {
-  assert.equal(DOCK_MORPH_MS, 260);
-  assert.ok(DOCK_MORPH_FADE_MS <= 140);
+test("the move reads the motion tokens: travel 440ms on the smooth spring, the exit fade", () => {
+  const timing = dockMorphTiming();
+  assert.equal(timing.move, 440);
+  assert.equal(timing.fade, 150);
+  assert.equal(timing.easing, "cubic-bezier(0.16, 1, 0.3, 1)");
 });
 
 // The fading copy of the answer card takes its colours from the reader

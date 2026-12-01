@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, ArrowRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { useLongPress } from "../hooks/useLongPress";
@@ -251,7 +252,7 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
         </button>
       )}
 
-      {menu && (
+      <Presence>{menu && (
         <div
           ref={menuRef}
           role="menu"
@@ -303,7 +304,7 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
             <span className="text-[13px] font-medium text-danger-text">{t("sidebar.deleteCollection")}</span>
           </button>
         </div>
-      )}
+      )}</Presence>
     </div>
   );
 }

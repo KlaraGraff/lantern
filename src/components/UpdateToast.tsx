@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { AlertTriangle, ArrowDownToLine, CheckCircle2, ChevronDown, ChevronUp, Loader2, X } from "lucide-react";
@@ -38,7 +39,8 @@ const releasePageUrl = (version: string) =>
  * Every branch is gated on `platform.hasUpdater` — Apple's mobile platforms
  * forbid self-updating and the plugin is not even compiled for them.
  */
-export default function UpdateToast() {
+/** The toast to show now, or `null`. A separate function so `UpdateToast` can keep it on screen while it leaves. */
+function useUpdateToastToast() {
   const { t, i18n } = useTranslation();
   const { state, check, download, install, dismiss } = useUpdater();
   // Reset per offered version rather than per mount, so a version dismissed
@@ -216,4 +218,8 @@ export default function UpdateToast() {
       </div>
     </Toast>
   );
+}
+
+export default function UpdateToast() {
+  return <Presence>{useUpdateToastToast()}</Presence>;
 }

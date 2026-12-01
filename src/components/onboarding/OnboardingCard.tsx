@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { createPortal } from "react-dom";
+import { PresenceLayer, presencePortal, usePresence } from "../presence";
 import { focusFirstElement, trapTabKey } from "../focus-trap";
 import { Check } from "lucide-react";
 import { useSettings } from "../../hooks/useSettings";
@@ -167,7 +167,8 @@ export default function OnboardingCard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, step, phase]);
 
-  if (!visible) return null;
+  const presence = usePresence(visible);
+  if (!presence.mounted) return null;
 
   const dots = autoAnalysisStep ? ([1, 2, 3, 4] as const) : ([1, 2, 3] as const);
 
@@ -183,78 +184,82 @@ export default function OnboardingCard() {
   // against the padded box (`max-h-full`) rather than `100vh`, which on iOS is
   // the *largest* viewport and would push the bottom back under the home
   // indicator.
-  return createPortal(
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-overlay pt-[max(1rem,var(--spacing-safe-top))] pr-[max(1rem,var(--spacing-safe-right))] pb-[max(1rem,var(--spacing-safe-bottom))] pl-[max(1rem,var(--spacing-safe-left))]">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="surface-dialog flex max-h-full w-[min(560px,100%)] flex-col overflow-hidden"
-      >
-        <div className="flex items-center justify-between gap-3 border-b border-border-light px-5 py-3">
-          <div className="flex items-center gap-1.5">
-            {dots.map((dot) => {
-              const done = phase === "review" || step > dot;
-              const current = phase === "steps" && step === dot;
-              return (
-                <span
-                  key={dot}
-                  className={`flex size-5 items-center justify-center rounded-full text-[10px] font-semibold ${
-                    done
-                      ? "bg-success/15 text-success-text"
-                      : current
-                        ? "border border-accent bg-accent-bg text-accent-text"
-                        : "border border-border text-text-muted"
-                  }`}
-                >
-                  {done ? <Check size={11} /> : dot}
-                </span>
-              );
-            })}
-          </div>
-          <p id={titleId} className="text-[12px] font-medium text-text-muted">{progressLabel}</p>
-        </div>
+  return (
+    <PresenceLayer presence={presence}>
+      {presencePortal(
+        <div className="motion-scrim fixed inset-0 z-[110] flex items-center justify-center bg-overlay pt-[max(1rem,var(--spacing-safe-top))] pr-[max(1rem,var(--spacing-safe-right))] pb-[max(1rem,var(--spacing-safe-bottom))] pl-[max(1rem,var(--spacing-safe-left))]">
+          <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            className="motion-dialog surface-dialog flex max-h-full w-[min(560px,100%)] flex-col overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-border-light px-5 py-3">
+              <div className="flex items-center gap-1.5">
+                {dots.map((dot) => {
+                  const done = phase === "review" || step > dot;
+                  const current = phase === "steps" && step === dot;
+                  return (
+                    <span
+                      key={dot}
+                      className={`flex size-5 items-center justify-center rounded-full text-[10px] font-semibold ${
+                        done
+                          ? "bg-success/15 text-success-text"
+                          : current
+                            ? "border border-accent bg-accent-bg text-accent-text"
+                            : "border border-border text-text-muted"
+                      }`}
+                    >
+                      {done ? <Check size={11} /> : dot}
+                    </span>
+                  );
+                })}
+              </div>
+              <p id={titleId} className="text-[12px] font-medium text-text-muted">{progressLabel}</p>
+            </div>
 
-        <div className="overflow-y-auto px-5 py-5">
-          {phase === "review" ? (
-            <Review
-              bookTitle={importedBooks[0]?.title ?? null}
-              cefrLevel={settings.cefr_level ?? null}
-              aiConfigured={aiConnected}
-              onStartReading={startReading}
-            />
-          ) : step === 1 ? (
-            <StepLevel
-              settings={settings}
-              save={save}
-              onNext={() => setStep(2)}
-            />
-          ) : step === 2 ? (
-            <StepImport
-              settings={settings}
-              importing={importing}
-              importSlow={importSlow}
-              importedBooks={importedBooks}
-              importError={importError}
-              onImportStart={handleImportStart}
-              onImportDone={handleImportDone}
-              onImportError={handleImportError}
-              onNext={() => setStep(3)}
-              onSkip={() => setStep(3)}
-            />
-          ) : step === 3 ? (
-            <StepAi
-              bookTitle={importedBooks[0]?.title ?? null}
-              onComplete={completeAiStep}
-              onSkip={() => void save(ONBOARDING_STATE_KEY, ONBOARDING_DONE)}
-            />
-          ) : (
-            <AutoAnalysisIntro onDone={finishAutoAnalysisStep} />
+            <div className="overflow-y-auto px-5 py-5">
+              {phase === "review" ? (
+                <Review
+                  bookTitle={importedBooks[0]?.title ?? null}
+                  cefrLevel={settings.cefr_level ?? null}
+                  aiConfigured={aiConnected}
+                  onStartReading={startReading}
+                />
+              ) : step === 1 ? (
+                <StepLevel
+                  settings={settings}
+                  save={save}
+                  onNext={() => setStep(2)}
+                />
+              ) : step === 2 ? (
+                <StepImport
+                  settings={settings}
+                  importing={importing}
+                  importSlow={importSlow}
+                  importedBooks={importedBooks}
+                  importError={importError}
+                  onImportStart={handleImportStart}
+                  onImportDone={handleImportDone}
+                  onImportError={handleImportError}
+                  onNext={() => setStep(3)}
+                  onSkip={() => setStep(3)}
+                />
+              ) : step === 3 ? (
+                <StepAi
+                  bookTitle={importedBooks[0]?.title ?? null}
+                  onComplete={completeAiStep}
+                  onSkip={() => void save(ONBOARDING_STATE_KEY, ONBOARDING_DONE)}
+                />
+              ) : (
+                <AutoAnalysisIntro onDone={finishAutoAnalysisStep} />
           )}
-        </div>
-      </div>
-    </div>,
-    document.body,
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+    </PresenceLayer>
   );
 }

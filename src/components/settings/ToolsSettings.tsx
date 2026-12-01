@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Presence } from "../presence";
 import { PanelRightOpen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { defaultExplanationMode } from "../../i18n";
@@ -752,8 +753,8 @@ export default function ToolsSettings({
         </div>
       )}
 
-      {densityHelpOpen && <DensityHelpDialog initialKind={cardKind} onClose={() => setDensityHelpOpen(false)} />}
-      {guardOpen && editorController && (
+      <Presence>{densityHelpOpen && <DensityHelpDialog initialKind={cardKind} onClose={() => setDensityHelpOpen(false)} />}</Presence>
+      <Presence>{guardOpen && editorController && (
         <ConfirmDialog
           title={t("settings.tools.custom.unsavedTitle", {
             name: editorController.name || t("settings.tools.custom.untitled"),
@@ -772,7 +773,7 @@ export default function ToolsSettings({
           tertiaryLabel={t("settings.tools.custom.continueEditing")}
           onTertiary={continueEditing}
         />
-      )}
+      )}</Presence>
     </div>
   );
 }

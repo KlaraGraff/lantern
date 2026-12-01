@@ -1,16 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import {
-  DOCK_MORPH_EASING,
-  DOCK_MORPH_FADE_MS,
-  DOCK_MORPH_MS,
   dockMorphFrames,
+  dockMorphTiming,
   morphLayer,
   shouldMorph,
   type MorphRect,
 } from "./dock-morph.ts";
 
-/** Past the move and both fades, so a stand-in can never outlive its animation. */
-const MORPH_FALLBACK_MS = DOCK_MORPH_MS + 2 * DOCK_MORPH_FADE_MS + 200;
 
 const rectOf = (element: HTMLElement): MorphRect => {
   const { left, top, width, height } = element.getBoundingClientRect();
@@ -60,6 +56,9 @@ export function useDockMorph(targetRef: RefObject<HTMLElement | null>, narrow: b
     const from = card ? rectOf(card) : null;
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     if (!card || !shouldMorph({ from, narrow, reducedMotion }) || !from) return;
+    // The card is handed over to the move: it leaves without its own exit,
+    // or its shrinking copy would play under the stand-in's fade.
+    if (source) source.dataset.exit = "none";
     const words = card.cloneNode(true) as HTMLElement;
     words.removeAttribute("id");
     words.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
@@ -126,9 +125,12 @@ export function useDockMorph(targetRef: RefObject<HTMLElement | null>, narrow: b
     };
     cleanupRef.current = finish;
 
-    const fade = { duration: DOCK_MORPH_FADE_MS, easing: "ease-out", fill: "forwards" } as const;
+    const timing = dockMorphTiming();
+    // Past the move and both fades, so a stand-in can never outlive its animation.
+    const fallbackMs = timing.move + 2 * timing.fade + 200;
+    const fade = { duration: timing.fade, easing: "ease-out", fill: "forwards" } as const;
     const leave = words.animate([{ opacity: 1 }, { opacity: 0 }], fade);
-    const move = box.animate(frames, { duration: DOCK_MORPH_MS, easing: DOCK_MORPH_EASING, fill: "forwards" });
+    const move = box.animate(frames, { duration: timing.move, easing: timing.easing, fill: "forwards" });
     // Held on the first frame until the frame that is painted: opening the
     // right card can keep the page busy for a few frames, and a move timed
     // from the click would be half over before it is first seen.
@@ -137,7 +139,7 @@ export function useDockMorph(targetRef: RefObject<HTMLElement | null>, narrow: b
     frame = window.requestAnimationFrame(() => {
       leave.play();
       move.play();
-      timer = window.setTimeout(finish, MORPH_FALLBACK_MS);
+      timer = window.setTimeout(finish, fallbackMs);
     });
     move.finished
       .then(() => {

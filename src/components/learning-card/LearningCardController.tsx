@@ -689,7 +689,7 @@ export default function LearningCardController({
       // Folding goes toward the ear on the right edge: a short fade and a few
       // pixels' drift, and the same way back.
       className={[
-        "fixed outline-none transition-[opacity,translate,visibility] duration-[var(--motion-fast)] ease-[var(--ease-out-soft)] motion-reduce:transition-none",
+        "motion-pop fixed outline-none transition-[opacity,translate,visibility] duration-[var(--motion-fast)] ease-[var(--ease-out-soft)] motion-reduce:transition-none",
         elevated ? "z-[61]" : "z-[60]",
         folded ? "invisible pointer-events-none translate-x-3 opacity-0" : "",
       ].join(" ")}

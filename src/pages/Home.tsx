@@ -1,4 +1,5 @@
 import { Activity, lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback, type ReactNode } from "react";
+import { Presence } from "../components/presence";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -782,24 +783,24 @@ export default function Home() {
           report on work that runs on its own, so nothing about them needs the
           whole window. On a desktop they share the bottom-right stack; a
           phone shows them at the top, clear of the tab bar. */}
-      {importing && (
+      <Presence>{importing && (
         <Toast icon={<Loader size={14} className="shrink-0 animate-spin text-accent" />}>
           <span className="flex flex-col">
             <span className="text-text-primary">{t("home.importing")}</span>
             {importSlow && <span className="whitespace-normal text-[12px] text-text-muted">{t("home.importingSlow")}</span>}
           </span>
         </Toast>
-      )}
+      )}</Presence>
 
-      {syncProgress && (
+      <Presence>{syncProgress && (
         <Toast icon={<RefreshCw size={14} className="shrink-0 animate-spin text-accent" />}>
           {syncProgress.total > 0
             ? t("shelf.syncingCount", { applied: syncProgress.applied, total: syncProgress.total })
             : t("shelf.syncing")}
         </Toast>
-      )}
+      )}</Presence>
 
-      {importError && (
+      <Presence>{importError && (
         <Toast icon={<AlertCircle size={14} className="shrink-0 text-danger-text" />}>
           <span className="flex items-start gap-3">
             <span className="flex min-w-0 max-w-[420px] flex-col">
@@ -816,7 +817,7 @@ export default function Home() {
             </button>
           </span>
         </Toast>
-      )}
+      )}</Presence>
     </div>
   );
 }

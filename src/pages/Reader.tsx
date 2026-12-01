@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, lazy, Suspense } from "react";
+import { Presence, PresenceGroup } from "../components/presence";
 import { BOOK_TRANSITION_TARGET, readerRouteCommitted } from "../utils/book-transition";
 import type { ComponentProps, MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import type DictionaryPanel from "../components/DictionaryPanel";
@@ -4002,7 +4003,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
       />}
 
       {/* Context Menu */}
-      {contextMenu && (
+      <Presence>{contextMenu && (
         <ReaderContextMenu
           anchorRect={contextMenu.anchorRect}
           text={contextMenu.text}
@@ -4186,9 +4187,9 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               .catch((error) => console.error("Failed to remove book word mark:", error));
           }) : undefined}
         />
-      )}
+      )}</Presence>
 
-      {bookId && learningCards.map((card, index) => (
+      <PresenceGroup>{bookId && learningCards.map((card, index) => (
         <LearningCardController
           key={card.id}
           interaction={card.interaction}
@@ -4225,7 +4226,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
           }}
           onLookupSuccess={handleLookupSuccess}
         />
-      ))}
+      ))}</PresenceGroup>
 
       {preglossCard && bookId && (
         <PreglossCard
@@ -4256,7 +4257,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
         />
       )}
 
-      {customAction && bookId && (
+      <Presence>{customAction && bookId && (
         <Suspense fallback={null}>
           <ExplainPopover
             key={`${customAction.interaction.location}:${customAction.action.name}`}
@@ -4278,9 +4279,9 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             }}
           />
         </Suspense>
-      )}
+      )}</Presence>
 
-      {translation && (
+      <Presence>{translation && (
         <TranslationPopover
           x={translation.x}
           y={translation.y}
@@ -4299,9 +4300,9 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             openAiChat();
           }}
         />
-      )}
+      )}</Presence>
 
-      {footnote && (
+      <Presence>{footnote && (
         <FootnotePopover
           x={footnote.x}
           y={footnote.y}
@@ -4318,9 +4319,9 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             setFootnote(null);
           }}
         />
-      )}
+      )}</Presence>
 
-      {readerToast && <Toast>{readerToast}</Toast>}
+      <Presence>{readerToast && <Toast>{readerToast}</Toast>}</Presence>
       <ReaderDiagnosticsPanel
         open={diagnosticsPanelOpen}
         onClose={() => setDiagnosticsPanelOpen(false)}

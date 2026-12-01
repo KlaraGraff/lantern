@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { presencePortal } from "../presence";
 import { useTranslation } from "react-i18next";
 import { trapTabKey } from "../focus-trap";
 import Button from "../ui/Button";
@@ -61,9 +61,9 @@ export default function ResetDataDialog({
 
   const confirmed = isResetConfirmed(typed);
 
-  return createPortal(
+  return presencePortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-overlay p-4"
+      className="motion-scrim fixed inset-0 z-[100] flex items-center justify-center bg-overlay p-4"
       onPointerDown={(event) => !busy && event.target === event.currentTarget && onCancel()}
     >
       <div
@@ -73,7 +73,7 @@ export default function ResetDataDialog({
         aria-labelledby={titleId}
         aria-busy={busy}
         tabIndex={-1}
-        className="surface-dialog w-[min(440px,calc(100vw-32px))] p-5 outline-none"
+        className="motion-dialog surface-dialog w-[min(440px,calc(100vw-32px))] p-5 outline-none"
       >
         {step === "explain" && (
           <>

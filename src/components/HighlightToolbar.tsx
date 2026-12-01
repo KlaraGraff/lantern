@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Presence } from "./presence";
 import { StickyNote, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { savedHighlightColor } from "./mark-palette";
@@ -138,8 +139,8 @@ export default function HighlightToolbar({
           >
             <Trash2 size={14} />
           </button>
-          {deleteMenuOpen && (
-            <div className="surface-menu absolute right-0 top-full mt-1 w-[172px] z-10">
+          <Presence>{deleteMenuOpen && (
+            <div className="motion-pop surface-menu absolute right-0 top-full mt-1 w-[172px] z-10">
               <button
                 type="button"
                 onClick={() => { setDeleteMenuOpen(false); onDeleteNote(); }}
@@ -155,7 +156,7 @@ export default function HighlightToolbar({
                 {t("bookmarks.deleteHighlightAndNote")}
               </button>
             </div>
-          )}
+          )}</Presence>
         </div>
       </div>
 

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Presence } from "./presence";
 import {
   AppWindow,
   ArrowUpDown,
@@ -386,7 +387,7 @@ export default function BookContextMenu({
       </div>
 
       {/* Collection submenu */}
-      {showCollections && (
+      <Presence>{showCollections && (
         <div
           ref={submenuRef}
           className="motion-pop surface-menu fixed z-[51] w-[200px]"
@@ -450,7 +451,7 @@ export default function BookContextMenu({
             </button>
           )}
         </div>
-      )}
+      )}</Presence>
     </>
   );
 }

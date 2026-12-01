@@ -1,4 +1,5 @@
 import { CircleHelp, Plus, RotateCcw } from "lucide-react";
+import { Presence } from "../presence";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { createUuid } from "../../utils/randomUuid";
@@ -337,7 +338,7 @@ export default function CardDesignSettings({
           </Button>
         </div>
       </div>
-      {pendingDelete && (
+      <Presence>{pendingDelete && (
         <ConfirmDialog
           title={t(pendingDelete.confirmation.titleKey, { name: pendingDelete.confirmation.nameParam })}
           description={pendingDelete.confirmation.descriptionKeys.map((key) => t(key)).join(" ")}
@@ -346,7 +347,7 @@ export default function CardDesignSettings({
           secondaryLabel={t("common.cancel")}
           onSecondary={() => setPendingDelete(null)}
         />
-      )}
+      )}</Presence>
     </div>
   );
 }

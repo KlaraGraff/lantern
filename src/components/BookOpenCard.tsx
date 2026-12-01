@@ -493,8 +493,8 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
     /* 24px of overlay margin plus 24px of card padding is 96px of a phone's
        390 — a quarter of the width spent on air, in front of the one card
        that has a table in it. Both halve on a narrow screen. */
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 md:p-6">
-      <div className="surface-dialog relative flex max-h-[85vh] w-full max-w-[560px] flex-col overflow-y-auto p-4 md:p-6">
+    <div className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 md:p-6">
+      <div className="motion-dialog surface-dialog relative flex max-h-[85vh] w-full max-w-[560px] flex-col overflow-y-auto p-4 md:p-6">
         <button
           type="button"
           onClick={onClose}

@@ -15,10 +15,13 @@
  */
 
 /** Durations, keyed by the half of the custom property name that varies. */
-export type MotionDuration = "instant" | "fast" | "base";
+export type MotionDuration = "instant" | "exit" | "fast" | "base" | "travel";
 
-/** Curves, same convention. */
-export type MotionEasing = "out-soft" | "in-out-soft";
+/**
+ * Curves. The `--ease-*` ones are keyed by the half of the name that varies;
+ * the two springs live under `--spring-*` and are keyed by their full name.
+ */
+export type MotionEasing = "out-soft" | "in-out-soft" | "exit" | "spring-smooth" | "spring-bouncy";
 
 /**
  * What the tokens are worth if the stylesheet cannot be consulted.
@@ -31,14 +34,22 @@ export type MotionEasing = "out-soft" | "in-out-soft";
  * identical and merely un-retunable, which is the harmless failure.
  */
 const FALLBACK_DURATION: Record<MotionDuration, number> = {
-  instant: 90,
-  fast: 140,
-  base: 220,
+  instant: 100,
+  exit: 150,
+  fast: 280,
+  base: 360,
+  travel: 440,
 };
 
+// The springs fall back to the cubic-bezier stand-ins the stylesheet uses on an
+// engine without `linear()`, so a fallback can never be a curve the engine
+// rejects.
 const FALLBACK_EASING: Record<MotionEasing, string> = {
   "out-soft": "cubic-bezier(0.16, 1, 0.3, 1)",
   "in-out-soft": "cubic-bezier(0.4, 0, 0.2, 1)",
+  exit: "cubic-bezier(0.4, 0, 1, 1)",
+  "spring-smooth": "cubic-bezier(0.16, 1, 0.3, 1)",
+  "spring-bouncy": "cubic-bezier(0.32, 1.3, 0.6, 1)",
 };
 
 function readToken(name: string): string {
@@ -59,15 +70,23 @@ export function motionDuration(token: MotionDuration): number {
   return Number.isFinite(milliseconds) ? milliseconds : FALLBACK_DURATION[token];
 }
 
-/** An `--ease-*-soft` token as a timing-function string. */
+/** An easing token as a timing-function string. */
 export function motionEasing(token: MotionEasing): string {
-  return readToken(`--ease-${token}`) || FALLBACK_EASING[token];
+  const name = token.startsWith("spring-") ? `--${token}` : `--ease-${token}`;
+  return readToken(name) || FALLBACK_EASING[token];
+}
+
+/** Whether the system asks for reduced motion. */
+export function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined"
+    && typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /**
  * Point a scaling element's growth at the thing that opened it.
  *
- * `.motion-pop` scales from 96%, and a default centre origin makes every
+ * `.motion-pop` scales from 90%, and a default centre origin makes every
  * popover swell out of its own middle no matter where the click was. Anchoring
  * the origin at the click instead is what turns the animation from decoration
  * into a reply: the menu unfolds from the word, the toolbar from the
@@ -81,7 +100,7 @@ export function motionEasing(token: MotionEasing): string {
  * Both arguments are in viewport coordinates, and the element's own size comes
  * from `offsetWidth`/`offsetHeight` rather than `getBoundingClientRect()`:
  * the rect is measured *after* transforms, so calling this while the entry
- * animation is running would size the origin against a box 4% smaller than the
+ * animation is running would size the origin against a box 10% smaller than the
  * one that settles a frame later.
  */
 export function anchorTransformOrigin(

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PresenceLayer, usePresence } from "../presence";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -309,95 +310,98 @@ export default function CommandPalette() {
     }
   };
 
-  if (!open) return null;
+  const presence = usePresence(open);
+  if (!presence.mounted) return null;
 
   const q = query.trim();
   const activeId = rows[selected] ? `palette-row-${selected}` : undefined;
 
   return (
-    <div
-      className="motion-scrim fixed inset-0 z-[70] flex justify-center bg-overlay px-4 pt-[12vh]"
-      onPointerDown={(event) => { if (event.target === event.currentTarget) close(); }}
-    >
+    <PresenceLayer presence={presence}>
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("palette.label")}
-        onKeyDown={onKeyDown}
-        className="motion-palette surface-palette flex h-fit max-h-[min(76vh,calc(var(--app-viewport-height,100dvh)-12vh-16px))] w-full max-w-[640px] flex-col overflow-hidden"
+        className="motion-scrim fixed inset-0 z-[70] flex justify-center bg-overlay px-4 pt-[12vh]"
+        onPointerDown={(event) => { if (event.target === event.currentTarget) close(); }}
       >
-        <label className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-border-light px-4">
-          <Search size={16} className="shrink-0 text-text-muted" />
-          <input
-            ref={inputRef}
-            role="combobox"
-            aria-expanded="true"
-            aria-controls="palette-list"
-            aria-activedescendant={activeId}
-            aria-autocomplete="list"
-            value={query}
-            onChange={(event) => { setQuery(event.target.value); setSelected(0); }}
-            placeholder={t("palette.placeholder")}
-            className="min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-placeholder"
-          />
-          <kbd className="shrink-0 touch:hidden rounded border border-border bg-bg-page px-1.5 py-px font-sans text-[10.5px] text-text-muted">esc</kbd>
-        </label>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("palette.label")}
+          onKeyDown={onKeyDown}
+          className="motion-palette surface-palette flex h-fit max-h-[min(76vh,calc(var(--app-viewport-height,100dvh)-12vh-16px))] w-full max-w-[640px] flex-col overflow-hidden"
+        >
+          <label className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-border-light px-4">
+            <Search size={16} className="shrink-0 text-text-muted" />
+            <input
+              ref={inputRef}
+              role="combobox"
+              aria-expanded="true"
+              aria-controls="palette-list"
+              aria-activedescendant={activeId}
+              aria-autocomplete="list"
+              value={query}
+              onChange={(event) => { setQuery(event.target.value); setSelected(0); }}
+              placeholder={t("palette.placeholder")}
+              className="min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-placeholder"
+            />
+            <kbd className="shrink-0 touch:hidden rounded border border-border bg-bg-page px-1.5 py-px font-sans text-[10.5px] text-text-muted">esc</kbd>
+          </label>
 
-        <div ref={listRef} id="palette-list" role="listbox" aria-label={t("palette.label")} className="min-h-0 overflow-y-auto px-1.5 pb-2 pt-1.5">
-          {rows.length === 0 ? (
-            <p className="px-3 py-6 text-center text-[13px] text-text-muted">{t("palette.empty")}</p>
-          ) : (
-            rows.map((row, index) => {
-              const groupStart = index === 0 || rows[index - 1].group !== row.group;
-              const isSelected = index === selected;
-              const [before, match, after] = row.highlight ? splitMatch(row.title, q) : [row.title, "", ""];
-              return (
-                <div key={row.id}>
-                  {groupStart && (
-                    <div role="presentation" className="px-2.5 pb-0.5 pt-2.5 text-[10.5px] font-semibold tracking-[0.08em] text-text-muted">
-                      {t(GROUP_LABEL_KEYS[row.group])}
-                    </div>
-                  )}
-                  <div
-                    id={`palette-row-${index}`}
-                    data-index={index}
-                    role="option"
-                    aria-selected={isSelected}
-                    onPointerMove={() => { if (!isSelected) setSelected(index); }}
-                    onClick={(event) => runRow(row, wantsNewWindow(event, platform.id === "macos"))}
-                    className={`flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 ${isSelected ? "bg-accent-bg" : ""}`}
-                  >
-                    <span className={`flex size-7 shrink-0 items-center justify-center rounded-[7px] ${isSelected ? "bg-bg-surface text-accent-text" : "bg-bg-muted text-text-muted"}`}>
-                      {row.icon}
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className={`truncate text-text-primary ${row.group === "words" ? "font-serif text-[15px] font-semibold" : row.group === "books" ? "font-serif text-[13.5px] font-semibold" : "text-[13px]"}`}>
-                        {before}
-                        {match && <mark className="bg-transparent text-accent-text">{match}</mark>}
-                        {after}
+          <div ref={listRef} id="palette-list" role="listbox" aria-label={t("palette.label")} className="min-h-0 overflow-y-auto px-1.5 pb-2 pt-1.5">
+            {rows.length === 0 ? (
+              <p className="px-3 py-6 text-center text-[13px] text-text-muted">{t("palette.empty")}</p>
+            ) : (
+              rows.map((row, index) => {
+                const groupStart = index === 0 || rows[index - 1].group !== row.group;
+                const isSelected = index === selected;
+                const [before, match, after] = row.highlight ? splitMatch(row.title, q) : [row.title, "", ""];
+                return (
+                  <div key={row.id}>
+                    {groupStart && (
+                      <div role="presentation" className="px-2.5 pb-0.5 pt-2.5 text-[10.5px] font-semibold tracking-[0.08em] text-text-muted">
+                        {t(GROUP_LABEL_KEYS[row.group])}
+                      </div>
+                    )}
+                    <div
+                      id={`palette-row-${index}`}
+                      data-index={index}
+                      role="option"
+                      aria-selected={isSelected}
+                      onPointerMove={() => { if (!isSelected) setSelected(index); }}
+                      onClick={(event) => runRow(row, wantsNewWindow(event, platform.id === "macos"))}
+                      className={`flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 ${isSelected ? "bg-accent-bg" : ""}`}
+                    >
+                      <span className={`flex size-7 shrink-0 items-center justify-center rounded-[7px] ${isSelected ? "bg-bg-surface text-accent-text" : "bg-bg-muted text-text-muted"}`}>
+                        {row.icon}
                       </span>
-                      {row.subtitle && <span className="truncate text-[11.5px] text-text-muted">{row.subtitle}</span>}
-                    </span>
-                    {isSelected && <span aria-hidden="true" className="shrink-0 text-[11px] text-text-muted touch:hidden">↵</span>}
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className={`truncate text-text-primary ${row.group === "words" ? "font-serif text-[15px] font-semibold" : row.group === "books" ? "font-serif text-[13.5px] font-semibold" : "text-[13px]"}`}>
+                          {before}
+                          {match && <mark className="bg-transparent text-accent-text">{match}</mark>}
+                          {after}
+                        </span>
+                        {row.subtitle && <span className="truncate text-[11.5px] text-text-muted">{row.subtitle}</span>}
+                      </span>
+                      {isSelected && <span aria-hidden="true" className="shrink-0 text-[11px] text-text-muted touch:hidden">↵</span>}
+                    </div>
                   </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border-light bg-bg-page px-3.5 py-2 text-[11px] text-text-muted">
-          {/* Keys a phone does not have; the footer keeps only the promise. */}
-          <span className="flex gap-3 touch:hidden">
-            <span>↑ ↓ {t("palette.hint.move")}</span>
-            <span>↵ {t("palette.hint.open")}</span>
-            {rows[selected]?.runInNewWindow && (
-              <span>{platform.id === "macos" ? "⌘↵" : "Ctrl ↵"} {t("palette.hint.newWindow")}</span>
+                );
+              })
             )}
-          </span>
-          <span className="truncate">{t("palette.localOnly")}</span>
+          </div>
+
+          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border-light bg-bg-page px-3.5 py-2 text-[11px] text-text-muted">
+            {/* Keys a phone does not have; the footer keeps only the promise. */}
+            <span className="flex gap-3 touch:hidden">
+              <span>↑ ↓ {t("palette.hint.move")}</span>
+              <span>↵ {t("palette.hint.open")}</span>
+              {rows[selected]?.runInNewWindow && (
+                <span>{platform.id === "macos" ? "⌘↵" : "Ctrl ↵"} {t("palette.hint.newWindow")}</span>
+              )}
+            </span>
+            <span className="truncate">{t("palette.localOnly")}</span>
+          </div>
         </div>
       </div>
-    </div>
+    </PresenceLayer>
   );
 }

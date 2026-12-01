@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Presence } from "../components/presence";
 import { AlertCircle, ArrowRight, BookOpen, CalendarDays, LockKeyhole, RefreshCw, Sparkles, X } from "lucide-react";
 import type {
   AutoReviewOffer,
@@ -627,10 +628,10 @@ function Modal({ title, onClose, children }: { title: string; onClose(): void; c
     /* Same halving as the open-book card: 24px of overlay margin plus 20px of
        card padding is 88px of a phone's 390, spent on air in front of a
        dialog that has a paragraph of prose in it. */
-    <div className="fixed inset-0 z-50 grid place-items-center bg-overlay p-4 md:p-6" role="presentation" onPointerDown={(event) => {
+    <div className="motion-scrim fixed inset-0 z-50 grid place-items-center bg-overlay p-4 md:p-6" role="presentation" onPointerDown={(event) => {
       if (event.currentTarget === event.target) onClose();
     }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="reading-stats-modal-title" className="surface-dialog w-full max-w-md p-4 md:p-5">
+      <section role="dialog" aria-modal="true" aria-labelledby="reading-stats-modal-title" className="motion-dialog surface-dialog w-full max-w-md p-4 md:p-5">
         <div className="flex items-center justify-between gap-4">
           <h2 id="reading-stats-modal-title" className="text-[15px] font-semibold text-text-primary">{title}</h2>
           <button ref={closeRef} type="button" onClick={onClose} className="grid size-8 place-items-center rounded-full text-text-muted hover:bg-bg-input touch:size-11">
@@ -980,7 +981,7 @@ export default function ReadingStats({
       ) : null}
     </div>
 
-    {privacyOpen ? (
+    <Presence>{privacyOpen ? (
       <Modal title={labels.privacyTitle} onClose={() => setPrivacyOpen(false)}>
         <p className="mt-2 text-[11px] leading-5 text-text-muted">{labels.privacyDescription}</p>
         <ul className="mt-4 divide-y divide-border text-[11px] leading-5 text-text-secondary">
@@ -990,9 +991,9 @@ export default function ReadingStats({
         </ul>
         <button type="button" onClick={() => setPrivacyOpen(false)} className="mt-4 h-8 w-full rounded-full bg-accent text-[11px] font-medium text-white touch:h-11">{labels.close}</button>
       </Modal>
-    ) : null}
+    ) : null}</Presence>
 
-    {disclosureOpen ? (
+    <Presence>{disclosureOpen ? (
       <Modal title={labels.aiDisclosureTitle} onClose={() => setDisclosureOpen(false)}>
         <p className="mt-2 text-[11px] leading-5 text-text-muted">{labels.aiDisclosureDescription}</p>
         <dl className="mt-4 space-y-3 rounded-lg bg-bg-input p-4 text-[10px] leading-5">
@@ -1003,7 +1004,7 @@ export default function ReadingStats({
         </dl>
         <button type="button" onClick={() => void confirmDisclosure()} className="mt-4 h-8 w-full rounded-full bg-accent text-[11px] font-medium text-white touch:h-11">{labels.aiDisclosureConfirm}</button>
       </Modal>
-    ) : null}
+    ) : null}</Presence>
     </>
   );
 

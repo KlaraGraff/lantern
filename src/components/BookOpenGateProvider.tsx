@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
 import type { Book } from "../hooks/useBooks";
@@ -113,22 +114,22 @@ export default function BookOpenGateProvider({ children }: { children: ReactNode
   return (
     <GateContext.Provider value={value}>
       {children}
-      {cardState ? (
+      <Presence>{cardState ? (
         <BookOpenCard
           book={cardState.book}
           onClose={closeCard}
           onContinue={continueToReader}
           onHideForever={hideForever}
         />
-      ) : null}
-      {undoVisible ? (
+      ) : null}</Presence>
+      <Presence>{undoVisible ? (
         <Toast icon={<Check size={14} className="shrink-0 text-success-text" />}>
           {t("bookOpenCard.undoToastMessage")}{" "}
           <button type="button" onClick={undoHide} className="font-medium text-accent-text underline underline-offset-2">
             {t("bookOpenCard.undo")}
           </button>
         </Toast>
-      ) : null}
+      ) : null}</Presence>
     </GateContext.Provider>
   );
 }

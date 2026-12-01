@@ -1,5 +1,5 @@
 import { useId, useRef } from "react";
-import { createPortal } from "react-dom";
+import { presencePortal } from "../presence";
 import { useModalKeys } from "../use-modal-keys";
 import Button from "../ui/Button";
 
@@ -34,9 +34,9 @@ export default function ConfirmDialog({
   // It can open on top of a settings section that runs its own Tab logic.
   useModalKeys(dialogRef, continueEditing, { stopTabPropagation: true });
 
-  return createPortal(
+  return presencePortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-overlay p-4"
+      className="motion-scrim fixed inset-0 z-[100] flex items-center justify-center bg-overlay p-4"
       onPointerDown={(event) => event.target === event.currentTarget && continueEditing()}
     >
       <div
@@ -45,7 +45,7 @@ export default function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
-        className="surface-dialog w-[min(420px,calc(100vw-32px))] p-5"
+        className="motion-dialog surface-dialog w-[min(420px,calc(100vw-32px))] p-5"
       >
         <h2 id={titleId} className="break-words text-[15px] font-semibold text-text-primary">{title}</h2>
         {description && (

@@ -1,5 +1,5 @@
 import { ReactNode, useCallback, useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { presencePortal } from "./presence";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { Database, Loader2, Save, X } from "lucide-react";
@@ -304,7 +304,7 @@ export default function IndexManagerModal({
 
   const showAdvanced = state != null && state !== "none" && state !== "unsupported" && !running;
 
-  return createPortal(
+  return presencePortal(
     /* Through the body, not through whatever opened it. This dialog is called
        up from four places, two of which live inside the reader's covering
        panel, and a `position: fixed` element is only viewport-positioned while

@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { Presence } from "../presence";
 import { Check, ChevronDown } from "lucide-react";
 import OptionMenu, { type OptionMenuItem } from "./OptionMenu";
 import BottomSheet from "./BottomSheet";
@@ -86,15 +87,17 @@ export default function Select({ label, value, onChange, options, className = ""
           })}
         </BottomSheet>
       ) : (
-        open && (
-          <OptionMenu
-            anchorRef={buttonRef}
-            items={options}
-            value={value}
-            onSelect={onChange}
-            onClose={close}
-          />
-        )
+        <Presence>
+          {open && (
+            <OptionMenu
+              anchorRef={buttonRef}
+              items={options}
+              value={value}
+              onSelect={onChange}
+              onClose={close}
+            />
+          )}
+        </Presence>
       )}
     </div>
   );

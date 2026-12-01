@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { Presence } from "../presence";
 import { useTranslation } from "react-i18next";
 import {
   AlertCircle,
@@ -248,7 +249,7 @@ export default function OcrSettings() {
         )}
       </section>
 
-      {pendingDelete && (
+      <Presence>{pendingDelete && (
         <ConfirmDialog
           title={t(pendingDelete.allDevices ? "ocr.storage.deleteAllTitle" : "ocr.storage.deleteLocalTitle")}
           description={t(
@@ -266,9 +267,9 @@ export default function OcrSettings() {
           secondaryLabel={t("common.cancel")}
           onSecondary={() => setPendingDelete(null)}
         />
-      )}
+      )}</Presence>
 
-      {confirmUninstall && (
+      <Presence>{confirmUninstall && (
         <ConfirmDialog
           title={t("ocr.package.uninstallTitle")}
           description={t("ocr.package.uninstallDescription")}
@@ -280,7 +281,7 @@ export default function OcrSettings() {
           secondaryLabel={t("common.cancel")}
           onSecondary={() => setConfirmUninstall(false)}
         />
-      )}
+      )}</Presence>
     </div>
   );
 }

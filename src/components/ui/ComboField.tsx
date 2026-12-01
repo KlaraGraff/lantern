@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { Presence } from "../presence";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import Input from "./Input";
 import OptionMenu, { type OptionMenuItem } from "./OptionMenu";
@@ -116,7 +117,7 @@ export default function ComboField({
         )}
       </div>
 
-      {open && (
+      <Presence>{open && (
         <OptionMenu
           anchorRef={fieldRef}
           items={items}
@@ -127,7 +128,7 @@ export default function ComboField({
           }}
           onClose={close}
         />
-      )}
+      )}</Presence>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, memo } from "react";
+import { Presence } from "./presence";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { BookOpen, Check, Database, Sparkles, Send, Loader2, Pencil, Plus, ChevronDown, ChevronUp, Trash2, X, Square } from "lucide-react";
@@ -97,11 +98,11 @@ function ScopePicker({ scope, onChange }: { scope: AiChatScope; onChange: (scope
         {t("ai.scope.trigger", { scope: t(`ai.scope.${scope}`) })}
         <ChevronDown size={12} className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
-      {open && (
+      <Presence>{open && (
         <div
           role="menu"
           aria-label={t("ai.scope.label")}
-          className="surface-menu absolute bottom-full right-0 z-50 mb-1.5 w-[250px] overflow-hidden"
+          className="motion-pop surface-menu absolute bottom-full right-0 z-50 mb-1.5 w-[250px] overflow-hidden"
         >
           {SCOPE_OPTIONS.map((option) => {
             const isActive = scope === option;
@@ -132,7 +133,7 @@ function ScopePicker({ scope, onChange }: { scope: AiChatScope; onChange: (scope
             );
           })}
         </div>
-      )}
+      )}</Presence>
     </div>
   );
 }
@@ -564,8 +565,8 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
         </button>
 
         {/* Chat picker dropdown */}
-        {pickerOpen && (
-          <div className="surface-menu absolute top-[62px] left-3 right-3 z-50 overflow-hidden">
+        <Presence>{pickerOpen && (
+          <div className="motion-pop surface-menu absolute top-[62px] left-3 right-3 z-50 overflow-hidden">
             <div className="max-h-[300px] overflow-auto pt-1">
               {chats.map((chat) => {
                 const isActive = chat.id === chatId;
@@ -607,11 +608,11 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
               )}
             </div>
           </div>
-        )}
+        )}</Presence>
       </div>
-      {indexOpen && bookId && (
+      <Presence>{indexOpen && bookId && (
         <IndexManagerModal bookId={bookId} bookTitle={bookTitle} onClose={() => setIndexOpen(false)} />
-      )}
+      )}</Presence>
 
       {isNarrow && quoteChipList && (
         <div className="flex shrink-0 flex-col gap-2 px-4 pb-1">{quoteChipList}</div>
