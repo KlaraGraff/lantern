@@ -12,8 +12,8 @@ interface SegmentedProps<T extends string> {
   options: readonly SegmentedOption<T>[];
   value: T;
   onChange: (value: T) => void;
-  /** Names the group for screen readers. */
-  label: string;
+  /** Names the group for screen readers, when the options alone do not. */
+  label?: string;
   /** Icon-only options: the label becomes the button's accessible name and tooltip. */
   iconOnly?: boolean;
   className?: string;

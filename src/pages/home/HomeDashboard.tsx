@@ -111,7 +111,7 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
           <button
             type="button"
             onClick={openCommandPalette}
-            className="hidden h-9 w-[260px] cursor-pointer items-center md:flex gap-2 rounded-full border border-border bg-bg-surface px-3 text-left text-[13px] text-text-muted transition-colors duration-[var(--motion-instant)] hover:border-text-muted/40"
+            className="toolbar-search hidden w-[260px] cursor-pointer md:flex text-left text-[13px] text-text-muted"
           >
             <Search size={14} className="shrink-0" />
             <span className="flex-1 truncate">{t("palette.placeholder")}</span>
@@ -124,7 +124,7 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
             data-haptic="light"
             onClick={onImport}
             aria-label={t("home.import")}
-            className="flex size-10 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent text-[13px] font-semibold text-white shadow-sm transition-colors duration-[var(--motion-instant)] hover:bg-accent-hover md:size-auto md:h-9 md:rounded-lg md:px-3.5"
+            className="flex size-10 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent text-[13px] font-semibold text-white shadow-sm transition-colors duration-[var(--motion-instant)] hover:bg-accent-hover md:size-auto md:h-9 md:px-4"
           >
             <Plus size={14} strokeWidth={2.4} className="size-[18px] md:size-[14px]" />
             <span className="hidden md:inline">{t("home.import")}</span>

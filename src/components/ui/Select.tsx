@@ -11,9 +11,11 @@ interface SelectProps {
   options: OptionMenuItem[];
   className?: string;
   placeholder?: string;
+  /** `toolbar`: the trigger is a glass capsule for a page's top row (`PageHeader`). */
+  variant?: "field" | "toolbar";
 }
 
-export default function Select({ label, value, onChange, options, className = "", placeholder = "" }: SelectProps) {
+export default function Select({ label, value, onChange, options, className = "", placeholder = "", variant = "field" }: SelectProps) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -42,7 +44,11 @@ export default function Select({ label, value, onChange, options, className = ""
         ref={buttonRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-full h-9 bg-bg-input rounded-full px-3.5 text-[13px] font-medium text-text-primary flex items-center justify-between cursor-pointer border border-transparent hover:border-border transition-colors"
+        className={
+          variant === "toolbar"
+            ? "toolbar-search w-full justify-between text-[13px] font-medium text-text-primary cursor-pointer"
+            : "w-full h-9 bg-bg-input rounded-full px-3.5 text-[13px] font-medium text-text-primary flex items-center justify-between cursor-pointer border border-transparent hover:border-border transition-colors"
+        }
       >
         <span className="min-w-0 truncate text-left">{selected?.label ?? placeholder}</span>
         <ChevronDown size={16} className={`shrink-0 text-text-muted transition-transform ${open ? "rotate-180" : ""}`} />

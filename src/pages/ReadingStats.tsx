@@ -22,6 +22,10 @@ import { TOP_INSET } from "../utils/top-inset";
 import type { LevelObservation } from "./reading-stats/level-observation";
 import { splitEmphasis } from "../i18n/emphasis";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";
+import { useIsNarrow } from "../hooks/useIsNarrow";
+import PageHeader from "../components/PageHeader";
+import Select from "../components/ui/Select";
+import Segmented from "../components/ui/Segmented";
 
 /**
  * What the OS puts above the header — traffic lights on macOS, the status bar
@@ -757,6 +761,7 @@ export default function ReadingStats({
 }: ReadingStatsProps) {
   const [view, setView] = useState<ReadingStatsView>("history");
   const [range, setRange] = useState<ReadingStatsRange>("year");
+  const isNarrow = useIsNarrow();
   const [bookId, setBookId] = useState<string | null>(null);
   const [dashboard, setDashboard] = useState<ReadingStatsDashboard | null>(null);
   const [firstUse, setFirstUse] = useState(false);
@@ -927,112 +932,166 @@ export default function ReadingStats({
     [String(dashboard.overview.sessionCount), labels.validSessions],
   ];
 
-  return (
-    <main className="h-full overflow-y-auto bg-bg-surface text-text-primary">
-      {/* Title above controls on a phone: the five controls alone are wider
-          than 390px and already wrap, and leaving the heading to fight them
-          for the same line just squeezed it into three lines of its own. */}
-      <header className={`sticky top-0 z-20 flex flex-col items-stretch justify-between gap-3 border-b border-border bg-bg-surface/95 px-4 pb-3 backdrop-blur md:min-h-[104px] md:flex-row md:items-end md:gap-6 md:px-8 md:pb-4 ${TOP_INSET}`}>
-        <div className="flex min-w-0 items-start">
-          <div className="min-w-0">
-          <h1 className="text-[19px] font-semibold md:text-[23px]">{labels.title}</h1>
-          <p className="mt-1 text-[11px] text-text-muted">{view === "history" ? labels.subtitleHistory : view === "calendar" ? labels.subtitleCalendar : labels.subtitleLearning}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 md:justify-end">
-          <select value={bookId ?? ""} onChange={(event) => setBookId(event.target.value || null)} className="h-8 max-w-full rounded-lg border border-border bg-bg-surface px-2.5 text-[11px] text-text-secondary touch:h-11">
-            <option value="">{labels.allBooks}</option>
-            {knownBooks.map((book) => <option key={book.bookId} value={book.bookId}>{book.title}</option>)}
-          </select>
-          <div className="flex rounded-lg border border-border bg-bg-input p-0.5" role="group">
-            {(["last30Days", "year", "all"] as const).map((value) => (
-              <button key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)} className={`h-7 rounded-full px-2.5 text-[10px] touch:h-10 touch:px-3 touch:text-[11px] ${range === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted"}`}>
-                {value === "last30Days" ? labels.last30Days : value === "year" ? labels.thisYear : labels.allTime}
-              </button>
-            ))}
-          </div>
-          <button type="button" aria-label={labels.privacyButton} onClick={() => setPrivacyOpen(true)} className="grid size-8 place-items-center rounded-full border border-border text-text-muted hover:bg-bg-input touch:size-11">
-            <LockKeyhole size={14} aria-hidden="true" />
-          </button>
-          <div className="flex rounded-lg border border-accent/25 bg-accent-bg p-0.5" role="group">
-            {(["history", "calendar", "learning"] as const).map((value) => (
-              <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)} className={`h-7 rounded-full px-2.5 text-[10px] touch:h-10 touch:px-3 touch:text-[11px] ${view === value ? "bg-bg-surface font-medium text-accent-text shadow-sm" : "text-text-muted"}`}>
-                {value === "history" ? labels.historyView : value === "calendar" ? labels.calendarView : labels.learningView}
-              </button>
-            ))}
-          </div>
-        </div>
-      </header>
+  const body = (
+    <>
 
-      {/* pb carries the home indicator's inset, or the tab bar's footprint
-          where the tab bar floats over the page's foot. */}
-      <div className="mx-auto w-full max-w-[1040px] space-y-6 px-4 pt-5 pb-[calc(max(var(--spacing-safe-bottom),var(--tabbar-clearance))+1.25rem)] md:px-7 md:pt-7 md:pb-7">
-        {/* Same 2×2 fold as the learning strip and the book page: four
-            columns of 24px serif figures need about 320px more than a phone
-            has. */}
-        <section className="grid grid-cols-2 border-y border-border py-4 md:grid-cols-4">
-          {metrics.map(([value, label], index) => (
-            <div key={label} className={OVERVIEW_CELL[index]}>
-              <strong className="block font-serif text-[24px] font-medium">{value}</strong>
-              <span className="mt-1 block text-[10px] text-text-muted">{label}</span>
-            </div>
+    {/* pb carries the home indicator's inset, or the tab bar's footprint
+        where the tab bar floats over the page's foot. */}
+    <div className="mx-auto w-full max-w-[1040px] space-y-6 px-4 pt-5 pb-[calc(max(var(--spacing-safe-bottom),var(--tabbar-clearance))+1.25rem)] md:px-7 md:pt-7 md:pb-7">
+      {/* Same 2×2 fold as the learning strip and the book page: four
+          columns of 24px serif figures need about 320px more than a phone
+          has. */}
+      <section className="grid grid-cols-2 border-y border-border py-4 md:grid-cols-4">
+        {metrics.map(([value, label], index) => (
+          <div key={label} className={OVERVIEW_CELL[index]}>
+            <strong className="block font-serif text-[24px] font-medium">{value}</strong>
+            <span className="mt-1 block text-[10px] text-text-muted">{label}</span>
+          </div>
+        ))}
+      </section>
+
+      <ReviewPanel review={dashboard.cachedReview} pendingReason={dashboard.reviewPendingReason} provider={provider} labels={labels} generating={generating} error={reviewError} onGenerate={requestGenerate} autoOffer={autoOffer} onAcceptAuto={() => void acceptAuto()} onDeclineAuto={() => void declineAuto()} />
+
+      {view === "history"
+        ? <BookHistory books={dashboard.books} labels={labels} onOpenBook={onOpenBook} />
+        : view === "calendar"
+        ? <ReadingCalendar days={dashboard.calendar} labels={labels} />
+        : <LearningView learning={dashboard.learning} scoped={bookId !== null} labels={labels} onOpenReview={onOpenReview} />}
+
+      {loadError ? (
+        <div role="status" className="flex items-center gap-2 rounded-lg bg-danger-bg px-3 py-2 text-[10px] text-danger-text">
+          <AlertCircle size={13} aria-hidden="true" />{labels.loadFailed}
+          <button type="button" onClick={() => setReloadKey((value) => value + 1)} className="ml-auto underline">{labels.retry}</button>
+        </div>
+      ) : null}
+
+      {/* Last on the page, after the book list and before the privacy note
+          behind the lock button in the header. It never appears anywhere
+          else — no popup, no badge, no dot. */}
+      {levelObservation ? (
+        <LevelObservationRow
+          observation={levelObservation}
+          labels={labels}
+          onApply={(level) => void applyLevel(level)}
+          onKeep={() => void keepLevel()}
+          onStop={() => void stopLevelObservation()}
+          onOpenSettings={() => onOpenLevelSettings?.()}
+        />
+      ) : null}
+    </div>
+
+    {privacyOpen ? (
+      <Modal title={labels.privacyTitle} onClose={() => setPrivacyOpen(false)}>
+        <p className="mt-2 text-[11px] leading-5 text-text-muted">{labels.privacyDescription}</p>
+        <ul className="mt-4 divide-y divide-border text-[11px] leading-5 text-text-secondary">
+          {[labels.privacyLocalFacts, labels.privacyAiScope, labels.privacyNoSocial, labels.privacySessionRule].map((item) => (
+            <li key={item} className="py-3">{item}</li>
           ))}
-        </section>
+        </ul>
+        <button type="button" onClick={() => setPrivacyOpen(false)} className="mt-4 h-8 w-full rounded-full bg-accent text-[11px] font-medium text-white touch:h-11">{labels.close}</button>
+      </Modal>
+    ) : null}
 
-        <ReviewPanel review={dashboard.cachedReview} pendingReason={dashboard.reviewPendingReason} provider={provider} labels={labels} generating={generating} error={reviewError} onGenerate={requestGenerate} autoOffer={autoOffer} onAcceptAuto={() => void acceptAuto()} onDeclineAuto={() => void declineAuto()} />
+    {disclosureOpen ? (
+      <Modal title={labels.aiDisclosureTitle} onClose={() => setDisclosureOpen(false)}>
+        <p className="mt-2 text-[11px] leading-5 text-text-muted">{labels.aiDisclosureDescription}</p>
+        <dl className="mt-4 space-y-3 rounded-lg bg-bg-input p-4 text-[10px] leading-5">
+          <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureProvider}</dt><dd className="text-text-muted">{provider.name} · {provider.model}</dd></div>
+          <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureData}</dt><dd className="text-text-muted">{labels.aiDisclosureDataValue}</dd></div>
+          <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureExcludes}</dt><dd className="text-text-muted">{labels.aiDisclosureExcludesValue}</dd></div>
+          <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureBilling}</dt><dd className="text-text-muted">{provider.billingNotice}</dd></div>
+        </dl>
+        <button type="button" onClick={() => void confirmDisclosure()} className="mt-4 h-8 w-full rounded-full bg-accent text-[11px] font-medium text-white touch:h-11">{labels.aiDisclosureConfirm}</button>
+      </Modal>
+    ) : null}
+    </>
+  );
 
-        {view === "history"
-          ? <BookHistory books={dashboard.books} labels={labels} onOpenBook={onOpenBook} />
-          : view === "calendar"
-          ? <ReadingCalendar days={dashboard.calendar} labels={labels} />
-          : <LearningView learning={dashboard.learning} scoped={bookId !== null} labels={labels} onOpenReview={onOpenReview} />}
-
-        {loadError ? (
-          <div role="status" className="flex items-center gap-2 rounded-lg bg-danger-bg px-3 py-2 text-[10px] text-danger-text">
-            <AlertCircle size={13} aria-hidden="true" />{labels.loadFailed}
-            <button type="button" onClick={() => setReloadKey((value) => value + 1)} className="ml-auto underline">{labels.retry}</button>
+  if (isNarrow) {
+    return (
+      <main className="h-full overflow-y-auto bg-bg-surface text-text-primary">
+        {/* Title above controls on a phone: the five controls alone are wider
+            than 390px and already wrap, and leaving the heading to fight them
+            for the same line just squeezed it into three lines of its own. */}
+        <header className={`sticky top-0 z-20 flex flex-col items-stretch justify-between gap-3 border-b border-border bg-bg-surface/95 px-4 pb-3 backdrop-blur md:min-h-[104px] md:flex-row md:items-end md:gap-6 md:px-8 md:pb-4 ${TOP_INSET}`}>
+          <div className="flex min-w-0 items-start">
+            <div className="min-w-0">
+            <h1 className="text-[19px] font-semibold md:text-[23px]">{labels.title}</h1>
+            <p className="mt-1 text-[11px] text-text-muted">{view === "history" ? labels.subtitleHistory : view === "calendar" ? labels.subtitleCalendar : labels.subtitleLearning}</p>
+            </div>
           </div>
-        ) : null}
+          <div className="flex flex-wrap items-center gap-2 md:justify-end">
+            <select value={bookId ?? ""} onChange={(event) => setBookId(event.target.value || null)} className="h-8 max-w-full rounded-lg border border-border bg-bg-surface px-2.5 text-[11px] text-text-secondary touch:h-11">
+              <option value="">{labels.allBooks}</option>
+              {knownBooks.map((book) => <option key={book.bookId} value={book.bookId}>{book.title}</option>)}
+            </select>
+            <div className="flex rounded-lg border border-border bg-bg-input p-0.5" role="group">
+              {(["last30Days", "year", "all"] as const).map((value) => (
+                <button key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)} className={`h-7 rounded-full px-2.5 text-[10px] touch:h-10 touch:px-3 touch:text-[11px] ${range === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted"}`}>
+                  {value === "last30Days" ? labels.last30Days : value === "year" ? labels.thisYear : labels.allTime}
+                </button>
+              ))}
+            </div>
+            <button type="button" aria-label={labels.privacyButton} onClick={() => setPrivacyOpen(true)} className="grid size-8 place-items-center rounded-full border border-border text-text-muted hover:bg-bg-input touch:size-11">
+              <LockKeyhole size={14} aria-hidden="true" />
+            </button>
+            <div className="flex rounded-lg border border-accent/25 bg-accent-bg p-0.5" role="group">
+              {(["history", "calendar", "learning"] as const).map((value) => (
+                <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)} className={`h-7 rounded-full px-2.5 text-[10px] touch:h-10 touch:px-3 touch:text-[11px] ${view === value ? "bg-bg-surface font-medium text-accent-text shadow-sm" : "text-text-muted"}`}>
+                  {value === "history" ? labels.historyView : value === "calendar" ? labels.calendarView : labels.learningView}
+                </button>
+              ))}
+            </div>
+          </div>
+        </header>
+        {body}
+      </main>
+    );
+  }
 
-        {/* Last on the page, after the book list and before the privacy note
-            behind the lock button in the header. It never appears anywhere
-            else — no popup, no badge, no dot. */}
-        {levelObservation ? (
-          <LevelObservationRow
-            observation={levelObservation}
-            labels={labels}
-            onApply={(level) => void applyLevel(level)}
-            onKeep={() => void keepLevel()}
-            onStop={() => void stopLevelObservation()}
-            onOpenSettings={() => onOpenLevelSettings?.()}
-          />
-        ) : null}
-      </div>
-
-      {privacyOpen ? (
-        <Modal title={labels.privacyTitle} onClose={() => setPrivacyOpen(false)}>
-          <p className="mt-2 text-[11px] leading-5 text-text-muted">{labels.privacyDescription}</p>
-          <ul className="mt-4 divide-y divide-border text-[11px] leading-5 text-text-secondary">
-            {[labels.privacyLocalFacts, labels.privacyAiScope, labels.privacyNoSocial, labels.privacySessionRule].map((item) => (
-              <li key={item} className="py-3">{item}</li>
-            ))}
-          </ul>
-          <button type="button" onClick={() => setPrivacyOpen(false)} className="mt-4 h-8 w-full rounded-full bg-accent text-[11px] font-medium text-white touch:h-11">{labels.close}</button>
-        </Modal>
-      ) : null}
-
-      {disclosureOpen ? (
-        <Modal title={labels.aiDisclosureTitle} onClose={() => setDisclosureOpen(false)}>
-          <p className="mt-2 text-[11px] leading-5 text-text-muted">{labels.aiDisclosureDescription}</p>
-          <dl className="mt-4 space-y-3 rounded-lg bg-bg-input p-4 text-[10px] leading-5">
-            <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureProvider}</dt><dd className="text-text-muted">{provider.name} · {provider.model}</dd></div>
-            <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureData}</dt><dd className="text-text-muted">{labels.aiDisclosureDataValue}</dd></div>
-            <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureExcludes}</dt><dd className="text-text-muted">{labels.aiDisclosureExcludesValue}</dd></div>
-            <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureBilling}</dt><dd className="text-text-muted">{provider.billingNotice}</dd></div>
-          </dl>
-          <button type="button" onClick={() => void confirmDisclosure()} className="mt-4 h-8 w-full rounded-full bg-accent text-[11px] font-medium text-white touch:h-11">{labels.aiDisclosureConfirm}</button>
-        </Modal>
-      ) : null}
+  return (
+    <main className="flex h-full flex-col bg-bg-surface text-text-primary">
+      <PageHeader
+        title={labels.title}
+        subtitle={view === "history" ? labels.subtitleHistory : view === "calendar" ? labels.subtitleCalendar : labels.subtitleLearning}
+        actions={
+          <>
+            <Select
+              variant="toolbar"
+              className="w-[170px]"
+              value={bookId ?? ""}
+              onChange={(value) => setBookId(value || null)}
+              options={[{ value: "", label: labels.allBooks }, ...knownBooks.map((book) => ({ value: book.bookId, label: book.title }))]}
+            />
+            <Segmented
+              className="toolbar-group"
+              value={range}
+              onChange={setRange}
+              options={[
+                { value: "last30Days", label: labels.last30Days },
+                { value: "year", label: labels.thisYear },
+                { value: "all", label: labels.allTime },
+              ]}
+            />
+            <div className="toolbar-group">
+              <button type="button" aria-label={labels.privacyButton} title={labels.privacyButton} onClick={() => setPrivacyOpen(true)} className="grid place-items-center text-text-secondary hover:bg-bg-input">
+                <LockKeyhole size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </>
+        }
+      >
+        <Segmented
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "history", label: labels.historyView },
+            { value: "calendar", label: labels.calendarView },
+            { value: "learning", label: labels.learningView },
+          ]}
+        />
+      </PageHeader>
+      <div className="scroll-edge min-h-0 flex-1 overflow-y-auto">{body}</div>
     </main>
   );
 }

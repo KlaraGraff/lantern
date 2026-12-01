@@ -11,6 +11,8 @@ import { timeAgo } from "../../utils/timeAgo";
 import { useQaTimeline } from "./useQaTimeline";
 import { chatRounds, isMultiRoundChat, type QaEntry } from "./types";
 import { TOP_INSET } from "../../utils/top-inset";
+import { useIsNarrow } from "../../hooks/useIsNarrow";
+import PageHeader from "../PageHeader";
 import { platform } from "../../services/platform";
 
 // A chat thread is opened by explicit click, never on first paint of this
@@ -28,6 +30,7 @@ const ChatDetailView = lazy(() => import("../ChatDetailView"));
  */
 export default function QaContent() {
   const { t, i18n } = useTranslation();
+  const isNarrow = useIsNarrow();
   const openInReader = useOpenBook();
   const [search, setSearch] = useState("");
   const [bookId, setBookId] = useState("");
@@ -127,39 +130,49 @@ export default function QaContent() {
 
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-bg-surface">
-      <header className={`relative shrink-0 border-b border-border px-page pb-5 ${TOP_INSET}`}>
-{/* macOS only: it is the traffic-light drag strip, and on a phone it
-            would be an invisible 44px sheet over the header. Same guard as
-            `Home.tsx`. */}
-        {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-titlebar" />}
-        <div className="mb-4 flex items-end justify-between gap-4">
-          <div className="flex min-w-0 items-start">
-            <div className="min-w-0">
-              <h1 data-large-title className="text-[24px] font-semibold text-text-primary">{t("qa.title")}</h1>
-              <p className="mt-1 text-[13px] text-text-muted">{t("qa.subtitle")}</p>
+      {isNarrow ? (
+        <header className={`relative shrink-0 border-b border-border px-page pb-5 ${TOP_INSET}`}>
+  {/* macOS only: it is the traffic-light drag strip, and on a phone it
+              would be an invisible 44px sheet over the header. Same guard as
+              `Home.tsx`. */}
+          {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-titlebar" />}
+          <div className="mb-4 flex items-end justify-between gap-4">
+            <div className="flex min-w-0 items-start">
+              <div className="min-w-0">
+                <h1 data-large-title className="text-[24px] font-semibold text-text-primary">{t("qa.title")}</h1>
+                <p className="mt-1 text-[13px] text-text-muted">{t("qa.subtitle")}</p>
+              </div>
             </div>
+            {/* Never wraps. The subtitle beside it is a full sentence, and on a
+                phone it takes every pixel the row will give it — which broke
+                "0 entries" over two lines, the number on one and its unit on the
+                next. The count is three characters; it gets its three. */}
+            <span className="shrink-0 whitespace-nowrap text-[12px] text-text-muted">{t("qa.count", { count: total })}</span>
           </div>
-          {/* Never wraps. The subtitle beside it is a full sentence, and on a
-              phone it takes every pixel the row will give it — which broke
-              "0 entries" over two lines, the number on one and its unit on the
-              next. The count is three characters; it gets its three. */}
-          <span className="shrink-0 whitespace-nowrap text-[12px] text-text-muted">{t("qa.count", { count: total })}</span>
-        </div>
-        <div className="flex flex-col gap-2 md:flex-row md:items-center">
-          <Input
-            icon={<Search size={16} />}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={t("qa.searchPlaceholder")}
-            className="w-full md:min-w-[280px] md:flex-1"
-          />
-          <Select className="w-full md:w-[180px]" value={bookId} onChange={setBookId} options={bookSelectOptions} />
-        </div>
-      </header>
+          <div className="flex flex-col gap-2 md:flex-row md:items-center">
+            <Input
+              icon={<Search size={16} />}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={t("qa.searchPlaceholder")}
+              className="w-full md:min-w-[280px] md:flex-1"
+            />
+            <Select className="w-full md:w-[180px]" value={bookId} onChange={setBookId} options={bookSelectOptions} />
+          </div>
+        </header>
+      ) : (
+        <PageHeader
+          title={t("qa.title")}
+          meta={t("qa.count", { count: total })}
+          subtitle={t("qa.subtitle")}
+          search={{ value: search, onChange: setSearch, placeholder: t("qa.searchPlaceholder") }}
+          actions={<Select variant="toolbar" className="w-[170px]" value={bookId} onChange={setBookId} options={bookSelectOptions} />}
+        />
+      )}
 
       {/* pb adds the home indicator's inset on top of the normal page
           padding, matching AnnotationsContent.tsx / Home.tsx. */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-page pb-[calc(max(var(--spacing-safe-bottom),var(--tabbar-clearance))+var(--spacing-page))]">
+      <div className="scroll-edge min-h-0 flex-1 overflow-y-auto p-page pb-[calc(max(var(--spacing-safe-bottom),var(--tabbar-clearance))+var(--spacing-page))]">
         {loading ? (
           <p className="text-[13px] text-text-muted">{t("home.loading")}</p>
         ) : isEmpty ? (
