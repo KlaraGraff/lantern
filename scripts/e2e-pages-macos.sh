@@ -49,12 +49,28 @@ osascript -e "tell application \"System Events\" to set frontmost of (first proc
   echo "e2e: could not bring the app forward"
 sleep 2
 
-shot() { screencapture -x "$OUT/$1.png" && echo "e2e: screenshot $1.png" || fail "screenshot $1"; }
+LAST_SHOT=""
+# A page shot that comes out byte-for-byte the shot before it means the
+# command did not change the page: the check fails rather than photographing
+# the same screen twice and calling it a pass.
+shot() {
+  screencapture -x "$OUT/$1.png" && echo "e2e: screenshot $1.png" || { fail "screenshot $1"; return; }
+  local sum
+  sum=$(shasum "$OUT/$1.png" | cut -d' ' -f1)
+  [ -n "$LAST_SHOT" ] && [ "$sum" = "$LAST_SHOT" ] && fail "$1: the screen did not change"
+  LAST_SHOT=$sum
+}
 keys() { osascript -e "tell application \"System Events\" to $1"; }
-# ⌘K, type, Return: whatever the palette's first match does.
+# ⌘K, paste, Return: whatever the palette's first match does. Pasted, not
+# typed: a Chinese input method turns typed keystrokes into pinyin (eating
+# the spaces, and the Return that would confirm them), but a paste goes in
+# as it is under any input method. The clipboard is put back afterwards.
+SAVED_CLIPBOARD=$(pbpaste 2>/dev/null || true)
+trap 'printf %s "$SAVED_CLIPBOARD" | pbcopy' EXIT
 palette() {
+  printf %s "$1" | pbcopy
   keys 'keystroke "k" using command down' && sleep 1.5 &&
-    keys "keystroke \"$1\"" && sleep 1.5 && keys 'key code 36' || fail "palette: $1"
+    keys 'keystroke "v" using command down' && sleep 1.5 && keys 'key code 36' || fail "palette: $1"
   sleep 3
 }
 
