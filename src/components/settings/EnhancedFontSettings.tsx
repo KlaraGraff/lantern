@@ -64,7 +64,7 @@ export default function EnhancedFontSettings() {
   const progress = total ? Math.min(100, Math.round(downloaded / total * 100)) : 0;
   const packageUnavailable = (status?.state === "not_downloaded" || status?.state === "failed") && !value?.manifest;
 
-  return <section className="border-t border-border-light py-4">
+  return <section className="settings-row border-t border-border-light py-4">
     <div className="flex items-center justify-between gap-4">
       <div>
         <p className="text-[14px] font-medium text-text-primary">{t("settings.enhancedFonts.title")}</p>

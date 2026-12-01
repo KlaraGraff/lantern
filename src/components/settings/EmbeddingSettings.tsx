@@ -359,7 +359,7 @@ export default function EmbeddingSettings() {
         )}
       </div>
 
-      <div className="flex min-h-[73px] items-center justify-between gap-4 border-b border-border py-3">
+      <div className="settings-row flex min-h-[73px] items-center justify-between gap-4 border-b border-border py-3">
         <div className="min-w-0">
           <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.vectorRetrieval")}</h4>
           <DetailedHint
@@ -384,7 +384,7 @@ export default function EmbeddingSettings() {
           indented under it while the identity sentence only ever prefixed
           what went to the embedding model; it now also feeds the full-text
           index, which works with no embedding provider configured at all. */}
-      <div className="flex min-h-[73px] items-center justify-between gap-4 border-b border-border py-3">
+      <div className="settings-row flex min-h-[73px] items-center justify-between gap-4 border-b border-border py-3">
         <div className="min-w-0">
           <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.contextLines")}</h4>
           <DetailedHint
@@ -444,7 +444,7 @@ export default function EmbeddingSettings() {
       {/* The whole library at once, last on the page: everything above it is
           what a run needs configured, and this is the one control that spends
           the model. */}
-      <div className="border-b border-border py-3">
+      <div className="settings-row border-b border-border py-3">
         <div className="flex min-h-[67px] items-center justify-between gap-4">
           <div className="min-w-0">
             <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.batchTitle")}</h4>

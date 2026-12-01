@@ -129,7 +129,7 @@ export default function McpSettings(_props: SettingsProps) {
         {t("settings.mcp.autoRegisterHint")}
       </p>
 
-      <div className="h-px bg-border-light mt-4" />
+      <div className="settings-divider h-px bg-border-light mt-4" />
 
       {/* Write access */}
       <div className={SETTINGS_ROW}>
@@ -152,7 +152,7 @@ export default function McpSettings(_props: SettingsProps) {
         />
       </div>
 
-      <div className="h-px bg-border-light" />
+      <div className="settings-divider h-px bg-border-light" />
 
       {/* Other AI clients */}
       <div className="pt-4">

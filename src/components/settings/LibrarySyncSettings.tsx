@@ -337,7 +337,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
                 {t("settings.librarySync.openLocation")}
               </button>
             </div>
-            <div className="h-px bg-border-light" />
+            <div className="settings-divider h-px bg-border-light" />
           </>
         )}
         {/* Sync toggle */}
@@ -385,7 +385,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
             single-device user understands why the list is empty. */}
         {syncOn && (
           <>
-            <div className="h-px bg-border-light" />
+            <div className="settings-divider h-px bg-border-light" />
             <div className="pt-4 pb-2">
               <p className="text-[11px] font-semibold text-text-muted tracking-[0.6px]">
                 {t("settings.librarySync.otherDevices").toUpperCase()}
@@ -440,7 +440,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
                 </div>
               )}
             </div>
-            <div className="h-px bg-border-light mt-3" />
+            <div className="settings-divider h-px bg-border-light mt-3" />
 
             {/* Actions row. Sync now / Compact log both require the
                 engine to be running this session — disable them when
@@ -484,7 +484,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
         )}
 
         {/* Notes — always visible. */}
-        <div className="h-px bg-border-light mt-2" />
+        <div className="settings-divider h-px bg-border-light mt-2" />
         <p className="text-[12px] text-text-muted leading-[1.5] mt-3">
           {t("settings.librarySync.keysNote")}
         </p>
@@ -501,7 +501,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
             never do anything but sit on "ask". */}
         {platform.hasCellularReachability && (
           <>
-            <div className="h-px bg-border-light mt-4" />
+            <div className="settings-divider h-px bg-border-light mt-4" />
             <div className={SETTINGS_ROW}>
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">

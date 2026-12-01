@@ -908,7 +908,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
           <AutoAnalysisIntro onDone={dismissAutoIntro} />
         </div>
       ) : null}
-      <div className="mb-4 space-y-4 border-y border-border py-4">
+      <div className="settings-row mb-4 space-y-4 border-y border-border py-4">
         <div>
           <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.readingProfile")}</h4>
           <p className="mt-0.5 text-[11px] leading-[1.55] text-text-muted">{t("settings.ai.readingProfileHint")}</p>
@@ -950,7 +950,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
         <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.chatModels")}</h4>
         <p className="mt-0.5 text-[11px] leading-[1.55] text-text-muted">{t("settings.ai.chatModelsHint")}</p>
       </div>
-      <div className="mb-4 flex min-h-[73px] items-center justify-between gap-4 border-y border-border py-3">
+      <div className="settings-row mb-4 flex min-h-[73px] items-center justify-between gap-4 border-y border-border py-3">
         <div className="min-w-0">
           <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.grounding")}</h4>
           <p className="mt-0.5 text-[11px] leading-[1.55] text-text-muted">{t("settings.ai.groundingHint")}</p>
@@ -961,7 +961,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
           label={t("settings.ai.grounding")}
         />
       </div>
-      <div className="mb-4 flex min-h-[73px] items-center justify-between gap-4 border-b border-border py-3">
+      <div className="settings-row mb-4 flex min-h-[73px] items-center justify-between gap-4 border-b border-border py-3">
         <div className="min-w-0">
           <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.spoilerGuard")}</h4>
           <p className="mt-0.5 text-[11px] leading-[1.55] text-text-muted">{t("settings.ai.spoilerGuardHint")}</p>
@@ -972,7 +972,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
           label={t("settings.ai.spoilerGuard")}
         />
       </div>
-      <div className="mb-4 border-b border-border py-3">
+      <div className="settings-row mb-4 border-b border-border py-3">
         <div className="flex min-h-[49px] items-center justify-between gap-4">
           <div className="min-w-0">
             <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.newPassageNewChat")}</h4>
@@ -1016,7 +1016,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
           </div>
         </details>
       </div>
-      <div className="mb-4 border-b border-border py-3">
+      <div className="settings-row mb-4 border-b border-border py-3">
         <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.summaryProfile")}</h4>
         <p className="mt-0.5 text-[11px] leading-[1.55] text-text-muted">{t("settings.ai.summaryProfileHint")}</p>
         <Select
@@ -1037,7 +1037,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
           )}
         />
       </div>
-      <div className="mb-4 flex min-h-[73px] items-center justify-between gap-4 border-b border-border py-3">
+      <div className="settings-row mb-4 flex min-h-[73px] items-center justify-between gap-4 border-b border-border py-3">
         <div className="min-w-0">
           <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.summariesAuto")}</h4>
           <p className="mt-0.5 text-[11px] leading-[1.55] text-text-muted">{t("settings.ai.summariesAutoHint")}</p>

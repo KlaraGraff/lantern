@@ -157,7 +157,7 @@ export default function AboutSettings() {
           )}
         </div>
       </div>
-      <div className="h-px bg-border-light mb-4" />
+      <div className="settings-divider h-px bg-border-light mb-4" />
 
       {/* Check for Updates — sits right under the version badge above, since
           that's the number it's answering. The Mac menu bar carries the same
@@ -210,7 +210,7 @@ export default function AboutSettings() {
       )}
 
       {buildInfo && (
-        <div className="mb-4 border-y border-border-light py-3">
+        <div className="settings-row mb-4 border-y border-border-light py-3">
           <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-[12px]">
             <span className="text-text-muted">{t("settings.about.upstreamBaseline")}</span>
             <span className="font-mono text-text-secondary text-right truncate">v{buildInfo.upstream_baseline}</span>
@@ -238,7 +238,7 @@ export default function AboutSettings() {
       </p>
       <button
         onClick={() => open(buildInfo?.repository ?? CURRENT_REPOSITORY_URL)}
-        className="group flex items-center justify-between h-[57px] cursor-pointer"
+        className="settings-row group flex items-center justify-between h-[57px] md:h-[54px] cursor-pointer"
       >
         <div className="flex items-center gap-3">
           <Github size={16} className="text-text-muted" />
@@ -249,7 +249,7 @@ export default function AboutSettings() {
 
       <button
         onClick={() => open(CURRENT_RELEASES_URL)}
-        className="group flex items-center justify-between h-[57px] cursor-pointer"
+        className="settings-row group flex items-center justify-between h-[57px] md:h-[54px] cursor-pointer"
       >
         <div className="flex items-center gap-3">
           <BookText size={16} className="text-text-muted" />
@@ -260,7 +260,7 @@ export default function AboutSettings() {
 
       <button
         onClick={() => open(CURRENT_ISSUES_URL)}
-        className="group flex items-center justify-between h-[57px] cursor-pointer"
+        className="settings-row group flex items-center justify-between h-[57px] md:h-[54px] cursor-pointer"
       >
         <div className="flex items-center gap-3">
           <Bug size={16} className="text-text-muted" />
@@ -270,7 +270,7 @@ export default function AboutSettings() {
       </button>
       <button
         onClick={() => open(CURRENT_DOCS_URL)}
-        className="group flex items-center justify-between h-[57px] cursor-pointer"
+        className="settings-row group flex items-center justify-between h-[57px] md:h-[54px] cursor-pointer"
       >
         <div className="flex items-center gap-3">
           <BookText size={16} className="text-text-muted" />
@@ -279,13 +279,13 @@ export default function AboutSettings() {
         <ExternalLink size={14} className="text-text-muted" />
       </button>
 
-      <div className="h-px bg-border-light my-3" />
+      <div className="settings-divider h-px bg-border-light my-3" />
       <p className="text-[11px] font-semibold text-text-muted tracking-[0.6px] mb-1">
         {t("settings.about.upstreamProject").toUpperCase()}
       </p>
       <button
         onClick={() => open(buildInfo?.upstream_repository ?? UPSTREAM_REPOSITORY_URL)}
-        className="group flex items-center justify-between h-[57px] cursor-pointer"
+        className="settings-row group flex items-center justify-between h-[57px] md:h-[54px] cursor-pointer"
       >
         <div className="flex items-center gap-3">
           <GitFork size={16} className="text-text-muted" />
@@ -293,7 +293,7 @@ export default function AboutSettings() {
         </div>
         <ExternalLink size={14} className="text-text-muted" />
       </button>
-      <div className="flex items-center justify-between h-[57px]">
+      <div className="settings-row flex items-center justify-between h-[57px] md:h-[54px]">
         <div className="flex items-center gap-3">
           <Scale size={16} className="text-text-muted" />
           <span className="text-[14px] text-text-primary tracking-[-0.15px]">{t("settings.about.license")}</span>
@@ -301,13 +301,13 @@ export default function AboutSettings() {
         <span className="text-[12px] text-text-muted">MIT · yicheng47/quill</span>
       </div>
 
-      <div className="h-px bg-border-light my-3" />
+      <div className="settings-divider h-px bg-border-light my-3" />
       <p className="text-[11px] font-semibold text-text-muted tracking-[0.6px] mb-1">
         {t("settings.about.dataSources").toUpperCase()}
       </p>
       <button
         onClick={() => open(WORD_FREQUENCY_SOURCE_URL)}
-        className="group flex items-center justify-between h-[57px] cursor-pointer"
+        className="settings-row group flex items-center justify-between h-[57px] md:h-[54px] cursor-pointer"
       >
         <div className="flex items-center gap-3">
           <Database size={16} className="text-text-muted" />

@@ -118,7 +118,7 @@ export default function OcrSettings() {
   return (
     <div className="mx-auto w-full max-w-[620px] pb-10">
       <section aria-labelledby="ocr-package-title">
-        <div className="flex min-h-[73px] items-center justify-between gap-4 border-b border-border-light py-2">
+        <div className="settings-row flex min-h-[73px] items-center justify-between gap-4 border-b border-border-light py-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               {packageState.status?.state === "installed" ? (
@@ -203,7 +203,7 @@ export default function OcrSettings() {
         )}
 
         {assets.overview.items.map((item) => (
-          <div key={item.assetId} className="flex min-h-[62px] items-center justify-between gap-3 border-b border-border-light py-2">
+          <div key={item.assetId} className="settings-row flex min-h-[62px] items-center justify-between gap-3 border-b border-border-light py-2">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-medium text-text-primary">{item.title}</p>
               <p className="mt-0.5 text-[11px] text-text-muted">

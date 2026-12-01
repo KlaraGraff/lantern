@@ -73,8 +73,8 @@ export default function AiRequestCountsSection() {
       <div className="mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
         {t("settings.ai.requestCounts.groupTitle")}
       </div>
-      <div className="h-px bg-border-light" />
-      <div className="flex min-h-[73px] items-center justify-between gap-4 border-b border-border-light py-3">
+      <div className="settings-divider h-px bg-border-light" />
+      <div className="settings-row flex min-h-[73px] items-center justify-between gap-4 border-b border-border-light py-3">
         <div className="min-w-0">
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
             {t("settings.ai.requestCounts.total")}

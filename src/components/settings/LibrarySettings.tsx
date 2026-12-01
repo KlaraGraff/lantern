@@ -22,7 +22,7 @@ export default function LibrarySettings(props: SettingsProps) {
       <div className="mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
         {t("settings.library.sourcesGroupHeader")}
       </div>
-      <div className="h-px bg-border-light" />
+      <div className="settings-divider h-px bg-border-light" />
       <BookSourcesSettings {...props} />
 
       {platform.hasFolderSync && (
@@ -30,7 +30,7 @@ export default function LibrarySettings(props: SettingsProps) {
           <div className="mt-8 mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
             {t("settings.library.syncGroupHeader")}
           </div>
-          <div className="h-px bg-border-light" />
+          <div className="settings-divider h-px bg-border-light" />
           <LibrarySyncSettings {...props} />
         </>
       )}
@@ -43,7 +43,7 @@ export default function LibrarySettings(props: SettingsProps) {
           <div className="mt-8 mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
             {t("settings.library.backupGroupHeader")}
           </div>
-          <div className="h-px bg-border-light" />
+          <div className="settings-divider h-px bg-border-light" />
           <LibraryBackupSection />
         </>
       )}

@@ -193,7 +193,7 @@ export default function LibraryBackupSection() {
           </Button>
         )}
       </div>
-      <div className="h-px bg-border-light" />
+      <div className="settings-divider h-px bg-border-light" />
       <div className={SETTINGS_ROW}>
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
@@ -208,7 +208,7 @@ export default function LibraryBackupSection() {
           disabled={!hasDir}
         />
       </div>
-      <div className="h-px bg-border-light" />
+      <div className="settings-divider h-px bg-border-light" />
       <div className={SETTINGS_ROW}>
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
@@ -229,7 +229,7 @@ export default function LibraryBackupSection() {
           {t("settings.libraryBackup.restoreButton")}
         </Button>
       </div>
-      <div className="h-px bg-border-light" />
+      <div className="settings-divider h-px bg-border-light" />
       <p className="text-[12px] text-text-muted leading-[1.5] mt-3">{t(platform.hasFolderSync ? "settings.libraryBackup.scopeNote" : "settings.libraryBackup.scopeNoteNoSync")}</p>
       {errorKey && (
         <div className="bg-danger-bg border border-danger-border rounded-lg px-3.5 py-2 mt-3">

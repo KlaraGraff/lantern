@@ -63,7 +63,7 @@ export default function ReaderBackgroundSettings({ background, pageColor, onChan
   const buttonClass = "flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-[11px] font-medium text-text-secondary hover:bg-bg-input disabled:opacity-50 touch:h-11";
 
   return (
-    <div className="border-b border-border-light py-3">
+    <div className="settings-row border-b border-border-light py-3">
       <div className="flex items-center justify-between gap-4 min-h-[49px]">
         <div className="min-w-0">
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.background")}</p>

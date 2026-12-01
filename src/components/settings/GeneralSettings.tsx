@@ -264,7 +264,7 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
           itself: the wipe only runs at the start of the next launch. */}
       {platform.hasAppRelaunch && (
         <section aria-labelledby="settings-danger-zone" className="mt-8">
-          <h3 id="settings-danger-zone" className="border-b border-black/10 dark:border-white/10 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.6px] text-danger-text">
+          <h3 id="settings-danger-zone" className="border-b border-black/10 dark:border-white/10 pb-1.5 md:border-b-0 md:pb-0 text-[11px] font-semibold uppercase tracking-[0.6px] text-danger-text">
             {t("settings.danger.title")}
           </h3>
           <div className={SETTINGS_ROW}>
