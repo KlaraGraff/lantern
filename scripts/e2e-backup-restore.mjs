@@ -86,7 +86,7 @@ await launch("restore");
 if (!readLog().includes("restore: backup snapshot swapped in")) fail("app did not swap the backup in");
 phase("after_restore");
 await launch("after-restore");
-const errors = readLog().split("\n").filter((line) => /panicked|\[ERROR\]/i.test(line));
+const errors = readLog().split("\n").filter((line) => /panicked|\[ERROR\]/i.test(line) && !line.includes("tauri_plugin_updater")); // the launch-time update check uses the real feed
 if (errors.length) fail(`errors in the app log:\n${errors.join("\n")}`);
 console.log("e2e: PASS — book, highlight, note, word and progress survived backup → reset → restore");
 rmSync(work, { recursive: true, force: true });
