@@ -22,7 +22,12 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
  * The system draws the buttons at a fixed size that page zoom does not touch,
  * which is why every one of these CSS lengths divides `--app-zoom` back out.
  */
-export const MAIN_WINDOW_TRAFFIC_LIGHTS = { x: 20, y: 20 } as const;
+// Measured on the macOS 26 runner (e2e-window-chrome.yml): x is the close
+// button's left edge, and the buttons' centre lands about 1.5 px above y.
+// x 16 centres the 60 px group in the 76 px rail card that starts 8 px in;
+// y 28 puts the centre at ~26, the middle of the 52 px top row, level with
+// the page's top-row buttons.
+export const MAIN_WINDOW_TRAFFIC_LIGHTS = { x: 16, y: 28 } as const;
 
 /** Height of the library window's top row, in screen px (see index.css). */
 export const MAIN_WINDOW_TITLEBAR_PX = 52;
