@@ -56,7 +56,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     // the two classes have equal specificity and Tailwind emits `.hidden`
     // first, so `.inline-flex` wins and the button stays on screen. To drop a
     // Button at a breakpoint, stop rendering it — don't pass `hidden md:…`.
-    const base = "inline-flex items-center shrink-0 cursor-pointer transition-colors disabled:opacity-50 disabled:pointer-events-none";
+    const base = "inline-flex items-center shrink-0 cursor-pointer pressable disabled:opacity-50 disabled:pointer-events-none";
     const variantClass = active
       ? variant === "icon"
         ? "text-accent-text justify-center"
