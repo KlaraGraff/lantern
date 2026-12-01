@@ -18,6 +18,7 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { useOpenBook } from "../hooks/useOpenBook";
 import { savedHighlightColor } from "./mark-palette";
 import { TOP_INSET } from "../utils/top-inset";
+import PageHeader from "./PageHeader";
 import { platform } from "../services/platform";
 import { useFailureToast } from "./ui/useFailureToast";
 
@@ -345,40 +346,27 @@ export default function AnnotationsContent() {
 
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-bg-surface">
-      <header className={`relative shrink-0 border-b border-border px-page pb-5 ${TOP_INSET}`}>
-{/* macOS only: it is the traffic-light drag strip, and on a phone it
-            would be an invisible 44px sheet over the header. Same guard as
-            `Home.tsx`. */}
-        {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-titlebar" />}
-        <div className="mb-4 flex items-end justify-between gap-4">
-          <div className="flex min-w-0 items-start">
-            <div className="min-w-0">
-              <h1 className="text-[24px] font-semibold text-text-primary">{t("annotations.title")}</h1>
-              <p className="mt-1 text-[13px] text-text-muted">{t("annotations.subtitle")}</p>
+      <PageHeader
+        title={t("annotations.title")}
+        meta={t("annotations.count", { count: total })}
+        subtitle={t("annotations.subtitle")}
+        actions={
+          <>
+            <label className="toolbar-search w-[240px] text-text-muted">
+              <Search size={14} className="shrink-0" />
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("annotations.search")} spellCheck={false} className="min-w-0 flex-1 bg-transparent text-[13px] text-text-primary outline-none placeholder:text-text-placeholder" />
+            </label>
+            <div className="toolbar-group">
+              <Select className="w-[150px] [&>button]:h-7 [&>button]:rounded-full [&>button]:bg-transparent" value={bookId} onChange={setBookId} options={bookOptions} />
+              <button type="button" onClick={() => downloadCsv().catch(() => showFailure(t("annotations.exportFailed")))} title={t("annotations.export")} aria-label={t("annotations.export")} className="flex items-center justify-center text-text-secondary hover:bg-bg-input"><Download size={15} /></button>
             </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {/* Same reason as `QaContent`: the sentence beside it will eat the
-                whole row on a phone and wrap the count's unit onto its own line. */}
-            <span className="whitespace-nowrap text-[12px] text-text-muted">{t("annotations.count", { count: total })}</span>
-            <button type="button" onClick={() => downloadCsv().catch(() => showFailure(t("annotations.exportFailed")))} title={t("annotations.export")} aria-label={t("annotations.export")} className="tap-44 flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input"><Download size={15} /></button>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            icon={<Search size={16} />}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={t("annotations.search")}
-            className="min-w-[280px] flex-1"
-          />
-          <Select className="w-full md:w-[180px]" value={bookId} onChange={setBookId} options={bookOptions} />
-        </div>
-      </header>
+          </>
+        }
+      />
 
       {/* pb adds the home indicator's inset on top of the normal page
           padding, matching Home.tsx's book-list floor. */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-page pb-[calc(max(var(--spacing-safe-bottom),var(--tabbar-clearance))+var(--spacing-page))]">
+      <div className="scroll-edge min-h-0 flex-1 overflow-y-auto p-page pb-[calc(max(var(--spacing-safe-bottom),var(--tabbar-clearance))+var(--spacing-page))]">
         {loading ? (
           <p className="text-[13px] text-text-muted">{t("home.loading")}</p>
         ) : items.length === 0 ? (

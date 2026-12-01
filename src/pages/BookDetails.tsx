@@ -230,12 +230,12 @@ export default function BookDetails() {
         className={`h-screen overflow-y-auto bg-bg-surface text-text-primary ${isNarrow ? "touch-pan-y" : ""}`}
         {...(isNarrow ? swipeBackPointerHandlers : null)}
       >
-        <header className={`sticky top-0 z-20 flex min-h-[72px] items-end justify-between gap-3 border-b border-border bg-bg-surface/95 px-4 pb-2.5 ${TOP_INSET} backdrop-blur md:min-h-[96px] md:gap-5 md:px-7 md:pb-3.5`}>
+        <header className={`scroll-edge-header sticky top-0 z-20 flex h-[calc(var(--spacing-titlebar)+12px)] items-start pt-2 justify-between gap-3 px-4 md:gap-5 md:pl-[92px] md:pr-page`}>
           <button
             type="button"
             onClick={() => navigate("/")}
             aria-label={isNarrow ? t("bookDetails.backToLibrary") : undefined}
-            className="flex h-11 min-w-11 shrink-0 items-center gap-1.5 text-[13px] text-text-secondary hover:text-text-primary md:h-auto md:min-w-0"
+            className="toolbar-group shrink-0 gap-1.5 px-3.5 text-[13px] text-text-secondary hover:text-text-primary"
           >
             <ArrowLeft size={isNarrow ? 20 : 15} aria-hidden="true" />
             <span className="hidden md:inline">{t("bookDetails.backToLibrary")}</span>
@@ -244,7 +244,7 @@ export default function BookDetails() {
             <button
               type="button"
               onClick={() => requestOpen(book)}
-              className="inline-flex h-11 min-w-0 items-center gap-1.5 rounded-lg bg-accent px-4 text-[14px] font-medium text-white md:h-8 md:px-3 md:text-[12px]"
+              className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full bg-accent px-4 text-[13px] font-medium text-white shadow-sm"
             >
               <BookOpen size={14} aria-hidden="true" className="shrink-0" />
               <span className="truncate">
@@ -261,22 +261,22 @@ export default function BookDetails() {
                 <MoreHorizontal size={20} aria-hidden="true" />
               </button>
             ) : (
-              <>
+              <div className="toolbar-group">
                 <button
                   type="button"
                   onClick={() => setEditing(true)}
-                  className="h-8 rounded-lg border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input"
+                  className="px-3 text-[13px] text-text-secondary hover:bg-bg-input"
                 >
                   {t("bookMenu.editInfo")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setDeleting(true)}
-                  className="h-8 rounded-lg px-3 text-[12px] text-text-muted hover:bg-bg-input"
+                  className="px-3 text-[13px] text-text-muted hover:bg-bg-input"
                 >
                   {t("bookMenu.deleteBook")}
                 </button>
-              </>
+              </div>
             )}
           </div>
         </header>

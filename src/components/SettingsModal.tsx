@@ -643,7 +643,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
         aria-modal="true"
         aria-label={t("settings.title")}
         tabIndex={-1}
-        className={`motion-dialog relative flex max-h-[760px] overflow-hidden rounded-lg border border-border bg-white shadow-[0px_25px_50px_-12px_rgba(60,45,20,0.25)] dark:bg-bg-surface ${
+        className={`motion-dialog relative flex max-h-[760px] overflow-hidden surface-dialog ${
           previewOpen
             ? "w-[min(780px,calc(100vw_-_32px))] xl:w-[min(1400px,calc(100vw_-_32px))]"
             : "w-[min(780px,calc(100vw_-_32px))]"
@@ -660,7 +660,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
           style={{ width: "min(780px, calc(100vw - 32px))" }}
         >
           {/* Sidebar */}
-          <div className="max-h-[148px] shrink-0 overflow-y-auto border-b border-border bg-bg-muted sm:max-h-none sm:w-[220px] sm:border-b-0 sm:border-r">
+          <div className="max-h-[148px] shrink-0 overflow-y-auto bg-bg-muted sm:m-2 sm:max-h-none sm:w-[212px] sm:rounded-[var(--radius-card)]">
             <p className="text-[13px] font-semibold text-text-primary px-4 pt-4 pb-2">
               {t("settings.title")}
             </p>
@@ -677,7 +677,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                     )}
                     <button
                       onClick={() => requestPane(homeEntry(home))}
-                      className={`flex h-[44px] w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left transition-colors sm:h-[56px] sm:gap-3 sm:rounded-[8px] sm:px-3 ${
+                      className={`flex h-[44px] w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left transition-colors sm:h-[52px] sm:gap-3 sm:rounded-[10px] sm:px-3 ${
                         isActive ? "bg-accent-bg" : "hover:bg-bg-input"
                       }`}
                     >
@@ -717,7 +717,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                 onClick={requestClose}
                 aria-label={t("common.close")}
                 title={t("common.close")}
-                className="size-7 flex items-center justify-center rounded-[10px] hover:bg-bg-input cursor-pointer"
+                className="size-7 flex items-center justify-center rounded-full bg-bg-input hover:bg-border cursor-pointer"
               >
                 <X size={16} className="text-text-muted" />
               </button>
@@ -751,7 +751,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                   <p className="text-[13px] text-text-muted">
                     {inListPane && currentPane?.subtitleKey ? t(currentPane.subtitleKey) : t(currentHome.subtitleKey)}
                   </p>
-                  <div className={`mt-3 h-px bg-border-light ${paneTabs ? "mb-0" : "mb-2"}`} />
+                  <div className={`mt-2 ${paneTabs ? "mb-0" : "mb-1"}`} />
                 </div>
               )}
               {paneTabs}

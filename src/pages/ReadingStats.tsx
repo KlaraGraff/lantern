@@ -19,6 +19,7 @@ import type {
 import { ReadingReviewError } from "./reading-stats/types";
 import { ALL_TIME_QUERY, readingStatsEmptyState } from "./reading-stats/empty-state";
 import { TOP_INSET } from "../utils/top-inset";
+import PageHeader from "../components/PageHeader";
 import type { LevelObservation } from "./reading-stats/level-observation";
 import { splitEmphasis } from "../i18n/emphasis";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";
@@ -928,41 +929,42 @@ export default function ReadingStats({
   ];
 
   return (
-    <main className="h-full overflow-y-auto bg-bg-surface text-text-primary">
-      {/* Title above controls on a phone: the five controls alone are wider
-          than 390px and already wrap, and leaving the heading to fight them
-          for the same line just squeezed it into three lines of its own. */}
-      <header className={`sticky top-0 z-20 flex flex-col items-stretch justify-between gap-3 border-b border-border bg-bg-surface/95 px-4 pb-3 backdrop-blur md:min-h-[104px] md:flex-row md:items-end md:gap-6 md:px-8 md:pb-4 ${TOP_INSET}`}>
-        <div className="flex min-w-0 items-start">
-          <div className="min-w-0">
-          <h1 className="text-[19px] font-semibold md:text-[23px]">{labels.title}</h1>
-          <p className="mt-1 text-[11px] text-text-muted">{view === "history" ? labels.subtitleHistory : view === "calendar" ? labels.subtitleCalendar : labels.subtitleLearning}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 md:justify-end">
-          <select value={bookId ?? ""} onChange={(event) => setBookId(event.target.value || null)} className="h-8 max-w-full rounded-lg border border-border bg-bg-surface px-2.5 text-[11px] text-text-secondary touch:h-11">
-            <option value="">{labels.allBooks}</option>
-            {knownBooks.map((book) => <option key={book.bookId} value={book.bookId}>{book.title}</option>)}
-          </select>
-          <div className="flex rounded-lg border border-border bg-bg-input p-0.5" role="group">
-            {(["last30Days", "year", "all"] as const).map((value) => (
-              <button key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)} className={`h-7 rounded-md px-2.5 text-[10px] touch:h-10 touch:px-3 touch:text-[11px] ${range === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted"}`}>
-                {value === "last30Days" ? labels.last30Days : value === "year" ? labels.thisYear : labels.allTime}
+    <main className="flex h-full flex-col bg-bg-surface text-text-primary">
+      <PageHeader
+        title={labels.title}
+        subtitle={view === "history" ? labels.subtitleHistory : view === "calendar" ? labels.subtitleCalendar : labels.subtitleLearning}
+        actions={
+          <>
+            <div className="toolbar-group">
+              <select value={bookId ?? ""} onChange={(event) => setBookId(event.target.value || null)} className="h-7 max-w-[180px] rounded-full bg-transparent px-2.5 text-[12.5px] text-text-secondary outline-none">
+                <option value="">{labels.allBooks}</option>
+                {knownBooks.map((book) => <option key={book.bookId} value={book.bookId}>{book.title}</option>)}
+              </select>
+            </div>
+            <div className="toolbar-group segmented" role="group">
+              {(["last30Days", "year", "all"] as const).map((value) => (
+                <button key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)}>
+                  {value === "last30Days" ? labels.last30Days : value === "year" ? labels.thisYear : labels.allTime}
+                </button>
+              ))}
+            </div>
+            <div className="toolbar-group">
+              <button type="button" aria-label={labels.privacyButton} onClick={() => setPrivacyOpen(true)} className="grid place-items-center text-text-secondary hover:bg-bg-input">
+                <LockKeyhole size={14} aria-hidden="true" />
               </button>
-            ))}
-          </div>
-          <button type="button" aria-label={labels.privacyButton} onClick={() => setPrivacyOpen(true)} className="grid size-8 place-items-center rounded-lg border border-border text-text-muted hover:bg-bg-input touch:size-11">
-            <LockKeyhole size={14} aria-hidden="true" />
-          </button>
-          <div className="flex rounded-lg border border-accent/25 bg-accent-bg p-0.5" role="group">
-            {(["history", "calendar", "learning"] as const).map((value) => (
-              <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)} className={`h-7 rounded-md px-2.5 text-[10px] touch:h-10 touch:px-3 touch:text-[11px] ${view === value ? "bg-bg-surface font-medium text-accent-text shadow-sm" : "text-text-muted"}`}>
-                {value === "history" ? labels.historyView : value === "calendar" ? labels.calendarView : labels.learningView}
-              </button>
-            ))}
-          </div>
+            </div>
+          </>
+        }
+      >
+        <div className="segmented" role="group">
+          {(["history", "calendar", "learning"] as const).map((value) => (
+            <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)}>
+              {value === "history" ? labels.historyView : value === "calendar" ? labels.calendarView : labels.learningView}
+            </button>
+          ))}
         </div>
-      </header>
+      </PageHeader>
+      <div className="scroll-edge min-h-0 flex-1 overflow-y-auto">
 
       {/* pb carries the home indicator's inset, or the tab bar's footprint
           where the tab bar floats over the page's foot. */}
@@ -1033,6 +1035,7 @@ export default function ReadingStats({
           <button type="button" onClick={() => void confirmDisclosure()} className="mt-4 h-8 w-full rounded-lg bg-accent text-[11px] font-medium text-white touch:h-11">{labels.aiDisclosureConfirm}</button>
         </Modal>
       ) : null}
+      </div>
     </main>
   );
 }

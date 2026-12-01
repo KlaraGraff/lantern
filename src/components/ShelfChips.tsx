@@ -255,7 +255,7 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
         <div
           ref={menuRef}
           role="menu"
-          className="motion-pop fixed z-50 w-[180px] rounded-[10px] border border-border bg-bg-surface py-1 shadow-popover"
+          className="motion-pop fixed z-50 w-[180px] surface-menu"
           style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 188)), top: Math.max(8, Math.min(menu.y, window.innerHeight - 200)) }}
         >
           <button

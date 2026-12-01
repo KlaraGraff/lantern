@@ -119,7 +119,7 @@ export default function ReaderLeftSide({
       )}
 
       <div
-        className={`absolute top-3 bottom-3 left-3 z-30 flex flex-col overflow-hidden rounded-[14px] bg-bg-surface transition-[translate,opacity,box-shadow] duration-[var(--motion-base)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${
+        className={`absolute top-2 bottom-2 left-2 z-30 flex flex-col overflow-hidden rounded-[var(--radius-panel)] bg-bg-surface transition-[translate,opacity,box-shadow] duration-[var(--motion-base)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${
           open ? "" : "pointer-events-none -translate-x-[calc(100%+12px)] opacity-0"
         } ${pinned ? "border border-border shadow-card" : "shadow-popover"}`}
         style={{ width: LEFT_CARD_WIDTH }}

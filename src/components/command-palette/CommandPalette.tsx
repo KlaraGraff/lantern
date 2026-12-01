@@ -324,7 +324,7 @@ export default function CommandPalette() {
         aria-modal="true"
         aria-label={t("palette.label")}
         onKeyDown={onKeyDown}
-        className="motion-palette flex h-fit max-h-[min(76vh,calc(var(--app-viewport-height,100dvh)-12vh-16px))] w-full max-w-[640px] flex-col overflow-hidden rounded-[14px] border border-border bg-bg-surface shadow-popover"
+        className="motion-palette flex h-fit max-h-[min(76vh,calc(var(--app-viewport-height,100dvh)-12vh-16px))] w-full max-w-[640px] flex-col overflow-hidden surface-palette"
       >
         <label className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-border-light px-4">
           <Search size={16} className="shrink-0 text-text-muted" />
@@ -365,7 +365,7 @@ export default function CommandPalette() {
                     aria-selected={isSelected}
                     onPointerMove={() => { if (!isSelected) setSelected(index); }}
                     onClick={(event) => runRow(row, wantsNewWindow(event, platform.id === "macos"))}
-                    className={`flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 ${isSelected ? "bg-accent-bg" : ""}`}
+                    className={`flex cursor-pointer items-center gap-3 rounded-[12px] px-2.5 py-2 ${isSelected ? "bg-accent-bg" : ""}`}
                   >
                     <span className={`flex size-7 shrink-0 items-center justify-center rounded-[7px] ${isSelected ? "bg-bg-surface text-accent-text" : "bg-bg-muted text-text-muted"}`}>
                       {row.icon}
@@ -386,7 +386,7 @@ export default function CommandPalette() {
           )}
         </div>
 
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border-light bg-bg-page px-3.5 py-2 text-[11px] text-text-muted">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border-light px-4 py-2 text-[11px] text-text-muted">
           {/* Keys a phone does not have; the footer keeps only the promise. */}
           <span className="flex gap-3 touch:hidden">
             <span>↑ ↓ {t("palette.hint.move")}</span>

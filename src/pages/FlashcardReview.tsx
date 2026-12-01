@@ -348,11 +348,11 @@ export default function FlashcardReview() {
       className="flex h-screen flex-col bg-bg-page text-text-primary outline-none"
       {...swipeBackHandlers}
     >
-      <header className={`sticky top-0 z-10 flex min-h-[52px] shrink-0 items-center gap-3 border-b border-border bg-bg-surface/95 px-4 backdrop-blur ${TOP_INSET}`}>
+      <header className="sticky top-0 z-10 flex h-[52px] shrink-0 items-center gap-3 pl-[92px] pr-page">
         <button
           type="button"
           onClick={goBack}
-          className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[13px] text-text-secondary hover:bg-bg-input hover:text-text-primary cursor-pointer"
+          className="toolbar-group shrink-0 gap-1.5 px-3.5 text-[13px] text-text-secondary hover:text-text-primary cursor-pointer"
         >
           <ArrowLeft size={16} aria-hidden="true" />
           {t("common.back")}

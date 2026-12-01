@@ -23,7 +23,7 @@ interface ToastProps {
 // wrapper is centred with `-translate-x-1/2`, and an animation there would
 // overwrite the transform holding it in place.
 const SURFACE =
-  "rounded-[14px] border border-border bg-white shadow-popover dark:bg-bg-surface";
+  "surface-menu !p-0 rounded-[18px]";
 
 export default function Toast({ children, icon, className = "", variant = "row" }: ToastProps) {
   const stack = useToastStack();

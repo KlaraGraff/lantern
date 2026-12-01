@@ -154,7 +154,7 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose 
       // sends after it. Stopping only the later event would leave the ancestor's
       // listener seeing the pointerdown first and closing before this fires.
       onPointerDown={(event) => event.stopPropagation()}
-      className="motion-pop fixed z-[70] bg-bg-surface border border-border rounded-xl shadow-popover overflow-y-auto"
+      className="motion-pop fixed z-[70] surface-menu overflow-y-auto"
     >
       {items.map((item, index) => {
         const isActive = item.value === value;

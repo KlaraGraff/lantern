@@ -130,7 +130,7 @@ export default function McpApprovalDialog() {
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="motion-dialog w-[min(480px,calc(100vw-32px))] rounded-lg border border-border bg-bg-surface p-5 shadow-context"
+        className="motion-dialog w-[min(480px,calc(100vw-32px))] surface-dialog p-6"
       >
         <div className="flex items-start gap-3">
           <div className={`flex size-9 shrink-0 items-center justify-center rounded-md ${isPaid ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : "bg-danger-bg text-danger-text"}`}>

@@ -2999,7 +2999,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   const pageColor = backgroundPicture ? "transparent" : themeColors.body;
   const inFlowChromeClass = isStandaloneWindow
     ? ""
-    : backgroundPicture ? "border-b border-border" : "bg-bg-surface border-b border-border";
+    : backgroundPicture ? "" : "bg-bg-surface";
 
 
   // `relative` on the shell is the containing block for the raised chrome. The
@@ -3048,7 +3048,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
           // Narrow, the strip is part of the page: its colour, no rule under
           // it. The controls that need a surface float above it in glass.
           ? `flex shrink-0 relative select-none ${TOP_INSET}`
-          : `flex items-center justify-between gap-1 px-3 md:gap-0 md:px-section ${TOP_INSET} pb-2 shrink-0 relative select-none transition-opacity duration-[var(--motion-base)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${chromeFaded ? "opacity-0" : ""} ${inFlowChromeClass}`}
+          : `flex items-center justify-between gap-1 h-titlebar pl-[92px] pr-page shrink-0 relative select-none transition-opacity duration-[var(--motion-base)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${chromeFaded ? "opacity-0" : ""} ${inFlowChromeClass}`}
         inert={chromeFaded}
         style={isStandaloneWindow ? {
           backgroundColor: pageColor,
@@ -3146,14 +3146,13 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               <Button
                 variant="ghost"
                 size="md"
-                className="-ml-1 px-2"
+                className="toolbar-group !px-3.5 !text-[13px]"
                 title={t("reader.returnToLibrary")}
                 onClick={() => leaveReader()}
               >
                 <ArrowLeft size={16} />
                 {t("reader.backToShelf")}
               </Button>
-              <div className="w-px h-6 bg-border" />
             </>
           )}
 
@@ -3227,7 +3226,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
         )}
 
         {/* Right section */}
-        <div className="flex shrink-0 items-center">
+        <div className="toolbar-group shrink-0">
           {/* TOC button in main window */}
           {!isStandaloneWindow && (
             <>

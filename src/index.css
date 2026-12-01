@@ -127,8 +127,17 @@
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 10px;
-  --radius-xl: 14px;
+  --radius-xl: 16px;
   --radius-full: 9999px;
+  /* Shape scale (macOS 26 look): one name per kind of thing, so nested
+     corners stay concentric — an 8px item inside a 14px menu with 6px
+     padding, a 16px card inside a 24px dialog with 8px padding. */
+  --radius-item: 8px;
+  --radius-field: 10px;
+  --radius-menu: 14px;
+  --radius-card: 16px;
+  --radius-panel: 20px;
+  --radius-dialog: 24px;
 
   /* ── Shadows ── */
   /* Warm brown at low alpha, never neutral black: a grey shadow on cream
@@ -318,6 +327,164 @@
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+ * Window chrome, macOS 26 style: shared pieces every page uses
+ *
+ * `.toolbar-group`  a glass capsule holding a page's top-row tools.
+ * `.toolbar-search` the capsule search field that sits beside it.
+ * `.surface-menu`   menus, the command palette: thick translucent material.
+ * `.surface-panel`  floating panels (reader contents / typography / AI).
+ * `.scroll-edge`    the soft fade a scroller gets instead of a header line.
+ * ══════════════════════════════════════════════════════════════════════ */
+:root {
+  --menu-tint: rgba(253, 251, 247, 0.86);
+  --menu-filter: blur(30px) saturate(180%);
+}
+.dark {
+  --menu-tint: rgba(38, 34, 30, 0.84);
+}
+@layer components {
+  .toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 36px;
+    padding: 0 4px;
+    border-radius: 9999px;
+    background-color: var(--glass-tint);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    box-shadow:
+      inset 0 0.5px 0 var(--glass-edge),
+      0 0 0 0.5px var(--glass-rim),
+      0 4px 14px -8px rgba(60, 45, 20, 0.3);
+  }
+  .toolbar-group > button,
+  .toolbar-group > a,
+  .toolbar-group > .relative > button {
+    height: 28px;
+    min-width: 28px;
+    border-radius: 9999px;
+  }
+  .toolbar-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 9999px;
+    background-color: var(--glass-tint);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    box-shadow:
+      inset 0 0.5px 0 var(--glass-edge),
+      0 0 0 0.5px var(--glass-rim),
+      0 4px 14px -8px rgba(60, 45, 20, 0.3);
+  }
+  .surface-menu {
+    border-radius: var(--radius-menu);
+    padding: 6px;
+    border: 0;
+    background-color: var(--menu-tint);
+    -webkit-backdrop-filter: var(--menu-filter);
+    backdrop-filter: var(--menu-filter);
+    box-shadow:
+      inset 0 0.5px 0 var(--glass-edge),
+      0 0 0 0.5px var(--glass-rim),
+      0 14px 36px -12px rgba(60, 45, 20, 0.4);
+  }
+  .surface-palette {
+    border-radius: 22px;
+    border: 0;
+    background-color: var(--menu-tint);
+    -webkit-backdrop-filter: var(--menu-filter);
+    backdrop-filter: var(--menu-filter);
+    box-shadow:
+      inset 0 0.5px 0 var(--glass-edge),
+      0 0 0 0.5px var(--glass-rim),
+      0 30px 70px -20px rgba(60, 45, 20, 0.5);
+  }
+  .surface-dialog {
+    border-radius: var(--radius-dialog);
+    border: 0;
+    background-color: var(--color-bg-surface);
+    box-shadow:
+      0 0 0 0.5px var(--glass-rim),
+      0 30px 70px -20px rgba(60, 45, 20, 0.5);
+  }
+  .surface-panel {
+    border-radius: var(--radius-panel);
+    border: 0;
+    box-shadow:
+      0 0 0 0.5px var(--glass-rim),
+      0 18px 44px -16px rgba(60, 45, 20, 0.4);
+  }
+  .segmented {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 32px;
+    padding: 3px;
+    border-radius: 9999px;
+    background-color: var(--color-bg-input);
+  }
+  .segmented > button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 12px;
+    border-radius: 9999px;
+    font-size: 12.5px;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .segmented > button[aria-pressed="true"] {
+    background-color: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font-weight: 500;
+    box-shadow: 0 0 0 0.5px var(--glass-rim), 0 1px 3px rgba(60, 45, 20, 0.14);
+  }
+  .toolbar-group.segmented { background-color: var(--glass-tint); height: 36px; padding: 4px; }
+  .toolbar-group.segmented > button { height: 28px; }
+  /* A sticky top row with nothing drawn under it: the page colour fades out
+     beneath the buttons, so scrolled content dissolves instead of meeting a rule. */
+  /* Settings rows gather into rounded groups, the way System Settings lists
+     them: every run of consecutive rows becomes one block, with a hairline
+     between rows instead of a full-width rule. One rule here, so no settings
+     section has to wrap its rows by hand. */
+  .settings-row {
+    min-height: 54px;
+    padding-left: 16px;
+    padding-right: 16px;
+    background-color: var(--color-bg-muted);
+  }
+  .settings-row:not(.settings-row + .settings-row) {
+    border-top-left-radius: 12px;
+    border-top-right-radius: 12px;
+    margin-top: 10px;
+  }
+  .settings-row:not(:has(+ .settings-row)) {
+    border-bottom-left-radius: 12px;
+    border-bottom-right-radius: 12px;
+    margin-bottom: 10px;
+  }
+  .settings-row + .settings-row {
+    background-image: linear-gradient(var(--color-border), var(--color-border));
+    background-size: calc(100% - 32px) 0.5px;
+    background-position: 16px 0;
+    background-repeat: no-repeat;
+  }
+  .scroll-edge-header {
+    background: linear-gradient(to bottom, var(--edge-color, var(--color-bg-surface)) 55%, transparent);
+  }
+  .scroll-edge {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
   }
 }
 
@@ -1259,4 +1426,9 @@ html[data-reader-page-animation="cover"][data-reader-page-direction="previous"]:
   ::view-transition-new(root) {
     animation-duration: calc(var(--motion-travel) / 2);
   }
+}
+
+/* PROTOTYPE ONLY — stands in for the codemod that moves hand-written buttons to <Button>. */
+button:is([class*=" h-7 "],[class*=" h-8 "],[class*=" h-9 "],[class*=" h-10 "],[class^="h-8 "],[class^="h-9 "],[class*="size-7"],[class*="size-8"],[class*="size-9"]):is([class*="rounded-md"],[class*="rounded-lg"],[class*="rounded-[10px]"]):not([class*="w-full"]):not([class*="rounded-full"]) {
+  border-radius: 9999px;
 }
