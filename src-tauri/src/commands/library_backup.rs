@@ -567,9 +567,7 @@ fn write_data_snapshot_for(db: &Db, dest_root: &Path, day: chrono::NaiveDate) ->
         copy.query_row("PRAGMA journal_mode = DELETE", [], |_| Ok(()))
             .map_err(sqlite_failed)?;
         drop(copy);
-        fs::File::open(&temporary)
-            .and_then(|file| file.sync_all())
-            .map_err(write_failed)?;
+        sync_file(&temporary).map_err(write_failed)?;
         fs::rename(&temporary, dir.join(&name)).map_err(write_failed)?;
         Ok(())
     })();
@@ -579,6 +577,13 @@ fn write_data_snapshot_for(db: &Db, dest_root: &Path, day: chrono::NaiveDate) ->
     result?;
     prune_snapshots(&dir);
     Ok(())
+}
+
+/// Flush a finished file to disk. Opened for writing on purpose: on Windows
+/// `FlushFileBuffers` refuses a read-only handle with "Access is denied", which
+/// made every backup snapshot and every staged restore fail there.
+fn sync_file(path: &Path) -> io::Result<()> {
+    fs::OpenOptions::new().write(true).open(path)?.sync_all()
 }
 
 fn snapshot_names(dir: &Path) -> Vec<String> {
@@ -758,7 +763,7 @@ fn stage_snapshot(local_dir: &Path, snapshot: &Path) -> AppResult<()> {
         if check != "ok" {
             return Err(AppError::Other(RESTORE_DAMAGED.to_string()));
         }
-        fs::File::open(&temporary)?.sync_all()?;
+        sync_file(&temporary)?;
         fs::rename(&temporary, &staged)?;
         Ok(())
     })();
@@ -1684,6 +1689,16 @@ mod tests {
     /// manual `e2e-backup-restore` workflow on a macOS runner). Each phase runs
     /// between launches of the built app against the same data dir, so the
     /// reset and the restore are applied by the app's own startup, not here.
+    /// Regression: flushing through a read-only handle fails on Windows.
+    #[test]
+    fn sync_file_flushes_an_existing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("snapshot.db");
+        fs::write(&path, b"data").unwrap();
+        sync_file(&path).unwrap();
+        assert!(sync_file(&dir.path().join("missing")).is_err());
+    }
+
     #[test]
     #[ignore = "run by scripts/e2e-backup-restore.sh"]
     fn e2e_backup_reset_restore_phase() {
