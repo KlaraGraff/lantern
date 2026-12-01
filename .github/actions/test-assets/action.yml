@@ -37,7 +37,7 @@ runs:
         # from this repository's own copy (release ecdict-39cfb96).
         [ -s "$DIR/ecdict.csv" ] || gh release download ecdict-39cfb96 --repo "$GITHUB_REPOSITORY" -p ecdict.csv -D "$DIR" --clobber
         # macOS has shasum, Git Bash on Windows has sha256sum.
-        sum=$(if command -v sha256sum >/dev/null; then sha256sum "$DIR/ecdict.csv"; else shasum -a 256 "$DIR/ecdict.csv"; fi)
+        sum=$(if command -v sha256sum >/dev/null; then sha256sum < "$DIR/ecdict.csv"; else shasum -a 256 < "$DIR/ecdict.csv"; fi)
         [ "${sum%% *}" = "d1ecbdf9ee2b920afb6f430ca6b6bb9f559588cf0dff86e04bd255f9390843cc" ] || { echo "ecdict.csv hash mismatch: $sum"; exit 1; }
     - if: steps.cache.outputs.cache-hit == 'true'
       shell: bash
