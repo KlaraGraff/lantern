@@ -163,6 +163,7 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
           <button
             key={option}
             type="button"
+            aria-pressed={level === option}
             onClick={() => {
               setLevel(option);
               setSource("manual");

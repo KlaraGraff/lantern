@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 import { usePronunciation } from "./usePronunciation";
 import type { SpeechKind } from "./types";
 
-const FOCUS_RING = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 /**
  * Plays the selection straight from the context menu, so hearing a word does
@@ -58,7 +57,7 @@ export default function SpeakMenuRow({
             if (starting) onHandOff?.();
           }}
           title={playLabel}
-          className={`flex h-9 touch:h-11 touch:text-[15px] min-w-0 flex-1 items-center gap-3 rounded-sm px-3 text-left text-[13px] font-medium text-text-primary ${FOCUS_RING}`}
+          className={`flex h-9 touch:h-11 touch:text-[15px] min-w-0 flex-1 items-center gap-3 rounded-sm px-3 text-left text-[13px] font-medium text-text-primary`}
         >
           <Icon
             size={16}
@@ -73,7 +72,7 @@ export default function SpeakMenuRow({
           onClick={toggleAccent}
           title={switchAccentLabel}
           aria-label={switchAccentLabel}
-          className={`mr-2 flex h-[18px] touch:h-11 touch:px-2.5 touch:text-[12px] shrink-0 items-center rounded border border-border/70 px-1 text-[10px] font-medium leading-none text-text-muted transition-colors hover:border-accent/60 hover:text-accent-text ${FOCUS_RING}`}
+          className={`mr-2 flex h-[18px] touch:h-11 touch:px-2.5 touch:text-[12px] shrink-0 items-center rounded border border-border/70 px-1 text-[10px] font-medium leading-none text-text-muted transition-colors hover:border-accent/60 hover:text-accent-text`}
         >
           {accentLabel}
         </button>
