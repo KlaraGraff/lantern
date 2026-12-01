@@ -63,6 +63,8 @@ import { TOP_INSET } from "../utils/top-inset";
 import { platform } from "../services/platform";
 import LearnTodayRow from "./vocab/LearnTodayRow";
 import { VOCAB_BACKUP_CSV_HEADERS, vocabBackupCsvRow } from "./vocab/backup-csv";
+import LoadMoreSentinel from "./ui/LoadMoreSentinel";
+import { limitGroupedEntries, useRenderLimit } from "../hooks/useRenderLimit";
 
 // Deferred the same way VocabEntry.tsx defers it — this panel only opens on
 // an explicit expand, and the markdown renderer it drags in has no business
@@ -371,6 +373,13 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([letter, groupEntries]) => ({ id: letter, label: letter, kind: "letter" as const, entries: groupEntries }));
   }, [bookCounts, listView, primaryOverrides, sorted, t, view]);
+
+  // A long library mounts its rows a screenful at a time; without this every
+  // keystroke in search and every row toggle re-rendered all of them.
+  const { limit: rowLimit, showMore: showMoreRows } = useRenderLimit(
+    JSON.stringify([search, bookFilter, reviewOnly, sort, listView, view]),
+  );
+  const visibleList = useMemo(() => limitGroupedEntries(listGroups, rowLimit), [listGroups, rowLimit]);
 
   const bookPills = useMemo(() => {
     const map = new Map<string, { title: string; count: number }>();
@@ -1163,7 +1172,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             </div>
             {listExpanded && (
           <div key={`${listView}-${view}`} className={view === "card" ? "max-w-[525px] space-y-6" : undefined}>
-            {listGroups.map((group) => (
+            {visibleList.shown.map(({ group, entries: shownEntries }) => (
               <div key={group.id} className={view === "card" ? undefined : "mb-6"}>
                 {group.kind === "letter" && (
                   <div className="flex items-center gap-3 mb-2">
@@ -1182,7 +1191,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                   </div>
                 )}
                 <div className={view === "card" ? "space-y-3" : undefined}>
-                  {group.entries.map(({ entryKey, entry, sameWordOtherBook }) => {
+                  {shownEntries.map(({ entryKey, entry, sameWordOtherBook }) => {
                     const gloss = glossOf(parseDefinition(entry.primary.definition).definition);
                     const expanded = expandedWordId === entryKey;
                     const due = entry.nextReviewAt !== null && entry.nextReviewAt <= now;
@@ -1381,6 +1390,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                 </div>
               </div>
             ))}
+            {visibleList.truncated && <LoadMoreSentinel loadMore={showMoreRows} />}
           </div>
             )}
           </>

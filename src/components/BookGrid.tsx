@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import { CloudDownload } from "lucide-react";
 import DeleteBookDialog, { type DeleteBookNotePolicy } from "./DeleteBookDialog";
 import IndexManagerModal from "./IndexManagerModal";
+import LoadMoreSentinel from "./ui/LoadMoreSentinel";
 import { useShelfCoverage } from "../hooks/useShelfCoverage";
 import { useLongPress } from "../hooks/useLongPress";
 import { SortableBookItem } from "./BookSort";
@@ -337,25 +338,5 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
 
       {hasMore && <LoadMoreSentinel loadMore={loadMore} loadingMore={loadingMore} />}
     </>
-  );
-}
-
-function LoadMoreSentinel({ loadMore, loadingMore }: { loadMore?: () => void; loadingMore?: boolean }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !loadMore) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => { if (entry.isIntersecting) loadMore(); },
-      { rootMargin: "200px" },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [loadMore]);
-
-  return (
-    <div ref={ref} className="flex justify-center py-4">
-      {loadingMore && <Loader2 size={20} className="text-text-muted animate-spin" />}
-    </div>
   );
 }

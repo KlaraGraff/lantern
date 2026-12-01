@@ -1,6 +1,8 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, lazy, Suspense } from "react";
 import { BOOK_TRANSITION_TARGET, readerRouteCommitted } from "../utils/book-transition";
-import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
+import type { ComponentProps, MouseEvent as ReactMouseEvent, ReactNode } from "react";
+import type DictionaryPanel from "../components/DictionaryPanel";
+import type ReaderNotesPanel from "../components/ReaderNotesPanel";
 import { useParams, useNavigate, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
@@ -2417,6 +2419,38 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     navigateToQuote(quote);
   }, [closeNarrowPanels, navigateToQuote]);
 
+  // The two whole-book lists in the traces panel do not depend on where the
+  // reader is, so their props hold still across page turns and their `memo`
+  // skips the re-render — a book with a few hundred saved words otherwise
+  // re-rendered every row on every turn. (语境 and 本章 do follow the page.)
+  const openExport = useCallback(() => setExportOpen(true), []);
+  const tracesVocabProps = useMemo<ComponentProps<typeof DictionaryPanel>>(() => ({
+    bookId: bookId ?? "",
+    bookTitle: book?.title,
+    onNavigate: (cfi) => {
+      flashNavigationTarget(cfi).catch(() => {});
+      closeNarrowPanels();
+    },
+    initialWordCfi: activeVocabCfi,
+    onWordDetailClosed: () => setActiveVocabCfi(null),
+    onExport: openExport,
+  }), [activeVocabCfi, book?.title, bookId, closeNarrowPanels, flashNavigationTarget, openExport]);
+  const tracesNotesProps = useMemo<ComponentProps<typeof ReaderNotesPanel>>(() => ({
+    bookId: bookId ?? "",
+    currentCfi: () => currentCfiRef.current,
+    onNavigate: (cfi) => {
+      navigateToCfi(cfi);
+      closeNarrowPanels();
+    },
+    selectedAnchor: selectedNoteAnchor,
+    onSelectedAnchorHandled: () => {
+      setSelectedNoteAnchor(null);
+      viewRef.current?.deselect();
+    },
+    resolveChapter: resolveExportChapter,
+    onExport: openExport,
+  }), [bookId, closeNarrowPanels, navigateToCfi, openExport, resolveExportChapter, selectedNoteAnchor]);
+
   if (isAwaitingRoutedBook(loading, bookId, book?.id, failedBookId)) {
     return (
       <div className="flex flex-col items-center justify-center h-screen gap-3" style={BOOK_TRANSITION_TARGET}>
@@ -3770,32 +3804,8 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 },
                 onShowWholeBook: setTracesTab,
               }}
-              vocabProps={{
-                bookId,
-                bookTitle: book.title,
-                onNavigate: (cfi) => {
-                  flashNavigationTarget(cfi).catch(() => {});
-                  closeNarrowPanels();
-                },
-                initialWordCfi: activeVocabCfi,
-                onWordDetailClosed: () => setActiveVocabCfi(null),
-                onExport: () => setExportOpen(true),
-              }}
-              notesProps={{
-                bookId,
-                currentCfi: () => currentCfiRef.current,
-                onNavigate: (cfi) => {
-                  navigateToCfi(cfi);
-                  closeNarrowPanels();
-                },
-                selectedAnchor: selectedNoteAnchor,
-                onSelectedAnchorHandled: () => {
-                  setSelectedNoteAnchor(null);
-                  viewRef.current?.deselect();
-                },
-                resolveChapter: resolveExportChapter,
-                onExport: () => setExportOpen(true),
-              }}
+              vocabProps={tracesVocabProps}
+              notesProps={tracesNotesProps}
               xrayProps={{
                 bookId,
                 interaction: xrayInteraction,
