@@ -175,7 +175,7 @@ export function createDefaultReaderSettings(): ReaderSettingsState {
     lineSpacing: "auto",
     charSpacing: 0,
     wordSpacing: 0,
-    textJustification: false,
+    textJustification: true,
     paragraphSpacing: "loose",
     firstLineIndent: false,
     // 0% reads too tight in the two-page layout, the default `pageColumns`
