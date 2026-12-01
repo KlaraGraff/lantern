@@ -34,6 +34,8 @@ export default function NavRail({ activeFilter, onFilterChange, dueForReviewCoun
   return (
     <nav
       aria-label={t("nav.label")}
+      // Its own layer in a page change, so it holds still while the page beside it changes.
+      style={{ viewTransitionName: "nav-rail" }}
       // On macOS the rail floats as a card and the traffic lights sit inside
       // its top (services/window-chrome.ts places both). Windows draws its own
       // title bar above the webview, so there the rail stays a plain column.

@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, lazy, Suspense } from "react";
 import { Presence, PresenceGroup } from "../components/presence";
-import { BOOK_TRANSITION_TARGET, readerRouteCommitted } from "../utils/book-transition";
+import { BOOK_TRANSITION_TARGET } from "../utils/book-transition";
 import type { ComponentProps, MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import type DictionaryPanel from "../components/DictionaryPanel";
 import type ReaderNotesPanel from "../components/ReaderNotesPanel";
@@ -224,7 +224,6 @@ export default function Reader() {
 // observe the destination book, including cards whose effects write notes.
 function ReaderSession({ bookId }: { bookId?: string }) {
   // The cover → reader transition captures whatever this first commit paints.
-  useLayoutEffect(() => { readerRouteCommitted(); }, []);
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();

@@ -54,7 +54,7 @@ export default function TabBar({ activeFilter, onFilterChange, dueForReviewCount
       <nav
         aria-label={t("nav.label")}
         className="glass-bar pointer-events-auto relative flex min-w-0 flex-1 items-stretch rounded-full p-1"
-        style={{ height: BAR_HEIGHT_PX }}
+        style={{ height: BAR_HEIGHT_PX, viewTransitionName: "tab-bar" }}
       >
         <SlidingIndicator activeSelector='[aria-current="page"]' watch={activeFilter} className="rounded-full bg-text-primary/[0.07]" />
         {WORKSPACES.map(({ filter, labelKey, icon: Icon, owns }) => {

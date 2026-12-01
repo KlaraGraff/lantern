@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from "react";
-import { BrowserRouter, Routes, Route, useLocation, useNavigate, useNavigationType } from "react-router";
+import { unstable_HistoryRouter as HistoryRouter, Routes, Route, useLocation, useNavigate, useNavigationType } from "react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { listen } from "@tauri-apps/api/event";
@@ -20,9 +20,11 @@ import { useAppZoom } from "./hooks/useAppZoom";
 import { useIsNarrow } from "./hooks/useIsNarrow";
 import { useOpenBook } from "./hooks/useOpenBook";
 import LargeTitleBar from "./components/LargeTitleBar";
-import { ROUTE_MOTION_MS, routeDirection, routeKeyframes } from "./components/route-motion";
+import { routeCommitted, routeKeyframes, routeMotion, routeTransitionRunning } from "./components/route-motion";
+import { motionDuration, motionEasing, prefersReducedMotion } from "./components/motion";
+import { createTransitionHistory } from "./utils/route-history";
 import { useCoarsePointer } from "./hooks/useCoarsePointer";
-import { BOOK_TRANSITION_TARGET, readerRouteCommitted } from "./utils/book-transition";
+import { BOOK_TRANSITION_TARGET } from "./utils/book-transition";
 import {
   installCustomFontFaces,
   loadCustomFonts,
@@ -32,6 +34,9 @@ import { loadEnhancedFontFace } from "./components/enhanced-fonts";
 import { themePreferenceOf } from "./components/settings/theme-preference";
 
 const isMainWindow = getCurrentWebviewWindow().label === "main";
+// Every navigation passes through this history, which plays it as a page
+// transition (`utils/route-history.ts`).
+const history = createTransitionHistory({ standalone: getCurrentWebviewWindow().label.startsWith("reader-") });
 
 // Home is the first paint and stays eager. Reader is only reached by
 // navigating there, so it ships as its own chunk — opening the shelf no
@@ -49,10 +54,9 @@ const FlashcardReview = lazy(() => import("./pages/FlashcardReview"));
 // for less than a frame. It exists only so that frame is a plain rect in the
 // destination page's own background rather than a flash of whatever sits
 // behind the router — same colour each route already paints once it mounts.
-// The reader's one also ends the cover → reader transition when it is the
-// first thing the route paints (`utils/book-transition.ts`).
+// The reader's one is also where the cover lands when it is the first thing
+// the route paints (`utils/book-transition.ts`).
 function ReaderFallback() {
-  useLayoutEffect(() => { readerRouteCommitted(); }, []);
   return <div className="h-screen bg-bg-page" style={BOOK_TRANSITION_TARGET} />;
 }
 const BookDetailsFallback = () => <div className="h-screen bg-bg-page" />;
@@ -114,9 +118,9 @@ export default function App() {
   }, []);
 
   return (
-    <BrowserRouter>
+    <HistoryRouter history={history}>
       <AppContent />
-    </BrowserRouter>
+    </HistoryRouter>
   );
 }
 
@@ -137,16 +141,23 @@ function AppContent() {
   const navigationType = useNavigationType();
   const coarse = useCoarsePointer();
   const previousPath = useRef(location.pathname);
-  // Page push / pop (see `route-motion.ts`). `contents` keeps the wrapper out
-  // of layout, so the animation targets the page root it holds.
+  // Page push / pop where no view transition carried it (see
+  // `route-motion.ts`): under a finger always, and on a desktop webview
+  // without view transitions. Only the arriving page moves. `contents` keeps
+  // the wrapper out of layout, so the animation targets the page root it holds.
   useLayoutEffect(() => {
     const from = previousPath.current;
     previousPath.current = location.pathname;
-    if (!coarse || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const direction = routeDirection(navigationType, from, location.pathname);
+    // A page change played as a view transition is waiting for this commit.
+    routeCommitted();
+    if (routeTransitionRunning() || prefersReducedMotion()) return;
+    const kind = routeMotion(navigationType, from, location.pathname);
     const page = stageRef.current?.firstElementChild;
-    if (!direction || !page || typeof page.animate !== "function") return;
-    page.animate(routeKeyframes(direction), { duration: ROUTE_MOTION_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    if ((kind !== "push" && kind !== "pop") || !page || typeof page.animate !== "function") return;
+    page.animate(routeKeyframes(kind, { touch: coarse }), {
+      duration: motionDuration(coarse ? "base" : "travel"),
+      easing: motionEasing("spring-smooth"),
+    });
   }, [location.pathname, navigationType, coarse]);
   const libraryLayer = isMainWindow && !location.pathname.startsWith("/reader");
 

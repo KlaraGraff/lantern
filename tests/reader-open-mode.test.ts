@@ -40,9 +40,10 @@ test("every book-open path goes through useOpenBook, not straight to a window", 
   }
 });
 
-test("the reader route reports its first commit to the cover transition", () => {
+test("every route commit is reported to the page transition, and the reader's first frame is where the cover lands", () => {
   const reader = readFileSync("src/pages/Reader.tsx", "utf8");
   const app = readFileSync("src/App.tsx", "utf8");
-  assert.match(reader, /useLayoutEffect\(\(\) => \{ readerRouteCommitted\(\); \}, \[\]\)/);
-  assert.match(app, /useLayoutEffect\(\(\) => \{ readerRouteCommitted\(\); \}, \[\]\)/);
+  assert.match(app, /routeCommitted\(\);/);
+  assert.match(app, /style=\{BOOK_TRANSITION_TARGET\}/);
+  assert.match(reader, /style=\{BOOK_TRANSITION_TARGET\}/);
 });
