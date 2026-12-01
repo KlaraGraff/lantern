@@ -917,7 +917,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
           <select
             value={bulkMastery}
             onChange={(event) => setBulkMastery(event.target.value as "new" | "learning" | "mastered")}
-            className="h-8 rounded-md border border-border bg-bg-surface px-2 text-[12px] text-text-secondary outline-none"
+            className="h-8 rounded-full border border-border bg-bg-surface px-3 text-[12px] text-text-secondary outline-none"
           >
             <option value="new">{t("vocab.mastery.new")}</option>
             <option value="learning">{t("vocab.mastery.learning")}</option>
@@ -1450,7 +1450,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
 
       {importPreview && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={resetImport}>
-          <div className="w-[480px] max-w-full rounded-lg border border-border bg-bg-surface shadow-popover p-5" onClick={(event) => event.stopPropagation()}>
+          <div className="surface-dialog w-[480px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between gap-4">
               <div>
                 <h2 className="text-[16px] font-semibold text-text-primary">{t("vocab.backup.importPreview")}</h2>
@@ -1495,7 +1495,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
       )}
       {importError && !importPreview && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={() => setImportError(null)}>
-          <div className="w-[400px] max-w-full rounded-lg border border-border bg-bg-surface shadow-popover p-5" onClick={(event) => event.stopPropagation()}>
+          <div className="surface-dialog w-[400px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
             <h2 className="text-[16px] font-semibold text-text-primary">{t("vocab.backup.import")}</h2>
             <p className="mt-3 text-[13px] leading-5 text-text-secondary">{importError}</p>
             <div className="mt-5 flex justify-end"><Button variant="primary" size="md" onClick={() => setImportError(null)}>{t("common.cancel")}</Button></div>
@@ -1504,7 +1504,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
       )}
       {confirmBulkDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={() => setConfirmBulkDelete(false)}>
-          <div className="w-[400px] max-w-full rounded-lg border border-border bg-bg-surface shadow-popover p-5" onClick={(event) => event.stopPropagation()}>
+          <div className="surface-dialog w-[400px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
             <h2 className="text-[16px] font-semibold text-text-primary">{t("vocab.bulk.deleteTitle")}</h2>
             <p className="mt-2 text-[13px] leading-5 text-text-secondary">{t("vocab.bulk.deleteBody", { count: selectedWordIds.size })}</p>
             <div className="mt-5 flex justify-end gap-2">
@@ -1516,7 +1516,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
       )}
       {deleteEntry && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={() => setDeleteEntry(null)}>
-          <div className="w-[400px] max-w-full rounded-lg border border-border bg-bg-surface shadow-popover p-5" onClick={(event) => event.stopPropagation()}>
+          <div className="surface-dialog w-[400px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
             <h2 className="text-[16px] font-semibold text-text-primary">{t("vocab.merged.deleteTitle", { word: deleteEntry.word })}</h2>
             <p className="mt-2 text-[13px] leading-5 text-text-secondary">
               {t("vocab.merged.deleteBody", {

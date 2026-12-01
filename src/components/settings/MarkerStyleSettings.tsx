@@ -279,7 +279,7 @@ function CustomColorButton({
         />
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-20 mt-2 flex items-center gap-2 rounded-lg border border-border bg-bg-surface p-2 shadow-popover">
+        <div className="surface-menu absolute right-0 top-full z-20 mt-2 flex items-center gap-2 p-2">
           <label className="relative size-7 shrink-0 overflow-hidden rounded-full border border-border" title={pickerLabel}>
             <input
               type="color"

@@ -600,7 +600,7 @@ export default function ExplainPopover({
     <div className="fixed inset-0 z-40" onClick={onClose} />
     <div
       ref={floatingRef}
-      className={`${motionClass} fixed z-[62] w-[440px] max-w-[calc(100vw-32px)] bg-bg-surface border border-border/80 rounded-xl shadow-context`}
+      className={`${motionClass} fixed z-[62] w-[440px] max-w-[calc(100vw-32px)] bg-bg-surface border border-border/80 rounded-[var(--radius-card)] shadow-context`}
       style={floatingStyle}
     >
       {/* Header */}

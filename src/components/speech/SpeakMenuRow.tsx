@@ -47,7 +47,7 @@ export default function SpeakMenuRow({
 
   return (
     <div>
-      <div className="mx-1 flex h-9 touch:h-11 w-[calc(100%-8px)] items-center rounded-sm hover:bg-accent-bg">
+      <div className="flex h-[30px] touch:h-11 w-full items-center rounded-[var(--radius-item)] hover:bg-accent-bg">
         <button
           type="button"
           role="menuitem"

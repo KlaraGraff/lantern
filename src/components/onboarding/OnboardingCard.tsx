@@ -190,7 +190,7 @@ export default function OnboardingCard() {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="flex max-h-full w-[min(560px,100%)] flex-col overflow-hidden rounded-lg border border-border bg-bg-surface shadow-context"
+        className="surface-dialog flex max-h-full w-[min(560px,100%)] flex-col overflow-hidden"
       >
         <div className="flex items-center justify-between gap-3 border-b border-border-light px-5 py-3">
           <div className="flex items-center gap-1.5">

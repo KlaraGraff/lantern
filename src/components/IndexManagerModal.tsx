@@ -320,7 +320,7 @@ export default function IndexManagerModal({
           close button a thumb-width from the notch anyway; taking the whole
           screen costs nothing there, because there is nothing behind it worth
           seeing. */}
-      <div role="dialog" aria-modal="true" className="motion-dialog flex h-full w-full flex-col overflow-hidden border-border bg-bg-surface md:h-auto md:max-h-[86vh] md:w-[min(760px,calc(100vw-32px))] md:rounded-lg md:border md:shadow-popover">
+      <div role="dialog" aria-modal="true" className="motion-dialog flex h-full w-full flex-col overflow-hidden border-border bg-bg-surface md:h-auto md:max-h-[86vh] md:w-[min(760px,calc(100vw-32px))] md:rounded-[var(--radius-dialog)] md:shadow-context">
         {/* The inset term is what keeps the close button clear of the notch or
             the Dynamic Island, which sit in front of the page rather than
             above it. Zero in a desktop window, where this is plain `py-4`. */}

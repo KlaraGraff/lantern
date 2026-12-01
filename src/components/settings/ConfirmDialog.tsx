@@ -45,7 +45,7 @@ export default function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
-        className="w-[min(420px,calc(100vw-32px))] rounded-md border border-border bg-bg-surface p-5 shadow-context"
+        className="surface-dialog w-[min(420px,calc(100vw-32px))] p-5"
       >
         <h2 id={titleId} className="break-words text-[15px] font-semibold text-text-primary">{title}</h2>
         {description && (
