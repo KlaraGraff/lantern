@@ -15,8 +15,8 @@
 //   1. closed-realtime: the right card was closed; the move plays as is,
 //      and the screencast keeps every frame WebView2 drew;
 //   2. open-realtime: the right card was already open, so the box lands on it;
-//   3. closed-scrub: the move held at 0, 65, 130, 195 and 260 ms of its
-//      260 ms and photographed at each.
+//   3. closed-scrub: the move held at its start, each quarter and its end
+//      (`--motion-travel`) and photographed at each.
 // <out-dir>/report.json holds every sample and the checks; the run fails when
 // a check does. Smoothness is not judged: the runner has no GPU.
 import { spawn, spawnSync } from "node:child_process";
@@ -215,7 +215,7 @@ try {
     await click(answer.ask);
     await step("waitForMove");
     if (scrub) {
-      for (const ms of [0, 65, 130, 195, 260]) {
+      for (const ms of await step("seekPoints")) {
         const sample = await step("seek", ms);
         console.log(`e2e: held at ${ms} ms ${JSON.stringify(sample)}`);
         await shot(`windows-dock-${name}-at-${ms}ms`);

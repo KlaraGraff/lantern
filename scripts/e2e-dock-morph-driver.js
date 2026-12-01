@@ -86,10 +86,29 @@
   const answerCard = () => askButton()?.closest('[role="dialog"], [role="region"]') ?? null;
 
   /** The right card: the box holding the conversation/chapter tabs. */
-  const rightCard = () =>
-    [...document.querySelectorAll('[role="tablist"]')]
-      .map((tabs) => tabs.parentElement?.parentElement)
-      .find((element) => element && /(^|\s)right-3(\s|$)/.test(element.className)) ?? null;
+  const rightCard = () => document.querySelector('[data-reader-side="right"]');
+  /**
+   * The move's timing as the design sets it: `--motion-travel` on
+   * `--spring-smooth`, read from the tokens and normalised the way the
+   * browser reports an animation's easing.
+   */
+  const designTiming = () => {
+    const root = getComputedStyle(document.documentElement);
+    const duration = parseFloat(root.getPropertyValue("--motion-travel"));
+    const probe = document.createElement("div");
+    let easing = null;
+    try {
+      easing = probe.animate([], { easing: root.getPropertyValue("--spring-smooth").trim() }).effect.getTiming().easing;
+    } catch {
+      easing = null;
+    }
+    return { duration, easing };
+  };
+  /** How far into the move a scrubbed run is held: its start, quarters, and end. */
+  const seekPoints = () => {
+    const { duration } = designTiming();
+    return [0, 0.25, 0.5, 0.75, 1].map((part) => Math.round(duration * part));
+  };
   const rightOpen = () => {
     const card = rightCard();
     return Boolean(card && !card.inert && opacity(card) === 1);
@@ -167,8 +186,11 @@
   steps.arm = ({ scrub = false } = {}) => {
     const dialog = answerCard();
     const from = dialog ? rectOf(dialog) : null;
+    const root = getComputedStyle(document.documentElement);
     const state = {
       scrub,
+      // useDockMorph's safety timer: the move, both fades, and 200 ms.
+      fallbackMs: designTiming().duration + 2 * parseFloat(root.getPropertyValue("--motion-exit")) + 200,
       from,
       rightOpenBefore: rightOpen(),
       startedAt: performance.now(),
@@ -231,7 +253,8 @@
     requestAnimationFrame(loop);
     if (scrub) {
       window.setTimeout = (callback, delay, ...rest) => {
-        if (delay >= 700 && delay <= 800) {
+        // The stand-ins' safety timer: past the move and both fades.
+        if (Math.abs(delay - state.fallbackMs) <= 1) {
           state.held.push(() => callback(...rest));
           return 0;
         }
@@ -255,7 +278,7 @@
     return run.samples.length;
   };
 
-  /** Holds the move at `ms` into its 260 ms; the words' fade at the same instant. */
+  /** Holds the move at `ms` into its run; the words' fade at the same instant. */
   steps.seek = async (ms) => {
     const { move, leave } = animations();
     move.pause();
@@ -276,7 +299,7 @@
     leave?.play();
     move?.play();
     window.setTimeout = realSetTimeout;
-    for (const held of run.held.splice(0)) realSetTimeout(held, 740);
+    for (const held of run.held.splice(0)) realSetTimeout(held, designTiming().duration + 500);
     return true;
   };
 
@@ -294,9 +317,10 @@
     // A scrubbed run is judged on its held points, in the order they were
     // set; its free-running frames include the jump back to 0 ms.
     const held = state.samples.filter((item) => item.label.startsWith("seek"));
-    const moving = state.scrub ? held : frames.filter((item) => item.clock != null && item.clock > 0 && item.clock < 260);
+    const design = designTiming();
+    const moving = state.scrub ? held : frames.filter((item) => item.clock != null && item.clock > 0 && item.clock < design.duration);
     const first = state.samples.find((item) => item.box);
-    const atEnd = [...frames].reverse().find((item) => item.clock != null && item.clock >= 260) ?? frames.at(-1);
+    const atEnd = [...frames].reverse().find((item) => item.clock != null && item.clock >= design.duration) ?? frames.at(-1);
     const distance = (item) => Math.hypot(item.box.left - state.pinned.left, item.box.top - state.pinned.top);
     const distances = moving.map(distance);
     const checks = {
@@ -305,7 +329,8 @@
       wordsCopyTheme: state.wordsTheme ?? null,
       wordsCopyKeepsTheme: Boolean(state.wordsTheme?.copy && state.wordsTheme.copy === state.wordsTheme.reader),
       timing: state.timing,
-      timingIsDesign: state.timing?.duration === 260 && state.timing?.easing === "cubic-bezier(0.4, 0, 0.2, 1)",
+      design,
+      timingIsDesign: state.timing?.duration === design.duration && state.timing?.easing === design.easing,
       startsOnAnswerCard: near(first?.box, state.from),
       endsOnRightCard: near(atEnd?.box, state.pinned) && near(state.pinned, final),
       movesTowardRightCard: distances.every((value, index) => index === 0 || value <= distances[index - 1] + 0.5),
@@ -335,6 +360,8 @@
       samples: state.samples,
     };
   };
+
+  steps.seekPoints = seekPoints;
 
   window.__lanternDockE2E = steps;
 
@@ -398,7 +425,7 @@
     steps.clickAsk();
     await steps.waitForMove();
     if (scrub) {
-      for (const ms of [0, 65, 130, 195, 260]) {
+      for (const ms of seekPoints()) {
         await steps.seek(ms);
         await hold(`${name}-at-${ms}ms`);
       }
