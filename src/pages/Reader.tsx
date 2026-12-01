@@ -3718,15 +3718,14 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 <ProgressScrubber
                   progress={progress}
                   ticks={scrubberTicks}
-                  isStandaloneWindow={isStandaloneWindow}
                   onCommit={handleScrubberCommit}
                 />
               ) : (
-                <div className={`h-px w-full ${isStandaloneWindow ? "opacity-10" : "bg-border"}`} style={isStandaloneWindow ? { backgroundColor: "currentColor" } : undefined}>
+                <div className="h-px w-full bg-progress-track">
                   {(book.format === "pdf" || readerSettings.showChapterProgress) && (
                     <div
-                      className="h-full transition-all"
-                      style={{ width: `${book.format === "pdf" ? progress : chapterProgress}%`, backgroundColor: isStandaloneWindow ? "currentColor" : "#9f9fa9", opacity: isStandaloneWindow ? 0.4 : undefined }}
+                      className="h-full bg-progress-fill transition-all"
+                      style={{ width: `${book.format === "pdf" ? progress : chapterProgress}%` }}
                     />
                   )}
                 </div>
@@ -3932,7 +3931,6 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                   <ProgressScrubber
                     progress={progress}
                     ticks={scrubberTicks}
-                    isStandaloneWindow={false}
                     onCommit={handleScrubberCommit}
                   />
                 </div>

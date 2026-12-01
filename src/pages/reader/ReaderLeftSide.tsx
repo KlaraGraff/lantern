@@ -105,11 +105,11 @@ export default function ReaderLeftSide({
             {segments.map((segment) => (
               <div
                 key={segment.start}
-                className="relative min-h-[2px] overflow-hidden rounded-full bg-border"
+                className="relative min-h-[2px] overflow-hidden rounded-full bg-progress-track"
                 style={{ flexGrow: segment.end - segment.start, flexBasis: 0 }}
               >
                 <div
-                  className={`absolute inset-x-0 top-0 rounded-full ${segment.current ? "bg-accent" : "bg-accent/70"}`}
+                  className="absolute inset-x-0 top-0 rounded-full bg-progress-fill"
                   style={{ height: `${segment.fill * 100}%` }}
                 />
               </div>
@@ -119,10 +119,11 @@ export default function ReaderLeftSide({
       )}
 
       <div
-        className={`absolute top-2 bottom-2 left-2 z-30 flex flex-col overflow-hidden rounded-[var(--radius-panel)] bg-bg-surface transition-[translate,opacity,box-shadow] duration-[var(--motion-base)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${
+        className={`absolute top-2 bottom-2 left-2 z-30 flex flex-col overflow-hidden rounded-[var(--radius-panel)] bg-bg-surface motion-panel ${
           open ? "" : "pointer-events-none -translate-x-[calc(100%+12px)] opacity-0"
         } ${pinned ? "border border-border shadow-card" : "shadow-popover"}`}
         style={{ width: LEFT_CARD_WIDTH }}
+        data-open={open}
         inert={!open}
         onPointerEnter={clearTimer}
         onPointerLeave={scheduleEndPeek}
