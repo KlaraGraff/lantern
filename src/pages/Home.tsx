@@ -554,7 +554,7 @@ export default function Home() {
         localStorage.setItem(SORT_MODE_STORAGE_KEY, next);
         setSortError(false);
       }}
-      className={`shrink-0 cursor-pointer border border-border bg-bg-surface text-text-primary ${isNarrow ? "h-9 rounded-md px-2 text-[12.5px]" : "h-10 rounded-full px-4 text-[13px]"}`}
+      className={`shrink-0 cursor-pointer border border-border bg-bg-surface text-text-primary ${isNarrow ? "h-9 rounded-md px-2 text-body" : "h-10 rounded-full px-4 text-body"}`}
     >
       <option value="recent">{t("home.sortRecent")}</option>
       <option value="manual">{t("home.sortManual")}</option>
@@ -571,9 +571,9 @@ export default function Home() {
   // gets its own line only while that is on.
   const shelfNotes = (
     <>
-      {(sortMode === "manual" || canMoveBooks) && <p className="mt-2 text-[12px] text-text-muted touch:hidden">{t(canMoveBooks ? sortMode === "recent" ? "home.sortRecentHint" : "home.sortHint" : "home.sortFilteredHint")}</p>}
-      {arranging && <p className="mt-2 hidden text-[12px] text-text-muted touch:block">{t("home.arrangeHint")}</p>}
-      {sortError && <p role="alert" className="mt-2 text-[12px] text-danger-text">{t("home.sortError")}</p>}
+      {(sortMode === "manual" || canMoveBooks) && <p className="mt-2 text-caption text-text-muted touch:hidden">{t(canMoveBooks ? sortMode === "recent" ? "home.sortRecentHint" : "home.sortHint" : "home.sortFilteredHint")}</p>}
+      {arranging && <p className="mt-2 hidden text-caption text-text-muted touch:block">{t("home.arrangeHint")}</p>}
+      {sortError && <p role="alert" className="mt-2 text-caption text-danger-text">{t("home.sortError")}</p>}
     </>
   );
 
@@ -584,7 +584,7 @@ export default function Home() {
       <button
         type="button"
         onClick={handleImport}
-        className="flex aspect-[3/4] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-text-muted/40 px-4 text-center text-[12px] font-medium text-text-muted transition-colors duration-[var(--motion-instant)] hover:border-accent hover:text-accent"
+        className="flex aspect-[3/4] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-text-muted/40 px-4 text-center text-caption font-medium text-text-muted transition-colors duration-[var(--motion-instant)] hover:border-accent hover:text-accent"
       >
         <Upload size={18} />
         {platform.hasDragDrop ? t("home.dropHint") : t("home.importHint")}
@@ -592,7 +592,7 @@ export default function Home() {
       <button
         type="button"
         onClick={() => openSettings("library")}
-        className="mt-2.5 cursor-pointer text-left text-[11.5px] text-text-muted transition-colors hover:text-accent"
+        className="mt-2.5 cursor-pointer text-left text-caption text-text-muted transition-colors hover:text-accent"
       >
         {t("home.findBooks")}
       </button>
@@ -602,17 +602,17 @@ export default function Home() {
   const onBooksChanged = () => { refresh(); refreshCounts(); collections.refresh(); };
   const activeCollectionId = collectionId;
   const shelfBooks = loading ? (
-    <LoadingNote className="text-text-muted text-[14px]">{t("home.loading")}</LoadingNote>
+    <LoadingNote className="text-text-muted text-callout">{t("home.loading")}</LoadingNote>
   ) : booksFailed && displayBooks.length === 0 ? (
     <div role="alert" className="flex flex-col items-center justify-center gap-4 py-16">
-      <p className="text-text-muted text-[14px]">{t("home.loadFailed")}</p>
+      <p className="text-text-muted text-callout">{t("home.loadFailed")}</p>
       <Button variant="secondary" size="md" onClick={() => void refresh()}>
         {t("common.retry")}
       </Button>
     </div>
   ) : displayBooks.length === 0 ? (
     <div className="flex flex-col items-center justify-center gap-4 py-16">
-      <p className="text-text-muted text-[14px]">
+      <p className="text-text-muted text-callout">
         {searchQuery
           ? t("home.noResults")
           : isCollectionFilter
@@ -646,7 +646,7 @@ export default function Home() {
     <div className="shrink-0 mx-page mb-page flex flex-col items-center gap-1.5">
       <button
         onClick={handleImport}
-        className="w-full rounded-lg border border-dashed border-text-muted/40 py-4 flex items-center justify-center gap-2 text-[14px] text-text-secondary hover:border-accent hover:text-accent transition-colors cursor-pointer"
+        className="w-full rounded-lg border border-dashed border-text-muted/40 py-4 flex items-center justify-center gap-2 text-callout text-text-secondary hover:border-accent hover:text-accent transition-colors cursor-pointer"
       >
         <Upload size={16} />
         {/* Same button either way — only the invitation to drop is a lie
@@ -658,7 +658,7 @@ export default function Home() {
           settings tab they have no reason to open. */}
       <button
         onClick={() => openSettings("library")}
-        className="text-[12px] text-text-muted hover:text-accent transition-colors"
+        className="text-caption text-text-muted hover:text-accent transition-colors"
       >
         {t("home.findBooks")}
       </button>
@@ -689,7 +689,7 @@ export default function Home() {
           )}
           <div className="select-none border-b border-border pb-section">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-3 md:flex-nowrap">
-              <h2 className="shrink-0 font-serif text-[18px] font-semibold text-text-primary">{t("home.shelf")}</h2>
+              <h2 className="shrink-0 font-serif text-title font-semibold text-text-primary">{t("home.shelf")}</h2>
               {/* Full-bleed on a phone, so a long row of chips scrolls out
                   from under the screen edge instead of stopping at the gutter. */}
               <div className="order-last -mx-page min-w-0 basis-[calc(100%+2*var(--spacing-page))] px-page md:order-none md:mx-0 md:flex-1 md:basis-auto md:px-0">
@@ -777,10 +777,10 @@ export default function Home() {
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-accent-bg">
               <BookOpen size={28} className="text-accent" />
             </div>
-            <p className="text-[18px] font-semibold text-text-primary">
+            <p className="text-title font-semibold text-text-primary">
               {t("home.dropOverlay")}
             </p>
-            <p className="text-[14px] text-text-muted">{t("home.dropFormats")}</p>
+            <p className="text-callout text-text-muted">{t("home.dropFormats")}</p>
           </div>
         </div>
       )}
@@ -793,7 +793,7 @@ export default function Home() {
         <Toast icon={<Loader size={14} className="shrink-0 animate-spin text-accent" />}>
           <span className="flex flex-col">
             <span className="text-text-primary">{t("home.importing")}</span>
-            {importSlow && <span className="whitespace-normal text-[12px] text-text-muted">{t("home.importingSlow")}</span>}
+            {importSlow && <span className="whitespace-normal text-caption text-text-muted">{t("home.importingSlow")}</span>}
           </span>
         </Toast>
       )}</Presence>
@@ -811,7 +811,7 @@ export default function Home() {
           <span className="flex items-start gap-3">
             <span className="flex min-w-0 max-w-[420px] flex-col">
               <span className="font-medium text-text-primary">{t("home.importError")}</span>
-              <span className="whitespace-normal break-words text-[12px]">{importError}</span>
+              <span className="whitespace-normal break-words text-caption">{importError}</span>
             </span>
             <button
               type="button"

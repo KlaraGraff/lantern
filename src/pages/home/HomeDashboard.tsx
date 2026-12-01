@@ -102,20 +102,20 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
     <div className="flex flex-col gap-5 pb-8 pt-3 md:pt-0">
       <header className="flex items-end justify-between gap-3 md:flex-wrap md:items-center">
         <div className="flex min-w-0 flex-col-reverse gap-0.5 md:flex-row md:items-baseline md:gap-2.5">
-          <h1 data-large-title className="truncate font-serif text-[28px] font-semibold leading-tight tracking-[0.01em] text-text-primary md:text-[24px]">
+          <h1 data-large-title className="truncate font-serif text-display font-semibold leading-tight tracking-[0.01em] text-text-primary md:text-display">
             {userName ? t("home.greeting.withName", { greeting, name: userName }) : greeting}
           </h1>
-          <span className="shrink-0 text-[12.5px] font-medium text-text-muted md:font-normal">{date}</span>
+          <span className="shrink-0 text-body font-medium text-text-muted md:font-normal">{date}</span>
         </div>
         <TitlebarActions className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={openCommandPalette}
-            className="toolbar-search hidden w-[260px] cursor-pointer md:flex text-left text-[13px] text-text-muted"
+            className="toolbar-search hidden w-[260px] cursor-pointer md:flex text-left text-body text-text-muted"
           >
             <Search size={14} className="shrink-0" />
             <span className="flex-1 truncate">{t("palette.placeholder")}</span>
-            <kbd className="rounded border border-border bg-bg-page px-1.5 font-sans text-[10.5px] text-text-muted">
+            <kbd className="rounded border border-border bg-bg-page px-1.5 font-sans text-micro text-text-muted">
               {platform.id === "macos" ? "⌘K" : "Ctrl K"}
             </kbd>
           </button>
@@ -124,7 +124,7 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
             data-haptic="light"
             onClick={onImport}
             aria-label={t("home.import")}
-            className="flex size-10 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent text-[13px] font-semibold text-white shadow-sm transition-colors duration-[var(--motion-instant)] hover:bg-accent-hover md:size-auto md:h-9 md:px-4"
+            className="flex size-10 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent text-body font-semibold text-white shadow-sm transition-colors duration-[var(--motion-instant)] hover:bg-accent-hover md:size-auto md:h-9 md:px-4"
           >
             <Plus size={14} strokeWidth={2.4} className="size-[18px] md:size-[14px]" />
             <span className="hidden md:inline">{t("home.import")}</span>
@@ -134,7 +134,7 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
             data-haptic="light"
             onClick={() => openSettings()}
             aria-label={t("settings.title")}
-            className="flex size-10 cursor-pointer items-center justify-center rounded-full bg-text-primary font-serif text-[14px] font-semibold text-bg-page md:hidden"
+            className="flex size-10 cursor-pointer items-center justify-center rounded-full bg-text-primary font-serif text-callout font-semibold text-bg-page md:hidden"
           >
             {avatarInitials(userName || t("settings.general.displayNameDefault"))}
           </button>
@@ -231,22 +231,22 @@ function ContinueCard({ book, now }: { book: Book; now: Date }) {
           {book.cover_data ? (
             <img src={book.cover_data} alt="" className="h-full w-full object-cover" />
           ) : (
-            <span className="flex h-full items-end p-2.5 text-left font-serif text-[12px] leading-tight text-text-secondary">{book.title}</span>
+            <span className="flex h-full items-end p-2.5 text-left font-serif text-caption leading-tight text-text-secondary">{book.title}</span>
           )}
         </button>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <div className="text-[11px] font-semibold tracking-[0.08em] text-accent-text">
+          <div className="text-caption font-semibold tracking-[0.08em] text-accent-text">
             {t("home.continue.eyebrow", { when: lastReadLabel })}
           </div>
-          <div className="truncate font-serif text-[19px] font-semibold leading-tight text-text-primary md:text-[22px]">{book.title}</div>
-          <div className="truncate text-[12.5px] text-text-secondary">
+          <div className="truncate font-serif text-title font-semibold leading-tight text-text-primary md:text-headline">{book.title}</div>
+          <div className="truncate text-body text-text-secondary">
             {[book.author, chapterWords?.chapter].filter(Boolean).join(" · ")}
           </div>
           <div className="mt-0.5 flex items-center gap-2.5">
             <div className="h-1 flex-1 overflow-hidden rounded-full bg-bg-input">
               <div className="h-full rounded-full bg-accent transition-[width] duration-[var(--motion-base)]" style={{ width: `${progress}%` }} />
             </div>
-            <span className="shrink-0 text-[11.5px] tabular-nums text-text-secondary">
+            <span className="shrink-0 text-caption tabular-nums text-text-secondary">
               {leftLabel ? `${progress}% · ${leftLabel}` : `${progress}%`}
             </span>
           </div>
@@ -254,14 +254,14 @@ function ContinueCard({ book, now }: { book: Book; now: Date }) {
             <button
               type="button"
               onClick={resume}
-              className="h-[34px] cursor-pointer rounded-[9px] bg-text-primary px-4 text-[13px] font-semibold text-bg-page transition-opacity duration-[var(--motion-instant)] hover:opacity-90"
+              className="h-[34px] cursor-pointer rounded-[9px] bg-text-primary px-4 text-body font-semibold text-bg-page transition-opacity duration-[var(--motion-instant)] hover:opacity-90"
             >
               {t("home.continue.resume")}
             </button>
             <button
               type="button"
               onClick={() => navigate(`/book/${book.id}`)}
-              className="h-[34px] cursor-pointer rounded-[9px] border border-border px-3.5 text-[13px] text-text-secondary transition-colors duration-[var(--motion-instant)] hover:bg-bg-input"
+              className="h-[34px] cursor-pointer rounded-[9px] border border-border px-3.5 text-body text-text-secondary transition-colors duration-[var(--motion-instant)] hover:bg-bg-input"
             >
               {t("home.continue.bookPage")}
             </button>
@@ -273,14 +273,14 @@ function ContinueCard({ book, now }: { book: Book; now: Date }) {
           aria-label={t("home.continue.chapterLabel")}
           className="hidden w-[320px] shrink-0 flex-col gap-2 border-l border-border-light bg-bg-page px-5 py-5 md:flex"
         >
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-text-muted">
+          <div className="flex items-center gap-1.5 text-caption font-semibold tracking-[0.06em] text-text-muted">
             <Sparkles size={12} className="text-accent" />
             {t("home.continue.chapterLabel")}
           </div>
-          <p className="line-clamp-2 font-serif text-[14px] leading-snug text-text-primary">{chapterWords.chapter}</p>
+          <p className="line-clamp-2 font-serif text-callout leading-snug text-text-primary">{chapterWords.chapter}</p>
           <div className="mt-auto flex flex-wrap gap-1.5">
             {chapterWords.words.map((word) => (
-              <span key={word} className="rounded-full border border-border bg-bg-surface px-2 py-0.5 font-serif text-[12px] text-text-secondary">
+              <span key={word} className="rounded-full border border-border bg-bg-surface px-2 py-0.5 font-serif text-caption text-text-secondary">
                 {word}
               </span>
             ))}
@@ -308,8 +308,8 @@ function TodayTile({ icon, title, detail, onClick, accent = false }: {
         {icon}
       </span>
       <span className="flex w-full min-w-0 flex-1 flex-col gap-1">
-        <span className="line-clamp-2 break-keep text-[12.5px] font-semibold leading-snug text-text-primary md:truncate md:text-[13.5px] md:leading-normal">{title}</span>
-        {typeof detail === "string" ? <span className="truncate text-[11.5px] text-text-muted">{detail}</span> : detail}
+        <span className="line-clamp-2 break-keep text-body font-semibold leading-snug text-text-primary md:truncate md:text-body md:leading-normal">{title}</span>
+        {typeof detail === "string" ? <span className="truncate text-caption text-text-muted">{detail}</span> : detail}
       </span>
     </button>
   );

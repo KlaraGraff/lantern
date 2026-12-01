@@ -121,20 +121,20 @@ function ReviewPanel({
         <div>
           <div className="flex items-center gap-2">
             <Sparkles size={15} className="text-accent" aria-hidden="true" />
-            <h2 id="reading-review-heading" className="text-[13px] font-semibold text-text-primary">
+            <h2 id="reading-review-heading" className="text-body font-semibold text-text-primary">
               {labels.aiReviewHeading}
             </h2>
-            <span className="rounded-full bg-accent-bg px-2 py-0.5 text-[10px] font-semibold text-accent-text">
+            <span className="rounded-full bg-accent-bg px-2 py-0.5 text-micro font-semibold text-accent-text">
               {labels.aiBadge}
             </span>
           </div>
-          <p className="mt-1.5 text-[11px] leading-5 text-text-muted">{labels.aiReviewDescription}</p>
+          <p className="mt-1.5 text-caption leading-5 text-text-muted">{labels.aiReviewDescription}</p>
         </div>
         <button
           type="button"
           onClick={onGenerate}
           disabled={generating}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 text-[11px] font-medium text-white disabled:cursor-wait disabled:opacity-60 touch:h-11 touch:px-4"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 text-caption font-medium text-white disabled:cursor-wait disabled:opacity-60 touch:h-11 touch:px-4"
         >
           <RefreshCw size={13} className={generating ? "animate-spin" : ""} aria-hidden="true" />
           {generating ? labels.aiGenerating : review || pendingReason ? labels.aiRefresh : labels.aiGenerate}
@@ -143,8 +143,8 @@ function ReviewPanel({
 
       {review ? (
         <div className="mt-4 rounded-lg bg-bg-input px-4 py-3">
-          <p className="whitespace-pre-wrap font-serif text-[15px] leading-7 text-text-secondary">{review.narrative}</p>
-          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-text-muted">
+          <p className="whitespace-pre-wrap font-serif text-subhead leading-7 text-text-secondary">{review.narrative}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-text-muted">
             <span>{labels.aiGeneratedBy}</span>
             <span>{review.providerName}</span>
             <span aria-hidden="true">·</span>
@@ -161,13 +161,13 @@ function ReviewPanel({
           re-discovered on a later visit. */}
       {showPending ? (
         <div className="mt-4 rounded-lg border border-dashed border-border bg-bg-input px-4 py-3">
-          <p className="text-[11.5px] font-medium text-text-primary">{labels.aiPendingTitle}</p>
-          <p className="mt-1 text-[11px] leading-5 text-text-muted">{reasonText(pendingReason)}</p>
+          <p className="text-caption font-medium text-text-primary">{labels.aiPendingTitle}</p>
+          <p className="mt-1 text-caption leading-5 text-text-muted">{reasonText(pendingReason)}</p>
         </div>
       ) : null}
 
       {errorText ? (
-        <div role="alert" className="mt-3 flex items-start gap-2 rounded-lg border border-danger-border bg-danger-bg px-3 py-2.5 text-[11px] text-danger-text">
+        <div role="alert" className="mt-3 flex items-start gap-2 rounded-lg border border-danger-border bg-danger-bg px-3 py-2.5 text-caption text-danger-text">
           <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>{errorText}</span>
           {review ? <span className="ml-auto shrink-0 text-text-muted">{labels.aiCachedNotice}</span> : null}
@@ -175,7 +175,7 @@ function ReviewPanel({
       ) : null}
 
       {!provider.configured && !errorText ? (
-        <p className="mt-3 text-[10px] text-text-muted">{labels.aiNotConfigured}</p>
+        <p className="mt-3 text-caption text-text-muted">{labels.aiNotConfigured}</p>
       ) : null}
 
       {/* Never a dialog and never a nag. The offer appears in the place the
@@ -183,8 +183,8 @@ function ReviewPanel({
           refusal retires it for good. */}
       {autoOffer?.recommend ? (
         <div className="mt-4 flex items-center gap-3 rounded-lg border border-accent-bg bg-accent-bg px-3.5 py-3">
-          <div className="min-w-0 flex-1 text-[11px] leading-[1.55] text-text-secondary">
-            <b className="mb-0.5 block text-[11.5px] font-semibold text-accent-text">
+          <div className="min-w-0 flex-1 text-caption leading-[1.55] text-text-secondary">
+            <b className="mb-0.5 block text-caption font-semibold text-accent-text">
               {labels.autoOfferTitle(autoOffer.manualRuns)}
             </b>
             {autoOffer.typicalTokens === null
@@ -194,14 +194,14 @@ function ReviewPanel({
           <button
             type="button"
             onClick={onDeclineAuto}
-            className="shrink-0 rounded px-1.5 py-1 text-[11px] text-text-muted hover:text-text-primary"
+            className="shrink-0 rounded px-1.5 py-1 text-caption text-text-muted hover:text-text-primary"
           >
             {labels.autoOfferDecline}
           </button>
           <button
             type="button"
             onClick={onAcceptAuto}
-            className="inline-flex h-7 shrink-0 items-center rounded-full bg-accent px-2.5 text-[11px] font-medium text-white"
+            className="inline-flex h-7 shrink-0 items-center rounded-full bg-accent px-2.5 text-caption font-medium text-white"
           >
             {labels.autoOfferAccept}
           </button>
@@ -223,12 +223,12 @@ function BookHistory({
   return (
     <section aria-labelledby="reading-history-heading">
       <div className="mb-3">
-        <h2 id="reading-history-heading" className="text-[13px] font-semibold text-text-primary">{labels.historyHeading}</h2>
-        <p className="mt-1 text-[10px] text-text-muted">{labels.historyDescription}</p>
+        <h2 id="reading-history-heading" className="text-body font-semibold text-text-primary">{labels.historyHeading}</h2>
+        <p className="mt-1 text-caption text-text-muted">{labels.historyDescription}</p>
       </div>
       <div className="overflow-hidden rounded-xl border border-border bg-bg-surface">
         {books.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[11px] text-text-muted">{labels.noHistoryInView}</p>
+          <p className="px-4 py-6 text-center text-caption text-text-muted">{labels.noHistoryInView}</p>
         ) : null}
         {books.map((book) => {
           const progressPercent = Math.round(Math.max(0, Math.min(1, book.progress)) * 100);
@@ -244,21 +244,21 @@ function BookHistory({
               {book.coverData ? <img src={book.coverData} alt="" className="h-full w-full object-cover" /> : <BookOpen size={17} aria-hidden="true" />}
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-[12px] font-medium text-text-primary">{book.title}</span>
-              {book.author ? <span className="mt-0.5 block truncate text-[10px] text-text-muted">{book.author}</span> : null}
+              <span className="block truncate text-caption font-medium text-text-primary">{book.title}</span>
+              {book.author ? <span className="mt-0.5 block truncate text-caption text-text-muted">{book.author}</span> : null}
               <span className="mt-2 block h-1 overflow-hidden rounded-full bg-bg-input">
                 <span
                   className="block h-full rounded-full bg-accent/65"
                   style={{ width: `${Math.max(3, progressPercent)}%` }}
                 />
               </span>
-              <span className="mt-1 block text-[9px] text-text-muted">
+              <span className="mt-1 block text-caption text-text-muted">
                 {labels.progressLabel} {progressPercent}%
               </span>
             </span>
             <span className="text-right">
-              <span className="block font-serif text-[15px] text-text-primary">{labels.formatDuration(book.activeSeconds)}</span>
-              <span className="mt-1 block text-[9px] text-text-muted">{labels.sessionCountLabel(book.sessionCount)}</span>
+              <span className="block font-serif text-subhead text-text-primary">{labels.formatDuration(book.activeSeconds)}</span>
+              <span className="mt-1 block text-caption text-text-muted">{labels.sessionCountLabel(book.sessionCount)}</span>
             </span>
           </button>
           );
@@ -326,8 +326,8 @@ function ReadingCalendar({ days, labels }: { days: ReadingStatsCalendarDay[]; la
   return (
     <section aria-labelledby="reading-calendar-heading">
       <div className="mb-3">
-        <h2 id="reading-calendar-heading" className="text-[13px] font-semibold text-text-primary">{labels.calendarHeading}</h2>
-        <p className="mt-1 text-[10px] text-text-muted">{labels.calendarDescription}</p>
+        <h2 id="reading-calendar-heading" className="text-body font-semibold text-text-primary">{labels.calendarHeading}</h2>
+        <p className="mt-1 text-caption text-text-muted">{labels.calendarDescription}</p>
       </div>
       <div ref={containerRef} className="relative rounded-xl border border-border bg-bg-surface p-4 md:p-5">
         {days.length ? (
@@ -363,15 +363,15 @@ function ReadingCalendar({ days, labels }: { days: ReadingStatsCalendarDay[]; la
         ) : (
           <div className="py-16 text-center">
             <CalendarDays size={25} className="mx-auto text-text-muted" aria-hidden="true" />
-            <p className="mt-3 text-[12px] font-medium text-text-primary">{labels.noCalendarActivity}</p>
-            <p className="mt-1 text-[10px] text-text-muted">{labels.noCalendarActivityDescription}</p>
+            <p className="mt-3 text-caption font-medium text-text-primary">{labels.noCalendarActivity}</p>
+            <p className="mt-1 text-caption text-text-muted">{labels.noCalendarActivityDescription}</p>
           </div>
         )}
 
         {hoveredDay ? (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-[#18181B]/90 px-2.5 py-1.5 text-[11px] leading-4 text-white shadow-popover"
+            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-[#18181B]/90 px-2.5 py-1.5 text-caption leading-4 text-white shadow-popover"
             style={{ left: hover!.left, top: hover!.top - 6 }}
           >
             {`${labels.formatDate(hoveredDay.date)} · ${labels.formatDuration(hoveredDay.activeSeconds)}`}
@@ -381,12 +381,12 @@ function ReadingCalendar({ days, labels }: { days: ReadingStatsCalendarDay[]; la
         {selected ? (
           <div className="mt-4 rounded-lg bg-bg-input px-4 py-3" aria-live="polite">
             <div className="flex items-baseline justify-between gap-3">
-              <strong className="text-[12px] text-text-primary">{labels.formatDate(selected.date)}</strong>
-              <span className="font-serif text-[15px] text-accent-text">{labels.formatDuration(selected.activeSeconds)}</span>
+              <strong className="text-caption text-text-primary">{labels.formatDate(selected.date)}</strong>
+              <span className="font-serif text-subhead text-accent-text">{labels.formatDuration(selected.activeSeconds)}</span>
             </div>
             <ul className="mt-2 divide-y divide-border">
               {selected.sessions.map((session, index) => (
-                <li key={`${session.bookId}-${session.startedAt}-${index}`} className="flex items-center justify-between gap-3 py-2 text-[10px]">
+                <li key={`${session.bookId}-${session.startedAt}-${index}`} className="flex items-center justify-between gap-3 py-2 text-caption">
                   <span className="truncate text-text-secondary">{session.title}</span>
                   <span className="shrink-0 text-text-muted">
                     {labels.formatTime(session.startedAt)}–{labels.formatTime(session.endedAt)} · {labels.formatDuration(session.activeSeconds)}
@@ -434,8 +434,8 @@ function LearningTrendChart({
 
   return (
     <div>
-      <h3 className="text-[11.5px] font-semibold text-text-primary">{labels.learningTrendTitle}</h3>
-      <p className="mt-0.5 text-[10px] text-text-muted">{labels.learningTrendDescription(granularity)}</p>
+      <h3 className="text-caption font-semibold text-text-primary">{labels.learningTrendTitle}</h3>
+      <p className="mt-0.5 text-caption text-text-muted">{labels.learningTrendDescription(granularity)}</p>
       <div className="mt-2.5 flex h-24 items-end gap-0.5 border-b border-border">
         {trend.map((bucket) => {
           const isPeak = peak > 0 && bucket.count === peak;
@@ -456,7 +456,7 @@ function LearningTrendChart({
             >
               <div className="relative w-full" style={{ height: `${heightPx}px` }}>
                 {isPeak ? (
-                  <span className="pointer-events-none absolute inset-x-0 -top-3.5 text-center text-[9px] font-semibold text-text-secondary">
+                  <span className="pointer-events-none absolute inset-x-0 -top-3.5 text-center text-micro font-semibold text-text-secondary">
                     {bucket.count}
                   </span>
                 ) : null}
@@ -473,12 +473,12 @@ function LearningTrendChart({
         })}
       </div>
       {axisDates.length ? (
-        <div className="mt-1.5 flex justify-between text-[9px] text-text-muted">
+        <div className="mt-1.5 flex justify-between text-micro text-text-muted">
           {axisDates.map((bucket) => <span key={bucket!.date}>{labels.formatDate(bucket!.date)}</span>)}
         </div>
       ) : null}
       {selectedBucket ? (
-        <p className="mt-1.5 text-[10px] text-text-secondary" aria-live="polite">
+        <p className="mt-1.5 text-caption text-text-secondary" aria-live="polite">
           {labels.learningTrendTooltip(labels.formatDate(selectedBucket.date), selectedBucket.count)}
         </p>
       ) : null}
@@ -510,14 +510,14 @@ function LearningMasteryDistribution({
 
   return (
     <div className="mt-5">
-      <h3 className="text-[11.5px] font-semibold text-text-primary">{labels.learningDistributionTitle(distribution.total, scoped)}</h3>
-      <p className="mt-0.5 text-[10px] text-text-muted">{labels.learningDistributionDescription}</p>
+      <h3 className="text-caption font-semibold text-text-primary">{labels.learningDistributionTitle(distribution.total, scoped)}</h3>
+      <p className="mt-0.5 text-caption text-text-muted">{labels.learningDistributionDescription}</p>
       <div className="mt-2.5 flex h-[22px] gap-0.5 overflow-hidden rounded-md">
         {tiers.filter((tier) => tier.count > 0).map((tier) => (
           <i key={tier.key} className="block h-full rounded-sm" style={{ flex: tier.count, background: tier.color }} />
         ))}
       </div>
-      <div className="mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1.5 text-[10.5px] text-text-secondary">
+      <div className="mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1.5 text-micro text-text-secondary">
         {tiers.map((tier) => (
           <span key={tier.key} className="inline-flex items-center gap-1.5">
             <i className="inline-block size-[9px] rounded-[2.5px]" style={{ background: tier.color }} aria-hidden="true" />
@@ -556,14 +556,14 @@ function LearningView({
   return (
     <section aria-labelledby="reading-learning-heading">
       <div className="mb-3">
-        <h2 id="reading-learning-heading" className="text-[13px] font-semibold text-text-primary">{labels.learningHeading(scoped)}</h2>
-        <p className="mt-1 text-[10px] text-text-muted">{labels.learningDescription(scoped)}</p>
+        <h2 id="reading-learning-heading" className="text-body font-semibold text-text-primary">{labels.learningHeading(scoped)}</h2>
+        <p className="mt-1 text-caption text-text-muted">{labels.learningDescription(scoped)}</p>
       </div>
 
       {isEmpty ? (
         <div className="rounded-xl border border-dashed border-border px-5 py-6 text-center">
-          <p className="text-[11.5px] font-medium text-text-primary">{labels.learningEmptyTitle}</p>
-          <p className="mx-auto mt-1.5 max-w-sm whitespace-pre-line text-[10px] leading-5 text-text-muted">{labels.learningEmptyDescription}</p>
+          <p className="text-caption font-medium text-text-primary">{labels.learningEmptyTitle}</p>
+          <p className="mx-auto mt-1.5 max-w-sm whitespace-pre-line text-caption leading-5 text-text-muted">{labels.learningEmptyDescription}</p>
         </div>
       ) : (
         <div className="rounded-xl border border-border bg-bg-surface p-4 md:p-5">
@@ -572,20 +572,20 @@ function LearningView({
               strip nobody finishes. The rules move with the shape. */}
           <div className="grid grid-cols-2 md:grid-cols-4">
             <div className="border-b border-border-light pr-3 pb-3 md:border-b-0 md:pr-4 md:pb-0">
-              <strong className="block font-serif text-[19px] font-medium text-text-primary">{learning.lookupCount}</strong>
-              <span className="mt-0.5 block text-[10px] text-text-muted">{labels.learningLookupCount}</span>
+              <strong className="block font-serif text-title font-medium text-text-primary">{learning.lookupCount}</strong>
+              <span className="mt-0.5 block text-caption text-text-muted">{labels.learningLookupCount}</span>
             </div>
             <div className="border-b border-l border-border-light pl-3 pb-3 md:border-b-0 md:px-4 md:pb-0">
-              <strong className="block font-serif text-[19px] font-medium text-text-primary">{learning.newWordsCount}</strong>
-              <span className="mt-0.5 block text-[10px] text-text-muted">{labels.learningNewWords}</span>
+              <strong className="block font-serif text-title font-medium text-text-primary">{learning.newWordsCount}</strong>
+              <span className="mt-0.5 block text-caption text-text-muted">{labels.learningNewWords}</span>
             </div>
             <div className="pr-3 pt-3 md:border-l md:border-border-light md:px-4 md:pt-0">
-              <strong className="block font-serif text-[19px] font-medium text-text-primary">{learning.masteredCount}</strong>
-              <span className="mt-0.5 block text-[10px] text-text-muted">{labels.learningMastered}</span>
+              <strong className="block font-serif text-title font-medium text-text-primary">{learning.masteredCount}</strong>
+              <span className="mt-0.5 block text-caption text-text-muted">{labels.learningMastered}</span>
             </div>
             <div className="border-l border-border-light pl-3 pt-3 md:pl-4 md:pt-0">
-              <strong className="block font-serif text-[19px] font-medium text-text-primary">{learning.dueForReviewCount}</strong>
-              <span className="mt-0.5 flex flex-wrap items-center gap-x-1 text-[10px] text-text-muted">
+              <strong className="block font-serif text-title font-medium text-text-primary">{learning.dueForReviewCount}</strong>
+              <span className="mt-0.5 flex flex-wrap items-center gap-x-1 text-caption text-text-muted">
                 {labels.learningDueForReview}
                 <button
                   type="button"
@@ -606,7 +606,7 @@ function LearningView({
 
           <LearningMasteryDistribution distribution={learning.masteryDistribution} scoped={scoped} labels={labels} />
 
-          <p className="mt-4 border-t border-border-light pt-3 text-[10px] leading-[1.7] text-text-muted">{labels.learningFootnote}</p>
+          <p className="mt-4 border-t border-border-light pt-3 text-caption leading-[1.7] text-text-muted">{labels.learningFootnote}</p>
         </div>
       )}
     </section>
@@ -633,7 +633,7 @@ function Modal({ title, onClose, children }: { title: string; onClose(): void; c
     }}>
       <section role="dialog" aria-modal="true" aria-labelledby="reading-stats-modal-title" className="motion-dialog surface-dialog w-full max-w-md p-4 md:p-5">
         <div className="flex items-center justify-between gap-4">
-          <h2 id="reading-stats-modal-title" className="text-[15px] font-semibold text-text-primary">{title}</h2>
+          <h2 id="reading-stats-modal-title" className="text-subhead font-semibold text-text-primary">{title}</h2>
           <button ref={closeRef} type="button" onClick={onClose} className="grid size-8 place-items-center rounded-full text-text-muted hover:bg-bg-input touch:size-11">
             <X size={16} aria-hidden="true" />
           </button>
@@ -676,22 +676,22 @@ function LevelObservationRow({
   return (
     <section aria-labelledby="level-observation-heading">
       <div className="mb-3">
-        <h2 id="level-observation-heading" className="text-[13px] font-semibold text-text-primary">
+        <h2 id="level-observation-heading" className="text-body font-semibold text-text-primary">
           {labels.levelHeading}
         </h2>
-        <p className="mt-1 text-[10.5px] text-text-muted">{labels.levelDescription}</p>
+        <p className="mt-1 text-caption text-text-muted">{labels.levelDescription}</p>
       </div>
       <div className="rounded-xl border border-border bg-bg-surface p-4 md:p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-1">
-          <h3 className="text-[12.5px] font-semibold text-text-primary">
+          <h3 className="text-body font-semibold text-text-primary">
             {labels.levelDeclared(observation.declaredLevel)}
           </h3>
-          <span className="shrink-0 text-[10.5px] text-text-muted">
+          <span className="shrink-0 text-caption text-text-muted">
             {labels.levelBasis(observation.windowDays)}
           </span>
         </div>
 
-        <p className="mt-2.5 max-w-[660px] font-serif text-[15px] leading-7 text-text-secondary">
+        <p className="mt-2.5 max-w-[660px] font-serif text-subhead leading-7 text-text-secondary">
           {splitEmphasis(labels.levelBody(observation)).map((part, index) => (
             part.emphasis
               ? <strong key={index} className="font-semibold text-text-primary">{part.text}</strong>
@@ -702,11 +702,11 @@ function LevelObservationRow({
         {topicalNote ? (
           // Why the totals above may undercount the record the reader can
           // see: screened-out lookups are named, never silently dropped.
-          <p className="mt-2 max-w-[640px] text-[11.5px] leading-[1.8] text-text-muted">{topicalNote}</p>
+          <p className="mt-2 max-w-[640px] text-caption leading-[1.8] text-text-muted">{topicalNote}</p>
         ) : null}
 
         {effect ? (
-          <p className="mt-2.5 max-w-[640px] text-[11.5px] leading-[1.8] text-text-secondary">{effect}</p>
+          <p className="mt-2.5 max-w-[640px] text-caption leading-[1.8] text-text-secondary">{effect}</p>
         ) : null}
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -715,14 +715,14 @@ function LevelObservationRow({
               <button
                 type="button"
                 onClick={() => onApply(suggested)}
-                className="h-8 rounded-full border border-border bg-bg-surface px-3 text-[12px] text-text-secondary hover:bg-bg-input touch:h-11 touch:px-3.5"
+                className="h-8 rounded-full border border-border bg-bg-surface px-3 text-caption text-text-secondary hover:bg-bg-input touch:h-11 touch:px-3.5"
               >
                 {labels.levelApply(suggested)}
               </button>
-              <button type="button" onClick={onKeep} className="h-8 rounded-full px-3 text-[12px] text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
+              <button type="button" onClick={onKeep} className="h-8 rounded-full px-3 text-caption text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
                 {labels.levelKeep(observation.declaredLevel)}
               </button>
-              <button type="button" onClick={onStop} className="h-8 rounded-full px-3 text-[12px] text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
+              <button type="button" onClick={onStop} className="h-8 rounded-full px-3 text-caption text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
                 {labels.levelStop}
               </button>
             </>
@@ -732,17 +732,17 @@ function LevelObservationRow({
             // Without it this variant would be the one row on the page the
             // reader cannot get rid of.
             <>
-              <button type="button" onClick={onOpenSettings} className="h-8 rounded-full px-3 text-[12px] text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
+              <button type="button" onClick={onOpenSettings} className="h-8 rounded-full px-3 text-caption text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
                 {labels.levelOpenSettings}
               </button>
-              <button type="button" onClick={onStop} className="h-8 rounded-full px-3 text-[12px] text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
+              <button type="button" onClick={onStop} className="h-8 rounded-full px-3 text-caption text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
                 {labels.levelStop}
               </button>
             </>
           )}
         </div>
 
-        <p className="mt-3 border-t border-border-light pt-3 text-[10px] leading-[1.7] text-text-muted">
+        <p className="mt-3 border-t border-border-light pt-3 text-caption leading-[1.7] text-text-muted">
           {labels.levelRules(observation).join(" ")}
         </p>
       </div>
@@ -895,7 +895,7 @@ export default function ReadingStats({
 
   if (loading && !dashboard) {
     return (
-      <div className="relative grid h-full place-items-center bg-bg-surface text-[12px] text-text-muted" role="status">
+      <div className="relative grid h-full place-items-center bg-bg-surface text-caption text-text-muted" role="status">
         {labels.loading}
       </div>
     );
@@ -906,8 +906,8 @@ export default function ReadingStats({
       <div className="relative grid h-full place-items-center bg-bg-surface">
         <div className="text-center" role="alert">
           <AlertCircle size={24} className="mx-auto text-danger-text" aria-hidden="true" />
-          <p className="mt-3 text-[12px] text-text-secondary">{labels.loadFailed}</p>
-          <button type="button" onClick={() => setReloadKey((value) => value + 1)} className="mt-3 h-8 rounded-full bg-accent px-3 text-[11px] text-white touch:h-11 touch:px-4">{labels.retry}</button>
+          <p className="mt-3 text-caption text-text-secondary">{labels.loadFailed}</p>
+          <button type="button" onClick={() => setReloadKey((value) => value + 1)} className="mt-3 h-8 rounded-full bg-accent px-3 text-caption text-white touch:h-11 touch:px-4">{labels.retry}</button>
         </div>
       </div>
     );
@@ -918,9 +918,9 @@ export default function ReadingStats({
       <div className="relative grid h-full place-items-center bg-bg-surface px-6 text-center">
         <div className="max-w-md">
           <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-accent-bg text-accent"><BookOpen size={27} aria-hidden="true" /></span>
-          <h1 className="mt-5 font-serif text-[21px] font-semibold text-text-primary">{labels.emptyTitle}</h1>
-          <p className="mt-2 text-[11px] leading-6 text-text-muted">{labels.emptyDescription}</p>
-          <p className="mt-5 border-t border-border pt-4 text-[10px] leading-5 text-text-muted">{labels.emptyRule}</p>
+          <h1 className="mt-5 font-serif text-headline font-semibold text-text-primary">{labels.emptyTitle}</h1>
+          <p className="mt-2 text-caption leading-6 text-text-muted">{labels.emptyDescription}</p>
+          <p className="mt-5 border-t border-border pt-4 text-caption leading-5 text-text-muted">{labels.emptyRule}</p>
         </div>
       </div>
     );
@@ -945,8 +945,8 @@ export default function ReadingStats({
       <section className="grid grid-cols-2 border-y border-border py-4 md:grid-cols-4">
         {metrics.map(([value, label], index) => (
           <div key={label} className={OVERVIEW_CELL[index]}>
-            <strong className="block font-serif text-[24px] font-medium">{value}</strong>
-            <span className="mt-1 block text-[10px] text-text-muted">{label}</span>
+            <strong className="block font-serif text-display font-medium">{value}</strong>
+            <span className="mt-1 block text-caption text-text-muted">{label}</span>
           </div>
         ))}
       </section>
@@ -960,7 +960,7 @@ export default function ReadingStats({
         : <LearningView learning={dashboard.learning} scoped={bookId !== null} labels={labels} onOpenReview={onOpenReview} />}
 
       {loadError ? (
-        <div role="status" className="flex items-center gap-2 rounded-lg bg-danger-bg px-3 py-2 text-[10px] text-danger-text">
+        <div role="status" className="flex items-center gap-2 rounded-lg bg-danger-bg px-3 py-2 text-caption text-danger-text">
           <AlertCircle size={13} aria-hidden="true" />{labels.loadFailed}
           <button type="button" onClick={() => setReloadKey((value) => value + 1)} className="ml-auto underline">{labels.retry}</button>
         </div>
@@ -983,26 +983,26 @@ export default function ReadingStats({
 
     <Presence>{privacyOpen ? (
       <Modal title={labels.privacyTitle} onClose={() => setPrivacyOpen(false)}>
-        <p className="mt-2 text-[11px] leading-5 text-text-muted">{labels.privacyDescription}</p>
-        <ul className="mt-4 divide-y divide-border text-[11px] leading-5 text-text-secondary">
+        <p className="mt-2 text-caption leading-5 text-text-muted">{labels.privacyDescription}</p>
+        <ul className="mt-4 divide-y divide-border text-caption leading-5 text-text-secondary">
           {[labels.privacyLocalFacts, labels.privacyAiScope, labels.privacyNoSocial, labels.privacySessionRule].map((item) => (
             <li key={item} className="py-3">{item}</li>
           ))}
         </ul>
-        <button type="button" onClick={() => setPrivacyOpen(false)} className="mt-4 h-8 w-full rounded-full bg-accent text-[11px] font-medium text-white touch:h-11">{labels.close}</button>
+        <button type="button" onClick={() => setPrivacyOpen(false)} className="mt-4 h-8 w-full rounded-full bg-accent text-caption font-medium text-white touch:h-11">{labels.close}</button>
       </Modal>
     ) : null}</Presence>
 
     <Presence>{disclosureOpen ? (
       <Modal title={labels.aiDisclosureTitle} onClose={() => setDisclosureOpen(false)}>
-        <p className="mt-2 text-[11px] leading-5 text-text-muted">{labels.aiDisclosureDescription}</p>
-        <dl className="mt-4 space-y-3 rounded-lg bg-bg-input p-4 text-[10px] leading-5">
+        <p className="mt-2 text-caption leading-5 text-text-muted">{labels.aiDisclosureDescription}</p>
+        <dl className="mt-4 space-y-3 rounded-lg bg-bg-input p-4 text-caption leading-5">
           <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureProvider}</dt><dd className="text-text-muted">{provider.name} · {provider.model}</dd></div>
           <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureData}</dt><dd className="text-text-muted">{labels.aiDisclosureDataValue}</dd></div>
           <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureExcludes}</dt><dd className="text-text-muted">{labels.aiDisclosureExcludesValue}</dd></div>
           <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureBilling}</dt><dd className="text-text-muted">{provider.billingNotice}</dd></div>
         </dl>
-        <button type="button" onClick={() => void confirmDisclosure()} className="mt-4 h-8 w-full rounded-full bg-accent text-[11px] font-medium text-white touch:h-11">{labels.aiDisclosureConfirm}</button>
+        <button type="button" onClick={() => void confirmDisclosure()} className="mt-4 h-8 w-full rounded-full bg-accent text-caption font-medium text-white touch:h-11">{labels.aiDisclosureConfirm}</button>
       </Modal>
     ) : null}</Presence>
     </>
@@ -1017,18 +1017,18 @@ export default function ReadingStats({
         <header className={`sticky top-0 z-20 flex flex-col items-stretch justify-between gap-3 border-b border-border bg-bg-surface/95 px-4 pb-3 backdrop-blur md:min-h-[104px] md:flex-row md:items-end md:gap-6 md:px-8 md:pb-4 ${TOP_INSET}`}>
           <div className="flex min-w-0 items-start">
             <div className="min-w-0">
-            <h1 className="text-[19px] font-semibold md:text-[23px]">{labels.title}</h1>
-            <p className="mt-1 text-[11px] text-text-muted">{view === "history" ? labels.subtitleHistory : view === "calendar" ? labels.subtitleCalendar : labels.subtitleLearning}</p>
+            <h1 className="text-title font-semibold md:text-headline">{labels.title}</h1>
+            <p className="mt-1 text-caption text-text-muted">{view === "history" ? labels.subtitleHistory : view === "calendar" ? labels.subtitleCalendar : labels.subtitleLearning}</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 md:justify-end">
-            <select value={bookId ?? ""} onChange={(event) => setBookId(event.target.value || null)} className="h-8 max-w-full rounded-lg border border-border bg-bg-surface px-2.5 text-[11px] text-text-secondary touch:h-11">
+            <select value={bookId ?? ""} onChange={(event) => setBookId(event.target.value || null)} className="h-8 max-w-full rounded-lg border border-border bg-bg-surface px-2.5 text-caption text-text-secondary touch:h-11">
               <option value="">{labels.allBooks}</option>
               {knownBooks.map((book) => <option key={book.bookId} value={book.bookId}>{book.title}</option>)}
             </select>
             <div className="flex rounded-lg border border-border bg-bg-input p-0.5" role="group">
               {(["last30Days", "year", "all"] as const).map((value) => (
-                <button key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)} className={`h-7 rounded-full px-2.5 text-[10px] touch:h-10 touch:px-3 touch:text-[11px] ${range === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted"}`}>
+                <button key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)} className={`h-7 rounded-full px-2.5 text-caption touch:h-10 touch:px-3 touch:text-caption ${range === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted"}`}>
                   {value === "last30Days" ? labels.last30Days : value === "year" ? labels.thisYear : labels.allTime}
                 </button>
               ))}
@@ -1038,7 +1038,7 @@ export default function ReadingStats({
             </button>
             <div className="flex rounded-lg border border-accent/25 bg-accent-bg p-0.5" role="group">
               {(["history", "calendar", "learning"] as const).map((value) => (
-                <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)} className={`h-7 rounded-full px-2.5 text-[10px] touch:h-10 touch:px-3 touch:text-[11px] ${view === value ? "bg-bg-surface font-medium text-accent-text shadow-sm" : "text-text-muted"}`}>
+                <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)} className={`h-7 rounded-full px-2.5 text-caption touch:h-10 touch:px-3 touch:text-caption ${view === value ? "bg-bg-surface font-medium text-accent-text shadow-sm" : "text-text-muted"}`}>
                   {value === "history" ? labels.historyView : value === "calendar" ? labels.calendarView : labels.learningView}
                 </button>
               ))}

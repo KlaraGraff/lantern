@@ -214,10 +214,10 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
       <main className="flex min-w-0 flex-1 flex-col bg-bg-surface">
         <div className="flex flex-1 flex-col items-center justify-center gap-3">
           {loading ? (
-            <p className="text-[13px] text-text-muted">{t("home.loading")}</p>
+            <p className="text-body text-text-muted">{t("home.loading")}</p>
           ) : (
             <>
-              <p className="text-[13px] text-text-muted">{t("profile.loadFailed")}</p>
+              <p className="text-body text-text-muted">{t("profile.loadFailed")}</p>
               <Button variant="secondary" size="sm" onClick={() => void refresh()}>
                 {t("common.retry")}
               </Button>
@@ -477,8 +477,8 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
               them — so the row becomes two rows, title first. */}
           <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
             <div className="min-w-0">
-              <h1 className={`${embedded ? "text-[18px]" : "text-[24px]"} font-semibold text-text-primary`}>{t("profile.title")}</h1>
-              <p className="mt-1 max-w-[58ch] text-[13px] leading-[1.6] text-text-secondary">
+              <h1 className={`${embedded ? "text-title" : "text-display"} font-semibold text-text-primary`}>{t("profile.title")}</h1>
+              <p className="mt-1 max-w-[58ch] text-body leading-[1.6] text-text-secondary">
                 {state.enabled ? t("profile.subtitle") : t("profile.subtitleOff")}
               </p>
             </div>
@@ -530,7 +530,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
       {/* Turned off, the strip stops reporting batch progress and decay: both
           describe a summariser that is still running, and a green dot next to
           them reads as "live". Nothing here is lost — it resumes on re-enable. */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border-light bg-bg-muted px-page py-2 text-[11.8px] text-text-muted">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border-light bg-bg-muted px-page py-2 text-caption text-text-muted">
         <span
           className={`size-1.5 shrink-0 rounded-full ${
             !state.enabled ? "bg-text-placeholder" : neverSummarized ? "bg-warning" : "bg-success"
@@ -564,12 +564,12 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
 
           {/* ── 你写的 ── */}
           <div className="mb-1.5 flex items-center gap-2">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-text-muted">{t("profile.yourText.heading")}</p>
+            <p className="text-caption font-bold uppercase tracking-wide text-text-muted">{t("profile.yourText.heading")}</p>
             <span className="flex-1" />
             {/* Past the hard limit the count turns red but must also stop
                 *suggesting* — at this length saving is refused outright, and
                 "建议压缩" reads as advice the reader may decline. */}
-            <span className={`text-[11.2px] tabular-nums ${countClass(draftText.length, softLimit, hardLimit)}`}>
+            <span className={`text-caption tabular-nums ${countClass(draftText.length, softLimit, hardLimit)}`}>
               {overHard
                 ? t("profile.yourText.countBlocked", { count: draftText.length, softLimit })
                 : overSoft
@@ -605,7 +605,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
                免得空态闪一下别的东西——真正的开关还是 `editing`。 */
             <div className="rounded-xl border border-lavender bg-bg-surface p-3.5 ring-2 ring-accent-bg">
               {restoredDraftNotice && (
-                <p className="mb-2 text-[11.5px] leading-[1.6] text-text-muted">{t("profile.yourText.draftRestored")}</p>
+                <p className="mb-2 text-caption leading-[1.6] text-text-muted">{t("profile.yourText.draftRestored")}</p>
               )}
               <textarea
                 ref={textareaRef}
@@ -622,17 +622,17 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
                 value={draftText}
                 onChange={(event) => setDraftText(event.target.value)}
                 placeholder={t("profile.yourText.placeholder")}
-                className={`field-soft min-h-[110px] w-full resize-y rounded-lg border bg-bg-surface p-3 text-[13px] leading-[1.7] text-text-primary outline-none ${
+                className={`field-soft min-h-[110px] w-full resize-y rounded-lg border bg-bg-surface p-3 text-body leading-[1.7] text-text-primary outline-none ${
                   overHard ? "border-danger-border" : overSoft ? "border-warning/40" : "border-transparent"
                 }`}
               />
               {pendingMove && (
-                <p className="mt-1.5 text-[11.5px] leading-[1.6] text-text-muted">{t("profile.move.hint")}</p>
+                <p className="mt-1.5 text-caption leading-[1.6] text-text-muted">{t("profile.move.hint")}</p>
               )}
               {overSoft && !overHard && !pendingMove && (
-                <p className="mt-1.5 text-[11.5px] leading-[1.6] text-warning">{t("profile.yourText.softHint")}</p>
+                <p className="mt-1.5 text-caption leading-[1.6] text-warning">{t("profile.yourText.softHint")}</p>
               )}
-              {saveFailed && <p className="mt-1.5 text-[11.5px] text-danger-text">{t("profile.yourText.saveFailed")}</p>}
+              {saveFailed && <p className="mt-1.5 text-caption text-danger-text">{t("profile.yourText.saveFailed")}</p>}
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <Button size="sm" disabled={saving} onClick={() => void attemptSave()}>
                   {saving && <Loader2 size={14} className="animate-spin" />}
@@ -661,7 +661,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
                 {pendingMove && (
                   <>
                     <span className="flex-1" />
-                    <span className="text-[11.2px] tabular-nums text-text-muted">
+                    <span className="text-caption tabular-nums text-text-muted">
                       {moveDelta < 0
                         ? t("profile.yourText.count", { count: draftText.length, softLimit })
                         : t("profile.move.delta", { added: moveDelta, count: draftText.length, softLimit })}
@@ -673,7 +673,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
           ) : (
             <div className="rounded-xl border border-soft-lilac bg-bg-surface p-3.5">
               {state.userText.split("\n").filter(Boolean).map((line, index) => (
-                <p key={index} className="text-[13px] leading-[1.7] text-text-primary last:mb-0" style={{ marginBottom: 9 }}>
+                <p key={index} className="text-body leading-[1.7] text-text-primary last:mb-0" style={{ marginBottom: 9 }}>
                   {line}
                 </p>
               ))}
@@ -688,11 +688,11 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
 
           {/* ── 系统总结的 ── */}
           <div className="mb-1.5 mt-7 flex items-center gap-2">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-text-muted">{t("profile.system.heading")}</p>
+            <p className="text-caption font-bold uppercase tracking-wide text-text-muted">{t("profile.system.heading")}</p>
             {activeCards.length > 0 && (
               <>
                 <span className="flex-1" />
-                <span className="text-[11.2px] tabular-nums text-text-muted">
+                <span className="text-caption tabular-nums text-text-muted">
                   {t("profile.system.count", { chars: conclusionChars })}
                 </span>
               </>
@@ -701,7 +701,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
 
           {visibleCards.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-bg-muted p-3.5">
-              <p className="text-[12.4px] leading-[1.7] text-text-muted">
+              <p className="text-caption leading-[1.7] text-text-muted">
                 {t("profile.system.empty", { remaining })}
               </p>
             </div>
@@ -718,8 +718,8 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
                     <div key={card.slot} className="rounded-xl border border-dashed border-border bg-bg-muted p-3.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <Icon size={14} className="shrink-0 text-text-muted" />
-                        <h5 className="text-[13px] font-semibold text-text-muted">{label}</h5>
-                        <span className="inline-flex items-center rounded-md bg-accent-bg px-1.5 py-0.5 text-[10.5px] font-semibold text-accent-text">
+                        <h5 className="text-body font-semibold text-text-muted">{label}</h5>
+                        <span className="inline-flex items-center rounded-md bg-accent-bg px-1.5 py-0.5 text-micro font-semibold text-accent-text">
                           {t("profile.movedBadge")}
                         </span>
                         <span className="flex-1" />
@@ -734,11 +734,11 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
                       </div>
                       {expanded && (
                         <>
-                          <p className="mt-2 text-[13px] leading-[1.7] text-text-muted">{card.conclusion}</p>
+                          <p className="mt-2 text-body leading-[1.7] text-text-muted">{card.conclusion}</p>
                           {/* "已接管" is not gated on `evidence` being present —
                               it always applies once a card is moved, evidence
                               or not. */}
-                          <div className="mt-2 rounded-lg bg-bg-input px-2.5 py-2 text-[11.5px] leading-[1.65] text-text-muted">
+                          <div className="mt-2 rounded-lg bg-bg-input px-2.5 py-2 text-caption leading-[1.65] text-text-muted">
                             {card.evidence && (
                               <>
                                 <b className="font-semibold text-text-secondary">{t("profile.evidenceLabel")}</b>
@@ -775,22 +775,22 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
                   <div key={card.slot} className="rounded-xl border border-border bg-bg-surface p-3.5">
                     <div className="flex items-center gap-2">
                       <Icon size={14} className="shrink-0 text-text-secondary" />
-                      <h5 className="text-[13px] font-semibold tracking-tight text-text-primary">{label}</h5>
+                      <h5 className="text-body font-semibold tracking-tight text-text-primary">{label}</h5>
                     </div>
-                    <p className="mt-1 text-[13px] leading-[1.7] text-text-primary">{card.conclusion}</p>
+                    <p className="mt-1 text-body leading-[1.7] text-text-primary">{card.conclusion}</p>
                     {card.evidence && (
                       <>
                         <button
                           type="button"
                           onClick={() => toggleEvidenceExpanded(card.slot)}
-                          className="mt-1.5 flex items-center gap-1 text-[11.5px] font-medium text-text-muted hover:text-text-secondary touch:min-h-11"
+                          className="mt-1.5 flex items-center gap-1 text-caption font-medium text-text-muted hover:text-text-secondary touch:min-h-11"
                         >
                           {expandedEvidence.has(card.slot) ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                           {expandedEvidence.has(card.slot) ? t("profile.collapse") : t("profile.expand")}
                         </button>
                         {expandedEvidence.has(card.slot) && (
                           <>
-                            <div className="mt-1.5 rounded-lg bg-bg-muted px-2.5 py-2 text-[11.5px] leading-[1.65] text-text-muted">
+                            <div className="mt-1.5 rounded-lg bg-bg-muted px-2.5 py-2 text-caption leading-[1.65] text-text-muted">
                               <b className="font-semibold text-text-secondary">{t("profile.evidenceLabel")}</b>
                               {card.evidence}
                               {/* The 依据 line above is a phrase the summarizer
@@ -844,14 +844,14 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-border bg-bg-muted px-page py-3 text-[11.5px] text-text-muted">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-border bg-bg-muted px-page py-3 text-caption text-text-muted">
         <span>{t("profile.footer.autoAnalysisHint")}</span>
         <span className="flex-1" />
         {!nothingToDelete && (
           <button
             type="button"
             onClick={() => setConfirmingDeleteAll(true)}
-            className="text-[12px] font-medium text-danger-text hover:opacity-75 touch:inline-flex touch:min-h-11 touch:items-center"
+            className="text-caption font-medium text-danger-text hover:opacity-75 touch:inline-flex touch:min-h-11 touch:items-center"
           >
             {t("profile.deleteAll.trigger")}
           </button>
