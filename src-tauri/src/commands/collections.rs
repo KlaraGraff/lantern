@@ -1,4 +1,4 @@
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{params, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -216,12 +216,13 @@ pub(crate) fn do_add_book_to_collection(
     // membership stamp already visible here — including a tombstone written by
     // a peer whose clock runs ahead. `next_logical_timestamp` only tracks this
     // writer's own clock, so the peer's stamp is read first and handed to the
-    // transaction: `with_tx` derives both the published event's timestamp and
+    // transaction. It is read inside the write transaction (issue #69): a peer
+    // event the replay thread commits in between would otherwise go unseen,
+    // and `with_stamped_tx` derives both the published event's timestamp and
     // the row's `updated_at` from that one value.
-    let seen = max_membership_stamp(db, collection_id, book_id)?;
-    let now = next_stamp_above(sync, seen);
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    let stamp = |tx: &Transaction| membership_stamp(tx, sync, collection_id, book_id);
+    sync.with_stamped_tx(db, stamp, |tx, now, events| {
         // Clears the tombstone this add supersedes — the same clearable-
         // tombstone rule `apply_collection_book_add` applies, so the row and
         // its tombstone never disagree. Only strictly older ones are cleared;
@@ -265,11 +266,10 @@ pub(crate) fn do_remove_book_from_collection(
     // Same rule as the add: a peer that stamped this membership ahead of the
     // local clock must not outrank the remove — peers would keep the row and
     // the next snapshot would bring it back. `now` is read past the row's
-    // stamp and `with_tx` writes that one value into both the tombstone and
-    // the published event.
-    let seen = max_membership_stamp(db, collection_id, book_id)?;
-    let now = next_stamp_above(sync, seen);
-    sync.with_tx(db, now, |tx, events| {
+    // stamp inside the write transaction, and `with_stamped_tx` writes that
+    // one value into both the tombstone and the published event.
+    let stamp = |tx: &Transaction| membership_stamp(tx, sync, collection_id, book_id);
+    sync.with_stamped_tx(db, stamp, |tx, now, events| {
         let changed = tx.execute(
             "DELETE FROM collection_books WHERE collection_id = ?1 AND book_id = ?2",
             params![collection_id, book_id],
@@ -291,8 +291,11 @@ pub(crate) fn do_remove_book_from_collection(
 /// The newest stamp this device already holds for one membership: the row's
 /// `updated_at` and the tombstone's `ts`, whichever is later. `None` when the
 /// membership has never been seen here.
-fn max_membership_stamp(db: &Db, collection_id: &str, book_id: &str) -> AppResult<Option<i64>> {
-    let conn = db.reader();
+fn max_membership_stamp(
+    conn: &rusqlite::Connection,
+    collection_id: &str,
+    book_id: &str,
+) -> AppResult<Option<i64>> {
     Ok(conn
         .query_row(
             "SELECT MAX(m.ts) FROM (
@@ -311,6 +314,19 @@ fn max_membership_stamp(db: &Db, collection_id: &str, book_id: &str) -> AppResul
         )
         .optional()?
         .flatten())
+}
+
+/// The stamp for a local membership write, read inside its transaction.
+fn membership_stamp(
+    tx: &Transaction,
+    sync: &SyncWriter,
+    collection_id: &str,
+    book_id: &str,
+) -> AppResult<i64> {
+    Ok(next_stamp_above(
+        sync,
+        max_membership_stamp(tx, collection_id, book_id)?,
+    ))
 }
 
 /// The next stamp for a local membership write, raised to `seen + 1` so it
@@ -890,6 +906,93 @@ mod tests {
             membership_tombstone_ts(&db, "c2", "b2"),
             Some(3_000),
             "the removal's tombstone must survive the outranked add"
+        );
+    }
+
+    /// Issue #69: the stamp a local membership write must outrank has to be
+    /// read under the same lock as the write. A peer remove, stamped ahead by
+    /// a fast clock, commits on the replay thread while the click is already
+    /// on its way; the click still has to land past it.
+    #[test]
+    fn add_outranks_a_peer_tombstone_that_commits_while_it_waits_for_the_lock() {
+        let (_dir, db, sync) = setup();
+        sync.set_should_queue(true);
+        insert_book(&db, "b1", "Book");
+        insert_collection(&db, "c1", "Favorites");
+        let db = std::sync::Arc::new(db);
+        let sync = std::sync::Arc::new(sync);
+        let peer_remove_ts = sync.next_logical_timestamp() + 60_000;
+
+        // The replay thread holds the write connection while it applies the
+        // peer's remove.
+        let conn = db.conn.lock().unwrap();
+        let click = {
+            let db = db.clone();
+            let sync = sync.clone();
+            std::thread::spawn(move || do_add_book_to_collection("c1", "b1", &db, &sync))
+        };
+        // Give the click time to do everything it can before it needs the lock.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        conn.execute(
+            "INSERT INTO _tombstones (entity, id, ts) VALUES (?1, ?2, ?3)",
+            params![entity::COLLECTION_BOOK, "c1:b1", peer_remove_ts],
+        )
+        .unwrap();
+        drop(conn);
+
+        assert!(click.join().unwrap().unwrap(), "the click must add the book");
+        let (add_ts, _) = published_events(&db).pop().unwrap();
+        assert!(
+            add_ts > peer_remove_ts,
+            "the add ({add_ts}) must outrank the peer remove that landed first ({peer_remove_ts})"
+        );
+        assert_eq!(
+            membership_tombstone_ts(&db, "c1", "b1"),
+            None,
+            "the add must clear the tombstone it superseded"
+        );
+    }
+
+    /// The remove side of issue #69.
+    #[test]
+    fn remove_outranks_a_peer_add_that_commits_while_it_waits_for_the_lock() {
+        let (_dir, db, sync) = setup();
+        sync.set_should_queue(true);
+        insert_book(&db, "b1", "Book");
+        insert_collection(&db, "c1", "Favorites");
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute(
+                "INSERT INTO collection_books (collection_id, book_id, created_at, updated_at)
+                 VALUES ('c1', 'b1', 1704067200000, 1704067200000)",
+                [],
+            )
+            .unwrap();
+        }
+        let db = std::sync::Arc::new(db);
+        let sync = std::sync::Arc::new(sync);
+        let peer_add_ts = sync.next_logical_timestamp() + 60_000;
+
+        let conn = db.conn.lock().unwrap();
+        let click = {
+            let db = db.clone();
+            let sync = sync.clone();
+            std::thread::spawn(move || do_remove_book_from_collection("c1", "b1", &db, &sync))
+        };
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        // A peer re-stamps the membership ahead of the local clock.
+        conn.execute(
+            "UPDATE collection_books SET updated_at = ?1 WHERE collection_id = 'c1' AND book_id = 'b1'",
+            params![peer_add_ts],
+        )
+        .unwrap();
+        drop(conn);
+
+        assert!(click.join().unwrap().unwrap(), "the click must remove the book");
+        let tombstone = membership_tombstone_ts(&db, "c1", "b1").expect("remove writes a tombstone");
+        assert!(
+            tombstone > peer_add_ts,
+            "the remove ({tombstone}) must outrank the peer stamp that landed first ({peer_add_ts})"
         );
     }
 }

@@ -82,7 +82,10 @@ pub struct VocabLearningDashboard {
     /// same tradeoff the trend chart below makes, for the same reason: the
     /// schema keeps one row per position, not a per-event log.
     pub lookup_count: i64,
-    /// Vocabulary words the reader saved in the period. Watchlist rows
+    /// Vocabulary words the reader saved in the period, dated by when they
+    /// were saved (`confirmed_at`, migration 085) rather than first looked
+    /// up — a word seen long ago and saved this week is new this week (issue
+    /// #68). Watchlist rows
     /// (`list_status != 'confirmed'`) are excluded — see the observation
     /// zone note on `query_vocab_stats` in `commands::vocab`.
     pub new_words_count: i64,
@@ -223,7 +226,7 @@ pub(crate) fn get_vocab_learning_dashboard_inner(
     )?;
     let new_words_count: i64 = conn.query_row(
         "SELECT COUNT(*) FROM vocab_words
-          WHERE list_status = 'confirmed' AND created_at >= ?1 AND created_at < ?2
+          WHERE list_status = 'confirmed' AND confirmed_at >= ?1 AND confirmed_at < ?2
             AND (?3 IS NULL OR book_id = ?3)",
         params![query.period_start, query.period_end, book],
         |row| row.get(0),
@@ -719,5 +722,46 @@ mod tests {
         query.period_end = 200;
         query.timezone_offset_minutes = 10_000;
         assert!(get_vocab_learning_dashboard_inner(&db, &query).is_err());
+    }
+
+    /// Issue #68: a word first looked up long ago and saved (or promoted off
+    /// the watchlist) this week is a new word *this week*. Counting by
+    /// `created_at` filed it under the day it was first seen.
+    #[test]
+    fn new_words_are_dated_by_when_they_were_saved_not_first_seen() {
+        let (_dir, db) = test_db();
+        insert_book(&db, "b1");
+        let period = (1_700_000_000_000, 1_700_100_000_000);
+        // First seen long before the period, promoted inside it — the same
+        // UPDATE the three-lookup promotion and a manual save run.
+        insert_vocab_word(&db, "promoted", "b1", "new", "watchlist", 1_600_000_000_000, None);
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE vocab_words SET list_status = 'confirmed', updated_at = ?1 WHERE id = 'promoted'",
+                params![1_700_000_010_000_i64],
+            )
+            .unwrap();
+        // Saved directly inside the period.
+        insert_vocab_word(&db, "saved", "b1", "new", "confirmed", 1_700_000_020_000, None);
+        // Saved long before the period.
+        insert_vocab_word(&db, "old", "b1", "new", "confirmed", 1_600_000_000_000, None);
+        // Seen inside the period but never saved.
+        insert_vocab_word(&db, "watched", "b1", "new", "watchlist", 1_700_000_030_000, None);
+
+        let dashboard =
+            get_vocab_learning_dashboard_inner(&db, &base_query(period.0, period.1)).unwrap();
+        assert_eq!(dashboard.new_words_count, 2, "promoted + saved");
+
+        let before = get_vocab_learning_dashboard_inner(
+            &db,
+            &base_query(1_599_000_000_000, 1_650_000_000_000),
+        )
+        .unwrap();
+        assert_eq!(
+            before.new_words_count, 1,
+            "only `old` was saved back then; `promoted` was merely seen"
+        );
     }
 }

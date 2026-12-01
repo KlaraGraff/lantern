@@ -270,21 +270,59 @@ fn summary_payload(input: SummaryPayloadInput<'_>) -> BookSummaryPayload {
     }
 }
 
-fn persist_summaries(db: &Db, sync: &SyncWriter, rows: &[BookSummaryPayload]) -> AppResult<()> {
+/// Writes a rebuilt overview. Unless `overwrite_edited`, a summary the reader
+/// edited is never replaced or deleted here:
+///
+/// - The edited rows are read inside the write transaction, not taken from
+///   the snapshot `generate_book_summaries` made before its (minutes-long)
+///   AI calls, so an edit saved while the rebuild ran survives it.
+/// - Only rows nobody edited are cleared. An edited summary whose section is
+///   gone after the book changed stays; it no longer matches the source hash,
+///   so the overview filter keeps it out of view, exactly like the stale rows
+///   other devices hold until their own rebuild.
+///
+/// A kept edit takes the new source hash when its section still exists, so it
+/// remains part of the rebuilt overview.
+fn persist_summaries(
+    db: &Db,
+    sync: &SyncWriter,
+    rows: &[BookSummaryPayload],
+    overwrite_edited: bool,
+) -> AppResult<()> {
     let now = rows
         .first()
         .map(|row| row.updated_at)
         .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
     let device = sync.self_device().to_string();
     sync.with_tx(db, now, |tx, events| {
-        if let Some(book_id) = rows.first().map(|row| row.book_id.as_str()) {
-            // A changed source can have fewer sections. Other devices retain
-            // old rows until their next generation, but source-hash filtering
-            // keeps those rows out of the active overview.
-            tx.execute("DELETE FROM book_summaries WHERE book_id = ?1", params![book_id])?;
-        }
+        let Some(book_id) = rows.first().map(|row| row.book_id.clone()) else {
+            return Ok(());
+        };
+        let edited = if overwrite_edited {
+            BTreeMap::new()
+        } else {
+            load_edited_summaries(tx, &book_id)?
+        };
+        // A changed source can have fewer sections. Other devices retain
+        // old rows until their next generation, but source-hash filtering
+        // keeps those rows out of the active overview.
+        tx.execute(
+            "DELETE FROM book_summaries WHERE book_id = ?1 AND (?2 OR user_edited = 0)",
+            params![book_id, overwrite_edited],
+        )?;
         for row in rows {
             let mut row = row.clone();
+            let key = (row.scope.clone(), row.section_index.unwrap_or(-1));
+            if let Some(kept) = edited.get(&key) {
+                row.id = kept.id.clone();
+                row.section_title = kept.section_title.clone();
+                row.content = kept.content.clone();
+                row.language = kept.language.clone();
+                row.model = kept.model.clone();
+                row.created_at = kept.created_at;
+                row.updated_at = row.updated_at.max(kept.updated_at);
+                row.user_edited = true;
+            }
             row.updated_by_device = device.clone();
             tx.execute(
                 "INSERT INTO book_summaries
@@ -305,6 +343,43 @@ fn persist_summaries(db: &Db, sync: &SyncWriter, rows: &[BookSummaryPayload]) ->
         }
         Ok(())
     })
+}
+
+/// The reader's own summaries for one book, keyed by `(scope, section)` with
+/// `-1` for the whole-book row.
+fn load_edited_summaries(
+    conn: &rusqlite::Connection,
+    book_id: &str,
+) -> AppResult<BTreeMap<(String, i64), BookSummaryPayload>> {
+    let mut statement = conn.prepare(
+        "SELECT id, scope, section_index, section_title, content, language, model,
+                source_sha256, created_at, updated_at, updated_by_device
+         FROM book_summaries WHERE book_id = ?1 AND user_edited = 1",
+    )?;
+    let rows = statement
+        .query_map(params![book_id], |row| {
+            let payload = BookSummaryPayload {
+                id: row.get(0)?,
+                book_id: book_id.to_string(),
+                scope: row.get(1)?,
+                section_index: row.get(2)?,
+                section_title: row.get(3)?,
+                content: row.get(4)?,
+                language: row.get(5)?,
+                model: row.get(6)?,
+                source_sha256: row.get(7)?,
+                created_at: row.get(8)?,
+                updated_at: row.get(9)?,
+                user_edited: true,
+                updated_by_device: row.get(10)?,
+            };
+            Ok((
+                (payload.scope.clone(), payload.section_index.unwrap_or(-1)),
+                payload,
+            ))
+        })?
+        .collect::<Result<BTreeMap<_, _>, _>>()?;
+    Ok(rows)
 }
 
 pub async fn generate_book_summaries(
@@ -328,32 +403,13 @@ pub async fn generate_book_summaries(
         .unwrap_or_else(|_| "en".to_string())
     };
     let (source_sha256, chunks) = load_summary_chunks(db, book_id)?;
+    // Edited summaries stand in for their sections in the book-level prompt
+    // and are never regenerated. `persist_summaries` re-reads them when it
+    // writes, so an edit saved while this runs is kept too.
     let existing_edited = if overwrite_edited {
         BTreeMap::new()
     } else {
-        let conn = db.reader();
-        let mut statement = conn.prepare(
-            "SELECT scope, COALESCE(section_index, -1), section_title, content, language, model,
-                    source_sha256, created_at, updated_at
-             FROM book_summaries WHERE book_id = ?1 AND user_edited = 1",
-        )?;
-        let rows = statement
-            .query_map(params![book_id], |row| {
-                Ok((
-                    (row.get::<_, String>(0)?, row.get::<_, i64>(1)?),
-                    (
-                        row.get::<_, Option<String>>(2)?,
-                        row.get::<_, String>(3)?,
-                        row.get::<_, String>(4)?,
-                        row.get::<_, Option<String>>(5)?,
-                        row.get::<_, String>(6)?,
-                        row.get::<_, i64>(7)?,
-                        row.get::<_, i64>(8)?,
-                    ),
-                ))
-            })?
-            .collect::<Result<BTreeMap<_, _>, _>>()?;
-        rows
+        load_edited_summaries(&db.reader(), book_id)?
     };
     let mut grouped: BTreeMap<i64, (Option<String>, Vec<SummaryChunk>)> = BTreeMap::new();
     for chunk in chunks {
@@ -380,13 +436,11 @@ pub async fn generate_book_summaries(
     let mut models = Vec::new();
 
     for (section_index, (title, chunks)) in grouped {
-        if let Some((edited_title, content, _, _, _, _, _)) =
-            existing_edited.get(&("section".to_string(), section_index))
-        {
+        if let Some(edited) = existing_edited.get(&("section".to_string(), section_index)) {
             sections.push(SectionOverview {
                 section_index,
-                section_title: edited_title.clone().or(title),
-                content: content.clone(),
+                section_title: edited.section_title.clone().or(title),
+                content: edited.content.clone(),
             });
             continue;
         }
@@ -447,10 +501,10 @@ pub async fn generate_book_summaries(
         });
     }
     let edited_book = existing_edited.get(&("book".to_string(), -1));
-    let (book_summary, book_model) = if let Some((_, content, _, model, _, _, _)) = edited_book {
+    let (book_summary, book_model) = if let Some(edited) = edited_book {
         (
-            content.clone(),
-            model.clone().unwrap_or_else(|| "user".to_string()),
+            edited.content.clone(),
+            edited.model.clone().unwrap_or_else(|| "user".to_string()),
         )
     } else {
         emit_progress(app, book_id, done, total, "book");
@@ -491,23 +545,8 @@ pub async fn generate_book_summaries(
         source_sha256: &source_sha256,
         now,
     }));
-    for row in &mut rows {
-        let key = (row.scope.clone(), row.section_index.unwrap_or(-1));
-        if let Some((title, content, language, model, _hash, created_at, updated_at)) =
-            existing_edited.get(&key)
-        {
-            row.section_title = title.clone();
-            row.content = content.clone();
-            row.language = language.clone();
-            row.model = model.clone();
-            row.source_sha256 = source_sha256.clone();
-            row.created_at = *created_at;
-            row.updated_at = now.max(*updated_at);
-            row.user_edited = true;
-        }
-    }
     let sync = app.state::<SyncWriter>();
-    persist_summaries(db, &sync, &rows)?;
+    persist_summaries(db, &sync, &rows, overwrite_edited)?;
     emit_progress(app, book_id, total, total, "done");
     Ok(())
 }
@@ -738,5 +777,125 @@ mod tests {
     #[test]
     fn token_estimation_is_shared_with_grounding() {
         assert_eq!(crate::ai::grounding::chunk::estimate_tokens("你好"), 2);
+    }
+
+    fn summary_db() -> (tempfile::TempDir, Db, SyncWriter) {
+        let dir = tempfile::TempDir::new().unwrap();
+        let db = Db::init(dir.path()).unwrap();
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO books (id, title, author, file_path, status, progress, created_at, updated_at)
+                 VALUES ('b1','T','A','books/b1.epub','reading',0,1700000000000,1700000000000)",
+                [],
+            )
+            .unwrap();
+        (dir, db, SyncWriter::new("dev-A".to_string()))
+    }
+
+    fn seed_edited(db: &Db, scope: &str, section: Option<i64>, content: &str) {
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO book_summaries
+                 (id, book_id, scope, section_index, section_title, content, language, model,
+                  source_sha256, created_at, updated_at, user_edited, updated_by_device)
+                 VALUES (?1, 'b1', ?2, ?3, 'Mine', ?4, 'en', 'user', 'old-hash',
+                         1700000000000, 1700000000500, 1, 'dev-B')",
+                params![format!("edited-{scope}-{section:?}"), scope, section, content],
+            )
+            .unwrap();
+    }
+
+    fn generated(scope: &'static str, section: Option<i64>, content: &str) -> BookSummaryPayload {
+        summary_payload(SummaryPayloadInput {
+            book_id: "b1",
+            scope,
+            section_index: section,
+            section_title: Some("Generated".into()),
+            content: content.into(),
+            language: "en",
+            model: Some("m".into()),
+            source_sha256: "new-hash",
+            now: 1700000009000,
+        })
+    }
+
+    fn stored(db: &Db, scope: &str, section: i64) -> Option<(String, bool, String)> {
+        db.reader()
+            .query_row(
+                "SELECT content, user_edited, source_sha256 FROM book_summaries
+                 WHERE book_id = 'b1' AND scope = ?1 AND COALESCE(section_index, -1) = ?2",
+                params![scope, section],
+                |row| Ok((row.get(0)?, row.get::<_, i64>(1)? != 0, row.get(2)?)),
+            )
+            .optional()
+            .unwrap()
+    }
+
+    /// A rebuild after the book changed can lose a section. The reader's own
+    /// summary of that section is not ours to drop: it is kept (and stays out
+    /// of the overview through the source-hash filter, as before).
+    #[test]
+    fn rebuild_keeps_an_edited_summary_whose_section_is_gone() {
+        let (_dir, db, sync) = summary_db();
+        seed_edited(&db, "section", Some(7), "my notes on chapter 8");
+        persist_summaries(
+            &db,
+            &sync,
+            &[generated("section", Some(0), "gen 0"), generated("book", None, "gen book")],
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            stored(&db, "section", 7).map(|row| row.0),
+            Some("my notes on chapter 8".to_string()),
+            "a rebuild must not delete a summary the reader wrote"
+        );
+        assert_eq!(stored(&db, "section", 0).map(|row| row.0), Some("gen 0".into()));
+    }
+
+    /// An edit saved while the (slow, AI-backed) rebuild was running must
+    /// survive it: the rebuild only ever replaces rows nobody edited.
+    #[test]
+    fn rebuild_keeps_an_edit_saved_while_it_was_running() {
+        let (_dir, db, sync) = summary_db();
+        // Saved after the rebuild took its snapshot of edited rows, so the
+        // generated rows below do not carry it.
+        seed_edited(&db, "section", Some(0), "edited mid-rebuild");
+        seed_edited(&db, "book", None, "my book summary");
+        persist_summaries(
+            &db,
+            &sync,
+            &[generated("section", Some(0), "gen 0"), generated("book", None, "gen book")],
+            false,
+        )
+        .unwrap();
+        let (content, edited, hash) = stored(&db, "section", 0).unwrap();
+        assert_eq!(content, "edited mid-rebuild");
+        assert!(edited, "the row must still be marked as the reader's");
+        assert_eq!(hash, "new-hash", "a kept edit belongs to the rebuilt overview");
+        assert_eq!(stored(&db, "book", -1).unwrap().0, "my book summary");
+    }
+
+    /// "Overwrite my edits" still replaces everything.
+    #[test]
+    fn rebuild_with_overwrite_replaces_edited_summaries() {
+        let (_dir, db, sync) = summary_db();
+        seed_edited(&db, "section", Some(0), "mine");
+        seed_edited(&db, "section", Some(7), "orphan");
+        persist_summaries(
+            &db,
+            &sync,
+            &[generated("section", Some(0), "gen 0"), generated("book", None, "gen book")],
+            true,
+        )
+        .unwrap();
+        let (content, edited, _) = stored(&db, "section", 0).unwrap();
+        assert_eq!(content, "gen 0");
+        assert!(!edited);
+        assert_eq!(stored(&db, "section", 7), None);
     }
 }

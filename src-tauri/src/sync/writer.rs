@@ -563,6 +563,24 @@ impl SyncWriter {
     where
         F: FnOnce(&Transaction, &mut Vec<EventBody>) -> AppResult<R>,
     {
+        self.with_stamped_tx(db, |_| Ok(ts), |tx, _, events| f(tx, events))
+    }
+
+    /// `with_tx` for a write whose timestamp depends on what the database
+    /// already holds — e.g. a stamp that must outrank a peer's row or
+    /// tombstone. `stamp` runs inside the same transaction as `f`, under the
+    /// same `db.conn` lock, so no replayed peer event can land between the
+    /// read that picks the timestamp and the write that uses it. Reading the
+    /// stamp through `db.reader()` before calling `with_tx` leaves exactly
+    /// that window open (issue #69).
+    ///
+    /// The timestamp `stamp` returns is handed to `f` and used for the
+    /// outbox rows and the published events, exactly as `with_tx`'s `ts`.
+    pub fn with_stamped_tx<S, F, R>(&self, db: &Db, stamp: S, f: F) -> AppResult<R>
+    where
+        S: FnOnce(&Transaction) -> AppResult<i64>,
+        F: FnOnce(&Transaction, i64, &mut Vec<EventBody>) -> AppResult<R>,
+    {
         let _mutation = self.mutation_guard()?;
         // Snapshot the log handle once. Holding the log mutex across the
         // SQL transaction would serialize every writer; cloning the Arc
@@ -582,8 +600,9 @@ impl SyncWriter {
                 .lock()
                 .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
             let tx = conn.unchecked_transaction()?;
+            let ts = stamp(&tx)?;
             let mut events: Vec<EventBody> = Vec::new();
-            let result = f(&tx, &mut events)?;
+            let result = f(&tx, ts, &mut events)?;
             for body in &events {
                 super::book_fields::stamp_local_event(&tx, body, ts, self.self_device())?;
             }
