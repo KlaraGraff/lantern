@@ -289,7 +289,7 @@ export default function BookSearchPanel({
                         key={hit.cfi}
                         type="button"
                         onClick={() => handleResultClick(hit.cfi)}
-                        className={`block w-full text-left rounded-md px-2 py-1.5 transition-colors ${
+                        className={`block w-full text-left rounded-[var(--radius-item)] px-2 py-1.5 transition-colors ${
                           isActive ? "bg-accent-bg" : "hover:bg-bg-input"
                         }`}
                       >

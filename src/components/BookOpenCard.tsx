@@ -499,7 +499,7 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
           type="button"
           onClick={onClose}
           aria-label={t("bookOpenCard.close")}
-          className="absolute right-4 top-4 flex size-7 items-center justify-center rounded-md text-text-muted hover:bg-bg-input touch:right-2 touch:top-2 touch:size-11"
+          className="absolute right-4 top-4 flex size-7 items-center justify-center rounded-full text-text-muted hover:bg-bg-input touch:right-2 touch:top-2 touch:size-11"
         >
           <X size={15} />
         </button>

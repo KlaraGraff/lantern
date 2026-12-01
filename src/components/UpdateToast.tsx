@@ -111,7 +111,7 @@ export default function UpdateToast() {
       onClick={dismiss}
       aria-label={t("update.toast.dismiss")}
       title={t("update.toast.dismiss")}
-      className="tap-44 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-text-muted hover:bg-bg-input hover:text-text-secondary"
+      className="tap-44 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-secondary"
     >
       <X size={14} />
     </button>
@@ -125,7 +125,7 @@ export default function UpdateToast() {
           <button
             type="button"
             onClick={() => void check(true)}
-            className="h-7 shrink-0 rounded-lg border border-border px-2.5 text-[12px] font-medium text-text-secondary hover:border-accent"
+            className="h-7 shrink-0 rounded-full border border-border px-2.5 text-[12px] font-medium text-text-secondary hover:border-accent"
           >
             {t("common.retry")}
           </button>
@@ -150,7 +150,7 @@ export default function UpdateToast() {
     <button
       type="button"
       onClick={() => void (staged ? install() : download())}
-      className="h-7 shrink-0 rounded-lg bg-accent px-2.5 text-[12px] font-medium text-white"
+      className="h-7 shrink-0 rounded-full bg-accent px-2.5 text-[12px] font-medium text-white"
     >
       {staged ? t("update.toast.restartNow") : t("update.toast.update")}
     </button>

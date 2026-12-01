@@ -98,7 +98,7 @@ export default function ComboField({
           aria-label={label}
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
-          className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border text-text-muted transition-colors hover:bg-bg-input hover:text-accent-text disabled:opacity-40"
+          className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border text-text-muted transition-colors hover:bg-bg-input hover:text-accent-text disabled:opacity-40"
         >
           <ChevronDown size={16} className={`transition-transform ${open ? "rotate-180" : ""}`} />
         </button>
@@ -109,7 +109,7 @@ export default function ComboField({
             title={refreshLabel}
             aria-label={refreshLabel}
             onClick={onRefresh}
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border text-text-muted transition-colors hover:bg-bg-input hover:text-accent-text disabled:opacity-40"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border text-text-muted transition-colors hover:bg-bg-input hover:text-accent-text disabled:opacity-40"
           >
             <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
           </button>

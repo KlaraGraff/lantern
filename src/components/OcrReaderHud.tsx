@@ -108,7 +108,7 @@ export default function OcrReaderHud({
         title={t("common.close")}
         aria-label={t("common.close")}
         onClick={onDismiss}
-        className="flex size-7 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-bg-input"
+        className="flex size-7 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input"
       >
         <X size={14} />
       </button>

@@ -624,7 +624,7 @@ export default function AiServiceCard({
               onClick={() => void onTest()}
               title={testing ? t("settings.ai.testingConnection") : t("settings.ai.testConnection")}
               aria-label={testing ? t("settings.ai.testingConnection") : t("settings.ai.testConnection")}
-              className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-accent-text disabled:opacity-50 touch:hidden"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text disabled:opacity-50 touch:hidden"
             >
               {testing ? <Loader2 size={15} className="animate-spin" /> : <Activity size={15} />}
             </button>
@@ -643,7 +643,7 @@ export default function AiServiceCard({
                 onClick={() => setConfirmDelete(true)}
                 title={t("settings.ai.deleteService")}
                 aria-label={t("settings.ai.deleteServiceNamed", { name: profile.label })}
-                className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-danger-bg hover:text-danger-text disabled:opacity-50 touch:hidden"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-danger-bg hover:text-danger-text disabled:opacity-50 touch:hidden"
               >
                 <Trash2 size={15} />
               </button>
@@ -991,7 +991,7 @@ export default function AiServiceCard({
                             onClick={() => void moveCredential(credentialIndex, -1)}
                             title={t("settings.ai.moveKeyUp")}
                             aria-label={t("settings.ai.moveKeyUpNamed", { name: credential.label })}
-                            className="flex size-7 items-center justify-center rounded-md text-text-muted hover:bg-bg-input disabled:opacity-25 touch:size-11"
+                            className="flex size-7 items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-25 touch:size-11"
                           >
                             <ArrowUp size={13} />
                           </button>
@@ -1001,7 +1001,7 @@ export default function AiServiceCard({
                             onClick={() => void moveCredential(credentialIndex, 1)}
                             title={t("settings.ai.moveKeyDown")}
                             aria-label={t("settings.ai.moveKeyDownNamed", { name: credential.label })}
-                            className="flex size-7 items-center justify-center rounded-md text-text-muted hover:bg-bg-input disabled:opacity-25 touch:size-11"
+                            className="flex size-7 items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-25 touch:size-11"
                           >
                             <ArrowDown size={13} />
                           </button>
@@ -1014,7 +1014,7 @@ export default function AiServiceCard({
                             }}
                             title={t("settings.ai.replaceKey")}
                             aria-label={t("settings.ai.replaceKeyNamed", { name: credential.label })}
-                            className="flex size-7 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-accent-text disabled:opacity-40 touch:size-11"
+                            className="flex size-7 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text disabled:opacity-40 touch:size-11"
                           >
                             <RefreshCw size={13} />
                           </button>
@@ -1024,7 +1024,7 @@ export default function AiServiceCard({
                             onClick={() => void runCredential(credential.id, () => onDeleteCredential(credential.id))}
                             title={t("settings.ai.deleteKey")}
                             aria-label={t("settings.ai.deleteKeyNamed", { name: credential.label })}
-                            className="flex size-7 items-center justify-center rounded-md text-text-muted hover:bg-danger-bg hover:text-danger-text disabled:opacity-40 touch:size-11"
+                            className="flex size-7 items-center justify-center rounded-full text-text-muted hover:bg-danger-bg hover:text-danger-text disabled:opacity-40 touch:size-11"
                           >
                             <Trash2 size={13} />
                           </button>
@@ -1213,7 +1213,7 @@ export default function AiServiceCard({
                   onClick={() => void onDuplicate()}
                   title={t("settings.ai.duplicateService")}
                   aria-label={t("settings.ai.duplicateServiceNamed", { name: profile.label })}
-                  className="flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-accent-text touch:size-11"
+                  className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text touch:size-11"
                 >
                   <CopyPlus size={14} />
                 </button>
@@ -1223,7 +1223,7 @@ export default function AiServiceCard({
                   onClick={() => setConfirmDelete(true)}
                   title={t("settings.ai.deleteService")}
                   aria-label={t("settings.ai.deleteServiceNamed", { name: profile.label })}
-                  className="flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-danger-bg hover:text-danger-text touch:size-11"
+                  className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-danger-bg hover:text-danger-text touch:size-11"
                 >
                   <Trash2 size={14} />
                 </button>

@@ -81,7 +81,7 @@ export default function ReaderDiagnosticsPanel({ open, onClose }: ReaderDiagnost
         <div className="flex items-center justify-end gap-2 px-5 py-4">
           <button
             type="button"
-            className="flex h-8 items-center gap-1.5 rounded-[10px] border border-border px-3 text-[13px] font-medium text-text-secondary hover:border-accent"
+            className="flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-[13px] font-medium text-text-secondary hover:border-accent"
             onClick={() => setReport(getReaderDiagnosticReport())}
           >
             <RefreshCw size={14} />
@@ -90,7 +90,7 @@ export default function ReaderDiagnosticsPanel({ open, onClose }: ReaderDiagnost
           {platform.hasFileReveal && (
             <button
               type="button"
-              className="flex h-8 items-center gap-1.5 rounded-[10px] border border-border px-3 text-[13px] font-medium text-text-secondary hover:border-accent"
+              className="flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-[13px] font-medium text-text-secondary hover:border-accent"
               onClick={() => {
                 invoke("reveal_logs").catch(() => {});
               }}
@@ -101,7 +101,7 @@ export default function ReaderDiagnosticsPanel({ open, onClose }: ReaderDiagnost
           )}
           <button
             type="button"
-            className="flex h-8 items-center gap-1.5 rounded-[10px] bg-accent-bg px-3 text-[13px] font-medium text-accent-text hover:opacity-80"
+            className="flex h-8 items-center gap-1.5 rounded-full bg-accent-bg px-3 text-[13px] font-medium text-accent-text hover:opacity-80"
             onClick={copy}
           >
             {copied ? <Check size={14} className="motion-check-pop" /> : <Copy size={14} />}

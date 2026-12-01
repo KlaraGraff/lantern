@@ -129,7 +129,7 @@ function ReviewPanel({
           type="button"
           onClick={onGenerate}
           disabled={generating}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3 text-[11px] font-medium text-white disabled:cursor-wait disabled:opacity-60 touch:h-11 touch:px-4"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 text-[11px] font-medium text-white disabled:cursor-wait disabled:opacity-60 touch:h-11 touch:px-4"
         >
           <RefreshCw size={13} className={generating ? "animate-spin" : ""} aria-hidden="true" />
           {generating ? labels.aiGenerating : review || pendingReason ? labels.aiRefresh : labels.aiGenerate}
@@ -196,7 +196,7 @@ function ReviewPanel({
           <button
             type="button"
             onClick={onAcceptAuto}
-            className="inline-flex h-7 shrink-0 items-center rounded-lg bg-accent px-2.5 text-[11px] font-medium text-white"
+            className="inline-flex h-7 shrink-0 items-center rounded-full bg-accent px-2.5 text-[11px] font-medium text-white"
           >
             {labels.autoOfferAccept}
           </button>
@@ -629,7 +629,7 @@ function Modal({ title, onClose, children }: { title: string; onClose(): void; c
       <section role="dialog" aria-modal="true" aria-labelledby="reading-stats-modal-title" className="w-full max-w-md rounded-xl bg-bg-surface p-4 shadow-popover md:p-5">
         <div className="flex items-center justify-between gap-4">
           <h2 id="reading-stats-modal-title" className="text-[15px] font-semibold text-text-primary">{title}</h2>
-          <button ref={closeRef} type="button" onClick={onClose} className="grid size-8 place-items-center rounded-lg text-text-muted hover:bg-bg-input touch:size-11">
+          <button ref={closeRef} type="button" onClick={onClose} className="grid size-8 place-items-center rounded-full text-text-muted hover:bg-bg-input touch:size-11">
             <X size={16} aria-hidden="true" />
           </button>
         </div>
@@ -710,14 +710,14 @@ function LevelObservationRow({
               <button
                 type="button"
                 onClick={() => onApply(suggested)}
-                className="h-8 rounded-lg border border-border bg-bg-surface px-3 text-[12px] text-text-secondary hover:bg-bg-input touch:h-11 touch:px-3.5"
+                className="h-8 rounded-full border border-border bg-bg-surface px-3 text-[12px] text-text-secondary hover:bg-bg-input touch:h-11 touch:px-3.5"
               >
                 {labels.levelApply(suggested)}
               </button>
-              <button type="button" onClick={onKeep} className="h-8 rounded-lg px-3 text-[12px] text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
+              <button type="button" onClick={onKeep} className="h-8 rounded-full px-3 text-[12px] text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
                 {labels.levelKeep(observation.declaredLevel)}
               </button>
-              <button type="button" onClick={onStop} className="h-8 rounded-lg px-3 text-[12px] text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
+              <button type="button" onClick={onStop} className="h-8 rounded-full px-3 text-[12px] text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
                 {labels.levelStop}
               </button>
             </>
@@ -727,10 +727,10 @@ function LevelObservationRow({
             // Without it this variant would be the one row on the page the
             // reader cannot get rid of.
             <>
-              <button type="button" onClick={onOpenSettings} className="h-8 rounded-lg px-3 text-[12px] text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
+              <button type="button" onClick={onOpenSettings} className="h-8 rounded-full px-3 text-[12px] text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
                 {labels.levelOpenSettings}
               </button>
-              <button type="button" onClick={onStop} className="h-8 rounded-lg px-3 text-[12px] text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
+              <button type="button" onClick={onStop} className="h-8 rounded-full px-3 text-[12px] text-text-muted hover:bg-bg-input touch:h-11 touch:px-3.5">
                 {labels.levelStop}
               </button>
             </>
@@ -901,7 +901,7 @@ export default function ReadingStats({
         <div className="text-center" role="alert">
           <AlertCircle size={24} className="mx-auto text-danger-text" aria-hidden="true" />
           <p className="mt-3 text-[12px] text-text-secondary">{labels.loadFailed}</p>
-          <button type="button" onClick={() => setReloadKey((value) => value + 1)} className="mt-3 h-8 rounded-lg bg-accent px-3 text-[11px] text-white touch:h-11 touch:px-4">{labels.retry}</button>
+          <button type="button" onClick={() => setReloadKey((value) => value + 1)} className="mt-3 h-8 rounded-full bg-accent px-3 text-[11px] text-white touch:h-11 touch:px-4">{labels.retry}</button>
         </div>
       </div>
     );
@@ -946,17 +946,17 @@ export default function ReadingStats({
           </select>
           <div className="flex rounded-lg border border-border bg-bg-input p-0.5" role="group">
             {(["last30Days", "year", "all"] as const).map((value) => (
-              <button key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)} className={`h-7 rounded-md px-2.5 text-[10px] touch:h-10 touch:px-3 touch:text-[11px] ${range === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted"}`}>
+              <button key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)} className={`h-7 rounded-full px-2.5 text-[10px] touch:h-10 touch:px-3 touch:text-[11px] ${range === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted"}`}>
                 {value === "last30Days" ? labels.last30Days : value === "year" ? labels.thisYear : labels.allTime}
               </button>
             ))}
           </div>
-          <button type="button" aria-label={labels.privacyButton} onClick={() => setPrivacyOpen(true)} className="grid size-8 place-items-center rounded-lg border border-border text-text-muted hover:bg-bg-input touch:size-11">
+          <button type="button" aria-label={labels.privacyButton} onClick={() => setPrivacyOpen(true)} className="grid size-8 place-items-center rounded-full border border-border text-text-muted hover:bg-bg-input touch:size-11">
             <LockKeyhole size={14} aria-hidden="true" />
           </button>
           <div className="flex rounded-lg border border-accent/25 bg-accent-bg p-0.5" role="group">
             {(["history", "calendar", "learning"] as const).map((value) => (
-              <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)} className={`h-7 rounded-md px-2.5 text-[10px] touch:h-10 touch:px-3 touch:text-[11px] ${view === value ? "bg-bg-surface font-medium text-accent-text shadow-sm" : "text-text-muted"}`}>
+              <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)} className={`h-7 rounded-full px-2.5 text-[10px] touch:h-10 touch:px-3 touch:text-[11px] ${view === value ? "bg-bg-surface font-medium text-accent-text shadow-sm" : "text-text-muted"}`}>
                 {value === "history" ? labels.historyView : value === "calendar" ? labels.calendarView : labels.learningView}
               </button>
             ))}
@@ -1017,7 +1017,7 @@ export default function ReadingStats({
               <li key={item} className="py-3">{item}</li>
             ))}
           </ul>
-          <button type="button" onClick={() => setPrivacyOpen(false)} className="mt-4 h-8 w-full rounded-lg bg-accent text-[11px] font-medium text-white touch:h-11">{labels.close}</button>
+          <button type="button" onClick={() => setPrivacyOpen(false)} className="mt-4 h-8 w-full rounded-full bg-accent text-[11px] font-medium text-white touch:h-11">{labels.close}</button>
         </Modal>
       ) : null}
 
@@ -1030,7 +1030,7 @@ export default function ReadingStats({
             <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureExcludes}</dt><dd className="text-text-muted">{labels.aiDisclosureExcludesValue}</dd></div>
             <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureBilling}</dt><dd className="text-text-muted">{provider.billingNotice}</dd></div>
           </dl>
-          <button type="button" onClick={() => void confirmDisclosure()} className="mt-4 h-8 w-full rounded-lg bg-accent text-[11px] font-medium text-white touch:h-11">{labels.aiDisclosureConfirm}</button>
+          <button type="button" onClick={() => void confirmDisclosure()} className="mt-4 h-8 w-full rounded-full bg-accent text-[11px] font-medium text-white touch:h-11">{labels.aiDisclosureConfirm}</button>
         </Modal>
       ) : null}
     </main>

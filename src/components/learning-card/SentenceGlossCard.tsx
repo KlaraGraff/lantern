@@ -63,7 +63,7 @@ export default function SentenceGlossCard({ interaction, item, onAction, onClose
       role="dialog"
       data-sentence-gloss-card=""
       aria-label={t("learningCard.sentenceGloss.title")}
-      className="fixed z-50 flex flex-col overflow-hidden rounded-[10px] border border-border bg-bg-surface shadow-lg"
+      className="fixed z-50 flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-border bg-bg-surface shadow-lg"
       style={{ width }}
     >
       <div className="flex items-center gap-2 border-b border-border/60 bg-accent-bg px-4 py-2">
@@ -74,7 +74,7 @@ export default function SentenceGlossCard({ interaction, item, onAction, onClose
           type="button"
           onClick={onClose}
           title={t("learningCard.sentenceGloss.close")}
-          className="flex size-7 touch:size-11 items-center justify-center rounded-md text-text-muted hover:bg-bg-surface/70"
+          className="flex size-7 touch:size-11 items-center justify-center rounded-full text-text-muted hover:bg-bg-surface/70"
         >
           <X size={14} aria-hidden="true" />
         </button>

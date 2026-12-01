@@ -53,7 +53,7 @@ export default function DeleteAllDialog({ onCancel, onConfirm }: DeleteAllDialog
             type="button"
             disabled={busy}
             onClick={() => void confirm()}
-            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-danger px-3 text-[13px] font-medium text-white transition-colors hover:bg-danger-hover disabled:pointer-events-none disabled:opacity-50"
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-danger px-3 text-[13px] font-medium text-white transition-colors hover:bg-danger-hover disabled:pointer-events-none disabled:opacity-50"
           >
             {busy && <Loader2 size={14} className="animate-spin" />}
             {t("profile.deleteAll.confirm")}

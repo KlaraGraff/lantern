@@ -169,7 +169,7 @@ export default function PassiveVocabSettings({
       )}
 
       {/* Master switch */}
-      <div className="mt-4 overflow-hidden rounded-[10px] border border-border">
+      <div className="mt-4 overflow-hidden rounded-[var(--radius-field)] border border-border">
         <div className="flex items-center gap-3 px-4 py-3.5">
           <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-bg font-serif text-[15px] font-semibold text-accent-text">
             Aa
@@ -204,7 +204,7 @@ export default function PassiveVocabSettings({
                   onClick={() => setPreviewOpen(true)}
                   title={t("settings.passiveVocab.showPreview")}
                   aria-label={t("settings.passiveVocab.showPreview")}
-                  className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-text-primary"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary"
                 >
                   <PanelRightOpen size={15} />
                 </button>
@@ -223,7 +223,7 @@ export default function PassiveVocabSettings({
                     tabIndex={selected ? 0 : -1}
                     onKeyDown={(event) => handleRadioKeys(event, STYLES, passive.style, (value) => update({ style: value }))}
                     onClick={() => update({ style })}
-                    className={`flex flex-col gap-3 rounded-[10px] border p-3 text-left transition-colors ${
+                    className={`flex flex-col gap-3 rounded-[var(--radius-field)] border p-3 text-left transition-colors ${
                       selected ? "border-accent bg-accent-bg/40" : "border-border hover:bg-bg-input"
                     }`}
                   >

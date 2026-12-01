@@ -75,7 +75,7 @@ export default function PreglossCard({ interaction, item, onAction, onClose }: P
       ref={ref}
       role="dialog"
       aria-label={t("learningCard.pregloss.title")}
-      className="fixed z-50 flex flex-col overflow-hidden rounded-[10px] border border-border bg-bg-surface shadow-lg"
+      className="fixed z-50 flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-border bg-bg-surface shadow-lg"
       style={{ width: "max-content", minWidth: CARD_WIDTH, maxWidth: `min(${CARD_MAX_WIDTH}px, calc(100vw - 16px))` }}
     >
       <div className="flex items-center gap-2 border-b border-border/60 bg-accent-bg px-4 py-2">
@@ -86,7 +86,7 @@ export default function PreglossCard({ interaction, item, onAction, onClose }: P
           type="button"
           onClick={onClose}
           title={t("learningCard.pregloss.close")}
-          className="flex size-7 touch:size-11 items-center justify-center rounded-md text-text-muted hover:bg-bg-surface/70"
+          className="flex size-7 touch:size-11 items-center justify-center rounded-full text-text-muted hover:bg-bg-surface/70"
         >
           <X size={14} aria-hidden="true" />
         </button>

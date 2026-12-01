@@ -904,7 +904,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
   return (
     <div className="pb-6 pt-2">
       {introduceAuto ? (
-        <div className="mb-5 rounded-[10px] border border-accent-bg bg-accent-bg px-4 py-4">
+        <div className="mb-5 rounded-[var(--radius-field)] border border-accent-bg bg-accent-bg px-4 py-4">
           <AutoAnalysisIntro onDone={dismissAutoIntro} />
         </div>
       ) : null}
@@ -1075,7 +1075,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
                   type="button"
                   disabled={busyId != null || saving}
                   onClick={() => void createProfile(preset.provider)}
-                  className="flex w-full items-start gap-2 rounded-md px-2 py-2 text-left hover:bg-bg-input disabled:opacity-50 touch:min-h-[60px] touch:items-center touch:px-3"
+                  className="flex w-full items-start gap-2 rounded-[var(--radius-item)] px-2 py-2 text-left hover:bg-bg-input disabled:opacity-50 touch:min-h-[60px] touch:items-center touch:px-3"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">

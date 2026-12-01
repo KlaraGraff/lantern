@@ -116,9 +116,9 @@ export default function WordFormsManager() {
           <button type="button" title={t("common.cancel")} onClick={() => {
             cancelledRef.current = true;
             for (const requestId of requestsRef.current) void invoke("ai_cancel", { requestId });
-          }} className="flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input"><X size={14} /></button>
+          }} className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input"><X size={14} /></button>
         </> : (
-          <button type="button" title={t("settings.tools.wordForms.fetchAll")} onClick={() => void fetchAll()} disabled={!entries.some((entry) => entry.updated_at == null)} className="flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-accent-text disabled:opacity-30"><Sparkles size={14} /></button>
+          <button type="button" title={t("settings.tools.wordForms.fetchAll")} onClick={() => void fetchAll()} disabled={!entries.some((entry) => entry.updated_at == null)} className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text disabled:opacity-30"><Sparkles size={14} /></button>
         )}
       </div>
       {progress.failed > 0 && !running && <p className="mt-2 text-[10px] text-danger-text">{t("settings.tools.wordForms.failed", { count: progress.failed })}</p>}
@@ -129,7 +129,7 @@ export default function WordFormsManager() {
             <input value={drafts[entry.normalized_word] ?? ""} onChange={(event) => setDrafts((current) => ({ ...current, [entry.normalized_word]: event.target.value }))} onBlur={(event) => {
               if (event.target.value !== entry.forms.join(", ")) void save(entry.normalized_word, event.target.value, "user");
             }} placeholder={t("settings.tools.wordForms.unset")} autoCapitalize="off" autoCorrect="off" spellCheck={false} className="field-soft h-8 min-w-0 flex-1 rounded-md bg-bg-surface px-2 text-[11px] text-text-primary outline-none" />
-            <button type="button" title={t("settings.tools.wordForms.refetch")} disabled={busyWord !== null || running} onClick={() => void fetchOne(entry.normalized_word)} className="flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input disabled:opacity-30">
+            <button type="button" title={t("settings.tools.wordForms.refetch")} disabled={busyWord !== null || running} onClick={() => void fetchOne(entry.normalized_word)} className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-30">
               {busyWord === entry.normalized_word ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
             </button>
           </div>

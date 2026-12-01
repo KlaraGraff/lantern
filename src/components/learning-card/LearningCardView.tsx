@@ -217,7 +217,7 @@ export default function LearningCardView({
             onClick={onRefresh}
             title={t("learningCard.cachedRefresh")}
             aria-label={t("learningCard.cachedRefresh")}
-            className="flex size-7 touch:size-11 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-bg-surface/70"
+            className="flex size-7 touch:size-11 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-surface/70"
           >
             <RotateCw size={13} />
           </button>
@@ -231,7 +231,7 @@ export default function LearningCardView({
             onClick={onClose}
             title={t("common.close")}
             aria-label={t("common.close")}
-            className="flex size-7 touch:size-11 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-bg-surface/70"
+            className="flex size-7 touch:size-11 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-surface/70"
           >
             <X size={14} />
           </button>
@@ -282,7 +282,7 @@ export default function LearningCardView({
                   const main = await WebviewWindow.getByLabel("main");
                   await main?.setFocus();
                 }}
-                className="mt-1 flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border px-3 text-[12px] font-medium text-accent-text hover:bg-bg-input"
+                className="mt-1 flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-[12px] font-medium text-accent-text hover:bg-bg-input"
               >
                 <Settings size={13} />
                 {t("ai.openSettings")}
@@ -292,7 +292,7 @@ export default function LearningCardView({
               <button
                 type="button"
                 onClick={onRetry}
-                className="mt-1 flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-[12px] font-medium text-text-primary hover:bg-bg-input"
+                className="mt-1 flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-[12px] font-medium text-text-primary hover:bg-bg-input"
               >
                 <RotateCw size={13} />
                 {t("common.retry")}
@@ -352,7 +352,7 @@ export default function LearningCardView({
                   <button
                     type="button"
                     onClick={onRetry}
-                    className="flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border px-2.5 text-[11px] font-medium text-text-primary hover:bg-bg-input"
+                    className="flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border px-2.5 text-[11px] font-medium text-text-primary hover:bg-bg-input"
                   >
                     <RotateCw size={12} />
                     {t("common.retry")}

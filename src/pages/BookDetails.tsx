@@ -177,7 +177,7 @@ export default function BookDetails() {
           <button
             type="button"
             onClick={() => navigate("/")}
-            className="mt-4 h-8 rounded-lg bg-accent px-3 text-[11px] font-medium text-white"
+            className="mt-4 h-8 rounded-full bg-accent px-3 text-[11px] font-medium text-white"
           >
             {t("bookDetails.backToLibrary")}
           </button>
@@ -265,14 +265,14 @@ export default function BookDetails() {
                 <button
                   type="button"
                   onClick={() => setEditing(true)}
-                  className="h-8 rounded-lg border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input"
+                  className="h-8 rounded-full border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input"
                 >
                   {t("bookMenu.editInfo")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setDeleting(true)}
-                  className="h-8 rounded-lg px-3 text-[12px] text-text-muted hover:bg-bg-input"
+                  className="h-8 rounded-full px-3 text-[12px] text-text-muted hover:bg-bg-input"
                 >
                   {t("bookMenu.deleteBook")}
                 </button>
@@ -290,7 +290,7 @@ export default function BookDetails() {
             <button
               type="button"
               onClick={() => { setMoreOpen(false); setEditing(true); }}
-              className="flex h-12 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-text-primary"
+              className="flex h-12 w-full cursor-pointer items-center gap-3 rounded-[var(--radius-item)] px-3 text-left text-text-primary"
             >
               <Pencil size={18} className="text-text-muted" aria-hidden="true" />
               <span className="text-[15px]">{t("bookMenu.editInfo")}</span>
@@ -298,7 +298,7 @@ export default function BookDetails() {
             <button
               type="button"
               onClick={() => { setMoreOpen(false); setDeleting(true); }}
-              className="flex h-12 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-danger-text"
+              className="flex h-12 w-full cursor-pointer items-center gap-3 rounded-[var(--radius-item)] px-3 text-left text-danger-text"
             >
               <Trash2 size={18} aria-hidden="true" />
               <span className="text-[15px]">{t("bookMenu.deleteBook")}</span>
@@ -503,7 +503,7 @@ function DifficultySection({
           <button
             type="button"
             onClick={onCompute}
-            className="h-8 rounded-lg border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input"
+            className="h-8 rounded-full border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input"
           >
             {t("bookDifficulty.computeNow")}
           </button>
@@ -536,7 +536,7 @@ function DifficultySection({
           <button
             type="button"
             onClick={onCompute}
-            className="h-8 rounded-lg border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input"
+            className="h-8 rounded-full border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input"
           >
             {t("bookDifficulty.retry")}
           </button>
@@ -661,7 +661,7 @@ function DifficultySection({
           <button
             type="button"
             onClick={onCompute}
-            className="h-8 shrink-0 rounded-lg bg-accent px-3 text-[12px] font-medium text-white touch:h-11 touch:px-4 touch:text-[13px]"
+            className="h-8 shrink-0 rounded-full bg-accent px-3 text-[12px] font-medium text-white touch:h-11 touch:px-4 touch:text-[13px]"
           >
             {t("bookDifficulty.recompute")}
           </button>

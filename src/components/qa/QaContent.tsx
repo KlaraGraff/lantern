@@ -174,7 +174,7 @@ export default function QaContent() {
               {filtersActive ? t("qa.noResultHint") : t("qa.emptyHint")}
             </p>
             {filtersActive && (
-              <button type="button" onClick={clearFilters} className="mt-1 h-8 rounded-md border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input">
+              <button type="button" onClick={clearFilters} className="mt-1 h-8 rounded-full border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input">
                 {t("annotations.clearFilters")}
               </button>
             )}
@@ -207,7 +207,7 @@ export default function QaContent() {
             ))}
             {hasMore && (
               <div className="flex justify-center py-5">
-                <button type="button" disabled={loadingMore} onClick={() => loadMore(search, bookId).catch(() => {})} className="flex h-9 items-center gap-2 rounded-md border border-border px-3.5 text-[12px] text-text-muted hover:bg-bg-input disabled:opacity-50">
+                <button type="button" disabled={loadingMore} onClick={() => loadMore(search, bookId).catch(() => {})} className="flex h-9 items-center gap-2 rounded-full border border-border px-3.5 text-[12px] text-text-muted hover:bg-bg-input disabled:opacity-50">
                   {loadingMore && <Loader2 size={14} className="animate-spin" />}
                   {t("annotations.loadMore")}
                 </button>
@@ -280,7 +280,7 @@ function QaRow({
                 onClick={(event) => { event.stopPropagation(); onJump(entry); }}
                 title={t("qa.jumpBack")}
                 aria-label={t("qa.jumpBack")}
-                className="flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-accent-text"
+                className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text"
               >
                 <BookOpen size={14} />
               </button>
@@ -291,7 +291,7 @@ function QaRow({
               onClick={(event) => { event.stopPropagation(); onJump(entry); }}
               title={t("chats.openInReader")}
               aria-label={t("chats.openInReader")}
-              className="flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-accent-text"
+              className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text"
             >
               <BookOpen size={14} />
             </button>
@@ -302,7 +302,7 @@ function QaRow({
               onClick={(event) => { event.stopPropagation(); onRequestMoveOut(); }}
               title={t("qa.moveOut")}
               aria-label={t("qa.moveOut")}
-              className="flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-accent-text"
+              className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text"
             >
               <ArrowRightFromLine size={14} />
             </button>
@@ -312,7 +312,7 @@ function QaRow({
               onClick={(event) => { event.stopPropagation(); onRequestChatDelete(); }}
               title={t("common.delete")}
               aria-label={t("common.delete")}
-              className="flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-red-500"
+              className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-red-500"
             >
               <Trash2 size={14} />
             </button>
@@ -328,10 +328,10 @@ function QaRow({
             <p className="mt-1 text-[11px] leading-[1.55] text-text-muted">{t("qa.moveOutConfirm.body")}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 self-center">
-            <button type="button" onClick={onCancelMoveOut} className="h-7 rounded-md border border-transparent px-2.5 text-[11px] text-text-muted hover:bg-bg-input">
+            <button type="button" onClick={onCancelMoveOut} className="h-7 rounded-full border border-transparent px-2.5 text-[11px] text-text-muted hover:bg-bg-input">
               {t("common.cancel")}
             </button>
-            <button type="button" onClick={onConfirmMoveOut} className="h-7 rounded-md border border-border bg-bg-surface px-2.5 text-[11px] font-medium text-text-primary hover:bg-bg-input">
+            <button type="button" onClick={onConfirmMoveOut} className="h-7 rounded-full border border-border bg-bg-surface px-2.5 text-[11px] font-medium text-text-primary hover:bg-bg-input">
               {t("qa.moveOutConfirm.confirm")}
             </button>
           </div>
@@ -346,10 +346,10 @@ function QaRow({
             <p className="mt-1 text-[11px] leading-[1.55] text-text-muted">{t("qa.deleteConfirm.body")}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 self-center">
-            <button type="button" onClick={onCancelChatDelete} className="h-7 rounded-md border border-transparent px-2.5 text-[11px] text-text-muted hover:bg-bg-input">
+            <button type="button" onClick={onCancelChatDelete} className="h-7 rounded-full border border-transparent px-2.5 text-[11px] text-text-muted hover:bg-bg-input">
               {t("common.cancel")}
             </button>
-            <button type="button" onClick={onConfirmChatDelete} className="h-7 rounded-md border border-red-300 bg-bg-surface px-2.5 text-[11px] font-medium text-red-600 hover:bg-red-100 dark:hover:bg-red-950/40">
+            <button type="button" onClick={onConfirmChatDelete} className="h-7 rounded-full border border-red-300 bg-bg-surface px-2.5 text-[11px] font-medium text-red-600 hover:bg-red-100 dark:hover:bg-red-950/40">
               {t("common.delete")}
             </button>
           </div>

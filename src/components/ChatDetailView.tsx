@@ -85,7 +85,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={onBack}
-            className="tap-44 size-7 rounded-lg flex items-center justify-center hover:bg-bg-input cursor-pointer shrink-0"
+            className="tap-44 size-7 rounded-full flex items-center justify-center hover:bg-bg-input cursor-pointer shrink-0"
           >
             <ArrowLeft size={18} className="text-text-muted" />
           </button>
@@ -150,14 +150,14 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
         <div className="flex items-center gap-2.5 shrink-0">
           <button
             onClick={() => openInReader(chat.book_id, { openChat: true, chatId: chat.id })}
-            className="flex items-center gap-1 h-7 px-3 rounded-[10px] bg-accent-bg text-[12px] font-medium text-accent-text tracking-[0.06px] cursor-pointer hover:opacity-70"
+            className="flex items-center gap-1 h-7 px-3 rounded-full bg-accent-bg text-[12px] font-medium text-accent-text tracking-[0.06px] cursor-pointer hover:opacity-70"
           >
             {t("chats.openInReader")}
             <ArrowRight size={12} />
           </button>
           <button
             onClick={() => setDeleteConfirm(true)}
-            className="tap-44 size-7 rounded-lg flex items-center justify-center hover:bg-bg-input cursor-pointer"
+            className="tap-44 size-7 rounded-full flex items-center justify-center hover:bg-bg-input cursor-pointer"
           >
             <Trash2 size={16} className="text-text-muted" />
           </button>
@@ -260,7 +260,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
               </Button>
               <button
                 onClick={handleDelete}
-                className="h-9 px-4 rounded-lg bg-red-500 text-white text-[14px] font-medium cursor-pointer hover:bg-red-600 transition-colors"
+                className="h-9 px-4 rounded-full bg-red-500 text-white text-[14px] font-medium cursor-pointer hover:bg-red-600 transition-colors"
               >
                 {t("common.delete")}
               </button>

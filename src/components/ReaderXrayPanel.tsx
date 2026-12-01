@@ -364,7 +364,7 @@ export default function ReaderXrayPanel({
               title={t("readerXray.update")}
               aria-label={t("readerXray.update")}
               onClick={() => void load(false, true)}
-              className="tap-44 grid size-7 shrink-0 place-items-center rounded-lg text-text-muted hover:bg-bg-input hover:text-text-primary"
+              className="tap-44 grid size-7 shrink-0 place-items-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary"
             >
               <RefreshCw size={16} />
             </button>
@@ -388,7 +388,7 @@ export default function ReaderXrayPanel({
             type="button"
             aria-label={t("readerXray.clear")}
             title={t("readerXray.clear")}
-            className="tap-44 grid size-7 shrink-0 place-items-center rounded-lg text-text-muted hover:bg-bg-input hover:text-text-primary"
+            className="tap-44 grid size-7 shrink-0 place-items-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary"
             onClick={onClear}
           >
             <X size={15} />

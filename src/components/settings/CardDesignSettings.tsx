@@ -323,7 +323,7 @@ export default function CardDesignSettings({
                   setOpenId(id);
                 });
               }}
-              className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-accent-text hover:bg-accent-bg touch:h-11"
+              className="flex h-8 items-center gap-1.5 rounded-full px-2 text-[11px] font-medium text-accent-text hover:bg-accent-bg touch:h-11"
             ><Plus size={13} />{t("settings.tools.custom.addModule")}</button>
           ) : <span />}
           <Button

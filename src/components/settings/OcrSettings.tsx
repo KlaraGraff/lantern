@@ -176,7 +176,7 @@ export default function OcrSettings() {
                     window.setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS);
                   });
                 }}
-                className="flex size-8 shrink-0 items-center justify-center rounded-md text-danger-text hover:bg-bg-surface"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full text-danger-text hover:bg-bg-surface"
               >
                 {copied ? <Check size={14} className="motion-check-pop" /> : <Copy size={14} />}
               </button>
@@ -220,7 +220,7 @@ export default function OcrSettings() {
                 aria-label={t("ocr.storage.deleteLocalBook", { title: item.title })}
                 disabled={assets.deletingAssetId === item.assetId}
                 onClick={() => setPendingDelete({ item, allDevices: false })}
-                className="flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-danger-text disabled:opacity-50"
+                className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-danger-text disabled:opacity-50"
               >
                 {assets.deletingAssetId === item.assetId
                   ? <Loader2 size={14} className="animate-spin" />
@@ -233,7 +233,7 @@ export default function OcrSettings() {
                 aria-label={t("ocr.storage.deleteAllBook", { title: item.title })}
                 disabled={assets.deletingAssetId === item.assetId}
                 onClick={() => setPendingDelete({ item, allDevices: true })}
-                className="flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-danger-text disabled:opacity-50"
+                className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-danger-text disabled:opacity-50"
               >
                 <HardDrive size={14} />
               </button>

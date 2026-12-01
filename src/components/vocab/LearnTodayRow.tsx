@@ -52,7 +52,7 @@ export default function LearnTodayRow({ dueCount, dueBookCount }: LearnTodayRowP
           <button
             type="button"
             onClick={() => navigate("/flashcards")}
-            className="h-9 shrink-0 cursor-pointer rounded-lg bg-accent px-4 text-[13px] font-semibold text-white shadow-sm transition-opacity duration-[var(--motion-instant)] hover:opacity-90"
+            className="h-9 shrink-0 cursor-pointer rounded-full bg-accent px-4 text-[13px] font-semibold text-white shadow-sm transition-opacity duration-[var(--motion-instant)] hover:opacity-90"
           >
             {t("home.today.dueAction")}
           </button>

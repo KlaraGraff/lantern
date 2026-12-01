@@ -58,7 +58,7 @@ export default function WeaveCard({ interaction, item, onAction, onClose }: Weav
       ref={ref}
       role="dialog"
       aria-label={t("learningCard.weave.title")}
-      className="fixed z-50 flex flex-col overflow-hidden rounded-[10px] border border-border bg-bg-surface shadow-lg"
+      className="fixed z-50 flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-border bg-bg-surface shadow-lg"
       style={{ width: CARD_WIDTH }}
     >
       <div className="flex items-center gap-2 border-b border-border/60 bg-accent-bg px-4 py-2">
@@ -69,7 +69,7 @@ export default function WeaveCard({ interaction, item, onAction, onClose }: Weav
           type="button"
           onClick={onClose}
           title={t("learningCard.weave.close")}
-          className="flex size-7 touch:size-11 items-center justify-center rounded-md text-text-muted hover:bg-bg-surface/70"
+          className="flex size-7 touch:size-11 items-center justify-center rounded-full text-text-muted hover:bg-bg-surface/70"
         >
           <X size={14} aria-hidden="true" />
         </button>

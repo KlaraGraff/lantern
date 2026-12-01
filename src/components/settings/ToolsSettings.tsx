@@ -626,7 +626,7 @@ export default function ToolsSettings({
                 onClick={() => setPreviewOpen(true)}
                 title={t("settings.tools.showPreview")}
                 aria-label={t("settings.tools.showPreview")}
-                className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-text-primary"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary"
               >
                 <PanelRightOpen size={15} />
               </button>
@@ -684,7 +684,7 @@ export default function ToolsSettings({
                 onClick={() => setPreviewOpen(true)}
                 title={t("settings.tools.showPreview")}
                 aria-label={t("settings.tools.showPreview")}
-                className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-text-primary"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary"
               >
                 <PanelRightOpen size={15} />
               </button>

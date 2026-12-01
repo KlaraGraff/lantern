@@ -361,7 +361,7 @@ export default function AnnotationsContent() {
             {/* Same reason as `QaContent`: the sentence beside it will eat the
                 whole row on a phone and wrap the count's unit onto its own line. */}
             <span className="whitespace-nowrap text-[12px] text-text-muted">{t("annotations.count", { count: total })}</span>
-            <button type="button" onClick={() => downloadCsv().catch(() => showFailure(t("annotations.exportFailed")))} title={t("annotations.export")} aria-label={t("annotations.export")} className="tap-44 flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input"><Download size={15} /></button>
+            <button type="button" onClick={() => downloadCsv().catch(() => showFailure(t("annotations.exportFailed")))} title={t("annotations.export")} aria-label={t("annotations.export")} className="tap-44 flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input"><Download size={15} /></button>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -393,7 +393,7 @@ export default function AnnotationsContent() {
               {filtersActive ? t("annotations.noResultHint") : t("annotations.emptyHint")}
             </p>
             {filtersActive && (
-              <button type="button" onClick={clearFilters} className="mt-1 h-8 rounded-md border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input">
+              <button type="button" onClick={clearFilters} className="mt-1 h-8 rounded-full border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input">
                 {t("annotations.clearFilters")}
               </button>
             )}
@@ -484,10 +484,10 @@ export default function AnnotationsContent() {
                             </p>
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5 self-center">
-                            <button type="button" onClick={() => setConfirmingId(null)} className="h-7 rounded-md border border-danger-border bg-bg-surface px-2.5 text-[11px] text-danger-text">
+                            <button type="button" onClick={() => setConfirmingId(null)} className="h-7 rounded-full border border-danger-border bg-bg-surface px-2.5 text-[11px] text-danger-text">
                               {t("common.cancel")}
                             </button>
-                            <button type="button" onClick={() => void deleteItem(item)} className="h-7 rounded-md bg-danger px-2.5 text-[11px] text-white">
+                            <button type="button" onClick={() => void deleteItem(item)} className="h-7 rounded-full bg-danger px-2.5 text-[11px] text-white">
                               {t("annotations.delete.confirm")}
                             </button>
                           </div>
@@ -497,17 +497,17 @@ export default function AnnotationsContent() {
 
                     <div className="flex shrink-0 items-center gap-1">
                       {!item.content && !editing && (
-                        <button type="button" onClick={() => startEditing(item)} className="hidden h-8 items-center gap-1.5 rounded-md border md:flex border-border px-2.5 text-[11px] text-text-secondary hover:border-accent/30 hover:bg-accent-bg hover:text-accent-text">
+                        <button type="button" onClick={() => startEditing(item)} className="hidden h-8 items-center gap-1.5 rounded-full border md:flex border-border px-2.5 text-[11px] text-text-secondary hover:border-accent/30 hover:bg-accent-bg hover:text-accent-text">
                           <Plus size={12} />
                           {t("notes.writeSomething")}
                         </button>
                       )}
                       {item.book_id && item.location && (
-                        <button type="button" onClick={() => openInReader(item.book_id!, { cfi: item.location! })} title={t("annotations.locate")} aria-label={t("annotations.locate")} className="tap-44 flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-accent-text">
+                        <button type="button" onClick={() => openInReader(item.book_id!, { cfi: item.location! })} title={t("annotations.locate")} aria-label={t("annotations.locate")} className="tap-44 flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text">
                           <BookOpen size={14} />
                         </button>
                       )}
-                      <button type="button" onClick={() => { stopEditing(); setConfirmingId(item.id); }} title={t("common.delete")} aria-label={t("common.delete")} className="tap-44 flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-danger-bg hover:text-danger-text">
+                      <button type="button" onClick={() => { stopEditing(); setConfirmingId(item.id); }} title={t("common.delete")} aria-label={t("common.delete")} className="tap-44 flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-danger-bg hover:text-danger-text">
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -517,7 +517,7 @@ export default function AnnotationsContent() {
             })}
             {nextCursor && (
               <div className="flex justify-center py-5">
-                <button type="button" disabled={loadingMore} onClick={() => void loadMore()} className="flex h-9 items-center gap-2 rounded-md border border-border px-3.5 text-[12px] text-text-muted hover:bg-bg-input disabled:opacity-50">
+                <button type="button" disabled={loadingMore} onClick={() => void loadMore()} className="flex h-9 items-center gap-2 rounded-full border border-border px-3.5 text-[12px] text-text-muted hover:bg-bg-input disabled:opacity-50">
                   {loadingMore && <Loader2 size={14} className="animate-spin" />}
                   {t("annotations.loadMore")}
                 </button>
