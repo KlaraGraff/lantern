@@ -60,6 +60,9 @@ import {
   type LearningCardResult,
 } from "./learning-card";
 import { TOP_INSET } from "../utils/top-inset";
+import { useIsNarrow } from "../hooks/useIsNarrow";
+import PageHeader from "./PageHeader";
+import Segmented from "./ui/Segmented";
 import { platform } from "../services/platform";
 import LearnTodayRow from "./vocab/LearnTodayRow";
 import { VOCAB_BACKUP_CSV_HEADERS, vocabBackupCsvRow } from "./vocab/backup-csv";
@@ -85,6 +88,13 @@ const MASTERY_SWATCH: Record<string, string> = {
 
 type SortMode = "newest" | "oldest" | "az";
 type ViewMode = "list" | "card";
+
+/** The export / import buttons in the phone header row. */
+const PHONE_TOOL_BUTTON =
+  "tap-44 size-9 flex items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-50 cursor-pointer";
+/** The same buttons inside a desktop `.toolbar-group`, which sizes them. */
+const TOOLBAR_BUTTON =
+  "flex items-center justify-center text-text-secondary hover:bg-bg-input disabled:opacity-50 cursor-pointer";
 /** How the saved tab is grouped: one row per word, or today's per-book listing. */
 type ListView = "word" | "book";
 type ContentTab = "vocab" | "history";
@@ -186,6 +196,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
   const { records, total: historyTotal, books: historyBooks, hasMore: historyHasMore, loadingMore: historyLoadingMore, refresh: refreshHistory, loadMore: loadMoreHistory, remove: removeHistoryRecord, clear: clearHistory } = useAllLookupHistory();
   const [sort, setSort] = useState<SortMode>("newest");
   const [view, setView] = useState<ViewMode>("list");
+  const isNarrow = useIsNarrow();
   const [search, setSearch] = useState("");
   const [bookFilter, setBookFilter] = useState<string | null>(null);
   const [expandedWordId, setExpandedWordId] = useState<string | null>(null);
@@ -729,136 +740,176 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
     setHistoryClearConfirming(false);
   };
 
+  const headerSummary =
+    contentTab === "vocab" && !isEmpty
+      ? listView === "book"
+        ? t("vocab.merged.summaryByBook", { records: words.length, books: bookPills.length })
+        : t("vocab.merged.summary", { words: allEntries.length, records: words.length })
+      : null;
+
+  const renderBackupTools = (buttonClass: string) =>
+    contentTab === "vocab" ? (
+      <>
+        <div className="relative">
+          <button
+            type="button"
+            title={t("vocab.backup.export")}
+            aria-label={t("vocab.backup.export")}
+            onClick={() => setBackupMenuOpen((open) => !open)}
+            disabled={exporting || importing}
+            className={buttonClass}
+          >
+            <Download size={16} />
+          </button>
+          {backupMenuOpen && (
+            <div className="surface-menu absolute right-0 top-[calc(100%+6px)] z-30 w-44">
+              <button type="button" onClick={() => exportVocabBackup("json")} className="flex w-full h-[30px] items-center px-2.5 rounded-[var(--radius-item)] text-left text-[13px] text-text-primary hover:bg-bg-input cursor-pointer">
+                {t("vocab.backup.exportJson")}
+              </button>
+              <button type="button" onClick={() => exportVocabBackup("csv")} className="flex w-full h-[30px] items-center px-2.5 rounded-[var(--radius-item)] text-left text-[13px] text-text-primary hover:bg-bg-input cursor-pointer">
+                {t("vocab.backup.exportCsv")}
+              </button>
+            </div>
+          )}
+        </div>
+        <button
+          type="button"
+          title={t("vocab.backup.import")}
+          aria-label={t("vocab.backup.import")}
+          onClick={() => chooseVocabBackup().catch(() => {})}
+          disabled={exporting || importing}
+          className={buttonClass}
+        >
+          <Upload size={16} />
+        </button>
+      </>
+    ) : (
+      <button
+        type="button"
+        title={t("vocab.export")}
+        aria-label={t("vocab.export")}
+        onClick={exportCsv}
+        disabled={exporting}
+        className={buttonClass}
+      >
+        <Download size={16} />
+      </button>
+    );
+
   return (
     <div className="flex-1 flex flex-col min-w-0">
       {/* Header */}
-      <div className="px-page pb-2 relative select-none">
-{/* macOS only: it is the traffic-light drag strip, and on a phone it
-            would be an invisible 44px sheet over the header. Harmless on a
-            notched device, where the safe inset already pushes the title clear
-            of it — and a dead zone over the ☰ button on an iPhone SE, whose
-            inset is 20pt. Same guard as `Home.tsx`. */}
-        {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute top-0 left-0 right-0 h-titlebar" />}
-        <div className={`${TOP_INSET} flex flex-col gap-3 mb-6 md:flex-row md:items-center md:justify-between`}>
-          <div className="flex min-w-0 items-center gap-3">
-            <h1 data-large-title className="text-[24px] font-semibold text-text-primary tracking-[0.07px]">
-              {contentTab === "vocab" ? t("vocab.title") : t("vocab.history")}
-            </h1>
-            {contentTab === "vocab" && !isEmpty && (
-              <span className="truncate text-[12px] text-text-muted">
-                {listView === "book"
-                  ? t("vocab.merged.summaryByBook", { records: words.length, books: bookPills.length })
-                  : t("vocab.merged.summary", { words: allEntries.length, records: words.length })}
-              </span>
-            )}
-          </div>
-          {/* One row on a phone: 翻卡 on the left, the four icon tools packed
-              together on the right. They used to take two rows — the button
-              alone, then the icons strung out under it — which read as loose
-              parts rather than one toolbar. A desktop has the `LearnTodayRow`
-              cards instead of the button. */}
-          <div className="flex items-center justify-end md:justify-normal">
-            {contentTab === "vocab" && (
-              <div className="mr-auto flex min-w-0 items-center md:hidden">
-                <Button
-                  variant="secondary"
-                  size="md"
-                  disabled={dueEntries.length === 0}
-                  onClick={() => navigate("/flashcards")}
-                >
-                  <RotateCcw size={15} />
-                  {t("flashcards.title")}
-                  {dueEntries.length > 0 && (
-                    <span className="ml-0.5 rounded-full bg-accent-bg px-1.5 py-0.5 text-[11px] font-medium text-accent-text tabular-nums">
-                      {dueEntries.length}
-                    </span>
-                  )}
-                </Button>
-              </div>
-            )}
-            {contentTab === "vocab" ? (
-              <>
-                <div className="relative">
-                  <button
-                    type="button"
-                    title={t("vocab.backup.export")}
-                    aria-label={t("vocab.backup.export")}
-                    onClick={() => setBackupMenuOpen((open) => !open)}
-                    disabled={exporting || importing}
-                    className="tap-44 size-9 flex items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-50 cursor-pointer"
+      {isNarrow ? (
+        <div className="px-page pb-2 relative select-none">
+  {/* macOS only: it is the traffic-light drag strip, and on a phone it
+              would be an invisible 44px sheet over the header. Harmless on a
+              notched device, where the safe inset already pushes the title clear
+              of it — and a dead zone over the ☰ button on an iPhone SE, whose
+              inset is 20pt. Same guard as `Home.tsx`. */}
+          {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute top-0 left-0 right-0 h-titlebar" />}
+          <div className={`${TOP_INSET} flex flex-col gap-3 mb-6 md:flex-row md:items-center md:justify-between`}>
+            <div className="flex min-w-0 items-center gap-3">
+              <h1 data-large-title className="text-[24px] font-semibold text-text-primary tracking-[0.07px]">
+                {contentTab === "vocab" ? t("vocab.title") : t("vocab.history")}
+              </h1>
+              {headerSummary && (
+                <span className="truncate text-[12px] text-text-muted">{headerSummary}</span>
+              )}
+            </div>
+            {/* One row on a phone: 翻卡 on the left, the four icon tools packed
+                together on the right. They used to take two rows — the button
+                alone, then the icons strung out under it — which read as loose
+                parts rather than one toolbar. A desktop has the `LearnTodayRow`
+                cards instead of the button. */}
+            <div className="flex items-center justify-end md:justify-normal">
+              {contentTab === "vocab" && (
+                <div className="mr-auto flex min-w-0 items-center md:hidden">
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    disabled={dueEntries.length === 0}
+                    onClick={() => navigate("/flashcards")}
                   >
-                    <Download size={16} />
-                  </button>
-                  {backupMenuOpen && (
-                    <div className="absolute right-0 top-10 z-30 w-44 border border-border bg-bg-surface shadow-popover rounded-lg p-1">
-                      <button type="button" onClick={() => exportVocabBackup("json")} className="flex w-full h-8 items-center px-2 rounded text-left text-[12px] text-text-secondary hover:bg-bg-input cursor-pointer">
-                        {t("vocab.backup.exportJson")}
-                      </button>
-                      <button type="button" onClick={() => exportVocabBackup("csv")} className="flex w-full h-8 items-center px-2 rounded text-left text-[12px] text-text-secondary hover:bg-bg-input cursor-pointer">
-                        {t("vocab.backup.exportCsv")}
-                      </button>
-                    </div>
-                  )}
+                    <RotateCcw size={15} />
+                    {t("flashcards.title")}
+                    {dueEntries.length > 0 && (
+                      <span className="ml-0.5 rounded-full bg-accent-bg px-1.5 py-0.5 text-[11px] font-medium text-accent-text tabular-nums">
+                        {dueEntries.length}
+                      </span>
+                    )}
+                  </Button>
                 </div>
-                <button
-                  type="button"
-                  title={t("vocab.backup.import")}
-                  aria-label={t("vocab.backup.import")}
-                  onClick={() => chooseVocabBackup().catch(() => {})}
-                  disabled={exporting || importing}
-                  className="tap-44 size-9 flex items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-50 cursor-pointer"
-                >
-                  <Upload size={16} />
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                title={t("vocab.export")}
-                aria-label={t("vocab.export")}
-                onClick={exportCsv}
-                disabled={exporting}
-                className="tap-44 size-9 flex items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-50 cursor-pointer"
-              >
-                <Download size={16} />
-              </button>
-            )}
-            <Button variant="icon" size="md" className="touch:size-11" active={view === "card"} onClick={() => setView("card")}>
-              <LayoutGrid size={16} />
-            </Button>
-            <Button variant="icon" size="md" className="touch:size-11" active={view === "list"} onClick={() => setView("list")}>
-              <List size={16} />
-            </Button>
+              )}
+              {renderBackupTools(PHONE_TOOL_BUTTON)}
+              <Button variant="icon" size="md" className="touch:size-11" active={view === "card"} onClick={() => setView("card")}>
+                <LayoutGrid size={16} />
+              </Button>
+              <Button variant="icon" size="md" className="touch:size-11" active={view === "list"} onClick={() => setView("list")}>
+                <List size={16} />
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 h-9 px-3 rounded-lg bg-bg-input max-w-[448px]">
+            <Search size={16} className="text-text-muted shrink-0" />
+            <input
+              type="search"
+              placeholder={t("vocab.search")}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              className="flex-1 text-[14px] text-text-primary bg-transparent outline-none placeholder:text-text-placeholder [&::-webkit-search-cancel-button]:hidden"
+            />
           </div>
         </div>
-
-        <div className="flex items-center gap-2 h-9 px-3 rounded-lg bg-bg-input max-w-[448px]">
-          <Search size={16} className="text-text-muted shrink-0" />
-          <input
-            type="search"
-            placeholder={t("vocab.search")}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            className="flex-1 text-[14px] text-text-primary bg-transparent outline-none placeholder:text-text-placeholder [&::-webkit-search-cancel-button]:hidden"
+      ) : (
+        <PageHeader
+          title={contentTab === "vocab" ? t("vocab.title") : t("vocab.history")}
+          meta={headerSummary}
+          search={{ value: search, onChange: setSearch, placeholder: t("vocab.search") }}
+          actions={
+            <>
+              <div className="toolbar-group">{renderBackupTools(TOOLBAR_BUTTON)}</div>
+              <Segmented
+                iconOnly
+                className="toolbar-group"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: "card", label: t("home.viewGrid"), icon: <LayoutGrid size={15} /> },
+                  { value: "list", label: t("home.viewList"), icon: <List size={15} /> },
+                ]}
+              />
+            </>
+          }
+        >
+          <Segmented
+            value={contentTab}
+            onChange={setContentTab}
+            options={[
+              { value: "vocab", label: t("vocab.savedTab"), icon: <Languages size={14} /> },
+              { value: "history", label: t("vocab.historyTab"), icon: <History size={14} />, count: historyTotal },
+            ]}
           />
-        </div>
-      </div>
+        </PageHeader>
+      )}
 
-      <div className="flex items-center gap-1 px-page pb-3 border-b border-border">
-        <Button variant="ghost" size="sm" active={contentTab === "vocab"} onClick={() => setContentTab("vocab")}>
-          <Languages size={14} />
-          {t("vocab.savedTab")}
-        </Button>
-        <Button variant="ghost" size="sm" active={contentTab === "history"} onClick={() => setContentTab("history")}>
-          <History size={14} />
-          {t("vocab.historyTab")}
-          <span className="text-[11px] text-text-muted">{historyTotal}</span>
-        </Button>
-      </div>
+      {isNarrow && (
+        <div className="flex items-center gap-1 px-page pb-3 border-b border-border">
+          <Button variant="ghost" size="sm" active={contentTab === "vocab"} onClick={() => setContentTab("vocab")}>
+            <Languages size={14} />
+            {t("vocab.savedTab")}
+          </Button>
+          <Button variant="ghost" size="sm" active={contentTab === "history"} onClick={() => setContentTab("history")}>
+            <History size={14} />
+            {t("vocab.historyTab")}
+            <span className="text-[11px] text-text-muted">{historyTotal}</span>
+          </Button>
+        </div>
+      )}
 
       {contentTab === "vocab" && selectedWordIds.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-page py-2 bg-bg-surface">
@@ -886,7 +937,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
 
       {/* Book filter pills + sort */}
       {(contentTab === "vocab" ? !isEmpty : records.length > 0) && (
-        <div className="flex items-center gap-2 px-page pt-2 pb-4 overflow-x-auto border-b border-border">
+        <div className="flex items-center gap-2 px-page pt-2 pb-4 overflow-x-auto border-b border-border md:border-b-0">
           {contentTab === "vocab" && <button
             type="button"
             onClick={() => setReviewOnly((value) => !value)}
@@ -1005,7 +1056,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
       )}
 
       {/* Content */}
-      <div className="flex-1 overflow-auto p-page pb-[max(5rem,calc(var(--tabbar-clearance)+var(--spacing-page)))]">
+      <div className="scroll-edge flex-1 overflow-auto p-page pb-[max(5rem,calc(var(--tabbar-clearance)+var(--spacing-page)))]">
         {contentTab === "vocab" && (
           <LearnTodayRow
             dueCount={dueEntries.length}

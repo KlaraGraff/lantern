@@ -492,9 +492,12 @@
     outline-offset: 1px;
   }
 
-  .scroll-edge {
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
-    mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+  /* Desktop only (Tailwind's md:): a phone page keeps the rule under its header. */
+  @media (min-width: 48rem) {
+    .scroll-edge {
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+      mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+    }
   }
   .scroll-edge-header {
     background: linear-gradient(to bottom, var(--edge-color, var(--color-bg-surface)) 55%, transparent);

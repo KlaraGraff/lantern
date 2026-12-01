@@ -25,6 +25,8 @@ import DeleteAllDialog from "./profile/DeleteAllDialog";
 import { timeAgo } from "../utils/timeAgo";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";
 import { TOP_INSET } from "../utils/top-inset";
+import { useIsNarrow } from "../hooks/useIsNarrow";
+import PageHeader from "./PageHeader";
 import { platform } from "../services/platform";
 
 function countClass(length: number, softLimit: number, hardLimit: number) {
@@ -73,6 +75,7 @@ interface ProfileContentProps {
 export default function ProfileContent({ embedded = false }: ProfileContentProps = {}) {
   const { t } = useTranslation();
   const coarsePointer = useCoarsePointer();
+  const isNarrow = useIsNarrow();
   const {
     state,
     injection,
@@ -465,19 +468,44 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
 
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-bg-surface">
-      <header className={`relative shrink-0 border-b border-border px-page pb-4 ${embedded ? "pt-4" : TOP_INSET}`}>
-        {!embedded && platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-titlebar" />}
-        {/* Title beside buttons needs about 500px. Inside the settings modal
-            on a phone there are roughly 310px, and the two buttons take 200 of
-            them — so the row becomes two rows, title first. */}
-        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
-          <div className="min-w-0">
-            <h1 className={`${embedded ? "text-[18px]" : "text-[24px]"} font-semibold text-text-primary`}>{t("profile.title")}</h1>
-            <p className="mt-1 max-w-[58ch] text-[13px] leading-[1.6] text-text-secondary">
-              {state.enabled ? t("profile.subtitle") : t("profile.subtitleOff")}
-            </p>
+      {embedded || isNarrow ? (
+        <header className={`relative shrink-0 border-b border-border px-page pb-4 ${embedded ? "pt-4" : TOP_INSET}`}>
+          {!embedded && platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-titlebar" />}
+          {/* Title beside buttons needs about 500px. Inside the settings modal
+              on a phone there are roughly 310px, and the two buttons take 200 of
+              them — so the row becomes two rows, title first. */}
+          <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
+            <div className="min-w-0">
+              <h1 className={`${embedded ? "text-[18px]" : "text-[24px]"} font-semibold text-text-primary`}>{t("profile.title")}</h1>
+              <p className="mt-1 max-w-[58ch] text-[13px] leading-[1.6] text-text-secondary">
+                {state.enabled ? t("profile.subtitle") : t("profile.subtitleOff")}
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {/* Off means the summariser is not running; offering to run it once
+                  anyway would contradict the line right above. */}
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={summarizing || !state.enabled}
+                title={state.enabled ? undefined : t("profile.summarizeNowOffHint")}
+                onClick={() => void runSummarizeNow()}
+              >
+                {summarizing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                {t("profile.summarizeNow")}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={toggleEnabled}>
+                {state.enabled ? t("profile.turnOff") : t("profile.turnOn")}
+              </Button>
+            </div>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+        </header>
+      ) : (
+        <PageHeader
+          title={t("profile.title")}
+          subtitle={<span className="block max-w-[58ch] leading-[1.6]">{state.enabled ? t("profile.subtitle") : t("profile.subtitleOff")}</span>}
+          actions={
+            <>
             {/* Off means the summariser is not running; offering to run it once
                 anyway would contradict the line right above. */}
             <Button
@@ -493,9 +521,10 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
             <Button variant="ghost" size="sm" onClick={toggleEnabled}>
               {state.enabled ? t("profile.turnOff") : t("profile.turnOn")}
             </Button>
-          </div>
-        </div>
-      </header>
+            </>
+          }
+        />
+      )}
 
       {/* Turned off, the strip stops reporting batch progress and decay: both
           describe a summariser that is still running, and a green dot next to
@@ -525,7 +554,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-page py-5">
+      <div className={`${embedded ? "" : "scroll-edge "}min-h-0 flex-1 overflow-y-auto px-page py-5`}>
         <div className="mx-auto max-w-[820px]">
           {/* ── AI 现在这样理解你 ── the assembled block, above both halves
               that feed it, because it is the only thing here that actually

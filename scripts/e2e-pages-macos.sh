@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Real-window page check on macOS, the counterpart of scripts/e2e-pages.mjs.
+#
+#   scripts/e2e-pages-macos.sh <lantern-binary> <book.epub> <out-dir>
+#
+# Photographs each page of the library window and the reader in a real window,
+# so the page headers can be checked against the traffic lights, which the
+# system draws and the browser harness cannot show. The library is seeded by
+# the ignored test `e2e_image_phase` under a throwaway HOME.
+#
+# There is no WebDriver for WKWebView, so pages are reached the way a person
+# would: ⌘K, the command's name, Return, sent through System Events. The
+# commands are the palette's own ("Go to Vocabulary", "Switch to dark
+# appearance"), so the runner's English locale is assumed.
+set -euo pipefail
+
+APP_BIN=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+EPUB=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+mkdir -p "$3"
+OUT=$(cd "$3" && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+IDENTIFIER=com.klaragraff.lantern-dev
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/lantern-pages.XXXXXX")
+HOME_DIR="$WORK/home"
+FAILURES=0
+PID=
+
+fail() { echo "e2e: FAILED: $*"; FAILURES=$((FAILURES + 1)); }
+
+mkdir -p "$HOME_DIR"
+(cd "$ROOT/src-tauri" && LANTERN_E2E_PHASE=seed \
+  LANTERN_E2E_DIR="$HOME_DIR/Library/Application Support/$IDENTIFIER" \
+  LANTERN_E2E_OUT="$OUT" LANTERN_E2E_EPUB="$EPUB" \
+  cargo test --lib -- --ignored --exact --nocapture \
+    commands::books::mutate::cover_tests::e2e_image_phase)
+BOOK=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[3]["title"])' "$OUT/books.json")
+
+sw_vers >"$OUT/os.txt"
+LOG="$HOME_DIR/Library/Logs/$IDENTIFIER/lantern.log"
+HOME="$HOME_DIR" "$APP_BIN" >"$WORK/app.out" 2>&1 &
+PID=$!
+for _ in $(seq 1 120); do
+  [ -f "$LOG" ] && grep -q "lantern start" "$LOG" && break
+  kill -0 "$PID" 2>/dev/null || { cat "$WORK/app.out"; exit 1; }
+  sleep 1
+done
+sleep 8
+osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $PID) to true" ||
+  echo "e2e: could not bring the app forward"
+sleep 2
+
+shot() { screencapture -x "$OUT/$1.png" && echo "e2e: screenshot $1.png" || fail "screenshot $1"; }
+keys() { osascript -e "tell application \"System Events\" to $1"; }
+# ⌘K, type, Return: whatever the palette's first match does.
+palette() {
+  keys 'keystroke "k" using command down' && sleep 1.5 &&
+    keys "keystroke \"$1\"" && sleep 1.5 && keys 'key code 36' || fail "palette: $1"
+  sleep 3
+}
+
+pages() {
+  local suffix=$1
+  palette "Go to Home"; shot "macos-01-library$suffix"
+  palette "Go to Vocabulary"; shot "macos-02-vocab$suffix"
+  palette "Go to Notes"; shot "macos-03-notes$suffix"
+  palette "Go to Ask AI"; shot "macos-04-qa$suffix"
+  palette "Go to Reading history"; shot "macos-05-stats$suffix"
+}
+
+pages ""
+palette "Switch to dark appearance"
+pages "-dark"
+palette "Switch to light appearance"
+palette "$BOOK"; sleep 5; shot "macos-11-reader"
+
+kill "$PID" 2>/dev/null || true
+cp "$WORK/app.out" "$OUT/macos-app-output.txt" 2>/dev/null || true
+if [ "$FAILURES" -gt 0 ]; then
+  echo "e2e: $FAILURES check(s) failed"
+  exit 1
+fi
+echo "e2e: PASS"
