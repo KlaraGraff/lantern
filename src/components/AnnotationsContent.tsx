@@ -353,7 +353,7 @@ export default function AnnotationsContent() {
         <div className="mb-4 flex items-end justify-between gap-4">
           <div className="flex min-w-0 items-start">
             <div className="min-w-0">
-              <h1 className="text-[24px] font-semibold text-text-primary">{t("annotations.title")}</h1>
+              <h1 data-large-title className="text-[24px] font-semibold text-text-primary">{t("annotations.title")}</h1>
               <p className="mt-1 text-[13px] text-text-muted">{t("annotations.subtitle")}</p>
             </div>
           </div>

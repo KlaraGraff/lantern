@@ -135,7 +135,7 @@ export default function QaContent() {
         <div className="mb-4 flex items-end justify-between gap-4">
           <div className="flex min-w-0 items-start">
             <div className="min-w-0">
-              <h1 className="text-[24px] font-semibold text-text-primary">{t("qa.title")}</h1>
+              <h1 data-large-title className="text-[24px] font-semibold text-text-primary">{t("qa.title")}</h1>
               <p className="mt-1 text-[13px] text-text-muted">{t("qa.subtitle")}</p>
             </div>
           </div>
@@ -368,7 +368,7 @@ function ExplanationBody({ explanation, expanded }: { explanation: Explanation; 
   ].filter(Boolean);
   return (
     <>
-      <div className="border-l-2 border-[#c084fc] pl-3">
+      <div className="border-l-2 border-accent pl-3">
         <p className="font-serif text-[12px] italic leading-[1.6] text-text-muted line-clamp-2">
           {explanation.passage}
         </p>

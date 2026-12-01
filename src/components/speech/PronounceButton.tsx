@@ -38,7 +38,7 @@ export default function PronounceButton({
         title={playLabel}
         aria-label={playLabel}
         className={`tap-44 flex items-center justify-center rounded-md transition-colors ${
-          size === "md" ? "size-7" : "size-6"
+          size === "md" ? "size-7 touch:size-11" : "size-6"
         } ${
           status === "error"
             ? "text-text-muted"
@@ -47,7 +47,10 @@ export default function PronounceButton({
               : "text-text-muted hover:bg-bg-input hover:text-accent-text"
         }`}
       >
-        <Icon size={size === "md" ? 16 : 14} className={iconClassName} />
+        <Icon
+          size={size === "md" ? 16 : 14}
+          className={`${size === "md" ? "touch:size-6" : ""} ${iconClassName ?? ""}`}
+        />
       </button>
       <button
         type="button"
@@ -59,7 +62,7 @@ export default function PronounceButton({
         // rather than as the quiet accent label it is. The hover fill is the
         // affordance instead.
         className={`tap-44 flex items-center justify-center rounded px-1 font-medium leading-none transition-colors ${
-          size === "md" ? "h-[18px] text-[11px]" : "h-4 text-[10px]"
+          size === "md" ? "h-[18px] text-[11px] touch:h-7 touch:px-2 touch:text-[13px]" : "h-4 text-[10px]"
         } text-text-muted hover:bg-bg-surface/70 hover:text-accent-text`}
       >
         {accentLabel}
