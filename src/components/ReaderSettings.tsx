@@ -118,7 +118,7 @@ export interface ReaderSettingsState {
  * of adjusting typography.
  */
 const POPOVER_CLASS =
-  "fixed z-50 flex w-[320px] max-w-[calc(100dvw-16px)] flex-col overflow-hidden rounded-lg border border-border bg-bg-surface shadow-popover";
+  "fixed z-50 flex w-[320px] max-w-[calc(100dvw-16px)] flex-col overflow-hidden surface-panel bg-bg-surface";
 
 interface ReaderSettingsProps {
   open: boolean;
@@ -1199,7 +1199,7 @@ function ReaderSettings({
     <div
       ref={popoverRef}
       data-reader-settings
-      className="fixed z-50 flex w-[320px] max-w-[calc(100dvw-16px)] flex-col overflow-y-auto rounded-lg border border-border bg-bg-surface shadow-popover"
+      className="fixed z-50 flex w-[320px] max-w-[calc(100dvw-16px)] flex-col overflow-y-auto surface-panel bg-bg-surface"
       style={{ top: position.top, right: position.right, maxHeight: position.maxHeight }}
     >
       {mainBody}

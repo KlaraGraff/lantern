@@ -29,6 +29,14 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 // the page's top-row buttons.
 export const MAIN_WINDOW_TRAFFIC_LIGHTS = { x: 16, y: 28 } as const;
 
+/**
+ * How far a page that has no rail (the reader, a book's page, review) keeps
+ * its top row's first control from the window's left edge, in screen px: the
+ * lights' x, the 60 px group, and a 16 px gap. `--spacing-lights-clear` in
+ * index.css is this number.
+ */
+export const MAIN_WINDOW_LIGHTS_CLEARANCE_PX = MAIN_WINDOW_TRAFFIC_LIGHTS.x + 60 + 16;
+
 /** Height of the library window's top row, in screen px (see index.css). */
 export const MAIN_WINDOW_TITLEBAR_PX = 52;
 

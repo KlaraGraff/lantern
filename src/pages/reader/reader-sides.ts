@@ -40,10 +40,15 @@ export const INITIAL_SIDES: ReaderSides = {
   right: { view: "ai", mode: "closed" },
 };
 
-/** The card widths (design §10–11), and the inset that keeps a card off the window edge. */
+/**
+ * The card widths (design §10–11), and the inset that keeps a card off the
+ * window edge. 8px, the same gap the library's floating rail keeps, so the
+ * card's 20px corner (`--radius-panel`) sits concentric with the window's.
+ * The cards' `top-2 / left-2 / right-2 / bottom-2` classes are this number.
+ */
 export const LEFT_CARD_WIDTH = 272;
 export const RIGHT_CARD_WIDTH = 380;
-export const CARD_INSET = 12;
+export const CARD_INSET = 8;
 
 export function isOpen(side: Side<unknown>): boolean {
   return side.mode !== "closed";
