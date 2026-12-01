@@ -28,6 +28,14 @@ export function prefersReducedMotion(view: Window | null = window): boolean {
   return view?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 }
 
+/** A page-turn token (`--page-turn`, `--page-turn-fade` in index.css) in milliseconds. */
+function turnMs(viewport: HTMLElement, name: "--page-turn" | "--page-turn-fade", fallback: number): number {
+  const view = viewport.ownerDocument.defaultView;
+  const raw = view?.getComputedStyle(viewport.ownerDocument.documentElement).getPropertyValue(name).trim() ?? "";
+  const value = Number.parseFloat(raw);
+  return Number.isFinite(value) ? (raw.endsWith("ms") ? value : value * 1000) : fallback;
+}
+
 function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 }
@@ -43,12 +51,14 @@ async function runManualSlide(
   const inClass = direction === "next"
     ? "reader-page-slide-in-next"
     : "reader-page-slide-in-previous";
+  // The out half is a third of `--page-turn`, the in half the rest (index.css).
+  const total = turnMs(viewport, "--page-turn", 340);
   viewport.classList.add(outClass);
-  await wait(110);
+  await wait(total / 3);
   await turn();
   viewport.classList.remove(outClass);
   viewport.classList.add(inClass);
-  await wait(170);
+  await wait((total * 2) / 3);
 }
 
 async function performPageTurnTransition({
@@ -118,12 +128,13 @@ async function performPageTurnTransition({
       return;
     }
     if (animation === "fade") {
+      const half = turnMs(viewport, "--page-turn-fade", 200) / 2;
       viewport.classList.add("reader-page-fade-out");
-      await wait(120);
+      await wait(half);
       await turn();
       viewport.classList.remove("reader-page-fade-out");
       viewport.classList.add("reader-page-fade-in");
-      await wait(150);
+      await wait(half);
       return;
     }
     // Without View Transitions, cover deliberately shares the slide fallback

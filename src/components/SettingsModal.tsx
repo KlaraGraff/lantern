@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, type ReactNode } from "react";
+import { motionEasing, prefersReducedMotion } from "./motion";
 import SlidingIndicator from "./ui/SlidingIndicator";
 import { PresenceLayer, usePresence } from "./presence";
 import { Presence } from "./presence";
@@ -110,6 +111,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
   const [passiveVocabPreview, setPassiveVocabPreview] = useState<PassiveVocabPreviewState | null>(null);
   const { settings, loading, refresh, save, saveBulk } = useSettings();
   const modalRef = useRef<HTMLDivElement>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const previewRef = useRef<HTMLElement>(null);
   const previewCloseRef = useRef<HTMLButtonElement>(null);
@@ -337,6 +339,22 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
     }
     return () => { live = false; };
   }, [atNarrowRoot]);
+
+  // Switching section: the new pane rises (or drops) 10px into place, by
+  // whether its entry sits below or above the last one in the sidebar.
+  const paneIndex = availableHomes(isPaneAvailable).findIndex((home) => home.id === (activeSection ? homeOf(activeSection, activeView).id : "general"));
+  const lastPaneIndex = useRef(paneIndex);
+  useLayoutEffect(() => {
+    const previous = lastPaneIndex.current;
+    lastPaneIndex.current = paneIndex;
+    const pane = paneRef.current;
+    if (!pane || previous === paneIndex || previous < 0 || paneIndex < 0 || prefersReducedMotion()) return;
+    const offset = paneIndex > previous ? 10 : -10;
+    pane.animate(
+      [{ opacity: 0, transform: `translateY(${offset}px)` }, { opacity: 1, transform: "none" }],
+      { duration: 240, easing: motionEasing("spring-smooth") },
+    );
+  }, [paneIndex]);
 
   const presence = usePresence(open);
   if (!presence.mounted) return null;
@@ -745,6 +763,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
 
               {/* Scrollable content */}
               <div
+                ref={paneRef}
                 className="settings-pane flex-1 overflow-y-scroll px-6 pb-4"
                 style={{ scrollbarGutter: "stable" }}
               >

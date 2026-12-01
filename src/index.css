@@ -874,73 +874,96 @@ html::view-transition-new(reader-page) {
   mix-blend-mode: normal;
 }
 
+/*
+ * Page turns. Three styles, the same three with or without view transitions:
+ *
+ *   slide  both pages move together, 340ms on the smooth spring
+ *   fade   a 200ms crossfade, old out and new in at once
+ *   cover  the new page slides over the old (340ms, smooth spring) with a
+ *          shadow on its leading edge; the old one gives 8% and dims
+ *
+ * `--page-turn` is the one duration; the fallbacks (no view transitions) run
+ * the same keyframes on the viewport in two halves, timed from
+ * `page-turn-transition.ts`, which reads the same token.
+ */
+:root {
+  --page-turn: 340ms;
+  --page-turn-fade: 200ms;
+}
+
 .reader-page-fade-out {
   opacity: 0;
-  transition: opacity 120ms ease-in;
+  transition: opacity calc(var(--page-turn-fade) / 2) linear;
 }
 
 .reader-page-fade-in {
-  animation: reader-page-fade-in 150ms ease-out;
+  animation: reader-page-fade-in calc(var(--page-turn-fade) / 2) linear;
 }
 
 .reader-page-cover-next {
-  animation: reader-page-cover-next 240ms ease-out;
+  animation: reader-page-cover-next var(--page-turn) var(--spring-smooth);
 }
 
 .reader-page-cover-previous {
-  animation: reader-page-cover-previous 240ms ease-out;
+  animation: reader-page-cover-previous var(--page-turn) var(--spring-smooth);
 }
 
 .reader-page-slide-out-next {
-  animation: reader-page-slide-out-next 110ms ease-in both;
+  animation: reader-page-slide-out-next calc(var(--page-turn) / 3) var(--ease-exit) both;
 }
 
 .reader-page-slide-out-previous {
-  animation: reader-page-slide-out-previous 110ms ease-in both;
+  animation: reader-page-slide-out-previous calc(var(--page-turn) / 3) var(--ease-exit) both;
 }
 
 .reader-page-slide-in-next {
-  animation: reader-page-slide-in-next 170ms ease-out both;
+  animation: reader-page-slide-in-next calc(var(--page-turn) * 2 / 3) var(--spring-smooth) both;
 }
 
 .reader-page-slide-in-previous {
-  animation: reader-page-slide-in-previous 170ms ease-out both;
+  animation: reader-page-slide-in-previous calc(var(--page-turn) * 2 / 3) var(--spring-smooth) both;
 }
 
 html[data-reader-page-animation="slide"][data-reader-page-direction="next"]::view-transition-old(reader-page) {
-  animation: reader-page-slide-out-next 220ms ease-in-out both;
+  animation: reader-page-slide-out-next var(--page-turn) var(--spring-smooth) both;
 }
 
 html[data-reader-page-animation="slide"][data-reader-page-direction="next"]::view-transition-new(reader-page) {
-  animation: reader-page-slide-in-next 220ms ease-in-out both;
+  animation: reader-page-slide-in-next var(--page-turn) var(--spring-smooth) both;
 }
 
 html[data-reader-page-animation="slide"][data-reader-page-direction="previous"]::view-transition-old(reader-page) {
-  animation: reader-page-slide-out-previous 220ms ease-in-out both;
+  animation: reader-page-slide-out-previous var(--page-turn) var(--spring-smooth) both;
 }
 
 html[data-reader-page-animation="slide"][data-reader-page-direction="previous"]::view-transition-new(reader-page) {
-  animation: reader-page-slide-in-previous 220ms ease-in-out both;
+  animation: reader-page-slide-in-previous var(--page-turn) var(--spring-smooth) both;
 }
 
 html[data-reader-page-animation="fade"]::view-transition-old(reader-page) {
-  animation: reader-page-fade-out 120ms ease-in both;
+  animation: reader-page-fade-out var(--page-turn-fade) linear both;
 }
 
 html[data-reader-page-animation="fade"]::view-transition-new(reader-page) {
-  animation: reader-page-fade-in 150ms ease-out both;
+  animation: reader-page-fade-in var(--page-turn-fade) linear both;
 }
 
-html[data-reader-page-animation="cover"]::view-transition-old(reader-page) {
-  animation: none;
+html[data-reader-page-animation="cover"][data-reader-page-direction="next"]::view-transition-old(reader-page) {
+  animation: reader-page-cover-under-next var(--page-turn) var(--spring-smooth) both;
+}
+
+html[data-reader-page-animation="cover"][data-reader-page-direction="previous"]::view-transition-old(reader-page) {
+  animation: reader-page-cover-under-previous var(--page-turn) var(--spring-smooth) both;
 }
 
 html[data-reader-page-animation="cover"][data-reader-page-direction="next"]::view-transition-new(reader-page) {
-  animation: reader-page-cover-next 240ms ease-out both;
+  animation: reader-page-cover-next var(--page-turn) var(--spring-smooth) both;
+  box-shadow: -12px 0 24px rgb(0 0 0 / 0.14);
 }
 
 html[data-reader-page-animation="cover"][data-reader-page-direction="previous"]::view-transition-new(reader-page) {
-  animation: reader-page-cover-previous 240ms ease-out both;
+  animation: reader-page-cover-previous var(--page-turn) var(--spring-smooth) both;
+  box-shadow: 12px 0 24px rgb(0 0 0 / 0.14);
 }
 
 @keyframes reader-page-fade-out {
@@ -961,6 +984,15 @@ html[data-reader-page-animation="cover"][data-reader-page-direction="previous"]:
 @keyframes reader-page-cover-previous {
   from { transform: translateX(-100%); }
   to { transform: translateX(0); }
+}
+
+/* The page being covered gives way a little and falls into shade. */
+@keyframes reader-page-cover-under-next {
+  to { transform: translateX(-8%); filter: brightness(0.92); }
+}
+
+@keyframes reader-page-cover-under-previous {
+  to { transform: translateX(8%); filter: brightness(0.92); }
 }
 
 @keyframes reader-page-slide-out-next {
@@ -1317,6 +1349,46 @@ html[data-reader-page-animation="cover"][data-reader-page-direction="previous"]:
 [data-presence="closing"] [data-exit="none"],
 [data-presence="closing"] [data-exit="none"] * {
   animation: none !important;
+}
+
+/*
+ * The reader's floating panels. A side panel (`ReaderLeftSide`,
+ * `ReaderRightSide`) stays mounted and slides on `data-open`: in on the smooth
+ * spring, out on a plain ease, a little quicker. The typography popover
+ * (`ReaderSettings`) mounts and unmounts, so it wears `.motion-float` and
+ * gets its exit from `<Presence>` like any layer.
+ */
+.motion-panel {
+  transition-property: translate, opacity, box-shadow;
+  transition-duration: 240ms;
+  transition-timing-function: var(--ease-in-out-soft);
+}
+.motion-panel[data-open="true"] {
+  transition-duration: 380ms;
+  transition-timing-function: var(--spring-smooth);
+}
+
+.motion-float {
+  animation: motion-float-in 380ms var(--spring-smooth) backwards;
+}
+[data-presence="closing"] .motion-float {
+  animation: motion-float-out 240ms var(--ease-in-out-soft) forwards;
+}
+@keyframes motion-float-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes motion-float-out {
+  to { opacity: 0; transform: translateY(-6px) scale(0.98); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-panel {
+    transition: none;
+  }
+  .motion-float {
+    animation: motion-fade-in var(--motion-instant) linear backwards !important;
+  }
 }
 
 /* A closing layer takes no clicks, on the engines `inert` has not reached. */

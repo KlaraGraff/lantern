@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useLayoutEffect, memo, type ReactNode } from "react";
+import { PresenceLayer, usePresence } from "./presence";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { Check, ChevronLeft, ChevronRight, Keyboard, Loader2, MousePointer2, Search, Trash2 } from "lucide-react";
@@ -583,7 +584,8 @@ function ReaderSettings({
 
   // Narrow keeps rendering while closed so the sheet can slide away; it costs
   // nothing on a page turn, since this component is memoized.
-  if (!open && !isNarrow) return null;
+  const presence = usePresence(open && !isNarrow);
+  if (!presence.mounted && !isNarrow) return null;
 
   /**
    * Narrow: the reader's bottom sheet, same as its four panels. Inline so it
@@ -1196,14 +1198,16 @@ function ReaderSettings({
   }
 
   return (
-    <div
-      ref={popoverRef}
-      data-reader-settings
-      className="fixed z-50 flex w-[320px] max-w-[calc(100dvw-16px)] flex-col overflow-y-auto surface-panel bg-bg-surface"
-      style={{ top: position.top, right: position.right, maxHeight: position.maxHeight }}
-    >
-      {mainBody}
-    </div>
+    <PresenceLayer presence={presence}>
+      <div
+        ref={popoverRef}
+        data-reader-settings
+        className="motion-float fixed z-50 flex w-[320px] max-w-[calc(100dvw-16px)] flex-col overflow-y-auto surface-panel bg-bg-surface"
+        style={{ top: position.top, right: position.right, maxHeight: position.maxHeight, transformOrigin: "100% 0" }}
+      >
+        {mainBody}
+      </div>
+    </PresenceLayer>
   );
 }
 
