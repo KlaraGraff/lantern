@@ -27,6 +27,9 @@ if (!newVersion) {
 const PORT = 8787;
 const installDir = join(process.env.LOCALAPPDATA, "Lantern");
 const installedExe = join(installDir, "lantern.exe");
+// The update staging folder is under the bundle identifier itself; only the
+// library (dataDir) carries the debug build's `-dev` suffix.
+const stagingDir = join(process.env.APPDATA, "com.klaragraff.lantern", "updates");
 
 function fail(message) {
   console.error(`e2e: FAILED: ${message}`);
@@ -92,6 +95,7 @@ const invoke = (devtools, command) =>
 // --- install the old version ----------------------------------------------
 endApp();
 rmSync(dataDir(), { recursive: true, force: true });
+rmSync(stagingDir, { recursive: true, force: true });
 rmSync(installDir, { recursive: true, force: true });
 console.log(`e2e: installing the old version ${oldVersion}`);
 const setup = spawnSync(resolve(oldSetup), ["/S"], { stdio: "inherit" });
@@ -114,7 +118,7 @@ expect(status.staged === false, "nothing should be staged before the download");
 
 const staged = await invoke(devtools, "update_download");
 expect(staged === newVersion, `update_download staged ${staged}`);
-const pkg = join(dataDir(), "updates", `v${newVersion}.pkg`);
+const pkg = join(stagingDir, `v${newVersion}.pkg`);
 expect(existsSync(pkg), `staged package ${pkg} is missing`);
 expect(statSync(pkg).size === statSync(resolve(newSetup)).size, "staged package differs in size from the served setup");
 const again = await invoke(devtools, "update_check");
@@ -142,7 +146,7 @@ expect(afterVersion === newVersion, `restarted app reports version ${afterVersio
 expect(startCount() >= startsBefore + 2, "the app did not log a second start after the update");
 const upToDate = await invoke(devtools, "update_check");
 expect(upToDate.available === null, `after the update the feed still offers ${upToDate.available}`);
-const leftover = existsSync(join(dataDir(), "updates")) ? readdirSync(join(dataDir(), "updates")) : [];
+const leftover = existsSync(stagingDir) ? readdirSync(stagingDir) : [];
 expect(leftover.length === 0, `staging folder not emptied: ${leftover.join(", ")}`);
 expect(requests.includes("/lantern-setup.exe"), "the setup was never fetched from the local feed");
 const errors = readLog().split("\n").filter((line) => /panicked/i.test(line));
