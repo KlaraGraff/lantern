@@ -1,5 +1,4 @@
 import {
-  Children,
   createContext,
   isValidElement,
   useCallback,
@@ -177,6 +176,11 @@ const sameGroup = (a: readonly GroupItem[], b: readonly GroupItem[]) =>
   a.length === b.length
   && a.every((item, index) => item.key === b[index].key && item.element === b[index].element && item.open === b[index].open);
 
+function flatten(children: ReactNode): ReactElement[] {
+  if (Array.isArray(children)) return children.flatMap(flatten);
+  return isValidElement(children) ? [children] : [];
+}
+
 /**
  * `<Presence>` for a list: each keyed child that drops out of `children`
  * stays where it was, closing, until its exit has played.
@@ -186,7 +190,10 @@ const sameGroup = (a: readonly GroupItem[], b: readonly GroupItem[]) =>
  * ```
  */
 export function PresenceGroup({ children }: { children: ReactNode }) {
-  const current = Children.toArray(children).filter(isValidElement);
+  // Flattened by hand: `Children.toArray` clones every element to rewrite its
+  // key, and fresh element identities on each render would never let the
+  // derived state below settle.
+  const current = flatten(children);
   const [items, setItems] = useState<GroupItem[]>(() => mergeGroup([], current));
   const merged = mergeGroup(items, current);
   if (!sameGroup(items, merged)) setItems(merged);
