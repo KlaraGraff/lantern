@@ -210,6 +210,8 @@
   "reader.crossBookJump.unavailable": "《{{book}}》已不在书架上",
   "reader.jumpHistory.here": "此处",
   "reader.progressReadout.calculating": "计算中…",
+  "reader.progressReadout.bookAndChapterLeft_one": "全书 {{progress}}% · 本章还剩 {{count}} 页",
+  "reader.progressReadout.bookAndChapterLeft_other": "全书 {{progress}}% · 本章还剩 {{count}} 页",
   "reader.progressReadout.minutesLeft": "还剩约 {{minutes}} 分钟",
   "reader.progressReadout.chapterMinutesLeft": "当前内容还剩约 {{minutes}} 分钟",
   "reader.zoneGuide.previous": "‹ 上一页",

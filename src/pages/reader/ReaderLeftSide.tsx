@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { List, Pin, PinOff, Search } from "lucide-react";
 import Button from "../../components/ui/Button";
@@ -12,6 +12,18 @@ const PEEK_OUT_MS = 180;
 interface ReaderLeftSideProps {
   side: Side<LeftView>;
   segments: SpineSegment[];
+  /**
+   * The element the book's text is laid out in. The spine belongs to the text,
+   * like a mark in the page's margin, so it runs from the text's top edge to
+   * its bottom edge rather than down the whole window and into the footer.
+   */
+  textArea: HTMLElement | null;
+  /**
+   * How the lines sit inside `textArea`: the renderer's top and bottom margin,
+   * and, where it caps the text block's height, that cap (the block is then
+   * centred and the margins grow).
+   */
+  textBox: { margin: number; maxHeight?: number };
   /** The room the page gives a pinned card. Transitions; `slotRef` is how the reader watches it. */
   slotWidth: number;
   slotRef: Ref<HTMLDivElement>;
@@ -39,6 +51,8 @@ interface ReaderLeftSideProps {
 export default function ReaderLeftSide({
   side,
   segments,
+  textArea,
+  textBox,
   slotWidth,
   slotRef,
   chapterCount,
@@ -61,6 +75,31 @@ export default function ReaderLeftSide({
     peekTimer.current = 0;
   };
   useEffect(() => () => window.clearTimeout(peekTimer.current), []);
+
+  // Where the text sits inside the edge zone, kept current as the window, the
+  // header or the footer change size.
+  const edgeRef = useRef<HTMLDivElement | null>(null);
+  const [spineSpan, setSpineSpan] = useState<{ top: number; bottom: number } | null>(null);
+  const edgeMounted = !open || peeking;
+  useLayoutEffect(() => {
+    const edge = edgeRef.current;
+    if (!edge || !textArea) return;
+    const measure = () => {
+      const zone = edge.getBoundingClientRect();
+      const text = textArea.getBoundingClientRect();
+      const inset = Math.max(textBox.margin, textBox.maxHeight ? (text.height - textBox.maxHeight) / 2 : 0);
+      if (text.height <= inset * 2) return;
+      setSpineSpan({
+        top: Math.max(0, text.top - zone.top + inset),
+        bottom: Math.max(0, zone.bottom - text.bottom + inset),
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(edge);
+    observer.observe(textArea);
+    return () => observer.disconnect();
+  }, [textArea, textBox.margin, textBox.maxHeight, edgeMounted]);
 
   const scheduleEndPeek = () => {
     if (!peeking) return;
@@ -85,6 +124,7 @@ export default function ReaderLeftSide({
           resting on the edge is a page turn or a scroll, not a question. */}
       {(!open || peeking) && (
         <div
+          ref={edgeRef}
           className="group/spine absolute inset-y-0 left-0 z-20 w-6"
           onPointerEnter={(event) => {
             if (event.pointerType !== "mouse" || !peekOnHover) return;
@@ -100,7 +140,8 @@ export default function ReaderLeftSide({
         >
           <div
             aria-hidden
-            className={`absolute inset-y-4 left-2 flex w-[3px] flex-col gap-[2px] transition-opacity duration-[var(--motion-fast)] ${open ? "opacity-0" : "opacity-60 group-hover/spine:opacity-100"}`}
+            style={spineSpan ?? { top: 16, bottom: 16 }}
+            className={`absolute left-2 flex w-[3px] flex-col gap-[2px] transition-opacity duration-[var(--motion-fast)] ${open ? "opacity-0" : "opacity-60 group-hover/spine:opacity-100"}`}
           >
             {segments.map((segment) => (
               <div
