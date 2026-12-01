@@ -744,15 +744,37 @@ export function serializableRect(rect: DOMRect | DOMRectReadOnly): SerializableR
   };
 }
 
-export function viewportRectForRange(range: Range): SerializableRect {
+/**
+ * A range's own box when it has one, otherwise the box of the element that
+ * holds it.
+ *
+ * A swapped word's text is still in the page but shrunk to `font-size: 0` —
+ * what the reader sees is the wrapper's `::before`, which a range cannot
+ * select. Such a range has no client rects at all, and its bounding rect is
+ * an empty box at the frame's origin, so every card anchored on it opened in
+ * the window's top-left corner, on the macOS traffic lights. The element that
+ * contains the range does carry the visible box, generated content included.
+ */
+function rangeOrHostRect(range: Range): Pick<DOMRect, "left" | "top" | "right" | "bottom"> {
   const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0 && rect.height > 0);
-  const fallback = range.getBoundingClientRect();
-  const rect = rects.length > 0 ? {
-    left: Math.min(...rects.map((value) => value.left)),
-    top: Math.min(...rects.map((value) => value.top)),
-    right: Math.max(...rects.map((value) => value.right)),
-    bottom: Math.max(...rects.map((value) => value.bottom)),
-  } : fallback;
+  if (rects.length > 0) {
+    return {
+      left: Math.min(...rects.map((value) => value.left)),
+      top: Math.min(...rects.map((value) => value.top)),
+      right: Math.max(...rects.map((value) => value.right)),
+      bottom: Math.max(...rects.map((value) => value.bottom)),
+    };
+  }
+  const bounding = range.getBoundingClientRect();
+  if (bounding.width > 0 || bounding.height > 0) return bounding;
+  const container = range.commonAncestorContainer;
+  const host = container.nodeType === 1 ? container as Element : container.parentElement;
+  const hostRect = host?.getBoundingClientRect();
+  return hostRect && (hostRect.width > 0 || hostRect.height > 0) ? hostRect : bounding;
+}
+
+export function viewportRectForRange(range: Range): SerializableRect {
+  const rect = rangeOrHostRect(range);
   const frame = range.startContainer.ownerDocument?.defaultView?.frameElement as HTMLElement | null;
   const frameRect = frame?.getBoundingClientRect();
   const left = rect.left + (frameRect?.left ?? 0);

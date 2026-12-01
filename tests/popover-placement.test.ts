@@ -28,6 +28,7 @@ async function place(
   anchor: { x: number; y: number },
   popover: { width: number; height: number },
   viewport = VIEWPORT,
+  insets?: { top: number; right: number; bottom: number; left: number },
 ) {
   const platform: Platform = {
     getElementRects: ({ reference, floating }) => ({
@@ -43,7 +44,7 @@ async function place(
   const { x, y, placement } = await computePosition(
     { x: anchor.x, y: anchor.y, width: 0, height: 0 },
     popover,
-    { platform, placement: POPOVER_PLACEMENT, middleware: popoverMiddleware() },
+    { platform, placement: POPOVER_PLACEMENT, middleware: popoverMiddleware(insets) },
   );
   return { left: x, top: y, placement };
 }
@@ -111,5 +112,14 @@ describe("popover placement", () => {
     // 520 does not fit in 500 no matter what, so the only sane answer is to
     // pin the left edge in view rather than let the start of the text vanish.
     assert.equal(left, VIEWPORT_PADDING);
+  });
+
+  it("stays off the window chrome the hand-placed cards also avoid", async () => {
+    // macOS: a 44px title-bar strip with the traffic lights in it. A popover
+    // too tall for either side of a word on the first line used to slide up
+    // to VIEWPORT_PADDING — onto the traffic lights.
+    const tall = { width: 440, height: 760 };
+    const { top } = await place({ x: 300, y: 60 }, tall, VIEWPORT, { top: 44, right: 0, bottom: 0, left: 0 });
+    assert.equal(top, 44 + VIEWPORT_PADDING);
   });
 });

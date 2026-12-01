@@ -1,13 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StickyNote, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { savedHighlightColor } from "./mark-palette";
-import { anchorTransformOrigin } from "./motion";
+import { pointBox } from "./anchored-placement";
+import { useAnchoredPlacement } from "./use-anchored-placement";
 
 /** How far above the highlight the toolbar sits, so it clears the text. */
 const TOOLBAR_LIFT = 44;
-/** Breathing room kept between the toolbar and the window edge. */
-const VIEWPORT_MARGIN = 8;
 
 interface HighlightToolbarProps {
   x: number;
@@ -79,24 +78,9 @@ export default function HighlightToolbar({
     };
   }, [onClose]);
 
-  // Clamp position to viewport, then point the entry animation at the
-  // highlight. Layout size rather than the rendered rect, and before paint
-  // rather than after, because the toolbar is mid-scale on the frame this
-  // runs — a rect would be short and an after-paint write would show the
-  // toolbar in the wrong place first.
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const width = element.offsetWidth;
-    let left = x;
-    let top = y - TOOLBAR_LIFT;
-    if (left + width > window.innerWidth) left = x - width;
-    if (left < 0) left = VIEWPORT_MARGIN;
-    if (top < 0) top = VIEWPORT_MARGIN;
-    element.style.left = `${left}px`;
-    element.style.top = `${top}px`;
-    anchorTransformOrigin(element, { x, y }, { left, top });
-  }, [x, y]);
+  // Hung from a point just above the highlight, then kept inside the window
+  // and off its chrome by the shared rule (`anchored-placement.ts`).
+  useAnchoredPlacement(ref, pointBox(x, y - TOOLBAR_LIFT), { gap: 0, growFromAnchor: true });
 
   const handleSaveNote = async () => {
     setSaveFailed(false);

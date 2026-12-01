@@ -1,5 +1,6 @@
 import { flip, offset, shift } from "@floating-ui/dom";
 import type { Middleware, Placement } from "@floating-ui/dom";
+import { NO_INSETS, type Insets } from "./anchored-placement.ts";
 
 /**
  * Where a click-anchored popover goes, as data.
@@ -33,7 +34,16 @@ export const POPOVER_PLACEMENT: Placement = "bottom-start";
  * *and* below from running off the top: it slides down into view instead of
  * being left with a negative `top`.
  */
-export function popoverMiddleware(): Middleware[] {
+export function popoverMiddleware(insets: Insets = NO_INSETS): Middleware[] {
+  // The window's own chrome (macOS title bar, phone status bar and home
+  // indicator) is added on top of the margin, so these popovers keep off it
+  // exactly as the hand-placed cards do — the same `Insets` both read.
+  const padding = {
+    top: VIEWPORT_PADDING + insets.top,
+    right: VIEWPORT_PADDING + insets.right,
+    bottom: VIEWPORT_PADDING + insets.bottom,
+    left: VIEWPORT_PADDING + insets.left,
+  };
   return [
     offset(({ placement }) => (placement.startsWith("top") ? FLIP_GAP : 0)),
     // `crossAxis: false` keeps the alignment fixed. Left on, a click near the
@@ -41,7 +51,7 @@ export function popoverMiddleware(): Middleware[] {
     // would open leftward from the word instead of rightward — better
     // anchoring, arguably, but a visible change in where the popover appears,
     // and swapping the positioning engine is not the place to make it.
-    flip({ padding: VIEWPORT_PADDING, crossAxis: false }),
-    shift({ padding: VIEWPORT_PADDING, crossAxis: true }),
+    flip({ padding, crossAxis: false }),
+    shift({ padding, crossAxis: true }),
   ];
 }

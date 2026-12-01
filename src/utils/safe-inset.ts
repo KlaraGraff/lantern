@@ -13,13 +13,10 @@
  * reflow. The inset only changes when the viewport does — a rotation, a split
  * view, a window resize — so those events drop the cache.
  */
-const cached: { bottom: number | null; top: number | null } = { bottom: null, top: null };
+const cached = new Map<string, number>();
 
 if (typeof window !== "undefined") {
-  const invalidate = () => {
-    cached.bottom = null;
-    cached.top = null;
-  };
+  const invalidate = () => cached.clear();
   window.addEventListener("resize", invalidate);
   window.addEventListener("orientationchange", invalidate);
 }
@@ -43,12 +40,36 @@ function measure(token: string): number | null {
   return height;
 }
 
+function read(token: string): number {
+  const hit = cached.get(token);
+  if (hit !== undefined) return hit;
+  const value = measure(token);
+  if (value === null) return 0;
+  cached.set(token, value);
+  return value;
+}
+
 export function readSafeInsetBottom(): number {
-  cached.bottom ??= measure("--spacing-safe-bottom");
-  return cached.bottom ?? 0;
+  return read("--spacing-safe-bottom");
 }
 
 export function readSafeInsetTop(): number {
-  cached.top ??= measure("--spacing-safe-top");
-  return cached.top ?? 0;
+  return read("--spacing-safe-top");
+}
+
+export function readSafeInsetLeft(): number {
+  return read("--spacing-safe-left");
+}
+
+export function readSafeInsetRight(): number {
+  return read("--spacing-safe-right");
+}
+
+/**
+ * The macOS title-bar strip (where the traffic lights sit), in CSS pixels at
+ * the current app zoom. Measured rather than hardcoded because the strip is
+ * defined as `44px / --app-zoom`. Callers decide whether the platform has one.
+ */
+export function readTitlebarInset(): number {
+  return read("--spacing-titlebar");
 }

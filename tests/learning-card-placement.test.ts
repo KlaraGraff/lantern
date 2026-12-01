@@ -82,3 +82,18 @@ test("dragging still cannot push a card out of the reader", () => {
     { left: 1440 - 380 - 12, top: 12 },
   );
 });
+
+test("the window chrome is not part of the reader a card may use", () => {
+  // The reader pane runs under the macOS title bar. A word on the first line,
+  // with no room below for the reserved height, used to open the card at
+  // reader.top + 12 — on the traffic lights. Same for dragging it there.
+  const insets = { top: 44, right: 0, bottom: 0, left: 0 };
+  const short = { left: 0, top: 0, right: 1440, bottom: 420, width: 1440, height: 420 };
+  const anchor = { anchorRect: { left: 500, top: 380, right: 560, bottom: 400, width: 60, height: 20 } };
+  const placed = cardPosition(anchor, short, 380, 0, null, insets);
+  assert.ok(placed.top >= 44 + 12, `card top ${placed.top} is under the title bar`);
+  assert.deepEqual(
+    clampCardPoint({ left: 100, top: 0 }, READER, 380, 300, insets),
+    { left: 100, top: 56 },
+  );
+});
