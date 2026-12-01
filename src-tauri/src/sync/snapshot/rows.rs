@@ -259,6 +259,11 @@ pub struct VocabRow {
     pub source: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_label: Option<String>,
+    /// When the word entered the formal list (migration 085). Absent from
+    /// snapshots written before the column existed; the database trigger then
+    /// derives it the way the migration backfilled it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed_at: Option<i64>,
     pub created_at: i64,
     pub updated_at: i64,
     pub updated_by_device: String,

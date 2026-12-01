@@ -1000,8 +1000,8 @@ fn upsert_vocab(tx: &Transaction, id: &str, r: &VocabRow) -> AppResult<()> {
           mastery, mastery_source, mastery_reason, review_count, next_review_at,
           review_interval_days, last_reviewed_at, last_review_rating,
           fsrs_stability, fsrs_difficulty, fsrs_version, list_status, card_snapshot, source,
-          source_label, created_at, updated_at, updated_by_device)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
+          source_label, created_at, updated_at, updated_by_device, confirmed_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)
          ON CONFLICT(id) DO UPDATE SET
            definition=excluded.definition,
            context_explanation=CASE
@@ -1025,6 +1025,7 @@ fn upsert_vocab(tx: &Transaction, id: &str, r: &VocabRow) -> AppResult<()> {
            card_snapshot=COALESCE(excluded.card_snapshot, vocab_words.card_snapshot),
            source=excluded.source,
            source_label=excluded.source_label,
+           confirmed_at=COALESCE(excluded.confirmed_at, vocab_words.confirmed_at),
            updated_at=excluded.updated_at,
            updated_by_device=excluded.updated_by_device
          WHERE (vocab_words.updated_at, vocab_words.updated_by_device)
@@ -1055,6 +1056,7 @@ fn upsert_vocab(tx: &Transaction, id: &str, r: &VocabRow) -> AppResult<()> {
             r.created_at,
             r.updated_at,
             r.updated_by_device,
+            r.confirmed_at,
         ],
     )?;
     Ok(())
@@ -1595,7 +1597,8 @@ pub(super) fn dump_state(conn: &Connection) -> AppResult<SnapshotState> {
                 last_reviewed_at, last_review_rating,
                 fsrs_stability, fsrs_difficulty, fsrs_version,
                 created_at, updated_at, updated_by_device, context_explanation,
-                mastery_source, mastery_reason, list_status, card_snapshot, source, source_label
+                mastery_source, mastery_reason, list_status, card_snapshot, source, source_label,
+                confirmed_at
            FROM vocab_words",
     )?;
     let rows = stmt.query_map([], |r| {
@@ -1626,6 +1629,7 @@ pub(super) fn dump_state(conn: &Connection) -> AppResult<SnapshotState> {
                 card_snapshot: r.get("card_snapshot")?,
                 source: r.get("source")?,
                 source_label: r.get("source_label")?,
+                confirmed_at: r.get("confirmed_at")?,
             },
         ))
     })?;

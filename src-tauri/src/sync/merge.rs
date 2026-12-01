@@ -377,6 +377,93 @@ pub fn cascade_delete(tx: &Transaction, entity: &str, id: &str, ts: i64) -> AppR
     }
 }
 
+/// Every table whose rows belong to exactly one book: a book delete removes
+/// them with a plain `DELETE ... WHERE <column> = book`. This is the one list
+/// to extend when a new per-book table appears —
+/// `every_book_keyed_table_is_owned_or_handled` fails until it is here, in
+/// [`BOOK_DELETE_HANDLED_ELSEWHERE`] or in [`BOOK_DELETE_KEEPS`].
+///
+/// Why a list at all: the DDL's `ON DELETE CASCADE` never runs, because the
+/// connections run with `foreign_keys=OFF` (replay applies events out of
+/// order), so every orphan the schema promises to clear has to be cleared
+/// here. None of these owe a tombstone:
+/// - the synced child tables (highlights, vocab, lookups, explanations, word
+///   marks, collection membership, book settings, summaries) are guarded by
+///   their parent check on `('book', id)`, so a late add for a deleted book
+///   is dropped;
+/// - `auto_highlight_dismissals` syncs too, and both inbound paths drop a
+///   dismissal whose book is tombstoned;
+/// - the rest are device-local (grounding chunks and embeddings, difficulty,
+///   person aliases, coverage, reading telemetry, AI caches and reviews) and
+///   never reach a peer.
+///
+/// `vocab_words` is matched with `=`, so a 词卷-sourced word (`book_id IS
+/// NULL`, migration 074) is never deleted with any book.
+const BOOK_OWNED_TABLES: &[(&str, &str)] = &[
+    ("ocr_jobs", "book_id"),
+    ("book_chunk_embeddings", "book_id"),
+    ("book_chunks", "book_id"),
+    ("book_index_state", "book_id"),
+    ("book_difficulty", "book_id"),
+    ("book_difficulty_sections", "book_id"),
+    ("book_summaries", "book_id"),
+    ("highlights", "book_id"),
+    ("vocab_words", "book_id"),
+    ("lookup_records", "book_id"),
+    ("explanations", "book_id"),
+    ("word_mark_exceptions", "book_id"),
+    ("word_mark_rules", "book_id"),
+    ("lookup_occurrence_marks", "book_id"),
+    ("collection_books", "book_id"),
+    ("book_settings", "book_id"),
+    ("auto_highlight_dismissals", "book_id"),
+    ("book_manual_order", "book_id"),
+    ("book_person_alias_embeddings", "book_id"),
+    ("book_person_aliases", "book_id"),
+    ("book_reader_coverage", "book_id"),
+    ("book_word_counts", "book_id"),
+    ("pending_book_reviews", "book_id"),
+    ("level_word_classifications", "book_id"),
+    ("reading_sessions", "book_id"),
+    ("reading_screen_dwells", "book_id"),
+    ("reading_word_exposures", "book_id"),
+    ("followup_questions", "book_id"),
+    ("dictionary_glances", "book_id"),
+    ("pregloss_cache", "book_id"),
+    ("sentence_gloss_cache", "book_id"),
+    ("weave_cache", "book_id"),
+    ("weave_anchor", "book_id"),
+    ("translations", "book_id"),
+    ("ai_reading_reviews", "scope_book_id"),
+];
+
+/// Book-keyed tables `cascade_delete_book` clears by hand, because a plain
+/// delete is not the whole story for them (tombstones, a global row that
+/// outlives the book, virtual tables, a trigger).
+#[cfg(test)]
+const BOOK_DELETE_HANDLED_ELSEWHERE: &[(&str, &str)] = &[
+    // Tombstoned per asset, after their local state is cleared.
+    ("book_assets", "book_id"),
+    // Tombstoned per chat, with their messages.
+    ("chats", "book_id"),
+    // Book-scoped notes go; global notes are detached.
+    ("notes", "book_id"),
+    // Virtual (FTS5 / sqlite-vec).
+    ("book_chunks_fts", "book_id"),
+    ("book_chunk_vectors", "book_id"),
+    // Cleared by migration 077's `book_field_clocks_delete` trigger.
+    ("book_field_clocks", "book_id"),
+];
+
+/// Book-keyed columns that record provenance, not ownership: the row is the
+/// reader's and outlives the book.
+#[cfg(test)]
+const BOOK_DELETE_KEEPS: &[(&str, &str)] = &[
+    // "I know this word" verdicts feed the reader-level estimate replayed from
+    // every verdict on every device; the book only says where it was given.
+    ("pregloss_feedback", "book_id"),
+];
+
 fn cascade_delete_book(tx: &Transaction, id: &str, ts: i64) -> AppResult<()> {
     // Mirror the `apply_book_delete` cascade exactly. Replay runs with FK
     // off, so we can't rely on ON DELETE CASCADE.
@@ -412,7 +499,9 @@ fn cascade_delete_book(tx: &Transaction, id: &str, ts: i64) -> AppResult<()> {
         params![id],
     )?;
     tx.execute("DELETE FROM book_assets WHERE book_id = ?1", params![id])?;
-    tx.execute("DELETE FROM ocr_jobs WHERE book_id = ?1", params![id])?;
+    // Grounding's FTS index and the optional sqlite-vec table are virtual
+    // tables: the vector one may not exist at all, so neither can ride the
+    // registry below.
     tx.execute(
         "DELETE FROM book_chunks_fts WHERE book_id = ?1",
         params![id],
@@ -428,100 +517,13 @@ fn cascade_delete_book(tx: &Transaction, id: &str, ts: i64) -> AppResult<()> {
             params![id],
         )?;
     }
-    tx.execute(
-        "DELETE FROM book_chunk_embeddings WHERE book_id = ?1",
-        params![id],
-    )?;
-    tx.execute("DELETE FROM book_chunks WHERE book_id = ?1", params![id])?;
-    tx.execute(
-        "DELETE FROM book_index_state WHERE book_id = ?1",
-        params![id],
-    )?;
-    // Also local-only derived data (migration 041): recomputable from the
-    // file, never synced, and orphaned the moment the book row goes.
-    tx.execute(
-        "DELETE FROM book_difficulty WHERE book_id = ?1",
-        params![id],
-    )?;
-    // Its per-section breakdown (migration 057): same posture, same reason.
-    tx.execute(
-        "DELETE FROM book_difficulty_sections WHERE book_id = ?1",
-        params![id],
-    )?;
-    tx.execute("DELETE FROM book_summaries WHERE book_id = ?1", params![id])?;
-    tx.execute("DELETE FROM highlights WHERE book_id = ?1", params![id])?;
-    // `= ?1` on purpose, not `IS ?1`: a NULL book_id never matches, so a
-    // 词卷-sourced word (migration 074) is not deleted with any book — it
-    // never belonged to one.
-    tx.execute("DELETE FROM vocab_words WHERE book_id = ?1", params![id])?;
-    tx.execute("DELETE FROM lookup_records WHERE book_id = ?1", params![id])?;
-    tx.execute("DELETE FROM explanations WHERE book_id = ?1", params![id])?;
-    tx.execute(
-        "DELETE FROM word_mark_exceptions WHERE book_id = ?1",
-        params![id],
-    )?;
-    tx.execute(
-        "DELETE FROM word_mark_rules WHERE book_id = ?1",
-        params![id],
-    )?;
-    tx.execute(
-        "DELETE FROM lookup_occurrence_marks WHERE book_id = ?1",
-        params![id],
-    )?;
+    // A book-scoped note goes with its book; a global note outlives it.
     tx.execute(
         "DELETE FROM notes WHERE book_id = ?1 AND scope = 'book'",
         params![id],
     )?;
     tx.execute(
         "UPDATE notes SET book_id = NULL WHERE book_id = ?1 AND scope = 'global'",
-        params![id],
-    )?;
-    tx.execute(
-        "DELETE FROM collection_books WHERE book_id = ?1",
-        params![id],
-    )?;
-    tx.execute("DELETE FROM book_settings WHERE book_id = ?1", params![id])?;
-    // Per-book rows (migrations 043/054/055/059/060/066/076). They are still
-    // keyed on a book that no longer exists, and the DDL's ON DELETE CASCADE
-    // never runs (replay opens with `foreign_keys=OFF`), so the delete has to
-    // happen here. `auto_highlight_dismissals` DOES sync — peers receive every
-    // dismissal as an `auto_highlight.dismissal.set` event, and snapshots
-    // carry the rows — but it still owes no tombstone: both inbound paths drop
-    // a dismissal whose book is tombstoned, so the delete converges without
-    // one. The rest (`book_manual_order`, `book_person_*`,
-    // `book_reader_coverage`, `book_word_counts`, `pending_book_reviews`,
-    // `level_word_classifications`) never sync; no tombstone is owed for any
-    // of them.
-    tx.execute(
-        "DELETE FROM auto_highlight_dismissals WHERE book_id = ?1",
-        params![id],
-    )?;
-    tx.execute(
-        "DELETE FROM book_manual_order WHERE book_id = ?1",
-        params![id],
-    )?;
-    tx.execute(
-        "DELETE FROM book_person_alias_embeddings WHERE book_id = ?1",
-        params![id],
-    )?;
-    tx.execute(
-        "DELETE FROM book_person_aliases WHERE book_id = ?1",
-        params![id],
-    )?;
-    tx.execute(
-        "DELETE FROM book_reader_coverage WHERE book_id = ?1",
-        params![id],
-    )?;
-    tx.execute(
-        "DELETE FROM book_word_counts WHERE book_id = ?1",
-        params![id],
-    )?;
-    tx.execute(
-        "DELETE FROM pending_book_reviews WHERE book_id = ?1",
-        params![id],
-    )?;
-    tx.execute(
-        "DELETE FROM level_word_classifications WHERE book_id = ?1",
         params![id],
     )?;
     // The one global `settings` row keyed off a book. It needs no `setting`
@@ -531,6 +533,12 @@ fn cascade_delete_book(tx: &Transaction, id: &str, ts: i64) -> AppResult<()> {
         "DELETE FROM settings WHERE key = ?1",
         params![format!("book_spoiler_guard_{id}")],
     )?;
+    for (table, column) in BOOK_OWNED_TABLES {
+        tx.execute(
+            &format!("DELETE FROM \"{table}\" WHERE \"{column}\" = ?1"),
+            params![id],
+        )?;
+    }
     let chat_ids: Vec<String> = {
         let mut stmt = tx.prepare("SELECT id FROM chats WHERE book_id = ?1")?;
         let collected: Vec<String> = stmt
@@ -2381,6 +2389,146 @@ mod tests {
             checked >= 12,
             "expected to verify many child tables, only checked {checked} — did the seed drift from the schema?"
         );
+    }
+
+    /// The schema side of [`BOOK_OWNED_TABLES`]: every table with a column
+    /// that names a book — `book_id`, `scope_book_id`, or any foreign key to
+    /// `books` — must be cleared by a book delete or listed as kept. A new
+    /// per-book table fails here until someone decides which it is, instead
+    /// of silently orphaning rows.
+    #[test]
+    fn every_book_keyed_table_is_owned_or_handled() {
+        let conn = open_db();
+        let tables: Vec<String> = {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT name FROM sqlite_master
+                     WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+                       AND sql NOT LIKE 'CREATE VIRTUAL TABLE%'",
+                )
+                .unwrap();
+            stmt.query_map([], |r| r.get::<_, String>(0))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        let known: std::collections::BTreeSet<(&str, &str)> = BOOK_OWNED_TABLES
+            .iter()
+            .chain(BOOK_DELETE_HANDLED_ELSEWHERE)
+            .chain(BOOK_DELETE_KEEPS)
+            .copied()
+            .collect();
+        let mut keyed = std::collections::BTreeSet::new();
+        for table in &tables {
+            if table == "books" {
+                continue;
+            }
+            let mut stmt = conn
+                .prepare(&format!(
+                    "SELECT name FROM pragma_table_info('{table}')
+                      WHERE name IN ('book_id', 'scope_book_id')
+                     UNION
+                     SELECT \"from\" FROM pragma_foreign_key_list('{table}')
+                      WHERE \"table\" = 'books'"
+                ))
+                .unwrap();
+            let columns: Vec<String> = stmt
+                .query_map([], |r| r.get(0))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            for column in columns {
+                keyed.insert((table.clone(), column));
+            }
+        }
+        let missing: Vec<_> = keyed
+            .iter()
+            .filter(|(table, column)| !known.contains(&(table.as_str(), column.as_str())))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "book-keyed columns nobody decided about — add them to BOOK_OWNED_TABLES \
+             (deleted with the book) or BOOK_DELETE_KEEPS (outlive it): {missing:?}"
+        );
+        // And the lists name real columns, so a rename cannot hide a table.
+        for (table, column) in BOOK_OWNED_TABLES.iter().chain(BOOK_DELETE_KEEPS) {
+            assert!(
+                keyed.contains(&(table.to_string(), column.to_string())),
+                "`{table}.{column}` is listed but is not a book-keyed column in the schema"
+            );
+        }
+        assert!(keyed.len() >= 35, "only found {} book-keyed columns", keyed.len());
+    }
+
+    /// The per-book reading telemetry, AI caches and reviews added after the
+    /// first cascade audit (triage 2026-12-01, R2). Their rows used to outlive
+    /// the book and keep feeding calibration sums.
+    #[test]
+    fn book_delete_clears_reading_history_caches_and_reviews() {
+        let mut conn = open_db();
+        conn.execute_batch(
+            "INSERT INTO books (id, title, author, file_path, status, progress, created_at, updated_at)
+                 VALUES ('b1','T','A','books/b1.epub','reading',42,1700000000000,1700000000000),
+                        ('b2','T2','A2','books/b2.epub','reading',7,1700000000000,1700000000000);
+             INSERT INTO reading_sessions (id, book_id, started_at, ended_at, active_seconds, created_at)
+                 VALUES ('rs1','b1',1700000000000,1700000060000,60,1700000060000),
+                        ('rs2','b2',1700000000000,1700000060000,60,1700000060000);
+             INSERT INTO reading_screen_dwells (id, book_id, started_at, ended_at, dwell_ms, created_at)
+                 VALUES ('sd1','b1',1700000000000,1700000060000,60000,1700000060000),
+                        ('sd2','b2',1700000000000,1700000060000,60000,1700000060000);
+             INSERT INTO reading_word_exposures (id, book_id, normalized_word, first_seen_at, last_seen_at, created_at, updated_at)
+                 VALUES ('we1','b1','whale',1,1,1,1), ('we2','b2','whale',1,1,1,1);
+             INSERT INTO followup_questions (id, book_id, chat_id, message_id, passage, question, created_at)
+                 VALUES ('fq1','b1','c','m1','p','q',1), ('fq2','b2','c','m2','p','q',1);
+             INSERT INTO dictionary_glances (book_id, normalized_word, first_glanced_at, last_glanced_at, updated_at)
+                 VALUES ('b1','whale',1,1,1), ('b2','whale',1,1,1);
+             INSERT INTO pregloss_cache (book_id, section_index, chunk_hash, prompt_version, items_json, created_at)
+                 VALUES ('b1',0,'h',1,'[]',1), ('b2',0,'h',1,'[]',1);
+             INSERT INTO sentence_gloss_cache (book_id, section_index, chunk_hash, prompt_version, items_json, created_at)
+                 VALUES ('b1',0,'h',1,'[]',1), ('b2',0,'h',1,'[]',1);
+             INSERT INTO weave_cache (book_id, section_index, chunk_hash, prompt_version, items_json, created_at)
+                 VALUES ('b1',0,'h',1,'[]',1), ('b2',0,'h',1,'[]',1);
+             INSERT INTO weave_anchor (book_id, lemma, quote, section_index, ordinal, created_at)
+                 VALUES ('b1','whale','鲸',0,0,1), ('b2','whale','鲸',0,0,1);",
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO ai_reading_reviews (id, period_start, period_end, scope_book_id, facts_json, narrative,
+                                             provider_profile_id, provider, model, created_at, updated_at)
+                 VALUES ('rv1',1,2,'b1','{}','n','p','p','m',1,1),
+                        ('rv2',1,2,'b2','{}','n','p','p','m',1,1);",
+        )
+        .unwrap();
+
+        {
+            let tx = conn.transaction().unwrap();
+            cascade_delete(&tx, entity::BOOK, "b1", 1700000001000).unwrap();
+            tx.commit().unwrap();
+        }
+
+        for (table, column) in [
+            ("reading_sessions", "book_id"),
+            ("reading_screen_dwells", "book_id"),
+            ("reading_word_exposures", "book_id"),
+            ("followup_questions", "book_id"),
+            ("dictionary_glances", "book_id"),
+            ("pregloss_cache", "book_id"),
+            ("sentence_gloss_cache", "book_id"),
+            ("weave_cache", "book_id"),
+            ("weave_anchor", "book_id"),
+            ("ai_reading_reviews", "scope_book_id"),
+        ] {
+            let count = |book: &str| -> i64 {
+                conn.query_row(
+                    &format!("SELECT COUNT(*) FROM \"{table}\" WHERE {column} = ?1"),
+                    params![book],
+                    |row| row.get(0),
+                )
+                .unwrap()
+            };
+            assert_eq!(count("b1"), 0, "`{table}` still has rows for the deleted book");
+            assert_eq!(count("b2"), 1, "`{table}` lost the other book's row");
+        }
     }
 
     /// The device-local tables that nothing syncs: a book delete has to clear

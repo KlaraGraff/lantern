@@ -205,6 +205,10 @@ const MIGRATIONS: &[(i64, &str)] = &[
         include_str!("../migrations/083_sentence_gloss_cache.sql"),
     ),
     (84, include_str!("../migrations/084_weave.sql")),
+    (
+        85,
+        include_str!("../migrations/085_vocab_confirmed_at.sql"),
+    ),
 ];
 
 fn register_sqlite_vec() {
@@ -1099,6 +1103,72 @@ mod tests {
         conn
     }
 
+    /// Migration 085 on a library that already has words: saved words are
+    /// backfilled from `created_at` (what the stats used before), watchlist
+    /// words stay undated, and from then on every write path dates a word by
+    /// when it entered the formal list (issue #68).
+    #[test]
+    fn test_migration_085_dates_confirmed_words() {
+        let dir = TempDir::new().unwrap();
+        let conn = Connection::open(dir.path().join(DB_FILE_NAME)).unwrap();
+        conn.execute_batch("PRAGMA journal_mode=WAL;").unwrap();
+        Db::run_migrations_up_to(&conn, 84).unwrap();
+        conn.execute_batch(
+            "INSERT INTO books (id, title, author, file_path, status, progress, created_at, updated_at)
+                 VALUES ('b1','T','A','books/b1.epub','reading',0,1,1);
+             INSERT INTO vocab_words (id, book_id, word, definition, mastery, list_status, created_at, updated_at)
+                 VALUES ('saved','b1','saved','d','new','confirmed',100,150),
+                        ('watched','b1','watched','d','new','watchlist',200,250);",
+        )
+        .unwrap();
+        Db::run_migrations_up_to(&conn, 85).unwrap();
+        let confirmed_at = |id: &str| -> Option<i64> {
+            conn.query_row(
+                "SELECT confirmed_at FROM vocab_words WHERE id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(confirmed_at("saved"), Some(100), "backfilled from created_at");
+        assert_eq!(confirmed_at("watched"), None);
+
+        // Promotion off the watchlist: dated by the write that promoted it.
+        conn.execute(
+            "UPDATE vocab_words SET list_status = 'confirmed', updated_at = 900 WHERE id = 'watched'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(confirmed_at("watched"), Some(900));
+        // Re-asserting the status (a replayed event, a snapshot upsert) keeps
+        // the first date.
+        conn.execute(
+            "UPDATE vocab_words SET list_status = 'confirmed', updated_at = 950 WHERE id = 'watched'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(confirmed_at("watched"), Some(900));
+        // Back to the watchlist clears it.
+        conn.execute(
+            "UPDATE vocab_words SET list_status = 'watchlist', updated_at = 990 WHERE id = 'watched'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(confirmed_at("watched"), None);
+
+        // Saved directly: dated by its creation. A carried date (snapshot
+        // restore) wins.
+        conn.execute_batch(
+            "INSERT INTO vocab_words (id, book_id, word, definition, mastery, list_status, created_at, updated_at)
+                 VALUES ('direct','b1','direct','d','new','confirmed',300,300);
+             INSERT INTO vocab_words (id, book_id, word, definition, mastery, list_status, created_at, updated_at, confirmed_at)
+                 VALUES ('restored','b1','restored','d','new','confirmed',300,400,350);",
+        )
+        .unwrap();
+        assert_eq!(confirmed_at("direct"), Some(300));
+        assert_eq!(confirmed_at("restored"), Some(350));
+    }
+
     #[test]
     fn test_migration_009_converts_book_timestamps() {
         let dir = TempDir::new().unwrap();
@@ -1720,6 +1790,8 @@ mod tests {
             ("card_snapshot", "TEXT", 0, None, 0),
             ("source", "TEXT", 1, Some("'book'"), 0),
             ("source_label", "TEXT", 0, None, 0),
+            // Added after 074, by 085.
+            ("confirmed_at", "INTEGER", 0, None, 0),
         ];
         let expected: Vec<(String, String, i64, Option<String>, i64)> = expected
             .into_iter()
@@ -1754,6 +1826,8 @@ mod tests {
                 "idx_vocab_book_id",
                 "idx_vocab_due_review",
                 "idx_vocab_mastery",
+                // Added after 074, by 085.
+                "idx_vocab_words_confirmed_at",
                 "idx_vocab_words_list_status",
                 // Added after 074, by 078.
                 "idx_vocab_words_word_nocase",
