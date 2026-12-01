@@ -114,7 +114,7 @@
       if (tabs[1]) {
         tabs[1].click();
         await sleep(1500);
-        check("the 学习 tab switches the page", tabs[1].getAttribute("aria-current") === "page" && tabs[0].getAttribute("aria-current") !== "page", document.querySelector("h1")?.textContent ?? null);
+        check("the 生词本 tab switches the page", tabs[1].getAttribute("aria-current") === "page" && tabs[0].getAttribute("aria-current") !== "page", document.querySelector("h1")?.textContent ?? null);
         await hold("tab-learn");
         tabs[0].click();
         await sleep(1500);
@@ -205,7 +205,7 @@
       const labelled = (...labels) => [...document.querySelectorAll("button")].filter((el) => labels.includes(el.getAttribute("aria-label")));
       labelled("调出控件", "Show controls")[0]?.click();
       await sleep(900);
-      const aiCapsule = labelled("AI 助手", "AI Assistant").find((el) => el.classList.contains("glass-bar"));
+      const aiCapsule = labelled("问 AI", "Ask AI").find((el) => el.classList.contains("glass-bar"));
       check("the raised chrome shows the floating capsules", Boolean(aiCapsule && getComputedStyle(aiCapsule).visibility !== "hidden" && !aiCapsule.closest("[inert]")), null);
       await hold("reader-chrome");
       aiCapsule?.click();
