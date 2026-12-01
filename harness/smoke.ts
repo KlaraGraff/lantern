@@ -717,6 +717,37 @@ async function waitForReader(): Promise<{ painted: boolean; note: string }> {
  * ------------------------------------------------------------------ */
 
 /** Every route the sweep walks, in order. */
+/**
+ * Every `FitLabel` on the page shows its whole text. The rail and the phone tab
+ * bar shrink their labels rather than ellipsize them, and that broke silently
+ * once ("Vocabula…") because nothing looked. Measured on fractional widths with
+ * no slack: any clipped pixel is a cut-off word.
+ */
+function checkFitLabels(route: string): void {
+  for (const el of document.querySelectorAll<HTMLElement>("[data-fit-label]")) {
+    if (!isVisible(el)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const text = range.getBoundingClientRect().width;
+    const style = getComputedStyle(el);
+    const room =
+      el.getBoundingClientRect().width -
+      (parseFloat(style.paddingLeft) || 0) -
+      (parseFloat(style.paddingRight) || 0);
+    if (text > room + 0.02) {
+      report.errors.push({
+        route,
+        element: describe(el),
+        kind: "label-clipped",
+        message: `"${el.textContent}" is ${text.toFixed(2)}px wide in ${room.toFixed(2)}px at ${style.fontSize}`,
+        stack: null,
+        stubsInFlight: [],
+        fatal: false,
+      });
+    }
+  }
+}
+
 function routes(): string[] {
   if (readerOnly) return [`/reader/${BOOKS[0].id}`];
   return [
@@ -762,6 +793,7 @@ export async function runSmoke(): Promise<SmokeReport> {
       }
 
       if (!readerOnly) {
+        checkFitLabels(route);
         await sweepScope(document, 0, route);
         await sweepSettings(route);
       }

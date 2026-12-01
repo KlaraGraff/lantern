@@ -69,7 +69,7 @@ export default function TabBar({ activeFilter, onFilterChange, dueForReviewCount
               aria-current={current ? "page" : undefined}
               aria-label={badge !== null ? `${label} · ${t("sidebar.dueForReviewBadge", { count: badge })}` : undefined}
               onClick={() => onFilterChange(filter)}
-              className={`relative flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-[2px] rounded-full text-micro font-semibold transition-colors duration-[var(--motion-instant)] ${
+              className={`relative flex flex-1 cursor-pointer flex-col items-center justify-center gap-[2px] rounded-full text-micro font-semibold transition-colors duration-[var(--motion-instant)] ${
                 current ? "text-accent-text" : "text-text-primary"
               }`}
             >
