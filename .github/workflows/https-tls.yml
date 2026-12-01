@@ -1,0 +1,69 @@
+name: HTTPS on macOS and Windows
+
+# Every request the app makes (AI providers, the online dictionary, speech,
+# downloads) goes through reqwest, whose TLS stack is rustls checking
+# certificates against the OS's own trust store (rustls-platform-verifier).
+# That store is different on every platform, and the Backend job in ci.yaml
+# only ever sees Linux, so this runs a real handshake against the hosts the app
+# talks to on the two platforms users have, whenever the dependency graph or
+# the shared client changes.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/https-tls.yml
+      - .github/windows-test.manifest
+      - src-tauri/src/ai/mod.rs
+      - src-tauri/Cargo.toml
+      - src-tauri/Cargo.lock
+
+permissions:
+  contents: read
+
+concurrency:
+  group: https-tls-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  https:
+    name: HTTPS handshake (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          # Shared with warm-caches.yml, which saves it on main for every PR.
+          shared-key: e2e-debug
+          # Only reads it, for the same reason as cover-decode.yml.
+          save-if: false
+      - if: runner.os != 'Windows'
+        run: cargo test --lib -- --ignored --nocapture ai::tests::https_handshake_with_real_hosts
+      # Same Common Controls manifest step as cover-decode.yml: without it the
+      # lib's test binary dies on load on Windows before any test runs.
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = cargo test --lib --no-run --message-format=json |
+            ForEach-Object { $_ | ConvertFrom-Json } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.executable -and $_.profile.test } |
+            Select-Object -Last 1 -ExpandProperty executable
+          if (-not $exe) { throw 'no lib test binary was built' }
+          $mt = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" |
+            Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+          if (-not $mt) { throw 'mt.exe not found' }
+          & $mt -nologo -manifest ..\.github\windows-test.manifest "-outputresource:$exe;#1"
+          if ($LASTEXITCODE -ne 0) { throw "mt.exe failed ($LASTEXITCODE)" }
+          & $exe --ignored --nocapture ai::tests::https_handshake_with_real_hosts
+          if ($LASTEXITCODE -ne 0) { throw "HTTPS test failed ($LASTEXITCODE)" }

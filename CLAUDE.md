@@ -57,6 +57,7 @@ docs/
 - `/release` — Bump version, tag, push, wait for CI, publish GitHub release with notes
 - `/feature` — Create, list, or manage feature specs (`docs/features/`) and GitHub issues
 - `/bug` — Report, list, or manage bug reports as GitHub issues
+- `/ship` — Commit, open a PR, wait for CI, squash-merge (only for the rare change that needs a PR — see `AGENTS.md`)
 
 ## Conventions
 
