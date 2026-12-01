@@ -12,10 +12,12 @@ import { build } from "esbuild";
  */
 const bundle = await build({ entryPoints: ["src/components/use-modal-keys.ts"], bundle: true, write: false, format: "cjs", platform: "node",
   plugins: [{ name: "boundaries", setup(builder) {
-    builder.onResolve({ filter: /^react$|focus-trap/ }, ({ path }) => ({ path, namespace: "mock" }));
+    builder.onResolve({ filter: /^react$|focus-trap|\/presence$/ }, ({ path }) => ({ path, namespace: "mock" }));
     builder.onLoad({ filter: /.*/, namespace: "mock" }, ({ path }) => ({ contents: path === "react"
       ? "export const useRef = (v) => globalThis.host.useRef(v); export const useEffect = (fn, deps) => globalThis.host.useEffect(fn, deps);"
-      : "export const focusFirstElement = (c) => globalThis.host.focused.push(c); export const trapTabKey = () => {};" }));
+      : path.endsWith("presence")
+        ? "export const usePresenceState = () => globalThis.host.presence ?? 'open';"
+        : "export const focusFirstElement = (c) => globalThis.host.focused.push(c); export const trapTabKey = () => {};" }));
   } }],
 });
 
@@ -25,6 +27,7 @@ function renderer() {
   const listeners = new Set<(event: any) => void>();
   const host = {
     focused: [] as unknown[],
+    presence: "open" as "open" | "closing",
     useRef(initial: unknown) { refs[refIndex] ??= { current: initial }; return refs[refIndex++]; },
     useEffect(fn: () => (() => void) | void, deps?: unknown[]) {
       const index = effectIndex++; const previous = effects[index];
@@ -70,6 +73,15 @@ test("an inactive layer neither takes focus nor answers Escape", () => {
   assert.equal(calls.length, 0);
   r.render(dialog, () => calls.push("esc"), { active: true });
   assert.equal(r.host.focused.length, 1);
+});
+
+test("a layer on its way out lets go of Escape as soon as it starts closing", () => {
+  const r = renderer(); const dialog = { current: "dialog" }; const calls: string[] = [];
+  r.render(dialog, () => calls.push("esc"));
+  r.host.presence = "closing";
+  r.render(dialog, () => calls.push("esc"));
+  r.press("Escape");
+  assert.equal(calls.length, 0);
 });
 
 test("the dialogs that took inline callbacks go through the shared hook", async () => {

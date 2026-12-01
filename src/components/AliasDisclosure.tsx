@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
@@ -146,9 +147,9 @@ export function AliasDisclosureLine({ resolution, precedingUserContent, bookId, 
           </div>
         );
       })}
-      {managing && bookId && (
+      <Presence>{managing && bookId && (
         <IndexManagerModal bookId={bookId} focusAlias={managing} onClose={() => setManaging(null)} />
-      )}
+      )}</Presence>
     </div>
   );
 }

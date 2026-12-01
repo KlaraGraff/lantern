@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
@@ -889,12 +890,12 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
         />
       )}
 
-      {errorMessage && (
+      <Presence>{errorMessage && (
         <Toast icon={<AlertTriangle size={14} className="shrink-0 text-danger-text" />}>{errorMessage}</Toast>
-      )}
-      {!errorMessage && noticeMessage && (
+      )}</Presence>
+      <Presence>{!errorMessage && noticeMessage && (
         <Toast icon={<Info size={14} className="shrink-0 text-accent-text" />}>{noticeMessage}</Toast>
-      )}
+      )}</Presence>
     </main>
   );
 }

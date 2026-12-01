@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { motionDuration, motionEasing, prefersReducedMotion } from "./motion";
 
 const ToastStackContext = createContext<HTMLElement | null>(null);
 
@@ -17,6 +18,7 @@ const ToastStackContext = createContext<HTMLElement | null>(null);
  */
 export function ToastStackProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   const [stack, setStack] = useState<HTMLDivElement | null>(null);
+  useMakeWay(stack);
   return (
     <ToastStackContext.Provider value={enabled ? stack : null}>
       {children}
@@ -32,4 +34,37 @@ export function ToastStackProvider({ enabled, children }: { enabled: boolean; ch
 
 export function useToastStack(): HTMLElement | null {
   return useContext(ToastStackContext);
+}
+
+/**
+ * When a toast arrives or leaves, the others glide to their new places instead
+ * of jumping there (FLIP: note where each one was, let the layout change,
+ * animate `translate` from the old place to the new). `translate` rather than
+ * `transform`, so it never meets the toast's own entrance or exit, which run
+ * on the surface inside.
+ */
+function useMakeWay(stack: HTMLElement | null) {
+  useEffect(() => {
+    if (!stack) return;
+    const toasts = () => [...stack.querySelectorAll<HTMLElement>('[role="status"]')];
+    let last = new Map(toasts().map((toast) => [toast, toast.getBoundingClientRect().top]));
+    const observer = new MutationObserver(() => {
+      const next = new Map(toasts().map((toast) => [toast, toast.getBoundingClientRect().top]));
+      if (!prefersReducedMotion()) {
+        for (const [toast, top] of next) {
+          const before = last.get(toast);
+          if (before === undefined || before === top) continue;
+          toast.animate(
+            [{ translate: `0 ${before - top}px` }, { translate: "0 0" }],
+            { duration: motionDuration("fast"), easing: motionEasing("spring-smooth") },
+          );
+        }
+      }
+      last = next;
+    });
+    // The toasts are portaled in, each inside its own presence mark, so the
+    // list changes a level below the stack's own children.
+    observer.observe(stack, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [stack]);
 }

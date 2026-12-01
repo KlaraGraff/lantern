@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Presence } from "../components/presence";
 import { useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
@@ -406,7 +407,7 @@ export default function BookDetails() {
           </section>
         </div>
 
-        {editing ? (
+        <Presence>{editing ? (
           <EditMetadataModal
             bookId={book.id}
             currentTitle={book.title}
@@ -415,15 +416,15 @@ export default function BookDetails() {
             onClose={() => setEditing(false)}
             onSaved={() => { setEditing(false); loadBook(); }}
           />
-        ) : null}
+        ) : null}</Presence>
 
-        {deleting ? (
+        <Presence>{deleting ? (
           <DeleteBookDialog
             title={book.title}
             onCancel={() => setDeleting(false)}
             onConfirm={remove}
           />
-        ) : null}
+        ) : null}</Presence>
       </main>
     </>
   );

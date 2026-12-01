@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Presence } from "./presence";
 import { listen } from "@tauri-apps/api/event";
 import { AlertCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -19,7 +20,8 @@ const VISIBLE_MS = 6000;
  * silent, the setting would simply be empty the next time they opened settings
  * and read as a bug, so say what happened where they already are.
  */
-export default function ReasoningEffortNotice() {
+/** The toast to show now, or `null`. A separate function so `ReasoningEffortNotice` can keep it on screen while it leaves. */
+function useReasoningEffortNoticeToast() {
   const { t } = useTranslation();
   const [notice, setNotice] = useState<ReasoningEffortCleared | null>(null);
 
@@ -50,4 +52,8 @@ export default function ReasoningEffortNotice() {
         : t("settings.ai.reasoningEffortCleared", { effort: notice.effort })}
     </Toast>
   );
+}
+
+export default function ReasoningEffortNotice() {
+  return <Presence>{useReasoningEffortNoticeToast()}</Presence>;
 }

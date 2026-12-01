@@ -1,4 +1,5 @@
 import { createSettingsSaveFeedback, runSettingsSave } from "./settings-save-feedback";
+import { Presence } from "../presence";
 import { useCallback, useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronRight, Download, Minus, Plus, RotateCcw, Trash2 } from "lucide-react";
@@ -1242,7 +1243,7 @@ export default function ReadingSettings({
           </p>
         )}
       </div>
-      {restoreConfirm && (
+      <Presence>{restoreConfirm && (
         <ConfirmDialog
           title={t("settings.layout.restoreDefaultsConfirmTitle")}
           description={t("settings.layout.restoreDefaultsConfirmBody")}
@@ -1252,7 +1253,7 @@ export default function ReadingSettings({
           secondaryLabel={t("common.cancel")}
           onSecondary={() => { if (!restoreBusy) setRestoreConfirm(false); }}
         />
-      )}
+      )}</Presence>
     </div>
   );
 }

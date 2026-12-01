@@ -1,4 +1,5 @@
 import { createSettingsSaveFeedback, runSettingsSave } from "./settings-save-feedback";
+import { Presence } from "../presence";
 import { useCallback, useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
@@ -997,7 +998,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
         </button>
       </div>
 
-      {clearingProfile && <ClearVocabProfileDialog onClose={() => setClearingProfile(false)} />}
+      <Presence>{clearingProfile && <ClearVocabProfileDialog onClose={() => setClearingProfile(false)} />}</Presence>
     </div>
   );
 }

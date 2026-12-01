@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { freezeReader, type ShadowHost } from "./reader-freeze";
-
-/** A little past `--motion-travel` (260ms), so the fallback never cuts a transition short. */
-const DOCK_FALLBACK_MS = 320;
+import { motionDuration } from "../../components/motion";
 
 /**
  * Pinning or unpinning a card changes the page's width through one CSS
@@ -43,7 +41,8 @@ export function useDockTransition<T extends ShadowHost>(
     const finish = () => done();
     slot?.addEventListener("transitionend", done);
     slot?.addEventListener("transitioncancel", done);
-    timer = window.setTimeout(finish, DOCK_FALLBACK_MS);
+    // A little past `--motion-travel`, so the fallback never cuts a transition short.
+    timer = window.setTimeout(finish, motionDuration("travel") + 60);
     releaseRef.current = finish;
   }, [viewRef, viewerRef]);
 

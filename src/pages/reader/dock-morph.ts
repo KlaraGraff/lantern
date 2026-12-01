@@ -12,12 +12,21 @@
  * opening the right card (motion rule ①: only transform and opacity move).
  */
 
-/** `--motion-travel`: a move across the window. */
-export const DOCK_MORPH_MS = 260;
-/** `--motion-fast`: the card's words leaving, and the right card's arriving. */
-export const DOCK_MORPH_FADE_MS = 140;
-/** `--ease-in-out-soft`: the box leaves one place and settles in another. */
-export const DOCK_MORPH_EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
+import { motionDuration, motionEasing } from "../../components/motion.ts";
+
+/**
+ * The move's timing, read from the motion tokens: `--motion-travel` on
+ * `--spring-smooth` for the box crossing the window (it covers most of the
+ * distance early and settles without overshoot), `--motion-exit` for the
+ * answer's words leaving.
+ */
+export function dockMorphTiming(): { move: number; fade: number; easing: string } {
+  return {
+    move: motionDuration("travel"),
+    fade: motionDuration("exit"),
+    easing: motionEasing("spring-smooth"),
+  };
+}
 
 /**
  * Marks the reader's shell, the element that carries the reader theme's

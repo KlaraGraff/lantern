@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { presencePortal } from "../presence";
 import { X } from "lucide-react";
 import { useModalKeys } from "../use-modal-keys";
 import { useTranslation } from "react-i18next";
@@ -28,14 +28,14 @@ export default function DensityHelpDialog({ initialKind, onClose }: DensityHelpD
 
   useModalKeys(dialogRef, onClose);
 
-  return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-overlay p-4" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
+  return presencePortal(
+    <div className="motion-scrim fixed inset-0 z-[90] flex items-center justify-center bg-overlay p-4" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="surface-dialog flex max-h-[calc(100dvh-32px)] w-[min(900px,calc(100vw-32px))] flex-col overflow-hidden"
+        className="motion-dialog surface-dialog flex max-h-[calc(100dvh-32px)] w-[min(900px,calc(100vw-32px))] flex-col overflow-hidden"
       >
         <header className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-3">
           <div className="min-w-0 flex-1">

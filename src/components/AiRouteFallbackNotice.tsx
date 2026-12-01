@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Presence } from "./presence";
 import { listen } from "@tauri-apps/api/event";
 import { ArrowRightLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -48,7 +49,8 @@ interface Notice {
  * its place back. Do not widen the condition to announce every switch; that is
  * a product decision, not cleanup.
  */
-export default function AiRouteFallbackNotice() {
+/** The toast to show now, or `null`. A separate function so `AiRouteFallbackNotice` can keep it on screen while it leaves. */
+function useAiRouteFallbackNoticeToast() {
   const { t } = useTranslation();
   const [notice, setNotice] = useState<Notice | null>(null);
 
@@ -92,4 +94,8 @@ export default function AiRouteFallbackNotice() {
         : t("settings.ai.fallbackToPaid", { from: notice.from, to: notice.to })}
     </Toast>
   );
+}
+
+export default function AiRouteFallbackNotice() {
+  return <Presence>{useAiRouteFallbackNoticeToast()}</Presence>;
 }

@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Presence } from "./presence";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import {
@@ -600,7 +601,7 @@ function ReaderNotesPanel({
         </p>
       </div>
 
-      {toolbarTarget && toolbar && (
+      <Presence>{toolbarTarget && toolbar && (
         <HighlightToolbar
           key={toolbarTarget.id}
           x={toolbar.x}
@@ -643,7 +644,7 @@ function ReaderNotesPanel({
           onDeleteHighlight={() => { removeHighlight(toolbarTarget.id); setToolbar(null); }}
           onClose={() => setToolbar(null)}
         />
-      )}
+      )}</Presence>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import Toast from "./Toast";
+import { Presence } from "../presence";
 
 const VISIBLE_MS = 3200;
 
@@ -27,9 +28,11 @@ export function useFailureToast() {
     if (timerRef.current) clearTimeout(timerRef.current);
   }, []);
 
-  const failureToast = message
-    ? <Toast icon={<AlertTriangle size={14} className="shrink-0 text-danger-text" />}>{message}</Toast>
-    : null;
+  const failureToast = (
+    <Presence>
+      {message ? <Toast icon={<AlertTriangle size={14} className="shrink-0 text-danger-text" />}>{message}</Toast> : null}
+    </Presence>
+  );
 
   return { showFailure, failureToast };
 }

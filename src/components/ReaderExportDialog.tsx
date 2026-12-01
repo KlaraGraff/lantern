@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PresenceLayer, usePresence } from "./presence";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
@@ -197,9 +198,10 @@ export default function ReaderExportDialog({ open, bookId, bookTitle, onClose, r
     );
     trapTabKey(event, dialogRef.current, { elements: ring, recoverOutsideFocus: true });
   };
-  if (!open) return null;
+  const presence = usePresence(open);
+  if (!presence.mounted) return null;
 
-  return <div className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4" onKeyDown={onDialogKeyDown} onPointerDown={(event) => { if (event.currentTarget === event.target && status !== "saving") onClose(); }}>
+  return <PresenceLayer presence={presence}><div className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4" onKeyDown={onDialogKeyDown} onPointerDown={(event) => { if (event.currentTarget === event.target && status !== "saving") onClose(); }}>
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="reader-export-title" className="motion-dialog surface-dialog w-full max-w-3xl overflow-hidden">
       <header className="flex items-start gap-4 border-b border-border px-6 py-5">
         <div><h2 id="reader-export-title" ref={titleRef} tabIndex={-1} className="text-lg font-semibold outline-none">{format === "anki" ? t("readerExport.ankiTitle") : t("readerExport.title")}</h2><p className="mt-1 text-sm text-text-muted">{t("readerExport.subtitle")}</p></div>
@@ -254,5 +256,5 @@ export default function ReaderExportDialog({ open, bookId, bookTitle, onClose, r
         <footer className="flex items-center gap-3 border-t border-border px-6 py-4"><span className="text-xs text-text-muted">{format === "anki" ? t("readerExport.ankiSummary", counts) : t("readerExport.summary", counts)}</span><span className="flex-1" /><button disabled={status === "saving"} onClick={onClose} className="rounded-lg border border-border px-4 py-2 text-sm disabled:cursor-wait disabled:opacity-40">{t("common.cancel")}</button><button disabled={status !== "ready"} onClick={exportFile} className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{status === "saving" ? <Loader2 size={16} className="animate-spin motion-reduce:animate-none" /> : null}{status === "saving" ? t("readerExport.saving") : t("readerExport.chooseLocation")}</button><span className="sr-only" role="status" aria-live="polite">{status === "saving" ? t("readerExport.saving") : ""}</span></footer>
       </>}
     </section>
-  </div>;
+  </div></PresenceLayer>;
 }

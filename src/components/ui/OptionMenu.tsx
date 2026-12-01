@@ -8,7 +8,7 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
-import { createPortal } from "react-dom";
+import { presencePortal } from "../presence";
 import { Check } from "lucide-react";
 
 export interface OptionMenuItem {
@@ -144,7 +144,7 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose 
 
   if (!menuStyle) return null;
 
-  return createPortal(
+  return presencePortal(
     <div
       ref={menuRef}
       style={menuStyle}

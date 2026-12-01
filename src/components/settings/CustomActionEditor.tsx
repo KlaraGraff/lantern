@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { Presence } from "../presence";
 import {
   Import,
   Loader2,
@@ -380,7 +381,7 @@ export default function CustomActionEditor({
           ><Save size={13} />{t("common.save")}</Button>
         </div>
       </div>
-      {deleteConfirmOpen && deleteConfirmation && (
+      <Presence>{deleteConfirmOpen && deleteConfirmation && (
         <ConfirmDialog
           title={t(deleteConfirmation.titleKey, { name: deleteConfirmation.nameParam })}
           description={deleteConfirmation.descriptionKeys.map((key) => t(key)).join(" ")}
@@ -392,8 +393,8 @@ export default function CustomActionEditor({
           secondaryLabel={t("common.cancel")}
           onSecondary={() => setDeleteConfirmOpen(false)}
         />
-      )}
-      {overwriteSource && (
+      )}</Presence>
+      <Presence>{overwriteSource && (
         <ConfirmDialog
           title={t("settings.tools.custom.overwriteTitle", { name: overwriteSource.name })}
           description={t("settings.tools.custom.overwriteConfirm", { name: overwriteSource.name })}
@@ -402,7 +403,7 @@ export default function CustomActionEditor({
           secondaryLabel={t("common.cancel")}
           onSecondary={() => setOverwriteSource(null)}
         />
-      )}
+      )}</Presence>
     </div>
   );
 }

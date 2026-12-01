@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Presence } from "./presence";
 import { invoke } from "@tauri-apps/api/core";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { AlertTriangle, RotateCw } from "lucide-react";
@@ -137,7 +138,7 @@ export default function StartupFailure({ info }: { info: StartupFailureInfo }) {
           {pageError}
         </p>
       )}
-      {preview && (
+      <Presence>{preview && (
         <RestoreBackupDialog
           preview={preview}
           busy={busy}
@@ -145,7 +146,7 @@ export default function StartupFailure({ info }: { info: StartupFailureInfo }) {
           onCancel={() => setPreview(null)}
           onConfirm={(name) => void confirmRestore(name)}
         />
-      )}
+      )}</Presence>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Presence } from "../presence";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ExternalLink, Library, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -317,7 +318,7 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
         {t("settings.bookSources.note")}
       </p>
 
-      {pendingDelete && (
+      <Presence>{pendingDelete && (
         <ConfirmDialog
           title={t(pendingDelete.confirmation.titleKey, { name: pendingDelete.confirmation.nameParam })}
           description={pendingDelete.confirmation.descriptionKeys.map((key) => t(key)).join(" ")}
@@ -326,7 +327,7 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
           secondaryLabel={t("common.cancel")}
           onSecondary={() => setPendingDelete(null)}
         />
-      )}
+      )}</Presence>
     </div>
   );
 }

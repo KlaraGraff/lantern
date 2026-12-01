@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { Presence } from "../presence";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { relaunch } from "@tauri-apps/plugin-process";
@@ -284,7 +285,7 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
         </section>
       )}
 
-      {resetStep !== "closed" && (
+      <Presence>{resetStep !== "closed" && (
         <ResetDataDialog
           step={resetStep}
           summary={resetSummary}
@@ -301,7 +302,7 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
               : undefined
           }
         />
-      )}
+      )}</Presence>
     </div>
   );
 }

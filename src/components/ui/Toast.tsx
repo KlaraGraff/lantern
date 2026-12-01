@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
 import { useToastStack } from "../toast-stack";
+import { presencePortal } from "../presence";
 
 interface ToastProps {
   children: ReactNode;
@@ -42,7 +42,7 @@ export default function Toast({ children, icon, className = "", variant = "row" 
     );
 
   if (stack) {
-    return createPortal(
+    return presencePortal(
       <div role="status" aria-live="polite" className={`pointer-events-auto max-w-full ${className}`}>
         {body}
       </div>,

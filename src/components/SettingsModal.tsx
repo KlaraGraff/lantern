@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
+import { PresenceLayer, usePresence } from "./presence";
+import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { X, ChevronLeft, ChevronRight } from "lucide-react";
@@ -335,7 +337,8 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
     return () => { live = false; };
   }, [atNarrowRoot]);
 
-  if (!open) return null;
+  const presence = usePresence(open);
+  if (!presence.mounted) return null;
 
   // One list of homes for both surfaces — the desktop sidebar and the phone's
   // root list — read off `settings-sections`, so an entry cannot exist on one
@@ -509,309 +512,313 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
         : t(currentHome.labelKey);
 
     return (
-      <div
-        ref={modalRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("settings.title")}
-        tabIndex={-1}
-        className={`motion-scrim fixed inset-0 z-50 flex flex-col pl-safe-left pr-safe-right ${
-          atRoot ? "bg-bg-page" : "bg-bg-surface"
-        }`}
-      >
-        {/* The swipe slides this wrapper, not the fixed root: the root keeps
-            painting the modal's background behind the drag, so a level pop
-            reveals settings surface rather than the page under the modal. */}
-        <div className="flex min-h-0 flex-1 flex-col" ref={modalSwipeRef} {...modalSwipeHandlers}>
-          {/* Nav bar. The root list carries its own grey page colour up to the
-              top edge under a finger; a narrow window keeps the ruled bar it
-              shares with every other level. */}
-          <div
-            className={`shrink-0 pt-safe-top ${
-              atRoot
-                ? "border-b border-border bg-bg-surface touch:border-b-0 touch:bg-transparent"
-                : "border-b border-border bg-bg-surface"
-            }`}
-          >
-            <div className="flex items-center gap-1 px-3 pb-2.5">
-              <button
-                type="button"
-                onClick={atRoot ? requestClose : inListPane ? requestAdvanced : requestRoot}
-                aria-label={atRoot ? t("common.close") : t("common.back")}
-                title={atRoot ? t("common.close") : t("common.back")}
-                className={`${NAV_BUTTON_CLASS} ${atRoot ? "hidden touch:flex" : "flex"}`}
-              >
-                <ChevronLeft className="size-4 touch:size-[22px]" />
-              </button>
-              <h2 className="min-w-0 flex-1 truncate pl-1 text-[18px] font-semibold tracking-[-0.3px] text-text-primary touch:text-[21px]">
-                {title}
-              </h2>
-              {activeSection === "services" && saveAction}
-              <button
-                type="button"
-                onClick={requestClose}
-                aria-label={t("common.close")}
-                title={t("common.close")}
-                className={`${NAV_BUTTON_CLASS} flex touch:hidden`}
-              >
-                <X className="size-4" />
-              </button>
+      <PresenceLayer presence={presence}>
+        <div
+          ref={modalRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("settings.title")}
+          tabIndex={-1}
+          className={`motion-scrim fixed inset-0 z-50 flex flex-col pl-safe-left pr-safe-right ${
+            atRoot ? "bg-bg-page" : "bg-bg-surface"
+          }`}
+        >
+          {/* The swipe slides this wrapper, not the fixed root: the root keeps
+              painting the modal's background behind the drag, so a level pop
+              reveals settings surface rather than the page under the modal. */}
+          <div className="flex min-h-0 flex-1 flex-col" ref={modalSwipeRef} {...modalSwipeHandlers}>
+            {/* Nav bar. The root list carries its own grey page colour up to the
+                top edge under a finger; a narrow window keeps the ruled bar it
+                shares with every other level. */}
+            <div
+              className={`shrink-0 pt-safe-top ${
+                atRoot
+                  ? "border-b border-border bg-bg-surface touch:border-b-0 touch:bg-transparent"
+                  : "border-b border-border bg-bg-surface"
+              }`}
+            >
+              <div className="flex items-center gap-1 px-3 pb-2.5">
+                <button
+                  type="button"
+                  onClick={atRoot ? requestClose : inListPane ? requestAdvanced : requestRoot}
+                  aria-label={atRoot ? t("common.close") : t("common.back")}
+                  title={atRoot ? t("common.close") : t("common.back")}
+                  className={`${NAV_BUTTON_CLASS} ${atRoot ? "hidden touch:flex" : "flex"}`}
+                >
+                  <ChevronLeft className="size-4 touch:size-[22px]" />
+                </button>
+                <h2 className="min-w-0 flex-1 truncate pl-1 text-[18px] font-semibold tracking-[-0.3px] text-text-primary touch:text-[21px]">
+                  {title}
+                </h2>
+                {activeSection === "services" && saveAction}
+                <button
+                  type="button"
+                  onClick={requestClose}
+                  aria-label={t("common.close")}
+                  title={t("common.close")}
+                  className={`${NAV_BUTTON_CLASS} flex touch:hidden`}
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* `overflow-x-hidden` is not decoration: a scroller that only asks
+                for vertical scrolling still computes `overflow-x: auto`, so any
+                panel that misjudges the shell's padding by a few pixels turns
+                the whole settings page into a sideways-scrolling web page. */}
+            {/* The inset alone leaves the last row of every page ending exactly
+                on the home-indicator strip — legible, but it reads as a page that
+                got cut off rather than one that finished. A gutter past the inset
+                is what makes "this is the end" visible. */}
+            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-[calc(var(--spacing-safe-bottom)+1.5rem)]">
+              {activeSection === null ? (
+                <div className="px-4 pt-3.5">
+                  {rootGroups.map((group) => (
+                    <div key={group[0].id}>
+                      <div className={ROOT_CARD_CLASS}>
+                        {group.map((home) => {
+                          // The skeleton is the finished layout with the words
+                          // taken out, so nothing moves when SQLite answers.
+                          if (loading) {
+                            return (
+                              <div key={home.id} className={ROOT_ROW_CLASS} aria-hidden="true">
+                                <span
+                                  className="h-3 rounded-md bg-bg-input"
+                                  style={{ width: home.skeletonWidth }}
+                                />
+                              </div>
+                            );
+                          }
+                          const Icon = home.icon;
+                          const value = rowValue(home);
+                          return (
+                            <button
+                              key={home.id}
+                              type="button"
+                              onClick={() => requestPane(homeEntry(home))}
+                              data-haptic="light"
+                              data-press="none"
+                              className={`${ROOT_ROW_CLASS} cursor-pointer hover:bg-bg-input active:bg-bg-input`}
+                            >
+                              {/* Exception to the shape scale: a coloured icon tile, cornered like
+                                  the app-icon squares in System Settings, not like a control. */}
+                              <span
+                                aria-hidden="true"
+                                className="flex size-6 shrink-0 items-center justify-center rounded-[6px] text-white touch:size-[30px] touch:rounded-[8px]"
+                                style={{ backgroundColor: home.tile }}
+                              >
+                                <Icon className="size-3.5 touch:size-[18px]" strokeWidth={2.1} />
+                              </span>
+                              <span className="truncate">{t(home.labelKey)}</span>
+                              <span className="ml-auto max-w-[150px] truncate pl-2 text-[13px] font-normal text-text-muted touch:text-[14px]">
+                                {value}
+                              </span>
+                              <ChevronRight className="size-3.5 shrink-0 text-text-muted/55 touch:size-4" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="px-4">
+                  {paneTabs && <div className="pt-2">{paneTabs}</div>}
+                  {renderContent(activeSection)}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* `overflow-x-hidden` is not decoration: a scroller that only asks
-              for vertical scrolling still computes `overflow-x: auto`, so any
-              panel that misjudges the shell's padding by a few pixels turns
-              the whole settings page into a sideways-scrolling web page. */}
-          {/* The inset alone leaves the last row of every page ending exactly
-              on the home-indicator strip — legible, but it reads as a page that
-              got cut off rather than one that finished. A gutter past the inset
-              is what makes "this is the end" visible. */}
-          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-[calc(var(--spacing-safe-bottom)+1.5rem)]">
-            {activeSection === null ? (
-              <div className="px-4 pt-3.5">
-                {rootGroups.map((group) => (
-                  <div key={group[0].id}>
-                    <div className={ROOT_CARD_CLASS}>
-                      {group.map((home) => {
-                        // The skeleton is the finished layout with the words
-                        // taken out, so nothing moves when SQLite answers.
-                        if (loading) {
-                          return (
-                            <div key={home.id} className={ROOT_ROW_CLASS} aria-hidden="true">
-                              <span
-                                className="h-3 rounded-md bg-bg-input"
-                                style={{ width: home.skeletonWidth }}
-                              />
-                            </div>
-                          );
-                        }
-                        const Icon = home.icon;
-                        const value = rowValue(home);
-                        return (
-                          <button
-                            key={home.id}
-                            type="button"
-                            onClick={() => requestPane(homeEntry(home))}
-                            data-haptic="light"
-                            data-press="none"
-                            className={`${ROOT_ROW_CLASS} cursor-pointer hover:bg-bg-input active:bg-bg-input`}
-                          >
-                            {/* Exception to the shape scale: a coloured icon tile, cornered like
-                                the app-icon squares in System Settings, not like a control. */}
-                            <span
-                              aria-hidden="true"
-                              className="flex size-6 shrink-0 items-center justify-center rounded-[6px] text-white touch:size-[30px] touch:rounded-[8px]"
-                              style={{ backgroundColor: home.tile }}
-                            >
-                              <Icon className="size-3.5 touch:size-[18px]" strokeWidth={2.1} />
-                            </span>
-                            <span className="truncate">{t(home.labelKey)}</span>
-                            <span className="ml-auto max-w-[150px] truncate pl-2 text-[13px] font-normal text-text-muted touch:text-[14px]">
-                              {value}
-                            </span>
-                            <ChevronRight className="size-3.5 shrink-0 text-text-muted/55 touch:size-4" />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="px-4">
-                {paneTabs && <div className="pt-2">{paneTabs}</div>}
-                {renderContent(activeSection)}
-              </div>
-            )}
-          </div>
+          <Presence>{showToast && <Toast>{toastMessage}</Toast>}</Presence>
         </div>
-
-        {showToast && <Toast>{toastMessage}</Toast>}
-      </div>
+      </PresenceLayer>
     );
   }
 
   return (
-    <div
-      className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) requestClose();
-      }}
-    >
+    <PresenceLayer presence={presence}>
       <div
-        ref={modalRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("settings.title")}
-        tabIndex={-1}
-        className={`motion-dialog surface-dialog relative flex max-h-[760px] overflow-hidden ${
-          previewOpen
-            ? "w-[min(780px,calc(100vw_-_32px))] xl:w-[min(1400px,calc(100vw_-_32px))]"
-            : "w-[min(780px,calc(100vw_-_32px))]"
-        }`}
-        style={{
-          height: "min(80dvh, 760px)",
-          minHeight: "min(480px, calc(100dvh - 32px))",
+        className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) requestClose();
         }}
       >
         <div
-          inert={overlayPreviewOpen ? true : undefined}
-          aria-hidden={overlayPreviewOpen ? true : undefined}
-          className="flex shrink-0 flex-col overflow-hidden sm:flex-row"
-          style={{ width: "min(780px, calc(100vw - 32px))" }}
+          ref={modalRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("settings.title")}
+          tabIndex={-1}
+          className={`motion-dialog surface-dialog relative flex max-h-[760px] overflow-hidden ${
+            previewOpen
+              ? "w-[min(780px,calc(100vw_-_32px))] xl:w-[min(1400px,calc(100vw_-_32px))]"
+              : "w-[min(780px,calc(100vw_-_32px))]"
+          }`}
+          style={{
+            height: "min(80dvh, 760px)",
+            minHeight: "min(480px, calc(100dvh - 32px))",
+          }}
         >
-          {/* Sidebar */}
-          <div className="max-h-[148px] shrink-0 overflow-y-auto bg-bg-muted sm:m-2 sm:max-h-none sm:w-[212px] sm:rounded-[var(--radius-card)]">
-            <p className="text-[13px] font-semibold text-text-primary px-4 pt-4 pb-2">
-              {t("settings.title")}
-            </p>
-            <nav className="grid grid-cols-2 gap-0.5 px-2 pb-2 sm:flex sm:flex-col sm:pb-0">
-              {homes.map((home) => {
-                const Icon = home.icon;
-                const isActive = currentHome?.id === home.id;
-                // Same two groups as the phone's root list: a rule above 高级.
-                const startsGroup = SETTINGS_HOME_GROUPS.some((ids, index) => index > 0 && ids[0] === home.id);
-                return (
-                  <div key={home.id} className="contents">
-                    {startsGroup && (
-                      <div aria-hidden="true" className="col-span-2 mx-2 my-2 h-px bg-border sm:mx-3" />
-                    )}
-                    <button
-                      onClick={() => requestPane(homeEntry(home))}
-                      className={`flex h-[44px] w-full cursor-pointer items-center gap-2 rounded-[var(--radius-item)] px-2 text-left transition-colors sm:h-[56px] sm:gap-3 sm:px-3 ${
-                        isActive ? "bg-accent-bg" : "hover:bg-bg-input"
-                      }`}
-                    >
-                      <Icon
-                        size={16}
-                        className={`shrink-0 ${isActive ? "text-accent-text" : "text-text-muted"}`}
-                      />
-                      <div className="flex-1 min-w-0">
-                        <p className={`text-[14px] font-medium leading-[20px] tracking-[-0.15px] ${
-                          isActive ? "text-accent-text" : "text-text-secondary"
-                        }`}>
-                          {t(home.labelKey)}
-                        </p>
-                        <p className={`hidden text-[11px] font-medium leading-[16px] tracking-[0.06px] truncate sm:block ${
-                          isActive ? "text-accent-text/60" : "text-text-muted"
-                        }`}>
-                          {t(home.subtitleKey)}
-                        </p>
-                      </div>
-                      <ChevronRight
-                        size={14}
-                        className={`shrink-0 ${isActive ? "text-accent-text" : "text-text-muted/40"}`}
-                      />
-                    </button>
-                  </div>
-                );
-              })}
-            </nav>
-          </div>
-
-          {/* Content */}
-          <div className="flex min-w-0 flex-1 flex-col">
-            {/* Header actions */}
-            <div className="flex items-center justify-end gap-2 pr-3 pt-3">
-              {desktopSection === "services" && saveAction}
-              <button
-                onClick={requestClose}
-                aria-label={t("common.close")}
-                title={t("common.close")}
-                className="size-7 flex items-center justify-center rounded-full bg-bg-input hover:bg-border cursor-pointer"
-              >
-                <X size={16} className="text-text-muted" />
-              </button>
+          <div
+            inert={overlayPreviewOpen ? true : undefined}
+            aria-hidden={overlayPreviewOpen ? true : undefined}
+            className="flex shrink-0 flex-col overflow-hidden sm:flex-row"
+            style={{ width: "min(780px, calc(100vw - 32px))" }}
+          >
+            {/* Sidebar */}
+            <div className="max-h-[148px] shrink-0 overflow-y-auto bg-bg-muted sm:m-2 sm:max-h-none sm:w-[212px] sm:rounded-[var(--radius-card)]">
+              <p className="text-[13px] font-semibold text-text-primary px-4 pt-4 pb-2">
+                {t("settings.title")}
+              </p>
+              <nav className="grid grid-cols-2 gap-0.5 px-2 pb-2 sm:flex sm:flex-col sm:pb-0">
+                {homes.map((home) => {
+                  const Icon = home.icon;
+                  const isActive = currentHome?.id === home.id;
+                  // Same two groups as the phone's root list: a rule above 高级.
+                  const startsGroup = SETTINGS_HOME_GROUPS.some((ids, index) => index > 0 && ids[0] === home.id);
+                  return (
+                    <div key={home.id} className="contents">
+                      {startsGroup && (
+                        <div aria-hidden="true" className="col-span-2 mx-2 my-2 h-px bg-border sm:mx-3" />
+                      )}
+                      <button
+                        onClick={() => requestPane(homeEntry(home))}
+                        className={`flex h-[44px] w-full cursor-pointer items-center gap-2 rounded-[var(--radius-item)] px-2 text-left transition-colors sm:h-[56px] sm:gap-3 sm:px-3 ${
+                          isActive ? "bg-accent-bg" : "hover:bg-bg-input"
+                        }`}
+                      >
+                        <Icon
+                          size={16}
+                          className={`shrink-0 ${isActive ? "text-accent-text" : "text-text-muted"}`}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className={`text-[14px] font-medium leading-[20px] tracking-[-0.15px] ${
+                            isActive ? "text-accent-text" : "text-text-secondary"
+                          }`}>
+                            {t(home.labelKey)}
+                          </p>
+                          <p className={`hidden text-[11px] font-medium leading-[16px] tracking-[0.06px] truncate sm:block ${
+                            isActive ? "text-accent-text/60" : "text-text-muted"
+                          }`}>
+                            {t(home.subtitleKey)}
+                          </p>
+                        </div>
+                        <ChevronRight
+                          size={14}
+                          className={`shrink-0 ${isActive ? "text-accent-text" : "text-text-muted/40"}`}
+                        />
+                      </button>
+                    </div>
+                  );
+                })}
+              </nav>
             </div>
 
-            {/* Scrollable content */}
-            <div
-              className="settings-pane flex-1 overflow-y-scroll px-6 pb-4"
+            {/* Content */}
+            <div className="flex min-w-0 flex-1 flex-col">
+              {/* Header actions */}
+              <div className="flex items-center justify-end gap-2 pr-3 pt-3">
+                {desktopSection === "services" && saveAction}
+                <button
+                  onClick={requestClose}
+                  aria-label={t("common.close")}
+                  title={t("common.close")}
+                  className="size-7 flex items-center justify-center rounded-full bg-bg-input hover:bg-border cursor-pointer"
+                >
+                  <X size={16} className="text-text-muted" />
+                </button>
+              </div>
+
+              {/* Scrollable content */}
+              <div
+                className="settings-pane flex-1 overflow-y-scroll px-6 pb-4"
+                style={{ scrollbarGutter: "stable" }}
+              >
+                {/* Pane header — title + subtitle and a little room, no rule:
+                    the grouped rows below set themselves apart. Suppressed for
+                    About, which leads with its centered identity card. A row of
+                    高级 is titled with its own name and a way back to the list;
+                    a home with tabs carries them under the title. */}
+                {desktopSection !== "about" && currentHome && (
+                  <div className="flex flex-col gap-1">
+                    {inListPane && (
+                      <button
+                        type="button"
+                        onClick={requestAdvanced}
+                        className="-ml-1 mb-1 flex w-fit cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-[12px] font-medium text-text-muted hover:bg-bg-input hover:text-text-primary"
+                      >
+                        <ChevronLeft size={14} />
+                        {t(currentHome.labelKey)}
+                      </button>
+                    )}
+                    <h3 className="text-[18px] font-semibold text-text-primary">
+                      {inListPane && currentPane ? t(currentPane.labelKey) : t(currentHome.labelKey)}
+                    </h3>
+                    <p className="text-[13px] text-text-muted">
+                      {inListPane && currentPane?.subtitleKey ? t(currentPane.subtitleKey) : t(currentHome.subtitleKey)}
+                    </p>
+                    <div className={paneTabs ? "mt-2" : "mt-1"} />
+                  </div>
+                )}
+                {paneTabs}
+
+                {renderContent(desktopSection)}
+              </div>
+            </div>
+          </div>
+
+          {previewOpen && (
+            <aside
+              ref={previewRef}
+              role={overlayPreviewOpen ? "dialog" : undefined}
+              aria-modal={overlayPreviewOpen ? true : undefined}
+              aria-label={toolsPreview ? t("settings.tools.preview") : t("settings.passiveVocab.preview")}
+              tabIndex={overlayPreviewOpen ? -1 : undefined}
+              className="absolute inset-y-0 left-0 right-0 z-20 flex min-h-0 flex-col overflow-hidden border-l border-border bg-bg-surface p-4 shadow-[-12px_0_30px_rgba(60,45,20,0.12)] md:left-auto md:w-[min(680px,calc(100vw_-_260px))] xl:static xl:z-auto xl:min-w-[420px] xl:flex-1 xl:shadow-none"
               style={{ scrollbarGutter: "stable" }}
             >
-              {/* Pane header — title + subtitle and a little room, no rule:
-                  the grouped rows below set themselves apart. Suppressed for
-                  About, which leads with its centered identity card. A row of
-                  高级 is titled with its own name and a way back to the list;
-                  a home with tabs carries them under the title. */}
-              {desktopSection !== "about" && currentHome && (
-                <div className="flex flex-col gap-1">
-                  {inListPane && (
-                    <button
-                      type="button"
-                      onClick={requestAdvanced}
-                      className="-ml-1 mb-1 flex w-fit cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-[12px] font-medium text-text-muted hover:bg-bg-input hover:text-text-primary"
-                    >
-                      <ChevronLeft size={14} />
-                      {t(currentHome.labelKey)}
-                    </button>
-                  )}
-                  <h3 className="text-[18px] font-semibold text-text-primary">
-                    {inListPane && currentPane ? t(currentPane.labelKey) : t(currentHome.labelKey)}
-                  </h3>
-                  <p className="text-[13px] text-text-muted">
-                    {inListPane && currentPane?.subtitleKey ? t(currentPane.subtitleKey) : t(currentHome.subtitleKey)}
-                  </p>
-                  <div className={paneTabs ? "mt-2" : "mt-1"} />
-                </div>
-              )}
-              {paneTabs}
-
-              {renderContent(desktopSection)}
-            </div>
-          </div>
+              <div className="mb-2 flex shrink-0 justify-end">
+                <button
+                  ref={previewCloseRef}
+                  type="button"
+                  onClick={() => dismissPreview?.()}
+                  aria-label={t("common.close")}
+                  title={t("common.close")}
+                  className="flex size-7 items-center justify-center rounded-full text-text-muted hover:bg-bg-input"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                {toolsPreview ? (
+                  <CardPreview
+                    kind={toolsPreview.kind}
+                    config={toolsPreview.config}
+                    explanationLanguage={toolsPreview.explanationLanguage}
+                    targetLanguage={toolsPreview.targetLanguage}
+                    learnerLevel={toolsPreview.learnerLevel}
+                    explanationMode={toolsPreview.explanationMode}
+                    showMenu={toolsPreview.showMenu}
+                    lastTouched={toolsPreview.lastTouched}
+                    testText={toolsPreview.testText}
+                    testNonce={toolsPreview.testNonce}
+                    customActionTest={toolsPreview.customActionTest}
+                  />
+                ) : passiveVocabPreview ? (
+                  <PassiveVocabPreview style={passiveVocabPreview.style} limit={passiveVocabPreview.limit} />
+                ) : null}
+              </div>
+            </aside>
+          )}
         </div>
 
-        {previewOpen && (
-          <aside
-            ref={previewRef}
-            role={overlayPreviewOpen ? "dialog" : undefined}
-            aria-modal={overlayPreviewOpen ? true : undefined}
-            aria-label={toolsPreview ? t("settings.tools.preview") : t("settings.passiveVocab.preview")}
-            tabIndex={overlayPreviewOpen ? -1 : undefined}
-            className="absolute inset-y-0 left-0 right-0 z-20 flex min-h-0 flex-col overflow-hidden border-l border-border bg-bg-surface p-4 shadow-[-12px_0_30px_rgba(60,45,20,0.12)] md:left-auto md:w-[min(680px,calc(100vw_-_260px))] xl:static xl:z-auto xl:min-w-[420px] xl:flex-1 xl:shadow-none"
-            style={{ scrollbarGutter: "stable" }}
-          >
-            <div className="mb-2 flex shrink-0 justify-end">
-              <button
-                ref={previewCloseRef}
-                type="button"
-                onClick={() => dismissPreview?.()}
-                aria-label={t("common.close")}
-                title={t("common.close")}
-                className="flex size-7 items-center justify-center rounded-full text-text-muted hover:bg-bg-input"
-              >
-                <X size={15} />
-              </button>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              {toolsPreview ? (
-                <CardPreview
-                  kind={toolsPreview.kind}
-                  config={toolsPreview.config}
-                  explanationLanguage={toolsPreview.explanationLanguage}
-                  targetLanguage={toolsPreview.targetLanguage}
-                  learnerLevel={toolsPreview.learnerLevel}
-                  explanationMode={toolsPreview.explanationMode}
-                  showMenu={toolsPreview.showMenu}
-                  lastTouched={toolsPreview.lastTouched}
-                  testText={toolsPreview.testText}
-                  testNonce={toolsPreview.testNonce}
-                  customActionTest={toolsPreview.customActionTest}
-                />
-              ) : passiveVocabPreview ? (
-                <PassiveVocabPreview style={passiveVocabPreview.style} limit={passiveVocabPreview.limit} />
-              ) : null}
-            </div>
-          </aside>
-        )}
+        {/* Toast */}
+        <Presence>{showToast && (
+          <Toast>{toastMessage}</Toast>
+        )}</Presence>
       </div>
-
-      {/* Toast */}
-      {showToast && (
-        <Toast>{toastMessage}</Toast>
-      )}
-    </div>
+    </PresenceLayer>
   );
 }

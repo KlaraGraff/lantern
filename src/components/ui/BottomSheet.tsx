@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { focusFirstElement, trapTabKey } from "../focus-trap";
+import { motionDuration } from "../motion";
 import { HALF_FRACTION, resolveSheetRelease, type SheetDetent } from "./bottom-sheet-drag";
 
 interface BottomSheetProps {
@@ -50,8 +51,6 @@ interface BottomSheetProps {
   children: ReactNode;
 }
 
-/** How long the sheet takes to rise or fall; mirrors `--motion-travel`. */
-const TRAVEL_MS = 260;
 
 /**
  * A sheet that rises from the bottom edge: the touch presentation for pickers
@@ -109,7 +108,7 @@ export default function BottomSheet({
     }
     setRaised(false);
     setDrag(null);
-    const timer = window.setTimeout(() => setPresent(false), TRAVEL_MS);
+    const timer = window.setTimeout(() => setPresent(false), motionDuration("travel"));
     return () => window.clearTimeout(timer);
   }, [open, initialDetent]);
 
@@ -207,7 +206,7 @@ export default function BottomSheet({
     : "max-h-[85vh]";
   const transitionClass = drag
     ? ""
-    : "transition-[translate,height] duration-[var(--motion-travel)] ease-[var(--ease-out-soft)] motion-reduce:transition-none";
+    : "transition-[translate,height] duration-[var(--motion-travel)] ease-[var(--spring-smooth)] motion-reduce:transition-none";
 
   const sheet = (
     <div
