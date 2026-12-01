@@ -69,6 +69,9 @@ targets:
         # exempt; without this key every TestFlight build waits on a manual
         # export-compliance answer in App Store Connect.
         ITSAppUsesNonExemptEncryption: false
+        # Opened books are imported as copies into the library, never edited
+        # where they live; declaring it silences ITMS-90737 on every upload.
+        LSSupportsOpeningDocumentsInPlace: false
         CFBundleDocumentTypes:
           - CFBundleTypeName: epub
             CFBundleTypeExtensions: [epub]

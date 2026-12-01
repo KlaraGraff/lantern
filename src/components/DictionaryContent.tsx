@@ -193,7 +193,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const openInReader = useOpenBook();
-  const { words, remove, updateMastery, refresh: refreshWords } = useAllDictionary();
+  const { words, loaded: wordsLoaded, remove, updateMastery, refresh: refreshWords } = useAllDictionary();
   const { records, total: historyTotal, books: historyBooks, hasMore: historyHasMore, loadingMore: historyLoadingMore, refresh: refreshHistory, loadMore: loadMoreHistory, remove: removeHistoryRecord, clear: clearHistory } = useAllLookupHistory();
   const [sort, setSort] = useState<SortMode>("newest");
   const [view, setView] = useState<ViewMode>("list");
@@ -1191,6 +1191,10 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
               )}
             </div>
           )
+        ) : isEmpty && !wordsLoaded ? (
+          // Not read yet: the empty state would flash in the middle of the page
+          // and be replaced by the list a frame later.
+          null
         ) : isEmpty ? (
           <div className="flex flex-col items-center justify-center h-full">
             <div className="size-16 rounded-full bg-bg-input flex items-center justify-center mb-4">
