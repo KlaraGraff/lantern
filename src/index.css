@@ -806,6 +806,27 @@
   [role="option"] {
     touch-action: manipulation;
   }
+
+  /* The one focus ring. Accent, not the system blue WebKit draws by default,
+   * and the same on every control. In `base`, so a field's `outline-none`
+   * (fields show focus with `.field-soft`'s halo instead) still wins. Whether
+   * it shows at all is decided below, by the input the reader last used. */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Unlayered on purpose: it has to beat every ring above it, layered or not.
+ * Programmatic focus — a dialog moving into itself on open, focus returning to
+ * the button that opened it — is not keyboard navigation, but WebKit rings it
+ * anyway when no pointer has touched the page yet (the first-launch onboarding
+ * card). `services/focus-source.ts` sets `data-focus-source="keyboard"` on Tab
+ * and the arrow keys and clears it on any pointer press; without it, no ring. */
+/* `:focus` rather than `:focus-visible` so the WebKit on macOS 12, which
+ * predates `:focus-visible`, drops its `:focus` ring here too. */
+html:not([data-focus-source="keyboard"]) :focus {
+  outline: none;
 }
 
 /* The one rule in this file that is deliberately *not* layered.

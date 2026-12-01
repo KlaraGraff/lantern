@@ -154,7 +154,57 @@ export function trapTabKey(
   else action.target.focus();
 }
 
-/** Move focus to the first focusable element inside `container`, if there is one. */
+/** How `pickInitialFocus` sees one element: which choice group it belongs to, and whether it is the chosen one. */
+export interface InitialFocusInfo {
+  /** Its single-choice group (any stable identity), or `null` when it is not an option in one. */
+  group: unknown;
+  selected: boolean;
+}
+
+/**
+ * Where a layer's initial focus goes. The first control, unless that control
+ * is one option of a single-choice group (a row of level buttons, a radio
+ * list, a tab strip) and another option in the same group is the chosen one —
+ * then the chosen one, the way a radio group is entered from the keyboard.
+ * Onboarding opened with focus on "A1" while "B1" was selected; this is why.
+ *
+ * Pure, like `resolveTabFocus`, so `node --test` can drive it with strings.
+ */
+export function pickInitialFocus<T>(elements: readonly T[], describe: (element: T) => InitialFocusInfo): T | null {
+  const first = elements[0];
+  if (first === undefined) return null;
+  const { group } = describe(first);
+  if (group === null || group === undefined) return first;
+  return elements.find((element) => {
+    const info = describe(element);
+    return info.group === group && info.selected;
+  }) ?? first;
+}
+
+/**
+ * A single-choice option is one that carries its chosen state in ARIA:
+ * `aria-pressed` (a button row), `aria-checked` on a radio, `aria-selected` on
+ * a tab or option. Switches and checkboxes are left out — they are independent
+ * on/off controls, and the first "on" one is not a better place to start. Its
+ * group is its parent element, which is how every such row is laid out here.
+ */
+function describeForInitialFocus(element: HTMLElement): InitialFocusInfo {
+  const role = element.getAttribute("role");
+  const state = element.getAttribute("aria-pressed")
+    ?? (role === "radio" || role === "menuitemradio" ? element.getAttribute("aria-checked") : null)
+    ?? element.getAttribute("aria-selected");
+  if (state === null) return { group: null, selected: false };
+  return { group: element.parentElement, selected: state === "true" };
+}
+
+/**
+ * Move focus into `container`: its first focusable element, or the chosen
+ * option when that first element is one of a single-choice group.
+ *
+ * This focus is programmatic. Whether it shows a ring is decided once for the
+ * whole app by `services/focus-source.ts` — a layer opened by a click or a
+ * shortcut gets no ring; one reached by Tab does.
+ */
 export function focusFirstElement(container: HTMLElement | null | undefined): void {
-  getFocusableElements(container)[0]?.focus();
+  pickInitialFocus(getFocusableElements(container), describeForInitialFocus)?.focus();
 }
