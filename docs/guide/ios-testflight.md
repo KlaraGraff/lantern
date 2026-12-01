@@ -42,3 +42,5 @@ number in the archived app.
   mail reports ITMS-91053 for a category, add that category with its reason there.
 - `ITSAppUsesNonExemptEncryption = false` — the app's only encryption is HTTPS, which is
   exempt; without the key every build waits on a manual compliance answer.
+- `LSSupportsOpeningDocumentsInPlace = false` — opened books are imported as copies;
+  without the key every upload warns ITMS-90737 (Missing Document Configuration).

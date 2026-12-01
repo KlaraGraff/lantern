@@ -94,6 +94,7 @@ jobs:
           [ "$(get CFBundleVersion)" = 999999 ] || { echo "ios: build number was not applied"; exit 1; }
           [ "$(get CFBundleShortVersionString)" = "$(node -p 'require("./src-tauri/tauri.conf.json").version')" ] || { echo "ios: marketing version differs from tauri.conf.json"; exit 1; }
           [ "$(get ITSAppUsesNonExemptEncryption)" = false ] || { echo "ios: ITSAppUsesNonExemptEncryption missing"; exit 1; }
+          [ "$(get LSSupportsOpeningDocumentsInPlace)" = false ] || { echo "ios: LSSupportsOpeningDocumentsInPlace missing (ITMS-90737)"; exit 1; }
           [ -f "$app/PrivacyInfo.xcprivacy" ] || { echo "ios: PrivacyInfo.xcprivacy is not in the bundle"; exit 1; }
           plutil -lint "$app/PrivacyInfo.xcprivacy"
           # A copy of the Rust staticlib in the bundle once made the .ipa ~1 GB (project.yml).
