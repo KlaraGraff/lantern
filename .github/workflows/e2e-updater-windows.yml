@@ -64,6 +64,21 @@ jobs:
           key: updater-tools-${{ runner.os }}-${{ hashFiles('package-lock.json', 'src-tauri/build.rs') }}
           restore-keys: updater-tools-${{ runner.os }}-
 
+      # build.rs downloads pdfium with a single curl and a hiccup on GitHub's side
+      # (it answered 618 once) fails the whole build, so on a cache miss fetch it
+      # here with retries, into the place build.rs looks first.
+      - name: pdfium (retried download on a cache miss)
+        shell: bash
+        run: |
+          dest=src-tauri/binaries/windows-x86_64
+          if [ -s "$dest/pdfium.dll" ]; then echo "pdfium: cache hit"; exit 0; fi
+          ver=$(grep -oP 'PDFIUM_VERSION: &str = "\K[^"]+' src-tauri/build.rs)
+          mkdir -p "$dest"
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/pdfium.tgz" \
+            "https://github.com/bblanchon/pdfium-binaries/releases/download/$ver/pdfium-win-x64.tgz"
+          tar -xzf "$RUNNER_TEMP/pdfium.tgz" -C "$RUNNER_TEMP" bin/pdfium.dll
+          mv "$RUNNER_TEMP/bin/pdfium.dll" "$dest/pdfium.dll"
+
       - run: npm ci
 
       - name: Throwaway signing key
