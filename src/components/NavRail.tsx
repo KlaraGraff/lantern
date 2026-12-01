@@ -6,6 +6,7 @@ import { avatarInitials } from "../utils/avatar-initials";
 import { memoRowBadgeCount } from "./sidebar-badges";
 import { openCommandPalette } from "./library-actions";
 import { WORKSPACES } from "./workspaces";
+import FitLabel from "./ui/FitLabel";
 
 interface NavRailProps {
   activeFilter: string;
@@ -62,7 +63,7 @@ export default function NavRail({ activeFilter, onFilterChange, dueForReviewCoun
             }`}
           >
             <Icon size={18} strokeWidth={2} aria-hidden="true" />
-            <span className="max-w-full truncate px-0.5">{label}</span>
+            <FitLabel maxPx={10} className="px-0.5">{label}</FitLabel>
             {badge !== null && (
               <span aria-hidden="true" className="absolute right-[13px] top-[7px] size-1.5 rounded-full bg-accent" />
             )}
