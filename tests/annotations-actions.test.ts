@@ -32,7 +32,7 @@ function expressionOf(name: string): string {
 }
 
 function host(overrides: Record<string, unknown> = {}) {
-  const state = { items: [] as unknown[], nextCursor: null as string | null, total: 0, loading: true, loadingMore: false, confirmingId: "x" as string | null };
+  const state = { items: [] as unknown[], nextCursor: null as string | null, total: 0, loading: true, loaded: false, loadingMore: false, confirmingId: "x" as string | null };
   const failures: string[] = [];
   const queries: { cursor: string | null; result: ReturnType<typeof deferred<any>> }[] = [];
   const globals: Record<string, any> = {
@@ -44,6 +44,7 @@ function host(overrides: Record<string, unknown> = {}) {
     setNextCursor: (value: string | null) => { state.nextCursor = value; },
     setTotal: (value: number) => { state.total = value; },
     setLoading: (value: boolean) => { state.loading = value; },
+    setLoaded: (value: boolean) => { state.loaded = value; },
     setLoadingMore: (value: boolean) => { state.loadingMore = value; },
     setConfirmingId: (value: string | null) => { state.confirmingId = value; },
     showFailure: (message: string) => failures.push(message),
@@ -137,4 +138,21 @@ test("saving a note that fails says so and keeps the draft for another try", asy
   assert.equal(stopped, false);
   assert.equal(saving, false);
   assert.deepEqual(h.failures, ["annotations.saveFailed"]);
+});
+
+test("only the first read counts as not loaded yet: a later one keeps the list on screen", async () => {
+  const { state, queries, globals } = host();
+  const first = globals.refresh();
+  assert.equal(state.loaded, false);
+  queries[0].result.resolve(page(["a"]));
+  await first; await settle();
+  assert.equal(state.loaded, true);
+  const second = globals.refresh();
+  // Reading again: still loaded, so the page keeps the list instead of 「加载中」.
+  assert.equal(state.loading, true);
+  assert.equal(state.loaded, true);
+  assert.deepEqual(state.items, [{ id: "a" }]);
+  queries[1].result.resolve(page(["a", "b"]));
+  await second; await settle();
+  assert.equal(state.items.length, 2);
 });

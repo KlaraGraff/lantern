@@ -153,6 +153,9 @@ export function useDictionary(bookId: string) {
 
 export function useAllDictionary() {
   const [words, setWords] = useState<DictionaryWord[]>([]);
+  // False until the first read answers, so the page can tell "no words yet"
+  // from "not read yet" and not flash its empty state on the way in.
+  const [loaded, setLoaded] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -163,6 +166,8 @@ export function useAllDictionary() {
       setWords(result.filter((word) => word.list_status === "confirmed"));
     } catch (err) {
       console.error("Failed to load all vocab words:", err);
+    } finally {
+      setLoaded(true);
     }
   }, []);
 
@@ -201,7 +206,7 @@ export function useAllDictionary() {
     return reviewed;
   }, []);
 
-  return { words, refresh, remove, updateMastery, recordReview };
+  return { words, loaded, refresh, remove, updateMastery, recordReview };
 }
 
 export function useAllLookupHistory() {

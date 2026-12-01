@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
+import { Activity, lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -11,7 +11,7 @@ import TabBar from "../components/TabBar";
 import ShelfChips from "../components/ShelfChips";
 import HomeDashboard from "./home/HomeDashboard";
 import Toast from "../components/ui/Toast";
-import { listenForLibraryActions, workspaceOf } from "../components/library-actions";
+import { isShelfFilter, listenForLibraryActions, workspaceOf } from "../components/library-actions";
 import BookGrid from "../components/BookGrid";
 import BookList from "../components/BookList";
 import { BookSortContext } from "../components/BookSort";
@@ -19,6 +19,7 @@ import { openSettings } from "../components/settings-open";
 import { listenForSettingsChanged } from "../components/settings-events";
 import LibraryHintBanner from "../components/onboarding/LibraryHintBanner";
 import Button from "../components/ui/Button";
+import LoadingNote from "../components/ui/LoadingNote";
 import Input from "../components/ui/Input";
 import { useBooks, moveBook, importBookDialog, IMPORT_SLOW_HINT_MS, type ImportFailure } from "../hooks/useBooks";
 import { summarizeImportFailures } from "../hooks/import-batch";
@@ -198,9 +199,17 @@ export default function Home() {
     navigate(location.pathname, { replace: true });
   }, [location.state, location.pathname, navigate]);
 
-  const isCollectionFilter = activeFilter.startsWith("collection:");
-  const statusFilter = !isCollectionFilter && activeFilter !== "all" ? activeFilter : undefined;
-  const collectionId = isCollectionFilter ? activeFilter.replace("collection:", "") : undefined;
+  // The shelf's query follows the shelf's own filter, not the rail. Deriving it
+  // from `activeFilter` asked `list_books` for `filter: "vocab"` the moment the
+  // rail left the shelf, so coming back re-read the whole shelf and painted
+  // 「加载中」 over the books for a frame or two — one of the jumps in the
+  // workspace switch. Kept in state (adjusted during render, not in an effect)
+  // so a pick on the shelf reaches the query in the same render.
+  const [shelfFilter, setShelfFilter] = useState(() => (isShelfFilter(activeFilter) ? activeFilter : "all"));
+  if (isShelfFilter(activeFilter) && activeFilter !== shelfFilter) setShelfFilter(activeFilter);
+  const isCollectionFilter = shelfFilter.startsWith("collection:");
+  const statusFilter = !isCollectionFilter && shelfFilter !== "all" ? shelfFilter : undefined;
+  const collectionId = isCollectionFilter ? shelfFilter.replace("collection:", "") : undefined;
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearchQuery(searchQuery.trim()), 250);
@@ -584,9 +593,9 @@ export default function Home() {
   );
 
   const onBooksChanged = () => { refresh(); refreshCounts(); collections.refresh(); };
-  const activeCollectionId = isCollectionFilter ? activeFilter.replace("collection:", "") : undefined;
+  const activeCollectionId = collectionId;
   const shelfBooks = loading ? (
-    <p className="text-text-muted text-[14px]">{t("home.loading")}</p>
+    <LoadingNote className="text-text-muted text-[14px]">{t("home.loading")}</LoadingNote>
   ) : booksFailed && displayBooks.length === 0 ? (
     <div role="alert" className="flex flex-col items-center justify-center gap-4 py-16">
       <p className="text-text-muted text-[14px]">{t("home.loadFailed")}</p>
@@ -601,11 +610,11 @@ export default function Home() {
           ? t("home.noResults")
           : isCollectionFilter
             ? t("home.noCollectionBooks")
-            : activeFilter !== "all"
-              ? t("home.noFilteredBooks", { filter: activeFilter })
+            : shelfFilter !== "all"
+              ? t("home.noFilteredBooks", { filter: shelfFilter })
               : t(platform.hasFormatConvert ? "home.empty" : "home.emptyNoConvert")}
       </p>
-      {activeFilter === "all" && !searchQuery && (
+      {shelfFilter === "all" && !searchQuery && (
         <Button variant="primary" size="md" onClick={handleImport}>
           <Plus size={16} />
           {t("home.importBook")}
@@ -677,7 +686,7 @@ export default function Home() {
               {/* Full-bleed on a phone, so a long row of chips scrolls out
                   from under the screen edge instead of stopping at the gutter. */}
               <div className="order-last -mx-page min-w-0 basis-[calc(100%+2*var(--spacing-page))] px-page md:order-none md:mx-0 md:flex-1 md:basis-auto md:px-0">
-                <ShelfChips activeFilter={activeFilter} onFilterChange={handleFilterChange} bookCounts={bookCounts} collections={collections} />
+                <ShelfChips activeFilter={shelfFilter} onFilterChange={handleFilterChange} bookCounts={bookCounts} collections={collections} />
               </div>
               <div className="ml-auto flex items-center gap-2 md:ml-0 md:gap-3">
                 {arranging ? (
@@ -704,26 +713,38 @@ export default function Home() {
     </main>
   );
 
-  const tabContent =
-    activeFilter === "vocab" ? (
+  const workspaceContent = (workspace: string) =>
+    workspace === "vocab" ? (
         <DictionaryContent initialView={vocabInitialView} focusWord={vocabFocusWord} />
-      ) : activeFilter === "qa" ? (
+      ) : workspace === "qa" ? (
         // "问答" — one time-ordered list holding what used to be two pages,
         // 对话 and 解释 (docs/impls/home-ia-consolidation.md steps 1 and 7).
         // Rows dispatch on kind; there is no filter to pick between them.
         <QaContent />
-      ) : activeFilter === "notes" ? (
+      ) : workspace === "notes" ? (
         <AnnotationsContent />
-      ) : activeFilter === "stats" ? (
+      ) : workspace === "stats" ? (
         <ReadingStatsContent onOpenReview={() => { setVocabInitialView("review"); setActiveFilter("vocab"); }} />
       ) : shelf;
-  // Keyed by workspace, not by filter: moving between the rail's workspaces
-  // replays the arrival, flipping a shelf chip does not.
-  const content = (
-    <div key={workspaceOf(activeFilter)} className="motion-workspace flex min-w-0 flex-1">
-      <Suspense fallback={null}>{tabContent}</Suspense>
-    </div>
-  );
+  // Every workspace the rail has visited stays mounted, hidden behind an
+  // <Activity>, instead of being torn down and rebuilt on each switch. A
+  // rebuild painted the page's placeholder first (「加载中」 at the left edge,
+  // an empty state, a dashboard without its cards) and the real page a few
+  // frames later in a different place — the sideways flash on every switch.
+  // Hidden, a page keeps its rendered content and scroll position; its effects
+  // stop and run again when it shows, so it still re-reads its data on every
+  // visit and swaps it in place. Pages keep their content on screen while they
+  // re-read (`LoadingNote` covers only the very first read).
+  const currentWorkspace = workspaceOf(activeFilter);
+  const [visitedWorkspaces, setVisitedWorkspaces] = useState<string[]>(() => [currentWorkspace]);
+  if (!visitedWorkspaces.includes(currentWorkspace)) setVisitedWorkspaces([...visitedWorkspaces, currentWorkspace]);
+  const content = visitedWorkspaces.map((workspace) => (
+    <Activity key={workspace} mode={workspace === currentWorkspace ? "visible" : "hidden"}>
+      <WorkspacePane>
+        <Suspense fallback={null}>{workspaceContent(workspace)}</Suspense>
+      </WorkspacePane>
+    </Activity>
+  ));
 
   return (
     // `h-dvh`, not `h-screen`: `100vh` on iOS measures the *largest* viewport,
@@ -798,4 +819,22 @@ export default function Home() {
       )}
     </div>
   );
+}
+
+/**
+ * One rail workspace's box. Its arrival animation replays each time the pane
+ * is shown: layout effects run on mount and again whenever the <Activity>
+ * around it turns visible, and restarting the CSS animation there is the same
+ * short rise a fresh mount used to get.
+ */
+function WorkspacePane({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.classList.remove("motion-workspace");
+    void el.offsetWidth;
+    el.classList.add("motion-workspace");
+  }, []);
+  return <div ref={ref} className="motion-workspace flex min-w-0 flex-1">{children}</div>;
 }

@@ -3200,13 +3200,9 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             </>
           ) : (
             <>
-              {/* Book icon + title on left in main window. The cover square is
-                  decoration — at phone width it costs 40px and says nothing the
-                  title beside it does not, so it goes and the title gets the
-                  room. */}
-              <div className="hidden size-10 rounded-lg bg-accent md:flex items-center justify-center">
-                <BookOpen size={18} className="text-white" />
-              </div>
+              {/* Title on the left in the main window, straight after 「← 书架」.
+                  No book square in front of it: it was decoration that said
+                  nothing the title does not. */}
               {/* `min-w-0` + `truncate` only below the breakpoint: a wide header
                   has room to let a long title wrap, and did. */}
               <div className="flex min-w-0 flex-col md:min-w-[auto]">
