@@ -48,8 +48,8 @@ sqlite-vec = "=0.1.6"
 epub = "2"
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
-thiserror = "1"
-reqwest = { version = "0.12", features = ["json", "stream"] }
+thiserror = "2"
+reqwest = { version = "0.13", features = ["json", "stream", "form", "query"] }
 tokio = { version = "1", features = ["sync", "macros", "rt-multi-thread", "net", "io-util", "time"] }
 futures = "0.3"
 rmcp = { version = "3.1", features = ["server", "transport-io", "elicitation"] }
@@ -60,7 +60,7 @@ schemars = "1"
 toml_edit = "0.22"
 sha2 = "0.10"
 base64 = "0.22"
-rand = "0.8"
+rand = "0.10"
 ulid = { version = "1", features = ["serde"] }
 notify = "6"
 gethostname = "0.5"
@@ -160,10 +160,11 @@ objc2-image-io = { version = "0.3", default-features = false, features = ["std",
 heifer = { version = "0.9", default-features = false }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-# Not used directly. It arrives through msedge-tts, which enables reqwest's
-# default TLS, and on Windows x86-64 it refuses to build unless NASM is on the
-# machine — which neither the release runner nor a contributor's checkout can be
-# counted on to have. The feature makes it use its own pregenerated objects
+# Not used directly. It arrives through reqwest's default TLS (rustls on
+# aws-lc-rs), which our own reqwest line and msedge-tts both enable, and on
+# Windows x86-64 it refuses to build unless NASM is on the machine — which
+# neither the release runner nor a contributor's checkout can be counted on
+# to have. The feature makes it use its own pregenerated objects
 # instead. Keep the version in step with whatever Cargo.lock resolves, or the
 # graph ends up with two copies.
 aws-lc-sys = { version = "0.45", features = ["prebuilt-nasm"] }

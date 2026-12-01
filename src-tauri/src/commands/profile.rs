@@ -32,7 +32,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rand::Rng;
+use rand::RngExt;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime, State};
@@ -417,11 +417,11 @@ fn weighted_sample<T>(items: Vec<(f64, T)>, k: usize) -> Vec<T> {
     if items.len() <= k {
         return items.into_iter().map(|(_, item)| item).collect();
     }
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     let mut keyed: Vec<(f64, T)> = items
         .into_iter()
         .map(|(weight, item)| {
-            let u: f64 = rng.gen_range(0.0001_f64..1.0);
+            let u: f64 = rng.random_range(0.0001_f64..1.0);
             let key = u.powf(1.0 / weight.max(0.0001));
             (key, item)
         })

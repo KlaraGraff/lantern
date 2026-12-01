@@ -1,17 +1,12 @@
 //! English word-frequency lookup.
 //!
-//! No caller wires this in yet — mastery scoring, book-difficulty preview,
-//! and the level-mismatch nudge are later work this module unblocks but
-//! does not itself implement. `#![allow(dead_code)]` reflects that
-//! honestly instead of adding a throwaway command just to silence
-//! `-D warnings`; the tests below are what exercises it for now.
-//!
 //! Three things depend on knowing whether a word is common or rare (design:
 //! `docs/impls/reading-driven-mastery-and-review.md` §5.3, §5.6, §7): scoring
 //! whether a lookup is a meaningful signal, judging whether a book's
 //! vocabulary matches the reader's level, and flagging when the reader's
 //! declared English level looks wrong. This module is the shared lookup
-//! those three build on — nothing else yet.
+//! those build on; today `commands::level_observation` and the alias filter
+//! in `ai::grounding::aliases` call it.
 //!
 //! ## Why bands, not raw ranks
 //!
@@ -134,8 +129,6 @@
 //! Lazy + loaded once: [`table`] parses the word list on first call via
 //! [`OnceLock`] and reuses the parsed map for the process lifetime, so a
 //! lookup never re-reads or re-parses the file.
-
-#![allow(dead_code)]
 
 use std::cell::OnceCell;
 use std::collections::HashMap;
@@ -286,6 +279,13 @@ fn table() -> &'static HashMap<String, FrequencyEntry> {
     TABLE.get_or_init(|| parse_table(FREQUENCY_TSV))
 }
 
+/// Single-word convenience over [`lookup_with`], for tests. App code scores
+/// batches, so it builds one [`FormIndex`] and calls [`lookup_with`].
+#[cfg(test)]
+pub fn lookup(db: &Db, word: &str) -> AppResult<Option<FrequencyEntry>> {
+    lookup_with(&FormIndex::new(db), word)
+}
+
 /// Look up `word`'s frequency band and rank.
 ///
 /// Case-insensitive and punctuation-trimmed via the same normalization the
@@ -305,13 +305,8 @@ fn table() -> &'static HashMap<String, FrequencyEntry> {
 /// whatever the reader's finger caught mid-selection are all absent too.
 /// Calling those the rarest words in English would mislabel exactly the
 /// text a fiction reader touches most.
-pub fn lookup(db: &Db, word: &str) -> AppResult<Option<FrequencyEntry>> {
-    lookup_with(&FormIndex::new(db), word)
-}
-
-/// [`lookup`], reusing one [`FormIndex`] across a batch of words.
 ///
-/// Prefer this whenever more than one word is scored against the same
+/// Reuse one [`FormIndex`] across every word scored against the same
 /// database state — see [`FormIndex`] for why the difference is not small.
 pub fn lookup_with(forms: &FormIndex<'_>, word: &str) -> AppResult<Option<FrequencyEntry>> {
     let normalized = normalize_learning_term(word);

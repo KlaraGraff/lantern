@@ -1,16 +1,13 @@
 //! Per-device event-log sync engine (issue #185).
 //!
-//! Scaffolding grows chunk by chunk per `docs/impls/31-sync.md`. Keeping the
-//! submodules present from the start lets callers and tests land
-//! incrementally without a mega-PR.
-//!
-//! Chunk 5 wired `SyncWriter` through every mutating Tauri command. The
-//! writer's `with_tx` enqueues events into `_pending_publish`, but the
-//! flush-and-publish path stays inert until `set_log(Some(_))` is called —
-//! that flip ships in Chunk 7 along with the settings UI. The replay
-//! engine, snapshot module, migration routine, and fs-notify watcher are
-//! also already implemented but not yet hooked up to the launch flow,
-//! which is Chunk 6's job.
+//! Every mutating Tauri command records its change through
+//! [`writer::SyncWriter`], which queues events in `_pending_publish`. When
+//! sync is enabled, `boot_sync_engine` in `lib.rs` hands the writer its
+//! [`log::EventLog`] and starts the flush worker, then installs the
+//! [`replay`] engine and the [`watcher`] that pulls other devices' events
+//! back in. While sync is off the queue simply fills and nothing is
+//! published. [`migration`] stores the on/off setting, and [`snapshot`]
+//! compacts a device's log and bootstraps a new device from a peer's. `docs/arch/overview.md` gives the wider picture.
 
 pub(crate) mod book_fields;
 pub(crate) mod covers;

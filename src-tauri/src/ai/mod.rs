@@ -681,4 +681,30 @@ mod tests {
             assert!(!protocol_incompatible(status, body));
         }
     }
+
+    /// Real HTTPS through the shared client: the TLS stack (rustls with the
+    /// OS's trust store via the platform verifier) must complete a handshake
+    /// with the hosts the app talks to. Any HTTP status passes, since only
+    /// the connection is under test. Needs the network, so it is ignored by
+    /// default; `.github/workflows/https-tls.yml` runs it on macOS and
+    /// Windows whenever the dependency graph changes.
+    #[tokio::test]
+    #[ignore = "needs the network"]
+    async fn https_handshake_with_real_hosts() {
+        for url in [
+            "https://api.openai.com/v1/models",
+            "https://api.anthropic.com/v1/models",
+            "https://api.deepseek.com/models",
+            "https://dict.youdao.com/suggest?q=lantern&num=1&doctype=json",
+            "https://github.com/",
+        ] {
+            let response = super::http_client()
+                .get(url)
+                .timeout(std::time::Duration::from_secs(30))
+                .send()
+                .await
+                .unwrap_or_else(|error| panic!("{url}: {error:?}"));
+            println!("{url}: {}", response.status());
+        }
+    }
 }
