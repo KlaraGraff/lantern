@@ -16,6 +16,7 @@ import {
 import {
   nextProgressReadoutMode,
   defaultProgressReadoutMode,
+  pagesLeftInSection,
   parseProgressReadoutMode,
   progressReadoutSettingKey,
   type ProgressReadoutMode,
@@ -145,7 +146,15 @@ export function useProgressReadout({
   // whole-object dependency a hand-written deps array would declare.
   const progressReadoutText = (() => {
     if (effectiveProgressReadoutMode === "hidden") return null;
-    if (effectiveProgressReadoutMode === "bookProgress") return t("reader.bookProgress", { progress });
+    if (effectiveProgressReadoutMode === "bookProgress") {
+      // The resting readout answers both questions a reader glances down for:
+      // how far into the book, and how much of this chapter is left. On the
+      // chapter's last page there is nothing left to count.
+      const pagesLeft = pagesLeftInSection(pageInfo);
+      return pagesLeft > 0
+        ? t("reader.progressReadout.bookAndChapterLeft", { progress, count: pagesLeft })
+        : t("reader.bookProgress", { progress });
+    }
     if (effectiveProgressReadoutMode === "page") {
       if (!pageInfo) return t("reader.bookProgress", { progress });
       // `pageInfo` counts pages within a Foliate section, which need not match

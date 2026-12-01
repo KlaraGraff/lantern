@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   defaultProgressReadoutMode,
   nextProgressReadoutMode,
+  pagesLeftInSection,
   parseProgressReadoutMode,
   PROGRESS_READOUT_MODES,
 } from "../src/pages/reader/progress-readout.ts";
@@ -36,4 +37,13 @@ test("nextProgressReadoutMode cycles book progress, local pages, time, and hidde
   assert.equal(nextProgressReadoutMode("chapterTime"), "bookTime");
   assert.equal(nextProgressReadoutMode("bookTime"), "hidden");
   assert.equal(nextProgressReadoutMode("hidden"), "bookProgress");
+});
+
+test("pagesLeftInSection counts what is still ahead of the page or spread on screen", () => {
+  assert.equal(pagesLeftInSection(null), 0);
+  assert.equal(pagesLeftInSection({ current: 3, total: 10 }), 7);
+  // A two-page spread showing pages 3–4 has read both.
+  assert.equal(pagesLeftInSection({ current: 3, total: 10, visibleEnd: 4 }), 6);
+  assert.equal(pagesLeftInSection({ current: 10, total: 10 }), 0);
+  assert.equal(pagesLeftInSection({ current: 9, total: 10, visibleEnd: 10 }), 0);
 });

@@ -210,6 +210,8 @@
   "reader.crossBookJump.unavailable": "{{book}} is no longer in your library",
   "reader.jumpHistory.here": "here",
   "reader.progressReadout.calculating": "Calculating…",
+  "reader.progressReadout.bookAndChapterLeft_one": "Book {{progress}}% · {{count}} page left in chapter",
+  "reader.progressReadout.bookAndChapterLeft_other": "Book {{progress}}% · {{count}} pages left in chapter",
   "reader.progressReadout.minutesLeft": "~{{minutes}} min left",
   "reader.progressReadout.chapterMinutesLeft": "~{{minutes}} min left in current content",
   "reader.zoneGuide.previous": "‹ Previous",

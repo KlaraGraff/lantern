@@ -13,6 +13,8 @@ interface ProgressScrubberProps {
   ticks: ScrubberTick[];
   /** Fires once, on release (pointer up) or on a discrete keyboard step — never while dragging. */
   onCommit: (fraction: number) => void;
+  /** Draw the track at its full thickness, knob showing, from the start — for a scrubber the reader has already asked for (the desktop footer's floating card). */
+  raised?: boolean;
 }
 
 const KEYBOARD_STEP = 0.01;
@@ -34,6 +36,7 @@ export default function ProgressScrubber({
   progress,
   ticks,
   onCommit,
+  raised = false,
 }: ProgressScrubberProps) {
   const { t } = useTranslation();
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -141,13 +144,11 @@ export default function ProgressScrubber({
       onPointerCancel={handlePointerCancel}
       onPointerLeave={handlePointerLeave}
       onKeyDown={handleKeyDown}
-      className={`group relative w-full cursor-pointer touch-none py-1.5 touch:py-5 ${
-        isDragging ? "" : ""
-      }`}
+      className="group relative w-full cursor-pointer touch-none py-1.5 touch:py-5"
     >
       <div
         className={`relative w-full rounded-full transition-[height] duration-150 motion-reduce:transition-none ${
-          isDragging ? "h-1.5" : "h-px touch:h-1.5 group-hover:h-1.5 group-focus-visible:h-1.5"
+          isDragging || raised ? "h-1.5" : "h-px touch:h-1.5 group-hover:h-1.5 group-focus-visible:h-1.5"
         } bg-progress-track`}
       >
         <div
@@ -165,7 +166,7 @@ export default function ProgressScrubber({
         <div
           aria-hidden="true"
           className={`absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-0 transition-opacity duration-150 motion-reduce:transition-none touch:opacity-100 group-hover:opacity-100 group-focus-visible:opacity-100 ${
-            isDragging ? "opacity-100" : ""
+            isDragging || raised ? "opacity-100" : ""
           }`}
           style={{
             left: `${clampPercent(currentFraction * 100)}%`,

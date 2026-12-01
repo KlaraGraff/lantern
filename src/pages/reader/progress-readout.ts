@@ -46,3 +46,15 @@ export function nextProgressReadoutMode(mode: ProgressReadoutMode): ProgressRead
   const index = PROGRESS_READOUT_MODES.indexOf(mode);
   return PROGRESS_READOUT_MODES[(index + 1) % PROGRESS_READOUT_MODES.length];
 }
+
+/**
+ * Pages still ahead in the current section, counting the whole spread as read:
+ * on a two-page spread the reader is looking at `current` and `visibleEnd`
+ * both. Zero on the section's last page, or when the paginator gives no count.
+ */
+export function pagesLeftInSection(
+  pageInfo: { current: number; total: number; visibleEnd?: number } | null | undefined,
+): number {
+  if (!pageInfo) return 0;
+  return Math.max(0, pageInfo.total - Math.max(pageInfo.current, pageInfo.visibleEnd ?? 0));
+}
