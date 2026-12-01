@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import SlidingIndicator from "./SlidingIndicator";
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -21,7 +22,7 @@ interface SegmentedProps<T extends string> {
 
 /**
  * The capsule switch (`.segmented` in index.css): one track, the chosen
- * option a raised chip. The one control for picking between two to four views
+ * option a raised chip that slides from option to option (`SlidingIndicator`). The one control for picking between two to four views
  * of the same content — list/grid, words/history, a stats view.
  */
 export default function Segmented<T extends string>({
@@ -34,6 +35,7 @@ export default function Segmented<T extends string>({
 }: SegmentedProps<T>) {
   return (
     <div role="group" aria-label={label} className={`segmented ${className}`}>
+      <SlidingIndicator activeSelector='[aria-pressed="true"]' watch={value} className="segmented-indicator" />
       {options.map((option) => (
         <button
           key={option.value}

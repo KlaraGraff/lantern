@@ -1,3 +1,5 @@
+import SlidingIndicator from "./SlidingIndicator";
+
 export interface PanelTab<T extends string> {
   id: T;
   label: string;
@@ -35,6 +37,7 @@ export default function PanelTabs<T extends string>({ tabs, active, onChange, la
         className="segmented grid w-full"
         style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
       >
+        <SlidingIndicator activeSelector='[aria-selected="true"]' watch={active} className="segmented-indicator" />
         {tabs.map((tab) => {
           const selected = tab.id === active;
           return (

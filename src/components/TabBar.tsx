@@ -1,4 +1,5 @@
 import { useLayoutEffect } from "react";
+import SlidingIndicator from "./ui/SlidingIndicator";
 import { useTranslation } from "react-i18next";
 import { Search } from "lucide-react";
 import { memoRowBadgeCount } from "./sidebar-badges";
@@ -52,9 +53,10 @@ export default function TabBar({ activeFilter, onFilterChange, dueForReviewCount
     >
       <nav
         aria-label={t("nav.label")}
-        className="glass-bar pointer-events-auto flex min-w-0 flex-1 items-stretch rounded-full p-1"
+        className="glass-bar pointer-events-auto relative flex min-w-0 flex-1 items-stretch rounded-full p-1"
         style={{ height: BAR_HEIGHT_PX }}
       >
+        <SlidingIndicator activeSelector='[aria-current="page"]' watch={activeFilter} className="rounded-full bg-text-primary/[0.07]" />
         {WORKSPACES.map(({ filter, labelKey, icon: Icon, owns }) => {
           const current = owns(activeFilter);
           const badge = filter === "vocab" ? memoRowBadgeCount("vocab", dueForReviewCount) : null;
@@ -68,7 +70,7 @@ export default function TabBar({ activeFilter, onFilterChange, dueForReviewCount
               aria-label={badge !== null ? `${label} · ${t("sidebar.dueForReviewBadge", { count: badge })}` : undefined}
               onClick={() => onFilterChange(filter)}
               className={`relative flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-[2px] rounded-full text-[10px] font-semibold transition-colors duration-[var(--motion-instant)] ${
-                current ? "bg-text-primary/[0.07] text-accent-text" : "text-text-primary"
+                current ? "text-accent-text" : "text-text-primary"
               }`}
             >
               <Icon size={22} strokeWidth={current ? 2.1 : 1.8} aria-hidden="true" />

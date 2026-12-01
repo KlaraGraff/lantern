@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
+import SlidingIndicator from "./ui/SlidingIndicator";
 import { PresenceLayer, usePresence } from "./presence";
 import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
@@ -357,7 +358,12 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
   const inListPane = currentHome?.layout === "list" && currentSection !== "advanced";
 
   const paneTabs = currentHome?.layout === "tabs" && currentHome.panes.length > 1 ? (
-    <div role="tablist" className="mb-4 flex min-w-0 gap-1 border-b border-border-light">
+    <div role="tablist" className="relative mb-4 flex min-w-0 gap-1 border-b border-border-light">
+      <SlidingIndicator
+        activeSelector='[aria-selected="true"]'
+        watch={currentPane}
+        className="after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent"
+      />
       {currentHome.panes.map((pane) => {
         const Icon = pane.icon;
         const selected = pane === currentPane;
@@ -369,10 +375,10 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
             aria-selected={selected}
             data-haptic="light"
             onClick={() => requestPane(pane)}
-            className={`flex h-10 touch:h-11 min-w-0 items-center gap-1.5 border-b-2 px-3 text-[12px] touch:text-[14px] font-medium ${
+            className={`relative flex h-10 touch:h-11 min-w-0 items-center gap-1.5 border-b-2 border-transparent px-3 text-[12px] touch:text-[14px] font-medium ${
               selected
-                ? "border-accent text-accent-text"
-                : "border-transparent text-text-muted hover:text-text-primary"
+                ? "text-accent-text"
+                : "text-text-muted hover:text-text-primary"
             }`}
           >
             <Icon size={14} className="shrink-0" />
@@ -672,7 +678,12 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
               <p className="text-[13px] font-semibold text-text-primary px-4 pt-4 pb-2">
                 {t("settings.title")}
               </p>
-              <nav className="grid grid-cols-2 gap-0.5 px-2 pb-2 sm:flex sm:flex-col sm:pb-0">
+              <nav className="relative grid grid-cols-2 gap-0.5 px-2 pb-2 sm:flex sm:flex-col sm:pb-0">
+                <SlidingIndicator
+                  activeSelector='[aria-current="page"]'
+                  watch={currentHome?.id}
+                  className="rounded-[var(--radius-item)] bg-accent-bg"
+                />
                 {homes.map((home) => {
                   const Icon = home.icon;
                   const isActive = currentHome?.id === home.id;
@@ -685,8 +696,9 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                       )}
                       <button
                         onClick={() => requestPane(homeEntry(home))}
-                        className={`flex h-[44px] w-full cursor-pointer items-center gap-2 rounded-[var(--radius-item)] px-2 text-left transition-colors sm:h-[56px] sm:gap-3 sm:px-3 ${
-                          isActive ? "bg-accent-bg" : "hover:bg-bg-input"
+                        aria-current={isActive ? "page" : undefined}
+                        className={`relative flex h-[44px] w-full cursor-pointer items-center gap-2 rounded-[var(--radius-item)] px-2 text-left transition-colors sm:h-[56px] sm:gap-3 sm:px-3 ${
+                          isActive ? "" : "hover:bg-bg-input"
                         }`}
                       >
                         <Icon

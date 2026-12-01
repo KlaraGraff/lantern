@@ -392,7 +392,7 @@ export default function AnnotationsContent() {
             <>
               <Select variant="toolbar" className="w-[170px]" value={bookId} onChange={setBookId} options={bookOptions} />
               <div className="toolbar-group">
-                <button type="button" onClick={() => downloadCsv().catch(() => showFailure(t("annotations.exportFailed")))} title={t("annotations.export")} aria-label={t("annotations.export")} className="flex items-center justify-center text-text-secondary hover:bg-bg-input"><Download size={15} /></button>
+                <button type="button" onClick={() => downloadCsv().catch(() => showFailure(t("annotations.exportFailed")))} title={t("annotations.export")} aria-label={t("annotations.export")} className="pressable flex items-center justify-center text-text-secondary hover:bg-bg-input"><Download size={15} /></button>
               </div>
             </>
           }

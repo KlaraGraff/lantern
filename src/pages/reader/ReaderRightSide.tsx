@@ -1,4 +1,5 @@
 import type { PointerEvent as ReactPointerEvent, ReactNode, Ref } from "react";
+import SlidingIndicator from "../../components/ui/SlidingIndicator";
 import { useTranslation } from "react-i18next";
 import { Pin, PinOff, X } from "lucide-react";
 import Button from "../../components/ui/Button";
@@ -63,10 +64,6 @@ export default function ReaderRightSide({
       }`}
     >
       {label}
-      <span
-        aria-hidden
-        className={`absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-accent transition-opacity duration-[var(--motion-fast)] ${side.view === view ? "opacity-100" : "opacity-0"}`}
-      />
     </button>
   );
 
@@ -92,7 +89,13 @@ export default function ReaderRightSide({
           className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize touch-none hover:bg-accent/30 transition-colors"
         />
         <div className="flex h-11 shrink-0 items-stretch gap-4 bg-bg-surface pl-4 pr-1.5">
-          <div role="tablist" aria-label={t("reader.side.rightViews")} className="flex items-stretch gap-4">
+          <div role="tablist" aria-label={t("reader.side.rightViews")} className="relative flex items-stretch gap-4">
+            {/* The underline, sliding between the two tabs. */}
+            <SlidingIndicator
+              activeSelector='[aria-selected="true"]'
+              watch={side.view}
+              className="after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent"
+            />
             {segment("ai", t("reader.side.conversation"))}
             {canShowTraces && segment("traces", t("reader.side.chapter"))}
           </div>

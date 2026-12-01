@@ -7,6 +7,7 @@ import { memoRowBadgeCount } from "./sidebar-badges";
 import { openCommandPalette } from "./library-actions";
 import { WORKSPACES } from "./workspaces";
 import FitLabel from "./ui/FitLabel";
+import SlidingIndicator from "./ui/SlidingIndicator";
 
 interface NavRailProps {
   activeFilter: string;
@@ -53,6 +54,13 @@ export default function NavRail({ activeFilter, onFilterChange, dueForReviewCoun
         </div>
       </div>
 
+      {/* The selected workspace's card, sliding from icon to icon. */}
+      <SlidingIndicator
+        activeSelector='[aria-current="page"]'
+        watch={activeFilter}
+        className="rounded-[9px] bg-bg-surface shadow-sm"
+      />
+
       {WORKSPACES.map(({ filter, labelKey, icon: Icon, owns }) => {
         const current = owns(activeFilter);
         const badge = filter === "vocab" ? memoRowBadgeCount("vocab", dueForReviewCount) : null;
@@ -67,7 +75,7 @@ export default function NavRail({ activeFilter, onFilterChange, dueForReviewCoun
             onClick={() => onFilterChange(filter)}
             className={`relative flex h-12 w-[60px] cursor-pointer flex-col items-center justify-center gap-[3px] rounded-[9px] text-[10px] font-semibold transition-colors duration-[var(--motion-instant)] ${
               current
-                ? "bg-bg-surface text-accent-text shadow-sm"
+                ? "text-accent-text"
                 : "text-text-secondary hover:bg-bg-surface/70 hover:text-text-primary"
             }`}
           >

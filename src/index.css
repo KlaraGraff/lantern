@@ -24,6 +24,32 @@
  * `dark:` 改判给 `.dark`，让工具类和变量走同一个开关。 */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * A button or capsule that gives a little under the pointer: 97% while held,
+ * back on the bouncy spring when let go. Stands in for `transition-colors` on
+ * the elements that wear it, because an element has one `transition-property`
+ * list and a separate press rule would lose to the utility every time. Uses
+ * the `scale` property, so a `transform` or `translate` holding the element in
+ * place is untouched. `data-press="none"` opts an element out.
+ *
+ * Buttons and capsules only. List rows and book covers highlight instead.
+ */
+@utility pressable {
+  transition-property: color, background-color, border-color, outline-color, opacity, box-shadow, scale;
+  transition-duration: 150ms, 150ms, 150ms, 150ms, 150ms, 150ms, 260ms;
+  transition-timing-function: var(--ease-in-out-soft), var(--ease-in-out-soft), var(--ease-in-out-soft), var(--ease-in-out-soft), var(--ease-in-out-soft), var(--ease-in-out-soft), var(--spring-bouncy);
+  &:active:not(:disabled, [aria-disabled="true"], [data-press="none"]) {
+    scale: 0.97;
+    transition-duration: 150ms, 150ms, 150ms, 150ms, 150ms, 150ms, var(--motion-instant);
+    transition-timing-function: var(--ease-in-out-soft), var(--ease-in-out-soft), var(--ease-in-out-soft), var(--ease-in-out-soft), var(--ease-in-out-soft), var(--ease-in-out-soft), var(--ease-out-soft);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:active {
+      scale: none;
+    }
+  }
+}
+
 @font-face {
   font-family: "Lantern UI Latin";
   src: local("IBM Plex Sans"), local("IBMPlexSans");
@@ -460,6 +486,7 @@
   }
 
   .segmented {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 2px;
@@ -479,16 +506,23 @@
     color: var(--color-text-muted);
     cursor: pointer;
     white-space: nowrap;
-    transition: background-color 120ms, color 120ms;
+    /* Above the sliding chip, which is positioned and comes first. */
+    position: relative;
+    transition: color var(--motion-instant);
   }
   .segmented > button:hover {
     color: var(--color-text-primary);
   }
   .segmented > button[aria-pressed="true"],
   .segmented > button[aria-selected="true"] {
-    background-color: var(--color-bg-surface);
     color: var(--color-text-primary);
     font-weight: 500;
+  }
+  /* The raised chip under the chosen option: one element that slides between
+     options (`ui/SlidingIndicator`) instead of a background on each. */
+  .segmented > .segmented-indicator {
+    border-radius: 9999px;
+    background-color: var(--color-bg-surface);
     box-shadow: 0 0 0 0.5px var(--glass-rim), 0 1px 3px rgba(60, 45, 20, 0.14);
   }
   .segmented > button:focus-visible {

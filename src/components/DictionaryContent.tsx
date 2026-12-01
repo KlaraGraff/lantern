@@ -95,7 +95,7 @@ const PHONE_TOOL_BUTTON =
   "tap-44 size-9 flex items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-50 cursor-pointer";
 /** The same buttons inside a desktop `.toolbar-group`, which sizes them. */
 const TOOLBAR_BUTTON =
-  "flex items-center justify-center text-text-secondary hover:bg-bg-input disabled:opacity-50 cursor-pointer";
+  "pressable flex items-center justify-center text-text-secondary hover:bg-bg-input disabled:opacity-50 cursor-pointer";
 /** How the saved tab is grouped: one row per word, or today's per-book listing. */
 type ListView = "word" | "book";
 type ContentTab = "vocab" | "history";
