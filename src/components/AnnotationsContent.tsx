@@ -19,6 +19,7 @@ import { useOpenBook } from "../hooks/useOpenBook";
 import { savedHighlightColor } from "./mark-palette";
 import { TOP_INSET } from "../utils/top-inset";
 import { platform } from "../services/platform";
+import { useFailureToast } from "./ui/useFailureToast";
 
 /**
  * One anchor's worth of marking. A highlight, a note, or a highlight with a
@@ -103,6 +104,10 @@ export default function AnnotationsContent() {
   const [saving, setSaving] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  const { showFailure, failureToast } = useFailureToast();
+  // Bumped by every fresh read. A search or "load more" that answers after a
+  // newer search started is describing a filter the page no longer shows.
+  const generationRef = useRef(0);
 
   const queryPage = useCallback((cursor: string | null, limit = PAGE_SIZE) => invoke<AnnotationPage>("list_annotations", {
     bookId: bookId || null,
@@ -125,17 +130,24 @@ export default function AnnotationsContent() {
   }, [t]);
 
   const refresh = useCallback(async () => {
+    const generation = ++generationRef.current;
     setLoading(true);
+    // The old cursor belongs to the old filter; "load more" must not pair it
+    // with the new one while this read is in flight.
+    setNextCursor(null);
     try {
       const page = await queryPage(null);
+      if (generation !== generationRef.current) return;
       setItems(page.annotations);
       setNextCursor(page.next_cursor);
       setTotal(page.total);
       rememberBooks(page);
+    } catch {
+      if (generation === generationRef.current) showFailure(t("annotations.loadFailed"));
     } finally {
-      setLoading(false);
+      if (generation === generationRef.current) setLoading(false);
     }
-  }, [queryPage, rememberBooks]);
+  }, [queryPage, rememberBooks, showFailure, t]);
 
   // The book dropdown has to list every book that ever received a mark, not
   // only the ones on the first page of the current filter.
@@ -163,10 +175,10 @@ export default function AnnotationsContent() {
     const typing = lastSearch.current !== null && lastSearch.current !== search;
     lastSearch.current = search;
     if (!typing) {
-      refresh().catch(() => {});
+      void refresh();
       return;
     }
-    const timer = window.setTimeout(() => refresh().catch(() => {}), 180);
+    const timer = window.setTimeout(() => void refresh(), 180);
     return () => window.clearTimeout(timer);
   }, [refresh, search]);
 
@@ -182,13 +194,17 @@ export default function AnnotationsContent() {
 
   const loadMore = async () => {
     if (!nextCursor || loadingMore) return;
+    const generation = generationRef.current;
     setLoadingMore(true);
     try {
       const page = await queryPage(nextCursor);
+      if (generation !== generationRef.current) return;
       setItems((current) => [...current, ...page.annotations]);
       setNextCursor(page.next_cursor);
       setTotal(page.total);
       rememberBooks(page);
+    } catch {
+      if (generation === generationRef.current) showFailure(t("annotations.loadFailed"));
     } finally {
       setLoadingMore(false);
     }
@@ -212,16 +228,12 @@ export default function AnnotationsContent() {
       ]),
     ];
     const csv = `\uFEFF${rows.map((row) => row.map(escape).join(",")).join("\n")}`;
-    try {
-      const path = await save({
-        defaultPath: "lantern-annotations.csv",
-        filters: [{ name: "CSV", extensions: ["csv"] }],
-      });
-      if (!path) return;
-      await writeTextFile(path, csv);
-    } catch {
-      // No error channel on this panel \u2014 keep the prior no-op-on-failure behaviour.
-    }
+    const path = await save({
+      defaultPath: "lantern-annotations.csv",
+      filters: [{ name: "CSV", extensions: ["csv"] }],
+    });
+    if (!path) return;
+    await writeTextFile(path, csv);
   };
 
   const bookOptions = useMemo(() => [
@@ -289,16 +301,30 @@ export default function AnnotationsContent() {
       }
       stopEditing();
       await refresh();
+    } catch {
+      // The editor stays open on the draft: blurring it again is the retry.
+      showFailure(t("annotations.saveFailed"));
     } finally {
       setSaving(false);
     }
   };
 
+  /**
+   * A highlight with a note on it is two rows, removed one after the other.
+   * If the second removal fails the first has still happened, so the list is
+   * re-read either way; the confirm stays open on failure so pressing delete
+   * again finishes the job.
+   */
   const deleteItem = async (item: Annotation) => {
-    if (item.note_id) await invoke("delete_note", { id: item.note_id });
-    if (item.highlight_id) await invoke("remove_highlight", { id: item.highlight_id });
-    setConfirmingId(null);
-    await refresh();
+    try {
+      if (item.note_id) await invoke("delete_note", { id: item.note_id });
+      if (item.highlight_id) await invoke("remove_highlight", { id: item.highlight_id });
+      setConfirmingId(null);
+    } catch {
+      showFailure(t("annotations.deleteFailed"));
+    } finally {
+      await refresh();
+    }
   };
 
   const now = new Date();
@@ -335,7 +361,7 @@ export default function AnnotationsContent() {
             {/* Same reason as `QaContent`: the sentence beside it will eat the
                 whole row on a phone and wrap the count's unit onto its own line. */}
             <span className="whitespace-nowrap text-[12px] text-text-muted">{t("annotations.count", { count: total })}</span>
-            <button type="button" onClick={() => downloadCsv().catch(() => {})} title={t("annotations.export")} aria-label={t("annotations.export")} className="tap-44 flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input"><Download size={15} /></button>
+            <button type="button" onClick={() => downloadCsv().catch(() => showFailure(t("annotations.exportFailed")))} title={t("annotations.export")} aria-label={t("annotations.export")} className="tap-44 flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-input"><Download size={15} /></button>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -414,7 +440,7 @@ export default function AnnotationsContent() {
                             rows={4}
                             value={draft}
                             onChange={(event) => setDraft(event.target.value)}
-                            onBlur={() => commit(item).catch(() => setSaving(false))}
+                            onBlur={() => void commit(item)}
                             onKeyDown={(event) => {
                               if (event.key === "Escape") { event.preventDefault(); stopEditing(); }
                               if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); event.currentTarget.blur(); }
@@ -461,7 +487,7 @@ export default function AnnotationsContent() {
                             <button type="button" onClick={() => setConfirmingId(null)} className="h-7 rounded-md border border-danger-border bg-bg-surface px-2.5 text-[11px] text-danger-text">
                               {t("common.cancel")}
                             </button>
-                            <button type="button" onClick={() => deleteItem(item).catch(() => {})} className="h-7 rounded-md bg-danger px-2.5 text-[11px] text-white">
+                            <button type="button" onClick={() => void deleteItem(item)} className="h-7 rounded-md bg-danger px-2.5 text-[11px] text-white">
                               {t("annotations.delete.confirm")}
                             </button>
                           </div>
@@ -491,7 +517,7 @@ export default function AnnotationsContent() {
             })}
             {nextCursor && (
               <div className="flex justify-center py-5">
-                <button type="button" disabled={loadingMore} onClick={() => loadMore().catch(() => {})} className="flex h-9 items-center gap-2 rounded-md border border-border px-3.5 text-[12px] text-text-muted hover:bg-bg-input disabled:opacity-50">
+                <button type="button" disabled={loadingMore} onClick={() => void loadMore()} className="flex h-9 items-center gap-2 rounded-md border border-border px-3.5 text-[12px] text-text-muted hover:bg-bg-input disabled:opacity-50">
                   {loadingMore && <Loader2 size={14} className="animate-spin" />}
                   {t("annotations.loadMore")}
                 </button>
@@ -500,6 +526,7 @@ export default function AnnotationsContent() {
           </div>
         )}
       </div>
+      {failureToast}
     </main>
   );
 }

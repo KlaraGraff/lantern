@@ -4,7 +4,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { CircleDollarSign, Loader2, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
-import { focusFirstElement, trapTabKey } from "./focus-trap";
+import { useModalKeys } from "./use-modal-keys";
 import Button from "./ui/Button";
 
 type CostDisclosure =
@@ -112,23 +112,9 @@ export default function McpApprovalDialog() {
     }
   }, [refresh, request]);
 
-  useEffect(() => {
-    if (!request) return;
-    const dialog = dialogRef.current;
-    focusFirstElement(dialog);
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) {
-        event.preventDefault();
-        event.stopPropagation();
-        void resolve("reject");
-        return;
-      }
-      if (event.key !== "Tab") return;
-      trapTabKey(event, dialog);
-    };
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [busy, request, resolve]);
+  useModalKeys(dialogRef, () => {
+    if (!busy) void resolve("reject");
+  }, { active: Boolean(request) });
 
   if (!request) return null;
 

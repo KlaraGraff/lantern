@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import { focusFirstElement, trapTabKey } from "../focus-trap";
+import { useModalKeys } from "../use-modal-keys";
 import { useTranslation } from "react-i18next";
 import { useIsNarrow } from "../../hooks/useIsNarrow";
 import type { LearningCardKind, LearningModuleId } from "../learning-card";
@@ -26,27 +26,7 @@ export default function DensityHelpDialog({ initialKind, onClose }: DensityHelpD
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = "density-help-title";
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    // The close button is the first focusable thing in the header, so the old
-    // `button:not([disabled])`-only query and the shared one land on the same
-    // element — this dialog has no link or field ahead of it.
-    focusFirstElement(dialog);
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      trapTabKey(event, dialog);
-    };
-    document.addEventListener("keydown", handleKeyDown, true);
-    return () => document.removeEventListener("keydown", handleKeyDown, true);
-  }, [onClose]);
+  useModalKeys(dialogRef, onClose);
 
   return createPortal(
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-overlay p-4" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>

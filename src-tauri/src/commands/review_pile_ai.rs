@@ -510,15 +510,40 @@ async fn generate_curation_inner(
     )
     .await
     .map_err(|error| AppError::Ai(curation_error_code(&error).to_string()))?;
-    let groups = parse_curation_response(&completion.text, &live_piles)?;
-    let curation = ReviewPileCuration {
-        generated_at: now_ms,
-        groups,
-        provider: completion.provider,
-        model: completion.model,
-    };
+    let curation = curation_from_completion(
+        &completion.text,
+        &live_piles,
+        completion.provider,
+        completion.model,
+        now_ms,
+    );
     save_curation(db, &curation)?;
     Ok(curation)
+}
+
+/// What a completed call is worth keeping. An answer with no usable group —
+/// valid JSON that names nothing real, or text that is not JSON at all — is
+/// kept as an empty curation rather than dropped: the call has been paid for,
+/// and saving it is what lets `refresh_decision` wait out `CURATION_TTL_MS`
+/// instead of paying again on every visit to review. The rule piles show
+/// unchanged either way (`load_and_validate_curation` reads empty as `None`).
+fn curation_from_completion(
+    text: &str,
+    live_piles: &[ReviewPile],
+    provider: String,
+    model: String,
+    now_ms: i64,
+) -> ReviewPileCuration {
+    let groups = parse_curation_response(text, live_piles).unwrap_or_else(|error| {
+        log::debug!("review pile curation answer unusable, cached as empty: {error}");
+        Vec::new()
+    });
+    ReviewPileCuration {
+        generated_at: now_ms,
+        groups,
+        provider,
+        model,
+    }
 }
 
 /// The `review_pile_curation` job's whole automatic path: enabled check,
@@ -974,6 +999,35 @@ mod tests {
             RefreshDecision::Refresh,
             "past the TTL, due again"
         );
+    }
+
+    #[test]
+    fn an_answer_with_no_usable_group_is_cached_for_the_day() {
+        for answer in [
+            "the model rambled and returned no JSON",
+            r#"{"groups":[]}"#,
+            r#"{"groups":[{"label":"x","piles":[{"pileKey":"invented"}]}]}"#,
+        ] {
+            let (_dir, db) = setup();
+            let curation = curation_from_completion(
+                answer,
+                &sample_live_piles(),
+                "p".to_string(),
+                "m".to_string(),
+                1_000,
+            );
+            assert!(curation.groups.is_empty(), "{answer}");
+            save_curation(&db, &curation).unwrap();
+            assert_eq!(
+                refresh_decision(&db, 1_000 + CURATION_TTL_MS - 1).unwrap(),
+                RefreshDecision::Skip,
+                "no second paid call inside 24 hours for {answer}"
+            );
+            assert_eq!(
+                refresh_decision(&db, 1_000 + CURATION_TTL_MS).unwrap(),
+                RefreshDecision::Refresh
+            );
+        }
     }
 
     #[test]

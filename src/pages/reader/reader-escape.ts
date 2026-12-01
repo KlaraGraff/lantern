@@ -5,8 +5,10 @@ import type { ReaderSides } from "./reader-sides.ts";
  * 弹层 → 卡 → 滑卡 → 纸): a floating card goes first, then the right card,
  * and on the bare page Esc leaves the book.
  *
- * - `null`: something else owns this Esc — a popover, a menu, a dialog, the
- *   phone's raised chrome. It closes itself; the reader does nothing more.
+ * - `null`: something else owns this Esc — a popover, a menu, a dialog. It
+ *   closes itself; the reader does nothing more.
+ * - `"chrome"`: the phone's raised toolbar. Nothing else listens for its Esc,
+ *   so the reader lowers it.
  * - `"panels"`: below the breakpoint, the full-screen panel that is up.
  * - `"left"` / `"right"`: put that card away.
  * - `"leave"`: back to the shelf — on the second press only (see
@@ -15,20 +17,23 @@ import type { ReaderSides } from "./reader-sides.ts";
  * A pinned card is part of the page the reader set up, not a layer over it,
  * so Esc passes it by: it stays where it was put.
  */
-export type EscapeStep = "panels" | "left" | "right" | "leave" | null;
+export type EscapeStep = "chrome" | "panels" | "left" | "right" | "leave" | null;
 
 export function escapeStep({
   overlayOpen,
+  chromeOpen = false,
   narrow,
   narrowPanelOpen,
   sides,
 }: {
   overlayOpen: boolean;
+  chromeOpen?: boolean;
   narrow: boolean;
   narrowPanelOpen: boolean;
   sides: ReaderSides;
 }): EscapeStep {
   if (overlayOpen) return null;
+  if (chromeOpen) return "chrome";
   if (narrow) return narrowPanelOpen ? "panels" : "leave";
   if (sides.left.mode === "peek" || sides.left.mode === "float") return "left";
   if (sides.right.mode === "float") return "right";

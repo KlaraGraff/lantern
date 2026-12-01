@@ -28,8 +28,8 @@ import {
   type DifficultyVerdict,
 } from "./book-details/difficulty-view";
 import { markEmphasis, splitEmphasis } from "../i18n/emphasis";
-import { toBackendQuery } from "./reading-stats/tauri-adapter";
 import CoverageSection from "./book-details/CoverageSection";
+import { loadBookSideFacts, type BookSideFacts } from "./book-details/side-facts";
 import EditMetadataModal from "../components/EditMetadataModal";
 import DeleteBookDialog from "../components/DeleteBookDialog";
 import BottomSheet from "../components/ui/BottomSheet";
@@ -68,14 +68,6 @@ interface BookPage {
   books: Book[];
   next_cursor: string | null;
   total: number;
-}
-
-/** What the page can say about how long this book has been read for, and how
- *  much has been written on it. Both are side facts; neither blocks a render. */
-interface BookSideFacts {
-  activeSeconds: number;
-  annotations: number;
-  notes: number;
 }
 
 function fileNameOf(path: string): string {
@@ -136,22 +128,12 @@ export default function BookDetails() {
 
   useEffect(() => loadBook(), [loadBook]);
 
-  // Reading time and annotation counts. Three independent reads, each allowed
-  // to come back empty: a metric that cannot be sourced shows a dash, and
-  // none of them is a reason to fail the page.
+  // Reading time and how much has been marked (`side-facts.ts`).
   useEffect(() => {
     if (!id) return;
     let disposed = false;
-    Promise.all([
-      invoke<{ overview: { totalActiveSeconds: number } }>("get_reading_stats_dashboard", {
-        query: toBackendQuery({ range: "all", bookId: id }),
-      }).then((value) => value.overview.totalActiveSeconds).catch(() => 0),
-      invoke<{ total: number }>("list_annotations", { bookId: id, limit: 1 })
-        .then((value) => value.total).catch(() => 0),
-      invoke<{ total: number }>("list_notes", { bookId: id, limit: 1 })
-        .then((value) => value.total).catch(() => 0),
-    ]).then(([activeSeconds, annotations, notes]) => {
-      if (!disposed) setFacts({ activeSeconds, annotations, notes });
+    void loadBookSideFacts(id).then((next) => {
+      if (!disposed) setFacts(next);
     });
     return () => { disposed = true; };
   }, [id]);
@@ -232,7 +214,7 @@ export default function BookDetails() {
     [`${Math.round(book.progress)}%`, t("bookDetails.metricProgress")],
     [duration, t("bookDetails.metricFocused")],
     [tokenMetric, t("bookDetails.metricTokens")],
-    [facts ? numbers.format(facts.annotations + facts.notes) : "—", t("bookDetails.metricMarks")],
+    [facts ? numbers.format(facts.marks) : "—", t("bookDetails.metricMarks")],
   ];
 
   return (

@@ -1037,18 +1037,21 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   // keeps Esc to itself.
   const escapeOverlayOpen = Boolean(
     settingsOpen || exportOpen || contextMenu || translation || customAction || footnote
-    || learningCards.length > foldedCards.count || diagnosticsPanelOpen || chromeOpen,
+    || learningCards.length > foldedCards.count || diagnosticsPanelOpen,
   );
   const leaveArmedAtRef = useRef<number | null>(null);
   const handleEscape = useCallback((): boolean => {
     if (document.querySelector('[role="dialog"][aria-modal="true"], [role="menu"]')) return false;
     const step = escapeStep({
       overlayOpen: escapeOverlayOpen,
+      chromeOpen,
       narrow: isNarrow,
       narrowPanelOpen: Boolean(tocOpen || searchOpen || sidePanel),
       sides,
     });
-    if (step === "panels") {
+    if (step === "chrome") {
+      setChromeOpen(false);
+    } else if (step === "panels") {
       setTocOpen(false);
       setSearchOpen(false);
       setSidePanel(null);
@@ -1070,7 +1073,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     }
     leaveArmedAtRef.current = null;
     return true;
-  }, [escapeOverlayOpen, isNarrow, tocOpen, searchOpen, sidePanel, sides, setTocOpen, setSearchOpen, setSidePanel, dismissFloating, leaveReader, t]);
+  }, [escapeOverlayOpen, chromeOpen, isNarrow, tocOpen, searchOpen, sidePanel, sides, setTocOpen, setSearchOpen, setSidePanel, dismissFloating, leaveReader, t]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.repeat) return;
@@ -1869,9 +1872,9 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   ]);
 
   useWindowFramePersistence(bookId, isStandaloneWindow);
-  const { availabilityState, retryAvailability } = useBookAvailability(book, setBook);
   const { dialog: cellularConsentDialog, requestConsent: requestCellularConsent } =
     useCellularDownloadConsent();
+  const { availabilityState, retryAvailability } = useBookAvailability(book, setBook, requestCellularConsent);
   // The Retry button's own handler, minus the preparation branch — a book that
   // was waiting on iCloud has nothing to convert, it only ever needed its
   // bytes. Shared so an arriving download and a pressed button take the same
@@ -2585,6 +2588,8 @@ function ReaderSession({ bookId }: { bookId?: string }) {
         ? t("reader.fileCheckFailed")
         : availabilityState === "timeout"
           ? t("reader.downloadTimeout")
+          : availabilityState === "cellular_denied"
+            ? t("reader.cellularDownloadDeclined")
           : waitingForCloud
             ? t("reader.downloadingFromICloud")
             : t("reader.fileCheckFailed");
@@ -2603,6 +2608,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             </Button>
           </div>
         )}
+        {cellularConsentDialog}
       </div>
     );
   }

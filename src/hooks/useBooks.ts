@@ -268,10 +268,9 @@ export async function checkBookAvailable(id: string): Promise<BookAvailability> 
  *
  * `requestId` is what turns an evicted book into a download the caller can
  * watch on `book-download-<requestId>` (D-013) — pass one when a screen is
- * waiting on this book, omit it for a background nudge. It is also what
- * makes the D-016 cellular gate reachable at all: the backend only asks for
- * consent on the watched path, so a caller that wants
- * {@link isCellularConsentError} to ever fire has to pass a request id.
+ * waiting on this book, omit it for a background nudge. Either way an
+ * evicted book on cellular is refused with {@link isCellularConsentError}
+ * until D-016's question has an answer, as `checkBookAvailable` is.
  */
 export async function diagnoseBookFile(id: string, requestId?: string): Promise<BookAvailability> {
   return invoke<BookAvailability>("diagnose_book_file", { id, requestId: requestId ?? null });
