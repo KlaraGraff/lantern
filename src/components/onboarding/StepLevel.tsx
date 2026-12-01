@@ -182,7 +182,7 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
 
       {followsLevel && (
         <p className="mt-2.5 text-[11.5px] leading-[17px] text-text-muted">
-          {t("onboarding.step1.cardPresetNote", { section: t("settings.tools.title") })}
+          {t("onboarding.step1.cardPresetNote", { section: t("settings.advanced.cardsPath") })}
         </p>
       )}
 
