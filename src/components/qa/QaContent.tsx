@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowRightFromLine, BookOpen, Loader2, MessageSquare, Search, Sparkles, Trash2 } from "lucide-react";
 import Input from "../ui/Input";
 import Select from "../ui/Select";
+import LoadingNote from "../ui/LoadingNote";
 import { useOpenBook } from "../../hooks/useOpenBook";
 import { type ChatSummary } from "../../hooks/useChats";
 import { type Explanation } from "../../hooks/useExplanations";
@@ -35,6 +36,8 @@ export default function QaContent() {
   const [search, setSearch] = useState("");
   const [bookId, setBookId] = useState("");
   const [loading, setLoading] = useState(true);
+  // Whether any read has finished yet: the placeholder is for before that only.
+  const [loaded, setLoaded] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [confirmingExplanationId, setConfirmingExplanationId] = useState<string | null>(null);
   const [confirmingChatId, setConfirmingChatId] = useState<string | null>(null);
@@ -67,7 +70,7 @@ export default function QaContent() {
     const run = () => {
       refresh(search, bookId)
         .catch(() => {})
-        .finally(() => { if (!cancelled) setLoading(false); });
+        .finally(() => { if (!cancelled) { setLoading(false); setLoaded(true); } });
     };
     if (!typing) {
       run();
@@ -173,8 +176,12 @@ export default function QaContent() {
       {/* pb adds the home indicator's inset on top of the normal page
           padding, matching AnnotationsContent.tsx / Home.tsx. */}
       <div className="scroll-edge min-h-0 flex-1 overflow-y-auto p-page pb-[calc(max(var(--spacing-safe-bottom),var(--tabbar-clearance))+var(--spacing-page))]">
-        {loading ? (
-          <p className="text-[13px] text-text-muted">{t("home.loading")}</p>
+        {/* Only the first read shows a placeholder. A later one — every visit
+            re-reads, since the rail keeps this page mounted — leaves the list
+            on screen and swaps the new one in, instead of blanking it to
+            「加载中」 and back. */}
+        {loading && !loaded ? (
+          <LoadingNote className="text-[13px] text-text-muted">{t("home.loading")}</LoadingNote>
         ) : isEmpty ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
             <div className="flex size-14 items-center justify-center rounded-full bg-accent-bg text-accent-text">
