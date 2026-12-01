@@ -545,11 +545,11 @@ export default function ReadingSettings({
       <div className="mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
         {t("settings.layout.groupTypography")}
       </div>
-      <div className="h-px bg-border-light" />
+      <div className="settings-divider h-px bg-border-light" />
       {/* Theme */}
       {/* The swatch row is the widest control in Settings: on a phone it always
           wraps under its label, and spreads across the line once it has. */}
-      <div className="flex items-center justify-between gap-x-4 gap-y-2.5 min-h-[88px] py-2 max-md:flex-wrap">
+      <div className="settings-row flex items-center justify-between gap-x-4 gap-y-2.5 min-h-[88px] py-2 max-md:flex-wrap">
         <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.theme")}</p>
           <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.themeHint")}</p>
@@ -581,7 +581,7 @@ export default function ReadingSettings({
         </div>
       </div>
       {readerTheme === "custom" && (
-        <div className="border-b border-border-light pb-4">
+        <div className="settings-row border-b border-border-light pb-4">
           <ColorControl
             color={customTheme.color}
             opacity={customTheme.opacity}
@@ -645,7 +645,7 @@ export default function ReadingSettings({
           that can only ever be empty. Fonts already chosen stay selectable in
           the Font Family list above either way. */}
       {platform.hasFontImport && (
-        <div className="border-t border-border-light py-3">
+        <div className="settings-row border-t border-border-light py-3">
           <div className="flex items-center justify-between gap-4">
             <div>
               <p className="text-[13px] font-medium text-text-primary">{t("settings.layout.customFonts")}</p>
@@ -815,7 +815,7 @@ export default function ReadingSettings({
         <Stepper label={t("settings.layout.wordSpacing")} value={wordSpacing} onChange={setWordSpacing} {...numberRow("word_spacing", wordSpacing)} suffix="%" min={-10} max={50} />
       </div>
       {/* Margins */}
-      <div className="border-y border-border-light py-4">
+      <div className="settings-row border-y border-border-light py-4">
         <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.paragraph")}</p>
         <div className="mt-3 flex items-center justify-between gap-4">
           <div>
@@ -883,7 +883,7 @@ export default function ReadingSettings({
       <div className="mt-8 mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
         {t("settings.layout.groupPageFlow")}
       </div>
-      <div className="h-px bg-border-light" />
+      <div className="settings-divider h-px bg-border-light" />
       {/* Default Page Flow */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
@@ -1085,7 +1085,7 @@ export default function ReadingSettings({
       <div className="mt-8 mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
         {t("settings.layout.groupBehavior")}
       </div>
-      <div className="h-px bg-border-light" />
+      <div className="settings-divider h-px bg-border-light" />
       {/* Auto Save */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
@@ -1123,7 +1123,7 @@ export default function ReadingSettings({
       <div className="mt-8 mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
         {t("settings.layout.groupOpenCard")}
       </div>
-      <div className="h-px bg-border-light" />
+      <div className="settings-divider h-px bg-border-light" />
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
           <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("bookOpenCard.settingsTitle")}</p>
@@ -1146,13 +1146,13 @@ export default function ReadingSettings({
       <div className="mt-8 mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
         {t("settings.layout.groupLearningAid")}
       </div>
-      <div className="h-px bg-border-light" />
+      <div className="settings-divider h-px bg-border-light" />
       {/* Vocabulary assist has a sub-page of its own — style, density and a
           live preview do not fit a single row. */}
       <button
         type="button"
         onClick={() => setView("passiveVocab")}
-        className="group flex min-h-[73px] py-3 w-full items-center justify-between gap-4 text-left"
+        className="settings-row group flex min-h-[73px] py-3 w-full items-center justify-between gap-4 text-left md:min-h-[54px]"
       >
         <span className="min-w-0">
           <span className="block text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.passiveVocab.title")}</span>
@@ -1188,7 +1188,7 @@ export default function ReadingSettings({
       {/* The weave ceiling belongs to the switch above, so it only shows
           while weave is on. A stepper like vocabulary assist's limit. */}
       {weaveEnabled && (
-        <div className="flex items-center justify-between gap-4 pb-3">
+        <div className="settings-row flex items-center justify-between gap-4 pb-3">
           <div className="min-w-0">
             <p className="text-[13px] font-medium text-text-primary">{t("settings.reading.weave.limit", { percent: weavePercent })}</p>
             <p className="mt-0.5 text-[11px] leading-[17px] text-text-muted">{t("settings.reading.weave.limitHint")}</p>

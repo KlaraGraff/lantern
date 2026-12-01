@@ -381,7 +381,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
 
   return (
     <div>
-      <div className="flex min-h-[96px] flex-wrap items-center justify-between gap-4 py-3">
+      <div className="settings-row flex min-h-[96px] flex-wrap items-center justify-between gap-4 py-3">
         <div className="min-w-[220px] flex-1">
           <p className="text-[14px] font-medium text-text-primary">
             {t("settings.learner.cefr", { defaultValue: "Learning level" })}
@@ -424,7 +424,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
           Select sitting to their right. On a phone the row has already wrapped
           and the Select is underneath, so the cap only buys a ragged right edge
           and a third of the width left empty — hence md: on all three. */}
-      <div className="flex min-h-[82px] flex-wrap items-center justify-between gap-4 py-3">
+      <div className="settings-row flex min-h-[82px] flex-wrap items-center justify-between gap-4 py-3">
         <div className="min-w-[220px] flex-1">
           <p className="text-[14px] font-medium text-text-primary">
             {t("settings.learner.explanationMode", { defaultValue: "Explanation language" })}
@@ -459,7 +459,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
         tab off screen, and open themselves the moment the choice changes,
         which is exactly when "what did I just do" needs answering.
       */}
-      <div className="py-3">
+      <div className="settings-row py-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-[220px] flex-1">
             <p className="text-[14px] font-medium text-text-primary">
@@ -571,7 +571,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
         )}
       </div>
 
-      <div className="flex min-h-[82px] flex-wrap items-center justify-between gap-4 py-3">
+      <div className="settings-row flex min-h-[82px] flex-wrap items-center justify-between gap-4 py-3">
         <div className="min-w-[220px] flex-1">
           <p className="text-[14px] font-medium text-text-primary">
             {t("settings.learner.translationLanguage")}
@@ -590,7 +590,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
           options={LANGUAGE_OPTIONS}
         />
       </div>
-      <div className="flex min-h-[82px] flex-wrap items-center justify-between gap-4 py-3">
+      <div className="settings-row flex min-h-[82px] flex-wrap items-center justify-between gap-4 py-3">
         <div className="min-w-[220px] flex-1">
           <p className="text-[14px] font-medium text-text-primary">
             {t("settings.learner.levelWordClass")}

@@ -499,7 +499,7 @@ function VisibilitySection({
       : t("settings.tools.markers.visibility.summaryPartial", { shown: summary.shown, total: summary.total });
 
   return (
-    <div className="border-t border-border-light pt-3">
+    <div className="settings-row border-t border-border-light pt-3 md:pb-3">
       <div className="flex items-baseline justify-between gap-3">
         <p className="text-[13px] font-medium text-text-primary">
           {t("settings.tools.markers.visibility.title")}
@@ -704,7 +704,7 @@ export default function MarkerStyleSettings({
       )}
 
       {editing === "automatic" && (
-        <div className="flex min-h-[52px] items-center justify-between gap-4 border-b border-border-light py-3">
+        <div className="settings-row flex min-h-[52px] items-center justify-between gap-4 border-b border-border-light py-3">
           <div>
             <p className="text-[13px] font-medium text-text-primary">{t("settings.tools.markers.automaticFollowsManual")}</p>
             <p className="text-[11px] leading-[17px] text-text-muted">{t("settings.tools.markers.automaticFollowsManualHint")}</p>
@@ -725,7 +725,7 @@ export default function MarkerStyleSettings({
         </p>
       )}
 
-      <div className="flex min-h-[52px] items-center justify-between gap-4 border-t border-border-light py-3">
+      <div className="settings-row flex min-h-[52px] items-center justify-between gap-4 border-t border-border-light py-3">
         <div>
           <p className="text-[13px] font-medium text-text-primary">{t("settings.tools.markers.layoutAffecting")}</p>
           <p className="text-[11px] leading-[17px] text-text-muted">{t("settings.tools.markers.layoutAffectingHint")}</p>
@@ -740,7 +740,7 @@ export default function MarkerStyleSettings({
       {/* The tools panel's rows carry their own 4px gutter; the marker rows do
           not, so it is pulled back to keep one edge down the group. */}
       {lookupRow && (
-        <div className="border-t border-border-light py-1.5">
+        <div className="settings-row border-t border-border-light py-1.5">
           <div className="-mx-1">{lookupRow}</div>
         </div>
       )}
@@ -759,7 +759,7 @@ export default function MarkerStyleSettings({
 
       {/* Last: the word-form list can run long and scrolls on its own, so
           nothing that needs finding sits below it. */}
-      <div className="flex min-h-[52px] items-center justify-between gap-4 border-t border-border-light py-3">
+      <div className="settings-row flex min-h-[52px] items-center justify-between gap-4 border-t border-border-light py-3">
         <div className="flex min-w-0 items-start gap-1.5">
           {value.wordMatchScope === "forms" && (
             <button

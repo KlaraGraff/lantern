@@ -187,7 +187,7 @@ export default function AutoAnalysisSettings() {
 
       {groupJobsByFamily(data.jobs).map(([family, jobs]) => (
         <section key={family} className="mt-5">
-          <h3 className="border-b border-black/10 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.6px] text-text-muted">
+          <h3 className="border-b border-black/10 pb-1.5 md:border-b-0 md:pb-0 text-[11px] font-semibold uppercase tracking-[0.6px] text-text-muted">
             {t(`settings.autoAnalysis.family.${family}`, {
               defaultValue: t("settings.autoAnalysis.family.other"),
             })}
@@ -243,7 +243,7 @@ function JobRow({
   const { t } = useTranslation();
   const title = t(`settings.autoAnalysis.job.${job.id}.title`);
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-black/10 py-3 last:border-b-0">
+    <div className="settings-row flex items-start justify-between gap-3 border-b border-black/10 py-3 last:border-b-0">
       <div className="min-w-0">
         <p
           className={`text-[13.5px] font-medium leading-[1.4] ${job.enabled ? "text-text-primary" : "text-text-muted"}`}

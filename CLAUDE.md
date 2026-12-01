@@ -74,5 +74,5 @@ docs/
   Either way, do not add a credential-bearing column, file, or sync event to `lantern.db` —
   neither to work around the missing sync, nor in anticipation of it.
 - All user-facing strings must use i18n keys — never hardcode English text in components.
-- Settings modal sections follow the row pattern in `GeneralSettings.tsx`: 73px-tall rows, flex justify-between, 1px `black/10` dividers.
+- Settings rows use `SETTINGS_ROW` from `settings/types.ts` (flex justify-between; 54px tall in the desktop modal, 73px on a phone). In the desktop modal, consecutive rows group automatically into one rounded block with inset hairlines and a 10px gap between blocks (`.settings-pane .settings-row` in `index.css`); a custom row joins by carrying the `settings-row` class. Don't hand-draw dividers between rows — use `settings-divider` for a phone-only rule.
 - AI streaming uses per-request event channels via Tauri event emitter.

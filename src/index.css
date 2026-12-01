@@ -508,6 +508,59 @@
   }
 }
 
+/*
+ * Settings rows, grouped — the desktop settings pane only (`.settings-pane`;
+ * the phone keeps its ruled list). Consecutive `.settings-row`s form one
+ * rounded block, 10px from the next, with a hairline inset 16px from both
+ * edges between neighbours. A `.settings-divider` (the phone's rule between
+ * rows) is hidden and does not break a run; anything else between two rows —
+ * a group heading, a note — ends it, so a block is exactly the rows that sit
+ * together in the markup. A custom row (a swatch strip, a stepper block) joins
+ * by carrying the class.
+ *
+ * No `:has()` (Safari 15, see check-reader-compat), so a row cannot know it is
+ * the last of its run. Instead every row is a rounded block of its own, and a
+ * row that continues a run closes the 10px gap with a negative top margin and
+ * fills its neighbour's rounded bottom corners with a 12px shadow cast upward
+ * in the block colour. A shadow takes no room, so a row keeps its height, and
+ * it paints under content, so nothing of the row above is hidden.
+ *
+ * Unlayered on purpose: a row's own utilities (a `border-b`, `px-1`) predate
+ * the blocks, and here the block draws the rules and the inset instead.
+ */
+.settings-pane .settings-row {
+  --settings-group-fill: var(--settings-group-bg, var(--color-bg-muted));
+  padding-left: 16px;
+  padding-right: 16px;
+  border-top-width: 0;
+  border-bottom-width: 0;
+  border-radius: 12px;
+  margin-top: 10px;
+  margin-bottom: 10px;
+  background-color: var(--settings-group-fill);
+}
+.settings-pane :is(.settings-row + .settings-row, .settings-row + .settings-divider + .settings-row) {
+  margin-top: -10px;
+  box-shadow: 0 -12px 0 0 var(--settings-group-fill);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  background-image: linear-gradient(var(--color-border), var(--color-border));
+  background-size: calc(100% - 32px) 1px;
+  background-position: 16px 0;
+  background-repeat: no-repeat;
+}
+/* Dark: a block sits a step lighter than the pane, as System Settings' do,
+   rather than sinking into it, and the fields on it a step lighter again. */
+.dark .settings-pane {
+  --settings-group-bg: #262220;
+}
+.dark .settings-pane .settings-row {
+  --color-bg-input: #36302b;
+}
+.settings-pane .settings-divider {
+  display: none;
+}
+
 /* Text-field rings, light sheet; the dark values are in `.dark` below, and
    this block has to come first for them to win. See `.field-soft`. */
 :root {
