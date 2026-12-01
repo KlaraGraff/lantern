@@ -149,7 +149,7 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
         }}
       />
       <div>
-        <span className="mb-1.5 block text-[12px] font-medium text-text-primary">
+        <span className="mb-1.5 block text-caption font-medium text-text-primary">
           {t("settings.bookSources.kind")}
         </span>
         {/* 「公版 & 图书馆」 is a wide option label, and beside 保存 and a
@@ -197,10 +197,10 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
           <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-bg-input text-text-muted">
             <Library size={26} />
           </div>
-          <p className="text-[15px] font-medium text-text-primary">
+          <p className="text-subhead font-medium text-text-primary">
             {t("settings.bookSources.emptyTitle")}
           </p>
-          <p className="mt-2 max-w-[320px] text-[13px] leading-[1.65] text-text-muted">
+          <p className="mt-2 max-w-[320px] text-body leading-[1.65] text-text-muted">
             {t("settings.bookSources.emptyBody")}
           </p>
           <div className="mt-5 flex w-full max-w-[260px] flex-col gap-2.5">
@@ -218,7 +218,7 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
               {t("settings.bookSources.restore")}
             </Button>
           </div>
-          <p className="mt-5 max-w-[320px] text-[12px] leading-[1.65] text-text-muted">
+          <p className="mt-5 max-w-[320px] text-caption leading-[1.65] text-text-muted">
             {t("settings.bookSources.emptySyncNote")}
           </p>
         </div>
@@ -228,21 +228,21 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
 
   return (
     <div className="mx-auto w-full max-w-[620px]">
-      <p className="px-1 pb-3 text-[12px] leading-[18px] text-text-secondary">
+      <p className="px-1 pb-3 text-caption leading-[18px] text-text-secondary">
         {t("settings.bookSources.intro")}
       </p>
 
       {grouped.map(({ kind, items }) => (
         <div key={kind} className="border-t border-border-light py-3">
-          <p className="px-1 text-[12px] font-semibold text-text-primary">
+          <p className="px-1 text-caption font-semibold text-text-primary">
             {t(`settings.bookSources.kindLabel.${kind}`)}
           </p>
-          <p className="mt-0.5 px-1 text-[11px] leading-[17px] text-text-placeholder">
+          <p className="mt-0.5 px-1 text-caption leading-[17px] text-text-placeholder">
             {t(`settings.bookSources.kindHint.${kind}`)}
           </p>
           <div className="mt-2 flex flex-col gap-1">
             {items.length === 0 && (
-              <p className="px-1 py-2 text-[12px] text-text-muted">{t("settings.bookSources.empty")}</p>
+              <p className="px-1 py-2 text-caption text-text-muted">{t("settings.bookSources.empty")}</p>
             )}
             {items.map((source) => (
               editingId === source.id ? (
@@ -263,8 +263,8 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
                         address to `standarde…` — a stack of two lines says
                         both. */}
                     <span className="flex min-w-0 flex-1 flex-col md:flex-row md:items-center md:gap-2">
-                      <span className="truncate text-[13px] text-text-primary">{source.name}</span>
-                      <span className="truncate text-[11px] text-text-muted">{source.url}</span>
+                      <span className="truncate text-body text-text-primary">{source.name}</span>
+                      <span className="truncate text-caption text-text-muted">{source.url}</span>
                     </span>
                     <ExternalLink size={12} className="shrink-0 text-text-muted" />
                   </button>
@@ -314,7 +314,7 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
         </Button>
       </div>
 
-      <p className="px-1 pt-3 text-[11px] leading-[17px] text-text-placeholder">
+      <p className="px-1 pt-3 text-caption leading-[17px] text-text-placeholder">
         {t("settings.bookSources.note")}
       </p>
 

@@ -31,8 +31,8 @@ function Row({ title, subtitle, children }: { title: string; subtitle: string; c
   return (
     <div className="flex min-h-[52px] w-full items-center justify-between gap-4 px-1 py-1.5">
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium text-text-primary">{title}</p>
-        <p className="break-words text-[11px] leading-[17px] text-text-placeholder">{subtitle}</p>
+        <p className="text-body font-medium text-text-primary">{title}</p>
+        <p className="break-words text-caption leading-[17px] text-text-placeholder">{subtitle}</p>
       </div>
       {children}
     </div>
@@ -130,7 +130,7 @@ export default function OfflineDictionarySettings() {
               <div className="h-full bg-accent" style={{ width: `${ecdict.state === "installing" ? 100 : progress}%` }} />
             </div>
           ) : null}
-          <p className={`text-[11px] ${ecdict.state === "failed" ? "text-danger-text" : "text-text-muted"}`}>{ecdictLine}</p>
+          <p className={`text-caption ${ecdict.state === "failed" ? "text-danger-text" : "text-text-muted"}`}>{ecdictLine}</p>
         </div>
       ) : null}
 
@@ -140,15 +140,15 @@ export default function OfflineDictionarySettings() {
         </Button>
       </Row>
       {importFailed ? (
-        <p role="alert" className="-mt-1 px-1 pb-2 text-[11px] text-danger-text">{t("settings.offlineDictionary.mdxImportFailed")}</p>
+        <p role="alert" className="-mt-1 px-1 pb-2 text-caption text-danger-text">{t("settings.offlineDictionary.mdxImportFailed")}</p>
       ) : null}
       {status?.imported.length ? (
         <ul className="mb-2 space-y-1 px-1">
           {status.imported.map((dictionary) => (
             <li key={dictionary.id} className="flex items-center justify-between gap-3 rounded-lg bg-bg-input px-3 py-2">
               <div className="min-w-0">
-                <p className="truncate text-[12px] font-medium text-text-primary">{dictionary.title}</p>
-                <p className="text-[11px] text-text-muted">
+                <p className="truncate text-caption font-medium text-text-primary">{dictionary.title}</p>
+                <p className="text-caption text-text-muted">
                   {t("settings.offlineDictionary.mdxEntries", { count: dictionary.entries })}
                   {" · "}
                   {megabytes(dictionary.bytes)} MB

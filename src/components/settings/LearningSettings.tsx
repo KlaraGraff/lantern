@@ -384,28 +384,28 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
     <div>
       <div className="settings-row flex min-h-[96px] flex-wrap items-center justify-between gap-4 py-3">
         <div className="min-w-[220px] flex-1">
-          <p className="text-[14px] font-medium text-text-primary">
+          <p className="text-callout font-medium text-text-primary">
             {t("settings.learner.cefr", { defaultValue: "Learning level" })}
           </p>
-          <p className="text-[12px] text-text-muted mt-0.5">
+          <p className="text-caption text-text-muted mt-0.5">
             {t("settings.learner.cefrHint", { defaultValue: "Controls the vocabulary used by English explanations" })}
           </p>
-          <p className="mt-1.5 text-[12px] leading-5 text-text-secondary">
+          <p className="mt-1.5 text-caption leading-5 text-text-secondary">
             <span className="font-semibold text-text-primary">{cefrLevel}</span>
             {levelDescription ? ` · ${levelDescription}` : ""}
           </p>
-          <p className="mt-0.5 text-[11px] text-text-muted">
+          <p className="mt-0.5 text-caption text-text-muted">
             {cefrSource === "manual"
               ? t("settings.learner.manualSource")
               : t("settings.learner.assessmentSource")}
           </p>
           {cardPresetFollowsLevel(settings) && (
-            <p className="mt-1 max-w-[420px] text-[11px] leading-[17px] text-text-muted">
+            <p className="mt-1 max-w-[420px] text-caption leading-[17px] text-text-muted">
               {t("settings.learner.cardPresetNote", { section: t("settings.advanced.cardsPath") })}
             </p>
           )}
           {explanationFollowsLevel && (
-            <p className="mt-1 max-w-[420px] text-[11px] leading-[17px] text-text-muted">
+            <p className="mt-1 max-w-[420px] text-caption leading-[17px] text-text-muted">
               {t("settings.learner.explanationModeLevelNote", {
                 setting: t("settings.learner.explanationMode"),
               })}
@@ -427,10 +427,10 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
           and a third of the width left empty — hence md: on all three. */}
       <div className="settings-row flex min-h-[82px] flex-wrap items-center justify-between gap-4 py-3">
         <div className="min-w-[220px] flex-1">
-          <p className="text-[14px] font-medium text-text-primary">
+          <p className="text-callout font-medium text-text-primary">
             {t("settings.learner.explanationMode", { defaultValue: "Explanation language" })}
           </p>
-          <p className="text-[12px] text-text-muted mt-0.5 md:max-w-[290px]">
+          <p className="text-caption text-text-muted mt-0.5 md:max-w-[290px]">
             {t("settings.learner.explanationModeHint", { defaultValue: "A1-B1 use accurate Chinese plus a short English restatement; B2 and above gradually use more English" })}
           </p>
         </div>
@@ -463,10 +463,10 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
       <div className="settings-row py-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-[220px] flex-1">
-            <p className="text-[14px] font-medium text-text-primary">
+            <p className="text-callout font-medium text-text-primary">
               {t("settings.learner.explanationStyle")}
             </p>
-            <p className="text-[12px] text-text-muted mt-0.5 max-w-[420px]">
+            <p className="text-caption text-text-muted mt-0.5 max-w-[420px]">
               {t("settings.learner.explanationStyleHint")}
             </p>
           </div>
@@ -474,7 +474,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
             type="button"
             aria-expanded={styleSampleOpen}
             onClick={() => setStyleSampleOpen((open) => !open)}
-            className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-bg-surface px-2.5 text-[12px] font-medium text-text-secondary hover:border-accent touch:h-11"
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-bg-surface px-2.5 text-caption font-medium text-text-secondary hover:border-accent touch:h-11"
           >
             {styleSampleOpen
               ? t("settings.learner.explanationStyleHideSample")
@@ -507,10 +507,10 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
                   selected ? "border-accent ring-1 ring-accent" : "border-border hover:border-accent/50"
                 }`}
               >
-                <p className={`text-[13px] font-semibold ${selected ? "text-accent-text" : "text-text-primary"}`}>
+                <p className={`text-body font-semibold ${selected ? "text-accent-text" : "text-text-primary"}`}>
                   {name}
                 </p>
-                <p className="mt-1 text-[11px] leading-5 text-text-muted">
+                <p className="mt-1 text-caption leading-5 text-text-muted">
                   {t(`settings.learner.explanationStyle${style === "thorough" ? "Thorough" : "Essential"}Sub`)}
                 </p>
               </button>
@@ -518,16 +518,16 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
           })}
         </div>
 
-        <p className="mt-2 text-[11px] leading-5 text-text-muted">
+        <p className="mt-2 text-caption leading-5 text-text-muted">
           {t("settings.learner.explanationStyleScopeNote")}
         </p>
 
         {styleSampleOpen && (
           <div className="mt-3 rounded-lg border border-border bg-bg-muted p-3">
-            <p className="text-[11px] leading-5 text-text-muted">
+            <p className="text-caption leading-5 text-text-muted">
               {t("settings.learner.explanationStyleSample.caption")}
             </p>
-            <p className="mt-1 text-[12px] leading-5 text-text-secondary">
+            <p className="mt-1 text-caption leading-5 text-text-secondary">
               <span className="font-semibold text-text-primary">
                 {t("settings.learner.explanationStyleSample.word")}
               </span>
@@ -544,17 +544,17 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
                     className={`rounded-md border bg-bg-surface p-2.5 ${selected ? "border-accent" : "border-border-light"}`}
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <p className={`text-[12px] font-semibold ${selected ? "text-accent-text" : "text-text-primary"}`}>
+                      <p className={`text-caption font-semibold ${selected ? "text-accent-text" : "text-text-primary"}`}>
                         {t(`settings.learner.explanationStyle${style === "thorough" ? "Thorough" : "Essential"}`)}
                       </p>
-                      <span className="text-[10px] text-text-muted">
+                      <span className="text-caption text-text-muted">
                         {t("settings.learner.explanationStyleSample.pointCount", { count })}
                       </span>
                     </div>
-                    <p className="mt-1.5 text-[12px] leading-5 text-text-secondary">
+                    <p className="mt-1.5 text-caption leading-5 text-text-secondary">
                       {t(`settings.learner.explanationStyleSample.${style}Summary`)}
                     </p>
-                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[11px] leading-5 text-text-muted">
+                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-caption leading-5 text-text-muted">
                       {Array.from({ length: count }, (_, index) => (
                         <li key={index}>
                           {t(`settings.learner.explanationStyleSample.${style}${index + 1}`)}
@@ -565,7 +565,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
                 );
               })}
             </div>
-            <p className="mt-3 text-[11px] leading-5 text-text-muted">
+            <p className="mt-3 text-caption leading-5 text-text-muted">
               {t("settings.learner.explanationStyleSample.languageNote")}
             </p>
           </div>
@@ -574,10 +574,10 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
 
       <div className="settings-row flex min-h-[82px] flex-wrap items-center justify-between gap-4 py-3">
         <div className="min-w-[220px] flex-1">
-          <p className="text-[14px] font-medium text-text-primary">
+          <p className="text-callout font-medium text-text-primary">
             {t("settings.learner.translationLanguage")}
           </p>
-          <p className="text-[12px] text-text-muted mt-0.5 md:max-w-[290px]">
+          <p className="text-caption text-text-muted mt-0.5 md:max-w-[290px]">
             {t("settings.learner.translationLanguageHint")}
           </p>
         </div>
@@ -593,10 +593,10 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
       </div>
       <div className="settings-row flex min-h-[82px] flex-wrap items-center justify-between gap-4 py-3">
         <div className="min-w-[220px] flex-1">
-          <p className="text-[14px] font-medium text-text-primary">
+          <p className="text-callout font-medium text-text-primary">
             {t("settings.learner.levelWordClass")}
           </p>
-          <p className="text-[12px] text-text-muted mt-0.5 md:max-w-[290px]">
+          <p className="text-caption text-text-muted mt-0.5 md:max-w-[290px]">
             {t("settings.learner.levelWordClassHint")}
           </p>
         </div>
@@ -618,7 +618,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
         <div role="status" className="mb-4 flex items-start gap-2 rounded-md border border-accent/25 bg-accent-bg px-3 py-2.5">
           <AlertTriangle size={16} className="mt-0.5 shrink-0 text-accent-text" />
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] leading-5 text-text-secondary">
+            <p className="text-caption leading-5 text-text-secondary">
               {t("settings.learner.lowLevelEnglishWarning")}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -629,7 +629,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
                   setShowLowLevelEnglishWarning(false);
                   void saveWithFeedback(["cefr_low_level_english_warning_ack"], () => save("cefr_low_level_english_warning_ack", "true"));
                 }}
-                className="h-7 rounded-full border border-border bg-bg-surface px-2.5 text-[11px] font-medium text-text-secondary hover:border-accent touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
+                className="h-7 rounded-full border border-border bg-bg-surface px-2.5 text-caption font-medium text-text-secondary hover:border-accent touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
               >
                 {t("settings.learner.continueEnglish")}
               </button>
@@ -640,7 +640,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
                   // 从警告里退回中英对照也是他自己的一次表态，等级不再改写它。
                   void saveWithFeedback([EXPLANATION_MODE_SETTING_KEY], () => saveManualExplanationMode("adaptive_bilingual"));
                 }}
-                className="h-7 rounded-full bg-accent px-2.5 text-[11px] font-medium text-white touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
+                className="h-7 rounded-full bg-accent px-2.5 text-caption font-medium text-white touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
               >
                 {t("settings.learner.useAdaptiveBilingual")}
               </button>
@@ -652,10 +652,10 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
       <section className="mb-5 border-t border-border-light pt-4" aria-labelledby="exam-estimate-title">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-[220px] flex-1">
-            <p id="exam-estimate-title" className="text-[13px] font-medium text-text-primary">
+            <p id="exam-estimate-title" className="text-body font-medium text-text-primary">
               {t("settings.learner.examEstimate", { defaultValue: "Estimate from an exam score" })}
             </p>
-            <p className="mt-0.5 text-[11px] leading-5 text-text-muted">
+            <p className="mt-0.5 text-caption leading-5 text-text-muted">
               {t("settings.learner.examEstimateHint", { defaultValue: "An estimate is guidance only. Manual level selection always takes priority." })}
             </p>
           </div>
@@ -667,7 +667,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
               setAssessmentError(null);
               setAssessmentLoadFailed(false);
             }}
-            className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-bg-surface px-2.5 text-[12px] font-medium text-text-secondary hover:border-accent touch:h-11"
+            className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-bg-surface px-2.5 text-caption font-medium text-text-secondary hover:border-accent touch:h-11"
           >
             <Plus size={14} />
             {t("settings.learner.addAssessment")}
@@ -695,7 +695,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
                 }}
                 options={EXAM_OPTIONS}
               />
-              <label className="block text-[14px] font-semibold text-text-primary">
+              <label className="block text-callout font-semibold text-text-primary">
                 {t("settings.learner.overall")}
                 <input
                   type="number"
@@ -706,10 +706,10 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
                   value={overallScore}
                   placeholder={scorePlaceholder(examScoreRules.overall)}
                   onChange={(event) => setOverallScore(event.target.value)}
-                  className="field-soft mt-1.5 h-9 w-full min-w-0 rounded-lg bg-bg-input px-3 text-[13px] font-medium text-text-primary placeholder:font-normal placeholder:text-text-placeholder outline-none"
+                  className="field-soft mt-1.5 h-9 w-full min-w-0 rounded-lg bg-bg-input px-3 text-body font-medium text-text-primary placeholder:font-normal placeholder:text-text-placeholder outline-none"
                 />
               </label>
-              <label className="block text-[14px] font-semibold text-text-primary">
+              <label className="block text-callout font-semibold text-text-primary">
                 {t("settings.learner.readingOptional")}
                 <input
                   type="number"
@@ -719,21 +719,21 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
                   value={readingScore}
                   placeholder={scorePlaceholder(examScoreRules.reading)}
                   onChange={(event) => setReadingScore(event.target.value)}
-                  className="field-soft mt-1.5 h-9 w-full min-w-0 rounded-lg bg-bg-input px-3 text-[13px] font-medium text-text-primary placeholder:font-normal placeholder:text-text-placeholder outline-none"
+                  className="field-soft mt-1.5 h-9 w-full min-w-0 rounded-lg bg-bg-input px-3 text-body font-medium text-text-primary placeholder:font-normal placeholder:text-text-placeholder outline-none"
                 />
               </label>
-              <label className="block text-[14px] font-semibold text-text-primary">
+              <label className="block text-callout font-semibold text-text-primary">
                 {t("settings.learner.examDateOptional")}
                 <input
                   type="date"
                   max={localDateInputValue()}
                   value={examDate}
                   onChange={(event) => setExamDate(event.target.value)}
-                  className="field-soft mt-1.5 h-9 w-full min-w-0 rounded-lg bg-bg-input px-3 text-[13px] font-medium text-text-primary outline-none"
+                  className="field-soft mt-1.5 h-9 w-full min-w-0 rounded-lg bg-bg-input px-3 text-body font-medium text-text-primary outline-none"
                 />
               </label>
             </div>
-            <p className="mt-2 text-[11px] leading-5 text-text-muted">
+            <p className="mt-2 text-caption leading-5 text-text-muted">
               {t("settings.learner.readingPriorityHint")}
             </p>
             <div className="mt-3 flex flex-wrap justify-end gap-2">
@@ -744,14 +744,14 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
                   setAssessmentError(null);
                   setAssessmentLoadFailed(false);
                 }}
-                className="h-8 rounded-full px-3 text-[12px] font-medium text-text-muted hover:bg-bg-input touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
+                className="h-8 rounded-full px-3 text-caption font-medium text-text-muted hover:bg-bg-input touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
               >
                 {t("common.cancel")}
               </button>
               <button
                 type="submit"
                 disabled={savingAssessment || overallScore.trim() === ""}
-                className="h-8 rounded-full bg-accent px-3 text-[12px] font-medium text-white disabled:opacity-40 touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
+                className="h-8 rounded-full bg-accent px-3 text-caption font-medium text-white disabled:opacity-40 touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
               >
                 {savingAssessment ? t("settings.learner.saving") : t("settings.learner.saveAndEstimate")}
               </button>
@@ -760,7 +760,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
         )}
 
         {assessmentError && (
-          <div role="alert" className="mt-3 flex items-start justify-between gap-3 rounded-md bg-danger-bg px-3 py-2 text-[11px] leading-5 text-danger-text">
+          <div role="alert" className="mt-3 flex items-start justify-between gap-3 rounded-md bg-danger-bg px-3 py-2 text-caption leading-5 text-danger-text">
             <span className="break-words">{assessmentError}</span>
             {assessmentLoadFailed && (
               <button type="button" onClick={() => void refreshAssessments()} className="shrink-0 font-medium underline">
@@ -774,7 +774,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
           <div className="mt-4 border-y border-border-light py-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-[220px] flex-1">
-                <p className="text-[12px] font-medium text-text-primary">
+                <p className="text-caption font-medium text-text-primary">
                   {assessmentSummary.needs_confirmation
                     ? t("settings.learner.combinedRange", {
                         lower: assessmentSummary.lower_cefr,
@@ -782,7 +782,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
                       })
                     : t("settings.learner.combinedResult", { level: assessmentSummary.estimated_cefr })}
                 </p>
-                <p className="mt-1 text-[11px] leading-5 text-text-muted">
+                <p className="mt-1 text-caption leading-5 text-text-muted">
                   {t("settings.learner.combinedBasis", {
                     count: assessmentSummary.assessment_count,
                     reading: assessmentSummary.reading_assessment_count,
@@ -796,7 +796,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
                 <button
                   type="button"
                   onClick={() => void applyAssessmentLevel(assessmentSummary.estimated_cefr, "assessment:combined")}
-                  className="h-8 shrink-0 rounded-full border border-border bg-bg-surface px-3 text-[12px] font-medium text-text-secondary hover:border-accent touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
+                  className="h-8 shrink-0 rounded-full border border-border bg-bg-surface px-3 text-caption font-medium text-text-secondary hover:border-accent touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
                 >
                   {t("settings.learner.useEstimate", { defaultValue: "Use this level" })}
                 </button>
@@ -804,7 +804,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
             </div>
             {assessmentSummary.needs_confirmation && (
               <div className="mt-3">
-                <p className="text-[11px] leading-5 text-text-secondary">
+                <p className="text-caption leading-5 text-text-secondary">
                   {t("settings.learner.conflictConfirmation")}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -813,7 +813,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
                       key={level}
                       type="button"
                       onClick={() => void applyAssessmentLevel(level, "assessment:confirmed")}
-                      className="h-8 min-w-10 touch:h-11 touch:min-w-11 touch:text-[13px] rounded-full border border-border bg-bg-surface px-3 text-[12px] font-semibold text-text-secondary hover:border-accent hover:text-accent-text"
+                      className="h-8 min-w-10 touch:h-11 touch:min-w-11 touch:text-body rounded-full border border-border bg-bg-surface px-3 text-caption font-semibold text-text-secondary hover:border-accent hover:text-accent-text"
                     >
                       {level}
                     </button>
@@ -825,20 +825,20 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
         )}
 
         <div className="mt-4 flex items-center justify-between gap-3">
-          <p className="text-[12px] font-medium text-text-primary">
+          <p className="text-caption font-medium text-text-primary">
             {t("settings.learner.assessmentHistory")}
           </p>
           {!assessmentsLoading && assessments.length > 0 && (
-            <span className="text-[11px] text-text-muted">
+            <span className="text-caption text-text-muted">
               {t("settings.learner.assessmentCount", { count: assessments.length })}
             </span>
           )}
         </div>
 
         {assessmentsLoading ? (
-          <p className="mt-3 text-[11px] text-text-muted">{t("settings.learner.loadingAssessments")}</p>
+          <p className="mt-3 text-caption text-text-muted">{t("settings.learner.loadingAssessments")}</p>
         ) : assessments.length === 0 ? (
-          <p className="mt-3 rounded-md bg-bg-muted px-3 py-3 text-[11px] leading-5 text-text-muted">
+          <p className="mt-3 rounded-md bg-bg-muted px-3 py-3 text-caption leading-5 text-text-muted">
             {t("settings.learner.noAssessments")}
           </p>
         ) : (
@@ -851,15 +851,15 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <p className="text-[12px] font-semibold text-text-primary">{examLabel(assessment.exam_type)}</p>
-                        <span className="text-[11px] text-text-muted">{formattedDate}</span>
+                        <p className="text-caption font-semibold text-text-primary">{examLabel(assessment.exam_type)}</p>
+                        <span className="text-caption text-text-muted">{formattedDate}</span>
                         {isPrimary && (
-                          <span className="rounded bg-accent-bg px-1.5 py-0.5 text-[10px] font-medium text-accent-text">
+                          <span className="rounded bg-accent-bg px-1.5 py-0.5 text-micro font-medium text-accent-text">
                             {t("settings.learner.primaryEvidence")}
                           </span>
                         )}
                       </div>
-                      <p className="mt-1 text-[12px] text-text-secondary">
+                      <p className="mt-1 text-caption text-text-secondary">
                         {assessment.needs_confirmation
                           ? t("settings.learner.recordRange", {
                               lower: assessment.lower_cefr,
@@ -868,7 +868,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
                           : t("settings.learner.recordResult", { level: assessment.estimated_cefr })}
                         {` · ${confidenceLabel(assessment.confidence)}`}
                       </p>
-                      <p className="mt-1 text-[11px] leading-5 text-text-muted">
+                      <p className="mt-1 text-caption leading-5 text-text-muted">
                         {basisLabel(assessment)}
                         {assessment.reading_score != null
                           ? ` · ${t("settings.learner.overallReference", { score: assessment.overall_score })}`
@@ -882,14 +882,14 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
                           type="button"
                           disabled={deletingAssessmentId === assessment.id}
                           onClick={() => void deleteAssessment(assessment.id)}
-                          className="h-7 rounded-full bg-danger-bg px-2 text-[11px] font-medium text-danger-text disabled:opacity-40 touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
+                          className="h-7 rounded-full bg-danger-bg px-2 text-caption font-medium text-danger-text disabled:opacity-40 touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
                         >
                           {t("common.confirm")}
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="h-7 rounded-full px-2 text-[11px] text-text-muted hover:bg-bg-input touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
+                          className="h-7 rounded-full px-2 text-caption text-text-muted hover:bg-bg-input touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
                         >
                           {t("common.cancel")}
                         </button>
@@ -915,8 +915,8 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
 
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.lookupHistoryRetention")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.general.lookupHistoryRetentionHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.lookupHistoryRetention")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.general.lookupHistoryRetentionHint")}</p>
         </div>
         <Select
           className={ROW_CONTROL_WIDTH}
@@ -941,8 +941,8 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
 
       <div className={`${SETTINGS_ROW} border-t border-black/10`}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.learner.profileSoftLimit")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.learner.profileSoftLimitHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.learner.profileSoftLimit")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.learner.profileSoftLimitHint")}</p>
         </div>
         <Stepper
           label={t("settings.learner.profileSoftLimit")}
@@ -958,8 +958,8 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
 
       <div className={`${SETTINGS_ROW} border-t border-black/10`}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.coverage.countFamiliar")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.coverage.countFamiliarHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.coverage.countFamiliar")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.coverage.countFamiliarHint")}</p>
         </div>
         <Toggle
           checked={countFamiliarFrom(settings)}
@@ -972,8 +972,8 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
 
       <div className={`${SETTINGS_ROW} border-t border-black/10`}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.coverage.showOnShelf")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.coverage.showOnShelfHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.coverage.showOnShelf")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.coverage.showOnShelfHint")}</p>
         </div>
         <Toggle
           checked={shelfCoverageFrom(settings)}
@@ -986,13 +986,13 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
 
       <div className={`${SETTINGS_ROW} border-t border-black/10`}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.coverage.clearProfile")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.coverage.clearProfileHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.coverage.clearProfile")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.coverage.clearProfileHint")}</p>
         </div>
         <button
           type="button"
           onClick={() => setClearingProfile(true)}
-          className={`${ROW_CONTROL_WIDTH} inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-danger-border text-[14px] font-medium text-danger-text transition-colors hover:bg-danger-bg`}
+          className={`${ROW_CONTROL_WIDTH} inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-danger-border text-callout font-medium text-danger-text transition-colors hover:bg-danger-bg`}
         >
           {t("settings.coverage.clearProfileAction")}
         </button>

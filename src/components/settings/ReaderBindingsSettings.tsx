@@ -122,8 +122,8 @@ export default function ReaderBindingsSettings({
 
   return (
     <div className="mt-4 border-t border-border-light pt-4">
-      <p className="text-[12px] font-medium text-text-primary">{t("settings.tools.bindings.title")}</p>
-      <p className="mt-1 text-[11px] leading-[18px] text-text-muted">{t("settings.tools.bindings.hint")}</p>
+      <p className="text-caption font-medium text-text-primary">{t("settings.tools.bindings.title")}</p>
+      <p className="mt-1 text-caption leading-[18px] text-text-muted">{t("settings.tools.bindings.hint")}</p>
       <div className="mt-3 space-y-2">
         {value.map((binding, index) => (
           <div key={`${binding.actionId}:${index}`} className="rounded-md border border-border-light px-3 py-2">
@@ -137,7 +137,7 @@ export default function ReaderBindingsSettings({
               <button
                 type="button"
                 onClick={() => setRecording(recording === index ? null : index)}
-                className={`flex h-8 min-w-[120px] items-center justify-center gap-1.5 rounded-full border px-2 text-[11px] touch:h-11 ${recording === index ? "border-accent bg-accent-bg text-accent-text" : "border-border text-text-secondary"}`}
+                className={`flex h-8 min-w-[120px] items-center justify-center gap-1.5 rounded-full border px-2 text-caption touch:h-11 ${recording === index ? "border-accent bg-accent-bg text-accent-text" : "border-border text-text-secondary"}`}
               >
                 <Keyboard size={13} />
                 {recording === index ? t("settings.tools.bindings.recording") : formatReaderBinding(binding.trigger, i18n.language)}
@@ -147,7 +147,7 @@ export default function ReaderBindingsSettings({
                   key={click.trigger}
                   type="button"
                   onClick={() => setClickTrigger(index, click)}
-                  className="h-8 shrink-0 rounded-full border border-border px-2 text-[11px] text-text-secondary hover:bg-bg-input touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
+                  className="h-8 shrink-0 rounded-full border border-border px-2 text-caption text-text-secondary hover:bg-bg-input touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
                 >{t(`settings.tools.bindings.${click.label}`)}</button>
               ))}
               <button
@@ -157,7 +157,7 @@ export default function ReaderBindingsSettings({
                 className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-danger-bg hover:text-danger-text touch:size-11"
               ><Trash2 size={13} /></button>
             </div>
-            {errors[index] && <p className="mt-1 text-[10px] text-danger-text">{errors[index]}</p>}
+            {errors[index] && <p className="mt-1 text-caption text-danger-text">{errors[index]}</p>}
           </div>
         ))}
       </div>

@@ -543,7 +543,7 @@ export default function ReadingSettings({
     <div>
       {/* 排版 — everything about how a page of text looks: theme, font, size,
           spacing, margins. No divider above it; it is the first group. */}
-      <div className="mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
+      <div className="mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
         {t("settings.layout.groupTypography")}
       </div>
       <div className="settings-divider h-px bg-border-light" />
@@ -552,8 +552,8 @@ export default function ReadingSettings({
           wraps under its label, and spreads across the line once it has. */}
       <div className="settings-row flex items-center justify-between gap-x-4 gap-y-2.5 min-h-[88px] py-2 max-md:flex-wrap">
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.theme")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.themeHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.theme")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.themeHint")}</p>
         </div>
         <div className="grid grid-cols-6 gap-1 shrink-0 max-md:grow">
           {READER_THEME_OPTIONS.map((theme) => (
@@ -576,7 +576,7 @@ export default function ReadingSettings({
               >
                 {readerTheme === theme.value && <Check size={14} className={theme.checkClass} />}
               </span>
-              <span className="text-[10px] font-medium text-text-muted leading-none">{t(theme.labelKey)}</span>
+              <span className="text-micro font-medium text-text-muted leading-none">{t(theme.labelKey)}</span>
             </button>
           ))}
         </div>
@@ -615,8 +615,8 @@ export default function ReadingSettings({
       {/* Font Family */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.fontFamily")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.fontFamilyHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.fontFamily")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.fontFamilyHint")}</p>
         </div>
         <Select
           className={ROW_CONTROL_WIDTH}
@@ -630,8 +630,8 @@ export default function ReadingSettings({
           成链，不能共用一个下拉。 */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.cjkFontFamily")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.cjkFontFamilyHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.cjkFontFamily")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.cjkFontFamilyHint")}</p>
         </div>
         <Select
           className={ROW_CONTROL_WIDTH}
@@ -649,8 +649,8 @@ export default function ReadingSettings({
         <div className="settings-row border-t border-border-light py-3">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <p className="text-[13px] font-medium text-text-primary">{t("settings.layout.customFonts")}</p>
-              <p className="mt-0.5 text-[11px] leading-[17px] text-text-muted">{t("settings.layout.customFontsHint")}</p>
+              <p className="text-body font-medium text-text-primary">{t("settings.layout.customFonts")}</p>
+              <p className="mt-0.5 text-caption leading-[17px] text-text-muted">{t("settings.layout.customFontsHint")}</p>
             </div>
             <button
               type="button"
@@ -672,7 +672,7 @@ export default function ReadingSettings({
                   setFontBusy(false);
                 }
               }}
-              className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border px-2.5 text-[11px] font-medium text-text-secondary hover:bg-bg-input disabled:opacity-50 touch:h-11"
+              className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border px-2.5 text-caption font-medium text-text-secondary hover:bg-bg-input disabled:opacity-50 touch:h-11"
             >
               <Download size={13} />
               {t("settings.layout.importFonts")}
@@ -682,7 +682,7 @@ export default function ReadingSettings({
             <div className="mt-3 space-y-1.5">
               {customFonts.map((font) => (
                 <div key={font.id} className="flex min-h-9 items-center justify-between gap-3 rounded-md bg-bg-input px-3">
-                  <span className="min-w-0 truncate text-[12px] text-text-primary" style={{ fontFamily: customFontFamily(font.id) }}>
+                  <span className="min-w-0 truncate text-caption text-text-primary" style={{ fontFamily: customFontFamily(font.id) }}>
                     {font.family_name}
                   </span>
                   <button
@@ -731,7 +731,7 @@ export default function ReadingSettings({
             </div>
           )}
           {fontError && (
-            <p role="alert" className="mt-2 text-[11px] leading-4 text-danger-text">
+            <p role="alert" className="mt-2 text-caption leading-4 text-danger-text">
               {fontError}
             </p>
           )}
@@ -740,16 +740,16 @@ export default function ReadingSettings({
       {/* Font Size */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.fontSize")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.fontSizeHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.fontSize")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.fontSizeHint")}</p>
         </div>
         <Stepper label={t("settings.layout.fontSize")} value={fontSize} onChange={setFontSize} {...numberRow("font_size", fontSize)} suffix="px" min={FONT_SIZE_MIN} max={FONT_SIZE_MAX} />
       </div>
       {/* Shrink the font on narrow windows */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.narrowFontShrink")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.narrowFontShrinkHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.narrowFontShrink")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.narrowFontShrinkHint")}</p>
         </div>
         <Toggle
           label={t("settings.layout.narrowFontShrink")}
@@ -765,14 +765,14 @@ export default function ReadingSettings({
           一句说明；一旦手输数字就接管成具体值，再想回自动点行尾的链接。 */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.lineSpacing")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.lineSpacing")}</p>
+          <p className="text-caption text-text-muted mt-0.5">
             {isAutoLineSpacing(lineSpacing) ? t("settings.layout.lineSpacingAutoHint") : t("settings.layout.lineSpacingHint")}
           </p>
           {!isAutoLineSpacing(lineSpacing) && (
             <button
               type="button"
-              className="mt-1 text-[12px] text-accent-text underline underline-offset-2"
+              className="mt-1 text-caption text-accent-text underline underline-offset-2"
               onClick={() => { setLineSpacing("auto"); void persist({ line_spacing: "auto" }, { toast: true }); }}
             >
               {t("settings.layout.lineSpacingUseAuto")}
@@ -802,26 +802,26 @@ export default function ReadingSettings({
       {/* Character Spacing */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.charSpacing")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.charSpacingHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.charSpacing")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.charSpacingHint")}</p>
         </div>
         <Stepper label={t("settings.layout.charSpacing")} value={charSpacing} onChange={setCharSpacing} {...numberRow("char_spacing", charSpacing)} suffix="%" min={-5} max={20} />
       </div>
       {/* Word Spacing */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.wordSpacing")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.wordSpacingHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.wordSpacing")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.wordSpacingHint")}</p>
         </div>
         <Stepper label={t("settings.layout.wordSpacing")} value={wordSpacing} onChange={setWordSpacing} {...numberRow("word_spacing", wordSpacing)} suffix="%" min={-10} max={50} />
       </div>
       {/* Margins */}
       <div className="settings-row border-y border-border-light py-4">
-        <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.paragraph")}</p>
+        <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.paragraph")}</p>
         <div className="mt-3 flex items-center justify-between gap-4">
           <div>
-            <p className="text-[14px] font-medium text-text-primary">{t("settings.layout.justify")}</p>
-            <p className="mt-0.5 text-[12px] text-text-muted">{t("settings.layout.justifyHint")}</p>
+            <p className="text-callout font-medium text-text-primary">{t("settings.layout.justify")}</p>
+            <p className="mt-0.5 text-caption text-text-muted">{t("settings.layout.justifyHint")}</p>
           </div>
           <Toggle label={t("settings.layout.justify")} checked={textJustification} onChange={(value) => {
             setTextJustification(value); void persist({ text_justification: String(value) }, { toast: true });
@@ -829,8 +829,8 @@ export default function ReadingSettings({
         </div>
         <div className="mt-3 flex items-center justify-between gap-4">
           <div>
-            <p className="text-[14px] font-medium text-text-primary">{t("settings.layout.firstLineIndent")}</p>
-            <p className="mt-0.5 text-[12px] text-text-muted">{t("settings.layout.firstLineIndentHint")}</p>
+            <p className="text-callout font-medium text-text-primary">{t("settings.layout.firstLineIndent")}</p>
+            <p className="mt-0.5 text-caption text-text-muted">{t("settings.layout.firstLineIndentHint")}</p>
           </div>
           <Toggle label={t("settings.layout.firstLineIndent")} checked={firstLineIndent} onChange={(value) => {
             const next = withFirstLineIndent(value, { paragraphSpacing, firstLineIndent });
@@ -843,7 +843,7 @@ export default function ReadingSettings({
           }} />
         </div>
         <div className="mt-3">
-          <p className="text-[14px] font-medium text-text-primary">{t("settings.layout.paragraphSpacing")}</p>
+          <p className="text-callout font-medium text-text-primary">{t("settings.layout.paragraphSpacing")}</p>
           <div className="mt-2 grid grid-cols-5 gap-1 rounded-lg bg-bg-input p-1" role="group" aria-label={t("settings.layout.paragraphSpacing")}>
             {(["original", "none", "compact", "comfortable", "loose"] as const).map((value) => (
               <button key={value} type="button" aria-pressed={paragraphSpacing === value} onClick={() => {
@@ -854,17 +854,17 @@ export default function ReadingSettings({
                   paragraph_spacing: next.paragraphSpacing,
                   first_line_indent: String(next.firstLineIndent),
                 }, { toast: true });
-              }} className={`h-8 rounded-full text-[12px] touch:h-11 ${paragraphSpacing === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted hover:text-text-primary"}`}>
+              }} className={`h-8 rounded-full text-caption touch:h-11 ${paragraphSpacing === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted hover:text-text-primary"}`}>
                 {t(`readerSettings.paragraphSpacing.${value}`)}
               </button>
             ))}
           </div>
-          {paragraphSpacing === "original" && <p className="mt-1.5 text-[12px] text-text-muted">{t("settings.layout.publisherDefault")}</p>}
+          {paragraphSpacing === "original" && <p className="mt-1.5 text-caption text-text-muted">{t("settings.layout.publisherDefault")}</p>}
         </div>
         {/* 互斥说明。不禁用对方控件——禁用会读成「坏了」；直接改掉再解释一句，
             用户能看懂刚才发生了什么。 */}
         {paragraphStyleMode({ paragraphSpacing, firstLineIndent }) !== "neutral" && (
-          <p className="mt-2 text-[12px] leading-[18px] text-text-muted">
+          <p className="mt-2 text-caption leading-[18px] text-text-muted">
             {t(paragraphStyleMode({ paragraphSpacing, firstLineIndent }) === "indent"
               ? "settings.layout.paragraphExclusive.indent"
               : "settings.layout.paragraphExclusive.spacing")}
@@ -873,23 +873,23 @@ export default function ReadingSettings({
       </div>
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.margins")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.marginsHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.margins")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.marginsHint")}</p>
         </div>
         <Stepper label={t("settings.layout.margins")} value={margins} onChange={setMargins} {...numberRow("margins", margins)} suffix="%" min={0} max={30} />
       </div>
       {/* 翻页与进度 — the five "set once and forget" rows Aa used to duplicate
           as per-book overrides. This section is now their only home; Aa keeps
           nothing of its own for any of them. */}
-      <div className="mt-8 mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
+      <div className="mt-8 mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
         {t("settings.layout.groupPageFlow")}
       </div>
       <div className="settings-divider h-px bg-border-light" />
       {/* Default Page Flow */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.readingMode")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.readingModeHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.readingMode")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.readingModeHint")}</p>
         </div>
         <Select
           className={ROW_CONTROL_WIDTH}
@@ -908,8 +908,8 @@ export default function ReadingSettings({
       {/* Default Page Layout */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.pageLayout")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.pageLayoutHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.pageLayout")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.pageLayoutHint")}</p>
         </div>
         <Select
           className={ROW_CONTROL_WIDTH}
@@ -928,8 +928,8 @@ export default function ReadingSettings({
       {/* Page-turn Animation */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.pageTurnAnimation")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.pageTurnAnimationHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.pageTurnAnimation")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.pageTurnAnimationHint")}</p>
         </div>
         <Select
           className={ROW_CONTROL_WIDTH}
@@ -954,8 +954,8 @@ export default function ReadingSettings({
       {coarsePointer && (
         <div className={SETTINGS_ROW}>
           <div className={SETTINGS_ROW_TEXT}>
-            <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.oneHandMode")}</p>
-            <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.oneHandModeHint")}</p>
+            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.oneHandMode")}</p>
+            <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.oneHandModeHint")}</p>
           </div>
           <Toggle
             label={t("settings.layout.oneHandMode")}
@@ -972,8 +972,8 @@ export default function ReadingSettings({
       {!coarsePointer && (
         <div className={SETTINGS_ROW}>
           <div className={SETTINGS_ROW_TEXT}>
-            <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.edgePeek")}</p>
-            <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.edgePeekHint")}</p>
+            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.edgePeek")}</p>
+            <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.edgePeekHint")}</p>
           </div>
           <Toggle
             label={t("settings.layout.edgePeek")}
@@ -1003,8 +1003,8 @@ export default function ReadingSettings({
       <>
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.previousPageBinding")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("readerSettings.pageTurnBindingsHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.previousPageBinding")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("readerSettings.pageTurnBindingsHint")}</p>
         </div>
         <PageTurnBindingButton
           direction="previous"
@@ -1025,7 +1025,7 @@ export default function ReadingSettings({
       {/* Next-page Control */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.nextPageBinding")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.nextPageBinding")}</p>
         </div>
         <PageTurnBindingButton
           direction="next"
@@ -1050,8 +1050,8 @@ export default function ReadingSettings({
           reads better as chips than as a stack of on/off switches. */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.progressDisplay")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.progressDisplayHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.progressDisplay")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.progressDisplayHint")}</p>
         </div>
         <div className="flex flex-wrap justify-end gap-1.5 shrink-0">
           {(
@@ -1070,7 +1070,7 @@ export default function ReadingSettings({
                 chip.setter(next);
                 void persist({ [chip.settingKey]: String(next) }, { toast: true });
               }}
-              className={`h-8 rounded-full border px-3 text-[12px] font-medium transition-colors touch:h-11 ${
+              className={`h-8 rounded-full border px-3 text-caption font-medium transition-colors touch:h-11 ${
                 chip.checked
                   ? "border-accent bg-accent-bg text-accent-text"
                   : "border-border text-text-secondary hover:border-accent/50"
@@ -1083,15 +1083,15 @@ export default function ReadingSettings({
       </div>
       {/* 行为 — reading behavior that isn't about how a page looks. Moved in
           from 通用, which had nothing else in common with these two rows. */}
-      <div className="mt-8 mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
+      <div className="mt-8 mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
         {t("settings.layout.groupBehavior")}
       </div>
       <div className="settings-divider h-px bg-border-light" />
       {/* Auto Save */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.autoSave")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.autoSaveHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.autoSave")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.reading.autoSaveHint")}</p>
         </div>
         <Toggle
           label={t("settings.reading.autoSave")}
@@ -1105,8 +1105,8 @@ export default function ReadingSettings({
       {/* Skip front matter on first open */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.skipFrontMatter")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.skipFrontMatterHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.skipFrontMatter")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.reading.skipFrontMatterHint")}</p>
         </div>
         <Toggle
           label={t("settings.reading.skipFrontMatter")}
@@ -1121,15 +1121,15 @@ export default function ReadingSettings({
           "不再显示开书卡" button and this row write the same
           `book_open_card_enabled` key, so they never need to be told apart:
           `useSettings`'s shared change bus keeps them in sync on its own. */}
-      <div className="mt-8 mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
+      <div className="mt-8 mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
         {t("settings.layout.groupOpenCard")}
       </div>
       <div className="settings-divider h-px bg-border-light" />
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("bookOpenCard.settingsTitle")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("bookOpenCard.settingsBody")}</p>
-          <p className="text-[11px] text-text-muted mt-1">
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("bookOpenCard.settingsTitle")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("bookOpenCard.settingsBody")}</p>
+          <p className="text-caption text-text-muted mt-1">
             {bookOpenCardEnabled ? t("bookOpenCard.settingsMetaOn") : t("bookOpenCard.settingsMetaOff")}
           </p>
         </div>
@@ -1144,7 +1144,7 @@ export default function ReadingSettings({
       </div>
       {/* 学习辅助 — Aa keeps its own jump-link to this same sub-page; this is
           the other entry point, for someone who never opened Aa at all. */}
-      <div className="mt-8 mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
+      <div className="mt-8 mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
         {t("settings.layout.groupLearningAid")}
       </div>
       <div className="settings-divider h-px bg-border-light" />
@@ -1156,8 +1156,8 @@ export default function ReadingSettings({
         className="settings-row group flex min-h-[73px] py-3 w-full items-center justify-between gap-4 text-left md:min-h-[54px]"
       >
         <span className="min-w-0">
-          <span className="block text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.passiveVocab.title")}</span>
-          <span className="mt-0.5 block truncate text-[12px] text-text-muted">
+          <span className="block text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.passiveVocab.title")}</span>
+          <span className="mt-0.5 block truncate text-caption text-text-muted">
             {formatPassiveVocabSummary(parsePassiveVocabSettings(settings), (key, params) => t(key, params))}
           </span>
         </span>
@@ -1167,22 +1167,22 @@ export default function ReadingSettings({
           which vocabulary assist above promises never to do. */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.pregloss.title")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.pregloss.hint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.pregloss.title")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.reading.pregloss.hint")}</p>
         </div>
         <Toggle label={t("settings.reading.pregloss.title")} checked={preglossEnabled} onChange={setPregloss} />
       </div>
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.sentenceGloss.title")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.sentenceGloss.hint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.sentenceGloss.title")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.reading.sentenceGloss.hint")}</p>
         </div>
         <Toggle label={t("settings.reading.sentenceGloss.title")} checked={sentenceGlossEnabled} onChange={setSentenceGloss} />
       </div>
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.weave.title")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reading.weave.hint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.weave.title")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.reading.weave.hint")}</p>
         </div>
         <Toggle label={t("settings.reading.weave.title")} checked={weaveEnabled} onChange={setWeave} />
       </div>
@@ -1191,8 +1191,8 @@ export default function ReadingSettings({
       {weaveEnabled && (
         <div className="settings-row flex items-center justify-between gap-4 pb-3">
           <div className="min-w-0">
-            <p className="text-[13px] font-medium text-text-primary">{t("settings.reading.weave.limit", { percent: weavePercent })}</p>
-            <p className="mt-0.5 text-[11px] leading-[17px] text-text-muted">{t("settings.reading.weave.limitHint")}</p>
+            <p className="text-body font-medium text-text-primary">{t("settings.reading.weave.limit", { percent: weavePercent })}</p>
+            <p className="mt-0.5 text-caption leading-[17px] text-text-muted">{t("settings.reading.weave.limitHint")}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1 rounded-lg bg-bg-input p-1">
             <button
@@ -1208,7 +1208,7 @@ export default function ReadingSettings({
             <span
               role="status"
               aria-label={t("settings.reading.weave.limit", { percent: weavePercent })}
-              className="min-w-[44px] text-center text-[14px] font-semibold text-text-primary tabular-nums"
+              className="min-w-[44px] text-center text-callout font-semibold text-text-primary tabular-nums"
             >
               {weavePercent}%
             </span>
@@ -1229,8 +1229,8 @@ export default function ReadingSettings({
       <div className="border-t border-border-light">
         <div className={SETTINGS_ROW}>
           <div className={SETTINGS_ROW_TEXT}>
-            <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.restoreDefaults")}</p>
-            <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.restoreDefaultsHint")}</p>
+            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.restoreDefaults")}</p>
+            <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.restoreDefaultsHint")}</p>
           </div>
           <Button variant="secondary" size="sm" onClick={() => { setRestoreError(null); setRestoreConfirm(true); }}>
             <RotateCcw size={13} />
@@ -1238,7 +1238,7 @@ export default function ReadingSettings({
           </Button>
         </div>
         {restoreError && (
-          <p role="alert" className="-mt-1 pb-3 text-[12px] leading-[18px] text-danger-text">
+          <p role="alert" className="-mt-1 pb-3 text-caption leading-[18px] text-danger-text">
             {restoreError}
           </p>
         )}

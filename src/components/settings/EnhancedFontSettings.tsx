@@ -67,23 +67,23 @@ export default function EnhancedFontSettings() {
   return <section className="settings-row border-t border-border-light py-4">
     <div className="flex items-center justify-between gap-4">
       <div>
-        <p className="text-[14px] font-medium text-text-primary">{t("settings.enhancedFonts.title")}</p>
-        <p className="mt-0.5 text-[12px] text-text-muted">{t("settings.enhancedFonts.hint")}</p>
+        <p className="text-callout font-medium text-text-primary">{t("settings.enhancedFonts.title")}</p>
+        <p className="mt-0.5 text-caption text-text-muted">{t("settings.enhancedFonts.hint")}</p>
       </div>
       <Toggle label={t("settings.enhancedFonts.title")} checked={Boolean(status?.enabled)} disabled={busy || !value || packageUnavailable} onChange={(enabled) => { void apply(enabled); }} />
     </div>
-    {total ? <p className="mt-2 text-[11px] text-text-muted">{t("settings.enhancedFonts.size", { size: (total / 1024 / 1024).toFixed(1) })}</p> : null}
+    {total ? <p className="mt-2 text-caption text-text-muted">{t("settings.enhancedFonts.size", { size: (total / 1024 / 1024).toFixed(1) })}</p> : null}
     {(status?.state === "downloading" || status?.state === "verifying") && <div className="mt-3" role="status">
       <div className="h-1.5 overflow-hidden rounded-full bg-bg-input"><div className="h-full bg-accent" style={{ width: `${status.state === "verifying" ? 100 : progress}%` }} /></div>
-      <p className="mt-1 text-[11px] text-text-muted">{status.state === "verifying" ? t("settings.enhancedFonts.verifying") : t("settings.enhancedFonts.downloading", { progress })}</p>
+      <p className="mt-1 text-caption text-text-muted">{status.state === "verifying" ? t("settings.enhancedFonts.verifying") : t("settings.enhancedFonts.downloading", { progress })}</p>
     </div>}
-    {packageUnavailable && <p className="mt-2 text-[11px] text-text-muted">{t("settings.enhancedFonts.unavailable")}</p>}
-    {failed && <p role="alert" className="mt-2 text-[11px] text-danger-text">{t("settings.enhancedFonts.failed")}</p>}
+    {packageUnavailable && <p className="mt-2 text-caption text-text-muted">{t("settings.enhancedFonts.unavailable")}</p>}
+    {failed && <p role="alert" className="mt-2 text-caption text-danger-text">{t("settings.enhancedFonts.failed")}</p>}
     {status?.state === "disabled_retained" && <div className="mt-3 rounded-lg bg-bg-input p-3">
-      <p className="text-[11px] text-text-muted">{t("settings.enhancedFonts.retained")}</p>
-      {!confirmRemove ? <button type="button" className="mt-2 text-[11px] text-danger-text underline" onClick={() => setConfirmRemove(true)}>{t("settings.enhancedFonts.remove")}</button> : <div className="mt-2 flex items-center justify-end gap-2">
-        <button type="button" className="text-[11px] text-text-muted" onClick={() => setConfirmRemove(false)}>{t("common.cancel")}</button>
-        <button type="button" className="rounded-md bg-danger px-2 py-1 text-[11px] text-white" onClick={() => { setBusy(true); void invoke<Availability>("enhanced_font_remove").then((next) => { setValue(next); installEnhancedFontFace(null); setConfirmRemove(false); }).catch(() => setFailed(true)).finally(() => setBusy(false)); }}>{t("settings.enhancedFonts.confirmRemove")}</button>
+      <p className="text-caption text-text-muted">{t("settings.enhancedFonts.retained")}</p>
+      {!confirmRemove ? <button type="button" className="mt-2 text-caption text-danger-text underline" onClick={() => setConfirmRemove(true)}>{t("settings.enhancedFonts.remove")}</button> : <div className="mt-2 flex items-center justify-end gap-2">
+        <button type="button" className="text-caption text-text-muted" onClick={() => setConfirmRemove(false)}>{t("common.cancel")}</button>
+        <button type="button" className="rounded-md bg-danger px-2 py-1 text-caption text-white" onClick={() => { setBusy(true); void invoke<Availability>("enhanced_font_remove").then((next) => { setValue(next); installEnhancedFontFace(null); setConfirmRemove(false); }).catch(() => setFailed(true)).finally(() => setBusy(false)); }}>{t("settings.enhancedFonts.confirmRemove")}</button>
       </div>}
     </div>}
   </section>;

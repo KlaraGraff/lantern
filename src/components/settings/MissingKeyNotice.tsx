@@ -42,14 +42,14 @@ export default function MissingKeyNotice({
 
   return (
     <section className="mt-3 rounded-lg border border-warning/30 bg-warning/[0.07] px-3.5 py-3.5">
-      <h4 className="flex items-start gap-2 text-[13px] font-medium leading-5 text-warning">
+      <h4 className="flex items-start gap-2 text-body font-medium leading-5 text-warning">
         <KeyRound size={15} className="mt-0.5 shrink-0" />
         {t("settings.ai.missingKey.title", { name })}
       </h4>
-      <p className="mt-2 text-[11.5px] leading-[1.7] text-text-secondary">
+      <p className="mt-2 text-caption leading-[1.7] text-text-secondary">
         {t("settings.ai.missingKey.body")}
       </p>
-      <p className="mt-2 rounded-md bg-warning/10 px-2.5 py-1.5 text-[11px] leading-5 text-warning">
+      <p className="mt-2 rounded-md bg-warning/10 px-2.5 py-1.5 text-caption leading-5 text-warning">
         {t("settings.ai.missingKey.observation", { name })}
       </p>
 
@@ -59,7 +59,7 @@ export default function MissingKeyNotice({
           about the key. See missing-key.ts for why the states stay distinct
           in code even though two of them look identical on screen. */}
       {state.kind === "inferred" && (
-        <p className="mt-2 text-[11.5px] leading-[1.7] text-text-secondary">
+        <p className="mt-2 text-caption leading-[1.7] text-text-secondary">
           {t("settings.ai.missingKey.evidence", { peer: state.peer })}
         </p>
       )}
@@ -72,7 +72,7 @@ export default function MissingKeyNotice({
       >
         {t("settings.ai.missingKey.enterKey")}
       </Button>
-      <p className="mt-1.5 text-[11px] leading-[1.65] text-text-muted">
+      <p className="mt-1.5 text-caption leading-[1.65] text-text-muted">
         {t("settings.ai.missingKey.enterKeyHint")}
       </p>
 
@@ -86,7 +86,7 @@ export default function MissingKeyNotice({
         <RefreshCw size={14} />
         {t("settings.ai.missingKey.recheck")}
       </Button>
-      <p className="mt-1.5 text-[11px] leading-[1.65] text-text-muted">
+      <p className="mt-1.5 text-caption leading-[1.65] text-text-muted">
         {t("settings.ai.missingKey.recheckHint")}
       </p>
     </section>

@@ -183,7 +183,7 @@ function OpacityField({
 
   return (
     <div className="flex shrink-0 items-center gap-1.5">
-      <span className="text-[11px] text-text-muted">{label}</span>
+      <span className="text-caption text-text-muted">{label}</span>
       <div className="relative">
         <input
           value={draft}
@@ -206,9 +206,9 @@ function OpacityField({
             const typed = Number.parseInt(draft, 10);
             onChange(clampOpacity((Number.isNaN(typed) ? value : typed) + step));
           }}
-          className="field-soft h-7 w-14 rounded-md bg-bg-input pl-2 pr-5 text-[11px] tabular-nums text-text-primary outline-none"
+          className="field-soft h-7 w-14 rounded-md bg-bg-input pl-2 pr-5 text-caption tabular-nums text-text-primary outline-none"
         />
-        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-text-muted">%</span>
+        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-caption text-text-muted">%</span>
       </div>
     </div>
   );
@@ -301,7 +301,7 @@ function CustomColorButton({
               event.preventDefault();
               commitHex();
             }}
-            className="field-soft h-7 w-[88px] rounded-md bg-bg-input px-2 font-mono text-[11px] uppercase text-text-primary outline-none"
+            className="field-soft h-7 w-[88px] rounded-md bg-bg-input px-2 font-mono text-caption uppercase text-text-primary outline-none"
           />
         </div>
       )}</Presence>
@@ -323,7 +323,7 @@ function TreatmentToggle({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`h-8 rounded-full border px-3 text-[11px] font-medium transition-colors touch:h-11 ${
+      className={`h-8 rounded-full border px-3 text-caption font-medium transition-colors touch:h-11 ${
         active
           ? "border-accent bg-accent-bg text-accent-text"
           : "border-border bg-bg-surface text-text-secondary hover:bg-bg-input"
@@ -354,7 +354,7 @@ function SamplePane({
 
   return (
     <div
-      className="min-w-0 rounded-md px-3 py-2.5 text-[12px] leading-[21px]"
+      className="min-w-0 rounded-md px-3 py-2.5 text-caption leading-[21px]"
       style={{ backgroundColor: body, color: text }}
     >
       {parts.map((part, index) => (index % 2 === 0
@@ -398,8 +398,8 @@ function StyleControls({
         <div role="status" className="flex items-start gap-2 rounded-md border border-accent/25 bg-accent-bg px-3 py-2.5">
           <AlertTriangle size={14} className="mt-0.5 shrink-0 text-accent-text" />
           <div className="min-w-0 space-y-1.5">
-            <p className="text-[11px] leading-[17px] text-text-secondary">{t("settings.tools.markers.collision")}</p>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-primary">
+            <p className="text-caption leading-[17px] text-text-secondary">{t("settings.tools.markers.collision")}</p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-text-primary">
               {collisions.map((id) => (
                 <span key={id} style={systemMarkCss(systemMark[id], chipBackdrop)}>{t(MARK_LABEL_KEY[id])}</span>
               ))}
@@ -412,10 +412,10 @@ function StyleControls({
         <div role="status" className="flex items-start gap-2 rounded-md border border-accent/25 bg-accent-bg px-3 py-2.5">
           <AlertTriangle size={14} className="mt-0.5 shrink-0 text-accent-text" />
           <div className="min-w-0 space-y-1.5">
-            <p className="text-[11px] leading-[17px] text-text-secondary">{t("settings.tools.markers.invisible")}</p>
+            <p className="text-caption leading-[17px] text-text-secondary">{t("settings.tools.markers.invisible")}</p>
             {/* Named on their own paper: the complaint is about a page colour, and
                 the page colour is the part a name alone does not convey. */}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption">
               {invisibleOn.map((theme) => {
                 const { body, text } = getThemeStyles(theme);
                 return (
@@ -434,7 +434,7 @@ function StyleControls({
       )}
 
       <div>
-        <p className="mb-2 text-[11px] text-text-muted">{t("settings.tools.markers.treatments")}</p>
+        <p className="mb-2 text-caption text-text-muted">{t("settings.tools.markers.treatments")}</p>
         <div className="flex flex-wrap gap-2">
           <TreatmentToggle active={value.background} onClick={() => update("background", !value.background)}>
             {t("settings.tools.markers.background")}
@@ -450,8 +450,8 @@ function StyleControls({
 
       <div className="flex items-center justify-between gap-4">
         <div>
-          <p className="text-[11px] font-medium text-text-primary">{t("settings.tools.markers.font")}</p>
-          <p className="text-[10px] leading-4 text-text-muted">{t("settings.tools.markers.fontHint")}</p>
+          <p className="text-caption font-medium text-text-primary">{t("settings.tools.markers.font")}</p>
+          <p className="text-caption leading-4 text-text-muted">{t("settings.tools.markers.fontHint")}</p>
         </div>
         <Select className={ROW_CONTROL_WIDTH} value={value.font} onChange={(font) => update("font", font)} options={fontOptions} />
       </div>
@@ -502,12 +502,12 @@ function VisibilitySection({
   return (
     <div className="settings-row border-t border-border-light pt-3 md:pb-3">
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[13px] font-medium text-text-primary">
+        <p className="text-body font-medium text-text-primary">
           {t("settings.tools.markers.visibility.title")}
         </p>
-        <span className="shrink-0 text-[11px] tabular-nums text-text-muted">{summaryLabel}</span>
+        <span className="shrink-0 text-caption tabular-nums text-text-muted">{summaryLabel}</span>
       </div>
-      <p className="mt-0.5 text-[11px] leading-[17px] text-text-muted">
+      <p className="mt-0.5 text-caption leading-[17px] text-text-muted">
         {t("settings.tools.markers.visibility.hint")}
       </p>
 
@@ -519,10 +519,10 @@ function VisibilitySection({
         {visibility.showLookupMarkers && (
           <div className="flex min-h-[52px] items-center gap-3 border-t border-border-light py-3 first:border-t-0">
             <div className="min-w-0 flex-1">
-              <p className={`text-[13px] ${lookupNeverFade ? "text-text-primary" : "text-text-muted"}`}>
+              <p className={`text-body ${lookupNeverFade ? "text-text-primary" : "text-text-muted"}`}>
                 {t("settings.tools.markers.visibility.lookupNeverFade")}
               </p>
-              <p className="text-[11px] leading-[17px] text-text-muted">
+              <p className="text-caption leading-[17px] text-text-muted">
                 {t("settings.tools.markers.visibility.lookupNeverFadeHint")}
               </p>
             </div>
@@ -548,7 +548,7 @@ function VisibilitySection({
                   the page instead of tinting it. */}
               <span
                 aria-hidden
-                className="flex min-w-[88px] shrink-0 items-center justify-center rounded px-2 py-0.5 text-center text-[12px] leading-[18px]"
+                className="flex min-w-[88px] shrink-0 items-center justify-center rounded px-2 py-0.5 text-center text-caption leading-[18px]"
                 style={{ backgroundColor: chipBackdrop, color: chipText }}
               >
                 <span
@@ -562,8 +562,8 @@ function VisibilitySection({
                 </span>
               </span>
               <div className="min-w-0 flex-1">
-                <p className={`text-[13px] ${shown ? "text-text-primary" : "text-text-muted"}`}>{label}</p>
-                <p className="text-[11px] leading-[17px] text-text-muted">{t(row.hintKey)}</p>
+                <p className={`text-body ${shown ? "text-text-primary" : "text-text-muted"}`}>{label}</p>
+                <p className="text-caption leading-[17px] text-text-muted">{t(row.hintKey)}</p>
               </div>
               <Toggle
                 label={label}
@@ -581,7 +581,7 @@ function VisibilitySection({
       {summary.state === "none" && (
         <div role="status" className="mt-2 flex items-start gap-2 rounded-md border border-accent/25 bg-accent-bg px-3 py-2.5">
           <Info size={14} className="mt-0.5 shrink-0 text-accent-text" />
-          <p className="min-w-0 text-[11px] leading-[17px] text-text-secondary">
+          <p className="min-w-0 text-caption leading-[17px] text-text-secondary">
             {t("settings.tools.markers.visibility.allHidden")}
           </p>
         </div>
@@ -658,7 +658,7 @@ export default function MarkerStyleSettings({
                 role="tab"
                 aria-selected={editing === target}
                 onClick={() => setEditing(target)}
-                className={`h-7 rounded-[5px] px-3 text-[11px] font-medium transition-colors ${
+                className={`h-7 rounded-[5px] px-3 text-caption font-medium transition-colors ${
                   editing === target ? "bg-bg-surface text-text-primary shadow-sm" : "text-text-muted hover:text-text-primary"
                 }`}
               >
@@ -700,15 +700,15 @@ export default function MarkerStyleSettings({
       {configuredMarksLookAlike(value) && (
         <div role="status" className="mt-3 flex items-start gap-2 rounded-md border border-accent/25 bg-accent-bg px-3 py-2.5">
           <AlertTriangle size={14} className="mt-0.5 shrink-0 text-accent-text" />
-          <p className="min-w-0 text-[11px] leading-[17px] text-text-secondary">{t("settings.tools.markers.pairCollision")}</p>
+          <p className="min-w-0 text-caption leading-[17px] text-text-secondary">{t("settings.tools.markers.pairCollision")}</p>
         </div>
       )}
 
       {editing === "automatic" && (
         <div className="settings-row flex min-h-[52px] items-center justify-between gap-4 border-b border-border-light py-3">
           <div>
-            <p className="text-[13px] font-medium text-text-primary">{t("settings.tools.markers.automaticFollowsManual")}</p>
-            <p className="text-[11px] leading-[17px] text-text-muted">{t("settings.tools.markers.automaticFollowsManualHint")}</p>
+            <p className="text-body font-medium text-text-primary">{t("settings.tools.markers.automaticFollowsManual")}</p>
+            <p className="text-caption leading-[17px] text-text-muted">{t("settings.tools.markers.automaticFollowsManualHint")}</p>
           </div>
           <Toggle
             label={t("settings.tools.markers.automaticFollowsManual")}
@@ -721,15 +721,15 @@ export default function MarkerStyleSettings({
       {editable && <StyleControls value={edited} onChange={applyEdit} />}
 
       {customFonts.length === 0 && (
-        <p className="border-t border-border-light py-3 text-[10px] leading-4 text-text-muted">
+        <p className="border-t border-border-light py-3 text-caption leading-4 text-text-muted">
           {t("settings.tools.markers.customFontHint")}
         </p>
       )}
 
       <div className="settings-row flex min-h-[52px] items-center justify-between gap-4 border-t border-border-light py-3">
         <div>
-          <p className="text-[13px] font-medium text-text-primary">{t("settings.tools.markers.layoutAffecting")}</p>
-          <p className="text-[11px] leading-[17px] text-text-muted">{t("settings.tools.markers.layoutAffectingHint")}</p>
+          <p className="text-body font-medium text-text-primary">{t("settings.tools.markers.layoutAffecting")}</p>
+          <p className="text-caption leading-[17px] text-text-muted">{t("settings.tools.markers.layoutAffectingHint")}</p>
         </div>
         <Toggle
           label={t("settings.tools.markers.layoutAffecting")}
@@ -773,8 +773,8 @@ export default function MarkerStyleSettings({
             </button>
           )}
           <div>
-            <p className="text-[13px] font-medium text-text-primary">{t("settings.tools.markers.wordScope")}</p>
-            <p className="text-[11px] leading-[17px] text-text-muted">{t("settings.tools.markers.wordScopeHint")}</p>
+            <p className="text-body font-medium text-text-primary">{t("settings.tools.markers.wordScope")}</p>
+            <p className="text-caption leading-[17px] text-text-muted">{t("settings.tools.markers.wordScopeHint")}</p>
           </div>
         </div>
         <Select

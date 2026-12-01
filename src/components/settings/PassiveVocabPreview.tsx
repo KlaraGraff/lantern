@@ -53,8 +53,8 @@ export default function PassiveVocabPreview({ style, limit }: { style: PassiveVo
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[13px] font-medium text-text-primary">{t("settings.passiveVocab.preview")}</p>
-        <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-medium text-success-text">
+        <p className="text-body font-medium text-text-primary">{t("settings.passiveVocab.preview")}</p>
+        <span className="rounded-full bg-success/10 px-2 py-0.5 text-micro font-medium text-success-text">
           {t("settings.passiveVocab.previewSynced")}
         </span>
       </div>
@@ -62,7 +62,7 @@ export default function PassiveVocabPreview({ style, limit }: { style: PassiveVo
         className="rounded-[var(--radius-field)] border border-black/10 px-5 py-6"
         style={{ backgroundColor: "var(--color-reader-paper-bg)", color: PAPER_INK }}
       >
-        <p className="mb-4 text-center font-serif text-[17px] font-semibold leading-[26px]">
+        <p className="mb-4 text-center font-serif text-subhead font-semibold leading-[26px]">
           {t("settings.passiveVocab.previewHeading")}
         </p>
         {/* The margin style is a grid so the rail reads as one continuous
@@ -79,7 +79,7 @@ export default function PassiveVocabPreview({ style, limit }: { style: PassiveVo
             const showMarker = stage === "marker" && line.word !== "";
             return (
               <Fragment key={index}>
-                <p className={`min-w-0 font-serif text-[14px] leading-[26px] ${margin ? "py-[5px]" : ""}`}>
+                <p className={`min-w-0 font-serif text-callout leading-[26px] ${margin ? "py-[5px]" : ""}`}>
                   {line.before}
                   {line.word !== "" && (
                     margin || !showGloss ? (
@@ -94,6 +94,7 @@ export default function PassiveVocabPreview({ style, limit }: { style: PassiveVo
                       // width of a long word, reading as letter-spaced.
                       <ruby className="underline decoration-dotted underline-offset-4 decoration-[1px] [ruby-align:center]">
                         {line.word}
+                        {/* type-scale-exempt: a page drawn at thumbnail scale, its sizes are the miniature of the book's, not interface text */}
                         <rt className="font-sans text-[7px] font-normal leading-none" style={{ color: PAPER_INK_MUTED }}>
                           {gloss}
                         </rt>
@@ -104,6 +105,7 @@ export default function PassiveVocabPreview({ style, limit }: { style: PassiveVo
                 </p>
                 {margin && (
                   <span
+                    /* type-scale-exempt: a page drawn at thumbnail scale, its sizes are the miniature of the book's, not interface text */
                     className="border-l py-[5px] pl-2 text-[10px] leading-[18px]"
                     style={{ borderColor: "rgba(0,0,0,0.12)", color: PAPER_INK_MUTED }}
                   >
@@ -115,7 +117,7 @@ export default function PassiveVocabPreview({ style, limit }: { style: PassiveVo
           })}
         </div>
       </div>
-      <p className="text-[11px] leading-[17px] text-text-muted">{t("settings.passiveVocab.previewHint")}</p>
+      <p className="text-caption leading-[17px] text-text-muted">{t("settings.passiveVocab.previewHint")}</p>
     </div>
   );
 }

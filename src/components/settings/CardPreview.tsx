@@ -444,10 +444,10 @@ export default function CardPreview({
     <div className="flex h-full min-h-0 min-w-0 flex-col lg:sticky lg:top-0">
       <div className="mb-2 flex min-h-8 items-center justify-between gap-3">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.3px] text-text-muted">
+          <p className="text-micro font-semibold uppercase tracking-[0.3px] text-text-muted">
             {t("settings.tools.preview")}
           </p>
-          <p className="text-[10px] text-text-placeholder">
+          <p className="text-caption text-text-placeholder">
             {realResult
               ? t("settings.tools.realPreviewActive")
               : t("settings.tools.localPreviewHint")}
@@ -470,21 +470,21 @@ export default function CardPreview({
             onClick={() => void generateRealPreview()}
             disabled={realLoading}
             title={t("settings.tools.generateRealPreviewHint")}
-            className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-bg-surface px-2.5 text-[11px] font-medium text-text-secondary hover:border-accent disabled:opacity-50 touch:h-11"
+            className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-bg-surface px-2.5 text-caption font-medium text-text-secondary hover:border-accent disabled:opacity-50 touch:h-11"
           >
             {realLoading ? <Loader2 size={13} className="animate-spin" /> : <WandSparkles size={13} />}
             {t("settings.tools.generateRealPreview")}
           </button>
         </div>
       </div>
-      {realError && <p role="alert" className="mb-2 break-words text-[11px] text-danger-text">{realError}</p>}
+      {realError && <p role="alert" className="mb-2 break-words text-caption text-danger-text">{realError}</p>}
       <div
         ref={frameRef}
         className="flex min-h-[460px] min-w-0 flex-1 flex-col items-center gap-3 overflow-hidden rounded-md border border-border bg-bg-muted p-3"
       >
         {showMenu && (
           <div ref={menuRef} className="flex max-w-full shrink-0 flex-col items-center gap-2">
-            <div className="flex items-center gap-2 text-[10px] text-text-muted">
+            <div className="flex items-center gap-2 text-caption text-text-muted">
               <span>{t("settings.tools.menu.previewState")}</span>
               <div className="flex rounded-md bg-bg-input p-0.5">
                 {previewMarkStates.map((state) => (
@@ -493,7 +493,7 @@ export default function CardPreview({
                     type="button"
                     aria-pressed={previewMarkState === state}
                     onClick={() => setPreviewMarkState(state)}
-                    className={`h-7 rounded-sm px-2 text-[10px] font-medium transition-colors ${
+                    className={`h-7 rounded-sm px-2 text-caption font-medium transition-colors ${
                       previewMarkState === state
                         ? "bg-bg-surface text-text-primary shadow-sm"
                         : "text-text-muted hover:text-text-secondary"
@@ -507,7 +507,7 @@ export default function CardPreview({
             {menuItems.length === 0 ? (
               // The reader gets no menu at all in this state, so the preview
               // says why rather than drawing the empty box it would replace.
-              <p className="rounded-md border border-dashed border-border px-3 py-2 text-[11px] text-text-muted">
+              <p className="rounded-md border border-dashed border-border px-3 py-2 text-caption text-text-muted">
                 {t("settings.presets.emptyMenu")}
               </p>
             ) : (
@@ -530,7 +530,7 @@ export default function CardPreview({
                       type="button"
                       tabIndex={-1}
                       data-menu-id={item.id}
-                      className="flex h-8 items-center gap-1.5 rounded-sm px-2 text-[11px] font-medium text-text-secondary"
+                      className="flex h-8 items-center gap-1.5 rounded-sm px-2 text-caption font-medium text-text-secondary"
                       style={highlightedId === item.id ? { outline: "2px solid var(--color-accent)", outlineOffset: "1px" } : undefined}
                     >
                       <Icon size={13} className="text-text-muted" />
@@ -540,7 +540,7 @@ export default function CardPreview({
                       <button
                         type="button"
                         tabIndex={-1}
-                        className="flex h-8 items-center gap-1.5 rounded-sm px-2 text-[11px] font-medium text-text-secondary"
+                        className="flex h-8 items-center gap-1.5 rounded-sm px-2 text-caption font-medium text-text-secondary"
                       >
                         <Highlighter size={13} className="text-text-muted" />
                         {t("contextMenu.removeBookWordMark")}
@@ -555,11 +555,11 @@ export default function CardPreview({
         )}
         {showMenu && customActionTest && (
           <div className="w-full max-w-[520px] rounded-md border border-border bg-bg-surface shadow-context">
-            <div className="flex h-10 items-center gap-2 border-b border-border-light bg-accent-bg px-3 text-[12px] font-medium text-accent-text">
+            <div className="flex h-10 items-center gap-2 border-b border-border-light bg-accent-bg px-3 text-caption font-medium text-accent-text">
               <WandSparkles size={13} />{customActionTest.name}
               {customActionLoading && <Loader2 size={12} className="ml-auto animate-spin" />}
             </div>
-            <p className="max-h-[180px] overflow-y-auto whitespace-pre-wrap px-3 py-3 text-[12px] leading-5 text-text-primary">
+            <p className="max-h-[180px] overflow-y-auto whitespace-pre-wrap px-3 py-3 text-caption leading-5 text-text-primary">
               {customActionResult || t("explain.thinking")}
             </p>
           </div>
@@ -577,7 +577,7 @@ export default function CardPreview({
         ) : (
           // Reading refuses to open a card with nothing in it; an empty shell
           // here would preview a card the reader can never actually get.
-          <p className="max-w-[320px] text-center text-[12px] leading-[1.6] text-text-muted">
+          <p className="max-w-[320px] text-center text-caption leading-[1.6] text-text-muted">
             {t("learningCard.allModulesDisabled")}
           </p>
         )}

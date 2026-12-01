@@ -145,7 +145,7 @@ export default function SelectionMenuSettings({
               {openId === item.id ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
             </button>
           )}
-          <span className={`min-w-0 flex-1 break-words text-[12px] font-medium text-text-primary ${item.enabled ? "" : "opacity-50"}`}>
+          <span className={`min-w-0 flex-1 break-words text-caption font-medium text-text-primary ${item.enabled ? "" : "opacity-50"}`}>
             {label}
           </span>
           {isDraft && (
@@ -248,13 +248,13 @@ export default function SelectionMenuSettings({
   return (
     <div className="min-w-0">
       <div className="pb-2">
-        <h4 className="text-[12px] font-medium text-text-primary">{t(`settings.tools.menu.${kind}`)}</h4>
-        <p className="text-[10px] leading-[1.5] text-text-muted">{t("settings.tools.menu.hint")}</p>
+        <h4 className="text-caption font-medium text-text-primary">{t(`settings.tools.menu.${kind}`)}</h4>
+        <p className="text-caption leading-[1.5] text-text-muted">{t("settings.tools.menu.hint")}</p>
       </div>
       {value.length === 0 && !newAction ? (
         // A collapsed SortableList would read as two stacked borders; the empty
         // state has to look like a row that is deliberately not there.
-        <p className="flex min-h-12 items-center border-y border-border-light py-2 text-[11px] leading-[1.5] text-text-muted">
+        <p className="flex min-h-12 items-center border-y border-border-light py-2 text-caption leading-[1.5] text-text-muted">
           {t("settings.presets.emptyMenu")}
         </p>
       ) : (
@@ -286,7 +286,7 @@ export default function SelectionMenuSettings({
                 setOpenId(id);
               });
             }}
-            className="flex h-8 items-center gap-1.5 rounded-full px-2 text-[11px] font-medium text-accent-text hover:bg-accent-bg touch:h-11"
+            className="flex h-8 items-center gap-1.5 rounded-full px-2 text-caption font-medium text-accent-text hover:bg-accent-bg touch:h-11"
           ><Plus size={13} />{t("settings.tools.custom.addAction")}</button>
         ) : <span />}
         <Button

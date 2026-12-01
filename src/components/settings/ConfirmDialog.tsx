@@ -47,9 +47,9 @@ export default function ConfirmDialog({
         aria-describedby={description ? descriptionId : undefined}
         className="motion-dialog surface-dialog w-[min(420px,calc(100vw-32px))] p-5"
       >
-        <h2 id={titleId} className="break-words text-[15px] font-semibold text-text-primary">{title}</h2>
+        <h2 id={titleId} className="break-words text-subhead font-semibold text-text-primary">{title}</h2>
         {description && (
-          <p id={descriptionId} className="mt-1.5 break-words text-[12px] leading-5 text-text-muted">
+          <p id={descriptionId} className="mt-1.5 break-words text-caption leading-5 text-text-muted">
             {description}
           </p>
         )}

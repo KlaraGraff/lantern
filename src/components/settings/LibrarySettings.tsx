@@ -19,7 +19,7 @@ export default function LibrarySettings(props: SettingsProps) {
 
   return (
     <div>
-      <div className="mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
+      <div className="mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
         {t("settings.library.sourcesGroupHeader")}
       </div>
       <div className="settings-divider h-px bg-border-light" />
@@ -27,7 +27,7 @@ export default function LibrarySettings(props: SettingsProps) {
 
       {platform.hasFolderSync && (
         <>
-          <div className="mt-8 mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
+          <div className="mt-8 mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
             {t("settings.library.syncGroupHeader")}
           </div>
           <div className="settings-divider h-px bg-border-light" />
@@ -40,7 +40,7 @@ export default function LibrarySettings(props: SettingsProps) {
           chooser and a folder the user owns. */}
       {platform.hasFileReveal && (
         <>
-          <div className="mt-8 mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
+          <div className="mt-8 mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
             {t("settings.library.backupGroupHeader")}
           </div>
           <div className="settings-divider h-px bg-border-light" />

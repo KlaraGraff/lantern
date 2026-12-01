@@ -59,7 +59,7 @@ export default function CardModuleRow({
           className={`flex min-w-0 flex-1 items-center gap-2 text-left ${value.enabled ? "" : "opacity-50"}`}
         >
           {open ? <ChevronDown size={14} className="shrink-0 text-text-muted" /> : <ChevronRight size={14} className="shrink-0 text-text-muted" />}
-          <span className="min-w-0 flex-1 break-words text-[12px] font-medium text-text-primary">
+          <span className="min-w-0 flex-1 break-words text-caption font-medium text-text-primary">
             {label}
           </span>
           {unsaved && (
@@ -113,9 +113,9 @@ export default function CardModuleRow({
 
       {open && (
         <div className="ml-8 space-y-2 pb-3 pl-5">
-          <p className="break-words text-[11px] leading-[1.5] text-text-muted">{t(definition.descriptionKey)}</p>
+          <p className="break-words text-caption leading-[1.5] text-text-muted">{t(definition.descriptionKey)}</p>
           <div className="flex min-h-9 items-center justify-between gap-3">
-            <span className="text-[12px] text-text-secondary">{t("settings.tools.expandedByDefault")}</span>
+            <span className="text-caption text-text-secondary">{t("settings.tools.expandedByDefault")}</span>
             <Toggle
               checked={value.defaultExpanded}
               label={t("settings.tools.toggleExpanded", { name: label })}
@@ -123,7 +123,7 @@ export default function CardModuleRow({
             />
           </div>
           <div className="flex min-h-9 items-center justify-between gap-3">
-            <span className="text-[12px] text-text-secondary">{t("settings.tools.moduleDensity")}</span>
+            <span className="text-caption text-text-secondary">{t("settings.tools.moduleDensity")}</span>
             <Select
               className={ROW_CONTROL_WIDTH_CARD}
               value={value.density}

@@ -60,14 +60,14 @@ export default function ReaderBackgroundSettings({ background, pageColor, onChan
     }
   };
 
-  const buttonClass = "flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-[11px] font-medium text-text-secondary hover:bg-bg-input disabled:opacity-50 touch:h-11";
+  const buttonClass = "flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-caption font-medium text-text-secondary hover:bg-bg-input disabled:opacity-50 touch:h-11";
 
   return (
     <div className="settings-row border-b border-border-light py-3">
       <div className="flex items-center justify-between gap-4 min-h-[49px]">
         <div className="min-w-0">
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.background")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.layout.backgroundHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.background")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.backgroundHint")}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {background && (
@@ -120,7 +120,7 @@ export default function ReaderBackgroundSettings({ background, pageColor, onChan
           />
         </div>
       )}
-      {error && <p role="alert" className="mt-2 text-[11px] leading-4 text-danger-text">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-caption leading-4 text-danger-text">{error}</p>}
     </div>
   );
 }
