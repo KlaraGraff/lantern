@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import {
@@ -146,7 +146,7 @@ function notifyPlaceKept(bookId: string) {
  * nothing — which is what makes it safe to press before you know what you want
  * to say.
  */
-export default function ReaderNotesPanel({
+function ReaderNotesPanel({
   bookId,
   currentCfi,
   onNavigate,
@@ -808,3 +808,7 @@ function MarkRowView({
     </article>
   );
 }
+
+// Memoized so a page turn in the reader does not re-render the whole list; the
+// reader keeps this panel's props stable for that (see `tracesVocabProps` and `tracesNotesProps`).
+export default memo(ReaderNotesPanel);
