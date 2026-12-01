@@ -228,11 +228,11 @@ export default function DictionaryCard({
   // hands every tap straight to the lookup, so `useReaderInteractions` drops
   // the `dblclick` before it reaches quick lookup, and a card that told a
   // phone to tap twice would be describing a dead end. The same question is
-  // one row down as a menu item, so the hint points there instead. Above the
+  // the row right under the card (解释), so the hint points there instead. Above the
   // breakpoint a coarse pointer is an iPad, where double-tap does run — it
   // just is not called a double-click; iOS names that gesture 「轻点两下」.
   const aiHint = isNarrow
-    ? t("dictionary.askAiHintMenu", { action: t("readerXray.menuAction") })
+    ? t("dictionary.askAiHintMenu", { action: t("contextMenu.explain") })
     : coarsePointer
       ? t("dictionary.askAiHintTouch")
       : t("dictionary.askAiHint");
