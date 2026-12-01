@@ -205,10 +205,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
         include_str!("../migrations/083_sentence_gloss_cache.sql"),
     ),
     (84, include_str!("../migrations/084_weave.sql")),
-    (
-        85,
-        include_str!("../migrations/085_vocab_confirmed_at.sql"),
-    ),
+    (85, include_str!("../migrations/085_vocab_confirmed_at.sql")),
 ];
 
 fn register_sqlite_vec() {
@@ -247,11 +244,12 @@ pub fn register_unicode_lower(conn: &Connection) -> AppResult<()> {
 
 /// SQLite handle for the local materialized view.
 ///
-/// Two connections: `conn` (write) and `read_conn` (read). SQLite WAL
-/// mode allows concurrent readers alongside a single writer, but
-/// `rusqlite::Connection` isn't `Sync` so each needs its own mutex.
-/// Separating them means the sync engine's 500-event replay never
-/// blocks a frontend `list_books` — the two mutexes are independent.
+/// One write connection (`conn`) and a small pool of read connections
+/// (`read_conn`, see `ReadPool`). SQLite WAL mode allows concurrent readers
+/// alongside a single writer, but `rusqlite::Connection` isn't `Sync` so each
+/// needs its own mutex. Separating them means the sync engine's replay never
+/// blocks a frontend `list_books`, and pooling the readers means one long
+/// read never blocks another.
 ///
 /// A SQLite connection behind a mutex that does not stay poisoned.
 ///
@@ -297,6 +295,114 @@ impl ConnMutex {
     }
 }
 
+/// `execute` and `query_row` through the connection's prepared-statement
+/// cache.
+///
+/// Plain `Connection::execute`/`query_row` compile their SQL on every call.
+/// That is noise for a one-off statement but real work on a path that runs the
+/// same handful of statements thousands of times — sync replay applies every
+/// peer event through the same fixed SQL in `sync/merge.rs`. These keep the
+/// compiled statement in rusqlite's per-connection LRU (sized by
+/// `STATEMENT_CACHE_CAPACITY`) and only bind and step it.
+pub trait CachedSql {
+    fn execute_cached<P: rusqlite::Params>(&self, sql: &str, params: P) -> rusqlite::Result<usize>;
+    fn query_row_cached<T, P, F>(&self, sql: &str, params: P, f: F) -> rusqlite::Result<T>
+    where
+        P: rusqlite::Params,
+        F: FnOnce(&rusqlite::Row<'_>) -> rusqlite::Result<T>;
+}
+
+impl CachedSql for Connection {
+    fn execute_cached<P: rusqlite::Params>(&self, sql: &str, params: P) -> rusqlite::Result<usize> {
+        self.prepare_cached(sql)?.execute(params)
+    }
+
+    fn query_row_cached<T, P, F>(&self, sql: &str, params: P, f: F) -> rusqlite::Result<T>
+    where
+        P: rusqlite::Params,
+        F: FnOnce(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+    {
+        self.prepare_cached(sql)?.query_row(params, f)
+    }
+}
+
+/// Prepared statements kept per connection. rusqlite's default of 16 is
+/// smaller than the set of statements one replay batch cycles through, and an
+/// LRU that small would evict each statement just before its next use.
+pub const STATEMENT_CACHE_CAPACITY: usize = 128;
+
+/// How many read-only connections `init_split` opens.
+///
+/// One was the old count, and every read queued behind every other read:
+/// a background pass holding the reader (cover backfill pulling every cover
+/// blob, an AI grounding lookup, a stats aggregate) stalled the library list
+/// the user was waiting on. WAL lets any number of readers run beside the
+/// writer, so the only cost of another connection is its page cache. Four
+/// covers the sync watcher, a background AI pass, and two UI reads at once.
+pub const READ_POOL_SIZE: usize = 4;
+
+/// The read side of `Db`: a small fixed set of read connections.
+///
+/// `lock` hands out whichever connection is idle, and only waits when every
+/// one is in use, so one long read no longer holds up the rest. The guard is
+/// the same `MutexGuard<Connection>` a single connection gave, so callers
+/// are unchanged.
+///
+/// Each read still sees one consistent snapshot per statement or explicit
+/// transaction, exactly as before; two separate `lock` calls could already
+/// see different snapshots, since the lock was released in between.
+///
+/// Entries are `Arc`s so a constructor that has only one connection (the
+/// `lantern mcp` subprocess, tests on an in-memory database) can alias the
+/// writer as its whole read side. Those pools have one entry and behave like
+/// the old single mutex, re-entrancy rules included.
+pub struct ReadPool {
+    conns: Vec<Arc<ConnMutex>>,
+    next: std::sync::atomic::AtomicUsize,
+}
+
+impl ReadPool {
+    pub fn new(conns: Vec<Arc<ConnMutex>>) -> Self {
+        assert!(
+            !conns.is_empty(),
+            "a read pool needs at least one connection"
+        );
+        Self {
+            conns,
+            next: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+
+    /// A pool whose only entry is `conn`, shared with whoever else holds it.
+    pub fn single(conn: Arc<ConnMutex>) -> Self {
+        Self::new(vec![conn])
+    }
+
+    pub fn len(&self) -> usize {
+        self.conns.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.conns.is_empty()
+    }
+
+    /// An idle connection if there is one; otherwise wait for the next one in
+    /// rotation. Never returns `Err` (see `ConnMutex::lock`).
+    pub fn lock(&self) -> LockResult<MutexGuard<'_, Connection>> {
+        use std::sync::atomic::Ordering;
+        let n = self.conns.len();
+        let start = self.next.fetch_add(1, Ordering::Relaxed) % n;
+        if n > 1 {
+            for i in 0..n {
+                if let Ok(guard) = self.conns[(start + i) % n].try_lock() {
+                    return Ok(guard);
+                }
+            }
+        }
+        self.conns[start].lock()
+    }
+}
+
 /// Both fields live behind `Arc<ConnMutex>` so `Db` is cheaply
 /// `Clone`-able. Cloning shares the underlying mutexes; the sync
 /// watcher holds one clone in its dedicated thread while Tauri's
@@ -304,8 +410,8 @@ impl ConnMutex {
 pub struct Db {
     /// Write connection — used by sync engine, import, delete, etc.
     pub conn: Arc<ConnMutex>,
-    /// Read-only connection — used by frontend query commands.
-    pub read_conn: Arc<ConnMutex>,
+    /// Read-only connections — used by frontend query commands.
+    pub read_conn: Arc<ReadPool>,
     pub data_dir: Arc<Mutex<PathBuf>>,
     /// Local cache root. Unlike `data_dir`, this never moves to iCloud and is
     /// where derived reader/index artifacts belong.
@@ -335,9 +441,9 @@ impl Clone for Db {
 }
 
 impl Db {
-    /// Lock the read-only connection. Frontend query commands should
+    /// Lock an idle read-only connection. Frontend query commands should
     /// call this instead of `conn.lock()` so they never contend with
-    /// sync engine writes.
+    /// sync engine writes — nor, with more than one reader, with each other.
     pub fn reader(&self) -> std::sync::MutexGuard<'_, Connection> {
         // `ConnMutex::lock` never returns `Err`.
         self.read_conn
@@ -386,7 +492,7 @@ impl Db {
             .to_path_buf();
         let conn = Arc::new(ConnMutex::new(conn));
         Ok(Self {
-            read_conn: conn.clone(),
+            read_conn: Arc::new(ReadPool::single(conn.clone())),
             conn,
             data_dir: Arc::new(Mutex::new(dummy_data_dir)),
             local_dir: Arc::new(Mutex::new(
@@ -419,7 +525,7 @@ impl Db {
             .to_path_buf();
         let conn = Arc::new(ConnMutex::new(conn));
         Ok(Self {
-            read_conn: conn.clone(),
+            read_conn: Arc::new(ReadPool::single(conn.clone())),
             conn,
             data_dir: Arc::new(Mutex::new(data_dir)),
             local_dir: Arc::new(Mutex::new(
@@ -458,6 +564,7 @@ impl Db {
         let db_path = db_dir.join(DB_FILE_NAME);
         let conn = Connection::open(&db_path)?;
         register_unicode_lower(&conn)?;
+        conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
 
         // WAL is safe here because the DB lives in the OS app-data dir
         // (local-only), not iCloud. Pre-Chunk-6 we ran DELETE so iCloud
@@ -491,22 +598,27 @@ impl Db {
             )
             .unwrap_or(false);
 
-        // Separate read connection so frontend queries never contend
-        // with sync engine writes. WAL mode allows concurrent readers
-        // alongside one writer at the SQLite level; the two Rust
-        // mutexes are independent.
-        let read_conn = Connection::open_with_flags(
-            &db_path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
-                | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX
-                | rusqlite::OpenFlags::SQLITE_OPEN_URI,
-        )?;
-        register_unicode_lower(&read_conn)?;
+        // Separate read connections so frontend queries never contend
+        // with sync engine writes or with each other. WAL mode allows
+        // concurrent readers alongside one writer at the SQLite level; every
+        // Rust mutex here is independent.
+        let read_conn = (0..READ_POOL_SIZE)
+            .map(|_| -> AppResult<Arc<ConnMutex>> {
+                let read = Connection::open_with_flags(
+                    &db_path,
+                    rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
+                        | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX
+                        | rusqlite::OpenFlags::SQLITE_OPEN_URI,
+                )?;
+                register_unicode_lower(&read)?;
+                Ok(Arc::new(ConnMutex::new(read)))
+            })
+            .collect::<AppResult<Vec<_>>>()?;
 
         Ok((
             Self {
                 conn: Arc::new(ConnMutex::new(conn)),
-                read_conn: Arc::new(ConnMutex::new(read_conn)),
+                read_conn: Arc::new(ReadPool::new(read_conn)),
                 data_dir: Arc::new(Mutex::new(data_dir.to_path_buf())),
                 local_dir: Arc::new(Mutex::new(db_dir.to_path_buf())),
             },
@@ -777,6 +889,138 @@ impl Db {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    fn seed_books_with_covers(db: &Db, books: usize, cover_bytes: usize) {
+        let conn = db.conn.lock().unwrap();
+        conn.execute_batch("BEGIN").unwrap();
+        for i in 0..books {
+            let cover: Vec<u8> = (0..cover_bytes).map(|b| (b * 31 + i) as u8).collect();
+            conn.execute(
+                "INSERT INTO books (id, title, author, file_path, format, created_at, updated_at, cover_data)
+                 VALUES (?1, ?2, 'A', ?3, 'epub', ?4, ?4, ?5)",
+                params![format!("b{i}"), format!("Book {i}"), format!("books/b{i}.epub"), i as i64, cover],
+            )
+            .unwrap();
+        }
+        conn.execute_batch("COMMIT").unwrap();
+    }
+
+    #[test]
+    fn read_pool_hands_concurrent_callers_different_connections() {
+        let dir = TempDir::new().unwrap();
+        let db = Db::init(dir.path()).unwrap();
+        assert_eq!(db.read_conn.len(), READ_POOL_SIZE);
+        // Holding every reader at once must not deadlock: each `reader()`
+        // call finds a different idle connection.
+        let guards: Vec<_> = (0..READ_POOL_SIZE).map(|_| db.reader()).collect();
+        for guard in &guards {
+            let one: i64 = guard.query_row("SELECT 1", [], |r| r.get(0)).unwrap();
+            assert_eq!(one, 1);
+        }
+        let distinct: std::collections::HashSet<*const Connection> =
+            guards.iter().map(|g| &**g as *const Connection).collect();
+        assert_eq!(distinct.len(), READ_POOL_SIZE);
+    }
+
+    #[test]
+    fn every_pooled_reader_sees_a_committed_write() {
+        let dir = TempDir::new().unwrap();
+        let db = Db::init(dir.path()).unwrap();
+        // Open a read on each pooled connection first so none of them is
+        // fresh — a reader that had already looked must still see the write.
+        for _ in 0..READ_POOL_SIZE * 2 {
+            let n: i64 = db
+                .reader()
+                .query_row("SELECT COUNT(*) FROM books", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(n, 0);
+        }
+        seed_books_with_covers(&db, 3, 8);
+        for _ in 0..READ_POOL_SIZE * 2 {
+            let n: i64 = db
+                .reader()
+                .query_row("SELECT COUNT(*) FROM books", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(n, 3);
+        }
+    }
+
+    #[test]
+    fn a_single_connection_pool_still_serves_reads() {
+        let conn = Connection::open_in_memory().unwrap();
+        let pool = ReadPool::single(Arc::new(ConnMutex::new(conn)));
+        let one: i64 = pool
+            .lock()
+            .unwrap()
+            .query_row("SELECT 1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(one, 1);
+    }
+
+    /// How long a library-list read waits while a background pass holds a
+    /// reader for a long scan (the cover backfill reads every cover blob).
+    /// Run with `cargo test --release read_pool_latency -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "benchmark"]
+    fn read_pool_latency_benchmark() {
+        let dir = TempDir::new().unwrap();
+        let db = Db::init(dir.path()).unwrap();
+        seed_books_with_covers(&db, 300, 400_000);
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let background = {
+            let db = db.clone();
+            let stop = Arc::clone(&stop);
+            std::thread::spawn(move || {
+                let mut scans = 0;
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    let conn = db.reader();
+                    let mut stmt = conn
+                        .prepare("SELECT id, cover_data FROM books WHERE LENGTH(cover_data) > 0")
+                        .unwrap();
+                    let total: usize = stmt
+                        .query_map([], |r| r.get::<_, Vec<u8>>(1))
+                        .unwrap()
+                        .map(|b| b.unwrap().len())
+                        .sum();
+                    assert!(total > 0);
+                    drop(stmt);
+                    drop(conn);
+                    scans += 1;
+                    // Give a waiting caller a fair chance at the lock between
+                    // scans; `std::sync::Mutex` is not fair, and without this
+                    // gap a single connection starves the other thread outright.
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                scans
+            })
+        };
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let mut waits = Vec::new();
+        for _ in 0..40 {
+            let started = std::time::Instant::now();
+            let conn = db.reader();
+            let _: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM books WHERE status = 'reading' OR status IS NOT NULL",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            drop(conn);
+            waits.push(started.elapsed().as_secs_f64() * 1e3);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        let scans = background.join().unwrap();
+        waits.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        eprintln!(
+            "read pool ({} conns): short read p50 {:.2} ms, p90 {:.2} ms, max {:.2} ms ({scans} background scans)",
+            db.read_conn.len(),
+            waits[waits.len() / 2],
+            waits[waits.len() * 9 / 10],
+            waits[waits.len() - 1]
+        );
+    }
 
     #[test]
     fn lantern_lower_folds_non_ascii_like_rust() {
@@ -1130,7 +1374,11 @@ mod tests {
             )
             .unwrap()
         };
-        assert_eq!(confirmed_at("saved"), Some(100), "backfilled from created_at");
+        assert_eq!(
+            confirmed_at("saved"),
+            Some(100),
+            "backfilled from created_at"
+        );
         assert_eq!(confirmed_at("watched"), None);
 
         // Promotion off the watchlist: dated by the write that promoted it.

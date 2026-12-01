@@ -631,62 +631,127 @@ impl ReplayEngine {
             );
         }
 
-        // -- Phase C — apply events one at a time. --
+        // -- Phase C — apply events in batched write transactions. --
         // A peer's watermark is a contiguous prefix of its log. Once an
         // event from a peer fails, do not apply or watermark its later
         // events this tick: otherwise a later success would advance the
         // watermark past the failed event and make the promised retry
         // impossible. Other peers continue independently.
+        //
+        // Events go in batches of up to `REPLAY_BATCH_EVENTS`, one write
+        // transaction each, with a savepoint around every event. The savepoint
+        // keeps the per-event semantics above — a failed event is rolled back
+        // alone and blocks only its own peer — while the batch pays one commit
+        // instead of one per event. `REPLAY_BATCH_BUDGET` caps how long one
+        // batch holds the write lock, so a UI write waits at most that long.
         let mut events_applied = 0usize;
         let mut blocked_peers = HashSet::new();
-        for ev in &all_events {
-            if self.is_cancelled() {
-                ::log::info!("sync: tick cancelled after {events_applied}/{total_events} events");
-                break;
-            }
-            if blocked_peers.contains(&ev.device) {
-                ::log::debug!(
-                    "sync: deferring event {} from {} behind an earlier failed event",
-                    ev.id,
-                    ev.device
-                );
-                continue;
-            }
+        let mut pending = all_events.iter().peekable();
+        'batches: while pending.peek().is_some() {
             let mut conn = db
                 .conn
                 .lock()
                 .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
             let tx = conn.transaction()?;
-
-            match merge::apply_event(&tx, ev) {
-                Ok(()) => {
-                    bump_event_watermark(&tx, &ev.device, &ev.id)?;
-                    tx.commit()?;
-                    events_applied += 1;
-                    if let Some(handle) = app_handle {
-                        let _ = handle.emit(
-                            "sync-progress",
-                            SyncProgress {
-                                applied: events_applied,
-                                total: total_events,
-                            },
-                        );
-                    }
+            let batch_started = Instant::now();
+            let mut batch_applied = 0usize;
+            let mut cancelled = false;
+            while batch_applied < REPLAY_BATCH_EVENTS
+                && batch_started.elapsed() < REPLAY_BATCH_BUDGET
+            {
+                let Some(ev) = pending.next() else { break };
+                if self.is_cancelled() {
+                    cancelled = true;
+                    break;
                 }
-                Err(e) => {
-                    ::log::warn!(
-                        "sync: deferring event {} from {} and its later peer events (will retry next tick): {e}",
+                if blocked_peers.contains(&ev.device) {
+                    ::log::debug!(
+                        "sync: deferring event {} from {} behind an earlier failed event",
                         ev.id,
                         ev.device
                     );
-                    let _ = tx.rollback();
-                    blocked_peers.insert(ev.device.clone());
+                    continue;
+                }
+                match apply_event_in_savepoint(&tx, ev) {
+                    Ok(()) => batch_applied += 1,
+                    Err(EventFailure::Event(e)) => {
+                        ::log::warn!(
+                            "sync: deferring event {} from {} and its later peer events (will retry next tick): {e}",
+                            ev.id,
+                            ev.device
+                        );
+                        blocked_peers.insert(ev.device.clone());
+                    }
+                    Err(EventFailure::Batch(e)) => {
+                        // SQLite rolled the whole transaction back (a full
+                        // disk, an I/O error): nothing in this batch landed,
+                        // its watermarks included, so all of it retries next
+                        // tick. Stop here rather than keep writing.
+                        ::log::warn!(
+                            "sync: batch rolled back at event {} from {} (will retry next tick): {e}",
+                            ev.id,
+                            ev.device
+                        );
+                        break 'batches;
+                    }
                 }
             }
+            tx.commit()?;
             drop(conn);
+            if batch_applied > 0 {
+                events_applied += batch_applied;
+                if let Some(handle) = app_handle {
+                    let _ = handle.emit(
+                        "sync-progress",
+                        SyncProgress {
+                            applied: events_applied,
+                            total: total_events,
+                        },
+                    );
+                }
+            }
+            if cancelled {
+                ::log::info!("sync: tick cancelled after {events_applied}/{total_events} events");
+                break;
+            }
         }
 
         Ok((snapshots_applied, events_applied))
+    }
+}
+
+/// Most events one replay write transaction carries. See Phase C of `tick`.
+const REPLAY_BATCH_EVENTS: usize = 500;
+/// Longest one replay batch holds the write connection before committing and
+/// letting a waiting UI write in. See Phase C of `tick`.
+const REPLAY_BATCH_BUDGET: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// Why an event inside a replay batch did not land.
+enum EventFailure {
+    /// The event itself failed and was rolled back to its savepoint; the rest
+    /// of the batch is intact.
+    Event(AppError),
+    /// The enclosing transaction is gone (SQLite rolls back the whole
+    /// transaction on some errors), so nothing in the batch can commit.
+    Batch(AppError),
+}
+
+/// Apply one event and bump its peer's watermark inside a savepoint of `tx`,
+/// so a failure undoes exactly this event and nothing before it.
+fn apply_event_in_savepoint(tx: &rusqlite::Transaction, ev: &Event) -> Result<(), EventFailure> {
+    tx.execute_batch("SAVEPOINT replay_event")
+        .map_err(|e| EventFailure::Batch(e.into()))?;
+    let applied =
+        merge::apply_event(tx, ev).and_then(|()| bump_event_watermark(tx, &ev.device, &ev.id));
+    match applied {
+        Ok(()) => tx
+            .execute_batch("RELEASE replay_event")
+            .map_err(|e| EventFailure::Batch(e.into())),
+        Err(e) if tx.is_autocommit() => Err(EventFailure::Batch(e)),
+        Err(e) => match tx.execute_batch("ROLLBACK TO replay_event; RELEASE replay_event") {
+            Ok(()) => Err(EventFailure::Event(e)),
+            Err(rollback) => Err(EventFailure::Batch(rollback.into())),
+        },
     }
 }
 
@@ -911,7 +976,8 @@ fn bump_event_watermark(tx: &rusqlite::Transaction, peer: &str, max_id: &str) ->
     let now = chrono::Utc::now().timestamp_millis();
     // INSERT or UPDATE; the WHERE clause on the UPDATE side enforces the
     // "never decrease" invariant.
-    tx.execute(
+    crate::db::CachedSql::execute_cached(
+        &**tx,
         "INSERT INTO _replay_state (peer_device, last_snapshot_id, last_event_id, updated_at)
          VALUES (?1, NULL, ?2, ?3)
          ON CONFLICT(peer_device) DO UPDATE SET
@@ -1153,7 +1219,7 @@ mod tests {
         crate::db::register_unicode_lower(&conn).unwrap();
         let conn = Arc::new(crate::db::ConnMutex::new(conn));
         let db = Db {
-            read_conn: conn.clone(),
+            read_conn: Arc::new(crate::db::ReadPool::single(conn.clone())),
             conn,
             data_dir: Arc::new(Mutex::new(dir.path().to_path_buf())),
             local_dir: Arc::new(Mutex::new(dir.path().to_path_buf())),
@@ -1169,6 +1235,57 @@ mod tests {
             db,
             engine,
         }
+    }
+
+    /// Replay throughput on a real on-disk database (WAL, `synchronous=NORMAL`,
+    /// the same pragmas `Db::init` gives the app): a new device catching up on
+    /// a peer that imported 100 books and then wrote highlights and progress.
+    /// Run with `cargo test --release replay_throughput -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "benchmark"]
+    fn replay_throughput_benchmark() {
+        const BOOKS: i64 = 100;
+        const EVENTS: i64 = 6_000;
+        let dir = TempDir::new().unwrap();
+        let shared = dir.path().join("shared");
+        fs::create_dir_all(shared.join("logs")).unwrap();
+        let db = Db::init(&dir.path().join("app")).unwrap();
+        let own_log = Arc::new(
+            EventLog::open(&shared.join("logs").join("self.jsonl"), "self", false).unwrap(),
+        );
+        let engine = ReplayEngine::new(shared.clone(), "self".to_string(), own_log);
+        let mut events = Vec::new();
+        for i in 0..EVENTS {
+            let book = format!("b{}", i % BOOKS);
+            let body = if i < BOOKS {
+                import(&book)
+            } else if i % 2 == 0 {
+                EventBody::HighlightAdd(HighlightPayload {
+                    id: format!("h{i}"),
+                    book_id: book,
+                    cfi_range: format!("epubcfi(/6/4!/4/{i})"),
+                    color: "yellow".into(),
+                    text_content: Some(format!("highlighted passage number {i}")),
+                })
+            } else {
+                EventBody::BookProgressSet {
+                    book,
+                    progress: (i % 100) as i32,
+                    cfi: Some(format!("epubcfi(/6/{i})")),
+                }
+            };
+            events.push(ev(1_000 + i, "peer-A", body));
+        }
+        write_peer_log(&shared, "peer-A", &events);
+        let started = Instant::now();
+        let report = engine.tick(&db).unwrap();
+        let elapsed = started.elapsed();
+        assert_eq!(report.events_applied, EVENTS as usize);
+        eprintln!(
+            "replay: {EVENTS} events in {:.1} ms ({:.0} events/s)",
+            elapsed.as_secs_f64() * 1e3,
+            EVENTS as f64 / elapsed.as_secs_f64()
+        );
     }
 
     fn write_peer_log(shared: &Path, peer: &str, events: &[Event]) {
@@ -1747,6 +1864,78 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM books", [], |r| r.get(0))
             .unwrap();
         assert_eq!(n_books, 1);
+    }
+
+    #[test]
+    fn a_failed_event_is_undone_alone_inside_its_batch() {
+        // The event's own writes succeed and its watermark bump then fails:
+        // the savepoint must take the event's rows back out while the event
+        // before it, in the same transaction, still commits.
+        let env = setup("self");
+        let mut conn = env.db.conn.lock().unwrap();
+        conn.execute_batch(
+            "CREATE TEMP TRIGGER refuse_b2_watermark BEFORE UPDATE ON _replay_state
+             WHEN NEW.last_event_id = '01HYZX00000000000000000BB8'
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+        let tx = conn.transaction().unwrap();
+        let first = ev(1000, "peer-A", import("b1"));
+        let second = ev(3000, "peer-A", import("b2"));
+        assert_eq!(second.id, "01HYZX00000000000000000BB8");
+        assert!(apply_event_in_savepoint(&tx, &first).is_ok());
+        assert!(matches!(
+            apply_event_in_savepoint(&tx, &second),
+            Err(EventFailure::Event(_))
+        ));
+        tx.commit().unwrap();
+        let books: Vec<String> = conn
+            .prepare("SELECT id FROM books ORDER BY id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(books, vec!["b1".to_string()]);
+        let watermark: String = conn
+            .query_row(
+                "SELECT last_event_id FROM _replay_state WHERE peer_device = 'peer-A'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(watermark, first.id);
+    }
+
+    #[test]
+    fn a_backlog_longer_than_one_batch_applies_in_full() {
+        let env = setup("self");
+        let total = REPLAY_BATCH_EVENTS as i64 * 2 + 7;
+        let mut events = vec![ev(1000, "peer-A", import("b1"))];
+        for i in 1..total {
+            events.push(ev(
+                1000 + i,
+                "peer-A",
+                EventBody::BookProgressSet {
+                    book: "b1".into(),
+                    progress: (i % 100) as i32,
+                    cfi: Some(format!("c{i}")),
+                },
+            ));
+        }
+        write_peer_log(&env.shared, "peer-A", &events);
+        let report = env.engine.tick(&env.db).unwrap();
+        assert_eq!(report.events_applied, total as usize);
+        let watermark: String = env
+            .conn()
+            .query_row(
+                "SELECT last_event_id FROM _replay_state WHERE peer_device = 'peer-A'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(watermark, events.last().unwrap().id);
+        assert_eq!(env.engine.tick(&env.db).unwrap().events_applied, 0);
     }
 
     #[test]

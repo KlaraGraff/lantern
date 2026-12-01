@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use tauri::State;
 
 use crate::commands::mastery_events::record_mastery_event;
-use crate::db::Db;
+use crate::db::{CachedSql, Db};
 use crate::error::AppResult;
 use crate::sync::events::{EventBody, VocabPayload, VocabReviewLogPayload};
 use crate::sync::merge::{entity, insert_tombstone};
@@ -584,7 +584,7 @@ fn propagate_progress_to_siblings(
         ids
     };
     for sibling in siblings {
-        tx.execute(
+        tx.execute_cached(
             "UPDATE vocab_words
              SET mastery = ?1, next_review_at = ?2, review_count = ?3,
                  review_interval_days = ?4, last_reviewed_at = ?5, last_review_rating = ?6,
@@ -655,7 +655,7 @@ pub(crate) fn set_auto_mastery(
     device: &str,
 ) -> AppResult<()> {
     validate_mastery(mastery)?;
-    let (word, review, next_review_at) = tx.query_row(
+    let (word, review, next_review_at) = tx.query_row_cached(
         "SELECT word, review_count, review_interval_days, last_reviewed_at,
                 last_review_rating, fsrs_stability, fsrs_difficulty, fsrs_version,
                 next_review_at
@@ -670,7 +670,7 @@ pub(crate) fn set_auto_mastery(
         },
     )?;
 
-    tx.execute(
+    tx.execute_cached(
         "UPDATE vocab_words
          SET mastery = ?1, mastery_source = 'auto', mastery_reason = ?2,
              updated_at = ?3, updated_by_device = ?4
@@ -761,7 +761,7 @@ pub(crate) fn set_definition(
     let device = sync.self_device().to_string();
     sync.with_tx(db, now, |tx, events| {
         let Some((current, explanation)) = tx
-            .query_row(
+            .query_row_cached(
                 "SELECT definition, context_explanation FROM vocab_words WHERE id = ?1",
                 params![id],
                 |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
@@ -775,7 +775,7 @@ pub(crate) fn set_definition(
         // by a value read before the AI call.
         let displaced =
             crate::commands::vocab_regloss::displaced_explanation(&current, explanation.as_deref());
-        tx.execute(
+        tx.execute_cached(
             "UPDATE vocab_words
              SET definition = ?1,
                  context_explanation = COALESCE(?2, context_explanation),
@@ -850,7 +850,7 @@ pub(crate) fn set_card(
     let device = sync.self_device().to_string();
     let card_snapshot = clamp_card_snapshot(card_snapshot);
     sync.with_tx(db, now, |tx, events| {
-        let updated = tx.execute(
+        let updated = tx.execute_cached(
             "UPDATE vocab_words
              SET definition = ?1,
                  context_explanation = COALESCE(?2, context_explanation),
@@ -934,7 +934,7 @@ pub(crate) fn update_vocab_card_inner(
         ));
     }
     db.reader()
-        .query_row(
+        .query_row_cached(
             &format!("SELECT {SELECT_COLS} FROM vocab_words WHERE id = ?1"),
             params![id],
             row_to_vocab,
@@ -1037,7 +1037,7 @@ pub(crate) fn add_vocab_word_inner(
                 // incoming snapshot leaves whatever was already saved alone
                 // (COALESCE), same rule `set_definition` uses for
                 // `context_explanation`.
-                tx.execute(
+                tx.execute_cached(
                     "UPDATE vocab_words SET list_status = 'confirmed', card_snapshot = COALESCE(?1, card_snapshot), updated_at = ?2, updated_by_device = ?3 WHERE id = ?4",
                     params![card_snapshot, now, device, existing.id],
                 )?;
@@ -1058,7 +1058,7 @@ pub(crate) fn add_vocab_word_inner(
             return Ok(existing);
         }
 
-        tx.execute(
+        tx.execute_cached(
             "INSERT INTO vocab_words (id, book_id, word, definition, context_sentence, context_explanation, cfi, card_snapshot, mastery, review_count, next_review_at, list_status, source, source_label, created_at, updated_at, updated_by_device)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'new', 0, NULL, 'confirmed', ?9, ?10, ?11, ?11, ?12)",
             params![id, book_id, word, definition, context_sentence, context_explanation, cfi, card_snapshot, source, source_label, now, device],
@@ -1134,7 +1134,7 @@ pub fn get_vocab_card_snapshot(word_id: String, db: State<'_, Db>) -> AppResult<
 pub(crate) fn get_vocab_card_snapshot_inner(word_id: &str, db: &Db) -> AppResult<Option<String>> {
     let snapshot = db
         .reader()
-        .query_row(
+        .query_row_cached(
             "SELECT card_snapshot FROM vocab_words WHERE id = ?1",
             params![word_id],
             |row| row.get::<_, Option<String>>(0),
@@ -1175,7 +1175,7 @@ pub(crate) fn create_watchlist_word_from_glance(
     device: &str,
 ) -> AppResult<Option<String>> {
     let exists: Option<String> = tx
-        .query_row(
+        .query_row_cached(
             "SELECT id FROM vocab_words WHERE book_id = ?1 AND word = ?2 COLLATE NOCASE LIMIT 1",
             params![book_id, word],
             |row| row.get(0),
@@ -1186,7 +1186,7 @@ pub(crate) fn create_watchlist_word_from_glance(
     }
 
     let id = uuid::Uuid::new_v4().to_string();
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO vocab_words (id, book_id, word, definition, context_sentence, context_explanation, cfi, mastery, review_count, next_review_at, list_status, created_at, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, ?5, NULL, ?6, 'new', 0, NULL, 'watchlist', ?7, ?7, ?8)",
         params![id, book_id, word, definition, context_sentence, cfi, now, device],
@@ -1251,7 +1251,7 @@ pub(crate) fn observe_lookup_for_vocab(
     device: &str,
 ) -> AppResult<()> {
     let existing: Option<(String, String, String)> = tx
-        .query_row(
+        .query_row_cached(
             "SELECT id, list_status, mastery FROM vocab_words WHERE book_id = ?1 AND word = ?2 COLLATE NOCASE LIMIT 1",
             params![book_id, word],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
@@ -1263,7 +1263,7 @@ pub(crate) fn observe_lookup_for_vocab(
         Some((id, _watchlist, mastery)) => (id, mastery),
         None => {
             let id = uuid::Uuid::new_v4().to_string();
-            tx.execute(
+            tx.execute_cached(
                 "INSERT INTO vocab_words (id, book_id, word, definition, context_sentence, context_explanation, cfi, mastery, review_count, next_review_at, list_status, created_at, updated_at, updated_by_device)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'new', 0, NULL, 'watchlist', ?8, ?8, ?9)",
                 params![id, book_id, word, definition, context_sentence, context_explanation, cfi, now, device],
@@ -1301,7 +1301,7 @@ pub(crate) fn observe_lookup_for_vocab(
     // Same aggregation `review_piles::repeat_lookups_piles` uses: cumulative
     // lookups of this word in this book, summed across every position —
     // never a single row's `lookup_count`.
-    let total_lookups: i64 = tx.query_row(
+    let total_lookups: i64 = tx.query_row_cached(
         "SELECT COALESCE(SUM(lookup_count), 0) FROM lookup_records WHERE book_id = ?1 AND normalized_text = ?2",
         params![book_id, normalized_text],
         |row| row.get(0),
@@ -1310,7 +1310,7 @@ pub(crate) fn observe_lookup_for_vocab(
         return Ok(());
     }
 
-    tx.execute(
+    tx.execute_cached(
         "UPDATE vocab_words SET list_status = 'confirmed', updated_at = ?1, updated_by_device = ?2 WHERE id = ?3",
         params![now, device, vocab_id],
     )?;
@@ -1321,7 +1321,7 @@ pub(crate) fn observe_lookup_for_vocab(
     });
 
     let book_title = tx
-        .query_row(
+        .query_row_cached(
             "SELECT title FROM books WHERE id = ?1",
             params![book_id],
             |row| row.get::<_, String>(0),
@@ -1367,7 +1367,7 @@ pub fn remove_vocab_word(
 pub(crate) fn remove_vocab_word_inner(id: &str, db: &Db, sync: &SyncWriter) -> AppResult<()> {
     let now = sync.next_logical_timestamp();
     sync.with_tx(db, now, |tx, events| {
-        tx.execute("DELETE FROM vocab_words WHERE id = ?1", params![id])?;
+        tx.execute_cached("DELETE FROM vocab_words WHERE id = ?1", params![id])?;
         insert_tombstone(tx, entity::VOCAB, id, now)?;
         events.push(EventBody::VocabDelete { id: id.to_string() });
         Ok(())
@@ -1460,7 +1460,7 @@ pub fn check_vocab_exists_global(word: String, db: State<'_, Db>) -> AppResult<b
 
 pub(crate) fn check_vocab_exists_global_inner(db: &Db, word: &str) -> AppResult<bool> {
     let conn = db.reader();
-    let exists: bool = conn.query_row(
+    let exists: bool = conn.query_row_cached(
         "SELECT EXISTS(SELECT 1 FROM vocab_words WHERE word = ?1 COLLATE NOCASE AND list_status = 'confirmed')",
         params![word],
         |row| row.get(0),
@@ -1546,7 +1546,7 @@ pub(crate) fn record_vocab_review_in_tx(
     device: &str,
 ) -> AppResult<VocabWord> {
     let current = tx
-        .query_row(
+        .query_row_cached(
             &format!("SELECT {SELECT_COLS} FROM vocab_words WHERE id = ?1"),
             params![id],
             row_to_vocab,
@@ -1593,7 +1593,7 @@ pub(crate) fn record_vocab_review_in_tx(
         // An actual promotion or demotion outranks whatever the exposure
         // scorer had guessed, so the automatic sentence is cleared rather
         // than left to contradict the tier the reader just earned.
-        tx.execute(
+        tx.execute_cached(
             "UPDATE vocab_words
                  SET mastery = ?1, review_count = ?2, next_review_at = ?3,
                      review_interval_days = ?4, last_reviewed_at = ?5, last_review_rating = ?6,
@@ -1618,7 +1618,7 @@ pub(crate) fn record_vocab_review_in_tx(
         // Keep: the tier columns are simply absent from this statement,
         // not re-written with the value `current` held before the FSRS
         // columns changed.
-        tx.execute(
+        tx.execute_cached(
             "UPDATE vocab_words
                  SET review_count = ?1, next_review_at = ?2,
                      review_interval_days = ?3, last_reviewed_at = ?4, last_review_rating = ?5,
@@ -1719,7 +1719,7 @@ pub(crate) fn record_vocab_review_in_tx(
         scheduled_days: Some(review_interval_days),
         fsrs_version: Some(progress.fsrs_version),
     };
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO vocab_review_log
              (id, vocab_word_id, reviewed_at, rating, state_before, stability_before,
               difficulty_before, elapsed_days, scheduled_days, fsrs_version,
@@ -1742,7 +1742,7 @@ pub(crate) fn record_vocab_review_in_tx(
     )?;
     events.push(EventBody::VocabReviewAppend(review_log));
     propagate_progress_to_siblings(tx, events, id, &current.word, &progress, now, device)?;
-    tx.query_row(
+    tx.query_row_cached(
         &format!("SELECT {SELECT_COLS} FROM vocab_words WHERE id = ?1"),
         params![id],
         row_to_vocab,
@@ -1775,7 +1775,7 @@ pub(crate) fn update_vocab_mastery_inner(
         // Read the tier first: once the UPDATE lands, the value this
         // transition came *from* is gone, and the timeline needs both ends.
         let previous_mastery = tx
-            .query_row(
+            .query_row_cached(
                 "SELECT mastery FROM vocab_words WHERE id = ?1",
                 params![id],
                 |row| row.get::<_, String>(0),
@@ -1788,7 +1788,7 @@ pub(crate) fn update_vocab_mastery_inner(
         // its one-sentence explanation behind would have the app go on
         // asserting a judgement the reader has just overruled, and because
         // both columns sync, it would assert it on every other device too.
-        tx.execute(
+        tx.execute_cached(
             "UPDATE vocab_words
              SET mastery = ?1, next_review_at = ?2,
                  mastery_source = 'manual', mastery_reason = NULL,
@@ -1812,7 +1812,7 @@ pub(crate) fn update_vocab_mastery_inner(
         // Keep the absolute count in the sync event so a future explicit SRS
         // review command can remain idempotent across replay.
         let (word, review) = tx
-            .query_row(
+            .query_row_cached(
                 "SELECT word, review_count, review_interval_days, last_reviewed_at, last_review_rating, fsrs_stability, fsrs_difficulty, fsrs_version FROM vocab_words WHERE id = ?1",
                 params![id],
                 |row| Ok((row.get::<_, String>("word")?, row_to_review_state(row)?)),
@@ -1885,32 +1885,32 @@ pub fn list_vocab_due_for_review(db: State<'_, Db>) -> AppResult<Vec<VocabWord>>
 pub(crate) fn query_vocab_stats(db: &Db) -> AppResult<VocabStats> {
     let conn = db.reader();
     let now_ms = chrono::Utc::now().timestamp_millis();
-    let total: i64 = conn.query_row(
+    let total: i64 = conn.query_row_cached(
         "SELECT COUNT(*) FROM vocab_words WHERE list_status = 'confirmed'",
         [],
         |r| r.get(0),
     )?;
-    let new_count: i64 = conn.query_row(
+    let new_count: i64 = conn.query_row_cached(
         "SELECT COUNT(*) FROM vocab_words WHERE mastery = 'new' AND list_status = 'confirmed'",
         [],
         |r| r.get(0),
     )?;
-    let learning_count: i64 = conn.query_row(
+    let learning_count: i64 = conn.query_row_cached(
         "SELECT COUNT(*) FROM vocab_words WHERE mastery = 'learning' AND list_status = 'confirmed'",
         [],
         |r| r.get(0),
     )?;
-    let familiar_count: i64 = conn.query_row(
+    let familiar_count: i64 = conn.query_row_cached(
         "SELECT COUNT(*) FROM vocab_words WHERE mastery = 'familiar' AND list_status = 'confirmed'",
         [],
         |r| r.get(0),
     )?;
-    let mastered_count: i64 = conn.query_row(
+    let mastered_count: i64 = conn.query_row_cached(
         "SELECT COUNT(*) FROM vocab_words WHERE mastery = 'mastered' AND list_status = 'confirmed'",
         [],
         |r| r.get(0),
     )?;
-    let due_for_review: i64 = conn.query_row(
+    let due_for_review: i64 = conn.query_row_cached(
         "SELECT COUNT(*) FROM vocab_words WHERE next_review_at IS NOT NULL AND next_review_at <= ?1 AND list_status = 'confirmed'",
         params![now_ms],
         |r| r.get(0),
@@ -2169,7 +2169,7 @@ pub(crate) fn do_import_vocab_backup(
         for word in &words {
             // Same rule as the preview: only a named-but-absent book skips.
             if let Some(book_id) = word.book_id.as_deref() {
-                let book_exists: bool = tx.query_row(
+                let book_exists: bool = tx.query_row_cached(
                     "SELECT EXISTS(SELECT 1 FROM books WHERE id = ?1)",
                     params![book_id],
                     |row| row.get(0),
@@ -2179,7 +2179,7 @@ pub(crate) fn do_import_vocab_backup(
                 }
             }
             let existing: Option<String> = tx
-                .query_row(
+                .query_row_cached(
                     "SELECT id FROM vocab_words WHERE book_id IS ?1 AND word = ?2 COLLATE NOCASE LIMIT 1",
                     params![word.book_id, word.word],
                     |row| row.get(0),
@@ -2196,7 +2196,7 @@ pub(crate) fn do_import_vocab_backup(
                     skipped += 1;
                     continue;
                 }
-                tx.execute("DELETE FROM vocab_words WHERE id = ?1", params![existing_id])?;
+                tx.execute_cached("DELETE FROM vocab_words WHERE id = ?1", params![existing_id])?;
                 insert_tombstone(tx, entity::VOCAB, &existing_id, timestamp)?;
                 events.push(EventBody::VocabDelete { id: existing_id });
                 replaced += 1;
@@ -2204,7 +2204,7 @@ pub(crate) fn do_import_vocab_backup(
 
             let id = uuid::Uuid::new_v4().to_string();
             let created_at = if word.created_at > 0 { word.created_at } else { timestamp };
-            tx.execute(
+            tx.execute_cached(
                 "INSERT INTO vocab_words (id, book_id, word, definition, context_sentence, context_explanation, cfi, mastery, mastery_source, mastery_reason, review_count, next_review_at, review_interval_days, last_reviewed_at, last_review_rating, fsrs_stability, fsrs_difficulty, fsrs_version, list_status, source, source_label, created_at, updated_at, updated_by_device)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
                 params![
@@ -2309,7 +2309,7 @@ pub(crate) fn delete_vocab_words_inner(
     sync.with_tx(db, timestamp, |tx, events| {
         let mut deleted = 0;
         for id in ids {
-            if tx.execute("DELETE FROM vocab_words WHERE id = ?1", params![id])? > 0 {
+            if tx.execute_cached("DELETE FROM vocab_words WHERE id = ?1", params![id])? > 0 {
                 insert_tombstone(tx, entity::VOCAB, id, timestamp)?;
                 events.push(EventBody::VocabDelete { id: id.clone() });
                 deleted += 1;
@@ -2350,7 +2350,7 @@ pub(crate) fn bulk_update_vocab_mastery_inner(
         let mut changed = 0;
         for id in ids {
             let found = tx
-                .query_row(
+                .query_row_cached(
                     "SELECT word, review_count, review_interval_days, last_reviewed_at, last_review_rating, fsrs_stability, fsrs_difficulty, fsrs_version, mastery FROM vocab_words WHERE id = ?1",
                     params![id],
                     |row| {
@@ -2371,7 +2371,7 @@ pub(crate) fn bulk_update_vocab_mastery_inner(
             // Same reasoning as the single-word path: a bulk tier change is
             // still the reader overruling the app, so it stamps `manual` and
             // drops the automatic explanation.
-            tx.execute(
+            tx.execute_cached(
                 "UPDATE vocab_words
                  SET mastery = ?1, next_review_at = ?2,
                      mastery_source = 'manual', mastery_reason = NULL,
@@ -3427,6 +3427,52 @@ mod tests {
         assert_eq!(payload.fsrs_stability, stored.fsrs_stability);
         assert_eq!(payload.fsrs_difficulty, stored.fsrs_difficulty);
         assert_eq!(payload.created_at, Some(stored.created_at));
+    }
+
+    /// Bulk vocab writes on an on-disk database: restore a 3,000-word backup,
+    /// then bulk-set mastery and bulk-delete all of it.
+    /// Run with `cargo test --release vocab_bulk_write -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "benchmark"]
+    fn vocab_bulk_write_benchmark() {
+        let (_dir, db, writer) = setup_import_db();
+        insert_import_book(&db, "book-1");
+        let words: Vec<_> = (0..3_000)
+            .map(|i| {
+                backup_word(
+                    &format!("backup-{i}"),
+                    Some("book-1"),
+                    &format!("word{i}"),
+                    "A definition.",
+                )
+            })
+            .collect();
+        let started = std::time::Instant::now();
+        let result = do_import_vocab_backup(
+            &backup_json(words),
+            VocabImportFormat::Json,
+            VocabImportConflictPolicy::Skip,
+            false,
+            &db,
+            &writer,
+        )
+        .unwrap();
+        let import_ms = started.elapsed().as_secs_f64() * 1e3;
+        assert_eq!(result.imported, 3_000);
+        let ids: Vec<String> = query_vocab_words_including_watchlist(&db, "book-1")
+            .unwrap()
+            .into_iter()
+            .map(|w| w.id)
+            .collect();
+        let started = std::time::Instant::now();
+        bulk_update_vocab_mastery_inner(&ids, "mastered", None, &db, &writer).unwrap();
+        let mastery_ms = started.elapsed().as_secs_f64() * 1e3;
+        let started = std::time::Instant::now();
+        assert_eq!(delete_vocab_words_inner(&ids, &db, &writer).unwrap(), 3_000);
+        let delete_ms = started.elapsed().as_secs_f64() * 1e3;
+        eprintln!(
+            "vocab bulk: import {import_ms:.1} ms, mastery {mastery_ms:.1} ms, delete {delete_ms:.1} ms"
+        );
     }
 
     fn backup_csv(schema: &str) -> String {
