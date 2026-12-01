@@ -1218,16 +1218,16 @@ html[data-reader-page-animation="cover"][data-reader-page-direction="previous"]:
 }
 
 /*
- * Switching workspace from the rail. The old page is simply gone (it unmounts),
- * so only the arrival animates: a short rise, never a sideways slide — the
- * workspaces are peers, not a sequence.
+ * Switching workspace without a view transition (macOS 12, or a switch that
+ * did not come from the rail): the old page is simply hidden, so only the
+ * arrival animates — the new page's half of the `peer` page change below.
  */
 .motion-workspace {
-  animation: motion-workspace-in var(--motion-fast) var(--ease-out-soft) backwards;
+  animation: motion-workspace-in 260ms var(--spring-smooth) backwards;
 }
 
 @keyframes motion-workspace-in {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
 
@@ -1602,33 +1602,107 @@ html[data-reader-page-animation="cover"][data-reader-page-direction="previous"]:
   }
 }
 
-/* Cover → reader (design v2 §6): the cover named `book` grows into the
-   reader's first frame over --motion-travel; the rest of the page cross-fades
-   under it. Started from `utils/book-transition.ts`. */
-::view-transition-group(book) {
-  animation-duration: var(--motion-travel);
-  animation-timing-function: var(--ease-out-soft);
+/* ══════════════════════════════════════════════════════════════════════
+ * Page changes (`components/route-motion.ts`)
+ *
+ * Played as view transitions: `::view-transition-old(root)` is the page that
+ * was, `::view-transition-new(root)` the page that is. The kind is on the root
+ * as `data-route-motion` for the length of the transition.
+ *
+ * The rail and the phone's tab bar are their own layers and do not move: only
+ * their live new state is shown, so the selection sliding inside the rail is
+ * not crossfaded against a snapshot of where it was.
+ * ══════════════════════════════════════════════════════════════════════ */
+/* The reader's page-turn layer is not a layer of a page change: it goes with
+   the reader as a whole. */
+html[data-route-motion] .reader-page-viewport {
+  view-transition-name: none;
 }
+::view-transition-old(nav-rail),
+::view-transition-old(tab-bar) {
+  display: none;
+}
+::view-transition-new(nav-rail),
+::view-transition-new(tab-bar) {
+  animation: none;
+}
+
+/* peer — the rail's workspaces: the old page fades where it stands, the new
+   one rises into place. Never a sideways slide: peers are not a sequence. */
+html[data-route-motion="peer"]::view-transition-old(root) {
+  animation: route-fade-out 110ms linear both;
+}
+html[data-route-motion="peer"]::view-transition-new(root) {
+  animation: route-rise-in 260ms var(--spring-smooth) both;
+}
+
+/* push / pop — a page deeper in, or back out. */
+html[data-route-motion="push"]::view-transition-old(root) {
+  animation: route-push-old 300ms var(--spring-smooth) both;
+}
+html[data-route-motion="push"]::view-transition-new(root) {
+  animation: route-push-new var(--motion-travel) var(--spring-smooth) both;
+}
+html[data-route-motion="pop"]::view-transition-old(root) {
+  animation: route-pop-old 300ms var(--spring-smooth) both;
+}
+html[data-route-motion="pop"]::view-transition-new(root) {
+  animation: route-pop-new var(--motion-travel) var(--spring-smooth) both;
+}
+
+@keyframes route-fade-out {
+  to { opacity: 0; }
+}
+@keyframes route-rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@keyframes route-push-old {
+  to { opacity: 0; transform: translateX(-8%); }
+}
+@keyframes route-push-new {
+  from { opacity: 0; transform: translateX(14%); }
+}
+@keyframes route-pop-old {
+  to { opacity: 0; transform: translateX(8%); }
+}
+@keyframes route-pop-new {
+  from { opacity: 0; transform: translateX(-14%); }
+}
+
+/* book-open — the cover named `book` grows into the reader's first frame; the
+   rest of the page cross-fades under it. */
+html[data-route-motion="book-open"]::view-transition-group(book),
+html[data-route-motion="book-open"]::view-transition-old(book),
+html[data-route-motion="book-open"]::view-transition-new(book),
+html[data-route-motion="book-open"]::view-transition-old(root),
+html[data-route-motion="book-open"]::view-transition-new(root) {
+  animation-duration: 460ms;
+  animation-timing-function: var(--spring-smooth);
+}
+
+/* book-close — the reader shrinks back into the cover it came from. */
+html[data-route-motion="book-close"]::view-transition-group(book),
+html[data-route-motion="book-close"]::view-transition-old(book),
+html[data-route-motion="book-close"]::view-transition-new(book),
+html[data-route-motion="book-close"]::view-transition-old(root),
+html[data-route-motion="book-close"]::view-transition-new(root) {
+  animation-duration: 380ms;
+  animation-timing-function: var(--spring-smooth);
+}
+
 ::view-transition-old(book),
 ::view-transition-new(book) {
-  animation-duration: var(--motion-travel);
-  animation-timing-function: var(--ease-out-soft);
   /* A cover and a page are different shapes: crop rather than squash. */
   height: 100%;
   object-fit: cover;
 }
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: var(--motion-travel);
+
+/* Reduced motion: every page change is a 100ms crossfade, nothing travels. */
+html[data-route-motion="reduced"]::view-transition-group(*) {
+  animation: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(book) {
-    animation: none;
-  }
-  ::view-transition-old(book),
-  ::view-transition-new(book),
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation-duration: calc(var(--motion-travel) / 2);
-  }
+html[data-route-motion="reduced"]::view-transition-old(*),
+html[data-route-motion="reduced"]::view-transition-new(*) {
+  animation-duration: var(--motion-instant);
+  animation-timing-function: linear;
 }

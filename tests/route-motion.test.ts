@@ -1,22 +1,36 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { routeDirection, routeKeyframes } from "../src/components/route-motion.ts";
+import { routeKeyframes, routeMotion } from "../src/components/route-motion.ts";
 import { isTitleCollapsed } from "../src/components/large-title.ts";
 
-describe("routeDirection", () => {
-  it("pushes forward, pops back", () => {
-    assert.equal(routeDirection("PUSH", "/", "/book/1"), "push");
-    assert.equal(routeDirection("POP", "/book/1", "/"), "pop");
+describe("routeMotion", () => {
+  it("pushes forward and pops back between the library and its pages", () => {
+    assert.equal(routeMotion("PUSH", "/", "/book/1"), "push");
+    assert.equal(routeMotion("POP", "/book/1", "/"), "pop");
+    assert.equal(routeMotion("PUSH", "/", "/flashcards"), "push");
+    assert.equal(routeMotion("POP", "/flashcards", "/"), "pop");
   });
-  it("skips replace, same path and the reader", () => {
-    assert.equal(routeDirection("REPLACE", "/", "/flashcards"), null);
-    assert.equal(routeDirection("PUSH", "/", "/"), null);
-    assert.equal(routeDirection("PUSH", "/book/1", "/reader/1"), null);
-    assert.equal(routeDirection("POP", "/reader/1", "/"), null);
+  it("opens a book by growing its cover and closes it by shrinking back", () => {
+    assert.equal(routeMotion("PUSH", "/", "/reader/1"), "book-open");
+    assert.equal(routeMotion("PUSH", "/book/1", "/reader/1"), "book-open");
+    assert.equal(routeMotion("POP", "/reader/1", "/"), "book-close");
+    assert.equal(routeMotion("PUSH", "/reader/1", "/"), "book-close");
   });
-  it("slides in from the matching side", () => {
+  it("a reader in its own window has no shelf to shrink into", () => {
+    assert.equal(routeMotion("POP", "/reader/1", "/", { standalone: true }), null);
+  });
+  it("skips replace, the same path, and reader to reader", () => {
+    assert.equal(routeMotion("REPLACE", "/", "/flashcards"), null);
+    assert.equal(routeMotion("PUSH", "/", "/"), null);
+    assert.equal(routeMotion("PUSH", "/reader/1", "/reader/2"), null);
+  });
+});
+
+describe("routeKeyframes", () => {
+  it("slides in from the matching side, further under a finger", () => {
     assert.match(String(routeKeyframes("push")[0].transform), /translateX\(28%\)/);
     assert.match(String(routeKeyframes("pop")[0].transform), /translateX\(-28%\)/);
+    assert.match(String(routeKeyframes("push", { touch: false })[0].transform), /translateX\(14%\)/);
   });
 });
 

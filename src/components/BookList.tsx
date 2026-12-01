@@ -113,7 +113,7 @@ export default function BookList({ books, hasMore, loadMore, loadingMore, active
             className={`flex items-start gap-4 p-4 border border-border rounded-lg text-left hover:bg-bg-muted transition-colors ${sortable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${book.available === false || book.file_missing ? "opacity-60" : ""} ${isPendingPreparation(book) ? "cursor-wait" : ""}`}
           >
             {/* Cover */}
-            <div data-book-cover className="relative w-[96px] h-[144px] shrink-0 rounded-lg overflow-hidden bg-border shadow-card">
+            <div data-book-cover={book.id} className="relative w-[96px] h-[144px] shrink-0 rounded-lg overflow-hidden bg-border shadow-card">
               {book.cover_data ? (
                 <CoverImage src={book.cover_data} alt={book.title} title={book.title} />
               ) : (

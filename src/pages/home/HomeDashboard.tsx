@@ -223,6 +223,7 @@ function ContinueCard({ book, now }: { book: Book; now: Date }) {
         <button
           type="button"
           ref={coverRef}
+          data-book-cover={book.id}
           onClick={resume}
           aria-label={t("home.continue.resumeBook", { title: book.title })}
           className="book-cover relative h-[106px] w-[76px] shrink-0 md:h-[134px] md:w-[96px] cursor-pointer overflow-hidden rounded-[3px_8px_8px_3px] bg-bg-muted shadow-card"

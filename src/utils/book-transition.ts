@@ -1,11 +1,11 @@
 import type { CSSProperties } from "react";
 
 /**
- * The cover → reader transition (design v2 §6: 「封面长成阅读页」, 260ms,
- * `view-transition-name: book`). `BrowserRouter` has no view-transition
- * support of its own — React Router only offers it on data routers — so the
- * transition is started here and told by the reader route when its first
- * frame has committed.
+ * The cover ↔ reader transitions (design v2 §6: 「封面长成阅读页」, and the
+ * page shrinking back into its cover on the way out), both on
+ * `view-transition-name: book`. The transitions themselves are started by the
+ * router's history (`route-history.ts`, `route-motion.ts`); this file names
+ * the two ends and reports when the reader route has painted.
  */
 export const BOOK_TRANSITION_NAME = "book";
 
@@ -13,7 +13,6 @@ export const BOOK_TRANSITION_NAME = "book";
 export const BOOK_TRANSITION_TARGET: CSSProperties = { viewTransitionName: BOOK_TRANSITION_NAME };
 
 let namedCover: HTMLElement | null = null;
-let routeCommitted: (() => void) | null = null;
 
 /**
  * Marks the cover the next transition grows out of. Only one element may carry
@@ -25,45 +24,28 @@ export function nameBookCover(cover: HTMLElement | null): void {
   if (cover) cover.style.viewTransitionName = BOOK_TRANSITION_NAME;
 }
 
-type TransitionDocument = Document & {
-  startViewTransition?: (update: () => Promise<void>) => {
-    ready: Promise<void>;
-    finished: Promise<void>;
-    updateCallbackDone: Promise<void>;
-  };
-};
-
 /**
- * Runs a navigation into the reader as a view transition where the webview has
- * them, and as a plain navigation where it does not.
+ * Name the reader for `book-close`: the page about to shrink back into its
+ * cover. The reader's shell carries `data-reader-shell`.
  */
-export function transitionIntoReader(navigate: () => void): void {
-  const doc = document as TransitionDocument;
-  // A hidden document aborts every transition, so there is nothing to animate.
-  if (typeof doc.startViewTransition !== "function" || doc.hidden) {
-    nameBookCover(null);
-    navigate();
-    return;
-  }
-  const transition = doc.startViewTransition(() => new Promise<void>((resolve) => {
-    routeCommitted = resolve;
-    navigate();
-    // The page is frozen until this resolves. A route that never reports in
-    // must not leave it that way.
-    window.setTimeout(resolve, 400);
-  }));
-  // A skipped transition (the window hidden mid-way, a second one started)
-  // rejects all three promises. The navigation has happened regardless.
-  transition.ready.catch(() => {});
-  transition.updateCallbackDone.catch(() => {});
-  transition.finished.catch(() => {}).finally(() => {
-    routeCommitted = null;
-    nameBookCover(null);
-  });
+export function nameReaderPage(): void {
+  nameBookCover(document.querySelector<HTMLElement>("[data-reader-shell]"));
 }
 
-/** Called from a layout effect on the reader route's first commit. */
-export function readerRouteCommitted(): void {
-  routeCommitted?.();
-  routeCommitted = null;
+/**
+ * Name the cover of `bookId` that is on screen now, for `book-close` to land
+ * on. Returns whether one was found: a shelf that has scrolled the book out of
+ * view, or a workspace without covers, leaves the page nothing to shrink into.
+ */
+export function nameCoverOf(bookId: string): boolean {
+  const covers = document.querySelectorAll<HTMLElement>(`[data-book-cover="${CSS.escape(bookId)}"]`);
+  for (const cover of covers) {
+    const box = cover.getBoundingClientRect();
+    if (box.width > 0 && box.bottom > 0 && box.top < window.innerHeight) {
+      nameBookCover(cover);
+      return true;
+    }
+  }
+  nameBookCover(null);
+  return false;
 }

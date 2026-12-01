@@ -1,4 +1,6 @@
 import { Activity, lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { routeTransitionRunning, runRouteTransition } from "../components/route-motion";
 import { Presence } from "../components/presence";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -151,9 +153,13 @@ export default function Home() {
   const handleFilterChange = useCallback((filter: string) => {
     // Any explicit navigation pick is a plain visit, not a review hand-off — see
     // `vocabInitialView` above.
-    setVocabInitialView("all");
-    setVocabFocusWord(undefined);
-    setActiveFilter(filter);
+    // Played as a `peer` page change: the old workspace fades where it is and
+    // the new one rises into its place (`route-motion.ts`).
+    runRouteTransition("peer", () => flushSync(() => {
+      setVocabInitialView("all");
+      setVocabFocusWord(undefined);
+      setActiveFilter(filter);
+    }));
   }, []);
 
   // Written from the state rather than from `handleFilterChange`, because the
@@ -823,8 +829,9 @@ export default function Home() {
 }
 
 /**
- * One rail workspace's box. Its arrival animation replays each time the pane
- * is shown: layout effects run on mount and again whenever the <Activity>
+ * One rail workspace's box. Where no view transition plays the switch (macOS
+ * 12, or a switch that did not come from the rail), its arrival animation
+ * replays each time the pane is shown: layout effects run on mount and again whenever the <Activity>
  * around it turns visible, and restarting the CSS animation there is the same
  * short rise a fresh mount used to get.
  */
@@ -834,8 +841,10 @@ function WorkspacePane({ children }: { children: ReactNode }) {
     const el = ref.current;
     if (!el) return;
     el.classList.remove("motion-workspace");
+    // A rail switch played as a view transition already animates the arrival.
+    if (routeTransitionRunning()) return;
     void el.offsetWidth;
     el.classList.add("motion-workspace");
   }, []);
-  return <div ref={ref} className="motion-workspace flex min-w-0 flex-1">{children}</div>;
+  return <div ref={ref} className="flex min-w-0 flex-1">{children}</div>;
 }
