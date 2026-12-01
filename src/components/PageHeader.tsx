@@ -51,7 +51,7 @@ export default function PageHeader({ title, meta, subtitle, search, actions, chi
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
-            className="min-w-0 flex-1 bg-transparent text-[13px] text-text-primary outline-none placeholder:text-text-placeholder [&::-webkit-search-cancel-button]:hidden"
+            className="min-w-0 flex-1 bg-transparent text-body text-text-primary outline-none placeholder:text-text-placeholder [&::-webkit-search-cancel-button]:hidden"
           />
         </label>
       )}
@@ -65,10 +65,10 @@ export default function PageHeader({ title, meta, subtitle, search, actions, chi
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pt-1.5">
         <div className="min-w-0">
           <div className="flex min-w-0 items-baseline gap-3">
-            <h1 className="shrink-0 text-[26px] font-semibold leading-[1.2] tracking-[-0.01em] text-text-primary">{title}</h1>
-            {meta && <span className="truncate text-[12.5px] text-text-muted">{meta}</span>}
+            <h1 className="shrink-0 text-display font-semibold leading-[1.2] tracking-[-0.01em] text-text-primary">{title}</h1>
+            {meta && <span className="truncate text-body text-text-muted">{meta}</span>}
           </div>
-          {subtitle && <p className="mt-1 text-[13px] text-text-muted">{subtitle}</p>}
+          {subtitle && <p className="mt-1 text-body text-text-muted">{subtitle}</p>}
         </div>
         {tools}
       </div>

@@ -69,12 +69,12 @@ export default function TabBar({ activeFilter, onFilterChange, dueForReviewCount
               aria-current={current ? "page" : undefined}
               aria-label={badge !== null ? `${label} · ${t("sidebar.dueForReviewBadge", { count: badge })}` : undefined}
               onClick={() => onFilterChange(filter)}
-              className={`relative flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-[2px] rounded-full text-[10px] font-semibold transition-colors duration-[var(--motion-instant)] ${
+              className={`relative flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-[2px] rounded-full text-micro font-semibold transition-colors duration-[var(--motion-instant)] ${
                 current ? "text-accent-text" : "text-text-primary"
               }`}
             >
               <Icon size={22} strokeWidth={current ? 2.1 : 1.8} aria-hidden="true" />
-              <FitLabel maxPx={10} className="px-0.5">{label}</FitLabel>
+              <FitLabel maxPx={11} className="px-0.5">{label}</FitLabel>
               {badge !== null && (
                 <span aria-hidden="true" className="absolute right-[calc(50%-15px)] top-[7px] size-2 rounded-full bg-accent" />
               )}

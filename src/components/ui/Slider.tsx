@@ -38,8 +38,8 @@ export default function Slider({
   return (
     <div>
       <div className="flex items-center justify-between mb-2">
-        <label className="text-[14px] font-semibold text-text-primary">{label}</label>
-        <span className="text-[14px] text-text-secondary">{displayValue}</span>
+        <label className="text-callout font-semibold text-text-primary">{label}</label>
+        <span className="text-callout text-text-secondary">{displayValue}</span>
       </div>
       {children}
       <input
@@ -55,7 +55,7 @@ export default function Slider({
         className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-dark bg-border"
       />
       {hint && (
-        <p className="text-[12px] text-text-muted mt-1.5">{hint}</p>
+        <p className="text-caption text-text-muted mt-1.5">{hint}</p>
       )}
     </div>
   );

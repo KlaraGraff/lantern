@@ -37,7 +37,7 @@ export default function Select({ label, value, onChange, options, className = ""
   return (
     <div className={`relative ${className}`}>
       {label && (
-        <label className="block text-[14px] font-semibold text-text-primary mb-1.5">
+        <label className="block text-callout font-semibold text-text-primary mb-1.5">
           {label}
         </label>
       )}
@@ -47,8 +47,8 @@ export default function Select({ label, value, onChange, options, className = ""
         onClick={() => setOpen((v) => !v)}
         className={
           variant === "toolbar"
-            ? "toolbar-search w-full justify-between text-[13px] font-medium text-text-primary cursor-pointer"
-            : "w-full h-9 bg-bg-input rounded-full px-3.5 text-[13px] font-medium text-text-primary flex items-center justify-between cursor-pointer border border-transparent hover:border-border transition-colors"
+            ? "toolbar-search w-full justify-between text-body font-medium text-text-primary cursor-pointer"
+            : "w-full h-9 bg-bg-input rounded-full px-3.5 text-body font-medium text-text-primary flex items-center justify-between cursor-pointer border border-transparent hover:border-border transition-colors"
         }
       >
         <span className="min-w-0 truncate text-left">{selected?.label ?? placeholder}</span>
@@ -63,12 +63,12 @@ export default function Select({ label, value, onChange, options, className = ""
             return (
               <div key={`${item.group ?? ""}:${item.value}`}>
                 {showGroup && (
-                  <div className="px-[18px] pb-1 pt-3 text-[11px] font-medium text-text-muted">{item.group}</div>
+                  <div className="px-[18px] pb-1 pt-3 text-caption font-medium text-text-muted">{item.group}</div>
                 )}
                 <button
                   type="button"
                   onClick={() => select(item.value)}
-                  className={`flex min-h-14 w-full items-center gap-3 border-t border-border-light px-[18px] py-2.5 text-left text-[15.5px] ${
+                  className={`flex min-h-14 w-full items-center gap-3 border-t border-border-light px-[18px] py-2.5 text-left text-subhead ${
                     isActive ? "text-accent-text font-semibold" : "text-text-primary"
                   }`}
                 >
@@ -76,7 +76,7 @@ export default function Select({ label, value, onChange, options, className = ""
                   <span className="min-w-0 flex-1">
                     <span className="block">{item.label}</span>
                     {item.description && (
-                      <span className="mt-0.5 block text-[12px] font-normal leading-[1.45] text-text-muted">
+                      <span className="mt-0.5 block text-caption font-normal leading-[1.45] text-text-muted">
                         {item.description}
                       </span>
                     )}

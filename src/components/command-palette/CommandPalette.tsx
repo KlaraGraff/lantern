@@ -341,14 +341,14 @@ export default function CommandPalette() {
               value={query}
               onChange={(event) => { setQuery(event.target.value); setSelected(0); }}
               placeholder={t("palette.placeholder")}
-              className="min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-placeholder"
+              className="min-w-0 flex-1 bg-transparent text-subhead text-text-primary outline-none placeholder:text-text-placeholder"
             />
-            <kbd className="shrink-0 touch:hidden rounded border border-border bg-bg-page px-1.5 py-px font-sans text-[10.5px] text-text-muted">esc</kbd>
+            <kbd className="shrink-0 touch:hidden rounded border border-border bg-bg-page px-1.5 py-px font-sans text-micro text-text-muted">esc</kbd>
           </label>
 
           <div ref={listRef} id="palette-list" role="listbox" aria-label={t("palette.label")} className="min-h-0 overflow-y-auto px-1.5 pb-2 pt-1.5">
             {rows.length === 0 ? (
-              <p className="px-3 py-6 text-center text-[13px] text-text-muted">{t("palette.empty")}</p>
+              <p className="px-3 py-6 text-center text-body text-text-muted">{t("palette.empty")}</p>
             ) : (
               rows.map((row, index) => {
                 const groupStart = index === 0 || rows[index - 1].group !== row.group;
@@ -357,7 +357,7 @@ export default function CommandPalette() {
                 return (
                   <div key={row.id}>
                     {groupStart && (
-                      <div role="presentation" className="px-2.5 pb-0.5 pt-2.5 text-[10.5px] font-semibold tracking-[0.08em] text-text-muted">
+                      <div role="presentation" className="px-2.5 pb-0.5 pt-2.5 text-micro font-semibold tracking-[0.08em] text-text-muted">
                         {t(GROUP_LABEL_KEYS[row.group])}
                       </div>
                     )}
@@ -374,14 +374,14 @@ export default function CommandPalette() {
                         {row.icon}
                       </span>
                       <span className="flex min-w-0 flex-1 flex-col">
-                        <span className={`truncate text-text-primary ${row.group === "words" ? "font-serif text-[15px] font-semibold" : row.group === "books" ? "font-serif text-[13.5px] font-semibold" : "text-[13px]"}`}>
+                        <span className={`truncate text-text-primary ${row.group === "words" ? "font-serif text-subhead font-semibold" : row.group === "books" ? "font-serif text-body font-semibold" : "text-body"}`}>
                           {before}
                           {match && <mark className="bg-transparent text-accent-text">{match}</mark>}
                           {after}
                         </span>
-                        {row.subtitle && <span className="truncate text-[11.5px] text-text-muted">{row.subtitle}</span>}
+                        {row.subtitle && <span className="truncate text-caption text-text-muted">{row.subtitle}</span>}
                       </span>
-                      {isSelected && <span aria-hidden="true" className="shrink-0 text-[11px] text-text-muted touch:hidden">↵</span>}
+                      {isSelected && <span aria-hidden="true" className="shrink-0 text-caption text-text-muted touch:hidden">↵</span>}
                     </div>
                   </div>
                 );
@@ -389,7 +389,7 @@ export default function CommandPalette() {
             )}
           </div>
 
-          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border-light bg-bg-page px-3.5 py-2 text-[11px] text-text-muted">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border-light bg-bg-page px-3.5 py-2 text-caption text-text-muted">
             {/* Keys a phone does not have; the footer keeps only the promise. */}
             <span className="flex gap-3 touch:hidden">
               <span>↑ ↓ {t("palette.hint.move")}</span>
