@@ -142,15 +142,15 @@ export default function QaContent() {
           <div className="mb-4 flex items-end justify-between gap-4">
             <div className="flex min-w-0 items-start">
               <div className="min-w-0">
-                <h1 data-large-title className="text-[24px] font-semibold text-text-primary">{t("qa.title")}</h1>
-                <p className="mt-1 text-[13px] text-text-muted">{t("qa.subtitle")}</p>
+                <h1 data-large-title className="text-display font-semibold text-text-primary">{t("qa.title")}</h1>
+                <p className="mt-1 text-body text-text-muted">{t("qa.subtitle")}</p>
               </div>
             </div>
             {/* Never wraps. The subtitle beside it is a full sentence, and on a
                 phone it takes every pixel the row will give it — which broke
                 "0 entries" over two lines, the number on one and its unit on the
                 next. The count is three characters; it gets its three. */}
-            <span className="shrink-0 whitespace-nowrap text-[12px] text-text-muted">{t("qa.count", { count: total })}</span>
+            <span className="shrink-0 whitespace-nowrap text-caption text-text-muted">{t("qa.count", { count: total })}</span>
           </div>
           <div className="flex flex-col gap-2 md:flex-row md:items-center">
             <Input
@@ -181,20 +181,20 @@ export default function QaContent() {
             on screen and swaps the new one in, instead of blanking it to
             「加载中」 and back. */}
         {loading && !loaded ? (
-          <LoadingNote className="text-[13px] text-text-muted">{t("home.loading")}</LoadingNote>
+          <LoadingNote className="text-body text-text-muted">{t("home.loading")}</LoadingNote>
         ) : isEmpty ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
             <div className="flex size-14 items-center justify-center rounded-full bg-accent-bg text-accent-text">
               {filtersActive ? <Search size={22} /> : <MessageSquare size={22} />}
             </div>
-            <p className="text-[14px] font-medium text-text-secondary">
+            <p className="text-callout font-medium text-text-secondary">
               {filtersActive ? t("qa.noResult") : t("qa.empty")}
             </p>
-            <p className="max-w-[380px] text-[12px] leading-[1.7] text-text-muted">
+            <p className="max-w-[380px] text-caption leading-[1.7] text-text-muted">
               {filtersActive ? t("qa.noResultHint") : t("qa.emptyHint")}
             </p>
             {filtersActive && (
-              <button type="button" onClick={clearFilters} className="mt-1 h-8 rounded-full border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input">
+              <button type="button" onClick={clearFilters} className="mt-1 h-8 rounded-full border border-border px-3 text-caption text-text-secondary hover:bg-bg-input">
                 {t("annotations.clearFilters")}
               </button>
             )}
@@ -227,7 +227,7 @@ export default function QaContent() {
             ))}
             {hasMore && (
               <div className="flex justify-center py-5">
-                <button type="button" disabled={loadingMore} onClick={() => loadMore(search, bookId).catch(() => {})} className="flex h-9 items-center gap-2 rounded-full border border-border px-3.5 text-[12px] text-text-muted hover:bg-bg-input disabled:opacity-50">
+                <button type="button" disabled={loadingMore} onClick={() => loadMore(search, bookId).catch(() => {})} className="flex h-9 items-center gap-2 rounded-full border border-border px-3.5 text-caption text-text-muted hover:bg-bg-input disabled:opacity-50">
                   {loadingMore && <Loader2 size={14} className="animate-spin" />}
                   {t("annotations.loadMore")}
                 </button>
@@ -344,14 +344,14 @@ function QaRow({
         <div className="mt-2.5 flex items-start gap-2.5 rounded-lg border border-border bg-bg-muted px-3 py-2.5">
           <ArrowRightFromLine size={14} className="mt-0.5 shrink-0 text-text-muted" />
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-medium text-text-primary">{t("qa.moveOutConfirm.title")}</p>
-            <p className="mt-1 text-[11px] leading-[1.55] text-text-muted">{t("qa.moveOutConfirm.body")}</p>
+            <p className="text-caption font-medium text-text-primary">{t("qa.moveOutConfirm.title")}</p>
+            <p className="mt-1 text-caption leading-[1.55] text-text-muted">{t("qa.moveOutConfirm.body")}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 self-center">
-            <button type="button" onClick={onCancelMoveOut} className="h-7 rounded-full border border-transparent px-2.5 text-[11px] text-text-muted hover:bg-bg-input">
+            <button type="button" onClick={onCancelMoveOut} className="h-7 rounded-full border border-transparent px-2.5 text-caption text-text-muted hover:bg-bg-input">
               {t("common.cancel")}
             </button>
-            <button type="button" onClick={onConfirmMoveOut} className="h-7 rounded-full border border-border bg-bg-surface px-2.5 text-[11px] font-medium text-text-primary hover:bg-bg-input">
+            <button type="button" onClick={onConfirmMoveOut} className="h-7 rounded-full border border-border bg-bg-surface px-2.5 text-caption font-medium text-text-primary hover:bg-bg-input">
               {t("qa.moveOutConfirm.confirm")}
             </button>
           </div>
@@ -362,14 +362,14 @@ function QaRow({
         <div className="mt-2.5 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 dark:border-red-900/40 dark:bg-red-950/20">
           <Trash2 size={14} className="mt-0.5 shrink-0 text-red-500" />
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-medium text-text-primary">{t("qa.deleteConfirm.title")}</p>
-            <p className="mt-1 text-[11px] leading-[1.55] text-text-muted">{t("qa.deleteConfirm.body")}</p>
+            <p className="text-caption font-medium text-text-primary">{t("qa.deleteConfirm.title")}</p>
+            <p className="mt-1 text-caption leading-[1.55] text-text-muted">{t("qa.deleteConfirm.body")}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 self-center">
-            <button type="button" onClick={onCancelChatDelete} className="h-7 rounded-full border border-transparent px-2.5 text-[11px] text-text-muted hover:bg-bg-input">
+            <button type="button" onClick={onCancelChatDelete} className="h-7 rounded-full border border-transparent px-2.5 text-caption text-text-muted hover:bg-bg-input">
               {t("common.cancel")}
             </button>
-            <button type="button" onClick={onConfirmChatDelete} className="h-7 rounded-full border border-red-300 bg-bg-surface px-2.5 text-[11px] font-medium text-red-600 hover:bg-red-100 dark:hover:bg-red-950/40">
+            <button type="button" onClick={onConfirmChatDelete} className="h-7 rounded-full border border-red-300 bg-bg-surface px-2.5 text-caption font-medium text-red-600 hover:bg-red-100 dark:hover:bg-red-950/40">
               {t("common.delete")}
             </button>
           </div>
@@ -389,17 +389,17 @@ function ExplanationBody({ explanation, expanded }: { explanation: Explanation; 
   return (
     <>
       <div className="border-l-2 border-accent pl-3">
-        <p className="font-serif text-[12px] italic leading-[1.6] text-text-muted line-clamp-2">
+        <p className="font-serif text-caption italic leading-[1.6] text-text-muted line-clamp-2">
           {explanation.passage}
         </p>
       </div>
       <AiMarkdown
         size="compact"
-        className={`mt-2 text-[13px] leading-[1.7] text-text-secondary ${expanded ? "" : "line-clamp-3"}`}
+        className={`mt-2 text-body leading-[1.7] text-text-secondary ${expanded ? "" : "line-clamp-3"}`}
       >
         {explanation.explanation}
       </AiMarkdown>
-      <p className="mt-2.5 text-[11px] text-text-muted">{metaParts.join(" · ")}</p>
+      <p className="mt-2.5 text-caption text-text-muted">{metaParts.join(" · ")}</p>
     </>
   );
 }
@@ -414,17 +414,17 @@ function ChatBody({ chat }: { chat: ChatSummary }) {
     <>
       <div className="flex items-center gap-1.5">
         <Sparkles size={12} className="shrink-0 text-accent-text" />
-        <p className="truncate text-[14px] font-semibold leading-5 tracking-[-0.08px] text-text-primary">
+        <p className="truncate text-callout font-semibold leading-5 tracking-[-0.08px] text-text-primary">
           {chat.title}
         </p>
       </div>
-      <p className="mt-1.5 text-[13px] leading-[1.7] text-text-secondary line-clamp-2">{preview}</p>
+      <p className="mt-1.5 text-body leading-[1.7] text-text-secondary line-clamp-2">{preview}</p>
       {isMultiRoundChat(chat) && (
-        <p className="mt-1.5 text-[11px] font-medium text-accent-text">
+        <p className="mt-1.5 text-caption font-medium text-accent-text">
           {t("qa.continuedRounds", { count: chatRounds(chat) })}
         </p>
       )}
-      <p className="mt-1.5 text-[11px] text-text-muted">{metaParts.join(" · ")}</p>
+      <p className="mt-1.5 text-caption text-text-muted">{metaParts.join(" · ")}</p>
     </>
   );
 }

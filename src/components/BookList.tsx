@@ -25,7 +25,7 @@ function CoverImage({ src, alt, title }: { src: string; alt: string; title: stri
   if (failed) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-bg-muted">
-        <span className="text-[10px] text-text-muted text-center px-1">{title}</span>
+        <span className="text-micro text-text-muted text-center px-1">{title}</span>
       </div>
     );
   }
@@ -118,7 +118,7 @@ export default function BookList({ books, hasMore, loadMore, loadingMore, active
                 <CoverImage src={book.cover_data} alt={book.title} title={book.title} />
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-bg-muted">
-                  <span className="text-[10px] text-text-muted text-center px-1">
+                  <span className="text-micro text-text-muted text-center px-1">
                     {book.title}
                   </span>
                 </div>
@@ -142,17 +142,17 @@ export default function BookList({ books, hasMore, loadMore, loadingMore, active
 
             {/* Info */}
             <div className="flex-1 min-w-0 h-[144px] flex flex-col">
-              <h3 className="text-[18px] font-semibold text-text-primary tracking-[-0.44px] leading-[27px]">
+              <h3 className="text-title font-semibold text-text-primary tracking-[-0.44px] leading-[27px]">
                 {book.title}
               </h3>
-              <p className="text-[14px] text-text-secondary tracking-[-0.15px] leading-5">
+              <p className="text-callout text-text-secondary tracking-[-0.15px] leading-5">
                 {book.file_missing && (
-                  <span className="mr-2 rounded-full bg-bg-muted px-2 py-0.5 text-[12px] text-danger-text">
+                  <span className="mr-2 rounded-full bg-bg-muted px-2 py-0.5 text-caption text-danger-text">
                     {t("bookGrid.fileMissing")}
                   </span>
                 )}
                 {isReadingOnlyBook(book) && (
-                  <span className="mr-2 rounded-full bg-bg-muted px-2 py-0.5 text-[12px] text-text-muted" title={t("bookGrid.readingOnlyTitle")}>
+                  <span className="mr-2 rounded-full bg-bg-muted px-2 py-0.5 text-caption text-text-muted" title={t("bookGrid.readingOnlyTitle")}>
                     {t("bookGrid.readingOnly")}
                   </span>
                 )}
@@ -162,12 +162,12 @@ export default function BookList({ books, hasMore, loadMore, loadingMore, active
                   that field is allowed to carry markup — untrusted markup, at
                   that. One truncated line has no use for it either way. */}
               {book.description && (
-                <p className="text-[12px] text-text-muted leading-4 mt-1 truncate">
+                <p className="text-caption text-text-muted leading-4 mt-1 truncate">
                   {toPlainText(book.description)}
                 </p>
               )}
               {isPendingPreparation(book) && (
-                <p className="mt-1 text-[12px] text-text-muted">
+                <p className="mt-1 text-caption text-text-muted">
                   {book.preparation_state === "failed" ? t("book.preparationFailed") : t("book.preparing")}
                 </p>
               )}
@@ -175,7 +175,7 @@ export default function BookList({ books, hasMore, loadMore, loadingMore, active
               <div className="mt-auto">
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-[12px] text-text-secondary">
+                    <span className="text-caption text-text-secondary">
                       {book.status === "finished"
                         ? "Finished"
                         : book.status === "reading"
@@ -183,7 +183,7 @@ export default function BookList({ books, hasMore, loadMore, loadingMore, active
                           : "Not started"}
                     </span>
                     {book.pages != null && (
-                      <span className="text-[12px] text-text-secondary">
+                      <span className="text-caption text-text-secondary">
                         {book.pages} pages
                       </span>
                     )}
@@ -193,7 +193,7 @@ export default function BookList({ books, hasMore, loadMore, loadingMore, active
                   {(() => {
                     const percent = coverageOf(book.id);
                     return percent === null ? null : (
-                      <span className="text-[12px] text-text-muted">
+                      <span className="text-caption text-text-muted">
                         {t("shelfCoverage.listLine", { percent })}
                       </span>
                     );

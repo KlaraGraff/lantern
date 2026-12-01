@@ -22,14 +22,14 @@ interface ShelfChipsProps {
 const DRAG_THRESHOLD_PX = 4;
 
 const CHIP =
-  "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors duration-[var(--motion-instant)]";
+  "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-body font-medium transition-colors duration-[var(--motion-instant)]";
 const chipTone = (active: boolean) =>
   active
     ? "border-transparent bg-accent-bg text-accent-text"
     : "border-border bg-bg-surface text-text-secondary hover:border-text-muted/40 hover:text-text-primary";
-const COUNT = "text-[11.5px] font-medium tabular-nums opacity-70";
+const COUNT = "text-caption font-medium tabular-nums opacity-70";
 const CHIP_INPUT =
-  "h-8 w-40 shrink-0 rounded-full border border-accent bg-bg-input px-3 text-[13px] text-text-primary outline-none placeholder:text-text-placeholder";
+  "h-8 w-40 shrink-0 rounded-full border border-accent bg-bg-input px-3 text-body text-text-primary outline-none placeholder:text-text-placeholder";
 
 /**
  * The shelf's filters, as one row of chips under its title (design v2 §5:
@@ -270,7 +270,7 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
             className="flex h-[30px] w-full cursor-pointer items-center gap-3 rounded-[var(--radius-item)] px-3 text-left hover:bg-accent-bg touch:h-11"
           >
             <Pencil size={14} className="text-text-muted" />
-            <span className="text-[13px] font-medium text-text-primary">{t("sidebar.renameCollection")}</span>
+            <span className="text-body font-medium text-text-primary">{t("sidebar.renameCollection")}</span>
           </button>
           {(() => {
             const index = collections.findIndex((c) => c.id === menu.collection.id);
@@ -289,7 +289,7 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
                 className="flex h-[30px] w-full cursor-pointer items-center gap-3 rounded-[var(--radius-item)] px-3 text-left hover:bg-accent-bg disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent touch:h-11"
               >
                 <Icon size={14} className="text-text-muted" />
-                <span className="text-[13px] font-medium text-text-primary">{label}</span>
+                <span className="text-body font-medium text-text-primary">{label}</span>
               </button>
             ));
           })()}
@@ -301,7 +301,7 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
             className="flex h-[30px] w-full cursor-pointer items-center gap-3 rounded-[var(--radius-item)] px-3 text-left hover:bg-accent-bg touch:h-11"
           >
             <Trash2 size={14} className="text-danger-text" />
-            <span className="text-[13px] font-medium text-danger-text">{t("sidebar.deleteCollection")}</span>
+            <span className="text-body font-medium text-danger-text">{t("sidebar.deleteCollection")}</span>
           </button>
         </div>
       )}</Presence>

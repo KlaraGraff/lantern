@@ -764,10 +764,10 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
           </button>
           <Presence>{backupMenuOpen && (
             <div className="motion-pop surface-menu absolute right-0 top-[calc(100%+6px)] z-30 w-44">
-              <button type="button" onClick={() => exportVocabBackup("json")} className="flex w-full h-[30px] items-center px-2.5 rounded-[var(--radius-item)] text-left text-[13px] text-text-primary hover:bg-bg-input cursor-pointer">
+              <button type="button" onClick={() => exportVocabBackup("json")} className="flex w-full h-[30px] items-center px-2.5 rounded-[var(--radius-item)] text-left text-body text-text-primary hover:bg-bg-input cursor-pointer">
                 {t("vocab.backup.exportJson")}
               </button>
-              <button type="button" onClick={() => exportVocabBackup("csv")} className="flex w-full h-[30px] items-center px-2.5 rounded-[var(--radius-item)] text-left text-[13px] text-text-primary hover:bg-bg-input cursor-pointer">
+              <button type="button" onClick={() => exportVocabBackup("csv")} className="flex w-full h-[30px] items-center px-2.5 rounded-[var(--radius-item)] text-left text-body text-text-primary hover:bg-bg-input cursor-pointer">
                 {t("vocab.backup.exportCsv")}
               </button>
             </div>
@@ -810,11 +810,11 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
           {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute top-0 left-0 right-0 h-titlebar" />}
           <div className={`${TOP_INSET} flex flex-col gap-3 mb-6 md:flex-row md:items-center md:justify-between`}>
             <div className="flex min-w-0 items-center gap-3">
-              <h1 data-large-title className="text-[24px] font-semibold text-text-primary tracking-[0.07px]">
+              <h1 data-large-title className="text-display font-semibold text-text-primary tracking-[0.07px]">
                 {contentTab === "vocab" ? t("vocab.title") : t("vocab.history")}
               </h1>
               {headerSummary && (
-                <span className="truncate text-[12px] text-text-muted">{headerSummary}</span>
+                <span className="truncate text-caption text-text-muted">{headerSummary}</span>
               )}
             </div>
             {/* One row on a phone: 翻卡 on the left, the four icon tools packed
@@ -834,7 +834,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                     <RotateCcw size={15} />
                     {t("flashcards.title")}
                     {dueEntries.length > 0 && (
-                      <span className="ml-0.5 rounded-full bg-accent-bg px-1.5 py-0.5 text-[11px] font-medium text-accent-text tabular-nums">
+                      <span className="ml-0.5 rounded-full bg-accent-bg px-1.5 py-0.5 text-caption font-medium text-accent-text tabular-nums">
                         {dueEntries.length}
                       </span>
                     )}
@@ -862,7 +862,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
               autoCorrect="off"
               autoCapitalize="off"
               spellCheck={false}
-              className="flex-1 text-[14px] text-text-primary bg-transparent outline-none placeholder:text-text-placeholder [&::-webkit-search-cancel-button]:hidden"
+              className="flex-1 text-callout text-text-primary bg-transparent outline-none placeholder:text-text-placeholder [&::-webkit-search-cancel-button]:hidden"
             />
           </div>
         </div>
@@ -907,27 +907,27 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
           <Button variant="ghost" size="sm" active={contentTab === "history"} onClick={() => setContentTab("history")}>
             <History size={14} />
             {t("vocab.historyTab")}
-            <span className="text-[11px] text-text-muted">{historyTotal}</span>
+            <span className="text-caption text-text-muted">{historyTotal}</span>
           </Button>
         </div>
       )}
 
       {contentTab === "vocab" && selectedWordIds.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-page py-2 bg-bg-surface">
-          <span className="mr-1 text-[12px] font-medium text-text-secondary">{t("vocab.bulk.selected", { count: selectedWordIds.size })}</span>
+          <span className="mr-1 text-caption font-medium text-text-secondary">{t("vocab.bulk.selected", { count: selectedWordIds.size })}</span>
           <select
             value={bulkMastery}
             onChange={(event) => setBulkMastery(event.target.value as "new" | "learning" | "mastered")}
-            className="h-8 rounded-full border border-border bg-bg-surface px-3 text-[12px] text-text-secondary outline-none"
+            className="h-8 rounded-full border border-border bg-bg-surface px-3 text-caption text-text-secondary outline-none"
           >
             <option value="new">{t("vocab.mastery.new")}</option>
             <option value="learning">{t("vocab.mastery.learning")}</option>
             <option value="mastered">{t("vocab.mastery.mastered")}</option>
           </select>
-          <button type="button" onClick={() => applyBulkMastery().catch(() => {})} disabled={bulkBusy} className="flex h-8 items-center gap-1 rounded-full border border-border px-2 text-[12px] text-text-secondary hover:bg-bg-input disabled:opacity-50 cursor-pointer">
+          <button type="button" onClick={() => applyBulkMastery().catch(() => {})} disabled={bulkBusy} className="flex h-8 items-center gap-1 rounded-full border border-border px-2 text-caption text-text-secondary hover:bg-bg-input disabled:opacity-50 cursor-pointer">
             <Check size={13} /> {t("vocab.bulk.apply")}
           </button>
-          <button type="button" onClick={() => setConfirmBulkDelete(true)} disabled={bulkBusy} className="flex h-8 items-center gap-1 rounded-full px-2 text-[12px] text-danger-text hover:bg-bg-input disabled:opacity-50 cursor-pointer">
+          <button type="button" onClick={() => setConfirmBulkDelete(true)} disabled={bulkBusy} className="flex h-8 items-center gap-1 rounded-full px-2 text-caption text-danger-text hover:bg-bg-input disabled:opacity-50 cursor-pointer">
             <Trash2 size={13} /> {t("common.delete")}
           </button>
           <button type="button" onClick={() => setSelectedWordIds(new Set())} className="ml-auto size-8 flex items-center justify-center rounded-full text-text-muted hover:bg-bg-input cursor-pointer" title={t("common.cancel")} aria-label={t("common.cancel")}>
@@ -942,28 +942,28 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
           {contentTab === "vocab" && <button
             type="button"
             onClick={() => setReviewOnly((value) => !value)}
-            className={`flex items-center gap-1.5 h-8 px-[13px] rounded-full text-[12px] font-medium cursor-pointer shrink-0 transition-colors border ${
+            className={`flex items-center gap-1.5 h-8 px-[13px] rounded-full text-caption font-medium cursor-pointer shrink-0 transition-colors border ${
               reviewOnly ? "bg-accent-bg border-accent/30 text-accent-text" : "bg-bg-surface border-border text-text-secondary hover:bg-bg-muted"
             }`}
           >
             <GraduationCap size={12} />
             {t("vocab.reviewDue")}
-            <span className="text-[11px]">{dueEntries.length}</span>
+            <span className="text-caption">{dueEntries.length}</span>
           </button>}
           {contentTab === "history" && <button
             type="button"
             onClick={() => setRepeatUnsavedOnly((value) => !value)}
-            className={`flex items-center gap-1.5 h-8 px-[13px] rounded-full text-[12px] font-medium cursor-pointer shrink-0 transition-colors border ${
+            className={`flex items-center gap-1.5 h-8 px-[13px] rounded-full text-caption font-medium cursor-pointer shrink-0 transition-colors border ${
               repeatUnsavedOnly ? "bg-accent-bg border-accent/30 text-accent-text" : "bg-bg-surface border-border text-text-secondary hover:bg-bg-muted"
             }`}
           >
             <BookmarkPlus size={12} />
             {t("vocab.repeatUnsaved", { count: REPEAT_LOOKUP_THRESHOLD })}
-            <span className="text-[11px]">{repeatUnsavedRecords.length}</span>
+            <span className="text-caption">{repeatUnsavedRecords.length}</span>
           </button>}
           <button
             onClick={() => setBookFilter(null)}
-            className={`flex items-center gap-1.5 h-8 px-[13px] rounded-full text-[12px] font-medium cursor-pointer shrink-0 transition-colors border ${
+            className={`flex items-center gap-1.5 h-8 px-[13px] rounded-full text-caption font-medium cursor-pointer shrink-0 transition-colors border ${
               bookFilter === null
                 ? "bg-accent-bg border-accent/30 text-accent-text"
                 : "bg-bg-surface border-border text-text-secondary hover:bg-bg-muted"
@@ -971,7 +971,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
           >
             <BookOpen size={12} className={bookFilter === null ? "text-accent-text" : ""} />
             {t("common.allBooks")}
-            <span className={`text-[11px] ${bookFilter === null ? "text-accent-text" : "text-text-muted"}`}>
+            <span className={`text-caption ${bookFilter === null ? "text-accent-text" : "text-text-muted"}`}>
               {contentTab === "vocab"
                 ? (listView === "book" ? words.length : allEntries.length)
                 : historyBooks.reduce((sum, book) => sum + book.count, 0)}
@@ -981,7 +981,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             <button
               key={pill.id}
               onClick={() => setBookFilter(bookFilter === pill.id ? null : pill.id)}
-              className={`flex items-center gap-1.5 h-8 px-[13px] rounded-full text-[12px] font-medium cursor-pointer shrink-0 transition-colors border ${
+              className={`flex items-center gap-1.5 h-8 px-[13px] rounded-full text-caption font-medium cursor-pointer shrink-0 transition-colors border ${
                 bookFilter === pill.id
                   ? "bg-accent-bg border-accent/30 text-accent-text"
                   : "bg-bg-surface border-border text-text-secondary hover:bg-bg-muted"
@@ -989,7 +989,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             >
               <BookOpen size={12} className={bookFilter === pill.id ? "text-accent-text" : ""} />
               <span className="truncate max-w-[120px]">{pill.title}</span>
-              <span className={`text-[11px] ${bookFilter === pill.id ? "text-accent-text" : "text-text-muted"}`}>
+              <span className={`text-caption ${bookFilter === pill.id ? "text-accent-text" : "text-text-muted"}`}>
                 {pill.count}
               </span>
             </button>
@@ -1003,7 +1003,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                   type="button"
                   aria-pressed={listView === mode}
                   onClick={() => { void saveSetting("vocab_list_view", mode); }}
-                  className={`h-6 rounded-md px-2.5 text-[11px] cursor-pointer transition-colors ${
+                  className={`h-6 rounded-md px-2.5 text-caption cursor-pointer transition-colors ${
                     listView === mode
                       ? "bg-bg-surface font-semibold text-accent-text shadow-sm"
                       : "text-text-muted hover:text-text-primary"
@@ -1027,7 +1027,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             </button>
             <button
               onClick={() => setSort("newest")}
-              className={`flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
+              className={`flex items-center gap-1 h-7 px-2.5 rounded-full text-caption font-medium cursor-pointer transition-colors ${
                 sort === "newest" ? "text-accent-text" : "text-text-muted hover:text-text-primary"
               }`}
             >
@@ -1036,7 +1036,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             </button>
             <button
               onClick={() => setSort("oldest")}
-              className={`flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
+              className={`flex items-center gap-1 h-7 px-2.5 rounded-full text-caption font-medium cursor-pointer transition-colors ${
                 sort === "oldest" ? "text-accent-text" : "text-text-muted hover:text-text-primary"
               }`}
             >
@@ -1045,7 +1045,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             </button>
             <button
               onClick={() => { setSort("az"); setView("list"); }}
-              className={`flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
+              className={`flex items-center gap-1 h-7 px-2.5 rounded-full text-caption font-medium cursor-pointer transition-colors ${
                 sort === "az" ? "text-accent-text" : "text-text-muted hover:text-text-primary"
               }`}
             >
@@ -1073,8 +1073,8 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
               <div className="size-16 rounded-full bg-bg-input flex items-center justify-center mb-4">
                 <History size={28} className="text-text-muted" />
               </div>
-              <h2 className="text-[18px] font-medium text-text-primary mb-2">{t("vocab.historyEmpty")}</h2>
-              <p className="text-[14px] text-text-muted text-center max-w-[296px]">{t("vocab.historyEmptySub")}</p>
+              <h2 className="text-title font-medium text-text-primary mb-2">{t("vocab.historyEmpty")}</h2>
+              <p className="text-callout text-text-muted text-center max-w-[296px]">{t("vocab.historyEmptySub")}</p>
             </div>
           ) : (
             <div className="max-w-[720px] space-y-2">
@@ -1082,12 +1082,12 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                 <div key={record.id} className="border border-border rounded-lg bg-bg-surface px-4 py-3">
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
-                      <p className="text-[15px] font-semibold text-text-primary">{record.lookup_text}</p>
-                      {!record.result_json && <p className="mt-1 text-[13px] text-text-secondary line-clamp-2 whitespace-pre-line">{record.definition}</p>}
+                      <p className="text-subhead font-semibold text-text-primary">{record.lookup_text}</p>
+                      {!record.result_json && <p className="mt-1 text-body text-text-secondary line-clamp-2 whitespace-pre-line">{record.definition}</p>}
                     </div>
-                    <span className="shrink-0 text-[11px] text-text-muted">{timeAgo(record.last_looked_up_at)}</span>
+                    <span className="shrink-0 text-caption text-text-muted">{timeAgo(record.last_looked_up_at)}</span>
                   </div>
-                  {record.context_sentence && <p className="mt-2 text-[12px] italic text-text-muted line-clamp-2">"{record.context_sentence}"</p>}
+                  {record.context_sentence && <p className="mt-2 text-caption italic text-text-muted line-clamp-2">"{record.context_sentence}"</p>}
                   {record.result_json && (() => {
                     try {
                       const result = JSON.parse(record.result_json) as LearningCardResult;
@@ -1099,12 +1099,12 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                       return (
                         <div className="mt-2 border-t border-border-light pt-2">
                           {result.modules.context_meaning?.summary && (
-                            <p className="text-[13px] leading-[1.6] text-text-secondary">
+                            <p className="text-body leading-[1.6] text-text-secondary">
                               {result.modules.context_meaning.summary}
                             </p>
                           )}
                           <details className="mt-2">
-                            <summary className="cursor-pointer text-[11px] font-medium text-accent-text">
+                            <summary className="cursor-pointer text-caption font-medium text-accent-text">
                               {t("vocab.showStructuredResult")}
                             </summary>
                             <div className="mt-2 divide-y divide-border-light border-y border-border-light">
@@ -1118,10 +1118,10 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                         </div>
                       );
                     } catch {
-                      return <p className="mt-1 text-[13px] text-text-secondary whitespace-pre-line">{record.definition}</p>;
+                      return <p className="mt-1 text-body text-text-secondary whitespace-pre-line">{record.definition}</p>;
                     }
                   })()}
-                  <div className="mt-2 flex items-center gap-3 text-[11px] text-text-muted">
+                  <div className="mt-2 flex items-center gap-3 text-caption text-text-muted">
                     <span className="flex items-center gap-1 min-w-0"><BookOpen size={12} /><span className="truncate">{record.book_title || t("common.unknownBook")}</span></span>
                     {record.chapter && <span className="truncate">{record.chapter}</span>}
                     {(lookupTotals.get(record.normalized_text) ?? record.lookup_count) > 1 && (
@@ -1169,13 +1169,13 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                   </div>
                 </div>
               ))}
-              {filteredRecords.length === 0 && <p className="pt-8 text-center text-[14px] text-text-muted">{t("vocab.noMatches")}</p>}
+              {filteredRecords.length === 0 && <p className="pt-8 text-center text-callout text-text-muted">{t("vocab.noMatches")}</p>}
               {historyHasMore && (
                 <button
                   type="button"
                   onClick={() => loadMoreHistory(historySearch, historyBookFilter)}
                   disabled={historyLoadingMore}
-                  className="mx-auto mt-4 flex h-9 items-center rounded-full border border-border px-3 text-[12px] font-medium text-text-secondary hover:bg-bg-input disabled:opacity-50 cursor-pointer"
+                  className="mx-auto mt-4 flex h-9 items-center rounded-full border border-border px-3 text-caption font-medium text-text-secondary hover:bg-bg-input disabled:opacity-50 cursor-pointer"
                 >
                   {historyLoadingMore ? t("home.loading") : t("vocab.loadMore")}
                 </button>
@@ -1184,7 +1184,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                 <button
                   type="button"
                   onClick={() => requestClearHistory().catch(() => {})}
-                  className="mx-auto mt-4 flex h-8 items-center text-[12px] text-text-muted hover:text-danger-text cursor-pointer"
+                  className="mx-auto mt-4 flex h-8 items-center text-caption text-text-muted hover:text-danger-text cursor-pointer"
                 >
                   {historyClearConfirming ? t("vocab.clearHistoryConfirm") : t("vocab.clearHistory")}
                 </button>
@@ -1200,10 +1200,10 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             <div className="size-16 rounded-full bg-bg-input flex items-center justify-center mb-4">
               <Languages size={28} className="text-text-muted" />
             </div>
-            <h2 className="text-[18px] font-medium text-text-primary mb-2">
+            <h2 className="text-title font-medium text-text-primary mb-2">
               {t("vocab.empty")}
             </h2>
-            <p className="text-[14px] text-text-muted text-center max-w-[296px]">
+            <p className="text-callout text-text-muted text-center max-w-[296px]">
               {t("vocab.emptySub")}
             </p>
           </div>
@@ -1212,14 +1212,14 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             <div ref={wordListAnchorRef} className="flex items-center gap-3 mt-1 mb-4">
               <div className="h-px flex-1 bg-border" />
               {listExpanded ? (
-                <span className="shrink-0 text-[12px] text-text-muted">
+                <span className="shrink-0 text-caption text-text-muted">
                   {t("vocab.review.allWordsDivider", { count: allEntries.length })}
                 </span>
               ) : (
                 <button
                   type="button"
                   onClick={() => setListExpanded(true)}
-                  className="shrink-0 text-[12px] text-text-muted hover:text-accent-text cursor-pointer"
+                  className="shrink-0 text-caption text-text-muted hover:text-accent-text cursor-pointer"
                 >
                   {t("vocab.review.allWordsDivider", { count: allEntries.length })}
                 </button>
@@ -1232,18 +1232,18 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
               <div key={group.id} className={view === "card" ? undefined : "mb-6"}>
                 {group.kind === "letter" && (
                   <div className="flex items-center gap-3 mb-2">
-                    <span className="text-[18px] font-bold text-accent">{group.label}</span>
+                    <span className="text-title font-bold text-accent">{group.label}</span>
                     <div className="flex-1 h-px bg-border-light" />
-                    <span className="text-[11px] text-text-muted">{group.entries.length}</span>
+                    <span className="text-caption text-text-muted">{group.entries.length}</span>
                   </div>
                 )}
                 {group.kind === "book" && (
                   <div className="flex items-center gap-2 mb-3">
                     <BookOpen size={14} className="text-text-muted" />
-                    <span className="text-[12px] font-semibold uppercase text-text-muted tracking-[0.3px]">
+                    <span className="text-caption font-semibold uppercase text-text-muted tracking-[0.3px]">
                       {group.label}
                     </span>
-                    <span className="text-[11px] text-text-muted">({group.entries.length})</span>
+                    <span className="text-caption text-text-muted">({group.entries.length})</span>
                   </div>
                 )}
                 <div className={view === "card" ? "space-y-3" : undefined}>
@@ -1287,33 +1287,33 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                             className="flex flex-col items-start gap-2 pl-6 text-left"
                           >
                             <span className="flex flex-wrap items-center gap-2">
-                              <span className="text-[15px] font-semibold text-text-primary leading-[22.5px] tracking-[-0.23px]">
+                              <span className="text-subhead font-semibold text-text-primary leading-[22.5px] tracking-[-0.23px]">
                                 {entry.word}
                               </span>
                               {entry.books.length > 1 && (
-                                <span className="flex items-center gap-1 rounded-full bg-bg-input px-1.5 py-0.5 text-[10px] text-text-muted">
+                                <span className="flex items-center gap-1 rounded-full bg-bg-input px-1.5 py-0.5 text-micro text-text-muted">
                                   <BookOpen size={10} />
                                   {/* 来源里混着词卷时不能说「N 本书」——词卷不是书 */}
                                   {t(hasQuizSource(entry.books) ? "vocab.merged.sourceCount" : "vocab.merged.bookCount", { count: entry.books.length })}
                                 </span>
                               )}
                               {sameWordOtherBook && (
-                                <span className="rounded-full bg-bg-input px-1.5 py-0.5 text-[10px] text-text-muted">
+                                <span className="rounded-full bg-bg-input px-1.5 py-0.5 text-micro text-text-muted">
                                   {t("vocab.merged.sameWordOtherBook")}
                                 </span>
                               )}
                               {due && (
-                                <span className="rounded-full bg-accent-bg px-1.5 py-0.5 text-[10px] font-medium text-accent-text">
+                                <span className="rounded-full bg-accent-bg px-1.5 py-0.5 text-micro font-medium text-accent-text">
                                   {t("vocab.reviewDue")}
                                 </span>
                               )}
                               {daysAway !== null && (
-                                <span className="rounded-full bg-bg-input px-1.5 py-0.5 text-[10px] text-text-muted">
+                                <span className="rounded-full bg-bg-input px-1.5 py-0.5 text-micro text-text-muted">
                                   {t("vocab.due.inDays", { count: daysAway })}
                                 </span>
                               )}
                             </span>
-                            <p className="text-[13px] text-text-secondary leading-[20.15px] tracking-[-0.08px] line-clamp-3 w-[460px] max-w-full">
+                            <p className="text-body text-text-secondary leading-[20.15px] tracking-[-0.08px] line-clamp-3 w-[460px] max-w-full">
                               {gloss}
                             </p>
                           </button>
@@ -1348,35 +1348,35 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                             className="flex min-w-0 flex-1 flex-col items-start gap-1 text-left md:flex-row md:items-start md:gap-4"
                           >
                             <div className="w-full md:w-[160px] md:shrink-0">
-                              <span className="block text-[14px] font-semibold text-text-primary leading-5">
+                              <span className="block text-callout font-semibold text-text-primary leading-5">
                                 {entry.word}
                               </span>
                               {/* Mastery is data, so it wears the data ramp
                                   (`--color-mastery-*`), not the brand or the
                                   success green. */}
-                              <span className="mt-1 inline-flex items-center gap-1.5 text-[10px] font-medium text-text-secondary">
+                              <span className="mt-1 inline-flex items-center gap-1.5 text-micro font-medium text-text-secondary">
                                 <span aria-hidden="true" className={`size-2 rounded-[2px] ${MASTERY_SWATCH[entry.primary.mastery] ?? "bg-mastery-new"}`} />
                                 {t(`vocab.mastery.${entry.primary.mastery}`)}
                               </span>
                               {entry.books.length > 1 ? (
-                                <span className="flex items-center gap-1 text-[11px] text-text-muted mt-0.5">
+                                <span className="flex items-center gap-1 text-caption text-text-muted mt-0.5">
                                   <BookOpen size={10} />
                                   <span className="truncate">{t(hasQuizSource(entry.books) ? "vocab.merged.sourceCount" : "vocab.merged.bookCount", { count: entry.books.length })}</span>
                                 </span>
                               ) : isBooklessVocabRow(entry.primary) ? (
                                 // 词卷收藏：没有书名可印，印「词卷 · 卷名」。
-                                <span className="flex items-center gap-1 text-[11px] text-text-muted mt-0.5">
+                                <span className="flex items-center gap-1 text-caption text-text-muted mt-0.5">
                                   <ClipboardList size={10} />
                                   <span className="truncate">{vocabSourceText(entry.primary, t)}</span>
                                 </span>
                               ) : entry.primary.book_title && (
-                                <span className="flex items-center gap-1 text-[11px] text-text-muted mt-0.5">
+                                <span className="flex items-center gap-1 text-caption text-text-muted mt-0.5">
                                   <BookOpen size={10} />
                                   <span className="truncate">{entry.primary.book_title}</span>
                                 </span>
                               )}
                               {sameWordOtherBook && (
-                                <span className="mt-1 inline-flex rounded-full bg-bg-input px-1.5 py-0.5 text-[10px] text-text-muted">
+                                <span className="mt-1 inline-flex rounded-full bg-bg-input px-1.5 py-0.5 text-micro text-text-muted">
                                   {t("vocab.merged.sameWordOtherBook")}
                                 </span>
                               )}
@@ -1384,17 +1384,17 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                             <div className="w-full min-w-0 md:flex-1">
                               {/* Two lines once it has the width to use them —
                                 * one truncated line is a table cell's habit. */}
-                              <p className="text-[13px] text-text-secondary leading-5 line-clamp-2 md:line-clamp-none md:truncate">{gloss}</p>
+                              <p className="text-body text-text-secondary leading-5 line-clamp-2 md:line-clamp-none md:truncate">{gloss}</p>
                             </div>
                           </button>
                           <div className="flex w-full items-center justify-end gap-2 md:w-auto md:shrink-0">
                             {due && (
-                              <span className="rounded-full bg-accent-bg px-1.5 py-0.5 text-[10px] font-medium text-accent-text">
+                              <span className="rounded-full bg-accent-bg px-1.5 py-0.5 text-micro font-medium text-accent-text">
                                 {t("vocab.reviewDue")}
                               </span>
                             )}
                             {daysAway !== null && (
-                              <span className="rounded-full bg-bg-input px-1.5 py-0.5 text-[10px] text-text-muted">
+                              <span className="rounded-full bg-bg-input px-1.5 py-0.5 text-micro text-text-muted">
                                 {t("vocab.due.inDays", { count: daysAway })}
                               </span>
                             )}
@@ -1428,7 +1428,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                                 <GraduationCap size={14} />
                               </button>
                             )}
-                            <span className="text-[11px] text-text-muted">{timeAgo(entry.primary.created_at)}</span>
+                            <span className="text-caption text-text-muted">{timeAgo(entry.primary.created_at)}</span>
                             <button
                               type="button"
                               onClick={(event) => { event.stopPropagation(); requestDeleteEntry(entry); }}
@@ -1458,14 +1458,14 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
           <div className="motion-dialog surface-dialog w-[480px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between gap-4">
               <div>
-                <h2 className="text-[16px] font-semibold text-text-primary">{t("vocab.backup.importPreview")}</h2>
-                <p className="mt-1 text-[12px] text-text-muted">{t("vocab.backup.format", { format: importFormat?.toUpperCase() })}</p>
+                <h2 className="text-subhead font-semibold text-text-primary">{t("vocab.backup.importPreview")}</h2>
+                <p className="mt-1 text-caption text-text-muted">{t("vocab.backup.format", { format: importFormat?.toUpperCase() })}</p>
               </div>
               <button type="button" onClick={resetImport} className="size-8 rounded-full flex items-center justify-center text-text-muted hover:bg-bg-input cursor-pointer" aria-label={t("common.cancel")}>
                 <X size={16} />
               </button>
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-2 text-[12px]">
+            <div className="mt-4 grid grid-cols-2 gap-2 text-caption">
               {[
                 ["vocab.backup.valid", importPreview.valid],
                 ["vocab.backup.newWords", importPreview.new_words],
@@ -1480,15 +1480,15 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
               ))}
             </div>
             {importPreview.conflicts > 0 && (
-              <label className="mt-4 flex items-start gap-2 rounded-md border border-border p-3 text-[12px] text-text-secondary cursor-pointer">
+              <label className="mt-4 flex items-start gap-2 rounded-md border border-border p-3 text-caption text-text-secondary cursor-pointer">
                 <input type="checkbox" checked={importPolicy === "overwrite"} onChange={(event) => setImportPolicy(event.target.checked ? "overwrite" : "skip")} className="mt-0.5 accent-accent" />
                 <span>{t("vocab.backup.overwriteConflicts")}</span>
               </label>
             )}
             {(importPreview.missing_books > 0 || importPreview.invalid_rows > 0 || importPreview.duplicate_rows > 0) && (
-              <p className="mt-3 text-[12px] leading-5 text-text-muted">{t("vocab.backup.importNotice")}</p>
+              <p className="mt-3 text-caption leading-5 text-text-muted">{t("vocab.backup.importNotice")}</p>
             )}
-            {importError && <p className="mt-3 text-[12px] text-danger-text">{importError}</p>}
+            {importError && <p className="mt-3 text-caption text-danger-text">{importError}</p>}
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="ghost" size="md" onClick={resetImport}>{t("common.cancel")}</Button>
               <Button variant="primary" size="md" onClick={() => importVocabBackup().catch(() => {})} disabled={importing || importPreview.valid === 0}>
@@ -1501,8 +1501,8 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
       <Presence>{importError && !importPreview && (
         <div className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={() => setImportError(null)}>
           <div className="motion-dialog surface-dialog w-[400px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
-            <h2 className="text-[16px] font-semibold text-text-primary">{t("vocab.backup.import")}</h2>
-            <p className="mt-3 text-[13px] leading-5 text-text-secondary">{importError}</p>
+            <h2 className="text-subhead font-semibold text-text-primary">{t("vocab.backup.import")}</h2>
+            <p className="mt-3 text-body leading-5 text-text-secondary">{importError}</p>
             <div className="mt-5 flex justify-end"><Button variant="primary" size="md" onClick={() => setImportError(null)}>{t("common.cancel")}</Button></div>
           </div>
         </div>
@@ -1510,11 +1510,11 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
       <Presence>{confirmBulkDelete && (
         <div className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={() => setConfirmBulkDelete(false)}>
           <div className="motion-dialog surface-dialog w-[400px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
-            <h2 className="text-[16px] font-semibold text-text-primary">{t("vocab.bulk.deleteTitle")}</h2>
-            <p className="mt-2 text-[13px] leading-5 text-text-secondary">{t("vocab.bulk.deleteBody", { count: selectedWordIds.size })}</p>
+            <h2 className="text-subhead font-semibold text-text-primary">{t("vocab.bulk.deleteTitle")}</h2>
+            <p className="mt-2 text-body leading-5 text-text-secondary">{t("vocab.bulk.deleteBody", { count: selectedWordIds.size })}</p>
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="ghost" size="md" onClick={() => setConfirmBulkDelete(false)}>{t("common.cancel")}</Button>
-              <button type="button" onClick={() => deleteSelectedWords().catch(() => {})} disabled={bulkBusy} className="h-9 rounded-full bg-red-500 px-3 text-[13px] font-medium text-white hover:bg-red-600 disabled:opacity-50 cursor-pointer">{t("common.delete")}</button>
+              <button type="button" onClick={() => deleteSelectedWords().catch(() => {})} disabled={bulkBusy} className="h-9 rounded-full bg-red-500 px-3 text-body font-medium text-white hover:bg-red-600 disabled:opacity-50 cursor-pointer">{t("common.delete")}</button>
             </div>
           </div>
         </div>
@@ -1522,8 +1522,8 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
       <Presence>{deleteEntry && (
         <div className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={() => setDeleteEntry(null)}>
           <div className="motion-dialog surface-dialog w-[400px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
-            <h2 className="text-[16px] font-semibold text-text-primary">{t("vocab.merged.deleteTitle", { word: deleteEntry.word })}</h2>
-            <p className="mt-2 text-[13px] leading-5 text-text-secondary">
+            <h2 className="text-subhead font-semibold text-text-primary">{t("vocab.merged.deleteTitle", { word: deleteEntry.word })}</h2>
+            <p className="mt-2 text-body leading-5 text-text-secondary">
               {t("vocab.merged.deleteBody", {
                 books: formatBookList(
                   // 词卷伪书走 source-label 的口径印「词卷 · 卷名」，不落回「未知书籍」
@@ -1534,7 +1534,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="ghost" size="md" onClick={() => setDeleteEntry(null)}>{t("common.cancel")}</Button>
-              <button type="button" onClick={() => deleteMergedEntry(deleteEntry).catch(() => {})} disabled={bulkBusy} className="h-9 rounded-full bg-red-500 px-3 text-[13px] font-medium text-white hover:bg-red-600 disabled:opacity-50 cursor-pointer">{t("vocab.merged.deleteAll")}</button>
+              <button type="button" onClick={() => deleteMergedEntry(deleteEntry).catch(() => {})} disabled={bulkBusy} className="h-9 rounded-full bg-red-500 px-3 text-body font-medium text-white hover:bg-red-600 disabled:opacity-50 cursor-pointer">{t("vocab.merged.deleteAll")}</button>
             </div>
           </div>
         </div>

@@ -360,14 +360,14 @@ export default function AnnotationsContent() {
           <div className="mb-4 flex items-end justify-between gap-4">
             <div className="flex min-w-0 items-start">
               <div className="min-w-0">
-                <h1 data-large-title className="text-[24px] font-semibold text-text-primary">{t("annotations.title")}</h1>
-                <p className="mt-1 text-[13px] text-text-muted">{t("annotations.subtitle")}</p>
+                <h1 data-large-title className="text-display font-semibold text-text-primary">{t("annotations.title")}</h1>
+                <p className="mt-1 text-body text-text-muted">{t("annotations.subtitle")}</p>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {/* Same reason as `QaContent`: the sentence beside it will eat the
                   whole row on a phone and wrap the count's unit onto its own line. */}
-              <span className="whitespace-nowrap text-[12px] text-text-muted">{t("annotations.count", { count: total })}</span>
+              <span className="whitespace-nowrap text-caption text-text-muted">{t("annotations.count", { count: total })}</span>
               <button type="button" onClick={() => downloadCsv().catch(() => showFailure(t("annotations.exportFailed")))} title={t("annotations.export")} aria-label={t("annotations.export")} className="tap-44 flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input"><Download size={15} /></button>
             </div>
           </div>
@@ -407,20 +407,20 @@ export default function AnnotationsContent() {
             on screen and swaps the new one in, instead of blanking it to
             「加载中」 and back. */}
         {loading && !loaded ? (
-          <LoadingNote className="text-[13px] text-text-muted">{t("home.loading")}</LoadingNote>
+          <LoadingNote className="text-body text-text-muted">{t("home.loading")}</LoadingNote>
         ) : items.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
             <div className="flex size-14 items-center justify-center rounded-full bg-accent-bg text-accent-text">
               {filtersActive ? <Search size={22} /> : <Bookmark size={22} />}
             </div>
-            <p className="text-[14px] font-medium text-text-secondary">
+            <p className="text-callout font-medium text-text-secondary">
               {filtersActive ? t("annotations.noResult") : t("annotations.empty")}
             </p>
-            <p className="max-w-[380px] text-[12px] leading-[1.7] text-text-muted">
+            <p className="max-w-[380px] text-caption leading-[1.7] text-text-muted">
               {filtersActive ? t("annotations.noResultHint") : t("annotations.emptyHint")}
             </p>
             {filtersActive && (
-              <button type="button" onClick={clearFilters} className="mt-1 h-8 rounded-full border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input">
+              <button type="button" onClick={clearFilters} className="mt-1 h-8 rounded-full border border-border px-3 text-caption text-text-secondary hover:bg-bg-input">
                 {t("annotations.clearFilters")}
               </button>
             )}
@@ -433,7 +433,7 @@ export default function AnnotationsContent() {
               return (
                 <div key={item.id}>
                   {opensSegment && (
-                    <p className="pb-1.5 pt-5 text-[11px] font-medium tracking-[0.4px] text-text-muted first:pt-0">
+                    <p className="pb-1.5 pt-5 text-caption font-medium tracking-[0.4px] text-text-muted first:pt-0">
                       {t(SEGMENT_LABEL[segment])}
                     </p>
                   )}
@@ -453,9 +453,9 @@ export default function AnnotationsContent() {
 
                     <div className="min-w-0 flex-1">
                       {isPlace ? (
-                        <p className="text-[13px] font-medium text-text-primary">{t("notes.keptPlace")}</p>
+                        <p className="text-body font-medium text-text-primary">{t("notes.keptPlace")}</p>
                       ) : item.selected_text ? (
-                        <p className="whitespace-pre-wrap break-words font-serif text-[13px] leading-[1.75] text-text-body">
+                        <p className="whitespace-pre-wrap break-words font-serif text-body leading-[1.75] text-text-body">
                           {item.selected_text}
                         </p>
                       ) : null}
@@ -472,9 +472,9 @@ export default function AnnotationsContent() {
                               if (event.key === "Escape") { event.preventDefault(); stopEditing(); }
                               if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); event.currentTarget.blur(); }
                             }}
-                            className="field-soft w-full resize-y rounded-lg bg-bg-surface px-3 py-2.5 text-[13px] leading-[1.7] text-text-primary outline-none"
+                            className="field-soft w-full resize-y rounded-lg bg-bg-surface px-3 py-2.5 text-body leading-[1.7] text-text-primary outline-none"
                           />
-                          <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-accent-text">
+                          <p className="mt-1.5 flex items-center gap-1.5 text-caption text-accent-text">
                             {saving && <Loader2 size={11} className="animate-spin motion-reduce:animate-none" />}
                             {t("annotations.editing")}
                           </p>
@@ -483,19 +483,19 @@ export default function AnnotationsContent() {
                         // The body is the edit entry point. There is no pencil:
                         // the thing you want to change is the thing you click.
                         <button type="button" onClick={() => startEditing(item)} className="mt-2 block w-full text-left">
-                          <span className="block whitespace-pre-wrap break-words text-[13px] leading-[1.7] text-text-secondary">{item.content}</span>
+                          <span className="block whitespace-pre-wrap break-words text-body leading-[1.7] text-text-secondary">{item.content}</span>
                         </button>
                       ) : (
                         // On a phone this line is also the 「写点什么」 button, so the
                         // action column keeps to two icons and the passage keeps
                         // the width it needs.
-                        <button type="button" onClick={() => startEditing(item)} className="mt-2 block text-left text-[11.5px] text-text-placeholder hover:text-accent-text max-md:-ml-2 max-md:mt-1 max-md:flex max-md:min-h-11 max-md:items-center max-md:gap-1.5 max-md:px-2 max-md:text-[12px] max-md:text-text-secondary">
+                        <button type="button" onClick={() => startEditing(item)} className="mt-2 block text-left text-caption text-text-placeholder hover:text-accent-text max-md:-ml-2 max-md:mt-1 max-md:flex max-md:min-h-11 max-md:items-center max-md:gap-1.5 max-md:px-2 max-md:text-caption max-md:text-text-secondary">
                           <span className="md:hidden contents"><Plus size={13} />{t("notes.writeSomething")}</span>
                           <span className="max-md:hidden">{t("annotations.noNote")}</span>
                         </button>
                       )}
 
-                      <p className="mt-1.5 text-[11px] text-text-muted">
+                      <p className="mt-1.5 text-caption text-text-muted">
                         {item.book_title || (item.scope === "detached" ? t("notes.detachedSource") : t("common.unknownBook"))} · {formatter.format(item.updated_at)}
                       </p>
 
@@ -503,18 +503,18 @@ export default function AnnotationsContent() {
                         <div className="mt-2.5 flex items-start gap-2.5 rounded-lg border border-danger-border bg-danger-bg px-3 py-2.5">
                           <AlertTriangle size={14} className="mt-0.5 shrink-0 text-danger-text" />
                           <div className="min-w-0 flex-1">
-                            <p className="text-[12px] font-medium text-danger-text">
+                            <p className="text-caption font-medium text-danger-text">
                               {t(isPlace ? "notes.deletePlaceTitle" : "notes.deleteMarkTitle")}
                             </p>
-                            <p className="mt-1 text-[10.5px] leading-[1.55] text-danger-text/80">
+                            <p className="mt-1 text-caption leading-[1.55] text-danger-text/80">
                               {t(isPlace ? "notes.deletePlaceBody" : "notes.deleteMarkBody")}
                             </p>
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5 self-center">
-                            <button type="button" onClick={() => setConfirmingId(null)} className="h-7 rounded-full border border-danger-border bg-bg-surface px-2.5 text-[11px] text-danger-text">
+                            <button type="button" onClick={() => setConfirmingId(null)} className="h-7 rounded-full border border-danger-border bg-bg-surface px-2.5 text-caption text-danger-text">
                               {t("common.cancel")}
                             </button>
-                            <button type="button" onClick={() => void deleteItem(item)} className="h-7 rounded-full bg-danger px-2.5 text-[11px] text-white">
+                            <button type="button" onClick={() => void deleteItem(item)} className="h-7 rounded-full bg-danger px-2.5 text-caption text-white">
                               {t("annotations.delete.confirm")}
                             </button>
                           </div>
@@ -524,7 +524,7 @@ export default function AnnotationsContent() {
 
                     <div className="flex shrink-0 items-center gap-1">
                       {!item.content && !editing && (
-                        <button type="button" onClick={() => startEditing(item)} className="hidden h-8 items-center gap-1.5 rounded-full border md:flex border-border px-2.5 text-[11px] text-text-secondary hover:border-accent/30 hover:bg-accent-bg hover:text-accent-text">
+                        <button type="button" onClick={() => startEditing(item)} className="hidden h-8 items-center gap-1.5 rounded-full border md:flex border-border px-2.5 text-caption text-text-secondary hover:border-accent/30 hover:bg-accent-bg hover:text-accent-text">
                           <Plus size={12} />
                           {t("notes.writeSomething")}
                         </button>
@@ -544,7 +544,7 @@ export default function AnnotationsContent() {
             })}
             {nextCursor && (
               <div className="flex justify-center py-5">
-                <button type="button" disabled={loadingMore} onClick={() => void loadMore()} className="flex h-9 items-center gap-2 rounded-full border border-border px-3.5 text-[12px] text-text-muted hover:bg-bg-input disabled:opacity-50">
+                <button type="button" disabled={loadingMore} onClick={() => void loadMore()} className="flex h-9 items-center gap-2 rounded-full border border-border px-3.5 text-caption text-text-muted hover:bg-bg-input disabled:opacity-50">
                   {loadingMore && <Loader2 size={14} className="animate-spin" />}
                   {t("annotations.loadMore")}
                 </button>

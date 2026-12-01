@@ -25,7 +25,7 @@ function CoverImage({ src, alt, title }: { src: string; alt: string; title: stri
   if (failed) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-bg-muted">
-        <span className="text-[14px] text-text-muted text-center px-4">{title}</span>
+        <span className="text-callout text-text-muted text-center px-4">{title}</span>
       </div>
     );
   }
@@ -165,12 +165,12 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
   // cover. The phone's three columns keep the look and only shrink the type.
   const titleClass =
     columns === 3
-      ? "mt-2 font-serif text-[12px] font-semibold leading-snug text-text-primary truncate"
-      : "mt-2.5 font-serif text-[13px] font-semibold text-text-primary truncate";
+      ? "mt-2 font-serif text-caption font-semibold leading-snug text-text-primary truncate"
+      : "mt-2.5 font-serif text-body font-semibold text-text-primary truncate";
   const authorClass =
     columns === 3
-      ? "text-[10.5px] text-text-muted truncate"
-      : "text-[11.5px] text-text-muted truncate";
+      ? "text-caption text-text-muted truncate"
+      : "text-caption text-text-muted truncate";
 
   return (
     <>
@@ -190,7 +190,7 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
                 <CoverImage src={book.cover_data} alt={book.title} title={book.title} />
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-bg-muted">
-                  <span className="text-[14px] text-text-muted text-center px-4">
+                  <span className="text-callout text-text-muted text-center px-4">
                     {book.title}
                   </span>
                 </div>
@@ -204,14 +204,14 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
               {isPendingPreparation(book) && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/45 px-3 text-center">
                   {book.preparation_state === "failed" ? <AlertCircle size={26} className="text-white" /> : <Loader2 size={26} className="animate-spin text-white" />}
-                  <span className="text-[12px] font-medium text-white leading-4">
+                  <span className="text-caption font-medium text-white leading-4">
                     {book.preparation_state === "failed" ? t("book.preparationFailed") : t("book.preparing")}
                   </span>
                 </div>
               )}
               {isReadingOnlyBook(book) && !isPendingPreparation(book) && (
                 <div
-                  className="absolute top-2 left-2 rounded-full bg-black/55 px-2 py-1 text-[12px] font-medium text-white"
+                  className="absolute top-2 left-2 rounded-full bg-black/55 px-2 py-1 text-caption font-medium text-white"
                   title={t("bookGrid.readingOnlyTitle")}
                 >
                   {t("bookGrid.readingOnly")}
@@ -221,7 +221,7 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
                   and a cover that is dimmed or still being prepared has
                   nothing to say about how readable it is. */}
               {book.file_missing && (
-                <div className="absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-1 text-[12px] font-medium text-white">
+                <div className="absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-1 text-caption font-medium text-white">
                   {t("bookGrid.fileMissing")}
                 </div>
               )}
@@ -229,7 +229,7 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
                 const percent = coverageOf(book.id);
                 return percent === null ? null : (
                   <div
-                    className="absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-1 text-[12px] font-medium text-white"
+                    className="absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-1 text-caption font-medium text-white"
                     title={t("shelfCoverage.badgeTitle", { percent })}
                   >
                     {t("shelfCoverage.badge", { percent })}
@@ -242,13 +242,13 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
             </h3>
             <p className={authorClass}>{book.author}</p>
             {book.status === "finished" ? (
-              <p className="mt-1 text-[10.5px] font-medium text-success-text">{t("bookGrid.finished")}</p>
+              <p className="mt-1 text-caption font-medium text-success-text">{t("bookGrid.finished")}</p>
             ) : book.progress > 0 ? (
               <div className="mt-1.5 flex items-center gap-1.5">
                 <div className="h-0.5 flex-1 overflow-hidden rounded-full bg-bg-input">
                   <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, Math.round(book.progress))}%` }} />
                 </div>
-                <span className="text-[10.5px] tabular-nums text-text-muted">{Math.round(book.progress)}%</span>
+                <span className="text-micro tabular-nums text-text-muted">{Math.round(book.progress)}%</span>
               </div>
             ) : null}
           </button>
