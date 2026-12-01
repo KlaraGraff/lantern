@@ -3,8 +3,9 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc, Mutex,
 };
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Runtime};
 
+use crate::ai::chunk_sink::emit_chunk;
 use crate::commands::ai::{AiStreamChunk, ChatMessage};
 use crate::error::{AppError, AppResult};
 
@@ -316,7 +317,8 @@ fn process_data<R: Runtime>(
                 .filter(|value| !value.is_empty())
             {
                 emitted.store(true, Ordering::Relaxed);
-                let _ = app.emit(
+                emit_chunk(
+                    app,
                     event_name,
                     AiStreamChunk {
                         delta: String::new(),
@@ -335,7 +337,8 @@ fn process_data<R: Runtime>(
                 if !text.trim().is_empty() {
                     state.saw_text = true;
                 }
-                let _ = app.emit(
+                emit_chunk(
+                    app,
                     event_name,
                     AiStreamChunk {
                         delta: text.to_string(),
@@ -355,7 +358,8 @@ fn process_data<R: Runtime>(
         }
         "message_stop" => {
             validate_completion(state)?;
-            let _ = app.emit(
+            emit_chunk(
+                app,
                 event_name,
                 AiStreamChunk {
                     delta: String::new(),

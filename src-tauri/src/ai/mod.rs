@@ -1,4 +1,5 @@
 pub mod anthropic;
+pub(crate) mod chunk_sink;
 pub mod grounding;
 pub mod oauth;
 pub mod openai_compat;
