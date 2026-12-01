@@ -76,7 +76,7 @@ jobs:
           mkdir -p "$dest"
           curl -fsSL --retry 6 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/pdfium.tgz" \
             "https://github.com/bblanchon/pdfium-binaries/releases/download/$ver/pdfium-win-x64.tgz"
-          tar -xzf "$RUNNER_TEMP/pdfium.tgz" -C "$RUNNER_TEMP" bin/pdfium.dll
+          (cd "$RUNNER_TEMP" && tar -xzf pdfium.tgz bin/pdfium.dll)
           mv "$RUNNER_TEMP/bin/pdfium.dll" "$dest/pdfium.dll"
 
       - run: npm ci
