@@ -95,8 +95,8 @@ function SettingsRow({ title, subtitle, children }: { title: string; subtitle: s
   return (
     <div className="flex min-h-[52px] w-full items-center justify-between gap-4 px-1 py-1.5">
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium text-text-primary">{title}</p>
-        <p className="break-words text-[11px] leading-[17px] text-text-placeholder">{subtitle}</p>
+        <p className="text-body font-medium text-text-primary">{title}</p>
+        <p className="break-words text-caption leading-[17px] text-text-placeholder">{subtitle}</p>
       </div>
       {children}
     </div>
@@ -615,7 +615,7 @@ export default function ToolsSettings({
                   role="tab"
                   aria-selected={cardKind === kind}
                   onClick={() => requestNavigation(() => setCardKind(kind))}
-                  className={`h-9 border-b-2 px-3 text-[12px] font-medium ${cardKind === kind ? "border-accent text-accent-text" : "border-transparent text-text-muted"}`}
+                  className={`h-9 border-b-2 px-3 text-caption font-medium ${cardKind === kind ? "border-accent text-accent-text" : "border-transparent text-text-muted"}`}
                 >
                   {t(`settings.tools.cardKind.${kind}`)}
                 </button>
@@ -673,7 +673,7 @@ export default function ToolsSettings({
                   role="tab"
                   aria-selected={menuKind === kind}
                   onClick={() => requestNavigation(() => setMenuKind(kind))}
-                  className={`h-9 border-b-2 px-3 text-[12px] font-medium ${menuKind === kind ? "border-accent text-accent-text" : "border-transparent text-text-muted"}`}
+                  className={`h-9 border-b-2 px-3 text-caption font-medium ${menuKind === kind ? "border-accent text-accent-text" : "border-transparent text-text-muted"}`}
                 >
                   {t(`settings.tools.cardKind.${kind}`)}
                 </button>

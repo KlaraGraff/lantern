@@ -70,28 +70,28 @@ export default function AiRequestCountsSection() {
 
   return (
     <div className="mt-8">
-      <div className="mb-2 text-[11px] font-medium uppercase tracking-[0.5px] text-text-muted">
+      <div className="mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
         {t("settings.ai.requestCounts.groupTitle")}
       </div>
       <div className="settings-divider h-px bg-border-light" />
       <div className="settings-row flex min-h-[73px] items-center justify-between gap-4 border-b border-border-light py-3">
         <div className="min-w-0">
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">
             {t("settings.ai.requestCounts.total")}
           </p>
-          <p className="mt-0.5 text-[12px] text-text-muted">{t("settings.ai.requestCounts.hint")}</p>
+          <p className="mt-0.5 text-caption text-text-muted">{t("settings.ai.requestCounts.hint")}</p>
           {summary.previousTotal > 0 && (
-            <p className="mt-0.5 text-[11px] text-text-muted">
+            <p className="mt-0.5 text-caption text-text-muted">
               {t("settings.ai.requestCounts.previousMonth", { count: summary.previousTotal })}
             </p>
           )}
         </div>
-        <p className="shrink-0 text-[14px] font-medium text-text-primary">
+        <p className="shrink-0 text-callout font-medium text-text-primary">
           {t("settings.ai.requestCounts.count", { count: summary.current.total })}
         </p>
       </div>
       {rows.length === 0 ? (
-        <p className="py-3 text-[12px] text-text-muted">{t("settings.ai.requestCounts.empty")}</p>
+        <p className="py-3 text-caption text-text-muted">{t("settings.ai.requestCounts.empty")}</p>
       ) : (
         <div className="space-y-1.5 py-3">
           {rows.map((row) => (
@@ -99,10 +99,10 @@ export default function AiRequestCountsSection() {
               key={row.feature}
               className="flex min-h-9 items-center justify-between gap-3 rounded-md bg-bg-input px-3"
             >
-              <span className="min-w-0 truncate text-[12px] text-text-secondary">
+              <span className="min-w-0 truncate text-caption text-text-secondary">
                 {t(FEATURE_LABEL_KEYS[row.feature] ?? row.feature)}
               </span>
-              <span className="shrink-0 text-[12px] font-medium text-text-primary">
+              <span className="shrink-0 text-caption font-medium text-text-primary">
                 {t("settings.ai.requestCounts.count", { count: row.count })}
               </span>
             </div>

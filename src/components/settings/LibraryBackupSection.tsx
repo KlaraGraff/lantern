@@ -120,11 +120,11 @@ export default function LibraryBackupSection() {
 
   let detail: ReactNode;
   if (!hasDir) {
-    detail = <p className="text-[12px] text-text-muted mt-0.5 leading-[1.45]">{t("settings.libraryBackup.intro")}</p>;
+    detail = <p className="text-caption text-text-muted mt-0.5 leading-[1.45]">{t("settings.libraryBackup.intro")}</p>;
   } else if (running) {
     detail = (
       <>
-        <p className="text-[12px] text-text-muted mt-0.5 leading-[1.45]">
+        <p className="text-caption text-text-muted mt-0.5 leading-[1.45]">
           {status && status.total > 0
             ? t("settings.libraryBackup.copying", { copied: status.copied, total: status.total })
             : t("settings.libraryBackup.preparing")}
@@ -140,7 +140,7 @@ export default function LibraryBackupSection() {
   } else {
     detail = (
       <>
-        <p className="text-[12px] text-text-muted mt-0.5 leading-[1.45] break-all">
+        <p className="text-caption text-text-muted mt-0.5 leading-[1.45] break-all">
           <span className="font-mono text-text-secondary">{status?.dir}</span>
           {" · "}
           <button
@@ -152,12 +152,12 @@ export default function LibraryBackupSection() {
           </button>
         </p>
         {offline ? (
-          <p className="text-[12px] text-danger-text mt-0.5 leading-[1.45]">{t("settings.libraryBackup.offline")}</p>
+          <p className="text-caption text-danger-text mt-0.5 leading-[1.45]">{t("settings.libraryBackup.offline")}</p>
         ) : (
-          <p className="text-[12px] text-text-muted mt-0.5 leading-[1.45]">{lastLine()}</p>
+          <p className="text-caption text-text-muted mt-0.5 leading-[1.45]">{lastLine()}</p>
         )}
         {!offline && (status?.books_unavailable ?? 0) > 0 && (
-          <p className="text-[12px] text-warning mt-0.5 leading-[1.45]">
+          <p className="text-caption text-warning mt-0.5 leading-[1.45]">
             {t("settings.libraryBackup.unavailable", { count: status?.books_unavailable })}
           </p>
         )}
@@ -175,7 +175,7 @@ export default function LibraryBackupSection() {
     <div>
       <div className={SETTINGS_ROW}>
         <div className="min-w-0 flex-1">
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">
             {t("settings.libraryBackup.title")}
           </p>
           {detail}
@@ -197,10 +197,10 @@ export default function LibraryBackupSection() {
       <div className="settings-divider h-px bg-border-light" />
       <div className={SETTINGS_ROW}>
         <div className="min-w-0 flex-1">
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">
             {t("settings.libraryBackup.auto")}
           </p>
-          <p className="text-[12px] text-text-muted mt-0.5 leading-[1.45]">{autoHint}</p>
+          <p className="text-caption text-text-muted mt-0.5 leading-[1.45]">{autoHint}</p>
         </div>
         <Toggle
           label={t("settings.libraryBackup.auto")}
@@ -212,12 +212,12 @@ export default function LibraryBackupSection() {
       <div className="settings-divider h-px bg-border-light" />
       <div className={SETTINGS_ROW}>
         <div className="min-w-0 flex-1">
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">
             {t("settings.libraryBackup.restoreTitle")}
           </p>
-          <p className="text-[12px] text-text-muted mt-0.5 leading-[1.45]">{t("settings.libraryBackup.restoreHint")}</p>
+          <p className="text-caption text-text-muted mt-0.5 leading-[1.45]">{t("settings.libraryBackup.restoreHint")}</p>
           {restoreRowError && (
-            <p role="alert" className="text-[12px] text-danger-text mt-0.5 leading-[1.45]">{restoreRowError}</p>
+            <p role="alert" className="text-caption text-danger-text mt-0.5 leading-[1.45]">{restoreRowError}</p>
           )}
         </div>
         <Button
@@ -231,10 +231,10 @@ export default function LibraryBackupSection() {
         </Button>
       </div>
       <div className="settings-divider h-px bg-border-light" />
-      <p className="text-[12px] text-text-muted leading-[1.5] mt-3">{t(platform.hasFolderSync ? "settings.libraryBackup.scopeNote" : "settings.libraryBackup.scopeNoteNoSync")}</p>
+      <p className="text-caption text-text-muted leading-[1.5] mt-3">{t(platform.hasFolderSync ? "settings.libraryBackup.scopeNote" : "settings.libraryBackup.scopeNoteNoSync")}</p>
       {errorKey && (
         <div className="bg-danger-bg border border-danger-border rounded-lg px-3.5 py-2 mt-3">
-          <span className="text-[12px] text-danger-text leading-[1.45]">{t(errorKey)}</span>
+          <span className="text-caption text-danger-text leading-[1.45]">{t(errorKey)}</span>
         </div>
       )}
       <Presence>{restorePreview && (

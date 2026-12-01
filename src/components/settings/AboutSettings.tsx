@@ -139,19 +139,19 @@ export default function AboutSettings() {
       <div className="flex flex-col items-center gap-3.5 pt-4 pb-6">
         <LanternLogo size={56} className="rounded-2xl" />
         <div className="flex flex-col items-center gap-1.5">
-          <span className="text-[20px] font-semibold text-text-primary tracking-[0.5px]">
+          <span className="text-headline font-semibold text-text-primary tracking-[0.5px]">
             Lantern
           </span>
-          <span className="max-w-[280px] text-balance text-center text-[12px] leading-[1.6] text-text-muted">
+          <span className="max-w-[280px] text-balance text-center text-caption leading-[1.6] text-text-muted">
             {t("settings.about.description")}
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <span className="bg-bg-page dark:bg-bg-input text-text-secondary text-[12px] font-mono px-2 py-0.5 rounded-lg">
+          <span className="bg-bg-page dark:bg-bg-input text-text-secondary text-caption font-mono px-2 py-0.5 rounded-lg">
             v{buildInfo?.version ?? "..."}
           </span>
           {platform && (
-            <span className="bg-bg-page dark:bg-bg-input text-text-secondary text-[12px] font-mono px-2 py-0.5 rounded-lg">
+            <span className="bg-bg-page dark:bg-bg-input text-text-secondary text-caption font-mono px-2 py-0.5 rounded-lg">
               {platform}
             </span>
           )}
@@ -169,10 +169,10 @@ export default function AboutSettings() {
       {platformCaps.hasUpdater && (
         <div className={SETTINGS_ROW}>
           <div className="min-w-0 flex-1 pr-4">
-            <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
+            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">
               {t("settings.about.checkForUpdates")}
             </p>
-            <p className="text-[12px] text-text-muted mt-0.5">{updateHint}</p>
+            <p className="text-caption text-text-muted mt-0.5">{updateHint}</p>
             {/* The bar is the only place this row can show progress; the
                 button is busy saying what happens next. */}
             {update.kind === "downloading" && (
@@ -211,7 +211,7 @@ export default function AboutSettings() {
 
       {buildInfo && (
         <div className="settings-row mb-4 border-y border-border-light py-3">
-          <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-[12px]">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-caption">
             <span className="text-text-muted">{t("settings.about.upstreamBaseline")}</span>
             <span className="font-mono text-text-secondary text-right truncate">v{buildInfo.upstream_baseline}</span>
             <span className="text-text-muted">{t("settings.about.commit")}</span>
@@ -225,7 +225,7 @@ export default function AboutSettings() {
             type="button"
             title={t("settings.about.copyDiagnostics")}
             onClick={copyDiagnostics}
-            className="mt-3 h-8 w-full flex items-center justify-center gap-2 rounded-full border border-border text-[12px] text-text-secondary hover:bg-bg-input cursor-pointer touch:h-11"
+            className="mt-3 h-8 w-full flex items-center justify-center gap-2 rounded-full border border-border text-caption text-text-secondary hover:bg-bg-input cursor-pointer touch:h-11"
           >
             {copied ? <Check size={14} className="motion-check-pop" /> : <Copy size={14} />}
             {copied ? t("settings.about.copied") : t("settings.about.copyDiagnostics")}
@@ -233,7 +233,7 @@ export default function AboutSettings() {
         </div>
       )}
 
-      <p className="text-[11px] font-semibold text-text-muted tracking-[0.6px] mb-1">
+      <p className="text-caption font-semibold text-text-muted tracking-[0.6px] mb-1">
         {t("settings.about.currentVersion").toUpperCase()}
       </p>
       <button
@@ -242,7 +242,7 @@ export default function AboutSettings() {
       >
         <div className="flex items-center gap-3">
           <Github size={16} className="text-text-muted" />
-          <span className="text-[14px] text-text-primary tracking-[-0.15px]">{t("settings.about.repository")}</span>
+          <span className="text-callout text-text-primary tracking-[-0.15px]">{t("settings.about.repository")}</span>
         </div>
         <ExternalLink size={14} className="text-text-muted" />
       </button>
@@ -253,7 +253,7 @@ export default function AboutSettings() {
       >
         <div className="flex items-center gap-3">
           <BookText size={16} className="text-text-muted" />
-          <span className="text-[14px] text-text-primary tracking-[-0.15px]">{t("settings.about.releases")}</span>
+          <span className="text-callout text-text-primary tracking-[-0.15px]">{t("settings.about.releases")}</span>
         </div>
         <ExternalLink size={14} className="text-text-muted" />
       </button>
@@ -264,7 +264,7 @@ export default function AboutSettings() {
       >
         <div className="flex items-center gap-3">
           <Bug size={16} className="text-text-muted" />
-          <span className="text-[14px] text-text-primary tracking-[-0.15px]">{t("settings.about.issues")}</span>
+          <span className="text-callout text-text-primary tracking-[-0.15px]">{t("settings.about.issues")}</span>
         </div>
         <ExternalLink size={14} className="text-text-muted" />
       </button>
@@ -274,13 +274,13 @@ export default function AboutSettings() {
       >
         <div className="flex items-center gap-3">
           <BookText size={16} className="text-text-muted" />
-          <span className="text-[14px] text-text-primary tracking-[-0.15px]">{t("settings.about.documentation")}</span>
+          <span className="text-callout text-text-primary tracking-[-0.15px]">{t("settings.about.documentation")}</span>
         </div>
         <ExternalLink size={14} className="text-text-muted" />
       </button>
 
       <div className="settings-divider h-px bg-border-light my-3" />
-      <p className="text-[11px] font-semibold text-text-muted tracking-[0.6px] mb-1">
+      <p className="text-caption font-semibold text-text-muted tracking-[0.6px] mb-1">
         {t("settings.about.upstreamProject").toUpperCase()}
       </p>
       <button
@@ -289,20 +289,20 @@ export default function AboutSettings() {
       >
         <div className="flex items-center gap-3">
           <GitFork size={16} className="text-text-muted" />
-          <span className="text-[14px] text-text-primary tracking-[-0.15px]">{t("settings.about.originalRepository")}</span>
+          <span className="text-callout text-text-primary tracking-[-0.15px]">{t("settings.about.originalRepository")}</span>
         </div>
         <ExternalLink size={14} className="text-text-muted" />
       </button>
       <div className="settings-row flex items-center justify-between h-[57px] md:h-[54px]">
         <div className="flex items-center gap-3">
           <Scale size={16} className="text-text-muted" />
-          <span className="text-[14px] text-text-primary tracking-[-0.15px]">{t("settings.about.license")}</span>
+          <span className="text-callout text-text-primary tracking-[-0.15px]">{t("settings.about.license")}</span>
         </div>
-        <span className="text-[12px] text-text-muted">MIT · yicheng47/quill</span>
+        <span className="text-caption text-text-muted">MIT · yicheng47/quill</span>
       </div>
 
       <div className="settings-divider h-px bg-border-light my-3" />
-      <p className="text-[11px] font-semibold text-text-muted tracking-[0.6px] mb-1">
+      <p className="text-caption font-semibold text-text-muted tracking-[0.6px] mb-1">
         {t("settings.about.dataSources").toUpperCase()}
       </p>
       <button
@@ -311,10 +311,10 @@ export default function AboutSettings() {
       >
         <div className="flex items-center gap-3">
           <Database size={16} className="text-text-muted" />
-          <span className="text-[14px] text-text-primary tracking-[-0.15px]">{t("settings.about.wordFrequency")}</span>
+          <span className="text-callout text-text-primary tracking-[-0.15px]">{t("settings.about.wordFrequency")}</span>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-[12px] text-text-muted">CC BY 3.0 · Google Books Ngram</span>
+          <span className="text-caption text-text-muted">CC BY 3.0 · Google Books Ngram</span>
           <ExternalLink size={14} className="text-text-muted" />
         </div>
       </button>

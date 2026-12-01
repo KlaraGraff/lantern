@@ -54,7 +54,7 @@ const REVIEW_FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-
 function ReviewShortcut({ cap, label }: { cap: string; label: string }) {
   return (
     <span className="flex items-center gap-1.5">
-      <kbd className="grid h-[18px] min-w-[18px] place-items-center rounded border border-border border-b-2 bg-bg-muted px-1 font-sans text-[10px] leading-none text-text-secondary">{cap}</kbd>
+      <kbd className="grid h-[18px] min-w-[18px] place-items-center rounded border border-border border-b-2 bg-bg-muted px-1 font-sans text-micro leading-none text-text-secondary">{cap}</kbd>
       {label}
     </span>
   );
@@ -354,16 +354,16 @@ export default function FlashcardReview() {
           <button
             type="button"
             onClick={goBack}
-            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2 text-[13px] text-text-secondary hover:bg-bg-input hover:text-text-primary cursor-pointer"
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2 text-body text-text-secondary hover:bg-bg-input hover:text-text-primary cursor-pointer"
           >
             <ArrowLeft size={16} aria-hidden="true" />
             {t("common.back")}
           </button>
-          <h1 className="flex-1 min-w-0 truncate text-center text-[15px] font-semibold text-text-primary">
+          <h1 className="flex-1 min-w-0 truncate text-center text-subhead font-semibold text-text-primary">
             {t("flashcards.title")}
             {pileSuffix && <span className="font-normal text-text-muted"> · {pileSuffix}</span>}
           </h1>
-          <span className="w-12 shrink-0 text-right text-[12px] tabular-nums text-text-muted">
+          <span className="w-12 shrink-0 text-right text-caption tabular-nums text-text-muted">
             {!done && queue ? `${reviewProgress.position} / ${reviewProgress.total}` : ""}
           </span>
         </header>
@@ -376,11 +376,11 @@ export default function FlashcardReview() {
               {t("common.back")}
             </Button>
           </div>
-          <h1 className="flex-1 min-w-0 truncate text-center text-[15px] font-semibold text-text-primary">
+          <h1 className="flex-1 min-w-0 truncate text-center text-subhead font-semibold text-text-primary">
             {t("flashcards.title")}
             {pileSuffix && <span className="font-normal text-text-muted"> · {pileSuffix}</span>}
           </h1>
-          <span className="w-12 shrink-0 text-right text-[12px] tabular-nums text-text-muted">
+          <span className="w-12 shrink-0 text-right text-caption tabular-nums text-text-muted">
             {!done && queue ? `${reviewProgress.position} / ${reviewProgress.total}` : ""}
           </span>
         </header>
@@ -402,7 +402,7 @@ export default function FlashcardReview() {
       <div className="flex-1 overflow-y-auto px-4 pt-8 pb-[calc(var(--spacing-safe-bottom)+2rem)]">
         {loadFailed ? (
           <div role="alert" className="mx-auto max-w-[520px] py-10 text-center">
-            <p className="text-[13px] text-text-secondary">{t("vocab.reviewLoadFailed")}</p>
+            <p className="text-body text-text-secondary">{t("vocab.reviewLoadFailed")}</p>
             <Button
               className="mt-6"
               variant="primary"
@@ -415,8 +415,8 @@ export default function FlashcardReview() {
         ) : queue === null ? null : done ? (
           <div className="mx-auto max-w-[520px] py-10 text-center">
             <CheckCircle2 size={34} className="mx-auto text-accent" />
-            <h2 className="mt-3 text-[16px] font-semibold text-text-primary">{t("vocab.reviewComplete")}</h2>
-            <p className="mt-2 text-[13px] text-text-secondary">{t("vocab.reviewCompleteSub")}</p>
+            <h2 className="mt-3 text-subhead font-semibold text-text-primary">{t("vocab.reviewComplete")}</h2>
+            <p className="mt-2 text-body text-text-secondary">{t("vocab.reviewCompleteSub")}</p>
             <Button className="mt-6" variant="primary" size="md" onClick={goBack}>{t("common.back")}</Button>
           </div>
         ) : reviewing && (
@@ -424,14 +424,14 @@ export default function FlashcardReview() {
           // the bottom, where the thumb already is.
           <div className="mx-auto w-full max-w-[520px] touch:flex touch:min-h-full touch:flex-col">
             {reviewing.books.length > 1 && (
-              <p className="mb-3 flex items-start gap-1.5 rounded-md bg-accent-bg px-3 py-2 text-[11px] leading-4 text-accent-text">
+              <p className="mb-3 flex items-start gap-1.5 rounded-md bg-accent-bg px-3 py-2 text-caption leading-4 text-accent-text">
                 <RotateCcw size={12} className="mt-px shrink-0" />
                 {t(hasQuizSource(reviewing.books) ? "vocab.review.mergedBannerMixed" : "vocab.review.mergedBanner", { count: reviewing.books.length })}
               </p>
             )}
             {!reviewAnswerVisible ? (
               <div className="flex min-h-[300px] flex-col text-center touch:flex-1">
-                <p className="flex items-center justify-center gap-1.5 text-[12px] text-text-muted">
+                <p className="flex items-center justify-center gap-1.5 text-caption text-text-muted">
                   <BookOpen size={12} className="shrink-0" />
                   {reviewContexts.length > 1 && <span className="shrink-0">{t("vocab.review.contextFrom")}</span>}
                   <span className="max-w-[220px] truncate">{reviewSource?.bookTitle}</span>
@@ -444,7 +444,7 @@ export default function FlashcardReview() {
                       type="button"
                       aria-expanded={reviewContextPickerOpen}
                       onClick={() => setReviewContextPickerOpen((open) => !open)}
-                      className="flex h-6 shrink-0 items-center gap-1 rounded-md border border-border px-1.5 text-[11px] text-text-secondary hover:border-accent hover:bg-accent-bg hover:text-accent-text cursor-pointer"
+                      className="flex h-6 shrink-0 items-center gap-1 rounded-md border border-border px-1.5 text-caption text-text-secondary hover:border-accent hover:bg-accent-bg hover:text-accent-text cursor-pointer"
                     >
                       <RotateCcw size={11} />
                       {t("vocab.review.swapContext")}
@@ -453,7 +453,7 @@ export default function FlashcardReview() {
                 </p>
                 {reviewContextPickerOpen && reviewContexts.length > 1 && (
                   <div className="mx-auto mt-3 flex w-full max-w-md flex-col gap-1.5 rounded-md border border-border-light bg-bg-muted p-2 text-left">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.4px] text-text-muted">
+                    <p className="text-micro font-semibold uppercase tracking-[0.4px] text-text-muted">
                       {t("vocab.review.otherContexts", { count: reviewContexts.length - 1 })}
                     </p>
                     {reviewContexts.map((row, index) => (
@@ -468,11 +468,11 @@ export default function FlashcardReview() {
                             : "border-border bg-bg-surface hover:border-accent"
                         }`}
                       >
-                        <span className="block text-[10px] text-text-muted">
+                        <span className="block text-caption text-text-muted">
                           {vocabSourceText(row, t)}
                           {row.chapter ? ` · ${row.chapter}` : ""}
                         </span>
-                        <span className="mt-0.5 block font-serif text-[12px] leading-[1.6] text-text-secondary line-clamp-2">
+                        <span className="mt-0.5 block font-serif text-caption leading-[1.6] text-text-secondary line-clamp-2">
                           {row.context_sentence}
                         </span>
                       </button>
@@ -480,42 +480,42 @@ export default function FlashcardReview() {
                   </div>
                 )}
                 {reviewCloze ? <>
-                  <p className="mt-4 text-[12px] text-text-muted">{t("vocab.contextReviewPrompt")}</p>
-                  <p className="mt-3 font-serif text-[20px] leading-9 text-text-primary">
+                  <p className="mt-4 text-caption text-text-muted">{t("vocab.contextReviewPrompt")}</p>
+                  <p className="mt-3 font-serif text-headline leading-9 text-text-primary">
                     {reviewCloze.segments.map((segment, index) => segment.hidden
                       ? <span key={index} aria-label={t("vocab.hiddenWord")} className="mx-1 inline-block w-28 border-b-2 border-accent align-baseline" />
                       : <span key={index}>{segment.text}</span>)}
                   </p>
                   <div className="mt-5 flex justify-center gap-2">
                     <span ref={reviewPronounceRef} className="inline-flex"><PronounceButton text={reviewing.word} size="md" /></span>
-                    {reviewMeaning && <button type="button" data-haptic="light" onClick={() => setReviewMeaningVisible((visible) => !visible)} className="h-7 touch:h-11 touch:px-3 rounded-full border border-border px-2 text-[12px] text-text-secondary hover:border-accent hover:bg-accent-bg hover:text-accent-text">{t(reviewMeaningVisible ? "vocab.hideSentenceMeaning" : "vocab.showSentenceMeaning")}</button>}
+                    {reviewMeaning && <button type="button" data-haptic="light" onClick={() => setReviewMeaningVisible((visible) => !visible)} className="h-7 touch:h-11 touch:px-3 rounded-full border border-border px-2 text-caption text-text-secondary hover:border-accent hover:bg-accent-bg hover:text-accent-text">{t(reviewMeaningVisible ? "vocab.hideSentenceMeaning" : "vocab.showSentenceMeaning")}</button>}
                   </div>
-                  {reviewMeaningVisible && <p className="mx-auto mt-3 max-w-md rounded-md bg-accent-bg px-3 py-2 text-[13px] leading-5 text-text-secondary">{reviewMeaning}</p>}
+                  {reviewMeaningVisible && <p className="mx-auto mt-3 max-w-md rounded-md bg-accent-bg px-3 py-2 text-body leading-5 text-text-secondary">{reviewMeaning}</p>}
                 </> : <>
                   <div className="mt-12 flex items-center justify-center gap-2">
-                    <p className="text-[24px] font-semibold text-text-primary">{reviewing.word}</p>
+                    <p className="text-display font-semibold text-text-primary">{reviewing.word}</p>
                     <span ref={reviewPronounceRef} className="inline-flex"><PronounceButton text={reviewing.word} size="md" /></span>
                   </div>
-                  <p className="mt-3 text-[12px] text-text-muted">{t("vocab.reviewNoContext")}</p>
+                  <p className="mt-3 text-caption text-text-muted">{t("vocab.reviewNoContext")}</p>
                 </>}
                 <Button ref={reviewRevealRef} data-haptic="medium" className={`mt-auto w-full justify-center ${REVIEW_FOCUS_RING}`} variant="primary" size="lg" onClick={() => setReviewAnswerVisible(true)}>{t("vocab.showAnswer")}</Button>
               </div>
             ) : (
               <div className="touch:flex touch:flex-1 touch:flex-col">
                 <div className="flex items-center justify-center gap-2">
-                  <p className="text-[22px] font-semibold text-text-primary">{reviewing.word}</p>
+                  <p className="text-headline font-semibold text-text-primary">{reviewing.word}</p>
                   <PronounceButton text={reviewing.word} size="md" />
                 </div>
-                {!reviewCloze && <p className="mt-3 rounded-md bg-bg-muted px-3 py-2 text-center text-[12px] text-text-muted">{t("vocab.reviewNoContext")}</p>}
-                {reviewAnswer && <p className="mt-4 text-center font-serif text-[17px] leading-7 text-text-secondary">{reviewAnswer.before}<mark className="rounded bg-accent-bg px-0.5 font-semibold text-accent-text">{reviewAnswer.answer}</mark>{reviewAnswer.after}</p>}
+                {!reviewCloze && <p className="mt-3 rounded-md bg-bg-muted px-3 py-2 text-center text-caption text-text-muted">{t("vocab.reviewNoContext")}</p>}
+                {reviewAnswer && <p className="mt-4 text-center font-serif text-subhead leading-7 text-text-secondary">{reviewAnswer.before}<mark className="rounded bg-accent-bg px-0.5 font-semibold text-accent-text">{reviewAnswer.answer}</mark>{reviewAnswer.after}</p>}
                 <div className="mt-4 rounded-md bg-bg-muted p-3">
-                  <p className="text-[14px] leading-6 text-text-secondary whitespace-pre-line">{reviewing.primary.definition}</p>
-                  {reviewMeaning && <p className="mt-3 border-t border-border pt-3 text-[13px] leading-5 text-text-muted">{reviewMeaning}</p>}
+                  <p className="text-callout leading-6 text-text-secondary whitespace-pre-line">{reviewing.primary.definition}</p>
+                  {reviewMeaning && <p className="mt-3 border-t border-border pt-3 text-body leading-5 text-text-muted">{reviewMeaning}</p>}
                 </div>
-                {reviewError && <p role="alert" className="mt-4 text-center text-[12px] text-danger-text">{t("vocab.reviewSaveFailed")}</p>}
+                {reviewError && <p role="alert" className="mt-4 text-center text-caption text-danger-text">{t("vocab.reviewSaveFailed")}</p>}
                 <div className="mt-5 grid grid-cols-4 gap-2 touch:mt-auto touch:pt-6" aria-busy={reviewSubmitting}>
                   {(["again", "hard", "good", "easy"] as const).map((rating, index) => (
-                    <button key={rating} data-review-rating data-haptic="medium" type="button" disabled={reviewSubmitting} onClick={() => void completeReview(rating)} className={`h-10 touch:h-12 touch:text-[13px] rounded-full ${REVIEW_FOCUS_RING} border border-border bg-bg-surface text-[12px] font-medium text-text-secondary hover:border-accent hover:bg-accent-bg hover:text-accent-text disabled:cursor-wait disabled:opacity-50 cursor-pointer`}>
+                    <button key={rating} data-review-rating data-haptic="medium" type="button" disabled={reviewSubmitting} onClick={() => void completeReview(rating)} className={`h-10 touch:h-12 touch:text-body rounded-full ${REVIEW_FOCUS_RING} border border-border bg-bg-surface text-caption font-medium text-text-secondary hover:border-accent hover:bg-accent-bg hover:text-accent-text disabled:cursor-wait disabled:opacity-50 cursor-pointer`}>
                       {t(`vocab.rating.${rating}`)} <span className="text-text-muted touch:hidden">{index + 1}</span>
                     </button>
                   ))}
@@ -527,14 +527,14 @@ export default function FlashcardReview() {
                 type="button"
                 data-haptic="light"
                 onClick={justLook}
-                className="inline-flex h-9 touch:h-11 items-center gap-1.5 rounded-full px-1 text-[13.5px] font-medium text-text-muted hover:text-accent-text cursor-pointer"
+                className="inline-flex h-9 touch:h-11 items-center gap-1.5 rounded-full px-1 text-body font-medium text-text-muted hover:text-accent-text cursor-pointer"
               >
                 <Eye size={14} />
                 {t("vocab.reviewJustLook")}
               </button>
             </div>
             {/* Key caps mean nothing without a keyboard. */}
-            <div role="group" aria-label={t("vocab.reviewShortcuts")} className="mt-5 touch:hidden flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border pt-3 text-[11px] text-text-muted">
+            <div role="group" aria-label={t("vocab.reviewShortcuts")} className="mt-5 touch:hidden flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border pt-3 text-caption text-text-muted">
               <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 {!reviewAnswerVisible ? <>
                   <ReviewShortcut cap="Space" label={t("vocab.showAnswer")} />

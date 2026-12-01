@@ -56,8 +56,9 @@ function RubyIllustration({ word, gloss }: { word: string; gloss: string }) {
       <TextBar className="w-full" />
       <span className="flex items-end gap-1.5" style={{ color: "#3f3a33" }}>
         <TextBar className="mb-[5px] w-8" />
-        <ruby className="font-serif text-[11px] leading-[13px] underline decoration-dotted underline-offset-2 [ruby-align:center]">
+        <ruby className="font-serif text-caption leading-[13px] underline decoration-dotted underline-offset-2 [ruby-align:center]">
           {word}
+          {/* type-scale-exempt: a page drawn at thumbnail scale, its sizes are the miniature of the book's, not interface text */}
           <rt className="text-[7px] font-medium leading-none" style={{ color: "#8b7f6b" }}>{gloss}</rt>
         </ruby>
         <TextBar className="mb-[5px] w-10" />
@@ -79,6 +80,7 @@ function MarginIllustration({ gloss }: { gloss: string }) {
         </span>
         <TextBar className="w-2/3" />
       </span>
+      {/* type-scale-exempt: a page drawn at thumbnail scale, its sizes are the miniature of the book's, not interface text */}
       <span className="flex w-[46px] shrink-0 items-start border-l border-black/15 pl-1.5 text-[8px] leading-[12px]" style={{ color: "#8b7f6b" }}>
         {gloss}
       </span>
@@ -144,7 +146,7 @@ export default function PassiveVocabSettings({
 
   return (
     <div className="w-full min-w-0 pb-8">
-      <nav aria-label={t("settings.passiveVocab.breadcrumb")} className="flex items-center gap-0.5 text-[11px] text-text-muted">
+      <nav aria-label={t("settings.passiveVocab.breadcrumb")} className="flex items-center gap-0.5 text-caption text-text-muted">
         <span>{t("settings.title")}</span>
         <ChevronRight size={12} className="shrink-0 opacity-60" />
         <button
@@ -159,11 +161,11 @@ export default function PassiveVocabSettings({
         <span className="text-text-secondary">{t("settings.passiveVocab.title")}</span>
       </nav>
 
-      <h4 className="mt-2 text-[16px] font-semibold text-text-primary tracking-[-0.2px]">{t("settings.passiveVocab.title")}</h4>
-      <p className="mt-1 text-[12px] leading-[18px] text-text-muted">{t("settings.passiveVocab.hint")}</p>
+      <h4 className="mt-2 text-subhead font-semibold text-text-primary tracking-[-0.2px]">{t("settings.passiveVocab.title")}</h4>
+      <p className="mt-1 text-caption leading-[18px] text-text-muted">{t("settings.passiveVocab.hint")}</p>
 
       {saveFailed && (
-        <p role="alert" className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-[12px] text-danger-text">
+        <p role="alert" className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-caption text-danger-text">
           {t("settings.passiveVocab.saveFailed")}
         </p>
       )}
@@ -171,12 +173,12 @@ export default function PassiveVocabSettings({
       {/* Master switch */}
       <div className="mt-4 overflow-hidden rounded-[var(--radius-field)] border border-border">
         <div className="flex items-center gap-3 px-4 py-3.5">
-          <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-bg font-serif text-[15px] font-semibold text-accent-text">
+          <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-bg font-serif text-subhead font-semibold text-accent-text">
             Aa
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.passiveVocab.masterTitle")}</p>
-            <p className="mt-0.5 text-[12px] text-text-muted">{formatPassiveVocabSummary(passive, (key, params) => t(key, params))}</p>
+            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.passiveVocab.masterTitle")}</p>
+            <p className="mt-0.5 text-caption text-text-muted">{formatPassiveVocabSummary(passive, (key, params) => t(key, params))}</p>
           </div>
           <Toggle
             label={t("settings.passiveVocab.masterTitle")}
@@ -184,7 +186,7 @@ export default function PassiveVocabSettings({
             onChange={(enabled) => update({ enabled })}
           />
         </div>
-        <p className="border-t border-border-light bg-bg-muted px-4 py-2.5 text-[11px] leading-[17px] text-text-muted">
+        <p className="border-t border-border-light bg-bg-muted px-4 py-2.5 text-caption leading-[17px] text-text-muted">
           {t("settings.passiveVocab.syncNote")}
         </p>
       </div>
@@ -195,8 +197,8 @@ export default function PassiveVocabSettings({
           <div className="mt-6">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[13px] font-medium text-text-primary">{t("settings.passiveVocab.style")}</p>
-                <p className="mt-0.5 text-[11px] leading-[17px] text-text-muted">{t("settings.passiveVocab.styleHint")}</p>
+                <p className="text-body font-medium text-text-primary">{t("settings.passiveVocab.style")}</p>
+                <p className="mt-0.5 text-caption leading-[17px] text-text-muted">{t("settings.passiveVocab.styleHint")}</p>
               </div>
               {onPreviewChange && !previewOpen && (
                 <button
@@ -242,10 +244,10 @@ export default function PassiveVocabSettings({
                         {selected && <span className="size-[7px] rounded-full bg-accent" />}
                       </span>
                       <span className="min-w-0">
-                        <span className="block text-[13px] font-medium text-text-primary">
+                        <span className="block text-body font-medium text-text-primary">
                           {t(style === "ruby" ? "settings.passiveVocab.styleRuby" : "settings.passiveVocab.styleMargin")}
                         </span>
-                        <span className="mt-0.5 block text-[11px] leading-[17px] text-text-muted">
+                        <span className="mt-0.5 block text-caption leading-[17px] text-text-muted">
                           {t(style === "ruby" ? "settings.passiveVocab.styleRubyHint" : "settings.passiveVocab.styleMarginHint")}
                         </span>
                       </span>
@@ -260,8 +262,8 @@ export default function PassiveVocabSettings({
           <div className="mt-6 border-t border-border-light pt-4">
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
-                <p className="text-[13px] font-medium text-text-primary">{t("settings.passiveVocab.limit")}</p>
-                <p className="mt-0.5 text-[11px] leading-[17px] text-text-muted">{t("settings.passiveVocab.limitHint")}</p>
+                <p className="text-body font-medium text-text-primary">{t("settings.passiveVocab.limit")}</p>
+                <p className="mt-0.5 text-caption leading-[17px] text-text-muted">{t("settings.passiveVocab.limitHint")}</p>
               </div>
               {/* A count, not a density: the reader is choosing how many
                   definitions they will actually see, so the control shows the
@@ -280,7 +282,7 @@ export default function PassiveVocabSettings({
                 <span
                   role="status"
                   aria-label={t("settings.passiveVocab.limit")}
-                  className="min-w-[36px] text-center text-[14px] font-semibold text-text-primary tabular-nums"
+                  className="min-w-[36px] text-center text-callout font-semibold text-text-primary tabular-nums"
                 >
                   {passive.limit}
                 </span>
@@ -300,20 +302,20 @@ export default function PassiveVocabSettings({
                 looks like a bug the first time a definition turns into a dotted
                 line on its own. */}
             <ul className="mt-3 grid gap-1.5 rounded-md bg-bg-input px-3 py-2.5">
-              <li className="text-[11px] leading-[17px] text-text-muted">{t("settings.passiveVocab.stageDefinition")}</li>
-              <li className="text-[11px] leading-[17px] text-text-muted">{t("settings.passiveVocab.stageMarker")}</li>
-              <li className="text-[11px] leading-[17px] text-text-muted">{t("settings.passiveVocab.stageNone")}</li>
+              <li className="text-caption leading-[17px] text-text-muted">{t("settings.passiveVocab.stageDefinition")}</li>
+              <li className="text-caption leading-[17px] text-text-muted">{t("settings.passiveVocab.stageMarker")}</li>
+              <li className="text-caption leading-[17px] text-text-muted">{t("settings.passiveVocab.stageNone")}</li>
             </ul>
           </div>
 
           {/* Privacy */}
           <div className="mt-5 rounded-md bg-bg-input px-3 py-2.5">
-            <p className="text-[11px] font-medium text-text-secondary">{t("settings.passiveVocab.privacyTitle")}</p>
-            <p className="mt-0.5 text-[11px] leading-[17px] text-text-muted">{t("settings.passiveVocab.privacyBody")}</p>
+            <p className="text-caption font-medium text-text-secondary">{t("settings.passiveVocab.privacyTitle")}</p>
+            <p className="mt-0.5 text-caption leading-[17px] text-text-muted">{t("settings.passiveVocab.privacyBody")}</p>
           </div>
         </>
       ) : (
-        <p className="mt-4 text-[11px] leading-[17px] text-text-muted">{t("settings.passiveVocab.disabledHint")}</p>
+        <p className="mt-4 text-caption leading-[17px] text-text-muted">{t("settings.passiveVocab.disabledHint")}</p>
       )}
     </div>
   );

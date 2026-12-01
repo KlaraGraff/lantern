@@ -77,21 +77,21 @@ export default function ResetDataDialog({
       >
         {step === "explain" && (
           <>
-            <h2 id={titleId} className="text-[15px] font-semibold text-text-primary">{t("settings.reset.step1Title")}</h2>
-            <p className="mt-2 text-[13px] leading-5 text-text-secondary">{t("settings.reset.step1Lead")}</p>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-[13px] leading-5 text-text-primary">
+            <h2 id={titleId} className="text-subhead font-semibold text-text-primary">{t("settings.reset.step1Title")}</h2>
+            <p className="mt-2 text-body leading-5 text-text-secondary">{t("settings.reset.step1Lead")}</p>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-body leading-5 text-text-primary">
               <li>{t("settings.reset.itemBooks", { count: summary.bookCount })}</li>
               <li>{t("settings.reset.itemAnnotations")}</li>
               <li>{t("settings.reset.itemAi")}</li>
               <li>{t("settings.reset.itemSettings")}</li>
             </ul>
             {summary.syncEnabled && (
-              <p className="mt-3 rounded-md border border-border bg-bg-input px-3 py-2 text-[12px] leading-5 text-text-secondary">
+              <p className="mt-3 rounded-md border border-border bg-bg-input px-3 py-2 text-caption leading-5 text-text-secondary">
                 {t("settings.reset.syncNote")}
               </p>
             )}
             {onOpenBackup && (
-              <p className="mt-3 text-[12px] leading-5 text-text-secondary">
+              <p className="mt-3 text-caption leading-5 text-text-secondary">
                 {t("settings.reset.backupHint")}{" "}
                 <button type="button" onClick={onOpenBackup} className="text-accent-text hover:underline cursor-pointer">
                   {t("settings.reset.backupLink")}
@@ -112,8 +112,8 @@ export default function ResetDataDialog({
               if (confirmed) onConfirm(typed);
             }}
           >
-            <h2 id={titleId} className="text-[15px] font-semibold text-text-primary">{t("settings.reset.step2Title")}</h2>
-            <label htmlFor={inputId} className="mt-2 block text-[13px] leading-5 text-text-secondary">
+            <h2 id={titleId} className="text-subhead font-semibold text-text-primary">{t("settings.reset.step2Title")}</h2>
+            <label htmlFor={inputId} className="mt-2 block text-body leading-5 text-text-secondary">
               {t("settings.reset.step2Body")}
             </label>
             <input
@@ -125,9 +125,9 @@ export default function ResetDataDialog({
               autoCorrect="off"
               spellCheck={false}
               aria-label={t("settings.reset.inputLabel")}
-              className="field-soft mt-2 h-9 w-full rounded-full bg-white px-3 font-mono text-[14px] tracking-[0.08em] text-text-primary outline-none dark:bg-bg-input"
+              className="field-soft mt-2 h-9 w-full rounded-full bg-white px-3 font-mono text-callout tracking-[0.08em] text-text-primary outline-none dark:bg-bg-input"
             />
-            {error && <p role="alert" className="mt-2 text-[12px] leading-5 text-danger-text">{error}</p>}
+            {error && <p role="alert" className="mt-2 text-caption leading-5 text-danger-text">{error}</p>}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <Button ref={cancelRef} type="button" variant="secondary" size="sm" onClick={onCancel}>{t("settings.reset.cancel")}</Button>
               <Button type="submit" size="sm" disabled={!confirmed} className="bg-danger hover:bg-danger-hover disabled:opacity-40">
@@ -139,8 +139,8 @@ export default function ResetDataDialog({
 
         {step === "resetting" && (
           <>
-            <h2 id={titleId} className="text-[15px] font-semibold text-text-primary">{t("settings.reset.progressTitle")}</h2>
-            <p className="mt-2 text-[13px] leading-5 text-text-secondary">{error ?? t("settings.reset.progressBody")}</p>
+            <h2 id={titleId} className="text-subhead font-semibold text-text-primary">{t("settings.reset.progressTitle")}</h2>
+            <p className="mt-2 text-body leading-5 text-text-secondary">{error ?? t("settings.reset.progressBody")}</p>
           </>
         )}
       </div>

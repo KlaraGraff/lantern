@@ -89,21 +89,21 @@ export default function RestoreBackupDialog({ preview, busy, error, onCancel, on
       >
         {busy ? (
           <>
-            <h2 id={titleId} className="text-[15px] font-semibold text-text-primary">
+            <h2 id={titleId} className="text-subhead font-semibold text-text-primary">
               {t("settings.libraryBackup.restore.workingTitle")}
             </h2>
-            <p className="mt-2 text-[13px] leading-5 text-text-secondary">
+            <p className="mt-2 text-body leading-5 text-text-secondary">
               {error ?? t("settings.libraryBackup.restore.workingBody")}
             </p>
           </>
         ) : (
           <>
-            <h2 id={titleId} className="text-[15px] font-semibold text-text-primary">
+            <h2 id={titleId} className="text-subhead font-semibold text-text-primary">
               {t("settings.libraryBackup.restore.title")}
             </h2>
-            <p className="mt-1 text-[12px] leading-5 text-text-muted font-mono break-all">{preview.dir}</p>
+            <p className="mt-1 text-caption leading-5 text-text-muted font-mono break-all">{preview.dir}</p>
             <fieldset className="mt-3">
-              <legend className="text-[13px] leading-5 text-text-secondary">
+              <legend className="text-body leading-5 text-text-secondary">
                 {t("settings.libraryBackup.restore.versionLabel")}
               </legend>
               <div className="mt-1.5 max-h-[220px] overflow-y-auto rounded-md border border-border">
@@ -121,19 +121,19 @@ export default function RestoreBackupDialog({ preview, busy, error, onCancel, on
                       className="mt-1 accent-accent"
                     />
                     <span className="min-w-0">
-                      <span className="block text-[13px] leading-5 text-text-primary">{dateLabel(version)}</span>
-                      <span className="block text-[12px] leading-5 text-text-muted">{countsLine(version)}</span>
+                      <span className="block text-body leading-5 text-text-primary">{dateLabel(version)}</span>
+                      <span className="block text-caption leading-5 text-text-muted">{countsLine(version)}</span>
                     </span>
                   </label>
                 ))}
               </div>
             </fieldset>
-            <p className="mt-3 rounded-md border border-border bg-bg-input px-3 py-2 text-[12px] leading-5 text-text-secondary">
+            <p className="mt-3 rounded-md border border-border bg-bg-input px-3 py-2 text-caption leading-5 text-text-secondary">
               {t("settings.libraryBackup.restore.replaceNote")}
             </p>
-            <p className="mt-2 text-[12px] leading-5 text-text-secondary">{t("settings.libraryBackup.restore.keyNote")}</p>
+            <p className="mt-2 text-caption leading-5 text-text-secondary">{t("settings.libraryBackup.restore.keyNote")}</p>
             {error && (
-              <p role="alert" className="mt-2 text-[12px] leading-5 text-danger-text">
+              <p role="alert" className="mt-2 text-caption leading-5 text-danger-text">
                 {error}
               </p>
             )}

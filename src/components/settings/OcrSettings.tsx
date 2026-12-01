@@ -129,18 +129,18 @@ export default function OcrSettings() {
               ) : (
                 <HardDrive size={14} className="shrink-0 text-text-muted" />
               )}
-              <p id="ocr-package-title" className="text-[14px] font-medium text-text-primary">
+              <p id="ocr-package-title" className="text-callout font-medium text-text-primary">
                 {t("ocr.package.title")}
               </p>
             </div>
-            <p className="mt-0.5 break-words text-[12px] leading-5 text-text-muted">
+            <p className="mt-0.5 break-words text-caption leading-5 text-text-muted">
               {packageState.errorCode && !packageState.status
                 ? t("ocr.package.unavailableHint")
                 : packageSummary(packageState.status, t)}
             </p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1.5">
-            <span className="text-[11px] font-medium text-text-secondary">
+            <span className="text-caption font-medium text-text-secondary">
               {packageStateLabel(packageState.status, packageState.errorCode, t)}
             </span>
             {renderPackageAction()}
@@ -162,8 +162,8 @@ export default function OcrSettings() {
           <div className="border-b border-border-light py-3">
             <div className="flex items-start justify-between gap-3 rounded-md bg-danger-bg px-3 py-2.5">
               <div className="min-w-0">
-                <p className="text-[12px] font-medium text-danger-text">{t("ocr.package.errorTitle")}</p>
-                <p className="mt-0.5 break-all font-mono text-[10px] leading-4 text-danger-text/80">
+                <p className="text-caption font-medium text-danger-text">{t("ocr.package.errorTitle")}</p>
+                <p className="mt-0.5 break-all font-mono text-caption leading-4 text-danger-text/80">
                   {packageError}
                 </p>
               </div>
@@ -189,25 +189,25 @@ export default function OcrSettings() {
       <section aria-labelledby="ocr-storage-title" className="pt-5">
         <div className="flex items-end justify-between gap-4 border-b border-border-light pb-2">
           <div>
-            <h4 id="ocr-storage-title" className="text-[13px] font-semibold text-text-primary">
+            <h4 id="ocr-storage-title" className="text-body font-semibold text-text-primary">
               {t("ocr.storage.title")}
             </h4>
-            <p className="mt-0.5 text-[11px] leading-4 text-text-muted">{t("ocr.storage.hint")}</p>
+            <p className="mt-0.5 text-caption leading-4 text-text-muted">{t("ocr.storage.hint")}</p>
           </div>
-          <span className="shrink-0 text-[12px] font-medium text-text-secondary">
+          <span className="shrink-0 text-caption font-medium text-text-secondary">
             {assets.loading ? t("ocr.common.loading") : formatOcrBytes(assets.overview.totalBytes)}
           </span>
         </div>
 
         {!assets.loading && assets.overview.items.length === 0 && (
-          <p className="py-5 text-center text-[12px] text-text-muted">{t("ocr.storage.empty")}</p>
+          <p className="py-5 text-center text-caption text-text-muted">{t("ocr.storage.empty")}</p>
         )}
 
         {assets.overview.items.map((item) => (
           <div key={item.assetId} className="settings-row flex min-h-[62px] items-center justify-between gap-3 border-b border-border-light py-2">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-medium text-text-primary">{item.title}</p>
-              <p className="mt-0.5 text-[11px] text-text-muted">
+              <p className="truncate text-body font-medium text-text-primary">{item.title}</p>
+              <p className="mt-0.5 text-caption text-text-muted">
                 {formatOcrBytes(item.byteSize)} · {availabilityLabel(item, t)} · {new Intl.DateTimeFormat(i18n.language, {
                   dateStyle: "medium",
                 }).format(new Date(item.createdAt))}
@@ -243,7 +243,7 @@ export default function OcrSettings() {
         ))}
 
         {assets.errorCode && (
-          <p role="alert" className="mt-3 break-all text-[11px] leading-4 text-danger-text">
+          <p role="alert" className="mt-3 break-all text-caption leading-4 text-danger-text">
             {t("ocr.storage.loadFailed")}: {assets.errorCode}
           </p>
         )}

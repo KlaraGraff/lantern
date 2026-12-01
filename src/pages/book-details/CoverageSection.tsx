@@ -61,10 +61,10 @@ export default function CoverageSection({
   return (
     <section className="mt-6" aria-labelledby="book-coverage-heading">
       <div className="mb-3">
-        <h2 id="book-coverage-heading" className="text-[13.5px] font-semibold">
+        <h2 id="book-coverage-heading" className="text-body font-semibold">
           {t("bookCoverage.heading")}
         </h2>
-        <p className="mt-1 text-[10.5px] text-text-muted">{t("bookCoverage.description")}</p>
+        <p className="mt-1 text-caption text-text-muted">{t("bookCoverage.description")}</p>
       </div>
       {/* Narrower side padding on a phone, for the same reason as the
           difficulty card: 40px of inset is 11% of the width, and there are
@@ -141,7 +141,7 @@ function CoverageBody({
     return (
       <>
         <Ladder band={coverageBand(previousShare)} quiet />
-        <p className="m-0 font-serif text-[19px] leading-[1.6] text-text-secondary">
+        <p className="m-0 font-serif text-title leading-[1.6] text-text-secondary">
           {emphasize(
             t("bookCoverage.line", {
               title: bookTitle,
@@ -150,14 +150,14 @@ function CoverageBody({
             "text-text-secondary",
           )}
         </p>
-        <p className="mt-2.5 max-w-[560px] text-[11.5px] leading-[1.8] text-text-secondary">
+        <p className="mt-2.5 max-w-[560px] text-caption leading-[1.8] text-text-secondary">
           {coverage.profileAt
             ? t("bookCoverage.stale.profileLine", { date: dateOnly.format(new Date(coverage.profileAt)) })
             : t("bookCoverage.stale.profileLineUndated")}
         </p>
         <div className="mt-3.5 flex flex-wrap items-center gap-3.5 rounded-lg border border-border bg-bg-muted px-3.5 py-[11px]">
           <ScanBar className="min-w-[160px] flex-1" label={t("bookCoverage.running.heading")} />
-          <span className="text-[11px] text-text-secondary">
+          <span className="text-caption text-text-secondary">
             {progress && progress.totalTokens > 0
               ? t("bookCoverage.stale.recomputing", {
                 percent: Math.min(99, Math.floor((progress.scannedTokens / progress.totalTokens) * 100)),
@@ -228,7 +228,7 @@ function CoverageBody({
             <button
               type="button"
               onClick={onStartReading}
-              className="h-8 rounded-full bg-accent px-3 text-[12px] font-medium text-white touch:h-11 touch:px-4 touch:text-[13px]"
+              className="h-8 rounded-full bg-accent px-3 text-caption font-medium text-white touch:h-11 touch:px-4 touch:text-body"
             >
               {t("bookCoverage.empty.start")}
             </button>
@@ -290,18 +290,18 @@ function CoverageBody({
           mistake. */}
       <div className="flex flex-col items-start justify-between gap-3 md:flex-row md:gap-6">
         <div className="min-w-0">
-          <p className="m-0 font-serif text-[19px] leading-[1.6]">
+          <p className="m-0 font-serif text-title leading-[1.6]">
             {emphasize(t("bookCoverage.line", {
               title: bookTitle,
               share: markEmphasis(`${formatCoverage(reading.share)}%`),
             }))}
           </p>
-          <p className="mt-2.5 max-w-[560px] text-[11.5px] leading-[1.8] text-text-secondary">
+          <p className="mt-2.5 max-w-[560px] text-caption leading-[1.8] text-text-secondary">
             {emphasizeStrong(t(`bookCoverage.why.${reading.band}`, {
               unknown: markEmphasis(formatCoverage(notKnown)),
             }))}
           </p>
-          <p className="mt-2 max-w-[560px] text-[11.5px] leading-[1.8] text-text-secondary">
+          <p className="mt-2 max-w-[560px] text-caption leading-[1.8] text-text-secondary">
             {emphasizeStrong(t("bookCoverage.why.sources", {
               forms: markEmphasis(numbers.format(coverage.masteredForms + (countFamiliar ? coverage.familiarForms : 0))),
               books: coverage.baselineBooks,
@@ -310,14 +310,14 @@ function CoverageBody({
             }))}
           </p>
           {movedOn ? (
-            <p className="mt-2 max-w-[560px] text-[10.5px] leading-[1.8] text-text-muted">
+            <p className="mt-2 max-w-[560px] text-caption leading-[1.8] text-text-muted">
               {t("bookCoverage.profileMovedOn")}
             </p>
           ) : null}
         </div>
-        <div className="shrink-0 text-[10px] leading-[1.7] tabular-nums text-text-muted md:text-right">
+        <div className="shrink-0 text-caption leading-[1.7] tabular-nums text-text-muted md:text-right">
           {coverage.computedAt ? (
-            <strong className="block text-[11px] font-semibold text-text-secondary">
+            <strong className="block text-caption font-semibold text-text-secondary">
               {t("bookCoverage.stamp.computedAt", { date: dateOnly.format(new Date(coverage.computedAt)) })}
             </strong>
           ) : null}
@@ -338,7 +338,7 @@ function CoverageBody({
           {slices.map((slice) => (
             <span
               key={slice.key}
-              className="grid place-items-center overflow-hidden whitespace-nowrap text-[9.5px] font-semibold tracking-[0.02em] text-text-secondary"
+              className="grid place-items-center overflow-hidden whitespace-nowrap text-micro font-semibold tracking-[0.02em] text-text-secondary"
               style={{ width: `${slice.share * 100}%`, background: slice.color }}
             >
               {slice.share >= 0.05
@@ -355,7 +355,7 @@ function CoverageBody({
             column headings go with the columns — on two lines they would be
             labelling nothing. */}
         <div className="mt-3 border-t border-border-light">
-          <div className="hidden grid-cols-[minmax(150px,1.2fr)_1fr_74px] gap-3.5 border-b border-border-light px-0.5 py-[7px] text-[10px] tracking-[0.04em] text-text-muted md:grid">
+          <div className="hidden grid-cols-[minmax(150px,1.2fr)_1fr_88px] gap-3.5 border-b border-border-light px-0.5 py-[7px] text-micro tracking-[0.04em] text-text-muted md:grid">
             <span>{t("bookCoverage.compo.head")}</span>
             <span>{t("bookCoverage.compo.headHint")}</span>
             <span className="text-right">{t("bookCoverage.compo.headValue")}</span>
@@ -363,16 +363,16 @@ function CoverageBody({
           {slices.map((slice) => (
             <div
               key={slice.key}
-              className="grid grid-cols-[1fr_auto] items-center gap-x-3.5 gap-y-1 border-b border-border-light px-0.5 py-2.5 md:grid-cols-[minmax(150px,1.2fr)_1fr_74px] md:gap-y-0"
+              className="grid grid-cols-[1fr_auto] items-center gap-x-3.5 gap-y-1 border-b border-border-light px-0.5 py-2.5 md:grid-cols-[minmax(150px,1.2fr)_1fr_88px] md:gap-y-0"
             >
-              <span className="col-start-1 row-start-1 flex items-center gap-2.5 text-[12px]">
+              <span className="col-start-1 row-start-1 flex items-center gap-2.5 text-caption">
                 <i className="size-2.5 shrink-0 rounded-[3px]" style={{ background: slice.color }} aria-hidden="true" />
                 {t(`bookCoverage.row.${slice.key}.name`)}
               </span>
-              <span className="col-start-1 row-start-2 text-[10.5px] leading-[1.6] text-text-muted md:col-start-2 md:row-start-1">
+              <span className="col-start-1 row-start-2 text-caption leading-[1.6] text-text-muted md:col-start-2 md:row-start-1">
                 {t(`bookCoverage.row.${slice.key}.hint`)}
               </span>
-              <span className={`col-start-2 row-span-2 row-start-1 self-center text-right font-serif text-[14px] font-medium tabular-nums md:col-start-3 md:row-span-1 ${slice.key === "name" ? "text-text-muted" : ""}`}>
+              <span className={`col-start-2 row-span-2 row-start-1 self-center text-right font-serif text-callout font-medium tabular-nums md:col-start-3 md:row-span-1 ${slice.key === "name" ? "text-text-muted" : ""}`}>
                 {formatCoverage(slice.share)}%
               </span>
             </div>
@@ -453,7 +453,7 @@ function Ladder({ band, quiet = false }: { band: CoverageBand; quiet?: boolean }
           />
         ))}
       </span>
-      <span className="text-[11px] tracking-[-0.1px] text-text-secondary">{t(`bookCoverage.ladder.${band}`)}</span>
+      <span className="text-caption tracking-[-0.1px] text-text-secondary">{t(`bookCoverage.ladder.${band}`)}</span>
     </div>
   );
 }
@@ -502,7 +502,7 @@ function Scale({
       <div className="relative h-[26px]">
         {mark !== null ? (
           <div className={`absolute bottom-[calc(100%+6px)] whitespace-nowrap ${anchor(mark)}`} style={{ left: `${mark}%` }}>
-            <b className="font-serif text-[17px] font-semibold tabular-nums text-accent-text">{formatCoverage(point ?? 0)}%</b>
+            <b className="font-serif text-subhead font-semibold tabular-nums text-accent-text">{formatCoverage(point ?? 0)}%</b>
           </div>
         ) : null}
         {range ? (
@@ -510,7 +510,7 @@ function Scale({
             className={`absolute bottom-[calc(100%+6px)] whitespace-nowrap ${anchor(left + width / 2)}`}
             style={{ left: `${left + width / 2}%` }}
           >
-            <b className="font-serif text-[15px] font-semibold tabular-nums text-accent-text">
+            <b className="font-serif text-subhead font-semibold tabular-nums text-accent-text">
               {t("bookCoverage.scale.rangeValue", {
                 low: `${formatCoverage(range.low)}%`,
                 high: `${formatCoverage(range.high)}%`,
@@ -539,15 +539,15 @@ function Scale({
       </div>
       <div className="relative mt-[5px] h-[30px]">
         <div className="absolute top-0 -translate-x-1/2 whitespace-nowrap text-center" style={{ left: `${assisted}%` }}>
-          <b className="block text-[10.5px] font-semibold tabular-nums text-text-secondary">95%</b>
-          <small className="mt-px block text-[9.5px] text-text-muted">{t("bookCoverage.scale.assisted")}</small>
+          <b className="block text-micro font-semibold tabular-nums text-text-secondary">95%</b>
+          <small className="mt-px block text-micro text-text-muted">{t("bookCoverage.scale.assisted")}</small>
         </div>
         <div className="absolute top-0 -translate-x-1/2 whitespace-nowrap text-center" style={{ left: `${independent}%` }}>
-          <b className="block text-[10.5px] font-semibold tabular-nums text-text-secondary">98%</b>
-          <small className="mt-px block text-[9.5px] text-text-muted">{t("bookCoverage.scale.independent")}</small>
+          <b className="block text-micro font-semibold tabular-nums text-text-secondary">98%</b>
+          <small className="mt-px block text-micro text-text-muted">{t("bookCoverage.scale.independent")}</small>
         </div>
       </div>
-      <div className="mt-0.5 flex justify-between text-[9.5px] tabular-nums text-text-muted">
+      <div className="mt-0.5 flex justify-between text-micro tabular-nums text-text-muted">
         <span>88%</span>
         <span className="px-2 text-center">{hint ?? t("bookCoverage.scale.floorNote")}</span>
         <span>100%</span>
@@ -620,11 +620,11 @@ function SourceRows({ profile, thin }: { profile: VocabProfileSummary | null; th
     <div className="mt-4 border-t border-border-light">
       {rows.map((row) => (
         <div key={row.key} className="flex items-center justify-between gap-4 border-b border-border-light px-0.5 py-[11px] md:gap-5">
-          <span className="min-w-0 text-[12px]">
+          <span className="min-w-0 text-caption">
             {t(`bookCoverage.sources.${row.key}.label`)}
-            <small className="mt-0.5 block text-[10.5px] text-text-muted">{row.hint}</small>
+            <small className="mt-0.5 block text-caption text-text-muted">{row.hint}</small>
           </span>
-          <span className={`shrink-0 text-right text-[12px] tabular-nums ${row.none ? "text-text-muted" : "text-text-secondary"}`}>
+          <span className={`shrink-0 text-right text-caption tabular-nums ${row.none ? "text-text-muted" : "text-text-secondary"}`}>
             {row.value}
           </span>
         </div>
@@ -793,8 +793,8 @@ function UnknownWordsPanel({
     <div className="mt-5 rounded-[13px] border border-border px-3.5 py-[18px] md:px-5">
       <div className="mb-3 flex items-start justify-between gap-5">
         <div className="min-w-0">
-          <h3 className="text-[13.5px] font-semibold">{t("bookCoverage.words.heading", { title: bookTitle })}</h3>
-          <p className="mt-1 text-[10.5px] leading-[1.7] text-text-muted">
+          <h3 className="text-body font-semibold">{t("bookCoverage.words.heading", { title: bookTitle })}</h3>
+          <p className="mt-1 text-caption leading-[1.7] text-text-muted">
             {t("bookCoverage.words.description", {
               forms: numbers.format(coverage.unknownWords),
               tokens: numbers.format(coverage.unknownTokens),
@@ -804,12 +804,12 @@ function UnknownWordsPanel({
         <LinkButton onClick={onCollapse}>{t("bookCoverage.words.collapse")}</LinkButton>
       </div>
 
-      {error ? <p className="text-[11.5px] leading-[1.8] text-danger-text">{error}</p> : null}
+      {error ? <p className="text-caption leading-[1.8] text-danger-text">{error}</p> : null}
 
       {words === null ? (
-        <p className="text-[11.5px] text-text-muted">{t("bookCoverage.words.loading")}</p>
+        <p className="text-caption text-text-muted">{t("bookCoverage.words.loading")}</p>
       ) : groups.length === 0 ? (
-        <p className="text-[11.5px] text-text-secondary">{t("bookCoverage.words.empty")}</p>
+        <p className="text-caption text-text-secondary">{t("bookCoverage.words.empty")}</p>
       ) : (
         <div className="mt-1">
           {groups.map((group) => {
@@ -817,9 +817,9 @@ function UnknownWordsPanel({
             const to = `${formatCoverage(shareAfterLearning(share, group.tokens, coverage.totalTokens))}%`;
             return (
             <div key={group.key} className="mt-[18px] first:mt-0">
-              <h4 className="flex items-baseline gap-2 text-[11px] font-semibold text-text-secondary">
+              <h4 className="flex items-baseline gap-2 text-caption font-semibold text-text-secondary">
                 {t(`bookCoverage.words.group.${group.key}`)}
-                <small className="text-[10.5px] font-normal text-text-muted">
+                <small className="text-caption font-normal text-text-muted">
                   {group.key === "frequent"
                     ? t("bookCoverage.words.groupMetaShare", {
                       forms: numbers.format(group.forms),
@@ -833,21 +833,21 @@ function UnknownWordsPanel({
                 </small>
               </h4>
               {group.key === "frequent" ? (
-                <p className="mt-1 text-[10.5px] leading-[1.7] text-text-muted">
+                <p className="mt-1 text-caption leading-[1.7] text-text-muted">
                   {t(frequentNoteKey(group.forms, from, to), { from, to })}
                 </p>
               ) : null}
               {group.key === "rare" ? (
                 <>
-                  <p className="mt-1 text-[10.5px] leading-[1.7] text-text-muted">{t("bookCoverage.words.rareNote")}</p>
+                  <p className="mt-1 text-caption leading-[1.7] text-text-muted">{t("bookCoverage.words.rareNote")}</p>
                   <div className="mt-2.5 flex flex-wrap gap-2">
                     {group.words.slice(0, RARE_PREVIEW_LIMIT).map((word) => (
-                      <span key={word.word} className="rounded-[5px] bg-bg-input px-1.5 py-0.5 text-[10px] text-text-muted">
+                      <span key={word.word} className="rounded-[5px] bg-bg-input px-1.5 py-0.5 text-micro text-text-muted">
                         {word.word}
                       </span>
                     ))}
                     {group.words.length > RARE_PREVIEW_LIMIT ? (
-                      <span className="rounded-[5px] bg-bg-input px-1.5 py-0.5 text-[10px] text-text-muted">
+                      <span className="rounded-[5px] bg-bg-input px-1.5 py-0.5 text-micro text-text-muted">
                         {t("bookCoverage.words.more", { rest: group.words.length - RARE_PREVIEW_LIMIT })}
                       </span>
                     ) : null}
@@ -867,12 +867,12 @@ function UnknownWordsPanel({
                         key={word.word}
                         className="grid grid-cols-[1fr_auto] items-center gap-x-3.5 gap-y-1 border-b border-border-light px-0.5 py-[9px] md:grid-cols-[minmax(120px,1fr)_1fr_92px_78px] md:gap-y-0"
                       >
-                        <span className="col-start-1 row-start-1 text-[13px] font-medium">{word.word}</span>
-                        <span className="col-start-1 row-start-2 text-[11px] leading-[1.5] text-text-muted md:col-start-2 md:row-start-1">
+                        <span className="col-start-1 row-start-1 text-body font-medium">{word.word}</span>
+                        <span className="col-start-1 row-start-2 text-caption leading-[1.5] text-text-muted md:col-start-2 md:row-start-1">
                           {word.gloss ?? ""}
                         </span>
-                        <span className="col-start-2 row-start-2 justify-self-end text-[10.5px] text-text-secondary md:col-start-3 md:row-start-1 md:justify-self-start">
-                          <span className={`inline-block rounded-[5px] px-1.5 py-0.5 text-[10px] ${chip.kind === "familiar" ? "bg-accent-bg text-accent-text" : "bg-bg-input text-text-muted"}`}>
+                        <span className="col-start-2 row-start-2 justify-self-end text-caption text-text-secondary md:col-start-3 md:row-start-1 md:justify-self-start">
+                          <span className={`inline-block rounded-[5px] px-1.5 py-0.5 text-micro ${chip.kind === "familiar" ? "bg-accent-bg text-accent-text" : "bg-bg-input text-text-muted"}`}>
                             {chip.kind === "familiar"
                               ? t("bookCoverage.chip.familiar")
                               : chip.kind === "lookups"
@@ -882,7 +882,7 @@ function UnknownWordsPanel({
                                   : t("bookCoverage.chip.never")}
                           </span>
                         </span>
-                        <span className="col-start-2 row-start-1 text-right text-[11.5px] tabular-nums text-text-secondary md:col-start-4">
+                        <span className="col-start-2 row-start-1 text-right text-caption tabular-nums text-text-secondary md:col-start-4">
                           {t("bookCoverage.words.count", { times: word.tokens })}
                         </span>
                       </div>
@@ -934,8 +934,8 @@ function StateNote({
     <div className="flex items-start gap-[11px]">
       <span className={`mt-1.5 size-2 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
       <div className="min-w-0">
-        <h3 className="text-[13.5px] font-semibold">{heading}</h3>
-        <p className="mt-1.5 max-w-[640px] text-[11.5px] leading-[1.8] text-text-secondary">{body}</p>
+        <h3 className="text-body font-semibold">{heading}</h3>
+        <p className="mt-1.5 max-w-[640px] text-caption leading-[1.8] text-text-secondary">{body}</p>
         {children}
       </div>
     </div>
@@ -957,7 +957,7 @@ function ScanBar({ className = "", label }: { className?: string; label: string 
 function Footnote({ children, links }: { children: React.ReactNode; links?: React.ReactNode }) {
   return (
     <div className="mt-4 flex flex-wrap items-start justify-between gap-5 border-t border-border pt-3">
-      <p className="m-0 max-w-[620px] text-[10.5px] leading-[1.8] text-text-muted">{children}</p>
+      <p className="m-0 max-w-[620px] text-caption leading-[1.8] text-text-muted">{children}</p>
       {links ? <span className="flex shrink-0 flex-wrap gap-4 touch:-my-3">{links}</span> : null}
     </div>
   );
@@ -980,7 +980,7 @@ function LinkButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="whitespace-nowrap text-[11px] text-accent-text disabled:text-text-muted touch:inline-flex touch:min-h-11 touch:items-center"
+      className="whitespace-nowrap text-caption text-accent-text disabled:text-text-muted touch:inline-flex touch:min-h-11 touch:items-center"
     >
       {children}
     </button>
@@ -992,7 +992,7 @@ function QuietButton({ onClick, children }: { onClick(): void; children: React.R
     <button
       type="button"
       onClick={onClick}
-      className="h-8 rounded-full border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input touch:h-11 touch:px-4 touch:text-[13px]"
+      className="h-8 rounded-full border border-border px-3 text-caption text-text-secondary hover:bg-bg-input touch:h-11 touch:px-4 touch:text-body"
     >
       {children}
     </button>

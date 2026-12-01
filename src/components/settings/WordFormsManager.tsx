@@ -109,10 +109,10 @@ export default function WordFormsManager() {
       <div className="flex items-center gap-2">
         <label className="relative min-w-0 flex-1">
           <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-placeholder" />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("settings.tools.wordForms.search")} autoCapitalize="off" autoCorrect="off" spellCheck={false} className="field-soft h-8 w-full rounded-md bg-bg-surface pl-8 pr-2 text-[11px] text-text-primary outline-none" />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("settings.tools.wordForms.search")} autoCapitalize="off" autoCorrect="off" spellCheck={false} className="field-soft h-8 w-full rounded-md bg-bg-surface pl-8 pr-2 text-caption text-text-primary outline-none" />
         </label>
         {running ? <>
-          <span className="text-[11px] tabular-nums text-text-muted">{progress.done}/{progress.total}</span>
+          <span className="text-caption tabular-nums text-text-muted">{progress.done}/{progress.total}</span>
           <button type="button" title={t("common.cancel")} onClick={() => {
             cancelledRef.current = true;
             for (const requestId of requestsRef.current) void invoke("ai_cancel", { requestId });
@@ -121,20 +121,20 @@ export default function WordFormsManager() {
           <button type="button" title={t("settings.tools.wordForms.fetchAll")} onClick={() => void fetchAll()} disabled={!entries.some((entry) => entry.updated_at == null)} className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text disabled:opacity-30"><Sparkles size={14} /></button>
         )}
       </div>
-      {progress.failed > 0 && !running && <p className="mt-2 text-[10px] text-danger-text">{t("settings.tools.wordForms.failed", { count: progress.failed })}</p>}
+      {progress.failed > 0 && !running && <p className="mt-2 text-caption text-danger-text">{t("settings.tools.wordForms.failed", { count: progress.failed })}</p>}
       <div className="mt-2 max-h-[360px] overflow-y-auto border-y border-border-light">
         {filtered.map((entry) => (
           <div key={entry.normalized_word} className="flex min-h-11 items-center gap-2 border-t border-border-light py-1.5 first:border-t-0">
-            <span className="w-[104px] shrink-0 truncate text-[11px] font-medium text-text-primary">{entry.display_word}</span>
+            <span className="w-[104px] shrink-0 truncate text-caption font-medium text-text-primary">{entry.display_word}</span>
             <input value={drafts[entry.normalized_word] ?? ""} onChange={(event) => setDrafts((current) => ({ ...current, [entry.normalized_word]: event.target.value }))} onBlur={(event) => {
               if (event.target.value !== entry.forms.join(", ")) void save(entry.normalized_word, event.target.value, "user");
-            }} placeholder={t("settings.tools.wordForms.unset")} autoCapitalize="off" autoCorrect="off" spellCheck={false} className="field-soft h-8 min-w-0 flex-1 rounded-md bg-bg-surface px-2 text-[11px] text-text-primary outline-none" />
+            }} placeholder={t("settings.tools.wordForms.unset")} autoCapitalize="off" autoCorrect="off" spellCheck={false} className="field-soft h-8 min-w-0 flex-1 rounded-md bg-bg-surface px-2 text-caption text-text-primary outline-none" />
             <button type="button" title={t("settings.tools.wordForms.refetch")} disabled={busyWord !== null || running} onClick={() => void fetchOne(entry.normalized_word)} className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-30">
               {busyWord === entry.normalized_word ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
             </button>
           </div>
         ))}
-        {filtered.length === 0 && <p className="py-6 text-center text-[11px] text-text-muted">{t("settings.tools.wordForms.empty")}</p>}
+        {filtered.length === 0 && <p className="py-6 text-center text-caption text-text-muted">{t("settings.tools.wordForms.empty")}</p>}
       </div>
     </div>
   );

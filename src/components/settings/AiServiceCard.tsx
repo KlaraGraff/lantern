@@ -555,10 +555,10 @@ export default function AiServiceCard({
           )}
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5">
-              <span className="truncate text-[13px] font-semibold text-text-primary touch:text-[14px]">{profile.label}</span>
+              <span className="truncate text-body font-semibold text-text-primary touch:text-callout">{profile.label}</span>
               {cost && (
                 <span
-                  className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${COST_TIER_CLASSES[cost]}`}
+                  className={`shrink-0 rounded px-1.5 py-0.5 text-micro font-medium ${COST_TIER_CLASSES[cost]}`}
                 >
                   {t(`settings.ai.cost.${cost}`)}
                 </span>
@@ -571,14 +571,14 @@ export default function AiServiceCard({
                 />
               )}
             </span>
-            <span className="mt-0.5 block truncate text-[11px] text-text-muted touch:text-[12px]">
+            <span className="mt-0.5 block truncate text-caption text-text-muted touch:text-caption">
               {providerName} · {profile.model || t("settings.ai.modelNotSet")}
             </span>
             {/* Narrow enough and the badge stops fitting beside the name. It
                 drops to its own line rather than being appended to the subtitle,
                 where `truncate` was quietly eating the half that mattered. */}
             <span
-              className={`mt-1.5 inline-flex rounded px-1.5 py-0.5 text-[10px] font-medium sm:hidden ${health.className}`}
+              className={`mt-1.5 inline-flex rounded px-1.5 py-0.5 text-micro font-medium sm:hidden ${health.className}`}
             >
               {health.label}
               {latency != null && ` · ${latency} ms`}
@@ -591,7 +591,7 @@ export default function AiServiceCard({
             two different decisions under one glance. */}
         {headerConfirm ? (
           <div className="flex shrink-0 items-center gap-1.5">
-            <span className="text-[11px] text-danger-text">{t("settings.ai.deleteConfirm")}</span>
+            <span className="text-caption text-danger-text">{t("settings.ai.deleteConfirm")}</span>
             <Button variant="ghost" size="sm" disabled={profileBusy} onClick={() => setConfirmDelete(false)}>
               {t("common.cancel")}
             </Button>
@@ -601,7 +601,7 @@ export default function AiServiceCard({
           </div>
         ) : (
           <>
-            <span className={`hidden shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium sm:inline-flex ${health.className}`}>
+            <span className={`hidden shrink-0 rounded px-1.5 py-0.5 text-micro font-medium sm:inline-flex ${health.className}`}>
               {health.label}
               {latency != null && ` · ${latency} ms`}
             </span>
@@ -656,7 +656,7 @@ export default function AiServiceCard({
         <div className={`border-t border-border-light px-4 pb-4 ${busy ? "opacity-65" : ""}`}>
           <div className="grid gap-3 py-4 sm:grid-cols-2">
             <label className="block">
-              <span className="mb-1.5 block text-[12px] font-medium text-text-primary">{t("settings.ai.serviceName")}</span>
+              <span className="mb-1.5 block text-caption font-medium text-text-primary">{t("settings.ai.serviceName")}</span>
               <Input
                 disabled={profileBusy}
                 value={profile.label}
@@ -666,7 +666,7 @@ export default function AiServiceCard({
               />
             </label>
             <div>
-              <span className="mb-1.5 block text-[12px] font-medium text-text-primary">{t("settings.ai.provider")}</span>
+              <span className="mb-1.5 block text-caption font-medium text-text-primary">{t("settings.ai.provider")}</span>
               <Select
                 value={profile.provider}
                 onChange={(provider) => {
@@ -682,13 +682,13 @@ export default function AiServiceCard({
 
           {profile.provider === "openai" && (
             <div className="border-t border-border-light py-3">
-              <span className="mb-1.5 block text-[12px] font-medium text-text-primary">{t("settings.ai.authMethod")}</span>
+              <span className="mb-1.5 block text-caption font-medium text-text-primary">{t("settings.ai.authMethod")}</span>
               <div className="flex overflow-hidden rounded-lg border border-border">
                 <button
                   type="button"
                   disabled={profileBusy}
                   onClick={() => onChange({ auth_mode: "api_key" })}
-                  className={`flex h-9 flex-1 items-center justify-center gap-1.5 text-[12px] ${
+                  className={`flex h-9 flex-1 items-center justify-center gap-1.5 text-caption ${
                     profile.auth_mode === "api_key"
                       ? "bg-accent text-white"
                       : "bg-bg-page text-text-secondary hover:bg-bg-input"
@@ -705,7 +705,7 @@ export default function AiServiceCard({
                     base_url: null,
                     model: profile.auth_mode === "oauth" ? profile.model : "gpt-5.3-codex",
                   })}
-                  className={`flex h-9 flex-1 items-center justify-center gap-1.5 text-[12px] ${
+                  className={`flex h-9 flex-1 items-center justify-center gap-1.5 text-caption ${
                     profile.auth_mode === "oauth"
                       ? "bg-accent text-white"
                       : "bg-bg-page text-text-secondary hover:bg-bg-input"
@@ -720,9 +720,9 @@ export default function AiServiceCard({
 
           {profile.auth_mode === "oauth" && profile.provider === "openai" && (
             <div className="border-t border-border-light py-3">
-              <p className="text-[11px] leading-5 text-text-muted">{t("settings.ai.oauthUsesAccount")}</p>
+              <p className="text-caption leading-5 text-text-muted">{t("settings.ai.oauthUsesAccount")}</p>
               <div className="mt-2 flex items-center justify-between gap-3">
-                <span className="min-w-0 truncate text-[12px] text-text-primary">
+                <span className="min-w-0 truncate text-caption text-text-primary">
                   {oauthStatus.connected
                     ? t("settings.ai.connected", { account: oauthStatus.account_id || "OpenAI" })
                     : t("settings.ai.oauthNotConnected")}
@@ -754,8 +754,8 @@ export default function AiServiceCard({
               ) : (
                 <ChevronRight size={14} className="shrink-0 text-text-muted" />
               )}
-              <span className="text-[12px] font-medium text-text-primary">{t("settings.ai.advanced")}</span>
-              <span className="min-w-0 truncate text-[10px] text-text-muted">{t("settings.ai.advancedHint")}</span>
+              <span className="text-caption font-medium text-text-primary">{t("settings.ai.advanced")}</span>
+              <span className="min-w-0 truncate text-caption text-text-muted">{t("settings.ai.advancedHint")}</span>
             </button>
           </div>
 
@@ -763,20 +763,20 @@ export default function AiServiceCard({
             <>
               {!(profile.auth_mode === "oauth" && profile.provider === "openai") && (
                 <label className="block border-t border-border-light py-3">
-                  <span className="mb-1.5 block text-[12px] font-medium text-text-primary">{t("settings.ai.baseUrl")}</span>
+                  <span className="mb-1.5 block text-caption font-medium text-text-primary">{t("settings.ai.baseUrl")}</span>
                   <Input
                     disabled={profileBusy}
                     value={profile.base_url ?? ""}
                     onChange={(event) => onChange({ base_url: event.target.value })}
                     placeholder="https://api.example.com"
                   />
-                  <span className="mt-1 block text-[10px] leading-4 text-text-muted">{t("settings.ai.baseUrlHint")}</span>
+                  <span className="mt-1 block text-caption leading-4 text-text-muted">{t("settings.ai.baseUrlHint")}</span>
                 </label>
               )}
 
               {profile.provider !== "anthropic" && !(profile.auth_mode === "oauth" && profile.provider === "openai") && (
                 <div className={`border-t border-border-light py-3 ${profileBusy ? "pointer-events-none opacity-60" : ""}`}>
-                  <span className="mb-1.5 block text-[12px] font-medium text-text-primary">{t("settings.ai.apiMode")}</span>
+                  <span className="mb-1.5 block text-caption font-medium text-text-primary">{t("settings.ai.apiMode")}</span>
                   <Select
                     value={profile.api_mode}
                     onChange={(api_mode) => onChange({ api_mode: api_mode as AiProfile["api_mode"] })}
@@ -786,12 +786,12 @@ export default function AiServiceCard({
                       { value: "responses", label: t("settings.ai.apiModeResponses") },
                     ]}
                   />
-                  <span className="mt-1 block text-[10px] leading-4 text-text-muted">{t("settings.ai.apiModeHint")}</span>
+                  <span className="mt-1 block text-caption leading-4 text-text-muted">{t("settings.ai.apiModeHint")}</span>
                 </div>
               )}
 
               <div className="border-t border-border-light py-3">
-                <span className="mb-1.5 block text-[12px] font-medium text-text-primary">{t("settings.ai.model")}</span>
+                <span className="mb-1.5 block text-caption font-medium text-text-primary">{t("settings.ai.model")}</span>
                 <ComboField
                   label={t("settings.ai.model")}
                   value={profile.model}
@@ -813,7 +813,7 @@ export default function AiServiceCard({
                       : t("settings.ai.fetchModels")
                   }
                 />
-                <span className="mt-1 block text-[10px] leading-4 text-text-muted">
+                <span className="mt-1 block text-caption leading-4 text-text-muted">
                   {modelOptions.length > 0
                     ? t("settings.ai.modelsFound", { count: modelOptions.length })
                     : t("settings.ai.modelHint")}
@@ -821,7 +821,7 @@ export default function AiServiceCard({
               </div>
 
               <div className="border-t border-border-light py-3">
-                <span className="mb-1.5 block text-[12px] font-medium text-text-primary">
+                <span className="mb-1.5 block text-caption font-medium text-text-primary">
                   {t("settings.ai.reasoningEffort")}
                 </span>
                 <ComboField
@@ -836,7 +836,7 @@ export default function AiServiceCard({
                   onChange={(value) => onChange({ reasoning_effort: value.trim() || null })}
                 />
                 <div className="mt-2 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                  <span className="min-w-0 text-[12px] text-text-primary">
+                  <span className="min-w-0 text-caption text-text-primary">
                     {t("settings.ai.reasoningEffortScope")}
                   </span>
                   {/* The segmented control needs ~180px for its labels, which
@@ -856,7 +856,7 @@ export default function AiServiceCard({
                         type="button"
                         aria-pressed={profile.reasoning_effort_all_features === option.all}
                         onClick={() => onChange({ reasoning_effort_all_features: option.all })}
-                        className={`h-7 flex-1 cursor-pointer whitespace-nowrap px-1 text-[11px] font-medium ${
+                        className={`h-7 flex-1 cursor-pointer whitespace-nowrap px-1 text-caption font-medium ${
                           profile.reasoning_effort_all_features === option.all
                             ? "rounded-sm bg-bg-surface text-accent-text shadow-sm"
                             : "text-text-muted"
@@ -867,11 +867,11 @@ export default function AiServiceCard({
                     ))}
                   </div>
                 </div>
-                <span className="mt-1 block text-[10px] leading-4 text-text-muted">
+                <span className="mt-1 block text-caption leading-4 text-text-muted">
                   {t("settings.ai.reasoningEffortHint")}
                 </span>
                 {learnedEfforts.options.length > 0 && (
-                  <span className="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[10px] leading-4 text-text-muted">
+                  <span className="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-caption leading-4 text-text-muted">
                     {t("settings.ai.reasoningEffortSource", {
                       count: learnedEfforts.options.length,
                       model: profile.model,
@@ -906,14 +906,14 @@ export default function AiServiceCard({
                   than `isLocalModelServerProvider`. */}
               {profile.provider === "ollama" && (
                 <label className="block border-t border-border-light py-3">
-                  <span className="mb-1.5 block text-[12px] font-medium text-text-primary">{t("settings.ai.keepAlive")}</span>
+                  <span className="mb-1.5 block text-caption font-medium text-text-primary">{t("settings.ai.keepAlive")}</span>
                   <Input
                     disabled={profileBusy}
                     value={profile.keep_alive ?? ""}
                     onChange={(event) => onChange({ keep_alive: event.target.value })}
                     placeholder="30m"
                   />
-                  <span className="mt-1 block text-[10px] leading-4 text-text-muted">{t("settings.ai.keepAliveHint")}</span>
+                  <span className="mt-1 block text-caption leading-4 text-text-muted">{t("settings.ai.keepAliveHint")}</span>
                 </label>
               )}
             </>
@@ -923,20 +923,20 @@ export default function AiServiceCard({
             <div className="border-t border-border-light pt-3">
               <div className="mb-2 flex items-start justify-between gap-3">
                 <div>
-                  <h4 className="text-[12px] font-medium text-text-primary">{t("settings.ai.apiKeys")}</h4>
-                  <p className="mt-0.5 text-[10px] leading-4 text-text-muted">{t("settings.ai.apiKeysHint")}</p>
+                  <h4 className="text-caption font-medium text-text-primary">{t("settings.ai.apiKeys")}</h4>
+                  <p className="mt-0.5 text-caption leading-4 text-text-muted">{t("settings.ai.apiKeysHint")}</p>
                 </div>
-                <span className="shrink-0 text-[10px] text-text-muted">
+                <span className="shrink-0 text-micro text-text-muted">
                   {t("settings.ai.enabledKeyCount", { count: credentials.filter((item) => item.enabled).length })}
                 </span>
               </div>
 
               {keyPage && credentials.length === 0 && (
                 <div className="mb-3 rounded-md bg-bg-page px-3 py-2.5">
-                  <p className="text-[11px] font-medium text-text-primary">
+                  <p className="text-caption font-medium text-text-primary">
                     {t("settings.ai.connectTitle", { name: providerName })}
                   </p>
-                  <ol className="mt-1.5 list-decimal space-y-0.5 pl-4 text-[10px] leading-4 text-text-muted">
+                  <ol className="mt-1.5 list-decimal space-y-0.5 pl-4 text-caption leading-4 text-text-muted">
                     <li>{t("settings.ai.connectStepRegister", { name: providerName })}</li>
                     <li>{t("settings.ai.connectStepCreate")}</li>
                     <li>{t("settings.ai.connectStepCopy")}</li>
@@ -979,10 +979,10 @@ export default function AiServiceCard({
                           onChange={(enabled) => void runCredential(credential.id, () => onToggleCredential(credential.id, enabled))}
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[11px] font-medium text-text-primary">
+                          <p className="truncate text-caption font-medium text-text-primary">
                             {credential.label} <span className="font-mono font-normal text-text-muted">••••{credential.masked_suffix}</span>
                           </p>
-                          <p className="mt-0.5 text-[10px] text-text-muted">{credentialStateLabel(credential, t)}</p>
+                          <p className="mt-0.5 text-caption text-text-muted">{credentialStateLabel(credential, t)}</p>
                         </div>
                         <div className="flex w-full items-center justify-end gap-1 sm:w-auto">
                           <button
@@ -1111,7 +1111,7 @@ export default function AiServiceCard({
           </div>
 
           {testResult && (
-            <div className={`mt-3 rounded-md px-3 py-2 text-[11px] ${
+            <div className={`mt-3 rounded-md px-3 py-2 text-caption ${
               testResult.success ? "bg-success/10 text-success-text" : "bg-danger-bg text-danger-text"
             }`}>
               <p>{testResult.success
@@ -1174,7 +1174,7 @@ export default function AiServiceCard({
           <div className="mt-4 flex min-h-9 items-center justify-end gap-2 border-t border-border-light pt-3">
             {confirmDelete ? (
               <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate text-[11px] text-danger-text">{t("settings.ai.deleteConfirm")}</span>
+                <span className="truncate text-caption text-danger-text">{t("settings.ai.deleteConfirm")}</span>
                 <Button variant="ghost" size="sm" disabled={profileBusy} onClick={() => setConfirmDelete(false)}>
                   {t("common.cancel")}
                 </Button>

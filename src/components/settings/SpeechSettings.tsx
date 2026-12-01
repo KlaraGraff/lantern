@@ -99,8 +99,8 @@ function SettingsRow({
       }`}
     >
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium text-text-primary">{title}</p>
-        <p className="break-words text-[11px] leading-[17px] text-text-placeholder">{subtitle}</p>
+        <p className="text-body font-medium text-text-primary">{title}</p>
+        <p className="break-words text-caption leading-[17px] text-text-placeholder">{subtitle}</p>
       </div>
       {children}
     </div>
@@ -321,10 +321,10 @@ export default function SpeechSettings({ showSavedToast }: { showSavedToast: (ms
           leaves playback broken until you finish typing. */}
       <div className="border-t border-border-light pt-1">
         <div className="px-1 pt-2 pb-1">
-          <p className="text-[12px] font-semibold text-text-primary">
+          <p className="text-caption font-semibold text-text-primary">
             {t("settings.speech.custom.section")}
           </p>
-          <p className="mt-0.5 text-[11px] leading-[17px] text-text-placeholder">
+          <p className="mt-0.5 text-caption leading-[17px] text-text-placeholder">
             {settings.source === "custom"
               ? t("settings.speech.custom.sectionActive")
               : t("settings.speech.custom.sectionInactive")}
@@ -422,7 +422,7 @@ export default function SpeechSettings({ showSavedToast }: { showSavedToast: (ms
             </div>
           </SettingsRow>
           {voiceHints.options.length > 0 && (
-            <p className="flex flex-wrap items-baseline gap-x-1.5 px-1 pb-1 text-[11px] leading-[17px] text-text-placeholder">
+            <p className="flex flex-wrap items-baseline gap-x-1.5 px-1 pb-1 text-caption leading-[17px] text-text-placeholder">
               {t("settings.speech.custom.voiceSource", {
                 count: voiceHints.options.length,
                 model: custom.model,
@@ -487,7 +487,7 @@ export default function SpeechSettings({ showSavedToast }: { showSavedToast: (ms
               </Button>
             </div>
           </SettingsRow>
-          <p className="px-1 pb-2 text-[11px] leading-[17px] text-text-placeholder">
+          <p className="px-1 pb-2 text-caption leading-[17px] text-text-placeholder">
             {t("settings.speech.custom.meteredNote")}
           </p>
         </div>
@@ -516,7 +516,7 @@ export default function SpeechSettings({ showSavedToast }: { showSavedToast: (ms
               type="button"
               aria-pressed={rate === preset}
               onClick={() => commitRate(preset)}
-              className={`rounded-lg border px-2.5 py-1 text-[12px] tabular-nums transition-colors ${
+              className={`rounded-lg border px-2.5 py-1 text-caption tabular-nums transition-colors ${
                 rate === preset
                   ? "border-transparent bg-accent-bg text-accent-text"
                   : "border-border text-text-secondary hover:bg-bg-input"
@@ -578,7 +578,7 @@ export default function SpeechSettings({ showSavedToast }: { showSavedToast: (ms
         </SettingsRow>
       </div>
 
-      <p className="px-1 pt-2 text-[11px] leading-[17px] text-text-placeholder">
+      <p className="px-1 pt-2 text-caption leading-[17px] text-text-placeholder">
         {t("settings.speech.privacyNote")}
       </p>
     </div>

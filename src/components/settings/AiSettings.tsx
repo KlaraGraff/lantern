@@ -894,7 +894,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 py-8 text-[13px] text-text-muted">
+      <div className="flex items-center gap-2 py-8 text-body text-text-muted">
         <Loader2 size={16} className="animate-spin" />
         {t("settings.ai.loadingServices")}
       </div>
@@ -910,8 +910,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       ) : null}
       <div className="settings-row mb-4 space-y-4 border-y border-border py-4">
         <div>
-          <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.readingProfile")}</h4>
-          <p className="mt-0.5 text-[11px] leading-[1.55] text-text-muted">{t("settings.ai.readingProfileHint")}</p>
+          <h4 className="text-body font-medium text-text-primary">{t("settings.ai.readingProfile")}</h4>
+          <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.readingProfileHint")}</p>
           <Select
             className="mt-2"
             value={settings.ai_reading_profile_id || ""}
@@ -928,8 +928,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
           />
         </div>
         <div>
-          <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.backgroundProfile")}</h4>
-          <p className="mt-0.5 text-[11px] leading-[1.55] text-text-muted">{t("settings.ai.backgroundProfileHint")}</p>
+          <h4 className="text-body font-medium text-text-primary">{t("settings.ai.backgroundProfile")}</h4>
+          <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.backgroundProfileHint")}</p>
           <Select
             className="mt-2"
             value={settings.ai_background_profile_id || ""}
@@ -947,13 +947,13 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
         </div>
       </div>
       <div className="mb-3">
-        <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.chatModels")}</h4>
-        <p className="mt-0.5 text-[11px] leading-[1.55] text-text-muted">{t("settings.ai.chatModelsHint")}</p>
+        <h4 className="text-body font-medium text-text-primary">{t("settings.ai.chatModels")}</h4>
+        <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.chatModelsHint")}</p>
       </div>
       <div className="settings-row mb-4 flex min-h-[73px] items-center justify-between gap-4 border-y border-border py-3">
         <div className="min-w-0">
-          <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.grounding")}</h4>
-          <p className="mt-0.5 text-[11px] leading-[1.55] text-text-muted">{t("settings.ai.groundingHint")}</p>
+          <h4 className="text-body font-medium text-text-primary">{t("settings.ai.grounding")}</h4>
+          <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.groundingHint")}</p>
         </div>
         <Toggle
           checked={settings.ai_grounding_enabled !== "false"}
@@ -963,8 +963,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       </div>
       <div className="settings-row mb-4 flex min-h-[73px] items-center justify-between gap-4 border-b border-border py-3">
         <div className="min-w-0">
-          <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.spoilerGuard")}</h4>
-          <p className="mt-0.5 text-[11px] leading-[1.55] text-text-muted">{t("settings.ai.spoilerGuardHint")}</p>
+          <h4 className="text-body font-medium text-text-primary">{t("settings.ai.spoilerGuard")}</h4>
+          <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.spoilerGuardHint")}</p>
         </div>
         <Toggle
           checked={settings.ai_spoiler_guard !== "false"}
@@ -975,8 +975,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       <div className="settings-row mb-4 border-b border-border py-3">
         <div className="flex min-h-[49px] items-center justify-between gap-4">
           <div className="min-w-0">
-            <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.newPassageNewChat")}</h4>
-            <p className="mt-0.5 text-[11px] leading-[1.55] text-text-muted">{t("settings.ai.newPassageNewChatHint")}</p>
+            <h4 className="text-body font-medium text-text-primary">{t("settings.ai.newPassageNewChat")}</h4>
+            <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.newPassageNewChatHint")}</p>
           </div>
           <Toggle
             checked={settings.ai_new_passage_new_chat !== "false"}
@@ -985,15 +985,15 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
           />
         </div>
         <details className="group mt-2 border-t border-border pt-2">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[11px] font-medium text-text-muted hover:text-text-primary [&::-webkit-details-marker]:hidden">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-caption font-medium text-text-muted hover:text-text-primary [&::-webkit-details-marker]:hidden">
             <ChevronDown size={13} className="transition-transform group-open:rotate-180" />
             {t("settings.ai.chatRoutingDetails")}
           </summary>
           <div className="ml-[19px] mt-2 divide-y divide-border rounded-lg bg-bg-input px-3">
             <div className="flex min-h-[62px] items-center justify-between gap-4 py-2.5">
               <div className="min-w-0">
-                <p className="text-[12px] font-medium text-text-primary">{t("settings.ai.newPassageWhileOpen")}</p>
-                <p className="mt-0.5 text-[10px] leading-[1.5] text-text-muted">{t("settings.ai.newPassageWhileOpenHint")}</p>
+                <p className="text-caption font-medium text-text-primary">{t("settings.ai.newPassageWhileOpen")}</p>
+                <p className="mt-0.5 text-caption leading-[1.5] text-text-muted">{t("settings.ai.newPassageWhileOpenHint")}</p>
               </div>
               <Toggle
                 checked={settings.ai_new_passage_new_chat_while_open !== "false"}
@@ -1004,8 +1004,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
             </div>
             <div className="flex min-h-[62px] items-center justify-between gap-4 py-2.5">
               <div className="min-w-0">
-                <p className="text-[12px] font-medium text-text-primary">{t("settings.ai.resumeSamePassage")}</p>
-                <p className="mt-0.5 text-[10px] leading-[1.5] text-text-muted">{t("settings.ai.resumeSamePassageHint")}</p>
+                <p className="text-caption font-medium text-text-primary">{t("settings.ai.resumeSamePassage")}</p>
+                <p className="mt-0.5 text-caption leading-[1.5] text-text-muted">{t("settings.ai.resumeSamePassageHint")}</p>
               </div>
               <Toggle
                 checked={settings.ai_resume_chat_at_same_passage !== "false"}
@@ -1017,8 +1017,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
         </details>
       </div>
       <div className="settings-row mb-4 border-b border-border py-3">
-        <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.summaryProfile")}</h4>
-        <p className="mt-0.5 text-[11px] leading-[1.55] text-text-muted">{t("settings.ai.summaryProfileHint")}</p>
+        <h4 className="text-body font-medium text-text-primary">{t("settings.ai.summaryProfile")}</h4>
+        <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.summaryProfileHint")}</p>
         <Select
           className="mt-2"
           value={settings.ai_summary_profile_id || ""}
@@ -1039,8 +1039,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       </div>
       <div className="settings-row mb-4 flex min-h-[73px] items-center justify-between gap-4 border-b border-border py-3">
         <div className="min-w-0">
-          <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.summariesAuto")}</h4>
-          <p className="mt-0.5 text-[11px] leading-[1.55] text-text-muted">{t("settings.ai.summariesAutoHint")}</p>
+          <h4 className="text-body font-medium text-text-primary">{t("settings.ai.summariesAuto")}</h4>
+          <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.summariesAutoHint")}</p>
         </div>
         <Toggle
           checked={settings.ai_summaries_auto !== "false"}
@@ -1050,8 +1050,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       </div>
       <div className="mb-3 flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.services")}</h4>
-          <p className="mt-0.5 text-[11px] leading-[1.55] text-text-muted">{t("settings.ai.servicesHint")}</p>
+          <h4 className="text-body font-medium text-text-primary">{t("settings.ai.services")}</h4>
+          <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.servicesHint")}</p>
         </div>
         <Button
           variant="secondary"
@@ -1067,7 +1067,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
 
       {catalogOpen && (
         <div className="mb-3 rounded-lg border border-border p-1">
-          <p className="px-2 pb-1 pt-1.5 text-[10px] leading-4 text-text-muted">{t("settings.ai.catalogHint")}</p>
+          <p className="px-2 pb-1 pt-1.5 text-caption leading-4 text-text-muted">{t("settings.ai.catalogHint")}</p>
           <ul>
             {CATALOG.map((preset) => (
               <li key={preset.provider}>
@@ -1079,14 +1079,14 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
                 >
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
-                      <span className="text-[12px] font-medium text-text-primary touch:text-[14px]">{t(preset.nameKey)}</span>
+                      <span className="text-caption font-medium text-text-primary touch:text-callout">{t(preset.nameKey)}</span>
                       {preset.cost && (
-                        <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${COST_TIER_CLASSES[preset.cost]}`}>
+                        <span className={`shrink-0 rounded px-1.5 py-0.5 text-micro font-medium ${COST_TIER_CLASSES[preset.cost]}`}>
                           {t(`settings.ai.cost.${preset.cost}`)}
                         </span>
                       )}
                     </span>
-                    <span className="mt-0.5 block text-[10px] leading-4 text-text-muted touch:text-[11.5px] touch:leading-[1.5]">
+                    <span className="mt-0.5 block text-caption leading-4 text-text-muted touch:text-caption touch:leading-[1.5]">
                       {t(preset.descriptionKey)}
                     </span>
                   </span>
@@ -1094,14 +1094,14 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
               </li>
             ))}
           </ul>
-          <p className="border-t border-border-light px-2 pb-1.5 pt-2 text-[10px] leading-4 text-text-muted">
+          <p className="border-t border-border-light px-2 pb-1.5 pt-2 text-caption leading-4 text-text-muted">
             {t("settings.ai.smallModelWarning")}
           </p>
         </div>
       )}
 
       {error && (
-        <div role="alert" className="mb-3 flex items-start gap-2 rounded-md bg-danger-bg px-3 py-2 text-[11px] leading-5 text-danger-text">
+        <div role="alert" className="mb-3 flex items-start gap-2 rounded-md bg-danger-bg px-3 py-2 text-caption leading-5 text-danger-text">
           <AlertCircle size={14} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{error}</span>
         </div>
@@ -1109,8 +1109,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
 
       {profiles.length === 0 ? (
         <div className="flex min-h-32 flex-col items-center justify-center rounded-lg border border-dashed border-border px-4 text-center">
-          <p className="text-[13px] font-medium text-text-primary">{t("settings.ai.noServices")}</p>
-          <p className="mt-1 text-[11px] text-text-muted">{t("settings.ai.noServicesHint")}</p>
+          <p className="text-body font-medium text-text-primary">{t("settings.ai.noServices")}</p>
+          <p className="mt-1 text-caption text-text-muted">{t("settings.ai.noServicesHint")}</p>
         </div>
       ) : (
         <SortableList

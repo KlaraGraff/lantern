@@ -176,11 +176,11 @@ export default function BookDetails() {
     return (
       <main className="grid h-screen place-items-center bg-bg-surface px-6 text-center">
         <div>
-          <p className="text-[12px] text-text-muted">{t("bookDetails.missing")}</p>
+          <p className="text-caption text-text-muted">{t("bookDetails.missing")}</p>
           <button
             type="button"
             onClick={() => navigate("/")}
-            className="mt-4 h-8 rounded-full bg-accent px-3 text-[11px] font-medium text-white"
+            className="mt-4 h-8 rounded-full bg-accent px-3 text-caption font-medium text-white"
           >
             {t("bookDetails.backToLibrary")}
           </button>
@@ -239,7 +239,7 @@ export default function BookDetails() {
               type="button"
               onClick={() => navigate("/")}
               aria-label={t("bookDetails.backToLibrary")}
-              className="flex h-11 min-w-11 shrink-0 items-center gap-1.5 text-[13px] text-text-secondary hover:text-text-primary md:h-auto md:min-w-0"
+              className="flex h-11 min-w-11 shrink-0 items-center gap-1.5 text-body text-text-secondary hover:text-text-primary md:h-auto md:min-w-0"
             >
               <ArrowLeft size={20} aria-hidden="true" />
               <span className="hidden md:inline">{t("bookDetails.backToLibrary")}</span>
@@ -248,7 +248,7 @@ export default function BookDetails() {
               <button
                 type="button"
                 onClick={() => requestOpen(book)}
-                className="inline-flex h-11 min-w-0 items-center gap-1.5 rounded-lg bg-accent px-4 text-[14px] font-medium text-white md:h-8 md:px-3 md:text-[12px]"
+                className="inline-flex h-11 min-w-0 items-center gap-1.5 rounded-lg bg-accent px-4 text-callout font-medium text-white md:h-8 md:px-3 md:text-caption"
               >
                 <BookOpen size={14} aria-hidden="true" className="shrink-0" />
                 <span className="truncate">
@@ -305,7 +305,7 @@ export default function BookDetails() {
               className="flex h-12 w-full cursor-pointer items-center gap-3 rounded-[var(--radius-item)] px-3 text-left text-text-primary"
             >
               <Pencil size={18} className="text-text-muted" aria-hidden="true" />
-              <span className="text-[15px]">{t("bookMenu.editInfo")}</span>
+              <span className="text-subhead">{t("bookMenu.editInfo")}</span>
             </button>
             <button
               type="button"
@@ -313,7 +313,7 @@ export default function BookDetails() {
               className="flex h-12 w-full cursor-pointer items-center gap-3 rounded-[var(--radius-item)] px-3 text-left text-danger-text"
             >
               <Trash2 size={18} aria-hidden="true" />
-              <span className="text-[15px]">{t("bookMenu.deleteBook")}</span>
+              <span className="text-subhead">{t("bookMenu.deleteBook")}</span>
             </button>
           </div>
         </BottomSheet>
@@ -328,27 +328,27 @@ export default function BookDetails() {
               {book.cover_data ? (
                 <img src={book.cover_data} alt="" className="size-full object-cover" />
               ) : (
-                <div className="grid size-full place-items-center px-3 text-center text-[10px] leading-[1.35] text-text-muted">
+                <div className="grid size-full place-items-center px-3 text-center text-micro leading-[1.35] text-text-muted">
                   {book.title}
                 </div>
               )}
             </div>
             <div className="min-w-0">
-              <h1 className="mb-1.5 font-serif text-[21px] font-semibold leading-[1.25] md:text-[24px]">{book.title}</h1>
-              <p className="text-[13px] text-text-secondary">{book.author}</p>
+              <h1 className="mb-1.5 font-serif text-headline font-semibold leading-[1.25] md:text-display">{book.title}</h1>
+              <p className="text-body text-text-secondary">{book.author}</p>
               <div className="mt-3 flex flex-wrap gap-1.5">
-                <span className="rounded-md bg-accent-bg px-2 py-[3px] text-[10.5px] text-accent-text">{statusLabel}</span>
-                <span className="rounded-md border border-border px-2 py-[3px] text-[10.5px] text-text-muted">
+                <span className="rounded-md bg-accent-bg px-2 py-[3px] text-micro text-accent-text">{statusLabel}</span>
+                <span className="rounded-md border border-border px-2 py-[3px] text-micro text-text-muted">
                   {(book.source_format ?? book.format).toUpperCase()}
                 </span>
-                <span className="rounded-md border border-border px-2 py-[3px] text-[10.5px] text-text-muted">
+                <span className="rounded-md border border-border px-2 py-[3px] text-micro text-text-muted">
                   {t("bookDetails.addedOn", { date: dateOnly.format(new Date(book.created_at)) })}
                 </span>
               </div>
               <div className="mt-4 h-1 w-[min(420px,100%)] overflow-hidden rounded-full bg-bg-input">
                 <div className="h-full rounded-full bg-accent/75" style={{ width: `${Math.min(100, Math.max(0, book.progress))}%` }} />
               </div>
-              <p className="mt-2 text-[11px] text-text-muted">
+              <p className="mt-2 text-caption text-text-muted">
                 {t("bookDetails.progressLine", { percent: Math.round(book.progress) })}
               </p>
             </div>
@@ -363,8 +363,8 @@ export default function BookDetails() {
           <section className="grid grid-cols-2 border-b border-border py-2 md:grid-cols-4 md:py-4">
             {metrics.map(([value, label], index) => (
               <div key={label} className={metricCellClass(index)}>
-                <strong className="block font-serif text-[22px] font-medium leading-[1.2]">{value}</strong>
-                <span className="mt-1.5 block text-[10.5px] text-text-muted">{label}</span>
+                <strong className="block font-serif text-headline font-medium leading-[1.2]">{value}</strong>
+                <span className="mt-1.5 block text-caption text-text-muted">{label}</span>
               </div>
             ))}
           </section>
@@ -377,8 +377,8 @@ export default function BookDetails() {
 
           <section className="mt-6" aria-labelledby="book-difficulty-heading">
             <div className="mb-3">
-              <h2 id="book-difficulty-heading" className="text-[13.5px] font-semibold">{t("bookDifficulty.heading")}</h2>
-              <p className="mt-1 text-[10.5px] text-text-muted">{t("bookDifficulty.description")}</p>
+              <h2 id="book-difficulty-heading" className="text-body font-semibold">{t("bookDifficulty.heading")}</h2>
+              <p className="mt-1 text-caption text-text-muted">{t("bookDifficulty.description")}</p>
             </div>
             {/* 40px of side padding is affordable on a desktop card and is 11%
                 of a phone's width, taken off the one section that has a table in
@@ -398,7 +398,7 @@ export default function BookDetails() {
           </section>
 
           <section className="mt-6" aria-labelledby="book-file-heading">
-            <h2 id="book-file-heading" className="mb-3 text-[13.5px] font-semibold">{t("bookDetails.fileHeading")}</h2>
+            <h2 id="book-file-heading" className="mb-3 text-body font-semibold">{t("bookDetails.fileHeading")}</h2>
             <div className="border-t border-border-light">
               <FileRow label={t("bookDetails.fileFormat")} hint={t("bookDetails.fileFormatHint")} value={(book.source_format ?? book.format).toUpperCase()} />
               <FileRow label={t("bookDetails.fileAdded")} value={addedAt} />
@@ -433,14 +433,14 @@ export default function BookDetails() {
 function FileRow({ label, hint, value }: { label: string; hint?: string; value: string }) {
   return (
     <div className="flex min-h-[56px] items-center justify-between gap-4 border-b border-border-light py-2 md:gap-5">
-      <span className="shrink-0 text-[12.5px]">
+      <span className="shrink-0 text-body">
         {label}
-        {hint ? <small className="mt-0.5 block text-[10.5px] text-text-muted">{hint}</small> : null}
+        {hint ? <small className="mt-0.5 block text-caption text-text-muted">{hint}</small> : null}
       </span>
       {/* A file name is one long unbreakable token as far as the layout is
           concerned, and a flex item will not shrink below its own min-content.
           Without the break it pushes the row past the viewport on a phone. */}
-      <span className="min-w-0 break-all text-right text-[12px] tabular-nums text-text-secondary">{value}</span>
+      <span className="min-w-0 break-all text-right text-caption tabular-nums text-text-secondary">{value}</span>
     </div>
   );
 }
@@ -466,8 +466,8 @@ function StateNote({
     <div className="flex items-start gap-[11px]">
       <span className={`mt-1.5 size-2 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
       <div className="min-w-0">
-        <h3 className="text-[13.5px] font-semibold">{heading}</h3>
-        <p className="mt-1.5 max-w-[640px] text-[11.5px] leading-[1.8] text-text-secondary">{body}</p>
+        <h3 className="text-body font-semibold">{heading}</h3>
+        <p className="mt-1.5 max-w-[640px] text-caption leading-[1.8] text-text-secondary">{body}</p>
         {children}
       </div>
     </div>
@@ -515,11 +515,11 @@ function DifficultySection({
           <button
             type="button"
             onClick={onCompute}
-            className="h-8 rounded-full border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input"
+            className="h-8 rounded-full border border-border px-3 text-caption text-text-secondary hover:bg-bg-input"
           >
             {t("bookDifficulty.computeNow")}
           </button>
-          <span className="text-[10.5px] text-text-muted">{t("bookDifficulty.pending.cost")}</span>
+          <span className="text-caption text-text-muted">{t("bookDifficulty.pending.cost")}</span>
         </div>
       </StateNote>
     );
@@ -548,7 +548,7 @@ function DifficultySection({
           <button
             type="button"
             onClick={onCompute}
-            className="h-8 rounded-full border border-border px-3 text-[12px] text-text-secondary hover:bg-bg-input"
+            className="h-8 rounded-full border border-border px-3 text-caption text-text-secondary hover:bg-bg-input"
           >
             {t("bookDifficulty.retry")}
           </button>
@@ -619,7 +619,7 @@ function DifficultySection({
       <div className="flex flex-col items-start justify-between gap-3 md:flex-row md:gap-6">
         <div className="min-w-0">
           {verdictLine ? (
-            <p className={`m-0 font-serif text-[19px] leading-[1.6] ${permanent ? "text-text-secondary" : ""}`}>
+            <p className={`m-0 font-serif text-title leading-[1.6] ${permanent ? "text-text-secondary" : ""}`}>
               {splitEmphasis(verdictLine).map((part, index) => (
                 part.emphasis
                   ? <strong key={index} className={`font-semibold ${permanent ? "text-text-secondary" : "text-accent-text"}`}>{part.text}</strong>
@@ -627,10 +627,10 @@ function DifficultySection({
               ))}
             </p>
           ) : (
-            <p className="m-0 font-serif text-[19px] leading-[1.6] text-text-muted">{t("bookDifficulty.override.hiddenLine")}</p>
+            <p className="m-0 font-serif text-title leading-[1.6] text-text-muted">{t("bookDifficulty.override.hiddenLine")}</p>
           )}
           {shown === "hidden" ? null : (
-            <p className="mt-2.5 max-w-[560px] text-[11.5px] leading-[1.8] text-text-secondary">
+            <p className="mt-2.5 max-w-[560px] text-caption leading-[1.8] text-text-secondary">
               {splitEmphasis(why).map((part, index) => (
                 part.emphasis
                   ? <strong key={index} className="font-semibold text-text-primary">{part.text}</strong>
@@ -642,16 +642,16 @@ function DifficultySection({
               over it. It sits underneath, in plain sight, because an
               annotation that erases what it annotates is not an annotation. */}
           {difficulty.override !== null ? (
-            <p className="mt-2.5 max-w-[560px] text-[10.5px] leading-[1.8] text-text-muted">
+            <p className="mt-2.5 max-w-[560px] text-caption leading-[1.8] text-text-muted">
               {permanent
                 ? t("bookDifficulty.override.autoNoteUnavailable")
                 : t("bookDifficulty.override.autoNote", { verdict: t(`bookDifficulty.word.${auto}`) })}
             </p>
           ) : null}
         </div>
-        <div className="shrink-0 text-[10px] leading-[1.7] text-text-muted md:text-right">
+        <div className="shrink-0 text-caption leading-[1.7] text-text-muted md:text-right">
           {difficulty.computedAt ? (
-            <strong className="block text-[11px] font-semibold text-text-secondary">
+            <strong className="block text-caption font-semibold text-text-secondary">
               {t("bookDifficulty.stamp.computedAt", { date: stampFormat.format(new Date(difficulty.computedAt)) })}
             </strong>
           ) : null}
@@ -669,11 +669,11 @@ function DifficultySection({
           nothing recomputes on its own. */}
       {offerStaleRecompute ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-bg-muted px-3.5 py-3">
-          <p className="m-0 max-w-[560px] text-[11px] leading-[1.7] text-text-secondary">{t("bookDifficulty.stale.body")}</p>
+          <p className="m-0 max-w-[560px] text-caption leading-[1.7] text-text-secondary">{t("bookDifficulty.stale.body")}</p>
           <button
             type="button"
             onClick={onCompute}
-            className="h-8 shrink-0 rounded-full bg-accent px-3 text-[12px] font-medium text-white touch:h-11 touch:px-4 touch:text-[13px]"
+            className="h-8 shrink-0 rounded-full bg-accent px-3 text-caption font-medium text-white touch:h-11 touch:px-4 touch:text-body"
           >
             {t("bookDifficulty.recompute")}
           </button>
@@ -690,7 +690,7 @@ function DifficultySection({
                 style={{ width: `${slice.share * 100}%`, background: slice.color }}
               >
                 {slice.share >= 0.12 ? (
-                  <span className="text-[9.5px] font-semibold tracking-[0.02em] text-text-secondary">
+                  <span className="text-micro font-semibold tracking-[0.02em] text-text-secondary">
                     {slice.band === null
                       ? t("bookDifficulty.bandUnlisted")
                       : t("bookDifficulty.bandName", { band: slice.band })}
@@ -698,14 +698,14 @@ function DifficultySection({
                     {formatShare(slice.share)}%
                   </span>
                 ) : slice.share >= 0.06 ? (
-                  <span className="text-[9.5px] font-semibold tracking-[0.02em] text-text-secondary">
+                  <span className="text-micro font-semibold tracking-[0.02em] text-text-secondary">
                     {formatShare(slice.share)}%
                   </span>
                 ) : null}
               </div>
             ))}
           </div>
-          <div className="mt-2 flex justify-between text-[9.5px] text-text-muted">
+          <div className="mt-2 flex justify-between text-micro text-text-muted">
             <span>{t("bookDifficulty.axisCommon")}</span>
             <span>{t("bookDifficulty.axisRare")}</span>
           </div>
@@ -717,7 +717,7 @@ function DifficultySection({
               with the share spanning both. Same DOM either way; only the cells'
               placement changes, so nothing is duplicated or hidden. */}
           <div className="mt-4 border-t border-border-light">
-            <div className="hidden grid-cols-[minmax(190px,1.15fr)_118px_74px] items-center gap-3.5 border-b border-border-light px-0.5 py-[7px] text-[10px] tracking-[0.04em] text-text-muted md:grid">
+            <div className="hidden grid-cols-[minmax(190px,1.15fr)_118px_88px] items-center gap-3.5 border-b border-border-light px-0.5 py-[7px] text-micro tracking-[0.04em] text-text-muted md:grid">
               <span>{t("bookDifficulty.columnBand")}</span>
               <span>{t("bookDifficulty.columnRank")}</span>
               <span className="text-right">{t("bookDifficulty.columnShare")}</span>
@@ -725,23 +725,23 @@ function DifficultySection({
             {slices.map((slice) => (
               <div
                 key={slice.band ?? "unlisted"}
-                className="grid grid-cols-[1fr_auto] items-center gap-x-3.5 gap-y-1 border-b border-border-light px-0.5 py-[11px] md:grid-cols-[minmax(190px,1.15fr)_118px_74px] md:gap-y-0"
+                className="grid grid-cols-[1fr_auto] items-center gap-x-3.5 gap-y-1 border-b border-border-light px-0.5 py-[11px] md:grid-cols-[minmax(190px,1.15fr)_118px_88px] md:gap-y-0"
               >
-                <span className="col-start-1 row-start-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[12px] md:items-center">
+                <span className="col-start-1 row-start-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-caption md:items-center">
                   <i className="size-2.5 shrink-0 self-center rounded-[3px]" style={{ background: slice.color }} aria-hidden="true" />
                   {slice.band === null ? t("bookDifficulty.bandUnlisted") : t("bookDifficulty.bandName", { band: slice.band })}
-                  <small className="text-[10.5px] font-normal text-text-muted">
+                  <small className="text-caption font-normal text-text-muted">
                     {slice.band === null ? t("bookDifficulty.bandUnlistedHint") : t(`bookDifficulty.bandHint.${slice.band}`)}
                   </small>
                 </span>
-                <span className="col-start-1 row-start-2 text-[10.5px] tabular-nums text-text-muted md:col-start-2 md:row-start-1">
+                <span className="col-start-1 row-start-2 text-micro tabular-nums text-text-muted md:col-start-2 md:row-start-1">
                   {slice.from === null
                     ? "—"
                     : slice.to === null
                       ? t("bookDifficulty.rankFrom", { from: numbers.format(slice.from) })
                       : t("bookDifficulty.rankRange", { from: numbers.format(slice.from), to: numbers.format(slice.to) })}
                 </span>
-                <span className={`col-start-2 row-span-2 row-start-1 self-center text-right font-serif text-[14px] font-medium tabular-nums md:col-start-3 md:row-span-1 ${slice.band === null ? "text-text-muted" : ""}`}>
+                <span className={`col-start-2 row-span-2 row-start-1 self-center text-right font-serif text-callout font-medium tabular-nums md:col-start-3 md:row-span-1 ${slice.band === null ? "text-text-muted" : ""}`}>
                   {formatShare(slice.share)}%
                 </span>
               </div>
@@ -751,7 +751,7 @@ function DifficultySection({
       ) : null}
 
       <div className="mt-4 flex flex-wrap items-start justify-between gap-5 border-t border-border pt-3">
-        <p className="m-0 max-w-[620px] text-[10.5px] leading-[1.8] text-text-muted">
+        <p className="m-0 max-w-[620px] text-caption leading-[1.8] text-text-muted">
           {t("bookDifficulty.source")}
           {difficulty.status === "too_short" ? ` ${t("bookDifficulty.tooShortFooter")}` : ""}
           {difficulty.status === "unsupported" ? ` ${t("bookDifficulty.unsupportedFooter")}` : ""}
@@ -765,7 +765,7 @@ function DifficultySection({
           <button
             type="button"
             onClick={onToggleOverride}
-            className="text-[11px] whitespace-nowrap text-accent-text touch:inline-flex touch:min-h-11 touch:items-center"
+            className="text-caption whitespace-nowrap text-accent-text touch:inline-flex touch:min-h-11 touch:items-center"
           >
             {t("bookDifficulty.override.open")}
           </button>
@@ -773,7 +773,7 @@ function DifficultySection({
             <button
               type="button"
               onClick={onCompute}
-              className="text-[11px] whitespace-nowrap text-accent-text touch:inline-flex touch:min-h-11 touch:items-center"
+              className="text-caption whitespace-nowrap text-accent-text touch:inline-flex touch:min-h-11 touch:items-center"
             >
               {t("bookDifficulty.recompute")}
             </button>
@@ -817,8 +817,8 @@ function OverridePanel({
 
   return (
     <div className="mt-4 rounded-[11px] border border-border bg-bg-muted px-4 py-[15px]">
-      <h4 className="m-0 text-[12px] font-semibold">{t("bookDifficulty.override.open")}</h4>
-      <p className="mt-1.5 text-[10.5px] leading-[1.75] text-text-muted">{t("bookDifficulty.override.body")}</p>
+      <h4 className="m-0 text-caption font-semibold">{t("bookDifficulty.override.open")}</h4>
+      <p className="mt-1.5 text-caption leading-[1.75] text-text-muted">{t("bookDifficulty.override.body")}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {choices.map((choice) => {
           const active = value === choice;
@@ -828,7 +828,7 @@ function OverridePanel({
               type="button"
               aria-pressed={active}
               onClick={() => onSetOverride(active ? null : choice)}
-              className={`h-[30px] rounded-lg border px-3 text-[11.5px] touch:h-11 touch:px-3.5 touch:text-[13px] ${
+              className={`h-[30px] rounded-lg border px-3 text-caption touch:h-11 touch:px-3.5 touch:text-body ${
                 active
                   ? "border-accent font-semibold text-accent-text"
                   : choice === "hidden"
@@ -842,7 +842,7 @@ function OverridePanel({
         })}
       </div>
       {value ? (
-        <p className="mt-3 text-[10.5px] leading-[1.75] text-text-muted">
+        <p className="mt-3 text-caption leading-[1.75] text-text-muted">
           {t("bookDifficulty.override.current", { choice: t(`bookDifficulty.override.choice.${value}`) })}
           {" · "}
           {permanent

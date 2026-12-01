@@ -225,17 +225,17 @@ export default function CustomActionEditor({
   return (
     <div className="space-y-3 rounded-md bg-bg-muted p-3" data-no-drag>
       <label className="block">
-        <span className="mb-1 block text-[11px] text-text-muted">{t("settings.tools.custom.name")}</span>
+        <span className="mb-1 block text-caption text-text-muted">{t("settings.tools.custom.name")}</span>
         <input
           value={draft.name}
           placeholder={namePlaceholder}
           maxLength={MAX_CUSTOM_NAME_LENGTH}
           onChange={(event) => edit({ name: event.target.value })}
-          className="field-soft h-9 w-full rounded-md bg-bg-surface px-3 text-[12px] text-text-primary outline-none"
+          className="field-soft h-9 w-full rounded-md bg-bg-surface px-3 text-caption text-text-primary outline-none"
         />
       </label>
       <label className="block">
-        <span className="mb-1 block text-[11px] text-text-muted">{t("settings.tools.custom.prompt")}</span>
+        <span className="mb-1 block text-caption text-text-muted">{t("settings.tools.custom.prompt")}</span>
         <span className="relative block">
           <textarea
             value={draft.prompt}
@@ -243,7 +243,7 @@ export default function CustomActionEditor({
             maxLength={MAX_CUSTOM_PROMPT_LENGTH}
             rows={5}
             onChange={(event) => edit({ prompt: event.target.value })}
-            className="field-soft w-full resize-y rounded-md bg-bg-surface px-3 py-2 pr-10 text-[12px] leading-5 text-text-primary outline-none touch:pr-14"
+            className="field-soft w-full resize-y rounded-md bg-bg-surface px-3 py-2 pr-10 text-caption leading-5 text-text-primary outline-none touch:pr-14"
           />
           <button
             type="button"
@@ -256,7 +256,7 @@ export default function CustomActionEditor({
             {optimizing ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
           </button>
         </span>
-        <span className="mt-1 block text-right text-[10px] text-text-placeholder">{draft.prompt.length}/{MAX_CUSTOM_PROMPT_LENGTH}</span>
+        <span className="mt-1 block text-right text-micro text-text-placeholder">{draft.prompt.length}/{MAX_CUSTOM_PROMPT_LENGTH}</span>
       </label>
       {history && (
         <div className="flex justify-end gap-1">
@@ -282,7 +282,7 @@ export default function CustomActionEditor({
           ><Redo2 size={13} /></button>
         </div>
       )}
-      {optimizeError && <p role="alert" className="break-words text-[10px] text-danger-text">{optimizeError}</p>}
+      {optimizeError && <p role="alert" className="break-words text-caption text-danger-text">{optimizeError}</p>}
 
       {importSources.length > 0 && (
         <div className="flex items-center gap-2">
@@ -307,7 +307,7 @@ export default function CustomActionEditor({
       {draft.sourceRef && (
         <div className="flex min-h-9 items-center justify-between gap-3 border-y border-border-light py-1">
           <div className="min-w-0">
-            <p className="truncate text-[11px] text-text-primary">
+            <p className="truncate text-caption text-text-primary">
               {source ? t("settings.tools.custom.source", { name: source.name }) : t("settings.tools.custom.sourceDeleted")}
             </p>
           </div>
@@ -339,7 +339,7 @@ export default function CustomActionEditor({
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          className="field-soft h-8 min-w-0 flex-1 rounded-md bg-bg-surface px-2 text-[11px] text-text-primary outline-none"
+          className="field-soft h-8 min-w-0 flex-1 rounded-md bg-bg-surface px-2 text-caption text-text-primary outline-none"
         />
         <Button variant="secondary" size="sm" onClick={() => onTest(testText.trim() || testPlaceholder, draft)}>
           <RotateCw size={13} />{t("settings.tools.custom.test")}
@@ -356,7 +356,7 @@ export default function CustomActionEditor({
             }
             onDelete();
           }}
-          className="flex h-8 items-center gap-1.5 rounded-full px-2 text-[11px] text-danger-text hover:bg-danger-bg touch:h-11"
+          className="flex h-8 items-center gap-1.5 rounded-full px-2 text-caption text-danger-text hover:bg-danger-bg touch:h-11"
         ><Trash2 size={13} />{t("common.delete")}</button>
         <div className="flex gap-2">
           <Button

@@ -133,8 +133,8 @@ export default function AutoAnalysisSettings() {
   return (
     <div className="flex flex-col">
       <div className="mb-5 rounded-md border border-border p-3">
-        <p className="text-[13px] font-medium text-text-primary">{t("settings.autoAnalysis.cloudConcurrency.title")}</p>
-        <p className="mt-1 text-[12px] leading-[1.6] text-text-muted">{t("settings.autoAnalysis.cloudConcurrency.description", {
+        <p className="text-body font-medium text-text-primary">{t("settings.autoAnalysis.cloudConcurrency.title")}</p>
+        <p className="mt-1 text-caption leading-[1.6] text-text-muted">{t("settings.autoAnalysis.cloudConcurrency.description", {
           index: Math.min(Math.floor((Number(settings.ai_cloud_concurrency || 20) * 95) / 100), Number(settings.ai_cloud_concurrency || 20) - 3),
         })}</p>
         <Stepper
@@ -147,9 +147,9 @@ export default function AutoAnalysisSettings() {
           onBlur={() => saveLimit(draftLimit)}
           onStep={(next) => saveLimit(String(next))}
         />
-        {limitError && <p role="alert" className="mt-2 text-[12px] text-danger-text">{t("settings.autoAnalysis.cloudConcurrency.error")}</p>}
+        {limitError && <p role="alert" className="mt-2 text-caption text-danger-text">{t("settings.autoAnalysis.cloudConcurrency.error")}</p>}
       </div>
-      <p className="pb-4 text-[12.5px] leading-[1.65] text-text-muted">
+      <p className="pb-4 text-body leading-[1.65] text-text-muted">
         {t("settings.autoAnalysis.lede")}
       </p>
 
@@ -159,11 +159,11 @@ export default function AutoAnalysisSettings() {
               compare against it is not "0%" — it is a question that has no
               answer yet, so the total stands alone instead. */}
           {data.ratioPercent !== null && (
-            <p className="text-[17px] font-semibold tabular-nums text-accent-text">
+            <p className="text-subhead font-semibold tabular-nums text-accent-text">
               {t("settings.autoAnalysis.spend.ratio", { percent: data.ratioPercent })}
             </p>
           )}
-          <p className="mt-0.5 text-[12px] leading-[1.5] text-text-secondary">
+          <p className="mt-0.5 text-caption leading-[1.5] text-text-secondary">
             {t("settings.autoAnalysis.spend.total", { tokens: tokenLabel(data.autoTokens) })}
             {data.ratioPercent !== null && (
               <>
@@ -178,7 +178,7 @@ export default function AutoAnalysisSettings() {
             type="button"
             onClick={turnEverythingOff}
             disabled={busy !== null}
-            className="ml-auto shrink-0 rounded px-1.5 py-1 text-[12px] text-text-muted hover:text-text-primary disabled:opacity-50 cursor-pointer"
+            className="ml-auto shrink-0 rounded px-1.5 py-1 text-caption text-text-muted hover:text-text-primary disabled:opacity-50 cursor-pointer"
           >
             {t("settings.autoAnalysis.turnAllOff")}
           </button>
@@ -187,7 +187,7 @@ export default function AutoAnalysisSettings() {
 
       {groupJobsByFamily(data.jobs).map(([family, jobs]) => (
         <section key={family} className="mt-5">
-          <h3 className="border-b border-black/10 pb-1.5 md:border-b-0 md:pb-0 text-[11px] font-semibold uppercase tracking-[0.6px] text-text-muted">
+          <h3 className="border-b border-black/10 pb-1.5 md:border-b-0 md:pb-0 text-caption font-semibold uppercase tracking-[0.6px] text-text-muted">
             {t(`settings.autoAnalysis.family.${family}`, {
               defaultValue: t("settings.autoAnalysis.family.other"),
             })}
@@ -204,7 +204,7 @@ export default function AutoAnalysisSettings() {
         </section>
       ))}
 
-      <div className="mt-5 flex flex-col gap-1.5 border-t border-black/10 pt-3.5 text-[11.5px] leading-[1.6] text-text-muted">
+      <div className="mt-5 flex flex-col gap-1.5 border-t border-black/10 pt-3.5 text-caption leading-[1.6] text-text-muted">
         <p>
           {t("settings.autoAnalysis.footer.noMoney")}
           {billingLinks.map((entry) => (
@@ -246,16 +246,16 @@ function JobRow({
     <div className="settings-row flex items-start justify-between gap-3 border-b border-black/10 py-3 last:border-b-0">
       <div className="min-w-0">
         <p
-          className={`text-[13.5px] font-medium leading-[1.4] ${job.enabled ? "text-text-primary" : "text-text-muted"}`}
+          className={`text-body font-medium leading-[1.4] ${job.enabled ? "text-text-primary" : "text-text-muted"}`}
         >
           {title}
         </p>
         <p
-          className={`mt-1 text-[11.5px] leading-[1.55] ${job.enabled ? "text-text-secondary" : "text-text-muted"}`}
+          className={`mt-1 text-caption leading-[1.55] ${job.enabled ? "text-text-secondary" : "text-text-muted"}`}
         >
           {t(`settings.autoAnalysis.job.${job.id}.what`)}
         </p>
-        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] leading-[1.5] text-text-muted">
+        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-caption leading-[1.5] text-text-muted">
           {/* When a job runs used to be the group heading. Grouping now
               answers "what is this for", so the timing rides along with the
               run count — the two are read together anyway. */}
@@ -278,7 +278,7 @@ function JobRow({
           </span>
         </div>
         {!job.enabled && (
-          <p className="mt-1.5 text-[11px] leading-[1.5] text-accent-text">
+          <p className="mt-1.5 text-caption leading-[1.5] text-accent-text">
             {t(`settings.autoAnalysis.job.${job.id}.offButManual`)}
           </p>
         )}

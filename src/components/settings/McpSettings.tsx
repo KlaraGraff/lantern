@@ -92,10 +92,10 @@ export default function McpSettings(_props: SettingsProps) {
       {/* Claude Code CLI */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">
             {t("settings.mcp.claudeCode")}
           </p>
-          <p className="text-[12px] text-text-muted mt-0.5">
+          <p className="text-caption text-text-muted mt-0.5">
             {t("settings.mcp.claudeCodeSub")}
           </p>
         </div>
@@ -110,10 +110,10 @@ export default function McpSettings(_props: SettingsProps) {
       {/* Codex CLI */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">
             {t("settings.mcp.codex")}
           </p>
-          <p className="text-[12px] text-text-muted mt-0.5">
+          <p className="text-caption text-text-muted mt-0.5">
             {t("settings.mcp.codexSub")}
           </p>
         </div>
@@ -125,7 +125,7 @@ export default function McpSettings(_props: SettingsProps) {
         />
       </div>
 
-      <p className="text-[11px] italic text-text-muted mt-2">
+      <p className="text-caption italic text-text-muted mt-2">
         {t("settings.mcp.autoRegisterHint")}
       </p>
 
@@ -136,10 +136,10 @@ export default function McpSettings(_props: SettingsProps) {
         <div className="flex items-start gap-2">
           <PenLine size={14} className="text-amber-500 shrink-0 mt-1" />
           <div>
-            <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
+            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">
               {t("settings.mcp.writeAccess")}
             </p>
-            <p className="text-[12px] text-text-muted mt-0.5">
+            <p className="text-caption text-text-muted mt-0.5">
               {t("settings.mcp.writeAccessSub")}
             </p>
           </div>
@@ -156,10 +156,10 @@ export default function McpSettings(_props: SettingsProps) {
 
       {/* Other AI clients */}
       <div className="pt-4">
-        <p className="text-[13px] font-semibold text-text-primary">
+        <p className="text-body font-semibold text-text-primary">
           {t("settings.mcp.otherClients")}
         </p>
-        <p className="text-[12px] text-text-muted leading-[1.5] mt-1">
+        <p className="text-caption text-text-muted leading-[1.5] mt-1">
           {t("settings.mcp.otherClientsSub")}
         </p>
       </div>
@@ -168,10 +168,10 @@ export default function McpSettings(_props: SettingsProps) {
       <div className="border border-border rounded-lg px-3.5 py-3 mt-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[13px] font-medium text-text-primary">
+            <p className="text-body font-medium text-text-primary">
               {t("settings.mcp.promptTitle")}
             </p>
-            <p className="text-[12px] text-text-muted leading-[1.5] mt-0.5">
+            <p className="text-caption text-text-muted leading-[1.5] mt-0.5">
               {t("settings.mcp.promptHint")}
             </p>
           </div>
@@ -179,7 +179,7 @@ export default function McpSettings(_props: SettingsProps) {
             type="button"
             onClick={() => onCopy("prompt")}
             disabled={!snippet}
-            className="flex items-center gap-1.5 shrink-0 text-[12px] font-medium text-white bg-accent rounded-md px-2.5 py-1.5 hover:opacity-90 disabled:opacity-50 cursor-pointer transition-opacity"
+            className="flex items-center gap-1.5 shrink-0 text-caption font-medium text-white bg-accent rounded-md px-2.5 py-1.5 hover:opacity-90 disabled:opacity-50 cursor-pointer transition-opacity"
           >
             {copied === "prompt" ? <Check size={12} className="motion-check-pop" /> : <MessageSquareText size={12} />}
             {copied === "prompt" ? t("settings.mcp.copied") : t("settings.mcp.copyPrompt")}
@@ -191,10 +191,10 @@ export default function McpSettings(_props: SettingsProps) {
       <div className="border border-border rounded-lg px-3.5 py-3 mt-2">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[13px] font-medium text-text-primary">
+            <p className="text-body font-medium text-text-primary">
               {t("settings.mcp.manualTitle")}
             </p>
-            <p className="text-[12px] text-text-muted leading-[1.5] mt-0.5">
+            <p className="text-caption text-text-muted leading-[1.5] mt-0.5">
               {t("settings.mcp.manualHint")}
             </p>
           </div>
@@ -202,14 +202,14 @@ export default function McpSettings(_props: SettingsProps) {
             type="button"
             onClick={() => onCopy("json")}
             disabled={!snippet}
-            className="flex items-center gap-1.5 shrink-0 text-[12px] font-medium text-text-secondary border border-border rounded-md px-2.5 py-1.5 hover:bg-bg-input disabled:opacity-50 cursor-pointer transition-colors"
+            className="flex items-center gap-1.5 shrink-0 text-caption font-medium text-text-secondary border border-border rounded-md px-2.5 py-1.5 hover:bg-bg-input disabled:opacity-50 cursor-pointer transition-colors"
           >
             {copied === "json" ? <Check size={12} className="motion-check-pop" /> : <Copy size={12} />}
             {copied === "json" ? t("settings.mcp.copied") : t("settings.mcp.copyJson")}
           </button>
         </div>
         {snippet && (
-          <pre className="text-[11px] leading-[1.6] font-mono text-text-secondary bg-bg-input rounded-md px-3 py-2.5 mt-2.5 overflow-x-auto">
+          <pre className="text-caption leading-[1.6] font-mono text-text-secondary bg-bg-input rounded-md px-3 py-2.5 mt-2.5 overflow-x-auto">
             {snippet}
           </pre>
         )}
@@ -218,7 +218,7 @@ export default function McpSettings(_props: SettingsProps) {
       {/* Localhost-trust caveat */}
       <div className="flex items-start gap-2.5 bg-accent-bg/40 rounded-lg px-3 py-2.5 mt-4">
         <ShieldAlert size={14} className="text-accent-text shrink-0 mt-0.5" />
-        <p className="text-[11px] text-text-secondary leading-[1.5]">
+        <p className="text-caption text-text-secondary leading-[1.5]">
           {t("settings.mcp.caveat")}
         </p>
       </div>
@@ -226,12 +226,12 @@ export default function McpSettings(_props: SettingsProps) {
       {/* Error */}
       {error && (
         <div className="flex items-start gap-2 bg-danger-bg border border-danger-border rounded-lg px-3.5 py-2.5 mt-3">
-          <p className="text-[12px] text-danger-text min-w-0">
+          <p className="text-caption text-danger-text min-w-0">
             {error}
           </p>
           <button
             type="button"
-            className="text-[12px] font-medium text-danger-text underline cursor-pointer shrink-0"
+            className="text-caption font-medium text-danger-text underline cursor-pointer shrink-0"
             onClick={() => {
               setError(null);
               refresh();

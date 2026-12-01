@@ -279,7 +279,7 @@ export default function EmbeddingSettings() {
         <button
           type="button"
           onClick={() => void stopBatch()}
-          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border px-2.5 text-[13px] font-medium text-danger-text transition-colors hover:bg-bg-input touch:h-11"
+          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border px-2.5 text-body font-medium text-danger-text transition-colors hover:bg-bg-input touch:h-11"
         >
           {t("settings.ai.batchStop")}
         </button>
@@ -311,7 +311,7 @@ export default function EmbeddingSettings() {
   return (
     <div className="mx-auto w-full max-w-[620px] pb-6 pt-2">
       <div className="mb-4 border-b border-border pb-4">
-        <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.embeddingTitle")}</h4>
+        <h4 className="text-body font-medium text-text-primary">{t("settings.ai.embeddingTitle")}</h4>
         <DetailedHint
           className="mt-0.5"
           hint={t("settings.ai.embeddingHint")}
@@ -348,7 +348,7 @@ export default function EmbeddingSettings() {
           </Button>
         </div>
         {(probe || availability.available) && (
-          <p className={`mt-2 text-[11px] ${probe?.ok === false ? "text-danger-text" : "text-success-text"}`}>
+          <p className={`mt-2 text-caption ${probe?.ok === false ? "text-danger-text" : "text-success-text"}`}>
             {probe?.ok === false
               ? t("settings.ai.embeddingFailed")
               : t("settings.ai.embeddingAvailable", {
@@ -361,7 +361,7 @@ export default function EmbeddingSettings() {
 
       <div className="settings-row flex min-h-[73px] items-center justify-between gap-4 border-b border-border py-3">
         <div className="min-w-0">
-          <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.vectorRetrieval")}</h4>
+          <h4 className="text-body font-medium text-text-primary">{t("settings.ai.vectorRetrieval")}</h4>
           <DetailedHint
             className="mt-0.5"
             hint={
@@ -386,7 +386,7 @@ export default function EmbeddingSettings() {
           index, which works with no embedding provider configured at all. */}
       <div className="settings-row flex min-h-[73px] items-center justify-between gap-4 border-b border-border py-3">
         <div className="min-w-0">
-          <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.contextLines")}</h4>
+          <h4 className="text-body font-medium text-text-primary">{t("settings.ai.contextLines")}</h4>
           <DetailedHint
             className="mt-0.5"
             hint={t("settings.ai.contextLinesHint")}
@@ -394,7 +394,7 @@ export default function EmbeddingSettings() {
           />
           {contextLinesRunning && progress && (
             <>
-              <p className="mt-1.5 text-[11px] text-text-muted">
+              <p className="mt-1.5 text-caption text-text-muted">
                 {t("settings.ai.contextLinesRunning", { book: progress.book_title })}
               </p>
               <div className="mt-1.5 flex max-w-[210px] items-center gap-2">
@@ -409,7 +409,7 @@ export default function EmbeddingSettings() {
                   )}
                 </div>
                 {progress.total > 0 && (
-                  <span className="shrink-0 text-[11px] tabular-nums text-text-muted">
+                  <span className="shrink-0 text-caption tabular-nums text-text-muted">
                     {t("settings.ai.contextLinesProgress", { done: progress.done, total: progress.total })}
                   </span>
                 )}
@@ -418,7 +418,7 @@ export default function EmbeddingSettings() {
           )}
           {contextLinesPartial && progress && (
             <div className="mt-2 flex items-start gap-2 rounded-md bg-bg-muted px-2.5 py-2">
-              <p className="min-w-0 flex-1 text-[11px] leading-[1.55] text-text-secondary">
+              <p className="min-w-0 flex-1 text-caption leading-[1.55] text-text-secondary">
                 {t("settings.ai.contextLinesPartial", { book: progress.book_title, count: progress.failed })}
               </p>
               <Button
@@ -447,8 +447,8 @@ export default function EmbeddingSettings() {
       <div className="settings-row border-b border-border py-3">
         <div className="flex min-h-[67px] items-center justify-between gap-4">
           <div className="min-w-0">
-            <h4 className="text-[13px] font-medium text-text-primary">{t("settings.ai.batchTitle")}</h4>
-            <p className="mt-0.5 max-w-[400px] text-[12px] leading-[1.55] text-text-muted">{batchHint()}</p>
+            <h4 className="text-body font-medium text-text-primary">{t("settings.ai.batchTitle")}</h4>
+            <p className="mt-0.5 max-w-[400px] text-caption leading-[1.55] text-text-muted">{batchHint()}</p>
           </div>
           {batchAction()}
         </div>
@@ -486,10 +486,10 @@ export default function EmbeddingSettings() {
           </ul>
         )}
 
-        {batchError && <p className="mt-2 text-[11px] text-danger-text">{batchError}</p>}
+        {batchError && <p className="mt-2 text-caption text-danger-text">{batchError}</p>}
       </div>
 
-      {error && <p className="mt-3 text-[11px] text-danger-text">{error}</p>}
+      {error && <p className="mt-3 text-caption text-danger-text">{error}</p>}
     </div>
   );
 }
@@ -543,7 +543,7 @@ function BatchBookRow({
   const chunks = visibleChunkCount(book);
 
   return (
-    <li className="flex items-center gap-2.5 border-b border-border-light px-3 py-2.5 text-[12.5px] last:border-b-0">
+    <li className="flex items-center gap-2.5 border-b border-border-light px-3 py-2.5 text-body last:border-b-0">
       <span className="flex w-4 shrink-0 justify-center">
         {book.state === "done" && <Check size={13} className="text-success-text" />}
         {book.state === "failed" && <AlertCircle size={13} className="text-danger-text" />}
@@ -556,11 +556,11 @@ function BatchBookRow({
           chunks next to neighbours in the thousands is the one thing this
           number exists to make visible. */}
       {chunks != null && (
-        <span className="shrink-0 text-[11.5px] tabular-nums text-text-muted">
+        <span className="shrink-0 text-caption tabular-nums text-text-muted">
           {t("settings.ai.batchBookChunks", { count: chunks })}
         </span>
       )}
-      <span className={`shrink-0 text-[11.5px] tabular-nums ${tone}`} title={book.state === "failed" ? book.message : undefined}>
+      <span className={`shrink-0 text-caption tabular-nums ${tone}`} title={book.state === "failed" ? book.message : undefined}>
         {text}
       </span>
     </li>

@@ -320,10 +320,10 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
           <>
             <div className={SETTINGS_ROW}>
               <div className={SETTINGS_ROW_TEXT}>
-                <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
+                <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">
                   {t("settings.librarySync.folder")}
                 </p>
-                <p className="text-[12px] text-text-muted mt-0.5 truncate" title={status?.shared_dir ?? undefined}>
+                <p className="text-caption text-text-muted mt-0.5 truncate" title={status?.shared_dir ?? undefined}>
                   {status?.shared_dir ?? t("settings.librarySync.folderPending")}
                 </p>
               </div>
@@ -331,7 +331,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
                 type="button"
                 onClick={revealSharedDirectory}
                 disabled={!status?.shared_dir}
-                className="shrink-0 flex items-center gap-1.5 text-[13px] font-medium text-accent-text hover:bg-accent-bg rounded-md px-2.5 py-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                className="shrink-0 flex items-center gap-1.5 text-body font-medium text-accent-text hover:bg-accent-bg rounded-md px-2.5 py-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <FolderOpen size={14} />
                 {t("settings.librarySync.openLocation")}
@@ -345,7 +345,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
           {busy || initialStatusLoading ? (
             <div className="flex items-center gap-2">
               <Loader2 size={16} className="text-text-muted animate-spin" />
-              <p className="text-[13px] text-text-muted">
+              <p className="text-body text-text-muted">
                 {t("settings.librarySync.working")}
               </p>
             </div>
@@ -356,10 +356,10 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
                   lines, and without this the flex row would rather crush the
                   Toggle than let the text wrap. */}
               <div className="min-w-0 flex-1">
-                <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
+                <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">
                   {t("settings.librarySync.toggle")}
                 </p>
-                <p className="text-[12px] text-text-muted mt-0.5 leading-[1.45]">
+                <p className="text-caption text-text-muted mt-0.5 leading-[1.45]">
                   {!available
                     ? t("settings.librarySync.defaultFolderHint")
                     : syncOn && !engineRunning
@@ -387,11 +387,11 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
           <>
             <div className="settings-divider h-px bg-border-light" />
             <div className="pt-4 pb-2">
-              <p className="text-[11px] font-semibold text-text-muted tracking-[0.6px]">
+              <p className="text-caption font-semibold text-text-muted tracking-[0.6px]">
                 {t("settings.librarySync.otherDevices").toUpperCase()}
               </p>
               {peers.length === 0 ? (
-                <p className="text-[12px] text-text-muted mt-2 leading-[1.5]">
+                <p className="text-caption text-text-muted mt-2 leading-[1.5]">
                   {t("settings.librarySync.noPeers")}
                 </p>
               ) : (
@@ -405,22 +405,22 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
                       >
                         <Icon size={16} className="text-text-muted shrink-0" />
                         <div className="flex-1 min-w-0">
-                          <p className="text-[13px] font-medium text-text-primary truncate">
+                          <p className="text-body font-medium text-text-primary truncate">
                             {p.name}
                           </p>
-                          <p className="text-[11px] text-text-muted">
+                          <p className="text-caption text-text-muted">
                             {t("settings.librarySync.lastSeen", {
                               time: formatRelative(p.last_seen, now),
                             })}
                           </p>
                           {p.newer_than_this && (
-                            <p className="text-[11px] text-warning">
+                            <p className="text-caption text-warning">
                               {t("settings.librarySync.peerNewer", { version: p.app_version })}
                             </p>
                           )}
                         </div>
                         {p.pending_events > 0 && (
-                          <span className="text-[11px] font-medium text-text-muted bg-white dark:bg-bg-surface rounded-full px-2 py-0.5">
+                          <span className="text-caption font-medium text-text-muted bg-white dark:bg-bg-surface rounded-full px-2 py-0.5">
                             {p.pending_events}
                           </span>
                         )}
@@ -460,7 +460,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
                   onClick={syncing ? () => invoke("sync_cancel") : onSyncNow}
                   disabled={(!syncing && busy) || !engineRunning}
                   title={!engineRunning ? t("settings.librarySync.paused") : undefined}
-                  className="inline-flex items-center touch:min-h-11 text-[13px] font-medium text-accent-text hover:underline disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  className="inline-flex items-center touch:min-h-11 text-body font-medium text-accent-text hover:underline disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {syncing ? t("settings.librarySync.cancelSync") : t("settings.librarySync.syncNow")}
                 </button>
@@ -469,12 +469,12 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
                   onClick={onCompact}
                   disabled={busy || !engineRunning}
                   title={!engineRunning ? t("settings.librarySync.paused") : undefined}
-                  className="inline-flex items-center touch:min-h-11 text-[13px] font-medium text-accent-text hover:underline disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  className="inline-flex items-center touch:min-h-11 text-body font-medium text-accent-text hover:underline disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {t("settings.librarySync.compact")}
                 </button>
               </div>
-              <p className="text-[12px] text-text-muted">
+              <p className="text-caption text-text-muted">
                 {t("settings.librarySync.lastSyncAt", {
                   time: formatRelative(status?.last_replay_at ?? null, now),
                 })}
@@ -485,10 +485,10 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
 
         {/* Notes — always visible. */}
         <div className="settings-divider h-px bg-border-light mt-2" />
-        <p className="text-[12px] text-text-muted leading-[1.5] mt-3">
+        <p className="text-caption text-text-muted leading-[1.5] mt-3">
           {t("settings.librarySync.keysNote")}
         </p>
-        <p className="text-[12px] text-text-muted leading-[1.5] mt-1">
+        <p className="text-caption text-text-muted leading-[1.5] mt-1">
           {t("settings.librarySync.simultaneityNote")}
         </p>
 
@@ -504,10 +504,10 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
             <div className="settings-divider h-px bg-border-light mt-4" />
             <div className={SETTINGS_ROW}>
               <div className="min-w-0 flex-1">
-                <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">
+                <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">
                   {t("settings.library.cellularConsent.label")}
                 </p>
-                <p className="text-[12px] text-text-muted mt-0.5 leading-[1.45]">
+                <p className="text-caption text-text-muted mt-0.5 leading-[1.45]">
                   {t("settings.library.cellularConsent.hint")}
                 </p>
               </div>
@@ -530,14 +530,14 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
             beneath it, both are readable. */}
         {error && (
           <div className="flex flex-col items-start gap-1 md:flex-row md:items-center md:justify-between bg-danger-bg border border-danger-border rounded-lg px-3.5 py-2 mt-3">
-            <span className="text-[12px] text-danger-text leading-[1.45]">
+            <span className="text-caption text-danger-text leading-[1.45]">
               {syncErrorMessage(error, t)}
             </span>
             {isRetryableSyncError(error) && (
               <button
                 type="button"
                 disabled={busy}
-                className="inline-flex items-center touch:min-h-11 text-[12px] font-medium text-danger-text underline cursor-pointer md:ml-2 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="inline-flex items-center touch:min-h-11 text-caption font-medium text-danger-text underline cursor-pointer md:ml-2 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                 onClick={onRetry}
               >
                 {t("settings.ai.retry")}
@@ -552,10 +552,10 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
       {pendingRemoval && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-overlay p-4">
           <div className="bg-bg-surface rounded-xl shadow-lg w-[min(400px,100%)] max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
-            <h3 className="text-[18px] font-semibold text-text-primary mb-2">
+            <h3 className="text-title font-semibold text-text-primary mb-2">
               {t("settings.librarySync.removeDeviceTitle", { name: pendingRemoval.name })}
             </h3>
-            <p className="text-[14px] text-text-secondary leading-5 mb-6">
+            <p className="text-callout text-text-secondary leading-5 mb-6">
               {t("settings.librarySync.removeDeviceBody")}
             </p>
             <div className="flex justify-end gap-3">
@@ -565,7 +565,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
               <button
                 type="button"
                 onClick={onConfirmRemovePeer}
-                className="inline-flex items-center touch:min-h-11 bg-danger hover:bg-danger-hover text-white text-[14px] font-medium rounded-md px-4 py-2 cursor-pointer"
+                className="inline-flex items-center touch:min-h-11 bg-danger hover:bg-danger-hover text-white text-callout font-medium rounded-md px-4 py-2 cursor-pointer"
               >
                 {t("settings.librarySync.remove")}
               </button>
@@ -579,18 +579,18 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
           <div className="bg-bg-surface rounded-xl shadow-lg w-[min(420px,100%)] max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
             <div className="flex items-center gap-3 mb-4">
               <Loader2 size={18} className="text-accent-text animate-spin" />
-              <h3 className="text-[18px] font-semibold text-text-primary">
+              <h3 className="text-title font-semibold text-text-primary">
                 {t("settings.librarySync.copyingTitle")}
               </h3>
             </div>
-            <p className="text-[14px] text-text-secondary leading-5 mb-5">
+            <p className="text-callout text-text-secondary leading-5 mb-5">
               {t("settings.librarySync.copyingMsg")}
             </p>
             <div className="flex items-center justify-between mb-2">
-              <p className="text-[12px] font-medium text-text-primary">
+              <p className="text-caption font-medium text-text-primary">
                 {t(`settings.librarySync.copyPhase.${disableProgress.phase}`)}
               </p>
-              <p className="text-[12px] text-text-muted">
+              <p className="text-caption text-text-muted">
                 {disableProgress.total > 0
                   ? t("settings.librarySync.copyingCount", {
                     copied: disableProgress.copied,
@@ -606,7 +606,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
               />
             </div>
             {disableProgress.current && (
-              <p className="text-[12px] text-text-muted truncate mt-3">
+              <p className="text-caption text-text-muted truncate mt-3">
                 {disableProgress.current}
               </p>
             )}
@@ -619,12 +619,12 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
       {confirm && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-overlay p-4">
           <div className="bg-bg-surface rounded-xl shadow-lg w-[min(400px,100%)] max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
-            <h3 className="text-[18px] font-semibold text-text-primary mb-2">
+            <h3 className="text-title font-semibold text-text-primary mb-2">
               {confirm === "enable"
                 ? t("settings.librarySync.confirmEnable")
                 : t("settings.librarySync.confirmDisable")}
             </h3>
-            <p className="text-[14px] text-text-secondary leading-5 mb-6">
+            <p className="text-callout text-text-secondary leading-5 mb-6">
               {confirm === "enable"
                 ? t("settings.librarySync.confirmEnableMsg")
                 : t("settings.librarySync.confirmDisableMsg")}

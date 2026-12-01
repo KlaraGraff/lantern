@@ -113,7 +113,7 @@ export default function CardDesignSettings({
       <div className="flex min-h-12 items-center justify-between gap-4 border-b border-border-light py-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="text-[12px] font-medium text-text-primary">{t("settings.tools.defaultDensity")}</span>
+            <span className="text-caption font-medium text-text-primary">{t("settings.tools.defaultDensity")}</span>
             <button
               type="button"
               onClick={onOpenDensityHelp}
@@ -124,7 +124,7 @@ export default function CardDesignSettings({
               <CircleHelp size={13} />
             </button>
           </div>
-          <p className="text-[10px] text-text-muted">{t(`settings.tools.densitySummary.${value.defaultDensity}`)}</p>
+          <p className="text-caption text-text-muted">{t(`settings.tools.densitySummary.${value.defaultDensity}`)}</p>
         </div>
         <div className={`flex rounded-md bg-bg-input p-0.5 ${ROW_CONTROL_WIDTH_CARD}`}>
           {(["compact", "standard", "detailed"] as ContentDensity[]).map((density) => (
@@ -133,7 +133,7 @@ export default function CardDesignSettings({
               type="button"
               aria-pressed={value.defaultDensity === density}
               onClick={() => onChange({ ...value, defaultDensity: density })}
-              className={`h-7 flex-1 whitespace-nowrap px-1 text-[11px] font-medium ${value.defaultDensity === density ? "rounded-sm bg-bg-surface text-accent-text shadow-sm" : "text-text-muted"}`}
+              className={`h-7 flex-1 whitespace-nowrap px-1 text-caption font-medium ${value.defaultDensity === density ? "rounded-sm bg-bg-surface text-accent-text shadow-sm" : "text-text-muted"}`}
             >
               {t(`settings.tools.density.${density}`)}
             </button>
@@ -143,8 +143,8 @@ export default function CardDesignSettings({
 
       <div className="flex min-h-12 items-center justify-between gap-4 border-b border-border-light py-2">
         <div>
-          <p className="text-[12px] font-medium text-text-primary">{t("settings.tools.cardWidth")}</p>
-          <p className="text-[10px] text-text-muted">{t("settings.tools.cardWidthHint")}</p>
+          <p className="text-caption font-medium text-text-primary">{t("settings.tools.cardWidth")}</p>
+          <p className="text-caption text-text-muted">{t("settings.tools.cardWidthHint")}</p>
         </div>
         <Select
           className={ROW_CONTROL_WIDTH_CARD}
@@ -160,8 +160,8 @@ export default function CardDesignSettings({
 
       <div className="flex min-h-12 items-center justify-between gap-4 border-b border-border-light py-2">
         <div>
-          <p className="text-[12px] font-medium text-text-primary">{t("settings.tools.exampleCount")}</p>
-          <p className="text-[10px] text-text-muted">{t("settings.tools.exampleCountHint")}</p>
+          <p className="text-caption font-medium text-text-primary">{t("settings.tools.exampleCount")}</p>
+          <p className="text-caption text-text-muted">{t("settings.tools.exampleCountHint")}</p>
         </div>
         <Select
           className={ROW_CONTROL_WIDTH_CARD}
@@ -174,8 +174,8 @@ export default function CardDesignSettings({
       {kind === "passage" && (
         <div className="flex min-h-12 items-center justify-between gap-4 border-b border-border-light py-2">
           <div>
-            <p className="text-[12px] font-medium text-text-primary">{t("settings.tools.keyTermCount")}</p>
-            <p className="text-[10px] text-text-muted">{t("settings.tools.keyTermCountHint")}</p>
+            <p className="text-caption font-medium text-text-primary">{t("settings.tools.keyTermCount")}</p>
+            <p className="text-caption text-text-muted">{t("settings.tools.keyTermCountHint")}</p>
           </div>
           <Select
             className={ROW_CONTROL_WIDTH_CARD}
@@ -188,13 +188,13 @@ export default function CardDesignSettings({
 
       <div className="pt-3">
         <div className="flex items-center justify-between pb-1">
-          <h4 className="text-[11px] font-semibold uppercase tracking-[0.3px] text-text-muted">{t("settings.tools.modulesTitle")}</h4>
-          <span className="text-[10px] text-text-muted">{t("settings.tools.modulesCount", { count: value.modules.filter((module) => module.enabled).length })}</span>
+          <h4 className="text-caption font-semibold uppercase tracking-[0.3px] text-text-muted">{t("settings.tools.modulesTitle")}</h4>
+          <span className="text-caption text-text-muted">{t("settings.tools.modulesCount", { count: value.modules.filter((module) => module.enabled).length })}</span>
         </div>
         {value.modules.length === 0 && !newModule ? (
           // A collapsed SortableList would read as an empty bordered box; the
           // empty state has to look like a row that is deliberately not there.
-          <p className="flex min-h-12 items-center py-2 text-[11px] leading-[1.5] text-text-muted">
+          <p className="flex min-h-12 items-center py-2 text-caption leading-[1.5] text-text-muted">
             {t("settings.presets.emptyCard")}
           </p>
         ) : (
@@ -324,7 +324,7 @@ export default function CardDesignSettings({
                   setOpenId(id);
                 });
               }}
-              className="flex h-8 items-center gap-1.5 rounded-full px-2 text-[11px] font-medium text-accent-text hover:bg-accent-bg touch:h-11"
+              className="flex h-8 items-center gap-1.5 rounded-full px-2 text-caption font-medium text-accent-text hover:bg-accent-bg touch:h-11"
             ><Plus size={13} />{t("settings.tools.custom.addModule")}</button>
           ) : <span />}
           <Button

@@ -116,8 +116,8 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
           the first section, and this is its first row. */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.language")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.general.languageHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.language")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.general.languageHint")}</p>
         </div>
         <Select
           className={ROW_CONTROL_WIDTH}
@@ -138,8 +138,8 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
           a bottom sheet, so no bespoke sheet mechanism is needed here. */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.appearance.theme")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.general.themeHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.appearance.theme")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.general.themeHint")}</p>
         </div>
         <Select
           className={ROW_CONTROL_WIDTH}
@@ -160,8 +160,8 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
       {/* Display Name */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.displayName")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.general.displayNameHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.displayName")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.general.displayNameHint")}</p>
         </div>
         <input
           value={displayName ?? t("settings.general.displayNameDefault")}
@@ -178,7 +178,7 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
           }}
           onKeyDown={(e) => { if (isPaletteRowActivation(e.nativeEvent)) (e.target as HTMLInputElement).blur(); }}
           placeholder={t("settings.general.displayNameDefault")}
-          className={`field-soft ${ROW_CONTROL_WIDTH} h-8 bg-white dark:bg-bg-surface rounded-full px-3 text-[13px] font-medium text-text-secondary text-center outline-none`}
+          className={`field-soft ${ROW_CONTROL_WIDTH} h-8 bg-white dark:bg-bg-surface rounded-full px-3 text-body font-medium text-text-secondary text-center outline-none`}
         />
       </div>
 
@@ -188,8 +188,8 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
       {platform.hasUpdater && (
         <div className={SETTINGS_ROW}>
           <div className={SETTINGS_ROW_TEXT}>
-            <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.autoCheckUpdates")}</p>
-            <p className="text-[12px] text-text-muted mt-0.5">{t("settings.general.autoCheckUpdatesHint")}</p>
+            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.autoCheckUpdates")}</p>
+            <p className="text-caption text-text-muted mt-0.5">{t("settings.general.autoCheckUpdatesHint")}</p>
           </div>
           <Toggle
             label={t("settings.general.autoCheckUpdates")}
@@ -207,8 +207,8 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
       {platform.hasHaptics && (
         <div className={SETTINGS_ROW}>
           <div className={SETTINGS_ROW_TEXT}>
-            <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.haptics")}</p>
-            <p className="text-[12px] text-text-muted mt-0.5">{t("settings.general.hapticsHint")}</p>
+            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.haptics")}</p>
+            <p className="text-caption text-text-muted mt-0.5">{t("settings.general.hapticsHint")}</p>
           </div>
           <Toggle
             label={t("settings.general.haptics")}
@@ -222,8 +222,8 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
           it again, without a support request to reset a hidden flag. */}
       <div className={SETTINGS_ROW}>
         <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.onboarding.replay")}</p>
-          <p className="text-[12px] text-text-muted mt-0.5">{t("settings.onboarding.replayHint")}</p>
+          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.onboarding.replay")}</p>
+          <p className="text-caption text-text-muted mt-0.5">{t("settings.onboarding.replayHint")}</p>
         </div>
         <Button
           variant="secondary"
@@ -244,8 +244,8 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
       {platform.hasFileReveal && (
         <div className={SETTINGS_ROW}>
           <div className={SETTINGS_ROW_TEXT}>
-            <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.diagnostics.revealLogs")}</p>
-            <p className="text-[12px] text-text-muted mt-0.5">{t("settings.diagnostics.revealLogsHint")}</p>
+            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.diagnostics.revealLogs")}</p>
+            <p className="text-caption text-text-muted mt-0.5">{t("settings.diagnostics.revealLogsHint")}</p>
           </div>
           <Button
             variant="secondary"
@@ -265,13 +265,13 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
           itself: the wipe only runs at the start of the next launch. */}
       {platform.hasAppRelaunch && (
         <section aria-labelledby="settings-danger-zone" className="mt-8">
-          <h3 id="settings-danger-zone" className="border-b border-black/10 dark:border-white/10 pb-1.5 md:border-b-0 md:pb-0 text-[11px] font-semibold uppercase tracking-[0.6px] text-danger-text">
+          <h3 id="settings-danger-zone" className="border-b border-black/10 dark:border-white/10 pb-1.5 md:border-b-0 md:pb-0 text-caption font-semibold uppercase tracking-[0.6px] text-danger-text">
             {t("settings.danger.title")}
           </h3>
           <div className={SETTINGS_ROW}>
             <div className={SETTINGS_ROW_TEXT}>
-              <p className="text-[14px] font-medium text-text-primary tracking-[-0.15px]">{t("settings.reset.title")}</p>
-              <p className="text-[12px] text-text-muted mt-0.5">{t("settings.reset.hint")}</p>
+              <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.reset.title")}</p>
+              <p className="text-caption text-text-muted mt-0.5">{t("settings.reset.hint")}</p>
             </div>
             <Button
               variant="secondary"
