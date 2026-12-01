@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo } from "react";
 import { autoUpdate, useFloating } from "@floating-ui/react-dom";
 import { POPOVER_PLACEMENT, popoverMiddleware } from "./popover-placement";
 import { anchorTransformOrigin } from "./motion";
+import { readWindowInsets } from "./viewport-bounds";
 
 /**
  * Where a click-anchored popover goes.
@@ -77,7 +78,7 @@ export function usePopoverPosition(x: number, y: number): PopoverPosition {
     // in the right place, not both.
     transform: false,
     whileElementsMounted: autoUpdate,
-    middleware: popoverMiddleware(),
+    middleware: popoverMiddleware(readWindowInsets()),
   });
 
   // `elements.floating` rather than `refs.floating.current`: Floating UI keeps

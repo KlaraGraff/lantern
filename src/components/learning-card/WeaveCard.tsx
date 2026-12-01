@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import type { ReaderInteraction } from "../reader-interaction";
 import type { WeaveCardItem } from "../weave";
+import { useAnchoredPlacement } from "../use-anchored-placement";
 
 export type WeaveCardAction = "know" | "collect";
 
@@ -39,10 +40,7 @@ export default function WeaveCard({ interaction, item, onAction, onClose }: Weav
     };
   }, [onClose]);
 
-  const rect = interaction.anchorRect;
-  const left = Math.max(8, Math.min(rect.left, window.innerWidth - CARD_WIDTH - 8));
-  const below = rect.bottom + 8;
-  const top = below + 170 > window.innerHeight ? Math.max(8, rect.top - 178) : below;
+  useAnchoredPlacement(ref, interaction.anchorRect);
 
   const run = async (action: WeaveCardAction) => {
     if (busy) return;
@@ -61,7 +59,7 @@ export default function WeaveCard({ interaction, item, onAction, onClose }: Weav
       role="dialog"
       aria-label={t("learningCard.weave.title")}
       className="fixed z-50 flex flex-col overflow-hidden rounded-[10px] border border-border bg-bg-surface shadow-lg"
-      style={{ left, top, width: CARD_WIDTH }}
+      style={{ width: CARD_WIDTH }}
     >
       <div className="flex items-center gap-2 border-b border-border/60 bg-accent-bg px-4 py-2">
         <h2 className="min-w-0 flex-1 text-[13px] font-semibold leading-5 text-accent-text">

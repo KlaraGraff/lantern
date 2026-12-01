@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   BookmarkPlus,
@@ -25,8 +25,7 @@ import {
   dictionaryFailureOf,
   type DictionaryFailure,
 } from "./dictionary-failure";
-import { anchorTransformOrigin } from "./motion";
-import { readSafeInsetBottom, readSafeInsetTop } from "../utils/safe-inset";
+import { useAnchoredPlacement } from "./use-anchored-placement";
 import {
   clickSpendsGlance,
   glanceCounts,
@@ -292,61 +291,11 @@ export default function ReaderContextMenu({
     };
   }, [onClose]);
 
-  useLayoutEffect(() => {
-    const element = menuRef.current;
-    if (!element) return;
-    const positionMenu = () => {
-      // Layout size, not `getBoundingClientRect()`: the menu wears an entry
-      // animation that scales it from 96%, and a rect read mid-animation
-      // would place the menu against a box 4% smaller than the one that
-      // settles a frame later.
-      const rect = { width: element.offsetWidth, height: element.offsetHeight };
-      const gap = 8;
-      // The floor is the home indicator's, not the screen's. A card clamped to
-      // 8px off the bottom edge of a phone puts its last row — 复制 on a word,
-      // and the row a reader is most likely to want after reading the card —
-      // under the indicator, where the system claims the touch. Every other
-      // bottom-anchored surface in the app already pays this inset in CSS; the
-      // positioner has to pay it in numbers because it writes `top` itself.
-      const floor = window.innerHeight - readSafeInsetBottom();
-      // And the ceiling is the status bar's, for the same reason one line up.
-      // A word near the top of the page pushes a tall card — a full dictionary
-      // entry runs half the screen — past the anchor and onto the ceiling,
-      // where 8px off the top of a phone puts the headword and its
-      // pronunciation behind the clock and the camera housing. Measured on the
-      // Simulator: 「Badger /ˈbædʒər/」 sat under the dynamic island, unreadable.
-      const ceiling = readSafeInsetTop() + gap;
-      const roomRight = window.innerWidth - anchorRect.right - gap;
-      const roomLeft = anchorRect.left - gap;
-      const canPlaceBeside = roomRight >= rect.width || roomLeft >= rect.width;
-      const left = roomRight >= rect.width
-        ? anchorRect.right + gap
-        : roomLeft >= rect.width
-          ? anchorRect.left - rect.width - gap
-          : Math.max(gap, Math.min(anchorRect.right - rect.width, window.innerWidth - rect.width - gap));
-      const top = canPlaceBeside
-        ? Math.max(ceiling, Math.min(anchorRect.top, floor - rect.height - gap))
-        : anchorRect.bottom + gap + rect.height <= floor
-          ? anchorRect.bottom + gap
-          : Math.max(ceiling, anchorRect.top - rect.height - gap);
-      element.style.left = `${left}px`;
-      element.style.top = `${top}px`;
-      // Grow out of the selection, wherever the menu ended up relative to it.
-      anchorTransformOrigin(
-        element,
-        { x: (anchorRect.left + anchorRect.right) / 2, y: (anchorRect.top + anchorRect.bottom) / 2 },
-        { left, top },
-      );
-    };
-    positionMenu();
-    const observer = new ResizeObserver(positionMenu);
-    observer.observe(element);
-    window.addEventListener("resize", positionMenu);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", positionMenu);
-    };
-  }, [anchorRect]);
+  // Beside the selection when there is room on either side, under or over it
+  // when there is not — and never under the window's own chrome: the iPhone
+  // status bar and home indicator, the macOS traffic lights. The rule is the
+  // shared one every text-anchored card uses (`anchored-placement.ts`).
+  useAnchoredPlacement(menuRef, anchorRect, { side: "right", growFromAnchor: true });
 
   const primaryIsLookup = kind !== "passage";
   const definitions: Record<string, { label: string; icon: typeof Sparkles; run: () => void }> = {

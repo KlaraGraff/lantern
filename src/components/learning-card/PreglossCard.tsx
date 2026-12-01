@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useAnchoredPlacement } from "../use-anchored-placement";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import type { ReaderInteraction } from "../reader-interaction";
@@ -40,10 +41,7 @@ export default function PreglossCard({ interaction, item, onAction, onClose }: P
   const { t } = useTranslation();
   const [busy, setBusy] = useState<PreglossCardAction | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(CARD_WIDTH);
-  useLayoutEffect(() => {
-    if (ref.current) setWidth(ref.current.offsetWidth);
-  }, [item]);
+  useAnchoredPlacement(ref, interaction.anchorRect);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -60,10 +58,6 @@ export default function PreglossCard({ interaction, item, onAction, onClose }: P
     };
   }, [onClose]);
 
-  const rect = interaction.anchorRect;
-  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-  const below = rect.bottom + 8;
-  const top = below + 170 > window.innerHeight ? Math.max(8, rect.top - 178) : below;
 
   const run = async (action: PreglossCardAction) => {
     if (busy) return;
@@ -82,7 +76,7 @@ export default function PreglossCard({ interaction, item, onAction, onClose }: P
       role="dialog"
       aria-label={t("learningCard.pregloss.title")}
       className="fixed z-50 flex flex-col overflow-hidden rounded-[10px] border border-border bg-bg-surface shadow-lg"
-      style={{ left, top, width: "max-content", minWidth: CARD_WIDTH, maxWidth: `min(${CARD_MAX_WIDTH}px, calc(100vw - 16px))` }}
+      style={{ width: "max-content", minWidth: CARD_WIDTH, maxWidth: `min(${CARD_MAX_WIDTH}px, calc(100vw - 16px))` }}
     >
       <div className="flex items-center gap-2 border-b border-border/60 bg-accent-bg px-4 py-2">
         <h2 className="min-w-0 flex-1 text-[13px] font-semibold leading-5 text-accent-text">

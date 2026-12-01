@@ -1,4 +1,5 @@
 import type { SerializableRect } from "../reader-interaction";
+import { NO_INSETS, clampInto, safeBounds, type Insets } from "../anchored-placement.ts";
 
 /**
  * Where a learning card opens, as data.
@@ -33,25 +34,24 @@ interface Bounds {
   height: number;
 }
 
-function boundsOrWindow(rect: SerializableRect | DOMRect | null | undefined): Bounds {
-  if (rect) {
-    return {
-      left: rect.left,
-      top: rect.top,
-      right: rect.right,
-      bottom: rect.bottom,
-      width: rect.width,
-      height: rect.height,
-    };
-  }
-  return {
-    left: 0,
-    top: 0,
-    right: window.innerWidth,
-    bottom: window.innerHeight,
-    width: window.innerWidth,
-    height: window.innerHeight,
-  };
+/**
+ * The reader pane, cut back to the part of the window a card may use — off the
+ * macOS title bar, the phone's status bar and home indicator — by the same rule
+ * every other text-anchored card follows (`anchored-placement.ts`). The reader
+ * pane itself runs under the title bar, so without this a card opened near the
+ * top of the page lands on the traffic lights.
+ */
+function boundsOrWindow(
+  rect: SerializableRect | DOMRect | null | undefined,
+  insets: Insets = NO_INSETS,
+): Bounds {
+  const box = safeBounds(
+    { width: window.innerWidth, height: window.innerHeight },
+    insets,
+    rect ?? null,
+    0,
+  );
+  return { ...box, width: box.right - box.left, height: box.bottom - box.top };
 }
 
 /**
@@ -100,8 +100,9 @@ export function cardPosition(
   width: number,
   stackIndex = 0,
   textRect?: SerializableRect | DOMRect | null,
+  insets: Insets = NO_INSETS,
 ): CardPlacement {
-  const reader = boundsOrWindow(readerRect);
+  const reader = boundsOrWindow(readerRect, insets);
   const margin = CARD_MARGIN;
   const availableHeight = Math.max(0, reader.height - margin * 2);
   const maxHeight = Math.min(window.innerHeight * 0.75, availableHeight);
@@ -141,15 +142,14 @@ export function clampCardPoint(
   readerRect: SerializableRect | DOMRect | null | undefined,
   cardWidth: number,
   cardHeight: number,
+  insets: Insets = NO_INSETS,
 ): CardPoint {
-  const reader = boundsOrWindow(readerRect);
+  const reader = boundsOrWindow(readerRect, insets);
   const margin = CARD_MARGIN;
-  const minLeft = reader.left + margin;
-  const minTop = reader.top + margin;
-  const maxLeft = Math.max(minLeft, reader.right - cardWidth - margin);
-  const maxTop = Math.max(minTop, reader.bottom - cardHeight - margin);
-  return {
-    left: Math.min(maxLeft, Math.max(minLeft, point.left)),
-    top: Math.min(maxTop, Math.max(minTop, point.top)),
-  };
+  return clampInto(point, { width: cardWidth, height: cardHeight }, {
+    left: reader.left + margin,
+    top: reader.top + margin,
+    right: Math.max(reader.left + margin, reader.right - margin),
+    bottom: Math.max(reader.top + margin, reader.bottom - margin),
+  });
 }

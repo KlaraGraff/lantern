@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useAnchoredPlacement } from "../use-anchored-placement";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import type { ReaderInteraction } from "../reader-interaction";
@@ -26,7 +27,6 @@ export default function SentenceGlossCard({ interaction, item, onAction, onClose
   const { t } = useTranslation();
   const [busy, setBusy] = useState<SentenceGlossCardAction | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState(180);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -43,15 +43,8 @@ export default function SentenceGlossCard({ interaction, item, onAction, onClose
     };
   }, [onClose]);
 
-  useLayoutEffect(() => {
-    if (ref.current) setHeight(ref.current.offsetHeight);
-  }, [item]);
-
-  const rect = interaction.anchorRect;
+  useAnchoredPlacement(ref, interaction.anchorRect);
   const width = Math.min(CARD_WIDTH, window.innerWidth - 16);
-  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-  const below = rect.bottom + 8;
-  const top = below + height > window.innerHeight ? Math.max(8, rect.top - height - 8) : below;
 
   const run = async (action: SentenceGlossCardAction) => {
     if (busy) return;
@@ -71,7 +64,7 @@ export default function SentenceGlossCard({ interaction, item, onAction, onClose
       data-sentence-gloss-card=""
       aria-label={t("learningCard.sentenceGloss.title")}
       className="fixed z-50 flex flex-col overflow-hidden rounded-[10px] border border-border bg-bg-surface shadow-lg"
-      style={{ left, top, width }}
+      style={{ width }}
     >
       <div className="flex items-center gap-2 border-b border-border/60 bg-accent-bg px-4 py-2">
         <h2 className="min-w-0 flex-1 text-[13px] font-semibold leading-5 text-accent-text">

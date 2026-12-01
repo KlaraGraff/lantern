@@ -20,6 +20,8 @@ import {
 import { getResponsiveLearningCardWidth, learningCardFailure } from "./config";
 import { useIsFrontMobileCard } from "./mobileCardStack";
 import { cardPosition, clampCardPoint, type CardPoint } from "./placement";
+import { NO_INSETS } from "../anchored-placement";
+import { readWindowInsets } from "../viewport-bounds";
 import { cardVocabFields, moduleText, projection } from "./projection.ts";
 import type {
   CardDesignConfigV1,
@@ -439,9 +441,12 @@ export default function LearningCardController({
   // cascade math, so there is nothing here for a touch session to read —
   // `textRect` is never measured and `cardPosition` is never called.
   const [textRect] = useState(() => (coarsePointer ? null : (getTextRect?.() ?? null)));
+  // The window's own chrome (macOS traffic lights, a phone's status bar): the
+  // reader pane runs underneath it, so the card has to be told to stay off it.
+  const [insets] = useState(() => (coarsePointer ? NO_INSETS : readWindowInsets()));
   const initialPosition = coarsePointer
     ? { left: 0, top: 0, maxHeight: 0 }
-    : cardPosition(interaction, bounds, width, stackIndex, textRect);
+    : cardPosition(interaction, bounds, width, stackIndex, textRect, insets);
   const [position, setPosition] = useState<CardPoint>(() => ({
     left: initialPosition.left,
     top: initialPosition.top,
@@ -461,6 +466,7 @@ export default function LearningCardController({
       bounds,
       cardRect?.width ?? width,
       cardRect?.height ?? initialPosition.maxHeight,
+      readWindowInsets(),
     );
     positionRef.current = clamped;
     setPosition((current) => (
