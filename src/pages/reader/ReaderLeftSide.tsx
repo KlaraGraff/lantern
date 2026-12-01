@@ -105,11 +105,11 @@ export default function ReaderLeftSide({
             {segments.map((segment) => (
               <div
                 key={segment.start}
-                className="relative min-h-[2px] overflow-hidden rounded-full bg-border"
+                className="relative min-h-[2px] overflow-hidden rounded-full bg-progress-track"
                 style={{ flexGrow: segment.end - segment.start, flexBasis: 0 }}
               >
                 <div
-                  className={`absolute inset-x-0 top-0 rounded-full ${segment.current ? "bg-accent" : "bg-accent/70"}`}
+                  className="absolute inset-x-0 top-0 rounded-full bg-progress-fill"
                   style={{ height: `${segment.fill * 100}%` }}
                 />
               </div>

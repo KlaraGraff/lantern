@@ -11,7 +11,6 @@ interface ProgressScrubberProps {
   /** Whole-book progress, 0-100 — used whenever the pointer isn't actively dragging. */
   progress: number;
   ticks: ScrubberTick[];
-  isStandaloneWindow: boolean;
   /** Fires once, on release (pointer up) or on a discrete keyboard step — never while dragging. */
   onCommit: (fraction: number) => void;
 }
@@ -34,7 +33,6 @@ const KEYBOARD_PAGE_STEP = 0.1;
 export default function ProgressScrubber({
   progress,
   ticks,
-  isStandaloneWindow,
   onCommit,
 }: ProgressScrubberProps) {
   const { t } = useTranslation();
@@ -150,26 +148,18 @@ export default function ProgressScrubber({
       <div
         className={`relative w-full rounded-full transition-[height] duration-150 motion-reduce:transition-none ${
           isDragging ? "h-1.5" : "h-px touch:h-1.5 group-hover:h-1.5 group-focus-visible:h-1.5"
-        } ${isStandaloneWindow ? "opacity-10" : "bg-border"}`}
-        style={isStandaloneWindow ? { backgroundColor: "currentColor" } : undefined}
+        } bg-progress-track`}
       >
         <div
-          className="absolute inset-y-0 left-0 h-full rounded-full"
-          style={{
-            width: `${clampPercent(currentFraction * 100)}%`,
-            backgroundColor: isStandaloneWindow ? "currentColor" : "var(--color-text-muted)",
-            opacity: isStandaloneWindow ? 0.4 : undefined,
-          }}
+          className="absolute inset-y-0 left-0 h-full rounded-full bg-progress-fill"
+          style={{ width: `${clampPercent(currentFraction * 100)}%` }}
         />
         {ticks.map((tick, index) => (
           <div
             key={index}
             aria-hidden="true"
-            className={`absolute top-1/2 h-1 w-px -translate-y-1/2 ${isStandaloneWindow ? "opacity-40" : "bg-text-muted/50"}`}
-            style={{
-              left: `${clampPercent(tick.fraction * 100)}%`,
-              backgroundColor: isStandaloneWindow ? "currentColor" : undefined,
-            }}
+            className="absolute top-1/2 h-1 w-px -translate-y-1/2 bg-progress-fill"
+            style={{ left: `${clampPercent(tick.fraction * 100)}%` }}
           />
         ))}
         <div
@@ -179,7 +169,7 @@ export default function ProgressScrubber({
           }`}
           style={{
             left: `${clampPercent(currentFraction * 100)}%`,
-            backgroundColor: isStandaloneWindow ? "currentColor" : "var(--color-text-muted)",
+            backgroundColor: "var(--color-text-muted)",
           }}
         />
       </div>

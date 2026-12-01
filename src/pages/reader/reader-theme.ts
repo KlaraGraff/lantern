@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { progressVars } from "./progress-colors.ts";
 import type { ReaderSettingsState } from "../../components/ReaderSettings";
 import {
   type ReaderCustomTheme,
@@ -109,8 +110,13 @@ function isDarkHex(hex: string): boolean {
 export function getReaderThemeVars(theme: string, customTheme?: ReaderCustomTheme): Record<string, string> | undefined {
   const vars = readerThemeColorVars(theme, customTheme);
   if (!vars) return undefined;
-  return { ...vars, ...(isDarkHex(vars["--color-bg-page"]) ? DARK_GLASS : LIGHT_GLASS) };
+  return {
+    ...vars,
+    ...progressVars(vars["--color-text-primary"]),
+    ...(isDarkHex(vars["--color-bg-page"]) ? DARK_GLASS : LIGHT_GLASS),
+  };
 }
+
 
 /**
  * Accent is amber in every theme — the app has one accent colour. The violet

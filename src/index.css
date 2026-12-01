@@ -101,6 +101,11 @@
   --color-border: #e2dacb;
   --color-border-light: #efe8da;
 
+  /* Reading progress: the text colour at 25% (read) and 14% (unread). A
+     reader theme sets its own pair from its text colour (reader-theme.ts). */
+  --color-progress-fill: #1f1b1640;
+  --color-progress-track: #1f1b1624;
+
   /* ── Brand: one accent, for actions and progress only ──
      Lantern amber. `accent-text` is a step darker than `accent` so 13px text
      in it clears 4.5:1 on every surface above; the fill itself only ever
@@ -633,6 +638,9 @@
 
   --color-border: #2e2823;
   --color-border-light: #262220;
+
+  --color-progress-fill: #f1ebe040;
+  --color-progress-track: #f1ebe024;
 
   --color-accent: #e08a4e;
   --color-accent-bg: #3a2718;
