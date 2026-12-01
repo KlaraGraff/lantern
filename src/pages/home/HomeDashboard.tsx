@@ -9,6 +9,7 @@ import { useOpenBook } from "../../hooks/useOpenBook";
 import { useReadingPace } from "../../hooks/useOpenCardData";
 import { useBookDifficulty } from "../../hooks/useBookDifficulty";
 import { openCommandPalette } from "../../components/library-actions";
+import TitlebarActions from "../../components/TitlebarActions";
 import { platform } from "../../services/platform";
 import { openSettings } from "../../components/settings-open";
 import { avatarInitials } from "../../utils/avatar-initials";
@@ -106,7 +107,7 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
           </h1>
           <span className="shrink-0 text-[12.5px] font-medium text-text-muted md:font-normal">{date}</span>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <TitlebarActions className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={openCommandPalette}
@@ -137,7 +138,7 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
           >
             {avatarInitials(userName || t("settings.general.displayNameDefault"))}
           </button>
-        </div>
+        </TitlebarActions>
       </header>
 
       {book && <ContinueCard book={book} now={now} />}

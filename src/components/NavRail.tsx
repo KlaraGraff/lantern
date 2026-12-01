@@ -33,12 +33,21 @@ export default function NavRail({ activeFilter, onFilterChange, dueForReviewCoun
   return (
     <nav
       aria-label={t("nav.label")}
-      className="relative flex h-full w-[76px] shrink-0 select-none flex-col items-center gap-1 border-r border-border bg-bg-muted pb-3.5"
+      // On macOS the rail floats as a card and the traffic lights sit inside
+      // its top (services/window-chrome.ts places both). Windows draws its own
+      // title bar above the webview, so there the rail stays a plain column.
+      className={`relative flex w-[76px] shrink-0 select-none flex-col items-center gap-1 bg-bg-muted pb-3.5 ${
+        platform.hasTitleBarInset
+          ? "my-rail-inset ml-rail-inset h-[calc(100%-2*var(--spacing-rail-inset))] rounded-[14px] border border-border shadow-[0_1px_2px_rgb(0_0_0/0.04),0_6px_18px_rgb(60_40_20/0.06)]"
+          : "h-full border-r border-border"
+      }`}
     >
-      {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-titlebar" />}
-      {/* Under the traffic lights on macOS, where they take the whole width of
-          the rail; at the window's own top edge everywhere else. */}
-      <div className={`${platform.hasTitleBarInset ? "pt-[calc(var(--spacing-titlebar)+6px)]" : "pt-3.5"} mb-3`}>
+      {platform.hasTitleBarInset && (
+        <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-[calc(var(--spacing-titlebar)-var(--spacing-rail-inset))]" />
+      )}
+      {/* Under the traffic lights on macOS, which take the card's whole width;
+          at the window's own top edge everywhere else. */}
+      <div className={`${platform.hasTitleBarInset ? "pt-[calc(var(--spacing-titlebar)-var(--spacing-rail-inset)+4px)]" : "pt-3.5"} mb-3`}>
         <div className="size-7 overflow-hidden rounded-lg border border-border">
           <LanternLogo size={28} className="block object-cover" />
         </div>
