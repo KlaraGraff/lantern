@@ -3365,3 +3365,125 @@ fn snapshot_carries_pregloss_feedback() {
     assert_eq!(read(&direct), (1, 9.5, 1_100, "dev-A".into()));
     assert_eq!(read(&bootstrapped), read(&direct));
 }
+
+/// A snapshot over the reader limit is refused before anything reaches the
+/// disk: no file, no temp file, and the snapshot already there stays put.
+#[test]
+fn write_atomic_refuses_a_snapshot_readers_would_reject() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("logs/dev-a.snapshot.json");
+    let mut conn = open_db();
+    apply_to(&mut conn, &[ev(1_000, "dev-a", import("b1"))]);
+    let snap = Snapshot::from_legacy_db(&conn, "dev-a").unwrap();
+    snap.write_atomic(&path).unwrap();
+    let before = std::fs::read(&path).unwrap();
+
+    apply_to(&mut conn, &[ev(2_000, "dev-a", import("b2"))]);
+    let bigger = Snapshot::from_legacy_db(&conn, "dev-a").unwrap();
+    let err = bigger
+        .write_atomic_capped(&path, before.len() as u64)
+        .unwrap_err();
+    assert!(err.to_string().contains("SYNC_SNAPSHOT_TOO_LARGE"), "{err}");
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    assert!(!path.with_extension("snapshot.json.tmp").exists());
+}
+
+/// Bytes a snapshot spends on 10,000 saved words and on 10,000 chat
+/// messages, to judge how far a heavy library is from `MAX_SNAPSHOT_BYTES`.
+/// Run: `cargo test --lib snapshot_size_of_10k -- --ignored --nocapture`.
+#[test]
+#[ignore = "measurement"]
+fn snapshot_size_of_10k_words_and_10k_chat_messages() {
+    let size = |conn: &Connection| -> usize {
+        serde_json::to_vec(&Snapshot::from_legacy_db(conn, "dev-a").unwrap())
+            .unwrap()
+            .len()
+    };
+    // A typical card: a few senses, an example and a usage note, mixed
+    // Chinese and English, about 2 KB of JSON.
+    let card = serde_json::json!({
+        "word": "meticulous",
+        "phonetic": "/məˈtɪkjələs/",
+        "senses": [
+            {"pos": "adj.", "zh": "一丝不苟的；极其仔细的；小心谨慎的", "en": "showing great attention to detail; very careful and precise"},
+            {"pos": "adj.", "zh": "过分讲究细节的", "en": "excessively concerned with details"}
+        ],
+        "examples": [
+            {"en": "She was meticulous about keeping records of every expense.", "zh": "她对记录每一笔开支一丝不苟。"},
+            {"en": "The restoration required meticulous care.", "zh": "修复工作需要极其细致的处理。"}
+        ],
+        "in_context": "在这句话里，作者用 meticulous 形容主人公整理书信的方式，强调他对细节的执着，也暗示了他性格中的控制欲。",
+        "collocations": ["meticulous attention", "meticulous planning", "meticulous research"],
+        "etymology": "From Latin meticulosus 'fearful, timid', from metus 'fear'. 词义从「胆怯的」演变为「小心翼翼的」，再到今天的「一丝不苟的」。",
+        "usage": "多用于褒义，形容做事认真细致；口语中有时带一点「过分」的意味。常与 about / in 连用。"
+    })
+    .to_string();
+    let base = {
+        let mut conn = open_db();
+        apply_to(&mut conn, &[ev(1_000, "dev-a", import("b1"))]);
+        conn
+    };
+    let empty = size(&base);
+
+    let words = |with_card: bool| {
+        let conn = open_db();
+        let mut c = conn;
+        apply_to(&mut c, &[ev(1_000, "dev-a", import("b1"))]);
+        let tx = c.transaction().unwrap();
+        for i in 0..10_000 {
+            tx.execute(
+                "INSERT INTO vocab_words (id, book_id, word, definition, context_sentence, context_explanation, cfi, created_at, updated_at, updated_by_device, card_snapshot, confirmed_at)
+                 VALUES (?1, 'b1', ?2, ?3, ?4, ?5, ?6, 1000, 1000, 'dev-a', ?7, 1000)",
+                params![
+                    format!("v{i:05}"),
+                    format!("word{i}"),
+                    "adj. 一丝不苟的；极其仔细的 — showing great attention to detail",
+                    "He arranged the letters with meticulous care, one stack for every year of the war.",
+                    "这里形容他整理信件时的细致，暗示人物性格。",
+                    format!("epubcfi(/6/14!/4/2/{i},/1:10,/1:20)"),
+                    if with_card { Some(card.clone()) } else { None },
+                ],
+            )
+            .unwrap();
+        }
+        tx.commit().unwrap();
+        size(&c) - empty
+    };
+    let words_plain = words(false);
+    let words_card = words(true);
+
+    let mut c = open_db();
+    apply_to(&mut c, &[ev(1_000, "dev-a", import("b1"))]);
+    let tx = c.transaction().unwrap();
+    tx.execute(
+        "INSERT INTO chats (id, book_id, title, created_at, updated_at, updated_by_device) VALUES ('c1', 'b1', 'Chapter 3', 1000, 1000, 'dev-a')",
+        [],
+    )
+    .unwrap();
+    // Alternating questions (~60 chars) and answers (~600 Chinese chars, a
+    // typical explanation), each with the passage it was asked about.
+    let answer = "这句话的关键在于".to_string() + &"作者用倒装和插入语制造停顿，让读者先看到结果再看到原因。".repeat(20);
+    for i in 0..10_000 {
+        let (role, content) = if i % 2 == 0 {
+            ("user", "What does the author mean by 'the weight of the unsaid' here?".to_string())
+        } else {
+            ("assistant", answer.clone())
+        };
+        tx.execute(
+            "INSERT INTO chat_messages (id, chat_id, role, content, context, created_at, updated_at, updated_by_device) VALUES (?1, 'c1', ?2, ?3, ?4, 1000, 1000, 'dev-a')",
+            params![
+                format!("m{i:05}"),
+                role,
+                content,
+                "It was the weight of the unsaid that kept them apart, more than any distance.",
+            ],
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    let chat = size(&c) - empty;
+    eprintln!(
+        "snapshot bytes: 10k words without card {words_plain}, with ~{}-byte card {words_card}; 10k chat messages {chat}; limit {MAX_SNAPSHOT_BYTES}",
+        card.len()
+    );
+}

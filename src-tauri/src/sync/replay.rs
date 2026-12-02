@@ -884,11 +884,8 @@ fn flush_outbox_batches(db: &Db, log: &EventLog, max_batches: Option<usize>) -> 
         }
 
         if !batch.is_empty() {
+            // Logged by `make_room_for_append` when it refuses.
             if !snapshot::make_room_for_append(log, db, batch_bytes, batch.len())? {
-                ::log::error!(
-                    "sync: own log is full and could not be compacted — {} event(s) stay queued until compaction succeeds",
-                    count_outbox(db)?,
-                );
                 break;
             }
             let n = batch.len();
@@ -915,14 +912,6 @@ fn flush_outbox_batches(db: &Db, log: &EventLog, max_batches: Option<usize>) -> 
     }
 
     Ok(published)
-}
-
-fn count_outbox(db: &Db) -> AppResult<i64> {
-    let conn = db
-        .conn
-        .lock()
-        .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
-    Ok(conn.query_row("SELECT COUNT(*) FROM _pending_publish", [], |r| r.get(0))?)
 }
 
 // ---------------------------------------------------------------------------
@@ -3043,5 +3032,109 @@ mod tests {
         let expected: Vec<String> = (0..EVENTS).map(|i| format!("b{i}")).collect();
         assert_eq!(books, expected, "each event once, in queue order");
         assert!(logged.windows(2).all(|w| w[0].id < w[1].id));
+    }
+
+    /// Make every compaction of `device`'s log fail: a directory where its
+    /// snapshot belongs can be neither read nor replaced.
+    fn block_compaction(shared: &Path, device: &str) -> PathBuf {
+        let snap = shared.join("logs").join(format!("{device}.snapshot.json"));
+        fs::create_dir_all(snap.join("blocked")).unwrap();
+        snap
+    }
+
+    /// The fallback when compaction cannot run: the flush fills the log up
+    /// to the peer read caps and stops there, the rest waits in the outbox,
+    /// and the peer keeps reading everything that was written. Once
+    /// compaction works again the rest goes out and the peer ends identical.
+    #[test]
+    #[ignore = "large_log: runs in its own process, see the CI step 'Large sync log tests'"]
+    fn large_log_full_log_that_cannot_compact_stops_below_the_read_caps() {
+        const EVENTS: usize = 25_000;
+        let dir = TempDir::new().unwrap();
+        let shared = dir.path().join("shared");
+        fs::create_dir_all(shared.join("logs")).unwrap();
+        let a = device_on(&shared, &dir.path().join("a"), "dev-a");
+        let b = device_on(&shared, &dir.path().join("b"), "dev-b");
+        record_bulk(&a, 0..EVENTS, 0, true);
+        let blocker = block_compaction(&shared, "dev-a");
+
+        let published = flush_outbox(&a.db, &a.engine.own_log).unwrap();
+        let log_path = a.engine.own_log.path().to_path_buf();
+        let bytes = fs::metadata(&log_path).unwrap().len();
+        let lines = line_count(&log_path);
+        assert!(bytes <= super::super::log::MAX_LOG_FILE_BYTES);
+        assert!(lines <= super::super::log::MAX_LOG_EVENTS);
+        assert_eq!(lines, published);
+        assert!(published > 0 && published < EVENTS);
+        assert_eq!(outbox_len(&a.db), (EVENTS - published) as i64);
+        assert_eq!(
+            super::super::log::read_log_file(&log_path).unwrap().len(),
+            published,
+            "a peer can still read every event written"
+        );
+
+        // A tick still runs: it neither fails nor publishes past the caps,
+        // and the peer applies what is there.
+        a.engine.tick(&a.db).unwrap();
+        assert!(line_count(&log_path) <= super::super::log::MAX_LOG_EVENTS);
+        b.engine.tick(&b.db).unwrap();
+        assert_eq!(
+            b.conn_count("books"),
+            200,
+            "the peer applied the events that were written"
+        );
+
+        // Compaction works again: the next tick compacts, the one after
+        // drains the outbox, and the peer converges.
+        fs::remove_dir_all(&blocker).unwrap();
+        a.engine.tick(&a.db).unwrap();
+        a.engine.tick(&a.db).unwrap();
+        assert_eq!(outbox_len(&a.db), 0);
+        b.engine.tick(&b.db).unwrap();
+        assert_eq!(exported(&b.db), exported(&a.db));
+    }
+
+    impl Device {
+        fn conn_count(&self, table: &str) -> i64 {
+            self.db
+                .conn
+                .lock()
+                .unwrap()
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap()
+        }
+    }
+
+    /// While compaction keeps failing, a flush does not pay for a new full
+    /// attempt every time a write wakes it: ten flushes in a row, one
+    /// attempt. Every event is still published (the log is under the caps).
+    #[test]
+    fn flush_does_not_retry_a_failed_compaction_on_every_write() {
+        let dir = TempDir::new().unwrap();
+        let shared = dir.path().join("shared");
+        fs::create_dir_all(shared.join("logs")).unwrap();
+        let a = device_on(&shared, &dir.path().join("a"), "dev-a");
+        // Past the compaction event threshold, far under the read caps.
+        let entries = (0..snapshot::COMPACT_LOG_EVENT_THRESHOLD + 1)
+            .map(|i| {
+                (
+                    EventBody::BookStatusSet {
+                        book: format!("b{i}"),
+                        status: "reading".into(),
+                    },
+                    1_000 + i as i64,
+                )
+            })
+            .collect();
+        a.engine.own_log.append_batch_varied(entries).unwrap();
+        block_compaction(&shared, "dev-a");
+
+        for i in 0..10 {
+            record_local(&a, &[(10_000 + i, import(&format!("x{i}")))], true);
+            assert_eq!(flush_outbox(&a.db, &a.engine.own_log).unwrap(), 1);
+        }
+        let health = a.engine.own_log.compaction_health();
+        assert_eq!(health.attempts, 1);
+        assert_eq!(health.failures_in_a_row, 1);
     }
 }

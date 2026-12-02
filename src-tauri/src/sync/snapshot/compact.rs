@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 use ulid::Ulid;
@@ -27,13 +27,30 @@ impl Snapshot {
     /// path — which would silently corrupt compaction (the caller
     /// would proceed to truncate the source log against a snapshot
     /// that's no longer on disk).
+    ///
+    /// Refuses, before touching the disk, a snapshot larger than
+    /// `MAX_SNAPSHOT_BYTES`: every reader (peers, and this device's next
+    /// compaction reading its prior snapshot) rejects such a file, so writing
+    /// it would replace a readable snapshot with an unreadable one and let
+    /// compaction empty the log behind it. Refused, compaction fails and the
+    /// log keeps its events.
     pub fn write_atomic(&self, path: &Path) -> AppResult<()> {
+        self.write_atomic_capped(path, MAX_SNAPSHOT_BYTES)
+    }
+
+    pub(super) fn write_atomic_capped(&self, path: &Path, max_bytes: u64) -> AppResult<()> {
+        let bytes = serde_json::to_vec(self)
+            .map_err(|e| AppError::Other(format!("snapshot serialize: {e}")))?;
+        if bytes.len() as u64 > max_bytes {
+            return Err(AppError::Other(format!(
+                "SYNC_SNAPSHOT_TOO_LARGE: snapshot is {} bytes, over the {max_bytes}-byte limit readers accept; not written",
+                bytes.len()
+            )));
+        }
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
         let tmp = path.with_extension("snapshot.json.tmp");
-        let bytes = serde_json::to_vec(self)
-            .map_err(|e| AppError::Other(format!("snapshot serialize: {e}")))?;
         let mut f = fs::OpenOptions::new()
             .create(true)
             .write(true)
@@ -260,26 +277,42 @@ pub fn compact_own_log(
     let snap_path = shared_dir
         .join("logs")
         .join(format!("{}.snapshot.json", log_handle.device()));
-    record_outcome(fold_log_into_snapshot(&snap_path, log_handle, db))
+    attempt_compaction(&snap_path, log_handle, db)
 }
-
-/// Compactions that have failed back to back, across every caller (the
-/// tick, the outbox flush, the settings button). Reset by a success.
-static CONSECUTIVE_FAILURES: AtomicU32 = AtomicU32::new(0);
 
 /// From this many failures in a row the log line is an error: the own log
 /// is no longer being trimmed, and once it passes the peer read caps this
 /// device's edits stop reaching other devices.
 const FAILURES_BEFORE_ERROR: u32 = 3;
 
-/// Log a failed compaction with its reason and how many have failed in a row,
-/// so the app log says why the own log is not shrinking. No UI — this is the
-/// sync diagnostics the log already carries.
-fn record_outcome(result: AppResult<CompactReport>) -> AppResult<CompactReport> {
+/// After a failed compaction, how long the outbox flush skips its own
+/// attempts. Every local write wakes the flush, and an attempt dumps the
+/// whole library, so a compaction that keeps failing would otherwise cost a
+/// full dump (and an error line) per page turn. The tick still tries on its
+/// own schedule, and so does the settings button.
+const FLUSH_RETRY_AFTER: Duration = Duration::from_secs(60);
+
+/// Run one compaction of `log_handle` and keep its health up to date: count
+/// the attempt, reset the streak on success, and on failure log the reason
+/// with how many failed in a row, so the app log says why the own log is not
+/// shrinking. No UI — this is the sync diagnostics the log already carries.
+fn attempt_compaction(
+    snap_path: &Path,
+    log_handle: &EventLog,
+    db: &Db,
+) -> AppResult<CompactReport> {
+    log_handle.compaction_health().attempts += 1;
+    let result = fold_log_into_snapshot(snap_path, log_handle, db);
+    let mut health = log_handle.compaction_health();
     match &result {
-        Ok(_) => CONSECUTIVE_FAILURES.store(0, Ordering::Relaxed),
+        Ok(_) => {
+            health.failures_in_a_row = 0;
+            health.last_failure = None;
+        }
         Err(e) => {
-            let in_a_row = CONSECUTIVE_FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
+            health.failures_in_a_row += 1;
+            health.last_failure = Some(Instant::now());
+            let in_a_row = health.failures_in_a_row;
             if in_a_row >= FAILURES_BEFORE_ERROR {
                 log::error!(
                     "sync: compaction failed ({in_a_row} in a row, own log is not shrinking): {e}"
@@ -312,11 +345,14 @@ pub const MAX_APPEND_BATCH_EVENTS: usize = 1_000;
 /// queued, they reach the log in batches with compaction in between, and the
 /// log stays near the thresholds, far under the caps peers read with.
 ///
+/// After a failed compaction the flush does not try again for
+/// `FLUSH_RETRY_AFTER`; it goes straight to the cap check below.
+///
 /// Returns `false` when the batch must not be appended now: compaction did
 /// not bring the log far enough down and the append would push it past a
 /// peer read cap (`MAX_LOG_FILE_BYTES` / `MAX_LOG_EVENTS`), which would make
 /// every peer skip the whole file. The rows stay in the outbox for a later
-/// try; the compaction failure is already in the log.
+/// try.
 pub fn make_room_for_append(
     log_handle: &EventLog,
     db: &Db,
@@ -333,13 +369,15 @@ pub fn make_room_for_append(
         return Ok(true);
     }
 
-    // A failure is logged by `record_outcome`; whether to append anyway is
-    // decided on what is on disk afterwards, the same as after a success.
-    let _ = record_outcome(fold_log_into_snapshot(
-        &snapshot_path_beside(log_handle),
-        log_handle,
-        db,
-    ));
+    let backing_off = log_handle
+        .compaction_health()
+        .last_failure
+        .is_some_and(|at| at.elapsed() < FLUSH_RETRY_AFTER);
+    if !backing_off {
+        // A failure is logged by `attempt_compaction`; whether to append
+        // anyway is decided on what is on disk afterwards, as after a success.
+        let _ = attempt_compaction(&snapshot_path_beside(log_handle), log_handle, db);
+    }
 
     let bytes = log_bytes(path)?;
     let lines = match count_lines_bounded(path, MAX_LOG_EVENTS + 1) {
@@ -347,7 +385,13 @@ pub fn make_room_for_append(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
         Err(e) => return Err(e.into()),
     };
-    Ok(bytes + add_bytes <= MAX_LOG_FILE_BYTES && lines + add_events <= MAX_LOG_EVENTS)
+    let room = bytes + add_bytes <= MAX_LOG_FILE_BYTES && lines + add_events <= MAX_LOG_EVENTS;
+    if !room && !backing_off {
+        log::error!(
+            "sync: own log is full ({bytes} bytes, {lines} events) and could not be compacted; queued events wait in the outbox"
+        );
+    }
+    Ok(room)
 }
 
 fn log_bytes(path: &Path) -> AppResult<u64> {
