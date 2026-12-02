@@ -19,8 +19,8 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::time::SystemTime;
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Instant, SystemTime};
 
 use serde_json::{Map, Value};
 
@@ -37,6 +37,21 @@ pub struct EventLog {
     device: String,
     use_coordinator: bool,
     inner: Mutex<Inner>,
+    compaction: Mutex<CompactionHealth>,
+}
+
+/// How compacting this log has been going, kept with the log because each
+/// device compacts exactly one log. Read and written by
+/// `sync::snapshot::compact`.
+#[derive(Debug, Default)]
+pub struct CompactionHealth {
+    /// Compactions that failed back to back. Reset by a success.
+    pub failures_in_a_row: u32,
+    /// When the latest failure happened, so the outbox flush can wait a
+    /// while before paying for another full attempt.
+    pub last_failure: Option<Instant>,
+    /// Every compaction started on this log, successful or not.
+    pub attempts: u64,
 }
 
 struct Inner {
@@ -77,6 +92,7 @@ impl EventLog {
             device: device.to_string(),
             use_coordinator,
             inner: Mutex::new(Inner { last_id }),
+            compaction: Mutex::new(CompactionHealth::default()),
         })
     }
 
@@ -86,6 +102,12 @@ impl EventLog {
 
     pub fn device(&self) -> &str {
         &self.device
+    }
+
+    pub fn compaction_health(&self) -> MutexGuard<'_, CompactionHealth> {
+        self.compaction
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Hold the writer mutex while `f` runs, exposing the locked log
