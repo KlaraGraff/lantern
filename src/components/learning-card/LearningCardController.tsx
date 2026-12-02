@@ -338,7 +338,7 @@ export default function LearningCardController({
           providerProfileId: response.provenance?.profileId || null,
           model: response.provenance?.model || null,
         }).then(() => {
-          window.dispatchEvent(new CustomEvent("lookup-record-changed", { detail: { bookId, cfi: interaction.location } }));
+          window.dispatchEvent(new CustomEvent("lookup-record-changed", { detail: { bookId, cfi: interaction.location, word: interaction.text } }));
         }).catch(() => {});
       } catch (reason) {
         if (!active) return;
@@ -579,7 +579,7 @@ export default function LearningCardController({
         sourceLabel: vocabSourceLabel,
       });
       setCollected(true);
-      window.dispatchEvent(new CustomEvent("vocab-changed", { detail: { bookId, cfi: interaction.location } }));
+      window.dispatchEvent(new CustomEvent("vocab-changed", { detail: { bookId, cfi: interaction.location, word: interaction.text } }));
     }
   }, [bookId, coarsePointer, interaction, onAskAi, result, vocabSource, vocabSourceLabel]);
 

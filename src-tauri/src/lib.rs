@@ -1066,6 +1066,8 @@ pub fn run() {
             commands::word_marks::ensure_lookup_occurrence_mark,
             commands::word_marks::set_lookup_occurrence_mark_enabled,
             commands::word_marks::list_lookup_occurrence_marks,
+            commands::reader_marks::reader_marks_for_word,
+            commands::reader_marks::reader_marks_revision,
             commands::word_marks::clear_lookup_marks_for_book,
             commands::word_marks::list_word_forms,
             commands::word_marks::set_word_forms,
