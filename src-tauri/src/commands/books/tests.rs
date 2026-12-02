@@ -1539,6 +1539,42 @@ fn manual_move_rejects_missing_target_without_changing_order() {
 }
 
 #[test]
+fn manual_move_writes_only_the_rows_whose_position_changes() {
+    let (_dir, db) = setup();
+    for i in 0..200 {
+        insert_book_with_ts(&db, &format!("b{i:03}"), "reading", 1000 + i);
+    }
+    // First move gives every book a stored position.
+    super::query::move_book_in_manual_order(&db, "b000", "b199", false, false).unwrap();
+    db.conn
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "CREATE TEMP TABLE order_writes (n INTEGER);
+             CREATE TEMP TRIGGER count_order_updates AFTER UPDATE ON book_manual_order
+             BEGIN INSERT INTO order_writes VALUES (1); END;
+             CREATE TEMP TRIGGER count_order_inserts AFTER INSERT ON book_manual_order
+             BEGIN INSERT INTO order_writes VALUES (1); END;",
+        )
+        .unwrap();
+    // Swap two neighbours in the middle of the shelf: two rows change.
+    super::query::move_book_in_manual_order(&db, "b100", "b101", false, false).unwrap();
+    let writes: i64 = db
+        .conn
+        .lock()
+        .unwrap()
+        .query_row("SELECT COUNT(*) FROM order_writes", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(writes, 2);
+    let ordered = super::query::query_books_sorted(&db, None, None, None, None, 200, true).unwrap();
+    let ids: Vec<&str> = ordered.books.iter().map(|book| book.id.as_str()).collect();
+    // Shelf runs newest first (…, b101, b100, …); b100 now sits before b101.
+    let at = ids.iter().position(|id| *id == "b100").unwrap();
+    assert_eq!(&ids[at..at + 2], ["b100", "b101"]);
+    assert_eq!(ids.len(), 200);
+}
+
+#[test]
 fn pagination_no_more_pages() {
     let (_dir, db) = setup();
     for i in 0..3 {
