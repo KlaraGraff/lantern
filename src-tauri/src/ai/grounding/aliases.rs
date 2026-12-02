@@ -36,6 +36,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
 
+use super::paid;
 use super::segment::is_cjk;
 use crate::ai::router::{self, AiRequestPurpose, AiRetryMode};
 use crate::commands::ai::ChatMessage;
@@ -1139,6 +1140,10 @@ fn evaluate_attempt(
 /// of silently retrying forever.
 const MAX_BUILD_ATTEMPTS: u32 = 3;
 
+/// The output cap the build call asks for. Part of what its cached reply is
+/// keyed on (`paid::input_sha256`), so it lives in one place.
+const BUILD_MAX_TOKENS: u32 = 2_000;
+
 /// Shared by both callers below: the automatic trigger passes `origin =
 /// "auto"`, the reader's own rebuild button passes `origin = "user"`.
 ///
@@ -1185,7 +1190,7 @@ async fn attempt_build<R: Runtime>(
         db,
         secrets,
         messages,
-        Some(2_000),
+        Some(BUILD_MAX_TOKENS),
         AiRequestPurpose::BackgroundAnalysis,
         AiRetryMode::Automatic,
         None,
@@ -1243,11 +1248,33 @@ async fn run_build_pass<R: Runtime>(
     let (title, author, language) = book_meta(&db.reader(), book_id)?;
     let summaries = section_summaries(&db.reader(), book_id)?;
     let messages = build_messages(&title, &author, language.as_deref(), &summaries);
+    let key = paid::keyer(db, paid::Kind::PersonAliases, None)
+        .map(|keyer| keyer.key(&messages, Some(BUILD_MAX_TOKENS)));
+
+    // The automatic pass runs on every index update, with the same summaries
+    // as last time unless the book changed; a reply already paid for is
+    // judged again exactly as a fresh one would be, and used if it still
+    // commits. The reader's own rebuild button always asks afresh — handing
+    // back the same reply would make it do nothing.
+    if let Some(key) = key.as_ref().filter(|_| origin == "auto") {
+        let conn = db
+            .conn
+            .lock()
+            .map_err(|error| AppError::Other(error.to_string()))?;
+        if let Some(reply) = paid::lookup(&conn, book_id, key)? {
+            if let AttemptResult::Parsed(AttemptOutcome::Commit(rows)) =
+                classify_reply(&conn, db, book_id, &reply)?
+            {
+                commit_auto_aliases(&conn, book_id, &rows)?;
+                return Ok(0);
+            }
+        }
+    }
 
     let mut attempt = 0u32;
     loop {
         attempt += 1;
-        let (_, result) = attempt_build(app, db, secrets, book_id, origin, &messages).await?;
+        let (reply, result) = attempt_build(app, db, secrets, book_id, origin, &messages).await?;
         match result {
             // Deliberately no write at all on either failing branch — not even
             // `clear_auto_aliases`. That call only ever runs in the `Commit`
@@ -1276,33 +1303,50 @@ async fn run_build_pass<R: Runtime>(
                     .conn
                     .lock()
                     .map_err(|error| AppError::Other(error.to_string()))?;
-                clear_auto_aliases(&conn, book_id)?;
-                let now = chrono::Utc::now().timestamp_millis();
-                for (canonical, alias, mentions) in &rows {
-                    let id = uuid::Uuid::new_v4().to_string();
-                    // DO NOTHING, not DO UPDATE: the only way this can
-                    // conflict, right after `clear_auto_aliases` wiped every
-                    // prior `'auto'` row, is a `'user'` row already sitting
-                    // on this exact (alias, canonical) pair — and a reader's
-                    // own correction must never be overwritten by a fresh
-                    // guess that happens to land on the same words.
-                    //
-                    // `kind` is always 'name' here: the model is asked for
-                    // people's names, not descriptions of them, and
-                    // 'description' rows only ever come from a reader
-                    // teaching one by hand (`add_person_alias`) — this pass
-                    // has no path that could produce one.
-                    conn.execute(
-                        "INSERT INTO book_person_aliases (id, book_id, canonical, alias, source, mentions, created_at, kind, source_query)
-                         VALUES (?1, ?2, ?3, ?4, 'auto', ?5, ?6, 'name', NULL)
-                         ON CONFLICT(book_id, alias, canonical) DO NOTHING",
-                        params![id, book_id, canonical, alias, mentions, now],
+                commit_auto_aliases(&conn, book_id, &rows)?;
+                if let Some(key) = &key {
+                    paid::store(&conn, book_id, key, &reply)?;
+                    paid::keep_only(
+                        &conn,
+                        book_id,
+                        paid::Kind::PersonAliases,
+                        std::slice::from_ref(&key.input_sha256),
                     )?;
                 }
                 return Ok(attempt);
             }
         }
     }
+}
+
+/// Replace the book's automatic aliases with one committed reply's rows.
+fn commit_auto_aliases(
+    conn: &Connection,
+    book_id: &str,
+    rows: &[(String, String, i64)],
+) -> AppResult<()> {
+    clear_auto_aliases(conn, book_id)?;
+    let now = chrono::Utc::now().timestamp_millis();
+    for (canonical, alias, mentions) in rows {
+        let id = uuid::Uuid::new_v4().to_string();
+        // DO NOTHING, not DO UPDATE: the only way this can conflict, right
+        // after `clear_auto_aliases` wiped every prior `'auto'` row, is a
+        // `'user'` row already sitting on this exact (alias, canonical) pair —
+        // and a reader's own correction must never be overwritten by a fresh
+        // guess that happens to land on the same words.
+        //
+        // `kind` is always 'name' here: the model is asked for people's names,
+        // not descriptions of them, and 'description' rows only ever come from
+        // a reader teaching one by hand (`add_person_alias`) — this pass has
+        // no path that could produce one.
+        conn.execute(
+            "INSERT INTO book_person_aliases (id, book_id, canonical, alias, source, mentions, created_at, kind, source_query)
+             VALUES (?1, ?2, ?3, ?4, 'auto', ?5, ?6, 'name', NULL)
+             ON CONFLICT(book_id, alias, canonical) DO NOTHING",
+            params![id, book_id, canonical, alias, mentions, now],
+        )?;
+    }
+    Ok(())
 }
 
 /// The book a build pass is currently running for. Unlike `context.rs`'s

@@ -51,6 +51,7 @@ for (const consumer of ["notes", "anchors"]) {
       setNotes: (notes: any[]) => { published = notes; }, setFailed() {}, setLoading() {},
       isTextBook: false, supportsManualAnnotations: true, supportsWordMarkers: false,
       viewRef: { current: {} }, markerSnapshotRef: { current: null as any },
+      repaintGate: { begin() {}, shouldPaint: () => true, reset() {} },
       applyAnnotations: async () => {}, applyFoliateMarkerStyles() {}, applyPassiveVocabAnnotations() {},
     };
     const file = consumer === "notes" ? "src/components/ReaderNotesPanel.tsx" : "src/pages/reader/useFoliateAnnotations.ts";

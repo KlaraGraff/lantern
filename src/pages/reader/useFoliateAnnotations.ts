@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useState,
   type Dispatch,
   type MutableRefObject,
   type SetStateAction,
@@ -16,6 +17,7 @@ import {
   applyWordMarks,
   classifySelection,
   contextForRange,
+  createRepaintGate,
   normalizeInteractionText,
   textRangeWithinRange,
   viewportRectForRange,
@@ -1164,6 +1166,10 @@ export function useFoliateAnnotations({
       // word renders in a different face from the sentence around it.
       getFontFamily(readerSettingsRef.current.font, readerSettingsRef.current.cjkFont),
     );
+    // Most words have no exception, and computing a CFI for every match just
+    // to look it up in an empty set was a large share of a repaint.
+    const exceptions = wordMarkExceptionsRef.current;
+    const wordsWithExceptions = new Set(Array.from(exceptions, (key) => key.slice(0, key.indexOf("\0"))));
     for (const { doc, index } of view.renderer?.getContents?.() ?? []) {
       if (!doc || typeof index !== "number") continue;
       installCustomFontFacesInDocument(doc);
@@ -1173,8 +1179,9 @@ export function useFoliateAnnotations({
         "lantern-word-marks",
         undefined,
         (word, range) => {
-          const location = view.getCFI(index, range);
-          return !wordMarkExceptionsRef.current.has(`${word}\0${location}`);
+          if (!wordsWithExceptions.has(word)) return true;
+          const location = view.getCFI(index, range());
+          return !exceptions.has(`${word}\0${location}`);
         },
         css,
       );
@@ -1184,12 +1191,17 @@ export function useFoliateAnnotations({
 
   const annotationRequestRef = useRef<AbortController | null>(null);
   useEffect(() => () => { annotationRequestRef.current?.abort(); }, [bookId]);
+  const [repaintGate] = useState(createRepaintGate);
 
-  const refreshAnnotations = useCallback(async (reapplyVisible = false) => {
+  // `onlyIfChanged`: skip the repaint when the four lists come back exactly as
+  // last painted. Getting focus back is the common case — nothing changed, and
+  // a full-chapter repaint for it was a visible stall.
+  const refreshAnnotations = useCallback(async (reapplyVisible = false, onlyIfChanged = false) => {
     if (isTextBook || !bookId || !viewRef.current || !supportsManualAnnotations) return;
     annotationRequestRef.current?.abort();
     const request = new AbortController();
     annotationRequestRef.current = request;
+    repaintGate.begin(onlyIfChanged);
     const view = viewRef.current;
     const [highlights, vocab, lookupOccurrences, noteAnchors] = await Promise.all([
       invoke<Highlight[]>("list_highlights", { bookId }),
@@ -1204,6 +1216,7 @@ export function useFoliateAnnotations({
         .catch(() => [] as NoteAnchorMark[]),
     ]);
     if (request.signal.aborted || noteAnchors === null || viewRef.current !== view) return;
+    if (!repaintGate.shouldPaint([highlights, vocab, lookupOccurrences, noteAnchors], onlyIfChanged)) return;
     markerSnapshotRef.current = { highlights, vocab, lookupOccurrences, noteAnchors };
     await applyAnnotations(reapplyVisible);
     applyFoliateMarkerStyles();
@@ -1214,6 +1227,7 @@ export function useFoliateAnnotations({
     applyPassiveVocabAnnotations,
     bookId,
     isTextBook,
+    repaintGate,
     supportsManualAnnotations,
     supportsWordMarkers,
     viewRef,
@@ -1341,9 +1355,10 @@ export function useFoliateAnnotations({
     continuousHighlightRenderedRef.current = null;
     navigationFlashRef.current.clear();
     markerSnapshotRef.current = null;
+    repaintGate.reset();
     wordMarkWordsRef.current = [];
     wordMarkExceptionsRef.current.clear();
-  }, [viewRef]);
+  }, [repaintGate, viewRef]);
 
   useEffect(() => {
     const refreshFonts = async (event: Event) => {
@@ -1504,13 +1519,14 @@ export function useFoliateAnnotations({
     window.addEventListener("vocab-changed", refresh);
     window.addEventListener("highlight-changed", refresh);
     window.addEventListener("note-changed", refresh);
-    window.addEventListener("focus", refresh);
+    const refreshIfChanged = () => { refreshAnnotations(false, true).catch(() => {}); };
+    window.addEventListener("focus", refreshIfChanged);
     return () => {
       window.removeEventListener("lookup-record-changed", refresh);
       window.removeEventListener("vocab-changed", refresh);
       window.removeEventListener("highlight-changed", refresh);
       window.removeEventListener("note-changed", refresh);
-      window.removeEventListener("focus", refresh);
+      window.removeEventListener("focus", refreshIfChanged);
     };
   }, [bookId, refreshAnnotations]);
 

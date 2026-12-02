@@ -208,6 +208,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     ),
     (84, include_str!("../migrations/084_weave.sql")),
     (85, include_str!("../migrations/085_vocab_confirmed_at.sql")),
+    (86, include_str!("../migrations/086_paid_ai_results.sql")),
 ];
 
 fn register_sqlite_vec() {
@@ -1427,6 +1428,54 @@ mod tests {
             .unwrap();
         Db::run_migrations_up_to(&conn, 8).unwrap();
         conn
+    }
+
+    /// Migration 086 on a library that still has the vec0 chunk-vector table,
+    /// with rows in it — every library before this migration has one. The
+    /// DROP has to go through the sqlite-vec module and take its shadow
+    /// tables along; a failure here is an app that does not start.
+    #[test]
+    fn test_migration_086_drops_a_populated_vec0_chunk_table() {
+        register_sqlite_vec();
+        let dir = TempDir::new().unwrap();
+        let conn = Connection::open(dir.path().join(DB_FILE_NAME)).unwrap();
+        conn.execute_batch("PRAGMA journal_mode=WAL;").unwrap();
+        Db::run_migrations_up_to(&conn, 85).unwrap();
+        conn.execute_batch(
+            "CREATE VIRTUAL TABLE book_chunk_vectors USING vec0(
+                 chunk_id TEXT PRIMARY KEY,
+                 book_id TEXT,
+                 embedding float[3]
+             );
+             INSERT INTO book_chunk_vectors (chunk_id, book_id, embedding)
+                 VALUES ('c1', 'b1', '[0.1, 0.2, 0.3]'), ('c2', 'b1', '[0.3, 0.2, 0.1]');",
+        )
+        .unwrap();
+        let vector_tables = |conn: &Connection| -> i64 {
+            conn.query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'book_chunk_vectors%'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+        };
+        assert!(
+            vector_tables(&conn) > 1,
+            "vec0 keeps shadow tables beside it"
+        );
+
+        Db::run_migrations_up_to(&conn, 86).unwrap();
+        assert_eq!(
+            vector_tables(&conn),
+            0,
+            "the table and every shadow table are gone"
+        );
+        let version: i64 = conn
+            .query_row("SELECT MAX(version) FROM schema_version", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(version, 86);
     }
 
     /// Migration 085 on a library that already has words: saved words are
