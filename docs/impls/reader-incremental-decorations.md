@@ -1,6 +1,6 @@
 # 阅读器装饰改成增量：实现计划（性能包 5）
 
-状态：草稿，待规划线程审。依据：`docs/reviews/performance-architecture-review-2026-12-02.md` 第四节、第五节第 5 步；执行包「包 5」；包 1 结果（PR #201，main `d7357c2`）。没有界面变化，不需要设计提示词。
+状态：规划线程 12-02 审过通过，审阅意见已并入下面「§7 审阅后的修改」，与正文冲突时以 §7 为准。依据：`docs/reviews/performance-architecture-review-2026-12-02.md` 第四节、第五节第 5 步；执行包「包 5」；包 1 结果（PR #201，main `d7357c2`）。没有界面变化，不需要设计提示词。
 
 ## 0. 现在慢在哪（包 1 之后，云端 Chromium，同一台机器）
 
@@ -163,3 +163,22 @@
 原始日志：`/mnt/project-files/perf-review-2026-12-01/results/5-raw/before/`。
 
 合并后给本机验证线程一张交接单：Mac headless WebKit 重跑四个 `marks` 探针。
+
+## 7. 审阅后的修改（规划线程 12-02，以此为准）
+
+全文：`/mnt/project-files/perf-review-2026-12-01/results/5-plan-review.md`。
+
+1. **通知带词 + `reader_marks_for_word`：通过**，替换「只加事件载荷」。条件：
+   - Rust 契约测试：查词路上每个写命令（`save_lookup_record`、`ensure_word_mark_rule`、`ensure_lookup_occurrence_mark`、收词、改熟练度）之后，通知里那个词经 `reader_marks_for_word` 取回的行，必须盖住六个列表前后对比的全部变化。用例含变形词（查 ran、规则记成 run）、大小写、撇号、连字符。
+   - 仓的按词取数和整份重取排成一条队，不并发。
+   - `reader_marks_revision` 的取数范围和六个列表的 WHERE 逐一相同（共用 SQL 条件）；测试矩阵覆盖六张表的增、删、每种会改变画面的改。发现哪条写路径不更新 `updated_at`，先报规划线程，不在 revision 里打补丁。
+   - 两条命令放新文件 `src-tauri/src/commands/reader_marks.rs`。
+2. **淡出不退步**：revision 里加「所有带标记的词的 `min(unaided, 4)` 之和」，只在可能换档时变。**换章时也查一次 revision**，变了才 `loadAll`，再按差异画。
+3. **释义层**：不按词增量，但探针分两种报数：A 查一个不改变生词的词；B 查一个落在当前屏的新词（被动释义开）。普通章节 A、B ≤ 50 ms；超大章节 A ≤ 50 ms、B ≤ 100 ms。签名没变整层跳过作快路径；B 达不到时改成「算出该装的，和已装的比，只动差异；候选所在屏缓存，先量后改」，`passive-vocab.ts` 为此可以改。
+4. **兜底开关改用设置表的键**（不用 localStorage）：`reader_incremental_decorations`，不加界面，默认增量，设成 `false` 全部整章重画。
+5. 必须补：
+   - `getVisibleRange` 只复用内部临时 Range，返回值必须是新对象（外面留着 `lastLocation.range`）；`bisectNode` 同理。
+   - 分片：每次 `relocate` 时还有没画的段落，先同步画完可见页；验收页数和当前页首字在分片期间不变，会改字宽的样式不分片；量超大章节分片期间最长帧，若每片都引发整章重排就减少片数或只先画前后几页。
+   - 探针按真实流程发两个通知（`lookup-record-changed` 之后 `word-mark-changed`），改前改后都这样量。
+   - 同一个词间隔很近的通知合并成一次取数、一次绘制。
+   - DOM 比对测试加固定种子的随机序列（《荒凉山庄》那一章，≥ 200 步加词、删词、改例外，隔若干步和整章重画比）；手写用例含相邻两词先后加、删了再加回、大小写变体、撇号、连字符。
