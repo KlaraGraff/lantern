@@ -1,7 +1,9 @@
 use rusqlite::{params, Connection};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LockResult, Mutex, MutexGuard, Once, TryLockError, TryLockResult};
+use std::time::{Duration, Instant};
 
 use crate::error::{AppError, AppResult};
 
@@ -262,24 +264,62 @@ pub fn register_unicode_lower(conn: &Connection) -> AppResult<()> {
 ///
 /// `lock` and `try_lock` keep `std::sync::Mutex`'s signatures so existing
 /// callers compile unchanged; `lock` never returns `Err`.
-pub struct ConnMutex(Mutex<Connection>);
+///
+/// The mutex is not fair: a thread that just unlocked can take it straight
+/// back before a blocked waiter wakes. A background loop that commits a batch
+/// and locks again would therefore starve the UI for as long as it runs, so
+/// `lock` counts the threads blocked on it and a batch loop calls
+/// `yield_to_waiters` between batches (see there).
+pub struct ConnMutex {
+    conn: Mutex<Connection>,
+    waiters: AtomicUsize,
+}
+
+/// Longest `yield_to_waiters` holds a background loop back. Bounds how long
+/// a stream of foreground writes can delay the background work; each
+/// foreground write is short, so this is rarely reached.
+const YIELD_TO_WAITERS_MAX: Duration = Duration::from_millis(100);
 
 impl ConnMutex {
     pub fn new(conn: Connection) -> Self {
-        Self(Mutex::new(conn))
+        Self {
+            conn: Mutex::new(conn),
+            waiters: AtomicUsize::new(0),
+        }
     }
 
     pub fn lock(&self) -> LockResult<MutexGuard<'_, Connection>> {
-        Ok(self
-            .0
+        if let Ok(guard) = self.try_lock() {
+            return Ok(guard);
+        }
+        self.waiters.fetch_add(1, Ordering::SeqCst);
+        let guard = self
+            .conn
             .lock()
-            .unwrap_or_else(|poisoned| self.recover(poisoned.into_inner())))
+            .unwrap_or_else(|poisoned| self.recover(poisoned.into_inner()));
+        self.waiters.fetch_sub(1, Ordering::SeqCst);
+        Ok(guard)
     }
 
     pub fn try_lock(&self) -> TryLockResult<MutexGuard<'_, Connection>> {
-        match self.0.try_lock() {
+        match self.conn.try_lock() {
             Err(TryLockError::Poisoned(poisoned)) => Ok(self.recover(poisoned.into_inner())),
             other => other,
+        }
+    }
+
+    /// Let threads blocked in `lock` go first. A background loop that works
+    /// in batches calls this after dropping its guard and before locking
+    /// again; without it the loop usually wins the lock back at once and a
+    /// UI write waits for the whole run instead of one batch. Returns as
+    /// soon as no one is waiting, or after `YIELD_TO_WAITERS_MAX`.
+    pub fn yield_to_waiters(&self) {
+        if self.waiters.load(Ordering::SeqCst) == 0 {
+            return;
+        }
+        let started = Instant::now();
+        while self.waiters.load(Ordering::SeqCst) > 0 && started.elapsed() < YIELD_TO_WAITERS_MAX {
+            std::thread::sleep(Duration::from_micros(200));
         }
     }
 
@@ -290,7 +330,7 @@ impl ConnMutex {
                 log::error!("db: rollback after poisoned mutex failed: {e}");
             }
         }
-        self.0.clear_poison();
+        self.conn.clear_poison();
         guard
     }
 }
@@ -955,6 +995,48 @@ mod tests {
             .query_row("SELECT 1", [], |r| r.get(0))
             .unwrap();
         assert_eq!(one, 1);
+    }
+
+    /// A batch loop that calls `yield_to_waiters` between batches lets a
+    /// queued writer in after the batch in progress, instead of winning the
+    /// unfair mutex back for its whole run. Counts batches, not milliseconds,
+    /// so scheduler noise cannot flip it.
+    #[test]
+    fn yield_to_waiters_lets_a_queued_writer_in_after_one_batch() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        use std::time::Duration;
+
+        let conn = Arc::new(ConnMutex::new(Connection::open_in_memory().unwrap()));
+        let batches = Arc::new(AtomicUsize::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        let background = {
+            let (conn, batches, stop) = (Arc::clone(&conn), Arc::clone(&batches), Arc::clone(&stop));
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::SeqCst) && batches.load(Ordering::SeqCst) < 200 {
+                    let guard = conn.lock().unwrap();
+                    std::thread::sleep(Duration::from_millis(10));
+                    drop(guard);
+                    batches.fetch_add(1, Ordering::SeqCst);
+                    conn.yield_to_waiters();
+                }
+            })
+        };
+        while batches.load(Ordering::SeqCst) < 2 {
+            std::thread::yield_now();
+        }
+        let mut worst = 0;
+        for _ in 0..10 {
+            let before = batches.load(Ordering::SeqCst);
+            drop(conn.lock().unwrap());
+            worst = worst.max(batches.load(Ordering::SeqCst) - before);
+        }
+        stop.store(true, Ordering::SeqCst);
+        background.join().unwrap();
+        assert!(
+            worst <= 2,
+            "a queued writer waited through {worst} background batches"
+        );
+        assert_eq!(conn.waiters.load(Ordering::SeqCst), 0);
     }
 
     /// How long a library-list read waits while a background pass holds a
