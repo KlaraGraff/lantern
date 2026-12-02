@@ -1,13 +1,15 @@
 use std::fs;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use rusqlite::Connection;
 use ulid::Ulid;
 
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
-use crate::sync::{log::EventLog, merge};
+use crate::sync::log::{EventLog, MAX_LOG_EVENTS, MAX_LOG_FILE_BYTES};
+use crate::sync::merge;
 
 use super::apply::dump_state;
 use super::rows::{CompactReport, Snapshot};
@@ -255,14 +257,118 @@ pub fn compact_own_log(
     log_handle: &EventLog,
     db: &Db,
 ) -> AppResult<CompactReport> {
+    let snap_path = shared_dir
+        .join("logs")
+        .join(format!("{}.snapshot.json", log_handle.device()));
+    record_outcome(fold_log_into_snapshot(&snap_path, log_handle, db))
+}
+
+/// Compactions that have failed back to back, across every caller (the
+/// tick, the outbox flush, the settings button). Reset by a success.
+static CONSECUTIVE_FAILURES: AtomicU32 = AtomicU32::new(0);
+
+/// From this many failures in a row the log line is an error: the own log
+/// is no longer being trimmed, and once it passes the peer read caps this
+/// device's edits stop reaching other devices.
+const FAILURES_BEFORE_ERROR: u32 = 3;
+
+/// Log a failed compaction with its reason and how many have failed in a row,
+/// so the app log says why the own log is not shrinking. No UI — this is the
+/// sync diagnostics the log already carries.
+fn record_outcome(result: AppResult<CompactReport>) -> AppResult<CompactReport> {
+    match &result {
+        Ok(_) => CONSECUTIVE_FAILURES.store(0, Ordering::Relaxed),
+        Err(e) => {
+            let in_a_row = CONSECUTIVE_FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
+            if in_a_row >= FAILURES_BEFORE_ERROR {
+                log::error!(
+                    "sync: compaction failed ({in_a_row} in a row, own log is not shrinking): {e}"
+                );
+            } else {
+                log::warn!("sync: compaction failed ({in_a_row} in a row): {e}");
+            }
+        }
+    }
+    result
+}
+
+/// Snapshot path that belongs to `log`: `<shared>/logs/<device>.jsonl` sits
+/// next to `<shared>/logs/<device>.snapshot.json`.
+fn snapshot_path_beside(log: &EventLog) -> PathBuf {
+    log.path()
+        .with_file_name(format!("{}.snapshot.json", log.device()))
+}
+
+/// Largest batch the outbox flush hands to one append, in bytes. Half the
+/// byte threshold, so one batch on top of an empty log never trips it.
+pub const MAX_APPEND_BATCH_BYTES: u64 = COMPACT_LOG_BYTE_THRESHOLD / 2;
+/// Largest batch the outbox flush hands to one append, in events.
+pub const MAX_APPEND_BATCH_EVENTS: usize = 1_000;
+
+/// Make room in the own log for an append of `add_bytes` / `add_events`.
+///
+/// If the log plus the batch would cross a compaction threshold, compact
+/// first — so however many events a command or a long offline stretch
+/// queued, they reach the log in batches with compaction in between, and the
+/// log stays near the thresholds, far under the caps peers read with.
+///
+/// Returns `false` when the batch must not be appended now: compaction did
+/// not bring the log far enough down and the append would push it past a
+/// peer read cap (`MAX_LOG_FILE_BYTES` / `MAX_LOG_EVENTS`), which would make
+/// every peer skip the whole file. The rows stay in the outbox for a later
+/// try; the compaction failure is already in the log.
+pub fn make_room_for_append(
+    log_handle: &EventLog,
+    db: &Db,
+    add_bytes: u64,
+    add_events: usize,
+) -> AppResult<bool> {
+    let path = log_handle.path();
+    let bytes = log_bytes(path)?;
+    let lines = count_lines_bounded(path, COMPACT_LOG_EVENT_THRESHOLD + 1).unwrap_or_default();
+    if lines == 0
+        || (bytes + add_bytes <= COMPACT_LOG_BYTE_THRESHOLD
+            && lines + add_events <= COMPACT_LOG_EVENT_THRESHOLD)
+    {
+        return Ok(true);
+    }
+
+    // A failure is logged by `record_outcome`; whether to append anyway is
+    // decided on what is on disk afterwards, the same as after a success.
+    let _ = record_outcome(fold_log_into_snapshot(
+        &snapshot_path_beside(log_handle),
+        log_handle,
+        db,
+    ));
+
+    let bytes = log_bytes(path)?;
+    let lines = match count_lines_bounded(path, MAX_LOG_EVENTS + 1) {
+        Ok(n) => n,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(e) => return Err(e.into()),
+    };
+    Ok(bytes + add_bytes <= MAX_LOG_FILE_BYTES && lines + add_events <= MAX_LOG_EVENTS)
+}
+
+fn log_bytes(path: &Path) -> AppResult<u64> {
+    match fs::metadata(path) {
+        Ok(m) => Ok(m.len()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(0),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn fold_log_into_snapshot(
+    snap_path: &Path,
+    log_handle: &EventLog,
+    db: &Db,
+) -> AppResult<CompactReport> {
     let local_state = {
         let conn = db.reader();
         dump_state(&conn)?
     };
     let device = log_handle.device().to_string();
-    let snap_path = shared_dir
-        .join("logs")
-        .join(format!("{device}.snapshot.json"));
+    let snap_path = snap_path.to_path_buf();
 
     let pre_log_size = fs::metadata(log_handle.path())
         .map(|m| m.len() as i64)
