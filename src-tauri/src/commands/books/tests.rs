@@ -1009,6 +1009,8 @@ fn test_list_books_returns_format() {
                 updated_at: row.get(18)?,
                 available: true,
                 file_missing: false,
+                has_cover: false,
+                cover_thumb: None,
                 cover_data: None,
             })
         })
@@ -1187,7 +1189,7 @@ fn test_get_book_returns_format() {
             source_file_path: row.get(9)?, source_sha256: row.get(10)?, conversion_version: row.get::<_, Option<i32>>(11)?.unwrap_or(0),
             preparation_state: row.get(19)?, preparation_error: row.get(20)?,
             genre: row.get(12)?, pages: row.get(13)?, status: row.get(14)?, progress: row.get(15)?, current_cfi: row.get(16)?,
-            created_at: row.get(17)?, updated_at: row.get(18)?, available: true, file_missing: false, cover_data: None,
+            created_at: row.get(17)?, updated_at: row.get(18)?, available: true, file_missing: false, has_cover: false, cover_thumb: None, cover_data: None,
         }),
     ).unwrap();
 
@@ -1220,6 +1222,8 @@ fn converted_book(id: &str, state: &str) -> Book {
         updated_at: 1,
         available: false,
         file_missing: false,
+        has_cover: false,
+        cover_thumb: None,
         cover_data: None,
     }
 }
@@ -1461,7 +1465,8 @@ fn manual_order_persists_across_pages_and_leaves_recent_order_untouched() {
         insert_book_with_ts(&db, &format!("b{i}"), "reading", 1000 + i);
     }
     super::query::move_book_in_manual_order(&db, "b0", "b3", false, false).unwrap();
-    let page1 = super::query::query_books_sorted(&db, None, None, None, None, 3, true).unwrap();
+    let page1 =
+        super::query::query_books_sorted(&db, None, None, None, None, 3, true, false).unwrap();
     let page2 = super::query::query_books_sorted(
         &db,
         None,
@@ -1470,6 +1475,7 @@ fn manual_order_persists_across_pages_and_leaves_recent_order_untouched() {
         page1.next_cursor.as_deref(),
         3,
         true,
+        false,
     )
     .unwrap();
     let ids: Vec<&str> = page1
@@ -1490,7 +1496,8 @@ fn manual_order_persists_across_pages_and_leaves_recent_order_untouched() {
         ["b4", "b3", "b2", "b1", "b0"]
     );
     insert_book_with_ts(&db, "new", "reading", 2000);
-    let ordered = super::query::query_books_sorted(&db, None, None, None, None, 10, true).unwrap();
+    let ordered =
+        super::query::query_books_sorted(&db, None, None, None, None, 10, true, false).unwrap();
     assert_eq!(ordered.books.last().unwrap().id, "new");
 }
 
@@ -1503,7 +1510,8 @@ fn moving_from_recent_uses_the_visible_order_even_when_manual_order_exists() {
     super::query::move_book_in_manual_order(&db, "b0", "b3", false, false).unwrap();
     super::query::move_book_in_manual_order(&db, "b1", "b4", false, true).unwrap();
 
-    let manual = super::query::query_books_sorted(&db, None, None, None, None, 10, true).unwrap();
+    let manual =
+        super::query::query_books_sorted(&db, None, None, None, None, 10, true, false).unwrap();
     assert_eq!(
         manual
             .books
@@ -1717,7 +1725,7 @@ fn pagination_collection_with_cursor() {
 /// otherwise an empty page is technically valid but bitmap output
 /// could be all-white in a way that depends on background fill
 /// semantics we don't want to depend on.
-fn write_fixture_pdf(path: &std::path::Path) {
+pub(super) fn write_fixture_pdf(path: &std::path::Path) {
     use lopdf::content::{Content, Operation};
     use lopdf::{dictionary, Document, Object, Stream};
 
@@ -1799,7 +1807,10 @@ fn do_import_pdf_populates_cover_data() {
     let sync = SyncWriter::new("dev-A".into());
     let book = do_import_pdf(pdf.to_str().unwrap(), &db, &sync).unwrap();
     assert_eq!(book.format, "pdf");
-    assert!(book.cover_data.is_some(), "cover_data should be populated");
+    assert!(
+        book.has_cover && book.cover_thumb.is_some(),
+        "cover stored with a thumbnail"
+    );
 
     let conn = db.conn.lock().unwrap();
     let stored: Option<Vec<u8>> = conn

@@ -1,6 +1,6 @@
 use super::format::{detect_import_format, source_sha256, unsupported_format, ImportFormat};
 use super::pdf::extract_pdf;
-use super::query::{cover_blob_to_data_uri, resolve_book_paths};
+use super::query::resolve_book_paths;
 use super::*;
 
 /// Sanitize a book title into a safe filename slug.
@@ -120,9 +120,8 @@ pub(crate) fn do_import_epub(file_path: &str, db: &Db, sync: &SyncWriter) -> App
 
     let now = chrono::Utc::now().timestamp_millis();
     let rel_file_path = format!("books/{}", filename);
-    let cover_data_b64 = metadata.cover_data.as_deref().map(cover_blob_to_data_uri);
 
-    let book = Book {
+    let mut book = Book {
         id: book_id,
         title: metadata.title,
         author: metadata.author,
@@ -146,23 +145,26 @@ pub(crate) fn do_import_epub(file_path: &str, db: &Db, sync: &SyncWriter) -> App
         updated_at: now,
         available: true,
         file_missing: false,
-        cover_data: cover_data_b64,
+        has_cover: false,
+        cover_thumb: None,
+        cover_data: None,
     };
 
     // `original_title`/`original_author` capture what this import actually
     // used (dc:title/dc:creator, or the fallback) so a future "revert AI
     // cleanup" action has a baseline that doesn't require re-parsing the
     // source file.
+    let (original_title, original_author) = (book.title.clone(), book.author.clone());
     do_insert_book(
-        &book,
-        metadata.cover_data.as_deref(),
+        &mut book,
+        metadata.cover_data,
         db,
         sync,
         now,
         LocalOnlyColumns {
             language: metadata.language.as_deref(),
-            original_title: Some(book.title.as_str()),
-            original_author: Some(book.author.as_str()),
+            original_title: Some(original_title.as_str()),
+            original_author: Some(original_author.as_str()),
         },
     )?;
     cleanup.commit();
@@ -207,7 +209,7 @@ pub(crate) fn do_import_text(
     let cleanup = ImportFileCleanup::new([source_path.clone()]);
     fs::copy(source, &source_path)?;
     let now = chrono::Utc::now().timestamp_millis();
-    let book = Book {
+    let mut book = Book {
         id: book_id,
         title: title.to_string(),
         author: "Unknown Author".to_string(),
@@ -231,12 +233,14 @@ pub(crate) fn do_import_text(
         updated_at: now,
         available: true,
         file_missing: false,
+        has_cover: false,
+        cover_thumb: None,
         cover_data: None,
     };
     // Plain text/markdown/html sources have no embedded title/author/language
     // metadata to read, so this import leaves the new original_*/language
     // columns NULL rather than manufacturing a baseline that isn't real.
-    do_insert_book(&book, None, db, sync, now, LocalOnlyColumns::default())?;
+    do_insert_book(&mut book, None, db, sync, now, LocalOnlyColumns::default())?;
     cleanup.commit();
     Ok(book)
 }
@@ -284,7 +288,7 @@ fn do_import_native(
     let cleanup = ImportFileCleanup::new([final_path.clone()]);
     fs::copy(source, &final_path)?;
     let now = chrono::Utc::now().timestamp_millis();
-    let book = Book {
+    let mut book = Book {
         id: book_id,
         title: title.to_string(),
         author: "Unknown Author".to_string(),
@@ -320,13 +324,15 @@ fn do_import_native(
         updated_at: now,
         available: true,
         file_missing: false,
+        has_cover: false,
+        cover_thumb: None,
         cover_data: None,
     };
     // MOBI/FB2/FBZ/CBZ sources aren't EPUB containers the `epub` crate can
     // read, and any MOBI→EPUB conversion happens later on a background
     // thread (see convert_prepare.rs) — no EPUB exists yet at this point to
     // pull dc:title/dc:creator/dc:language from. Left NULL/file-stem for now.
-    do_insert_book(&book, None, db, sync, now, LocalOnlyColumns::default())?;
+    do_insert_book(&mut book, None, db, sync, now, LocalOnlyColumns::default())?;
     cleanup.commit();
     Ok(book)
 }
@@ -366,9 +372,8 @@ pub(crate) fn do_import_pdf(file_path: &str, db: &Db, sync: &SyncWriter) -> AppR
 
     let now = chrono::Utc::now().timestamp_millis();
     let rel_file_path = format!("books/{}", filename);
-    let cover_data_b64 = extracted.cover.as_deref().map(cover_blob_to_data_uri);
 
-    let book = Book {
+    let mut book = Book {
         id: book_id,
         title: extracted.title,
         author: extracted.author,
@@ -392,14 +397,17 @@ pub(crate) fn do_import_pdf(file_path: &str, db: &Db, sync: &SyncWriter) -> AppR
         updated_at: now,
         available: true,
         file_missing: false,
-        cover_data: cover_data_b64,
+        has_cover: false,
+        cover_thumb: None,
+        cover_data: None,
     };
 
     // PDF metadata reading already exists in extract_pdf; this ticket only
     // extends the original-value snapshot to EPUB, so PDFs keep NULL here.
+    let had_cover = extracted.cover.is_some();
     do_insert_book(
-        &book,
-        extracted.cover.as_deref(),
+        &mut book,
+        extracted.cover,
         db,
         sync,
         now,
@@ -411,7 +419,7 @@ pub(crate) fn do_import_pdf(file_path: &str, db: &Db, sync: &SyncWriter) -> AppR
         "import_book: complete id={} title={:?} format=pdf cover={} | extract={:?} copy={:?}",
         book.id,
         book.title,
-        extracted.cover.is_some(),
+        had_cover,
         t_extract,
         t_copy,
     );
@@ -430,14 +438,21 @@ struct LocalOnlyColumns<'a> {
     original_author: Option<&'a str>,
 }
 
+/// Insert the imported book. Its embedded cover, if any, is first held to the
+/// same 2048-pixel limit as a picked cover; once stored, its thumbnail is
+/// written and `book` carries the cover fields the shelf reads.
 fn do_insert_book(
-    book: &Book,
-    cover_bytes: Option<&[u8]>,
+    book: &mut Book,
+    cover_bytes: Option<Vec<u8>>,
     db: &Db,
     sync: &SyncWriter,
     now: i64,
     local: LocalOnlyColumns<'_>,
 ) -> AppResult<()> {
+    let cover_bytes = cover_bytes
+        .filter(|bytes| !bytes.is_empty())
+        .map(mutate::limit_imported_cover);
+    let cover_bytes = cover_bytes.as_deref();
     let device = sync.self_device().to_string();
     let cover_path = cover_bytes.map(|bytes| crate::sync::covers::relative_path(&book.id, bytes));
     sync.with_tx(db, now, |tx, events| {
@@ -493,6 +508,11 @@ fn do_insert_book(
     })?;
     if let Some(bytes) = cover_bytes {
         sync.queue_cover_write(db, &book.id, bytes);
+    }
+    if let (Some(path), Some(bytes)) = (cover_path.as_deref(), cover_bytes) {
+        book.cover_path = Some(path.to_string());
+        book.has_cover = true;
+        book.cover_thumb = thumbs::write_logged(db, &book.id, path, bytes);
     }
     Ok(())
 }
@@ -628,7 +648,10 @@ pub(crate) fn import_external_paths(paths: Vec<PathBuf>, app: AppHandle) {
         // Absent on the startup failure page, where there is no library to
         // import into.
         let (Some(db), Some(sync)) = (app.try_state::<Db>(), app.try_state::<SyncWriter>()) else {
-            log::warn!("import: ignoring {} dropped file(s), the library is not open", paths.len());
+            log::warn!(
+                "import: ignoring {} dropped file(s), the library is not open",
+                paths.len()
+            );
             return;
         };
         import_paths(paths, &db, &sync, &app);

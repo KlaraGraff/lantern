@@ -14,7 +14,8 @@
 // the runner's own data folder, emptied first, so only run it on a runner.
 //
 // Checks, each with a screenshot in <out-dir>:
-//   1. the library shows the HEIC, TIFF, transparent PNG and BMP covers;
+//   1. the library shows the HEIC, TIFF, transparent PNG and BMP covers, each
+//      loaded from its thumbnail file;
 //   2. the reader draws the HEIC, TIFF and transparent PNG backgrounds;
 //   3. a corrupt lantern.db opens the startup failure page.
 // <out-dir>/report.json holds what each page reported about its pictures.
@@ -174,7 +175,7 @@ $bmp.Save('${file.replace(/'/g, "''")}', [System.Drawing.Imaging.ImageFormat]::P
 }
 
 const bodyHas = (text) => `return !!document.body && document.body.innerText.includes(${JSON.stringify(text)});`;
-const IMAGES = `return [...document.images].map((i) => ({ alt: i.alt, src: i.currentSrc.slice(0, 100),
+const IMAGES = `return [...document.images].map((i) => ({ alt: i.alt, src: decodeURIComponent(i.currentSrc).slice(0, 300),
   width: i.naturalWidth, height: i.naturalHeight, loaded: i.complete && i.naturalWidth > 0 }));`;
 const BACKGROUND = `const done = arguments[arguments.length - 1];
 const element = [...document.querySelectorAll("[style]")].find((e) => e.style.backgroundImage.includes("reader-backgrounds"));
@@ -197,6 +198,10 @@ await scenario("covers", library, async ({ run, waitFor, shot }) => {
   await shot("windows-library-covers");
   const shown = report.covers.filter((image) => image.loaded).length;
   if (shown < books.length) throw new Error(`only ${shown} of ${books.length} pictures drew`);
+  // The shelf loads each cover as its local thumbnail file through the asset
+  // protocol, not as an inline data URI.
+  const thumbs = report.covers.filter((image) => image.loaded && /cover-thumbs[\\/]/.test(image.src) && !image.src.startsWith("data:")).length;
+  if (thumbs < books.length) throw new Error(`only ${thumbs} of ${books.length} covers came from thumbnail files`);
 });
 
 const backgrounds = books.filter((book) => /HEIC|TIFF|Transparent/.test(book.title));

@@ -19,10 +19,13 @@ import { SortableBookItem } from "./BookSort";
 import { platform } from "../services/platform";
 import { wantsNewWindow } from "../utils/reader-open-mode";
 import { nameBookCover } from "../utils/book-transition";
+import { bookCoverSrc } from "../utils/book-cover";
 
-function CoverImage({ src, alt, title }: { src: string; alt: string; title: string }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) {
+/** The cover, loaded lazily by address, or the title when there is none yet
+ * (or it fails to load). */
+function CoverImage({ src, alt, title }: { src: string | null; alt: string; title: string }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (!src || failedSrc === src) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-bg-muted">
         <span className="text-micro text-text-muted text-center px-1">{title}</span>
@@ -33,8 +36,10 @@ function CoverImage({ src, alt, title }: { src: string; alt: string; title: stri
     <img
       src={src}
       alt={alt}
+      loading="lazy"
+      decoding="async"
       className="w-full h-full object-cover"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
     />
   );
 }
@@ -114,15 +119,7 @@ export default function BookList({ books, hasMore, loadMore, loadingMore, active
           >
             {/* Cover */}
             <div data-book-cover={book.id} className="relative w-[96px] h-[144px] shrink-0 rounded-lg overflow-hidden bg-border shadow-card">
-              {book.cover_data ? (
-                <CoverImage src={book.cover_data} alt={book.title} title={book.title} />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center bg-bg-muted">
-                  <span className="text-micro text-text-muted text-center px-1">
-                    {book.title}
-                  </span>
-                </div>
-              )}
+              <CoverImage src={bookCoverSrc(book)} alt={book.title} title={book.title} />
               {book.available === false && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/30">
                   <CloudDownload size={24} className="text-white" />
@@ -276,7 +273,7 @@ export default function BookList({ books, hasMore, loadMore, loadingMore, active
           bookId={editBook.id}
           currentTitle={editBook.title}
           currentAuthor={editBook.author}
-          currentCover={editBook.cover_data}
+          currentCover={bookCoverSrc(editBook)}
           onClose={() => setEditBook(null)}
           onSaved={() => {
             setEditBook(null);

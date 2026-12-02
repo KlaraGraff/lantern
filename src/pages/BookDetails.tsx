@@ -39,6 +39,8 @@ import { useEdgeSwipeBack } from "../hooks/useEdgeSwipeBack";
 import { RAIL_LESS_TOP_ROW, TOP_INSET } from "../utils/top-inset";
 import Button from "../components/ui/Button";
 import { platform } from "../services/platform";
+import { bookCoverSrc, withCoverThumbs } from "../utils/book-cover";
+import { useCoverThumbsReady } from "../hooks/useCoverThumbsReady";
 
 
 /**
@@ -85,6 +87,7 @@ export default function BookDetails() {
   const requestOpen = useBookOpenGate();
 
   const [book, setBook] = useState<Book | null>(null);
+  useCoverThumbsReady((ready) => setBook((current) => (current ? withCoverThumbs([current], ready)[0] : current)));
   const [missing, setMissing] = useState(false);
   const [facts, setFacts] = useState<BookSideFacts | null>(null);
   const [baseline, setBaseline] = useState<{ value: number | null; books: number }>({ value: null, books: 0 });
@@ -325,8 +328,8 @@ export default function BookDetails() {
         <div className="mx-auto w-full max-w-[1000px] px-4 pt-5 pb-[calc(var(--spacing-safe-bottom)+1.25rem)] md:px-7 md:pt-6 md:pb-6">
           <section className="grid grid-cols-[96px_1fr] gap-4 border-b border-border pb-5 md:grid-cols-[120px_1fr] md:gap-[22px] md:pb-[22px]">
             <div className="aspect-[3/4] w-full overflow-hidden rounded-md bg-bg-muted shadow-card md:w-[120px]">
-              {book.cover_data ? (
-                <img src={book.cover_data} alt="" className="size-full object-cover" />
+              {bookCoverSrc(book) ? (
+                <img src={bookCoverSrc(book) ?? undefined} alt="" className="size-full object-cover" />
               ) : (
                 <div className="grid size-full place-items-center px-3 text-center text-micro leading-[1.35] text-text-muted">
                   {book.title}
@@ -412,7 +415,7 @@ export default function BookDetails() {
             bookId={book.id}
             currentTitle={book.title}
             currentAuthor={book.author}
-            currentCover={book.cover_data}
+            currentCover={bookCoverSrc(book)}
             onClose={() => setEditing(false)}
             onSaved={() => { setEditing(false); loadBook(); }}
           />
