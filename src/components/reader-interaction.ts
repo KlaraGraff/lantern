@@ -75,15 +75,31 @@ export interface InteractionWordSegment {
   index: number;
 }
 
-export function segmentInteractionWords(text: string, locale?: string): InteractionWordSegment[] {
+interface WordSegmenter {
+  segment(value: string): Iterable<{ segment: string; index: number; isWordLike?: boolean }>;
+}
+
+// One segmenter per locale: building one costs far more than segmenting a
+// text node with it, and a chapter's word marks segment thousands of nodes.
+const wordSegmenters = new Map<string, WordSegmenter>();
+
+function wordSegmenter(locale: string | undefined): WordSegmenter | null {
   const Segmenter = (Intl as typeof Intl & {
-    Segmenter?: new (
-      locale?: string,
-      options?: { granularity: "word" },
-    ) => { segment(value: string): Iterable<{ segment: string; index: number; isWordLike?: boolean }> };
+    Segmenter?: new (locale?: string, options?: { granularity: "word" }) => WordSegmenter;
   }).Segmenter;
-  if (Segmenter) {
-    const segmenter = new Segmenter(locale, { granularity: "word" });
+  if (!Segmenter) return null;
+  const key = locale ?? "";
+  let segmenter = wordSegmenters.get(key);
+  if (!segmenter) {
+    segmenter = new Segmenter(locale, { granularity: "word" });
+    wordSegmenters.set(key, segmenter);
+  }
+  return segmenter;
+}
+
+export function segmentInteractionWords(text: string, locale?: string): InteractionWordSegment[] {
+  const segmenter = wordSegmenter(locale);
+  if (segmenter) {
     const parts = Array.from(segmenter.segment(text));
     const words: Array<{ segment: string; index: number }> = [];
     for (let index = 0; index < parts.length; index += 1) {
@@ -826,14 +842,44 @@ function wordMarkStyleElement(doc: Document, name: string): HTMLStyleElement {
 
 function clearWordMarks(doc: Document, name: string): void {
   const marks = doc.querySelectorAll(`${WORD_MARK_TAG}[data-lantern-mark="${name}"]`);
+  const parents = new Set<Node>();
   for (const mark of Array.from(marks)) {
     const parent = mark.parentNode;
     if (!parent) continue;
     while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
     parent.removeChild(mark);
-    // Merge the text back so later walks see one node again.
-    parent.normalize();
+    parents.add(parent);
   }
+  // Merge the text back so later walks see one node again — once per parent,
+  // after every mark is out, not once per mark.
+  for (const parent of parents) parent.normalize();
+}
+
+/**
+ * Decides whether freshly fetched annotation lists have to be painted. A
+ * refresh that may be skipped (`onlyIfChanged`) paints only when the content
+ * differs from what was last painted. A newer refresh aborts an older one, so
+ * a skippable refresh that lands while a forced one is still pending paints
+ * anyway rather than swallowing it.
+ */
+export function createRepaintGate() {
+  let painted: string | null = null;
+  let forcedPending = false;
+  return {
+    begin(onlyIfChanged: boolean): void {
+      if (!onlyIfChanged) forcedPending = true;
+    },
+    shouldPaint(content: unknown, onlyIfChanged: boolean): boolean {
+      const signature = JSON.stringify(content);
+      if (onlyIfChanged && !forcedPending && signature === painted) return false;
+      forcedPending = false;
+      painted = signature;
+      return true;
+    },
+    reset(): void {
+      painted = null;
+    },
+  };
 }
 
 export function applyWordMarks(
@@ -841,7 +887,9 @@ export function applyWordMarks(
   normalizedWords: Iterable<string>,
   name: string,
   root: Node | undefined,
-  includeRange: ((word: string, range: Range) => boolean) | undefined,
+  // `range` builds the match's Range on demand. It is one Range reused for
+  // every match, so it is only valid until the callback returns.
+  includeRange: ((word: string, range: () => Range) => boolean) | undefined,
   css: string,
 ): void {
   clearWordMarks(doc, name);
@@ -868,6 +916,11 @@ export function applyWordMarks(
     targets.push(node as Text);
   }
 
+  // Wrapping splits text nodes instead of going through a Range per match.
+  // Every Range still alive in a document is updated on each DOM mutation, so
+  // thousands of discarded Ranges awaiting collection made each repaint slower
+  // than the last. The single Range below is only built when a caller asks.
+  let sharedRange: Range | null = null;
   const locale = doc.documentElement.lang || undefined;
   let marked = 0;
   for (const text of targets) {
@@ -878,19 +931,24 @@ export function applyWordMarks(
     // sits in the untouched part before the split.
     for (let index = matches.length - 1; index >= 0 && marked < MAX_WORD_MARKS; index -= 1) {
       const segment = matches[index];
-      const range = doc.createRange();
-      range.setStart(text, segment.index);
-      range.setEnd(text, segment.index + segment.segment.length);
-      if (includeRange && !includeRange(normalizeInteractionText(segment.segment), range)) continue;
+      const start = segment.index;
+      const end = start + segment.segment.length;
+      if (includeRange && !includeRange(normalizeInteractionText(segment.segment), () => {
+        sharedRange ??= doc.createRange();
+        sharedRange.setStart(text, start);
+        sharedRange.setEnd(text, end);
+        return sharedRange;
+      })) continue;
+      const parent = text.parentNode;
+      if (!parent) continue;
+      const word = start > 0 ? text.splitText(start) : text;
+      if (end - start < word.length) word.splitText(end - start);
       const mark = doc.createElement(WORD_MARK_TAG);
       mark.setAttribute("data-lantern-mark", name);
       mark.setAttribute(CFI_TRANSPARENT_ATTRIBUTE, "");
-      try {
-        range.surroundContents(mark);
-        marked += 1;
-      } catch {
-        // A range the engine refuses to wrap is skipped rather than retried.
-      }
+      parent.insertBefore(mark, word);
+      mark.appendChild(word);
+      marked += 1;
     }
   }
 }
