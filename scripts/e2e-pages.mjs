@@ -14,6 +14,7 @@
 // WebView2 draws it, and the whole screen with the system title bar.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 
 const [appBin, testBin, epub, outArg] = process.argv.slice(2).map((arg) => arg && resolve(arg));
@@ -114,9 +115,21 @@ try {
     await key("Enter", "Enter", 13);
     await sleep(3000);
   };
+  /** A page is only photographed once the DOM says it is the page asked for. */
+  const expectPage = async (label, check) => {
+    const ok = await run(`(() => { const text = document.body.innerText; const path = location.pathname; return Boolean(${check}); })()`);
+    if (!ok) throw new Error(`${label}: the page is not what was asked for (${check})`);
+  };
+  const seen = new Set();
   const shot = async (file) => {
     const { data } = await devtools.send("Page.captureScreenshot", { format: "png" });
-    writeFileSync(join(out, `${file}.png`), Buffer.from(data, "base64"));
+    const png = Buffer.from(data, "base64");
+    // A blank or repeated capture is no evidence of a page: fail, don't photograph and pass.
+    if (png.length < 5000) throw new Error(`${file}: the screenshot is blank (${png.length} bytes)`);
+    const digest = createHash("sha1").update(png).digest("hex");
+    if (seen.has(digest)) throw new Error(`${file}: identical to an earlier shot, so the page did not change`);
+    seen.add(digest);
+    writeFileSync(join(out, `${file}.png`), png);
     desktopShot(join(out, `${file}-desktop.png`));
     console.log(`e2e: screenshot ${file}`);
   };
@@ -162,9 +175,13 @@ try {
   const go = (path) => run(`history.pushState({}, "", ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent("popstate"));`);
   await go(`/book/${books[3].id}`);
   await sleep(3000);
+  await expectPage("details", `path === "/book/${books[3].id}"`);
   await shot("windows-09-details");
   await go("/flashcards");
   await sleep(3000);
+  // The seed leaves words due: a card on screen has the progress bar showing
+  // and a "1 / 3" counter, an empty or finished review has neither.
+  await expectPage("review", `path === "/flashcards" && document.querySelector('[role="progressbar"]:not([aria-hidden="true"])') && /\\d+ \\/ \\d+/.test(text)`);
   await shot("windows-10-review");
 } catch (error) {
   failures.push(error.message);
