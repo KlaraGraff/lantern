@@ -128,7 +128,7 @@ export function useDictionary(bookId: string) {
         cfi: cfi || null,
       });
       setWords((prev) => [dictionaryWord, ...prev]);
-      notifyReaders("vocab-changed", { bookId, cfi });
+      notifyReaders("vocab-changed", { bookId, cfi, word });
       return dictionaryWord;
     },
     [bookId]
@@ -138,7 +138,7 @@ export function useDictionary(bookId: string) {
     const word = words.find((item) => item.id === id);
     await invoke("remove_vocab_word", { id });
     setWords((prev) => prev.filter((w) => w.id !== id));
-    notifyReaders("vocab-changed", { bookId: word?.book_id, cfi: word?.cfi });
+    notifyReaders("vocab-changed", { bookId: word?.book_id, cfi: word?.cfi, word: word?.word });
   }, [words]);
 
   const checkExists = useCallback(
@@ -187,7 +187,7 @@ export function useAllDictionary() {
     const word = words.find((item) => item.id === id);
     await invoke("remove_vocab_word", { id });
     setWords((prev) => prev.filter((w) => w.id !== id));
-    notifyReaders("vocab-changed", { bookId: word?.book_id, cfi: word?.cfi });
+    notifyReaders("vocab-changed", { bookId: word?.book_id, cfi: word?.cfi, word: word?.word });
   }, [words]);
 
   const updateMastery = useCallback(async (id: string, mastery: "new" | "learning" | "familiar" | "mastered", nextReviewAt: number | null) => {
@@ -196,13 +196,13 @@ export function useAllDictionary() {
     setWords((prev) => prev.map((word) => word.id === id
       ? { ...word, mastery, next_review_at: nextReviewAt, updated_at: Date.now() }
       : word));
-    notifyReaders("vocab-changed", { bookId: changed?.book_id, cfi: changed?.cfi });
+    notifyReaders("vocab-changed", { bookId: changed?.book_id, cfi: changed?.cfi, word: changed?.word });
   }, [words]);
 
   const recordReview = useCallback(async (id: string, rating: "again" | "hard" | "good" | "easy") => {
     const reviewed = await invoke<DictionaryWord>("record_vocab_review", { id, rating });
     setWords((prev) => prev.map((word) => word.id === id ? { ...word, ...reviewed } : word));
-    notifyReaders("vocab-changed", { bookId: reviewed.book_id, cfi: reviewed.cfi });
+    notifyReaders("vocab-changed", { bookId: reviewed.book_id, cfi: reviewed.cfi, word: reviewed.word });
     return reviewed;
   }, []);
 

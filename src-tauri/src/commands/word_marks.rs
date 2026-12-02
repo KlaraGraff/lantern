@@ -968,7 +968,7 @@ pub(crate) fn set_lookup_occurrence_mark_inner(
     })
 }
 
-fn ensure_lookup_occurrence_mark_inner(
+pub(crate) fn ensure_lookup_occurrence_mark_inner(
     book_id: &str,
     word: &str,
     location: &str,
@@ -1059,7 +1059,7 @@ pub fn set_lookup_occurrence_mark_enabled(
 
 /// Unaided encounters per marked word in one book; see
 /// `list_lookup_occurrence_marks_inner`.
-const MARKED_WORD_UNAIDED_SQL: &str = "SELECT normalized_word,
+pub(crate) const MARKED_WORD_UNAIDED_SQL: &str = "SELECT normalized_word,
         SUM(MAX(encounter_count - encounters_on_lookup_active_screen, 0)) AS unaided
      FROM reading_word_exposures
      WHERE book_id = ?1
@@ -1079,7 +1079,7 @@ pub fn list_lookup_occurrence_marks(
     list_lookup_occurrence_marks_inner(&conn, &book_id)
 }
 
-fn list_lookup_occurrence_marks_inner(
+pub(crate) fn list_lookup_occurrence_marks_inner(
     conn: &rusqlite::Connection,
     book_id: &str,
 ) -> AppResult<Vec<LookupOccurrenceMark>> {

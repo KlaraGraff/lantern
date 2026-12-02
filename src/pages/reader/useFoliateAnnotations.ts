@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useRef,
-  useState,
   type Dispatch,
   type MutableRefObject,
   type SetStateAction,
@@ -14,10 +13,9 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { ReaderSettingsState } from "../../components/ReaderSettings";
 import type { DictionaryWord } from "../../hooks/useDictionary";
 import {
-  applyWordMarks,
+  syncWordMarks,
   classifySelection,
   contextForRange,
-  createRepaintGate,
   normalizeInteractionText,
   textRangeWithinRange,
   viewportRectForRange,
@@ -53,7 +51,6 @@ import {
   fadedLookupMarkStyle,
   lookupFadeLevel,
   FADED_LOOKUP_STRENGTH,
-  type LookupFade,
 } from "../../components/lookup-fade";
 import {
   installCustomFontFacesInDocument,
@@ -66,6 +63,7 @@ import type { AnnotationStyleKind, FoliateView } from "./foliate-types";
 import {
   cleanupPassiveVocabAnnotations,
   installPassiveVocabAnnotations,
+  updatePassiveVocabAnnotations,
   isNarrowPassiveVocabViewport,
   passiveVocabLabel,
   selectPassiveVocab,
@@ -112,6 +110,14 @@ import {
   installBookFinishedHint,
 } from "../../components/book-finished-hint";
 import { loadReaderNotes } from "./load-reader-notes";
+import {
+  createMarkStore,
+  type LookupOccurrenceMark,
+  type MarkChange,
+  type MarkData,
+  type MarkStore,
+  type NoteAnchorMark,
+} from "./mark-store";
 import { notifySettingsChanged } from "../../components/settings-events";
 
 // Reader.tsx has its own copy of this pair for the same reason: a standalone
@@ -123,32 +129,12 @@ import { notifySettingsChanged } from "../../components/settings-events";
 const chapterEndHintAppWindow = getCurrentWebviewWindow();
 const isStandaloneReaderWindow = chapterEndHintAppWindow.label.startsWith("reader-");
 
-export interface WordMarkRule {
-  normalized_word: string;
-  enabled: boolean;
-}
-
-export interface WordMarkException {
-  normalized_word: string;
-  location: string;
-  excluded: boolean;
-}
-
-export interface LookupOccurrenceMark {
-  location: string;
-  enabled: boolean;
-  /**
-   * How much of the mark is left at this occurrence. `gone` occurrences still
-   * arrive — the list is what selection is judged against — and are simply not
-   * drawn. See `lookupFadeLevel`.
-   */
-  fade: LookupFade;
-}
-
-/** Just enough of a margin note (P3.2) to mark the passage it was written about. */
-export interface NoteAnchorMark {
-  location: string | null;
-}
+export type {
+  LookupOccurrenceMark,
+  NoteAnchorMark,
+  WordMarkException,
+  WordMarkRule,
+} from "./mark-store";
 
 type MarkerKind = "lookup" | "vocab";
 /**
@@ -393,6 +379,11 @@ export function drawFoliateAnnotation(
   });
 }
 
+interface ResolvedLocation {
+  index: number;
+  anchor: (doc: Document) => Range;
+}
+
 interface UseFoliateAnnotationsOptions {
   bookId?: string;
   bookReady: boolean;
@@ -497,6 +488,82 @@ export function useFoliateAnnotations({
   const weaveGenerationRef = useRef(0);
   const requestWeaveRef = useRef<((index: number) => void) | null>(null);
   const wordMarkExceptionsRef = useRef(new Set<string>());
+  // `reader_incremental_decorations = "false"` sends every change down the
+  // whole-chapter path that every change took before; see
+  // docs/impls/reader-incremental-decorations.md §7.4.
+  const incrementalRef = useRef(true);
+  useEffect(() => {
+    incrementalRef.current = true;
+    invoke<string | null>("get_setting", { key: "reader_incremental_decorations" })
+      .then((value) => { incrementalRef.current = value !== "false"; })
+      .catch(() => {});
+  }, [bookId]);
+
+
+  // Where a saved word sits, worked out once. A CFI's section never changes;
+  // the word's own CFI inside a loaded document does not either, because
+  // every layer this page adds is CFI-transparent. Before this cache every
+  // repaint resolved every saved word of the book again — thousands of CFI
+  // walks, each leaving Ranges behind that slowed the next DOM change.
+  const resolvedCacheRef = useRef(new Map<string, ResolvedLocation | null>());
+  const visibleLocationCacheRef = useRef(new WeakMap<Document, Map<string, string | null>>());
+  useEffect(() => {
+    resolvedCacheRef.current = new Map();
+    visibleLocationCacheRef.current = new WeakMap();
+  }, [bookId]);
+
+  /** A saved location, parsed once: its section and how to find it in that section's document. */
+  const resolveLocation = useCallback((cfi: string): ResolvedLocation | null => {
+    // The fallback switch reads every location afresh, as before the cache.
+    const cache = incrementalRef.current ? resolvedCacheRef.current : new Map<string, ResolvedLocation | null>();
+    if (cache.has(cfi)) return cache.get(cfi) ?? null;
+    let resolved: ResolvedLocation | null;
+    try {
+      const result = viewRef.current?.resolveCFI(cfi);
+      resolved = typeof result?.index === "number" && typeof result.anchor === "function"
+        ? { index: result.index, anchor: result.anchor }
+        : null;
+    } catch {
+      resolved = null;
+    }
+    cache.set(cfi, resolved);
+    return resolved;
+  }, [viewRef]);
+
+  const sectionIndexOf = useCallback((cfi: string): number | null => (
+    resolveLocation(cfi)?.index ?? null
+  ), [resolveLocation]);
+
+  /**
+   * The CFI of the word itself inside the sentence its saved location points
+   * at, in whichever loaded document holds it; `null` when it is not loaded or
+   * no longer there. A stale location draws nothing; it must never fall back
+   * to marking the whole sentence that used to carry the word.
+   */
+  const visibleWordLocation = useCallback((cfi: string, word: string): string | null => {
+    const view = viewRef.current;
+    if (!view) return null;
+    const index = sectionIndexOf(cfi);
+    if (index === null) return null;
+    const content = (view.renderer?.getContents?.() ?? [])
+      .find((entry: { index?: number }) => entry.index === index);
+    const doc = content?.doc as Document | undefined;
+    if (!doc) return null;
+    let cache = incrementalRef.current ? visibleLocationCacheRef.current.get(doc) : new Map<string, string | null>();
+    if (!cache) visibleLocationCacheRef.current.set(doc, cache = new Map());
+    const key = `${cfi}\0${word}`;
+    if (cache.has(key)) return cache.get(key) ?? null;
+    let visible: string | null = null;
+    try {
+      const sourceRange = resolveLocation(cfi)!.anchor(doc);
+      const wordRange = textRangeWithinRange(sourceRange, word, doc.documentElement.lang || undefined);
+      if (wordRange) visible = view.getCFI(index, wordRange);
+    } catch {
+      visible = null;
+    }
+    cache.set(key, visible);
+    return visible;
+  }, [resolveLocation, sectionIndexOf, viewRef]);
 
   const applyAnnotations = useCallback(async (reapplyVisible = false) => {
     const view = viewRef.current;
@@ -538,28 +605,13 @@ export function useFoliateAnnotations({
         // draw nothing rather than falling into someone else's bucket.
         const mark = wordMarkerForMastery(word.mastery);
         if (!mark || !settings[mark.visibility]) continue;
-        try {
-          const resolved = view.resolveCFI(word.cfi);
-          const content = (view.renderer?.getContents?.() ?? [])
-            .find((entry: { index?: number }) => entry.index === resolved.index);
-          const doc = content?.doc as Document | undefined;
-          if (!doc) continue;
-          const sourceRange = resolved.anchor(doc);
-          const wordRange = textRangeWithinRange(
-            sourceRange,
-            word.word,
-            doc.documentElement.lang || undefined,
-          );
-          if (!wordRange) continue;
-          const visibleCfi = view.getCFI(resolved.index, wordRange);
+        const visibleCfi = visibleWordLocation(word.cfi, word.word);
+        if (visibleCfi) {
           next.set(visibleCfi, {
             color: mark.color,
             kind: "vocab",
             sourceLocation: word.cfi,
           });
-        } catch {
-          // A stale location draws nothing; it must never fall back to marking
-          // the whole sentence that used to carry the word.
         }
       }
     }
@@ -609,6 +661,7 @@ export function useFoliateAnnotations({
     supportsReflowSettings,
     supportsWordMarkers,
     viewRef,
+    visibleWordLocation,
   ]);
 
   // "Go review" from the chapter-end line: a standalone reader window has no
@@ -672,11 +725,60 @@ export function useFoliateAnnotations({
     }
   }, [readerSettingsRef, setReaderSettings, viewRef]);
 
-  const applyPassiveVocabAnnotations = useCallback((loaded?: { doc: Document; index: number }) => {
+  // What each document's in-text layers were last installed from. A layer
+  // whose inputs did not move is left as it is: reinstalling it unwraps and
+  // rewraps the same nodes and reads layout in between, which on a long
+  // chapter cost more than the change that asked for it.
+  const passiveInputsRef = useRef(new WeakMap<Document, unknown[]>());
+  const passiveVocabInputsRef = useRef(new WeakMap<Document, string>());
+  const passiveScreensRef = useRef(new WeakMap<Document, Map<string, number | null>>());
+  const chapterEndInputsRef = useRef(new WeakMap<Document, unknown[]>());
+  const bookFinishedInputsRef = useRef(new WeakMap<Document, unknown[]>());
+  const anchorResolvesRef = useRef(new WeakMap<Document, Map<string, boolean>>());
+  // Installed hints call through here, so a hint left in place by the check
+  // above still reaches the page's current callbacks.
+  const hintCallbacks = {
+    openLearningCard,
+    onMarkBookFinished,
+    bookFormat,
+    reviewChapterEndHint,
+    dismissChapterEndHint,
+    dismissBookFinishedHint,
+  };
+  const hintCallbacksRef = useRef(hintCallbacks);
+  useEffect(() => {
+    hintCallbacksRef.current = hintCallbacks;
+  });
+
+  /** Whether a saved location resolves to a Range in this document at all; asked once per document. */
+  const anchorResolves = useCallback((doc: Document, cfi: string): boolean => {
+    let cache = incrementalRef.current ? anchorResolvesRef.current.get(doc) : new Map<string, boolean>();
+    if (!cache) anchorResolvesRef.current.set(doc, cache = new Map());
+    const known = cache.get(cfi);
+    if (known !== undefined) return known;
+    let resolves: boolean;
+    try {
+      resolves = !!resolveLocation(cfi)?.anchor(doc);
+    } catch {
+      resolves = false;
+    }
+    cache.set(cfi, resolves);
+    return resolves;
+  }, [resolveLocation]);
+
+  const applyPassiveVocabAnnotations = useCallback((loaded?: { doc: Document; index: number }, options?: { force?: boolean }) => {
     const view = viewRef.current;
     if (!view) return;
     const contents = loaded ? [loaded] : (view.renderer?.getContents?.() ?? []);
     const vocab = markerSnapshotRef.current?.vocab ?? [];
+    const force = !!options?.force || !incrementalRef.current;
+    const unchanged = (store: WeakMap<Document, unknown[]>, doc: Document, inputs: unknown[]) => {
+      const previous = store.get(doc);
+      store.set(doc, inputs);
+      return !force && !!previous && previous.length === inputs.length
+        && previous.every((value, at) => Object.is(value, inputs[at]));
+    };
+    const vocabIn = (index: number) => vocab.filter((word) => word.cfi && sectionIndexOf(word.cfi) === index);
     // One screen is one column of Foliate's CSS-columns layout, and a content
     // document is laid out in full: a rect measured inside the section iframe
     // is absolute across every column, not relative to whatever is on screen
@@ -706,14 +808,253 @@ export function useFoliateAnnotations({
       weaveClaimedRef.current.set(index, claimed);
       void invoke("weave_claim_anchors", { bookId, sectionIndex: index, anchors }).catch(() => {});
     };
+    // A pass over the documents for the chapter-end line. Kept
+    // separate from the word-gloss loop below rather than merged into it: the line has
+    // nothing to do with word density or `supportsWordMarkers`/
+    // `supportsReflowSettings` (a scrolling or plain-reflow book still finishes
+    // chapters), and folding the two would make one feature's gate silently
+    // start applying to the other's.
+    const settings = readerSettingsRef.current;
+    const themeVars = getReaderThemeVars(settings.theme, settings.customTheme);
+    // The reader's resolved paper palette, not the host stylesheet's CSS
+    // variables — those do not reach inside a section document's iframe. The
+    // fallbacks are the "original" theme's own values (`getReaderThemeVars`
+    // returns `undefined` only for a theme id outside the five it knows,
+    // which `ReaderSettingsState` does not allow, so these should be inert).
+    const chapterEndColor = {
+      muted: themeVars?.["--color-text-muted"] ?? "#71717b",
+      rule: themeVars?.["--color-border-light"] ?? "rgba(0,0,0,.08)",
+    };
     for (const { doc, index } of contents as Array<{ doc?: Document; index?: number }>) {
       if (!doc || typeof index !== "number") continue;
+      // "Distinct saved words in this chapter" — not a string match against the
+      // TOC, but the same CFI→Range resolution the passive-vocab loop above
+      // uses: a word counts for this document only if its saved location
+      // actually resolves into it. Collected here, not just tallied — the
+      // expanded panel shows the words themselves, and this is the one pass
+      // that already resolves each one's CFI, so keeping the matches (and
+      // their resolved Ranges, for the word-click handler below) costs no
+      // extra lookups.
+      const chapterWords = vocabIn(index).filter((word) => anchorResolves(doc, word.cfi!));
+      if (unchanged(chapterEndInputsRef.current, doc, [
+        settings.chapterEndReviewHint,
+        JSON.stringify(chapterWords.map((word) => [word.id, word.word, word.cfi])),
+        chapterEndColor.muted,
+        chapterEndColor.rule,
+        t,
+      ])) continue;
+      cleanupChapterEndHint(doc);
+      const lookupCount = chapterWords.length;
+      if (!shouldShowChapterEndHint(settings.chapterEndReviewHint, lookupCount)) continue;
+      // Same cap the review board's pile cards use, and the same helper —
+      // so the two views of "words looked up in this chapter" never drift
+      // to different limits.
+      const { visible, overflow } = capPileChips(chapterWords);
+      const locale = doc.documentElement.lang || undefined;
+      installChapterEndHint({
+        doc,
+        lookupCount,
+        words: visible.map((word) => ({ id: word.id, word: word.word })),
+        overflowLabel: overflow > 0 ? t("reviewBoard.pile.moreChips", { count: overflow }) : null,
+        text: {
+          line: t("reader.chapterEndHint.line", { count: lookupCount }),
+          expand: t("reader.chapterEndHint.expand"),
+          collapse: t("reader.chapterEndHint.collapse"),
+          reason: t("reader.chapterEndHint.reason"),
+          openInReview: t("reader.chapterEndHint.openInReview"),
+          dismiss: t("reader.chapterEndHint.dismiss"),
+        },
+        color: chapterEndColor,
+        onReview: () => hintCallbacksRef.current.reviewChapterEndHint(),
+        onDismiss: () => hintCallbacksRef.current.dismissChapterEndHint(),
+        // A chip's own on-screen position anchors the card, not the word's
+        // live occurrence in the text — that occurrence can be off-screen or
+        // on a page the paginator hasn't turned to yet, which would place the
+        // popup somewhere the reader cannot see it. The occurrence Range is
+        // still what supplies `context`: it is the actual sentence the word
+        // came from, which the chip's own text is not.
+        onWordClick: (id, chipElement) => {
+          const word = visible.find((entry) => entry.id === id);
+          if (!word?.cfi) return;
+          // Resolved on the click, not at install: a Range kept for every
+          // chip of every chapter would be updated by every DOM change.
+          let range: Range | null;
+          try {
+            range = resolveLocation(word.cfi)?.anchor(doc) ?? null;
+          } catch {
+            range = null;
+          }
+          if (!range) return;
+          const text = word.word;
+          const anchorRange = doc.createRange();
+          anchorRange.selectNode(chipElement);
+          const interaction: ReaderInteraction = {
+            trigger: "word-quick-lookup",
+            kind: classifySelection(text, locale),
+            text,
+            normalizedText: normalizeInteractionText(text),
+            context: contextForRange(range, text),
+            location: word.cfi ?? "",
+            anchorRect: viewportRectForRange(anchorRange),
+            source: "foliate",
+            format: hintCallbacksRef.current.bookFormat === "pdf" ? "pdf" : "epub",
+            locale,
+          };
+          hintCallbacksRef.current.openLearningCard(interaction);
+        },
+        // Expanding grows `doc.body`, which in paginated mode can push these
+        // chips onto the next column — Foliate's own ResizeObserver (see
+        // `View`'s `#observer` in paginator.js, watching `doc.body`) already
+        // re-columnizes for that, no new reflow mechanism needed. What it
+        // does not do on its own is bring the now-relocated line back into
+        // view, so once that relayout has landed, scroll the row's own anchor
+        // back into frame — same `scrollToAnchor` call the renderer already
+        // exposes for jump-to-CFI navigation elsewhere in this file.
+        // `ResizeObserver` notifications land after a frame's own
+        // `requestAnimationFrame` callbacks, so the relayout is only
+        // guaranteed visible by the *second* animation frame, not the first.
+        onExpandChange: (expanded, root) => {
+          if (!expanded) return;
+          window.requestAnimationFrame(() => {
+            window.requestAnimationFrame(() => {
+              const currentView = viewRef.current;
+              if (!currentView?.renderer?.scrollToAnchor) return;
+              try {
+                const anchor = doc.createRange();
+                anchor.selectNode(root);
+                currentView.renderer.scrollToAnchor(anchor).catch(() => {});
+              } catch {
+                // The document could have unmounted between the click and this
+                // deferred frame; nothing left worth scrolling to.
+              }
+            });
+          });
+        },
+      });
+    }
+    // Another pass, same discipline as the one above: §2.2's fallback line
+    // (docs/impls/reading-flow-decisions-2026-08-06.md) only ever belongs on
+    // the book's very last loaded section — `installBookFinishedHint` places
+    // it at the end of whatever document it's given, so landing it on the
+    // wrong section would put a "finished?" line mid-book. It carries no
+    // per-page count of its own: whether the book *should* have finished by
+    // now was already decided every time progress was last written (see
+    // `do_update_reading_progress`'s auto-finish gate) — this only decides
+    // where the resulting line, if any, is allowed to render.
+    const lastSectionIndex = (view.book?.sections?.length ?? 0) - 1;
+    for (const { doc, index } of contents as Array<{ doc?: Document; index?: number }>) {
+      if (!doc || typeof index !== "number") continue;
+      const shows = !isFinished && settings.bookFinishedHint && lastSectionIndex >= 0 && index === lastSectionIndex;
+      if (unchanged(bookFinishedInputsRef.current, doc, [shows, chapterEndColor.muted, chapterEndColor.rule, t])) continue;
+      cleanupBookFinishedHint(doc);
+      if (!shows) continue;
+      installBookFinishedHint({
+        doc,
+        text: {
+          line: t("reader.bookFinishedHint.line"),
+          action: t("reader.bookFinishedHint.action"),
+          dismiss: t("reader.bookFinishedHint.dismiss"),
+        },
+        color: chapterEndColor,
+        onMarkFinished: () => hintCallbacksRef.current.onMarkBookFinished(),
+        onDismiss: () => hintCallbacksRef.current.dismissBookFinishedHint(),
+      });
+    }
+    // The word glosses go in last: they measure the page between their
+    // writes, so every other write to these documents is already done
+    // and the browser lays the chapter out for them once.
+    for (const { doc, index } of contents as Array<{ doc?: Document; index?: number }>) {
+      if (!doc || typeof index !== "number") continue;
+      const active = supportsWordMarkers && supportsReflowSettings;
+      if (active) {
+        if (preglossEnabled) requestPreglossRef.current?.(index);
+        if (sentenceGlossEnabled) requestSentenceGlossRef.current?.(index);
+        if (weaveEnabled) requestWeaveRef.current?.(index);
+      }
+      const preglossItems = preglossEnabled ? preglossRef.current.get(index) : undefined;
+      const layerSettings = readerSettingsRef.current;
+      const vocabInput = JSON.stringify(passiveVocab.enabled ? vocabIn(index) : []);
+      const previousVocabInput = passiveVocabInputsRef.current.get(doc);
+      passiveVocabInputsRef.current.set(doc, vocabInput);
+      const layoutUnchanged = unchanged(passiveInputsRef.current, doc, [
+        active,
+        JSON.stringify(passiveVocab),
+        preglossEnabled,
+        sentenceGlossEnabled,
+        weaveEnabled,
+        weavePercent,
+        preglossItems,
+        // Pregloss leaves a word that is in the vocabulary book to the saved-word gloss.
+        preglossItems?.length ? vocab.map((word) => word.word).join("\n") : "",
+        sentenceGlossEnabled ? sentenceGlossRef.current.get(index) : undefined,
+        weaveEnabled ? weaveRef.current.get(index) : undefined,
+        screenSize,
+        alongBlockAxis,
+        layerSettings.lineSpacing,
+        isNarrowPassiveVocabViewport(window.innerWidth),
+        renderer?.getAttribute?.("max-column-count"),
+      ]);
+      if (layoutUnchanged && previousVocabInput === vocabInput) continue;
+      const resolveRange = (cfi: string, word?: string) => {
+        try {
+          const resolved = resolveLocation(cfi);
+          if (!resolved || resolved.index !== index) return null;
+          const sourceRange = resolved.anchor(doc);
+          return word
+            ? textRangeWithinRange(sourceRange, word, doc.documentElement.lang || undefined)
+            : sourceRange;
+        } catch {
+          return null;
+        }
+      };
+      // Which screen each saved word falls on, as the last whole install
+      // measured it with no gloss on the page. Kept until the layout inputs
+      // above move, which sends the document down the whole install again.
+      const screens = passiveScreensRef.current.get(doc);
+      if (layoutUnchanged && screens && active && passiveVocab.enabled
+        && !preglossEnabled && !sentenceGlossEnabled && !weaveEnabled) {
+        // Only the saved words changed: place the words not seen before —
+        // every one of them measured before anything is written — choose
+        // again, and move only the glosses whose choice changed.
+        const placed = vocab.flatMap((word) => {
+          if (!word.cfi || sectionIndexOf(word.cfi) !== index) return [];
+          const key = `${word.cfi}\0${word.word}`;
+          if (!screens.has(key)) {
+            const range = resolveRange(word.cfi, word.word);
+            let screen: number | null = null;
+            if (range) {
+              screen = 0;
+              if (screenSize > 0) {
+                const rect = range.getBoundingClientRect();
+                const offset = alongBlockAxis ? rect.top : rect.left;
+                if (Number.isFinite(offset)) screen = Math.floor(offset / screenSize);
+              }
+            }
+            screens.set(key, screen);
+          }
+          const screen = screens.get(key);
+          return screen === null || screen === undefined ? [] : [{ ...word, cfi: word.cfi, screen }];
+        });
+        const stages = selectPassiveVocab(placed, passiveVocab.limit);
+        const annotations = placed.flatMap((word) => {
+          const stage = stages.get(word.cfi);
+          if (!stage) return [];
+          const label = passiveVocabLabel(word.definition);
+          return label ? [{ cfi: word.cfi, word: word.word, label, stage }] : [];
+        });
+        if (updatePassiveVocabAnnotations({
+          doc,
+          annotations,
+          resolveRange,
+          style: passiveVocab.style,
+          narrowViewport: isNarrowPassiveVocabViewport(window.innerWidth),
+          spread: Number(renderer?.getAttribute?.("max-column-count")) > 1,
+        })) continue;
+      }
+      passiveScreensRef.current.delete(doc);
       cleanupPassiveVocabAnnotations(doc);
       cleanupSentenceGlosses(doc);
-      if (!supportsWordMarkers || !supportsReflowSettings) continue;
-      if (preglossEnabled) requestPreglossRef.current?.(index);
-      if (sentenceGlossEnabled) requestSentenceGlossRef.current?.(index);
-      if (weaveEnabled) requestWeaveRef.current?.(index);
+      if (!active) continue;
       // Sentence lines go in first: they add no text, so every offset and
       // range found below is the same with or without them.
       const sentences: PlacedSentence[] = sentenceGlossEnabled
@@ -723,35 +1064,29 @@ export function useFoliateAnnotations({
         installWeaveIn(doc, index);
         continue;
       }
-      const resolveRange = (cfi: string, word?: string) => {
-        try {
-          const resolved = view.resolveCFI(cfi);
-          if (resolved.index !== index) return null;
-          const sourceRange = resolved.anchor(doc);
-          return word
-            ? textRangeWithinRange(sourceRange, word, doc.documentElement.lang || undefined)
-            : sourceRange;
-        } catch {
-          return null;
-        }
-      };
       // A measuring pass first, deliberately separate from the install below:
       // installing extracts and re-inserts DOM, and measuring against a
       // document that is being rewritten underneath would read positions that
       // the next insertion invalidates. Costs a second CFI resolution per
       // word; the chapter-end pass further down already pays the same price.
+      const measured = new Map<string, number | null>();
       const placed = (passiveVocab.enabled ? vocab : []).flatMap((word) => {
         if (!word.cfi) return [];
         const range = resolveRange(word.cfi, word.word);
-        if (!range) return [];
+        if (!range) {
+          measured.set(`${word.cfi}\0${word.word}`, null);
+          return [];
+        }
         let screen = 0;
         if (screenSize > 0) {
           const rect = range.getBoundingClientRect();
           const offset = alongBlockAxis ? rect.top : rect.left;
           if (Number.isFinite(offset)) screen = Math.floor(offset / screenSize);
         }
+        measured.set(`${word.cfi}\0${word.word}`, screen);
         return [{ ...word, cfi: word.cfi, screen }];
       });
+      if (!preglossEnabled && !sentenceGlossEnabled && !weaveEnabled) passiveScreensRef.current.set(doc, measured);
       // Which of the three stages each saved word is in: the gloss itself, a
       // bare marker, or nothing at all. Mastery decides the stage; the limit
       // caps glosses per screen, which is why it is applied here — over the
@@ -826,168 +1161,15 @@ export function useFoliateAnnotations({
       });
       installWeaveIn(doc, index);
     }
-    // A second pass over the same documents for the chapter-end line. Kept
-    // separate from the loop above rather than merged into it: the line has
-    // nothing to do with word density or `supportsWordMarkers`/
-    // `supportsReflowSettings` (a scrolling or plain-reflow book still finishes
-    // chapters), and folding the two would make one feature's gate silently
-    // start applying to the other's.
-    const settings = readerSettingsRef.current;
-    const themeVars = getReaderThemeVars(settings.theme, settings.customTheme);
-    // The reader's resolved paper palette, not the host stylesheet's CSS
-    // variables — those do not reach inside a section document's iframe. The
-    // fallbacks are the "original" theme's own values (`getReaderThemeVars`
-    // returns `undefined` only for a theme id outside the five it knows,
-    // which `ReaderSettingsState` does not allow, so these should be inert).
-    const chapterEndColor = {
-      muted: themeVars?.["--color-text-muted"] ?? "#71717b",
-      rule: themeVars?.["--color-border-light"] ?? "rgba(0,0,0,.08)",
-    };
-    for (const { doc, index } of contents as Array<{ doc?: Document; index?: number }>) {
-      if (!doc || typeof index !== "number") continue;
-      cleanupChapterEndHint(doc);
-      // "Distinct saved words in this chapter" — not a string match against the
-      // TOC, but the same CFI→Range resolution the passive-vocab loop above
-      // uses: a word counts for this document only if its saved location
-      // actually resolves into it. Collected here, not just tallied — the
-      // expanded panel shows the words themselves, and this is the one pass
-      // that already resolves each one's CFI, so keeping the matches (and
-      // their resolved Ranges, for the word-click handler below) costs no
-      // extra lookups.
-      const chapterWords: DictionaryWord[] = [];
-      const chapterWordRanges = new Map<string, Range>();
-      for (const word of vocab) {
-        if (!word.cfi) continue;
-        try {
-          const resolved = view.resolveCFI(word.cfi);
-          if (resolved.index !== index) continue;
-          const range = resolved.anchor(doc);
-          if (!range) continue;
-          chapterWords.push(word);
-          chapterWordRanges.set(word.id, range);
-        } catch {
-          // Not resolvable at all, so certainly not resolvable into this doc.
-        }
-      }
-      const lookupCount = chapterWords.length;
-      if (!shouldShowChapterEndHint(settings.chapterEndReviewHint, lookupCount)) continue;
-      // Same cap the review board's pile cards use, and the same helper —
-      // so the two views of "words looked up in this chapter" never drift
-      // to different limits.
-      const { visible, overflow } = capPileChips(chapterWords);
-      const locale = doc.documentElement.lang || undefined;
-      installChapterEndHint({
-        doc,
-        lookupCount,
-        words: visible.map((word) => ({ id: word.id, word: word.word })),
-        overflowLabel: overflow > 0 ? t("reviewBoard.pile.moreChips", { count: overflow }) : null,
-        text: {
-          line: t("reader.chapterEndHint.line", { count: lookupCount }),
-          expand: t("reader.chapterEndHint.expand"),
-          collapse: t("reader.chapterEndHint.collapse"),
-          reason: t("reader.chapterEndHint.reason"),
-          openInReview: t("reader.chapterEndHint.openInReview"),
-          dismiss: t("reader.chapterEndHint.dismiss"),
-        },
-        color: chapterEndColor,
-        onReview: reviewChapterEndHint,
-        onDismiss: dismissChapterEndHint,
-        // A chip's own on-screen position anchors the card, not the word's
-        // live occurrence in the text — that occurrence can be off-screen or
-        // on a page the paginator hasn't turned to yet, which would place the
-        // popup somewhere the reader cannot see it. The occurrence Range is
-        // still what supplies `context`: it is the actual sentence the word
-        // came from, which the chip's own text is not.
-        onWordClick: (id, chipElement) => {
-          const word = visible.find((entry) => entry.id === id);
-          const range = chapterWordRanges.get(id);
-          if (!word || !range) return;
-          const text = word.word;
-          const anchorRange = doc.createRange();
-          anchorRange.selectNode(chipElement);
-          const interaction: ReaderInteraction = {
-            trigger: "word-quick-lookup",
-            kind: classifySelection(text, locale),
-            text,
-            normalizedText: normalizeInteractionText(text),
-            context: contextForRange(range, text),
-            location: word.cfi ?? "",
-            anchorRect: viewportRectForRange(anchorRange),
-            source: "foliate",
-            format: bookFormat === "pdf" ? "pdf" : "epub",
-            locale,
-          };
-          openLearningCard(interaction);
-        },
-        // Expanding grows `doc.body`, which in paginated mode can push these
-        // chips onto the next column — Foliate's own ResizeObserver (see
-        // `View`'s `#observer` in paginator.js, watching `doc.body`) already
-        // re-columnizes for that, no new reflow mechanism needed. What it
-        // does not do on its own is bring the now-relocated line back into
-        // view, so once that relayout has landed, scroll the row's own anchor
-        // back into frame — same `scrollToAnchor` call the renderer already
-        // exposes for jump-to-CFI navigation elsewhere in this file.
-        // `ResizeObserver` notifications land after a frame's own
-        // `requestAnimationFrame` callbacks, so the relayout is only
-        // guaranteed visible by the *second* animation frame, not the first.
-        onExpandChange: (expanded, root) => {
-          if (!expanded) return;
-          window.requestAnimationFrame(() => {
-            window.requestAnimationFrame(() => {
-              const currentView = viewRef.current;
-              if (!currentView?.renderer?.scrollToAnchor) return;
-              try {
-                const anchor = doc.createRange();
-                anchor.selectNode(root);
-                currentView.renderer.scrollToAnchor(anchor).catch(() => {});
-              } catch {
-                // The document could have unmounted between the click and this
-                // deferred frame; nothing left worth scrolling to.
-              }
-            });
-          });
-        },
-      });
-    }
-    // A third pass, same discipline as the one above: §2.2's fallback line
-    // (docs/impls/reading-flow-decisions-2026-08-06.md) only ever belongs on
-    // the book's very last loaded section — `installBookFinishedHint` places
-    // it at the end of whatever document it's given, so landing it on the
-    // wrong section would put a "finished?" line mid-book. It carries no
-    // per-page count of its own: whether the book *should* have finished by
-    // now was already decided every time progress was last written (see
-    // `do_update_reading_progress`'s auto-finish gate) — this only decides
-    // where the resulting line, if any, is allowed to render.
-    const lastSectionIndex = (view.book?.sections?.length ?? 0) - 1;
-    for (const { doc, index } of contents as Array<{ doc?: Document; index?: number }>) {
-      if (!doc || typeof index !== "number") continue;
-      cleanupBookFinishedHint(doc);
-      if (isFinished || !settings.bookFinishedHint) continue;
-      if (lastSectionIndex < 0 || index !== lastSectionIndex) continue;
-      installBookFinishedHint({
-        doc,
-        text: {
-          line: t("reader.bookFinishedHint.line"),
-          action: t("reader.bookFinishedHint.action"),
-          dismiss: t("reader.bookFinishedHint.dismiss"),
-        },
-        color: chapterEndColor,
-        onMarkFinished: onMarkBookFinished,
-        onDismiss: dismissBookFinishedHint,
-      });
-    }
   }, [
-    bookFormat,
+    anchorResolves,
     bookId,
-    dismissBookFinishedHint,
-    dismissChapterEndHint,
+    resolveLocation,
     isFinished,
-    onMarkBookFinished,
-    openLearningCard,
     passiveVocab,
     preglossEnabled,
     readerSettingsRef,
-    reviewChapterEndHint,
+    sectionIndexOf,
     sentenceGlossEnabled,
     supportsReflowSettings,
     supportsWordMarkers,
@@ -1153,7 +1335,12 @@ export function useFoliateAnnotations({
     return () => window.removeEventListener(WEAVE_CHANGED_EVENT, onChanged);
   }, []);
 
-  const applyFoliateMarkerStyles = useCallback(() => {
+  /**
+   * The in-text word layer. A first paint of a document, `full`, or the
+   * fallback switch paints the whole chapter; otherwise only words that came,
+   * went, or (`redo`) had an exception move are touched.
+   */
+  const applyFoliateMarkerStyles = useCallback((options?: { full?: boolean; redo?: Iterable<string> }) => {
     const view = viewRef.current;
     if (!view || !supportsReflowSettings) return;
     const markerStyle = markerStyleRef.current;
@@ -1170,68 +1357,143 @@ export function useFoliateAnnotations({
     // to look it up in an empty set was a large share of a repaint.
     const exceptions = wordMarkExceptionsRef.current;
     const wordsWithExceptions = new Set(Array.from(exceptions, (key) => key.slice(0, key.indexOf("\0"))));
+    let changed = false;
     for (const { doc, index } of view.renderer?.getContents?.() ?? []) {
       if (!doc || typeof index !== "number") continue;
       installCustomFontFacesInDocument(doc);
-      applyWordMarks(
+      const outcome = syncWordMarks(
         doc,
         readerSettingsRef.current.showLookupMarkers ? wordMarkWordsRef.current : [],
         "lantern-word-marks",
-        undefined,
-        (word, range) => {
-          if (!wordsWithExceptions.has(word)) return true;
-          const location = view.getCFI(index, range());
-          return !exceptions.has(`${word}\0${location}`);
+        {
+          css,
+          full: options?.full || !incrementalRef.current,
+          redo: options?.redo,
+          includeRange: (word, range) => {
+            if (!wordsWithExceptions.has(word)) return true;
+            const location = view.getCFI(index, range());
+            return !exceptions.has(`${word}\0${location}`);
+          },
         },
-        css,
       );
+      if (outcome !== "none") changed = true;
     }
+    if (!changed) return;
     view.refreshSearchHighlights();
   }, [markerStyleRef, readerSettingsRef, supportsReflowSettings, viewRef]);
 
-  const annotationRequestRef = useRef<AbortController | null>(null);
-  useEffect(() => () => { annotationRequestRef.current?.abort(); }, [bookId]);
-  const [repaintGate] = useState(createRepaintGate);
+  const storeRef = useRef<MarkStore | null>(null);
+  // An explicit refresh paints after its own read, with its own options; the
+  // store's change callback stands down meanwhile so the read is not drawn twice.
+  const explicitRefreshRef = useRef(0);
 
-  // `onlyIfChanged`: skip the repaint when the four lists come back exactly as
-  // last painted. Getting focus back is the common case — nothing changed, and
-  // a full-chapter repaint for it was a visible stall.
-  const refreshAnnotations = useCallback(async (reapplyVisible = false, onlyIfChanged = false) => {
-    if (isTextBook || !bookId || !viewRef.current || !supportsManualAnnotations) return;
-    annotationRequestRef.current?.abort();
-    const request = new AbortController();
-    annotationRequestRef.current = request;
-    repaintGate.begin(onlyIfChanged);
-    const view = viewRef.current;
-    const [highlights, vocab, lookupOccurrences, noteAnchors] = await Promise.all([
-      invoke<Highlight[]>("list_highlights", { bookId }),
-      supportsWordMarkers
-        ? invoke<DictionaryWord[]>("list_vocab_words", { bookId })
-        : Promise.resolve([]),
-      invoke<LookupOccurrenceMark[]>("list_lookup_occurrence_marks", { bookId }),
-      // A margin note the reader cannot find again is a note they will not
-      // write. The shipped rail left the passage unmarked, so a card and its
-      // sentence had nothing tying them together on the page itself.
-      loadReaderNotes<NoteAnchorMark>(bookId, "selection", request.signal)
-        .catch(() => [] as NoteAnchorMark[]),
-    ]);
-    if (request.signal.aborted || noteAnchors === null || viewRef.current !== view) return;
-    if (!repaintGate.shouldPaint([highlights, vocab, lookupOccurrences, noteAnchors], onlyIfChanged)) return;
+  /**
+   * Draws what the store holds. The in-text word layer only needs its rule
+   * words worked out again when rules, exceptions or the word-form scope moved.
+   */
+  const paintMarks = useCallback(async (data: MarkData, change: MarkChange, reapplyVisible = false) => {
+    if (!viewRef.current) return;
+    const redo = new Set<string>();
+    if (supportsWordMarkers && (change.full || change.wordMarks)) {
+      wordMarkWordsRef.current = await expandWordForms(
+        data.rules.filter((rule) => rule.enabled).map((rule) => rule.normalized_word),
+        markerStyleRef.current.wordMatchScope === "forms",
+      );
+      const before = wordMarkExceptionsRef.current;
+      const after = new Set(data.exceptions
+        .filter((exception) => exception.excluded)
+        .map((exception) => `${exception.normalized_word}\0${exception.location}`));
+      // A word whose exceptions moved keeps its place in the rule list, so the
+      // word layer would not see it change; it is wrapped again instead.
+      for (const key of [...before, ...after]) {
+        if (before.has(key) !== after.has(key)) redo.add(key.slice(0, key.indexOf("\0")));
+      }
+      wordMarkExceptionsRef.current = after;
+    }
+    if (!supportsManualAnnotations) {
+      // Without the overlay there is nothing else here to draw; the word layer
+      // is all a change can reach.
+      if (change.full || change.wordMarks) applyFoliateMarkerStyles({ full: reapplyVisible, redo });
+      return;
+    }
+    const { highlights, vocab, lookupOccurrences, noteAnchors } = data;
     markerSnapshotRef.current = { highlights, vocab, lookupOccurrences, noteAnchors };
+    // Every write to the documents first, the overlay last: the overlay
+    // measures its rects as it adds them, and a measurement taken between two
+    // writes makes the browser lay the whole chapter out once more.
+    applyFoliateMarkerStyles({ full: reapplyVisible, redo });
+    applyPassiveVocabAnnotations(undefined, { force: reapplyVisible });
     await applyAnnotations(reapplyVisible);
-    applyFoliateMarkerStyles();
-    applyPassiveVocabAnnotations();
   }, [
     applyAnnotations,
     applyFoliateMarkerStyles,
     applyPassiveVocabAnnotations,
-    bookId,
-    isTextBook,
-    repaintGate,
+    markerStyleRef,
     supportsManualAnnotations,
     supportsWordMarkers,
     viewRef,
   ]);
+  const paintMarksRef = useRef(paintMarks);
+  useEffect(() => {
+    paintMarksRef.current = paintMarks;
+  }, [paintMarks]);
+
+  useEffect(() => {
+    if (!bookId || isTextBook) {
+      storeRef.current = null;
+      return;
+    }
+    const store = createMarkStore({
+      bookId,
+      supportsWordMarkers,
+      invoke: (command, args) => invoke(command, args),
+      loadNotes: (signal) => loadReaderNotes<NoteAnchorMark>(bookId, "selection", signal),
+      onChange: (data, change) => {
+        if (explicitRefreshRef.current > 0) return;
+        paintMarksRef.current(data, change).catch(() => {});
+      },
+    });
+    storeRef.current = store;
+    return () => {
+      store.dispose();
+      if (storeRef.current === store) storeRef.current = null;
+    };
+  }, [bookId, isTextBook, supportsWordMarkers]);
+
+  // Reads every list again and draws. Callers that just wrote something use
+  // this; `onlyIfChanged` (a focus) asks the revision stamp first and reads
+  // only when it moved.
+  const refreshAnnotations = useCallback(async (reapplyVisible = false, onlyIfChanged = false) => {
+    if (isTextBook || !bookId || !viewRef.current) return;
+    const store = storeRef.current;
+    if (!store) return;
+    if (onlyIfChanged && store.data) {
+      await store.checkRevision();
+      return;
+    }
+    explicitRefreshRef.current += 1;
+    try {
+      await store.load();
+    } finally {
+      explicitRefreshRef.current -= 1;
+    }
+    if (store !== storeRef.current || !store.data) return;
+    await paintMarks(store.data, { full: true, words: [], highlights: true, notes: true, wordMarks: true }, reapplyVisible);
+  }, [bookId, isTextBook, paintMarks, viewRef]);
+
+  /** A change notification from this window or another one showing the book. */
+  const notifyMarkChange = useCallback((
+    kind: "word" | "highlights" | "notes",
+    detail?: { bookId?: string | null; word?: string | null } | null,
+  ) => {
+    if (detail?.bookId && detail.bookId !== bookId) return;
+    const store = storeRef.current;
+    if (!store || !viewRef.current) return;
+    if (kind === "highlights") void store.reloadHighlights().catch(() => {});
+    else if (kind === "notes") void store.reloadNotes().catch(() => {});
+    else if (typeof detail?.word === "string" && detail.word.trim()) store.word(detail.word);
+    else void store.load().catch(() => {});
+  }, [bookId, viewRef]);
 
   const flashNavigationTarget = useCallback(async (cfi: string): Promise<boolean> => {
     // Centralized here rather than at each caller: every AI/vocab/cross-window
@@ -1355,10 +1617,9 @@ export function useFoliateAnnotations({
     continuousHighlightRenderedRef.current = null;
     navigationFlashRef.current.clear();
     markerSnapshotRef.current = null;
-    repaintGate.reset();
     wordMarkWordsRef.current = [];
     wordMarkExceptionsRef.current.clear();
-  }, [repaintGate, viewRef]);
+  }, [viewRef]);
 
   useEffect(() => {
     const refreshFonts = async (event: Event) => {
@@ -1427,7 +1688,14 @@ export function useFoliateAnnotations({
   // things that are specific to the book-finished line: whether the book
   // just became finished, and whether the reader dismissed the line itself.
   const bookFinishedHintSignature = `${isFinished}:${readerSettings.bookFinishedHint}`;
+  // A settings change draws what the store already holds; only the first
+  // paint of an open book has to read the lists.
   useEffect(() => {
+    const data = storeRef.current?.data;
+    if (data && viewRef.current) {
+      paintMarks(data, { full: true, words: [], highlights: true, notes: true, wordMarks: true }, true).catch(() => {});
+      return;
+    }
     refreshAnnotations(true).catch(() => {});
   }, [
     bookFinishedHintSignature,
@@ -1435,100 +1703,51 @@ export function useFoliateAnnotations({
     chapterEndHintSignature,
     markerVisibility,
     markerStyle,
+    paintMarks,
     passiveVocabSignature,
     refreshAnnotations,
+    viewRef,
   ]);
 
-  useEffect(() => {
-    if (!bookId || !supportsWordMarkers || isTextBook) return;
-    const refresh = (event: Event) => {
-      const detail = (event as CustomEvent<{ bookId?: string }>).detail;
-      if (detail?.bookId && detail.bookId !== bookId) return;
-      Promise.all([
-        invoke<WordMarkRule[]>("list_word_marks", { bookId }),
-        invoke<WordMarkException[]>("list_word_mark_exceptions", { bookId }),
-      ]).then(async ([rules, exceptions]) => {
-        wordMarkWordsRef.current = await expandWordForms(
-          rules.filter((rule) => rule.enabled).map((rule) => rule.normalized_word),
-          markerStyleRef.current.wordMatchScope === "forms",
-        );
-        wordMarkExceptionsRef.current = new Set(exceptions
-          .filter((exception) => exception.excluded)
-          .map((exception) => `${exception.normalized_word}\0${exception.location}`));
-        applyFoliateMarkerStyles();
-        // The overlay stands down where this layer paints, so a rule that just
-        // started painting a word has to take the overlay's mark off it in the
-        // same pass — otherwise the two lines sit together until the next full
-        // refresh, which is exactly the moment the reader is looking.
-        void applyAnnotations();
-      }).catch(() => {});
-    };
-    window.addEventListener("word-mark-changed", refresh);
-    return () => window.removeEventListener("word-mark-changed", refresh);
-  }, [
-    applyAnnotations,
-    applyFoliateMarkerStyles,
-    bookId,
-    isTextBook,
-    markerStyleRef,
-    supportsWordMarkers,
-  ]);
-
+  // Rules changed shape without a rule changing: the word-form scope, or the
+  // forms themselves. Only the words the in-text layer paints move.
+  const repaintWordForms = useCallback(() => {
+    const data = storeRef.current?.data;
+    if (!data) return;
+    paintMarksRef.current(data, { full: false, words: [], highlights: false, notes: false, wordMarks: true })
+      .catch(() => {});
+  }, []);
   useEffect(() => {
     if (!bookId || isTextBook || !supportsWordMarkers) return;
-    const refresh = async () => {
-      const rules = await invoke<WordMarkRule[]>("list_word_marks", { bookId });
-      wordMarkWordsRef.current = await expandWordForms(
-        rules.filter((rule) => rule.enabled).map((rule) => rule.normalized_word),
-        markerStyleRef.current.wordMatchScope === "forms",
-      );
-      applyFoliateMarkerStyles();
-      // Same reason as the rule listener above: the set of words this layer
-      // paints just changed, and the overlay's mark for them has to go.
-      void applyAnnotations();
-    };
-    void refresh();
-    window.addEventListener("word-forms-changed", refresh);
-    return () => window.removeEventListener("word-forms-changed", refresh);
-  }, [
-    applyAnnotations,
-    applyFoliateMarkerStyles,
-    bookId,
-    isTextBook,
-    markerStyle.wordMatchScope,
-    markerStyleRef,
-    supportsWordMarkers,
-  ]);
+    repaintWordForms();
+    window.addEventListener("word-forms-changed", repaintWordForms);
+    return () => window.removeEventListener("word-forms-changed", repaintWordForms);
+  }, [bookId, isTextBook, markerStyle.wordMatchScope, repaintWordForms, supportsWordMarkers]);
 
   useEffect(() => {
     if (!bookId || isTextBook) return;
-    const refresh = (event: Event) => {
-      const detail = (event as CustomEvent<{ bookId?: string }>).detail;
-      if (!detail?.bookId || detail.bookId === bookId) refreshAnnotations().catch(() => {});
-    };
-    window.addEventListener("lookup-mark-changed", refresh);
-    return () => window.removeEventListener("lookup-mark-changed", refresh);
-  }, [bookId, isTextBook, refreshAnnotations]);
-
-  useEffect(() => {
-    const refresh = (event: Event) => {
-      const detail = (event as CustomEvent<{ bookId?: string }>).detail;
-      if (!detail?.bookId || detail.bookId === bookId) refreshAnnotations().catch(() => {});
-    };
-    window.addEventListener("lookup-record-changed", refresh);
-    window.addEventListener("vocab-changed", refresh);
-    window.addEventListener("highlight-changed", refresh);
-    window.addEventListener("note-changed", refresh);
-    const refreshIfChanged = () => { refreshAnnotations(false, true).catch(() => {}); };
-    window.addEventListener("focus", refreshIfChanged);
+    const detailOf = (event: Event) => (event as CustomEvent<{ bookId?: string; word?: string } | undefined>).detail;
+    const onWord = (event: Event) => notifyMarkChange("word", detailOf(event));
+    const onHighlights = (event: Event) => notifyMarkChange("highlights", detailOf(event));
+    const onNotes = (event: Event) => notifyMarkChange("notes", detailOf(event));
+    const words = ["lookup-record-changed", "vocab-changed", "word-mark-changed", "lookup-mark-changed"];
+    for (const name of words) window.addEventListener(name, onWord);
+    window.addEventListener("highlight-changed", onHighlights);
+    window.addEventListener("note-changed", onNotes);
+    // Sync, MCP and other devices write without telling this page. Getting
+    // focus back, or opening another chapter, asks whether anything moved.
+    const checkRevision = () => { void storeRef.current?.checkRevision().catch(() => {}); };
+    window.addEventListener("focus", checkRevision);
+    const view = bookReady ? viewRef.current : null;
+    view?.addEventListener("load", checkRevision);
     return () => {
-      window.removeEventListener("lookup-record-changed", refresh);
-      window.removeEventListener("vocab-changed", refresh);
-      window.removeEventListener("highlight-changed", refresh);
-      window.removeEventListener("note-changed", refresh);
-      window.removeEventListener("focus", refreshIfChanged);
+      for (const name of words) window.removeEventListener(name, onWord);
+      window.removeEventListener("highlight-changed", onHighlights);
+      window.removeEventListener("note-changed", onNotes);
+      window.removeEventListener("focus", checkRevision);
+      view?.removeEventListener("load", checkRevision);
     };
-  }, [bookId, refreshAnnotations]);
+  }, [bookId, bookReady, isTextBook, notifyMarkChange, viewRef]);
 
   return {
     applyAnnotations,
@@ -1538,6 +1757,7 @@ export function useFoliateAnnotations({
     clearContinuousReadingHighlight,
     clearReadingHighlight,
     flashNavigationTarget,
+    notifyMarkChange,
     refreshAnnotations,
     resetAnnotationState,
     showContinuousReadingHighlight,

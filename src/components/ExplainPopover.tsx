@@ -349,7 +349,7 @@ export default function ExplainPopover({
         cfi: cfi || null,
       });
       setSaved(true);
-      notifyReaders("vocab-changed", { bookId, cfi: cfi || undefined });
+      notifyReaders("vocab-changed", { bookId, cfi: cfi || undefined, word: text });
     } catch (err) {
       console.error("Failed to save vocab word:", err);
     }

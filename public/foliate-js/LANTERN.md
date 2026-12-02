@@ -41,3 +41,13 @@ npm --prefix public/foliate-js run build
 The root `npm run build` then transpiles copied Reader `.js` files for Safari
 15 and runs `scripts/check-reader-compat.mjs`. Commit source and generated
 vendor changes together, and keep the compatibility tests green.
+
+## Live Ranges
+
+Every `Range` a document still holds is updated by the browser on each DOM
+change until the Range is garbage-collected, so code that runs on every page
+turn or repaint must not leave Ranges behind. `paginator.js`'s
+`getVisibleRange` measures with two scratch Ranges and returns a new one;
+keep it that way when updating Foliate. Lantern's own word marks follow the
+same rule (`src/components/reader-interaction.ts`), and the reader's
+performance probe counts Ranges per lookup and per page turn.

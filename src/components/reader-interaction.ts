@@ -841,18 +841,7 @@ function wordMarkStyleElement(doc: Document, name: string): HTMLStyleElement {
 }
 
 function clearWordMarks(doc: Document, name: string): void {
-  const marks = doc.querySelectorAll(`${WORD_MARK_TAG}[data-lantern-mark="${name}"]`);
-  const parents = new Set<Node>();
-  for (const mark of Array.from(marks)) {
-    const parent = mark.parentNode;
-    if (!parent) continue;
-    while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
-    parent.removeChild(mark);
-    parents.add(parent);
-  }
-  // Merge the text back so later walks see one node again — once per parent,
-  // after every mark is out, not once per mark.
-  for (const parent of parents) parent.normalize();
+  unwrapMarks(Array.from(doc.querySelectorAll(`${WORD_MARK_TAG}[data-lantern-mark="${name}"]`)));
 }
 
 /**
@@ -882,58 +871,67 @@ export function createRepaintGate() {
   };
 }
 
-export function applyWordMarks(
-  doc: Document,
-  normalizedWords: Iterable<string>,
-  name: string,
-  root: Node | undefined,
-  // `range` builds the match's Range on demand. It is one Range reused for
-  // every match, so it is only valid until the callback returns.
-  includeRange: ((word: string, range: () => Range) => boolean) | undefined,
-  css: string,
-): void {
-  clearWordMarks(doc, name);
-  wordMarkStyleElement(doc, name).textContent =
-    `${WORD_MARK_TAG}[data-lantern-mark="${name}"] { display: inline; ${css} }`;
-  const words = new Set(
-    Array.from(normalizedWords, (word) => normalizeInteractionText(word)).filter(Boolean),
-  );
-  if (words.size === 0) return;
+const WORD_MARK_EXCLUDED = "script,style,noscript,textarea,input,[contenteditable='true']";
+const WORD_ATTRIBUTE = "data-word";
 
-  // The walk finishes before anything is wrapped: mutating the tree underneath
-  // a live TreeWalker is how this kind of code usually goes wrong.
+function isLayerMark(element: Element | null, name: string): boolean {
+  return !!element
+    && element.tagName.toLowerCase() === WORD_MARK_TAG
+    && element.getAttribute("data-lantern-mark") === name;
+}
+
+/** Text a word layer may wrap: not blank, not in script-like elements, not already wrapped by it. */
+function wordMarkTargets(doc: Document, root: Node, name: string): Text[] {
   const targets: Text[] = [];
-  const walker = doc.createTreeWalker(root ?? doc.body ?? doc.documentElement, NodeFilter.SHOW_TEXT, {
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       const parent = node.parentElement;
-      if (!node.textContent?.trim() || parent?.closest("script,style,noscript,textarea,input,[contenteditable='true']")) {
+      if (!node.textContent?.trim() || parent?.closest(WORD_MARK_EXCLUDED) || isLayerMark(parent, name)) {
         return NodeFilter.FILTER_REJECT;
       }
       return NodeFilter.FILTER_ACCEPT;
     },
   });
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    targets.push(node as Text);
-  }
+  // The walk finishes before anything is wrapped: mutating the tree underneath
+  // a live TreeWalker is how this kind of code usually goes wrong.
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) targets.push(node as Text);
+  return targets;
+}
 
-  // Wrapping splits text nodes instead of going through a Range per match.
-  // Every Range still alive in a document is updated on each DOM mutation, so
-  // thousands of discarded Ranges awaiting collection made each repaint slower
-  // than the last. The single Range below is only built when a caller asks.
+/**
+ * Wraps every occurrence of `words` in `targets`. Wrapping splits text nodes
+ * instead of going through a Range per match: every Range still alive in a
+ * document is updated on each DOM mutation, so thousands of discarded Ranges
+ * awaiting collection made each repaint slower than the last. The single Range
+ * below is only built when a caller asks.
+ */
+function wrapWords(
+  doc: Document,
+  targets: Text[],
+  words: ReadonlySet<string>,
+  name: string,
+  includeRange: ((word: string, range: () => Range) => boolean) | undefined,
+  budget: { marked: number },
+  // Filled with every word of every target on the way, so a whole-chapter
+  // paint builds the chapter's word list without walking it a second time.
+  index?: Map<string, Element[]>,
+): void {
   let sharedRange: Range | null = null;
   const locale = doc.documentElement.lang || undefined;
-  let marked = 0;
+  const blockOf = new Map<Element | null, Element | null>();
   for (const text of targets) {
-    if (marked >= MAX_WORD_MARKS) break;
-    const matches = segmentInteractionWords(text.data, locale)
-      .filter((segment) => words.has(normalizeInteractionText(segment.segment)));
+    if (budget.marked >= MAX_WORD_MARKS) break;
+    const segments = segmentInteractionWords(text.data, locale)
+      .map((segment) => ({ segment, word: normalizeInteractionText(segment.segment) }));
+    if (index) indexText(index, blockOf, text, segments);
+    const matches = segments.filter(({ word }) => words.has(word));
     // Right to left: wrapping splits the node, and every match still to come
     // sits in the untouched part before the split.
-    for (let index = matches.length - 1; index >= 0 && marked < MAX_WORD_MARKS; index -= 1) {
-      const segment = matches[index];
+    for (let index = matches.length - 1; index >= 0 && budget.marked < MAX_WORD_MARKS; index -= 1) {
+      const { segment, word: normalized } = matches[index];
       const start = segment.index;
       const end = start + segment.segment.length;
-      if (includeRange && !includeRange(normalizeInteractionText(segment.segment), () => {
+      if (includeRange && !includeRange(normalized, () => {
         sharedRange ??= doc.createRange();
         sharedRange.setStart(text, start);
         sharedRange.setEnd(text, end);
@@ -945,10 +943,181 @@ export function applyWordMarks(
       if (end - start < word.length) word.splitText(end - start);
       const mark = doc.createElement(WORD_MARK_TAG);
       mark.setAttribute("data-lantern-mark", name);
+      mark.setAttribute(WORD_ATTRIBUTE, normalized);
       mark.setAttribute(CFI_TRANSPARENT_ATTRIBUTE, "");
       parent.insertBefore(mark, word);
       mark.appendChild(word);
-      marked += 1;
+      budget.marked += 1;
     }
   }
+}
+
+function unwrapMarks(marks: Iterable<Element>): void {
+  const parents = new Set<Node>();
+  for (const mark of marks) {
+    const parent = mark.parentNode;
+    if (!parent) continue;
+    while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+    parent.removeChild(mark);
+    parents.add(parent);
+  }
+  // Merge the text back so later walks see one node again — once per parent,
+  // after every mark is out, not once per mark.
+  for (const parent of parents) parent.normalize();
+}
+
+/**
+ * The chapter's word list: every word in it, mapped to the blocks (paragraphs)
+ * it occurs in. Blocks, not text nodes and offsets: wrapping splits text nodes
+ * but never moves a paragraph, so this stays true for the life of the document.
+ */
+function buildWordIndex(doc: Document, name: string): Map<string, Element[]> {
+  const index = new Map<string, Element[]>();
+  const locale = doc.documentElement.lang || undefined;
+  const blockOf = new Map<Element | null, Element | null>();
+  for (const text of wordMarkTargets(doc, doc.body ?? doc.documentElement, name)) {
+    const segments = segmentInteractionWords(text.data, locale)
+      .map((segment) => ({ segment, word: normalizeInteractionText(segment.segment) }));
+    indexText(index, blockOf, text, segments);
+  }
+  return index;
+}
+
+function indexText(
+  index: Map<string, Element[]>,
+  blockOf: Map<Element | null, Element | null>,
+  text: Text,
+  segments: Array<{ word: string }>,
+): void {
+  const parent = text.parentElement;
+  let block = blockOf.get(parent);
+  if (block === undefined) {
+    block = closestTextRunRoot(text);
+    blockOf.set(parent, block);
+  }
+  if (!block) return;
+  // Arrays, not Sets: a chapter has tens of thousands of words and blocks
+  // arrive in document order, so the last entry is all a duplicate check
+  // needs. A block met again after a nested one is repeated; readers dedupe.
+  for (const { word } of segments) {
+    if (!word) continue;
+    const blocks = index.get(word);
+    if (!blocks) index.set(word, [block]);
+    else if (blocks[blocks.length - 1] !== block) blocks.push(block);
+  }
+}
+
+interface WordLayerState {
+  words: Set<string>;
+  index: Map<string, Element[]> | null;
+  marked: number;
+}
+
+const wordLayers = new WeakMap<Document, Map<string, WordLayerState>>();
+
+export interface SyncWordMarksOptions {
+  css: string;
+  includeRange?: (word: string, range: () => Range) => boolean;
+  /** Words to take off and put back even though still wanted: their exceptions moved. */
+  redo?: Iterable<string>;
+  /** Clear and wrap the whole chapter, as `applyWordMarks` does. */
+  full?: boolean;
+}
+
+/**
+ * Brings one document's word layer to `normalizedWords`, touching only the
+ * words that changed since it was last brought there. The first call on a
+ * document, `full`, or a change touching more than a quarter of the chapter's
+ * words paints the whole chapter instead — the same result, by the same
+ * wrapping code, for less work at that size.
+ *
+ * Only writes the DOM; reads no layout.
+ */
+export function syncWordMarks(
+  doc: Document,
+  normalizedWords: Iterable<string>,
+  name: string,
+  options: SyncWordMarksOptions,
+): "full" | "delta" | "none" {
+  const style = wordMarkStyleElement(doc, name);
+  const css = `${WORD_MARK_TAG}[data-lantern-mark="${name}"] { display: inline; ${options.css} }`;
+  if (style.textContent !== css) style.textContent = css;
+  const words = new Set(Array.from(normalizedWords, (word) => normalizeInteractionText(word)).filter(Boolean));
+  let layers = wordLayers.get(doc);
+  if (!layers) wordLayers.set(doc, layers = new Map());
+  const state = layers.get(name);
+  const redo = new Set(Array.from(options.redo ?? [], (word) => normalizeInteractionText(word)));
+  // A layer that ran into the mark ceiling is repainted whole: which matches
+  // the ceiling cut off depends on every word, not just the ones that moved.
+  if (state && !options.full && state.marked < MAX_WORD_MARKS) {
+    // A layer first painted with no words never walked the chapter.
+    state.index ??= buildWordIndex(doc, name);
+    const removed = [...state.words].filter((word) => !words.has(word) || redo.has(word));
+    const added = [...words].filter((word) => !state.words.has(word) || redo.has(word));
+    if (removed.length === 0 && added.length === 0) return "none";
+    if (removed.length + added.length <= Math.max(8, state.index.size / 4)) {
+      if (removed.length > 0) {
+        const gone = new Set(removed);
+        const marks = Array.from(doc.querySelectorAll(`${WORD_MARK_TAG}[data-lantern-mark="${name}"]`))
+          .filter((mark) => gone.has(mark.getAttribute(WORD_ATTRIBUTE) ?? ""));
+        unwrapMarks(marks);
+        state.marked -= marks.length;
+      }
+      if (added.length > 0) {
+        const blocks = new Set<Element>();
+        for (const word of added) state.index.get(word)?.forEach((block) => blocks.add(block));
+        const ordered = sortInDocumentOrder([...blocks]).filter((block) => block.isConnected !== false);
+        // Nested blocks: an outer block's walk already covers the inner one.
+        const roots = ordered.filter((block) => !ordered.some((other) => other !== block && other.contains(block)));
+        const targets = roots.flatMap((block) => wordMarkTargets(doc, block, name));
+        const budget = { marked: state.marked };
+        wrapWords(doc, targets, new Set(added), name, options.includeRange, budget);
+        state.marked = budget.marked;
+      }
+      state.words = words;
+      if (state.marked < MAX_WORD_MARKS) return "delta";
+    }
+  }
+  clearWordMarks(doc, name);
+  const budget = { marked: 0 };
+  let index: Map<string, Element[]> | null = null;
+  if (words.size > 0) {
+    index = new Map();
+    wrapWords(doc, wordMarkTargets(doc, doc.body ?? doc.documentElement, name), words, name, options.includeRange, budget, index);
+  }
+  layers.set(name, { words, index, marked: budget.marked });
+  return "full";
+}
+
+/** Document order, without a Range: `compareDocumentPosition` reads no layout. */
+function sortInDocumentOrder(elements: Element[]): Element[] {
+  return elements.sort((first, second) => (
+    first === second ? 0 : (first.compareDocumentPosition(second) & 4 ? -1 : 1)
+  ));
+}
+
+/** Forget a document's layer state, so the next sync paints it whole. */
+export function resetWordMarkLayer(doc: Document, name: string): void {
+  wordLayers.get(doc)?.delete(name);
+}
+
+export function applyWordMarks(
+  doc: Document,
+  normalizedWords: Iterable<string>,
+  name: string,
+  root: Node | undefined,
+  // `range` builds the match's Range on demand. It is one Range reused for
+  // every match, so it is only valid until the callback returns.
+  includeRange: ((word: string, range: () => Range) => boolean) | undefined,
+  css: string,
+): void {
+  clearWordMarks(doc, name);
+  wordLayers.get(doc)?.delete(name);
+  wordMarkStyleElement(doc, name).textContent =
+    `${WORD_MARK_TAG}[data-lantern-mark="${name}"] { display: inline; ${css} }`;
+  const words = new Set(
+    Array.from(normalizedWords, (word) => normalizeInteractionText(word)).filter(Boolean),
+  );
+  if (words.size === 0) return;
+  wrapWords(doc, wordMarkTargets(doc, root ?? doc.body ?? doc.documentElement, name), words, name, includeRange, { marked: 0 });
 }

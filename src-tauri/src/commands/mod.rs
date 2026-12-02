@@ -37,6 +37,7 @@ pub mod offline_dictionary;
 pub mod profile;
 pub mod reader_background;
 pub mod reader_exit;
+pub mod reader_marks;
 pub mod reading_behavior;
 pub mod reading_stats;
 pub mod review_pile_ai;
