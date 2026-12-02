@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { readFileSync } from "node:fs";
+
 import {
   WORD_MARK_TAG,
   applyWordMarks,
   createRepaintGate,
   segmentInteractionWords,
+  syncWordMarks,
 } from "../src/components/reader-interaction.ts";
 
 // Just enough of the DOM for `applyWordMarks`: text nodes, elements, a tree
@@ -14,6 +17,7 @@ import {
 const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
 
+(globalThis as unknown as { Node: unknown }).Node = { ELEMENT_NODE, TEXT_NODE };
 (globalThis as unknown as { NodeFilter: unknown }).NodeFilter = {
   SHOW_TEXT: 4,
   FILTER_ACCEPT: 1,
@@ -35,6 +39,8 @@ class FakeText {
   get length() { return this.data.length; }
   get textContent() { return this.data; }
   get parentElement() { return this.parentNode; }
+  get isConnected() { return connected(this); }
+  compareDocumentPosition(other: FakeNode) { return comparePosition(this, other); }
   splitText(offset: number): FakeText {
     const tail = new FakeText(this.data.slice(offset), this.ownerDocument);
     this.data = this.data.slice(0, offset);
@@ -59,6 +65,12 @@ class FakeElement {
   }
   get firstChild() { return this.childNodes[0] ?? null; }
   get parentElement() { return this.parentNode; }
+  get isConnected() { return connected(this); }
+  compareDocumentPosition(other: FakeNode) { return comparePosition(this, other); }
+  contains(other: FakeNode | null): boolean {
+    for (let node: FakeNode | null = other; node; node = node.parentNode) if (node === this) return true;
+    return false;
+  }
   get textContent(): string {
     return this.childNodes.length
       ? this.childNodes.map((child) => child.textContent).join("")
@@ -109,6 +121,30 @@ class FakeElement {
     }
     this.childNodes = next;
   }
+}
+
+function connected(node: FakeNode): boolean {
+  let top: FakeNode = node;
+  while (top.parentNode) top = top.parentNode;
+  return top === node.ownerDocument.documentElement;
+}
+
+/** `Node.DOCUMENT_POSITION_FOLLOWING` (4) when `other` comes after `node` in tree order. */
+function comparePosition(node: FakeNode, other: FakeNode): number {
+  const order: FakeNode[] = [];
+  const visit = (current: FakeNode) => {
+    order.push(current);
+    if (current instanceof FakeElement) current.childNodes.forEach(visit);
+  };
+  visit(node.ownerDocument.documentElement);
+  return order.indexOf(other) > order.indexOf(node) ? 4 : 2;
+}
+
+/** Markup with text nodes merged, so two trees that read the same compare equal. */
+function html(node: FakeNode): string {
+  if (node instanceof FakeText) return node.data.replace(/</g, "&lt;");
+  const attributes = [...node.attributes].sort().map(([key, value]) => ` ${key}="${value}"`).join("");
+  return `<${node.tagName}${attributes}>${node.childNodes.map(html).join("")}</${node.tagName}>`;
 }
 
 class FakeRange {
@@ -329,4 +365,132 @@ test("after a reset the next focus refresh paints", () => {
   gate.reset();
   gate.begin(true);
   assert.equal(gate.shouldPaint(lists, true), true);
+});
+
+/* ------------------------------------------------------------------ *
+ * The incremental word layer (docs/impls/reader-incremental-decorations.md §3.2)
+ *
+ * Whatever sequence of changes reaches `syncWordMarks`, the chapter must read
+ * exactly as a whole-chapter paint of the final word list would leave it.
+ * ------------------------------------------------------------------ */
+
+/** Where a match starts, counted in characters from the start of the body. */
+function textOffset(doc: FakeDocument, node: FakeText, offset: number): number {
+  let total = 0;
+  for (const text of doc.textNodes()) {
+    if (text === node) return total + offset;
+    total += text.data.length;
+  }
+  throw new Error("text node not in the body");
+}
+
+function excluding(doc: FakeDocument, exceptions: Set<string>) {
+  return (word: string, range: () => Range) => {
+    const where = range() as unknown as FakeRange;
+    return !exceptions.has(`${word}\0${textOffset(doc, where.startContainer!, where.startOffset)}`);
+  };
+}
+
+function sync(doc: FakeDocument, words: Iterable<string>, exceptions: Set<string>, options: { redo?: string[]; full?: boolean } = {}) {
+  return syncWordMarks(doc as unknown as Document, words, "test-marks", {
+    css: "color: red",
+    includeRange: excluding(doc, exceptions),
+    ...options,
+  });
+}
+
+function wholePaint(build: () => FakeDocument, words: Iterable<string>, exceptions: Set<string>): string {
+  const doc = build();
+  applyWordMarks(doc as unknown as Document, words, "test-marks", undefined, excluding(doc, exceptions), "color: red");
+  return html(doc.body);
+}
+
+test("adding and removing words touches only those words and leaves what a whole paint leaves", () => {
+  const build = () => chapter(
+    "Pride and prejudice; pride again, and well-known pride.",
+    "Don't <i>pride</i> yourself. The quay, the Quay, the QUAY.",
+    "Nothing to see.",
+  );
+  const doc = build();
+  const none = new Set<string>();
+  assert.equal(sync(doc, ["pride"], none), "full", "the first paint of a document is whole");
+  assert.equal(sync(doc, ["pride"], none), "none");
+  assert.equal(sync(doc, ["pride", "quay"], none), "delta");
+  assert.equal(html(doc.body), wholePaint(build, ["pride", "quay"], none));
+  assert.equal(sync(doc, ["quay", "don't", "well-known"], none), "delta");
+  assert.equal(html(doc.body), wholePaint(build, ["quay", "don't", "well-known"], none));
+  assert.equal(sync(doc, ["quay", "pride"], none), "delta", "a word taken off and put back");
+  assert.equal(html(doc.body), wholePaint(build, ["quay", "pride"], none));
+  assert.equal(sync(doc, [], none), "delta");
+  assert.equal(html(doc.body), html(build().body), "clearing every word leaves the chapter as it was");
+});
+
+test("a word whose exceptions moved is wrapped again", () => {
+  const build = () => chapter("pride one, pride two, pride three.");
+  const doc = build();
+  const exceptions = new Set<string>();
+  sync(doc, ["pride"], exceptions);
+  exceptions.add("pride\0" + "pride one, ".length);
+  assert.equal(sync(doc, ["pride"], exceptions), "none", "without redo the layer has no reason to look");
+  assert.equal(sync(doc, ["pride"], exceptions, { redo: ["pride"] }), "delta");
+  assert.equal(html(doc.body), wholePaint(build, ["pride"], exceptions));
+  assert.deepEqual(marked(doc), ["pride", "pride"]);
+});
+
+test("two hundred and fifty random changes on a real chapter always read like a whole paint", () => {
+  const source = readFileSync(new URL("./fixtures/e2e/pregloss-usher.txt", import.meta.url), "utf8")
+    .split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean);
+  // Some words in inline elements, the way a book's italics arrive.
+  const paragraphs = source.map((paragraph, index) => paragraph.replace(/\b(\w+)\b/g, (word, _m, at) => (
+    (at + index) % 7 === 0 ? `<i>${word}</i>` : word
+  )));
+  const build = () => chapter(...paragraphs);
+  const vocabulary = [...new Set(segmentInteractionWords(source.join(" "), "en")
+    .map((segment) => segment.segment.toLowerCase())
+    .filter((word) => /\w/.test(word)))];
+  assert.ok(vocabulary.length > 100);
+  // Seeded, so a failure replays exactly.
+  let seed = 20261202;
+  const random = () => {
+    seed = (seed * 1103515245 + 12345) % 2 ** 31;
+    return seed / 2 ** 31;
+  };
+  const pick = <T,>(items: T[]) => items[Math.floor(random() * items.length)];
+  const doc = build();
+  const words = new Set<string>();
+  const exceptions = new Set<string>();
+  const outcomes = { full: 0, delta: 0, none: 0 };
+  for (let step = 0; step < 250; step += 1) {
+    const roll = random();
+    const redo: string[] = [];
+    if (roll < 0.45) {
+      for (let count = 1 + Math.floor(random() * 3); count > 0; count -= 1) words.add(pick(vocabulary));
+    } else if (roll < 0.8 && words.size > 0) {
+      for (let count = 1 + Math.floor(random() * 2); count > 0 && words.size > 0; count -= 1) words.delete(pick([...words]));
+    } else if (roll < 0.95 && words.size > 0) {
+      // An exception on one occurrence, or one taken back.
+      const marks = doc.elements().filter((element) => element.tagName === WORD_MARK_TAG);
+      const existing = [...exceptions];
+      if (existing.length > 0 && random() < 0.4) {
+        const key = pick(existing);
+        exceptions.delete(key);
+        redo.push(key.slice(0, key.indexOf("\0")));
+      } else if (marks.length > 0) {
+        const mark = pick(marks);
+        const word = mark.getAttribute("data-word")!;
+        exceptions.add(`${word}\0${textOffset(doc, mark.childNodes[0] as FakeText, 0)}`);
+        redo.push(word);
+      }
+    } else {
+      // A big swing: more than a quarter of the chapter's words at once.
+      const fresh = vocabulary.filter((word) => !words.has(word));
+      const start = Math.floor(random() * fresh.length);
+      for (const word of [...fresh.slice(start), ...fresh.slice(0, start)].slice(0, vocabulary.length / 3)) words.add(word);
+      if (random() < 0.5) words.clear();
+    }
+    outcomes[sync(doc, words, exceptions, { redo })] += 1;
+    assert.equal(html(doc.body), wholePaint(build, words, exceptions), `step ${step}`);
+  }
+  assert.ok(outcomes.delta > 150, `most steps are incremental (${JSON.stringify(outcomes)})`);
+  assert.ok(outcomes.full > 1, "and the big swings fall back to a whole paint");
 });

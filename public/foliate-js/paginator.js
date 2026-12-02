@@ -81,23 +81,28 @@ const uncollapse = range => {
     return range
 }
 
-const makeRange = (doc, node, start, end = start) => {
-    const range = doc.createRange()
+// Lantern: the measuring below reuses two scratch Ranges instead of building
+// two new ones per bisection step. A Range stays registered with its document
+// until it is collected, and the browser updates every registered Range on
+// each DOM change, so a page turn used to leave dozens behind that slowed the
+// next word-mark repaint. Only the Range `getVisibleRange` returns is new.
+const setRange = (range, node, start, end = start) => {
     range.setStart(node, start)
     range.setEnd(node, end)
     return range
 }
 
 // use binary search to find an offset value in a text node
-const bisectNode = (doc, node, cb, start = 0, end = node.nodeValue.length) => {
+const bisectNode = (doc, node, cb, start = 0, end = node.nodeValue.length,
+    a = doc.createRange(), b = doc.createRange()) => {
     if (end - start === 1) {
-        const result = cb(makeRange(doc, node, start), makeRange(doc, node, end))
+        const result = cb(setRange(a, node, start), setRange(b, node, end))
         return result < 0 ? start : end
     }
     const mid = Math.floor(start + (end - start) / 2)
-    const result = cb(makeRange(doc, node, start, mid), makeRange(doc, node, mid, end))
-    return result < 0 ? bisectNode(doc, node, cb, start, mid)
-        : result > 0 ? bisectNode(doc, node, cb, mid, end) : mid
+    const result = cb(setRange(a, node, start, mid), setRange(b, node, mid, end))
+    return result < 0 ? bisectNode(doc, node, cb, start, mid, a, b)
+        : result > 0 ? bisectNode(doc, node, cb, mid, end, a, b) : mid
 }
 
 const { SHOW_ELEMENT, SHOW_TEXT, SHOW_CDATA_SECTION,
@@ -121,6 +126,8 @@ const getBoundingClientRect = target => {
 }
 
 const getVisibleRange = (doc, start, end, mapRect) => {
+    // Lantern: one scratch Range measures every text node (see `setRange`).
+    const probe = doc.createRange()
     // first get all visible nodes
     const acceptNode = node => {
         const name = node.localName?.toLowerCase()
@@ -140,9 +147,8 @@ const getVisibleRange = (doc, start, end, mapRect) => {
             // ignore empty text nodes
             if (!node.nodeValue?.trim()) return FILTER_SKIP
             // create range to get rect
-            const range = doc.createRange()
-            range.selectNodeContents(node)
-            const { left, right } = mapRect(range.getBoundingClientRect())
+            probe.selectNodeContents(node)
+            const { left, right } = mapRect(probe.getBoundingClientRect())
             // it's visible if any part of it is in view
             if (right >= start && left <= end) return FILTER_ACCEPT
         }
@@ -158,22 +164,23 @@ const getVisibleRange = (doc, start, end, mapRect) => {
     const to = nodes[nodes.length - 1] ?? from
 
     // find the offset at which visibility changes
+    // The Range this returns doubles as the second scratch Range until then.
+    const range = doc.createRange()
     const startOffset = from.nodeType === 1 ? 0
         : bisectNode(doc, from, (a, b) => {
             const p = mapRect(getBoundingClientRect(a))
             const q = mapRect(getBoundingClientRect(b))
             if (p.right < start && q.left > start) return 0
             return q.left > start ? -1 : 1
-        })
+        }, 0, from.nodeValue.length, probe, range)
     const endOffset = to.nodeType === 1 ? 0
         : bisectNode(doc, to, (a, b) => {
             const p = mapRect(getBoundingClientRect(a))
             const q = mapRect(getBoundingClientRect(b))
             if (p.right < end && q.left > end) return 0
             return q.left > end ? -1 : 1
-        })
+        }, 0, to.nodeValue.length, probe, range)
 
-    const range = doc.createRange()
     range.setStart(from, startOffset)
     range.setEnd(to, endOffset)
     return range
