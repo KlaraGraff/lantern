@@ -49,16 +49,13 @@ osascript -e "tell application \"System Events\" to set frontmost of (first proc
   echo "e2e: could not bring the app forward"
 sleep 2
 
-LAST_SHOT=""
-# A page shot that comes out byte-for-byte the shot before it means the
-# command did not change the page: the check fails rather than photographing
-# the same screen twice and calling it a pass.
+# Every page shot must be a real picture and differ from every earlier one,
+# so a command that did not change the page, or a capture the system blanked
+# for lack of Screen Recording permission, fails the run instead of passing.
+. "$ROOT/scripts/lib/shot-check.sh"
 shot() {
   screencapture -x "$OUT/$1.png" && echo "e2e: screenshot $1.png" || { fail "screenshot $1"; return; }
-  local sum
-  sum=$(shasum "$OUT/$1.png" | cut -d' ' -f1)
-  [ -n "$LAST_SHOT" ] && [ "$sum" = "$LAST_SHOT" ] && fail "$1: the screen did not change"
-  LAST_SHOT=$sum
+  shot_check "$OUT/$1.png" --unique || true
 }
 keys() { osascript -e "tell application \"System Events\" to $1"; }
 # ⌘K, paste, Return: whatever the palette's first match does. Pasted, not
@@ -93,8 +90,13 @@ keys 'keystroke "=" using command down'; keys 'keystroke "=" using command down'
 keys 'keystroke "0" using command down'; keys 'keystroke "-" using command down'; keys 'keystroke "-" using command down'; sleep 2; shot "macos-11-reader-zoom80"
 keys 'keystroke "0" using command down'; sleep 1
 keys 'key code 53'; sleep 1
+# The seed leaves words due (and asserts it), so this opens the review board
+# with cards on it, not an empty one.
 palette "Start review"; sleep 2; shot "macos-10-review"
 
+# The app must still be there at the end: a crash mid-run leaves later shots
+# of whatever was behind it.
+kill -0 "$PID" 2>/dev/null || fail "the app exited before the run finished"
 kill "$PID" 2>/dev/null || true
 cp "$WORK/app.out" "$OUT/macos-app-output.txt" 2>/dev/null || true
 if [ "$FAILURES" -gt 0 ]; then

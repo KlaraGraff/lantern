@@ -58,7 +58,11 @@ quit() {
   sleep 2
 }
 
-shot() { screencapture -x "$OUT/$1.png" && echo "e2e: screenshot $1.png" || fail "screenshot $1"; }
+. "$(dirname "$0")/lib/shot-check.sh"
+shot() {
+  screencapture -x "$OUT/$1.png" && echo "e2e: screenshot $1.png" || { fail "screenshot $1"; return; }
+  shot_check "$OUT/$1.png" || true
+}
 
 keys() { osascript -e "tell application \"System Events\" to $1"; }
 

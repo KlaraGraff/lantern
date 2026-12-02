@@ -971,6 +971,41 @@ mod cover_tests {
                     serde_json::to_string_pretty(&books).unwrap(),
                 )
                 .unwrap();
+                // Words already due, so the review page has cards to show: with
+                // none, "Start review" opens an empty board and a screenshot of
+                // it proves nothing. A past `next_review_at` is all "due" is.
+                let sample_book = books[0]["id"].as_str().unwrap().to_string();
+                for (word, definition) in [
+                    ("lantern", "a lamp with a transparent case"),
+                    ("candle", "a stick of wax with a wick"),
+                    ("ember", "a small piece of glowing coal"),
+                ] {
+                    let saved = crate::commands::vocab::add_vocab_word_inner(
+                        Some(&sample_book),
+                        word,
+                        definition,
+                        Some(format!("She carried the {word} up the stairs.")),
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        &db,
+                        &sync,
+                    )
+                    .unwrap();
+                    db.conn
+                        .lock()
+                        .unwrap()
+                        .execute(
+                            "UPDATE vocab_words SET next_review_at = ?1 WHERE id = ?2",
+                            params![chrono::Utc::now().timestamp_millis() - 3_600_000, saved.id],
+                        )
+                        .unwrap();
+                }
+                let due = crate::commands::vocab::query_vocab_due(&db).unwrap().len();
+                assert_eq!(due, 3, "the seeded words must be due");
+                println!("e2e: {due} words due for review");
                 // Straight to the library: no first-run card over the shelf.
                 write_setting("onboarding_state", "done");
                 println!("e2e: seeded {} books", books.len());
