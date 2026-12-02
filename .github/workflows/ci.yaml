@@ -137,3 +137,8 @@ jobs:
       # type-checks, so there is no separate `cargo check`.
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all-features
+      # Package-10 sync tests over 150,000-event logs. They hold the
+      # process-wide sync tick and flush locks for seconds, which breaks the
+      # timed watcher tests when both share a process, so they run here, alone.
+      - name: Large sync log tests
+        run: cargo test --all-features --lib large_log_ -- --ignored
