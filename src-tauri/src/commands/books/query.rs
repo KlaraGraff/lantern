@@ -502,32 +502,43 @@ pub(crate) fn move_book_in_manual_order(
     }
     let mut conn = db.conn.lock().map_err(|e| AppError::Other(e.to_string()))?;
     let tx = conn.transaction()?;
+    // Each row carries its stored position (NULL when the book has none), so
+    // only the rows whose position actually changes get written: a move
+    // shifts the books between the two spots, not the whole library.
     let select_order = if from_recent {
-        "SELECT id FROM books ORDER BY updated_at DESC, id ASC"
+        "SELECT books.id, mo.position FROM books
+         LEFT JOIN book_manual_order mo ON mo.book_id = books.id
+         ORDER BY books.updated_at DESC, books.id ASC"
     } else {
-        "SELECT books.id FROM books LEFT JOIN book_manual_order mo ON mo.book_id = books.id
+        "SELECT books.id, mo.position FROM books
+         LEFT JOIN book_manual_order mo ON mo.book_id = books.id
          ORDER BY mo.position IS NULL, mo.position ASC, books.updated_at DESC, books.id ASC"
     };
-    let mut ids: Vec<String> = tx
+    let mut rows: Vec<(String, Option<i64>)> = tx
         .prepare(select_order)?
-        .query_map([], |row| row.get(0))?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<Result<_, _>>()?;
-    let from = ids
+    let from = rows
         .iter()
-        .position(|id| id == book_id)
+        .position(|(id, _)| id == book_id)
         .ok_or_else(|| AppError::Other("Book to move was not found".into()))?;
-    let moved = ids.remove(from);
-    let target = ids
+    let moved = rows.remove(from);
+    let target = rows
         .iter()
-        .position(|id| id == target_id)
+        .position(|(id, _)| id == target_id)
         .ok_or_else(|| AppError::Other("Target book was not found".into()))?;
-    ids.insert(target + usize::from(after), moved);
-    for (position, id) in ids.iter().enumerate() {
-        tx.execute(
+    rows.insert(target + usize::from(after), moved);
+    {
+        let mut upsert = tx.prepare(
             "INSERT INTO book_manual_order (book_id, position) VALUES (?1, ?2)
              ON CONFLICT(book_id) DO UPDATE SET position = excluded.position",
-            params![id, position as i64],
         )?;
+        for (position, (id, stored)) in rows.iter().enumerate() {
+            let position = position as i64;
+            if *stored != Some(position) {
+                upsert.execute(params![id, position])?;
+            }
+        }
     }
     tx.commit()?;
     Ok(())
