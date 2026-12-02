@@ -428,7 +428,8 @@ fn perf_probe() {
             let mut json_ms = Vec::new();
             for _ in 0..7 {
                 let (page, q) = time(|| {
-                    query::query_books_sorted(&db, None, None, None, None, limit, false).unwrap()
+                    query::query_books_sorted(&db, None, None, None, None, limit, false, false)
+                        .unwrap()
                 });
                 let mut page = page;
                 let (_, s) = time(|| query::resolve_listed_books(&mut page.books, &db, None));

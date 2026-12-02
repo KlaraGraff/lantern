@@ -1574,7 +1574,8 @@ fn manual_move_writes_only_the_rows_whose_position_changes() {
         .query_row("SELECT COUNT(*) FROM order_writes", [], |row| row.get(0))
         .unwrap();
     assert_eq!(writes, 2);
-    let ordered = super::query::query_books_sorted(&db, None, None, None, None, 200, true).unwrap();
+    let ordered =
+        super::query::query_books_sorted(&db, None, None, None, None, 200, true, false).unwrap();
     let ids: Vec<&str> = ordered.books.iter().map(|book| book.id.as_str()).collect();
     // Shelf runs newest first (…, b101, b100, …); b100 now sits before b101.
     let at = ids.iter().position(|id| *id == "b100").unwrap();
