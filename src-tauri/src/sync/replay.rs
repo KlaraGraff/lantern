@@ -2838,28 +2838,22 @@ mod tests {
         out
     }
 
-    /// Events queued at once (a big import, or a long time offline) reach
-    /// the log in batches with compaction in between. After every batch the
-    /// log is inside the compaction thresholds, so far inside the caps a peer
-    /// reads with, and the peer ends with exactly this device's state.
-    ///
-    /// 25,000 events is already more than `MAX_LOG_EVENTS`, so an unbatched
-    /// flush would make the log unreadable. The 150,000-event run is the
-    /// package's acceptance size; it is ignored in the normal suite because
-    /// its long ticks hold the process-wide tick lock for seconds, which
-    /// starves the watcher tests' timed waits.
-    #[test]
-    fn bulk_outbox_flushes_in_batches_and_never_crosses_the_read_caps() {
-        bulk_flush_stays_readable(25_000);
-    }
+    // The `large_log_` tests below hold the process-wide `TICK_MUTEX` and
+    // `FLUSH_OUTBOX_MUTEX` for seconds at a time (ticks and flushes over
+    // tens of thousands of events). Sharing a process with the watcher and
+    // flush-worker tests, whose waits are timed, makes those fail. They are
+    // ignored here and run alone, in a separate `cargo test` process:
+    // `cargo test --all-features --lib large_log_ -- --ignored` (a CI step).
 
+    /// 150,000 events queued at once (a big import, or a long time offline)
+    /// reach the log in batches with compaction in between. After every
+    /// batch the log is inside the compaction thresholds, so far inside the
+    /// caps a peer reads with, and the peer ends with exactly this device's
+    /// state.
     #[test]
-    #[ignore = "acceptance size, slow: cargo test bulk_outbox_150k -- --ignored"]
-    fn bulk_outbox_150k_flushes_in_batches_and_never_crosses_the_read_caps() {
-        bulk_flush_stays_readable(150_000);
-    }
-
-    fn bulk_flush_stays_readable(events: usize) {
+    #[ignore = "large_log: runs in its own process, see the CI step 'Large sync log tests'"]
+    fn large_log_bulk_outbox_flushes_in_batches_and_never_crosses_the_read_caps() {
+        let events = 150_000;
         let dir = TempDir::new().unwrap();
         let shared = dir.path().join("shared");
         fs::create_dir_all(shared.join("logs")).unwrap();
@@ -2899,23 +2893,14 @@ mod tests {
         assert_eq!(exported(&b.db), a_state);
     }
 
-    /// A log that already grew past both peer caps, as a device could have
-    /// before this fix: peers skip it, but the device still opens it, and the
-    /// next tick compacts it, after which the peer catches up with nothing
-    /// lost. The normal suite uses 25,000 events padded to over 16 MB; the
-    /// ignored run is the acceptance size, 150,000 events and over 30 MB.
+    /// A log that already grew past both peer caps (150,000 events, over
+    /// 30 MB), as a device could have before this fix: peers skip it, but the
+    /// device still opens it, and the next tick compacts it, after which the
+    /// peer catches up with nothing lost.
     #[test]
-    fn own_log_past_the_read_caps_is_compacted_on_the_next_tick() {
-        over_cap_log_recovers(25_000, 700, 16 * 1024 * 1024);
-    }
-
-    #[test]
-    #[ignore = "acceptance size, slow: cargo test own_log_150k -- --ignored"]
-    fn own_log_150k_past_the_read_caps_is_compacted_on_the_next_tick() {
-        over_cap_log_recovers(150_000, 60, 30 * 1024 * 1024);
-    }
-
-    fn over_cap_log_recovers(events: usize, pad: usize, min_bytes: u64) {
+    #[ignore = "large_log: runs in its own process, see the CI step 'Large sync log tests'"]
+    fn large_log_own_log_past_the_read_caps_is_compacted_on_the_next_tick() {
+        let (events, pad, min_bytes) = (150_000, 60, 30 * 1024 * 1024);
         let dir = TempDir::new().unwrap();
         let shared = dir.path().join("shared");
         fs::create_dir_all(shared.join("logs")).unwrap();
@@ -2958,7 +2943,8 @@ mod tests {
     /// lands in the log after the compaction that is folding, or is folded
     /// by it. None is lost between the read and the truncate.
     #[test]
-    fn bulk_appends_racing_compaction_lose_nothing() {
+    #[ignore = "large_log: runs in its own process, see the CI step 'Large sync log tests'"]
+    fn large_log_bulk_appends_racing_compaction_lose_nothing() {
         const EVENTS: usize = 20_000;
         let dir = TempDir::new().unwrap();
         let shared = dir.path().join("shared");
