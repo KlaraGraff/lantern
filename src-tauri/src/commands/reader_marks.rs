@@ -11,7 +11,7 @@
 
 use std::collections::BTreeSet;
 
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use tauri::State;
 
@@ -122,45 +122,24 @@ pub fn reader_marks_for_word(
     reader_marks_for_word_inner(&db, &book_id, &word)
 }
 
-/// One aggregate per list, each over the same rows the list reads. Count and
-/// the sum of `updated_at` move on every insert, delete and write.
-const REVISION_PARTS: &[(&str, &str)] = &[
-    ("highlights", "SELECT COUNT(*), COALESCE(SUM(updated_at), 0) FROM highlights WHERE book_id = ?1"),
-    ("vocab", "SELECT COUNT(*), COALESCE(SUM(updated_at), 0) FROM vocab_words WHERE book_id = ?1"),
-    (
-        "lookup_marks",
-        "SELECT COUNT(*), COALESCE(SUM(updated_at), 0) FROM lookup_occurrence_marks
-         WHERE book_id = ?1 AND enabled = 1",
-    ),
-    (
-        "notes",
-        "SELECT COUNT(*), COALESCE(SUM(updated_at), 0) FROM notes
-         WHERE book_id = ?1 AND anchor_kind = 'selection'",
-    ),
-    (
-        "rules",
-        "SELECT COUNT(*), COALESCE(SUM(updated_at), 0) FROM word_mark_rules
-         WHERE book_id = ?1 AND enabled = 1",
-    ),
-    (
-        "exceptions",
-        "SELECT COUNT(*), COALESCE(SUM(updated_at), 0) FROM word_mark_exceptions
-         WHERE book_id = ?1 AND excluded = 1",
-    ),
-    // Whether an exception is live, and which words a rule paints under form
-    // matching, both read `word_forms`. It is not per book.
-    ("forms", "SELECT COUNT(*), COALESCE(SUM(updated_at), 0) FROM word_forms WHERE ?1 IS NOT NULL"),
-];
-
+/// The book's version and the word forms' version (`reader_mark_versions`,
+/// migration 087): triggers move them on every insert, update and delete of
+/// a row the six lists read, whoever writes it. A sum of `updated_at` used to
+/// stand in for them and missed a row added and changed in one millisecond.
 pub(crate) fn reader_marks_revision_inner(db: &Db, book_id: &str) -> AppResult<String> {
     validate_entity_id(book_id)?;
     let conn = db.reader();
-    let mut parts = Vec::with_capacity(REVISION_PARTS.len() + 1);
-    for (name, sql) in REVISION_PARTS {
-        let (count, sum): (i64, i64) =
-            conn.query_row(sql, params![book_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
-        parts.push(format!("{name}:{count}:{sum}"));
-    }
+    let version = |scope: &str| -> AppResult<i64> {
+        Ok(conn
+            .query_row(
+                "SELECT version FROM reader_mark_versions WHERE scope = ?1",
+                params![scope],
+                |row| row.get(0),
+            )
+            .optional()?
+            .unwrap_or(0))
+    };
+    let mut parts = vec![format!("book:{}", version(book_id)?), format!("forms:{}", version("*")?)];
     // A lookup mark's fade has three steps, decided by unaided encounters
     // 0–1, 2–3 and 4+. Capping each word at 4 makes this sum move only when a
     // mark may change step — not on every page the reader turns.
@@ -503,5 +482,29 @@ mod tests {
         add_highlight_inner("other", "epubcfi(/6/4!/4/2,/1:0,/1:4)", None, None, &db, &sync).unwrap();
         ensure_word_mark_rule_inner("other", "quay", None, false, &db, &sync).unwrap();
         assert_eq!(reader_marks_revision_inner(&db, BOOK).unwrap(), before);
+    }
+
+    /// A row added and changed within one millisecond keeps its `updated_at`;
+    /// the revision moves anyway, and for a write from outside the commands
+    /// (sync replay, the `lantern mcp` process) just the same.
+    #[test]
+    fn the_revision_moves_for_a_change_that_keeps_its_timestamp() {
+        let (_dir, db, sync) = setup();
+        let id = add_highlight_inner(BOOK, "epubcfi(/6/4!/4/2,/1:0,/1:4)", None, None, &db, &sync).unwrap().id;
+        let before = reader_marks_revision_inner(&db, BOOK).unwrap();
+        db.conn
+            .lock()
+            .unwrap()
+            .execute("UPDATE highlights SET color = 'green' WHERE id = ?1", params![id])
+            .unwrap();
+        let after = reader_marks_revision_inner(&db, BOOK).unwrap();
+        assert_ne!(after, before);
+        db.conn
+            .lock()
+            .unwrap()
+            .execute("UPDATE word_forms SET updated_at = updated_at", [])
+            .unwrap();
+        // No forms yet: an update touching no row moves nothing.
+        assert_eq!(reader_marks_revision_inner(&db, BOOK).unwrap(), after);
     }
 }
