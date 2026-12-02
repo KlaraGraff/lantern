@@ -643,7 +643,9 @@ impl ReplayEngine {
         // keeps the per-event semantics above — a failed event is rolled back
         // alone and blocks only its own peer — while the batch pays one commit
         // instead of one per event. `REPLAY_BATCH_BUDGET` caps how long one
-        // batch holds the write lock, so a UI write waits at most that long.
+        // batch holds the write lock, and `yield_to_waiters` between batches
+        // hands the lock to a UI write that queued meanwhile, so that write
+        // waits at most one batch rather than the whole replay.
         let mut events_applied = 0usize;
         let mut blocked_peers = HashSet::new();
         let mut pending = all_events.iter().peekable();
@@ -698,6 +700,7 @@ impl ReplayEngine {
             }
             tx.commit()?;
             drop(conn);
+            db.conn.yield_to_waiters();
             if batch_applied > 0 {
                 events_applied += batch_applied;
                 if let Some(handle) = app_handle {
