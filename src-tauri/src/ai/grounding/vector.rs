@@ -95,100 +95,28 @@ fn configured_dimensions(conn: &Connection) -> usize {
     .unwrap_or(DEFAULT_EMBEDDING_DIMENSIONS)
 }
 
+/// Chunk vectors need no index of their own — `vector_ranks` scans
+/// `book_chunk_embeddings` — so the only sqlite-vec table left to keep in step
+/// with the configured dimension is the description-alias one.
 pub fn ensure_configured_vector_table(conn: &Connection) -> AppResult<()> {
-    let dimensions = configured_dimensions(conn);
-    ensure_vector_table(conn, dimensions)?;
-    ensure_alias_vector_table(conn, dimensions)
+    ensure_alias_vector_table(conn, configured_dimensions(conn))
 }
 
-pub fn ensure_vector_table(conn: &Connection, dimensions: usize) -> AppResult<()> {
-    if !(1..=65_536).contains(&dimensions) {
-        return Err(AppError::Other(
-            "AI_EMBEDDING_DIMENSIONS_UNSUPPORTED".to_string(),
-        ));
-    }
-    let existing: Option<String> = conn
-        .query_row(
-            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'book_chunk_vectors'",
-            [],
-            |row| row.get(0),
-        )
-        .optional()?;
-    let expected = format!("float[{dimensions}]");
-    let rebuild = existing.is_none()
-        || existing
-            .as_deref()
-            .is_some_and(|sql| !sql.contains(&expected));
-    if existing
-        .as_deref()
-        .is_some_and(|sql| !sql.contains(&expected))
-    {
-        conn.execute_batch("DROP TABLE book_chunk_vectors;")?;
-    }
-    conn.execute_batch(&format!(
-        "CREATE VIRTUAL TABLE IF NOT EXISTS book_chunk_vectors USING vec0(
-            chunk_id TEXT PRIMARY KEY,
-            book_id TEXT,
-            embedding float[{dimensions}]
-        );"
-    ))?;
-    if rebuild {
-        let model = conn
-            .query_row(
-                "SELECT value FROM settings WHERE key = 'ai_embedding_model'",
-                [],
-                |row| row.get::<_, String>(0),
-            )
-            .unwrap_or_else(|_| DEFAULT_EMBEDDING_MODEL.to_string());
-        let mut statement = conn.prepare(
-            "SELECT chunk_id, book_id, embedding FROM book_chunk_embeddings
-             WHERE dimensions = ?1 AND model = ?2",
-        )?;
-        let rows = statement
-            .query_map(params![dimensions as i64, model], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, Vec<u8>>(2)?,
-                ))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        drop(statement);
-        for (chunk_id, book_id, blob) in rows {
-            if blob.len() != dimensions * 4 {
-                continue;
-            }
-            let vector = blob
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|bytes| f32::from_le_bytes(*bytes))
-                .collect::<Vec<_>>();
-            conn.execute(
-                "INSERT INTO book_chunk_vectors (chunk_id, book_id, embedding) VALUES (?1, ?2, ?3)",
-                params![chunk_id, book_id, embedding_json(&vector)?],
-            )?;
-        }
-    }
-    Ok(())
-}
-
-/// The sqlite-vec index behind description-alias matching, and the twin of
-/// `ensure_vector_table` above — same DROP-on-dimension-change, same repopulate
-/// from the durable table that survives it (`book_person_alias_embeddings`).
+/// The sqlite-vec index behind description-alias matching: DROP-on-dimension-
+/// change, repopulated from the durable table that survives it
+/// (`book_person_alias_embeddings`).
 ///
-/// Two differences from the chunk table, both deliberate:
+/// Two choices here, both deliberate:
 ///
-/// It declares `distance_metric=cosine`, where the chunk table takes vec0's
-/// default L2. The chunk path never reads `distance` — it only needs an
+/// It declares `distance_metric=cosine`, where chunk search orders by L2
+/// (`vector_ranks`). The chunk path never reads `distance` — it only needs an
 /// ordering, and for the unit-norm vectors most providers return, L2 and cosine
 /// order identically. Description matching reads the number: it accepts a hit
 /// only above a fixed cosine threshold (see `aliases::DESCRIPTION_SIMILARITY_FLOOR`),
 /// and a threshold is meaningless against a metric whose scale depends on how
 /// long the provider's vectors happen to be.
 ///
-/// It is repopulated without filtering on the configured model, where the chunk
-/// rebuild filters on both model and dimension. A row whose model no longer
+/// It is repopulated without filtering on the configured model. A row whose model no longer
 /// matches is stale either way and `ensure_alias_embeddings` will recompute it;
 /// carrying it into the index in the meantime means a description alias taught
 /// before a model switch keeps matching approximately instead of not at all,
@@ -789,44 +717,32 @@ pub async fn ensure_embeddings(
     if let Some(progress) = progress.filter(|_| !chunks.is_empty()) {
         progress(0, chunks.len());
     }
-    let mut done = 0usize;
-    for batch in chunks.chunks(EMBEDDING_BATCH_SIZE) {
+    let claimed = claim_parked_vectors(db, book_id, source, &source_sha256, &chunks)?;
+    let mut done = claimed.len();
+    if let Some(progress) = progress.filter(|_| done > 0) {
+        progress(done, chunks.len());
+    }
+    let pending = chunks
+        .iter()
+        .filter(|(chunk_id, _, _)| !claimed.contains(chunk_id))
+        .collect::<Vec<_>>();
+    for batch in pending.chunks(EMBEDDING_BATCH_SIZE) {
         let input = batch.iter().map(|(_, text, _)| text.clone()).collect();
         let vectors = embeddings(source, input, true).await?;
         let mut conn = db
             .conn
             .lock()
             .map_err(|error| AppError::Other(error.to_string()))?;
-        ensure_vector_table(&conn, source.dimensions)?;
         let transaction = conn.transaction()?;
         for ((chunk_id, _, context_sha256), vector) in batch.iter().zip(vectors.iter()) {
-            let encoded = embedding_json(vector)?;
-            transaction.execute(
-                "INSERT INTO book_chunk_embeddings
-                 (chunk_id, book_id, embedding, dimensions, model, source_sha256, context_sha256, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-                 ON CONFLICT(chunk_id) DO UPDATE SET embedding = excluded.embedding,
-                     dimensions = excluded.dimensions, model = excluded.model,
-                     source_sha256 = excluded.source_sha256, context_sha256 = excluded.context_sha256,
-                     created_at = excluded.created_at",
-                params![
-                    chunk_id,
-                    book_id,
-                    embedding_blob(vector),
-                    source.dimensions as i64,
-                    source.model,
-                    source_sha256,
-                    context_sha256,
-                    chrono::Utc::now().timestamp_millis(),
-                ],
-            )?;
-            transaction.execute(
-                "DELETE FROM book_chunk_vectors WHERE chunk_id = ?1",
-                params![chunk_id],
-            )?;
-            transaction.execute(
-                "INSERT INTO book_chunk_vectors (chunk_id, book_id, embedding) VALUES (?1, ?2, ?3)",
-                params![chunk_id, book_id, encoded],
+            write_chunk_vector(
+                &transaction,
+                book_id,
+                chunk_id,
+                &embedding_blob(vector),
+                source,
+                &source_sha256,
+                context_sha256,
             )?;
         }
         transaction.commit()?;
@@ -842,6 +758,193 @@ pub async fn ensure_embeddings(
             progress(done, chunks.len());
         }
     }
+    // Every chunk has its vector now, so whatever is still parked belongs to
+    // text this book no longer has.
+    db.conn
+        .lock()
+        .map_err(|error| AppError::Other(error.to_string()))?
+        .execute(
+            "DELETE FROM book_chunk_vector_pool WHERE book_id = ?1",
+            params![book_id],
+        )?;
+    Ok(())
+}
+
+/// One chunk's vector, in the one place it is stored.
+fn write_chunk_vector(
+    conn: &Connection,
+    book_id: &str,
+    chunk_id: &str,
+    blob: &[u8],
+    source: &EmbeddingSource,
+    source_sha256: &str,
+    context_sha256: &str,
+) -> AppResult<()> {
+    conn.execute(
+        "INSERT INTO book_chunk_embeddings
+         (chunk_id, book_id, embedding, dimensions, model, source_sha256, context_sha256, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT(chunk_id) DO UPDATE SET embedding = excluded.embedding,
+             dimensions = excluded.dimensions, model = excluded.model,
+             source_sha256 = excluded.source_sha256, context_sha256 = excluded.context_sha256,
+             created_at = excluded.created_at",
+        params![
+            chunk_id,
+            book_id,
+            blob,
+            source.dimensions as i64,
+            source.model,
+            source_sha256,
+            context_sha256,
+            chrono::Utc::now().timestamp_millis(),
+        ],
+    )?;
+    Ok(())
+}
+
+/// What a vector is parked under: the exact text that was embedded.
+fn input_sha256_hex(input: &str) -> String {
+    format!("{:x}", Sha256::digest(input.as_bytes()))
+}
+
+/// How many parked vectors move back per write transaction — the same batch
+/// size the index rebuild commits in, for the same reason: the write lock is
+/// shared with everything the reader is doing.
+const CLAIM_BATCH: usize = 200;
+
+/// Hand pending chunks the vectors parked for their exact embedding input
+/// (see [`park_vectors`]), before a single one is bought. Returns the chunks
+/// that got one.
+fn claim_parked_vectors(
+    db: &Db,
+    book_id: &str,
+    source: &EmbeddingSource,
+    source_sha256: &str,
+    chunks: &[(String, String, String)],
+) -> AppResult<std::collections::HashSet<String>> {
+    let parked: HashMap<String, Vec<u8>> = {
+        let conn = db.reader();
+        if chunks.is_empty() || !super::paid::enabled(&conn) {
+            return Ok(Default::default());
+        }
+        let mut statement = conn.prepare(
+            "SELECT input_sha256, embedding FROM book_chunk_vector_pool
+             WHERE book_id = ?1 AND model = ?2 AND dimensions = ?3",
+        )?;
+        let rows = statement
+            .query_map(
+                params![book_id, source.model, source.dimensions as i64],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?
+            .collect::<Result<_, _>>()?;
+        rows
+    };
+    if parked.is_empty() {
+        return Ok(Default::default());
+    }
+    let hits = chunks
+        .iter()
+        .filter_map(|(chunk_id, input, context_sha256)| {
+            let input_sha256 = input_sha256_hex(input);
+            let blob = parked.get(&input_sha256)?;
+            Some((chunk_id, context_sha256, input_sha256, blob))
+        })
+        .collect::<Vec<_>>();
+    for batch in hits.chunks(CLAIM_BATCH) {
+        let mut conn = db
+            .conn
+            .lock()
+            .map_err(|error| AppError::Other(error.to_string()))?;
+        let transaction = conn.transaction()?;
+        for (chunk_id, context_sha256, input_sha256, blob) in batch {
+            write_chunk_vector(
+                &transaction,
+                book_id,
+                chunk_id,
+                blob,
+                source,
+                source_sha256,
+                context_sha256,
+            )?;
+            transaction.execute(
+                "DELETE FROM book_chunk_vector_pool
+                 WHERE book_id = ?1 AND input_sha256 = ?2 AND model = ?3 AND dimensions = ?4",
+                params![
+                    book_id,
+                    input_sha256,
+                    source.model,
+                    source.dimensions as i64
+                ],
+            )?;
+        }
+        transaction.commit()?;
+    }
+    Ok(hits
+        .into_iter()
+        .map(|(chunk_id, ..)| chunk_id.clone())
+        .collect())
+}
+
+/// Take the vectors off chunks that are about to be deleted, and park the
+/// ones still current under the text they were computed from, for
+/// [`claim_parked_vectors`] to hand to whichever new chunk has the same text.
+///
+/// Moved, not copied: the vector leaves `book_chunk_embeddings` in the same
+/// statement pair that puts it in the pool. A vector computed before its
+/// chunk's context line changed no longer matches what that chunk would send,
+/// so it is dropped rather than parked under an input it was never built from.
+/// With reuse switched off this is the plain delete it always was.
+pub(crate) fn park_vectors(
+    conn: &Connection,
+    book_id: &str,
+    chunk_ids: &[String],
+) -> AppResult<()> {
+    let ids =
+        serde_json::to_string(chunk_ids).map_err(|error| AppError::Other(error.to_string()))?;
+    if super::paid::enabled(conn) {
+        let mut statement = conn.prepare(
+            "SELECT c.text, COALESCE(c.context_line, ''), e.context_sha256, e.model, e.dimensions, e.embedding
+             FROM book_chunk_embeddings e JOIN book_chunks c ON c.id = e.chunk_id
+             WHERE e.chunk_id IN (SELECT value FROM json_each(?1))",
+        )?;
+        let rows = statement
+            .query_map(params![ids], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, i64>(4)?,
+                    row.get::<_, Vec<u8>>(5)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        drop(statement);
+        let now = chrono::Utc::now().timestamp_millis();
+        for (text, context_line, stored_context, model, dimensions, blob) in rows {
+            if stored_context != context_sha256_hex(&context_line) {
+                continue;
+            }
+            conn.execute(
+                "INSERT INTO book_chunk_vector_pool
+                 (book_id, input_sha256, model, dimensions, embedding, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT(book_id, input_sha256, model, dimensions) DO NOTHING",
+                params![
+                    book_id,
+                    input_sha256_hex(&embedding_input(&context_line, &text)),
+                    model,
+                    dimensions,
+                    blob,
+                    now
+                ],
+            )?;
+        }
+    }
+    conn.execute(
+        "DELETE FROM book_chunk_embeddings WHERE chunk_id IN (SELECT value FROM json_each(?1))",
+        params![ids],
+    )?;
     Ok(())
 }
 
@@ -960,7 +1063,7 @@ pub async fn probe_and_save(
             params![key, value],
         )?;
     }
-    ensure_vector_table(&tx, dimensions)?;
+    ensure_alias_vector_table(&tx, dimensions)?;
     tx.execute(
         "INSERT INTO ai_embedding_capabilities (profile_id, endpoint, model, available, reason, checked_at)
          VALUES ('explicit', ?1, ?2, 1, NULL, ?3)
@@ -1005,16 +1108,26 @@ fn vector_ranks(
     top_k: usize,
     cutoff: Option<SpoilerCutoff>,
 ) -> AppResult<Vec<String>> {
-    let query = embedding_json(embedding)?;
+    // An exhaustive scan over this one book's vectors — the same scan vec0
+    // ran, but vec0 filtered `book_id` only after reading every book's rows,
+    // and it kept a second copy of every vector to do it. L2, as vec0's
+    // default was; rows of another dimension cannot be compared at all.
     let rows = conn
         .prepare(
-            "SELECT chunk_id FROM book_chunk_vectors
-             WHERE embedding MATCH ?1 AND k = ?2 AND book_id = ?3
-             ORDER BY distance",
+            "SELECT chunk_id FROM book_chunk_embeddings
+             WHERE book_id = ?1 AND dimensions = ?2
+             ORDER BY vec_distance_l2(embedding, ?3), chunk_id
+             LIMIT ?4",
         )?
-        .query_map(params![query, (top_k * 4) as i64, book_id], |row| {
-            row.get(0)
-        })?
+        .query_map(
+            params![
+                book_id,
+                embedding.len() as i64,
+                embedding_blob(embedding),
+                (top_k * 4) as i64
+            ],
+            |row| row.get(0),
+        )?
         .collect::<Result<Vec<String>, _>>()?;
     if cutoff.is_none() {
         return Ok(rows.into_iter().take(top_k).collect());
@@ -1143,6 +1256,16 @@ mod tests {
         );
     }
 
+    fn insert_vector(conn: &Connection, chunk_id: &str, vector: &[f32]) {
+        conn.execute(
+            "INSERT INTO book_chunk_embeddings
+             (chunk_id, book_id, embedding, dimensions, model, source_sha256, created_at)
+             VALUES (?1, 'book', ?2, ?3, 'model', 'hash', 1)",
+            params![chunk_id, embedding_blob(vector), vector.len() as i64],
+        )
+        .unwrap();
+    }
+
     #[test]
     fn sqlite_vec_returns_nearest_chunks_for_a_book() {
         let directory = tempfile::TempDir::new().unwrap();
@@ -1152,20 +1275,12 @@ mod tests {
         near[0] = 1.0;
         let mut far = vec![0.0; DEFAULT_EMBEDDING_DIMENSIONS];
         far[1] = 1.0;
-        conn.execute(
-            "INSERT INTO book_chunk_vectors (chunk_id, book_id, embedding) VALUES (?1, 'book', ?2)",
-            params!["near", embedding_json(&near).unwrap()],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO book_chunk_vectors (chunk_id, book_id, embedding) VALUES (?1, 'book', ?2)",
-            params!["far", embedding_json(&far).unwrap()],
-        )
-        .unwrap();
+        insert_vector(&conn, "far", &far);
+        insert_vector(&conn, "near", &near);
 
         assert_eq!(
-            vector_ranks(&conn, "book", &near, 12, None).unwrap()[0],
-            "near"
+            vector_ranks(&conn, "book", &near, 12, None).unwrap(),
+            vec!["near", "far"]
         );
     }
 
@@ -1183,11 +1298,7 @@ mod tests {
                 params![id, section],
             )
             .unwrap();
-            conn.execute(
-                "INSERT INTO book_chunk_vectors (chunk_id, book_id, embedding) VALUES (?1, 'book', ?2)",
-                params![id, embedding_json(&query).unwrap()],
-            )
-            .unwrap();
+            insert_vector(&conn, id, &query);
         }
         assert_eq!(
             vector_ranks(&conn, "book", &query, 12, Some(SpoilerCutoff::Section(0))).unwrap(),
@@ -1195,30 +1306,35 @@ mod tests {
         );
     }
 
+    /// Vectors left from an earlier dimension setting sit beside the current
+    /// ones until they are recomputed, and must be skipped rather than fail
+    /// the whole search on a length mismatch.
     #[test]
-    fn dimension_change_rebuilds_vector_table_from_matching_cache() {
+    fn vector_ranks_skip_vectors_of_another_dimension() {
         let directory = tempfile::TempDir::new().unwrap();
         let db = Db::init(directory.path()).unwrap();
         let conn = db.conn.lock().unwrap();
-        let vector = vec![0.25_f32, 0.5, 0.75];
-        conn.execute(
-            "INSERT INTO settings (key, value) VALUES ('ai_embedding_model', 'model')
-             ON CONFLICT(key) DO UPDATE SET value = 'model'",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO book_chunk_embeddings
-             (chunk_id, book_id, embedding, dimensions, model, source_sha256, created_at)
-             VALUES ('cached', 'book', ?1, 3, 'model', 'hash', 1)",
-            params![embedding_blob(&vector)],
-        )
-        .unwrap();
-        ensure_vector_table(&conn, 3).unwrap();
+        insert_vector(&conn, "old", &[0.25, 0.5]);
+        insert_vector(&conn, "current", &[0.25, 0.5, 0.75]);
         assert_eq!(
-            vector_ranks(&conn, "book", &vector, 12, None).unwrap(),
-            vec!["cached"]
+            vector_ranks(&conn, "book", &[0.25, 0.5, 0.75], 12, None).unwrap(),
+            vec!["current"]
         );
+    }
+
+    #[test]
+    fn the_migration_leaves_one_copy_of_each_chunk_vector() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let db = Db::init(directory.path()).unwrap();
+        let conn = db.conn.lock().unwrap();
+        let tables: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE name = 'book_chunk_vectors'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(tables, 0);
     }
 
     fn test_source(model: &str) -> EmbeddingSource {

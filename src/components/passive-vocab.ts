@@ -459,6 +459,7 @@ export function passiveVocabGlossFontPx(basePx: number) {
 function rubyStyleSheet(doc: Document) {
   const style = doc.createElement("style");
   style.setAttribute(PASSIVE_VOCAB_STYLE_ATTRIBUTE, "");
+  style.setAttribute("data-passive-vocab-sheet", "ruby");
   style.textContent = passiveVocabRubyCss();
   return style;
 }
@@ -513,7 +514,7 @@ export function spreadGlosses(wrappers: HTMLElement[]) {
   if (wrappers.length < 2) return;
   let boxes: PassiveVocabGlossBox[];
   try {
-    boxes = wrappers.map((wrapper) => glossBox(wrapper));
+    boxes = glossBoxes(wrappers);
   } catch {
     // Nothing to measure against (a torn-down document); centred is fine.
     return;
@@ -525,7 +526,7 @@ export function spreadGlosses(wrappers: HTMLElement[]) {
 }
 
 /**
- * Where a gloss lands, without a node to ask.
+ * Where each gloss lands, without a node to ask.
  *
  * The gloss is a pseudo-element, so it has no `getBoundingClientRect`. Its
  * width is still readable through `getComputedStyle(el, "::before")` in both
@@ -535,33 +536,50 @@ export function spreadGlosses(wrappers: HTMLElement[]) {
  * `passiveVocabGlossShifts` from separating neighbours, and glosses drawn on
  * top of each other are worse than one extra reflow.
  *
+ * Every throwaway span goes in before anything is measured and comes out after:
+ * adding one, measuring it and taking it out again for each gloss made the
+ * browser lay the whole chapter out once per gloss.
+ *
  * Vertically the box is the strip directly above the word, which is all the
  * row-grouping in `passiveVocabGlossShifts` needs: two glosses on one line
  * share a wrapper top, and the next line's is a full line lower.
  */
-function glossBox(wrapper: HTMLElement): PassiveVocabGlossBox {
-  const doc = wrapper.ownerDocument;
-  const view = doc.defaultView;
-  const rect = wrapper.getBoundingClientRect();
-  const centre = (rect.left + rect.right) / 2;
-  const base = view ? parseFloat(view.getComputedStyle(wrapper).fontSize) : NaN;
-  const fontSize = Number.isFinite(base) ? passiveVocabGlossFontPx(base) : 0;
-  const label = wrapper.getAttribute(PASSIVE_VOCAB_RUBY_TEXT_ATTRIBUTE) ?? "";
-
-  let width = view ? parseFloat(view.getComputedStyle(wrapper, "::before").width) : NaN;
-  if (!Number.isFinite(width)) width = measureGlossText(doc, label, fontSize);
-
-  const height = fontSize * RUBY_GLOSS_LINE_HEIGHT;
-  return {
-    left: centre - width / 2,
-    right: centre + width / 2,
-    top: rect.top - height,
-    bottom: rect.top,
-  };
+function glossBoxes(wrappers: HTMLElement[]): PassiveVocabGlossBox[] {
+  // Styles are all read before the first span goes in: a span added between
+  // two style reads makes the second one recompute the chapter's styles.
+  const styles = wrappers.map((wrapper) => {
+    const view = wrapper.ownerDocument.defaultView;
+    const base = view ? parseFloat(view.getComputedStyle(wrapper).fontSize) : NaN;
+    const fontSize = Number.isFinite(base) ? passiveVocabGlossFontPx(base) : 0;
+    const width = view ? parseFloat(view.getComputedStyle(wrapper, "::before").width) : NaN;
+    return { fontSize, width, probe: null as HTMLElement | null };
+  });
+  styles.forEach((style, index) => {
+    if (Number.isFinite(style.width)) return;
+    const label = wrappers[index].getAttribute(PASSIVE_VOCAB_RUBY_TEXT_ATTRIBUTE) ?? "";
+    style.probe = glossTextProbe(wrappers[index].ownerDocument, label, style.fontSize);
+  });
+  try {
+    return wrappers.map((wrapper, index) => {
+      const { fontSize, probe } = styles[index];
+      const rect = wrapper.getBoundingClientRect();
+      const centre = (rect.left + rect.right) / 2;
+      const width = probe ? probe.getBoundingClientRect().width : styles[index].width;
+      const height = fontSize * RUBY_GLOSS_LINE_HEIGHT;
+      return {
+        left: centre - width / 2,
+        right: centre + width / 2,
+        top: rect.top - height,
+        bottom: rect.top,
+      };
+    });
+  } finally {
+    for (const { probe } of styles) probe?.remove();
+  }
 }
 
 /** Last-resort width for a gloss, in the same font the `::before` rule sets. */
-function measureGlossText(doc: Document, label: string, fontSize: number) {
+function glossTextProbe(doc: Document, label: string, fontSize: number) {
   const probe = doc.createElement("span");
   probe.textContent = label;
   Object.assign(probe.style, {
@@ -571,9 +589,7 @@ function measureGlossText(doc: Document, label: string, fontSize: number) {
     font: `400 ${fontSize}px/${RUBY_GLOSS_LINE_HEIGHT} system-ui, sans-serif`,
   });
   doc.body.append(probe);
-  const width = probe.getBoundingClientRect().width;
-  probe.remove();
-  return width;
+  return probe;
 }
 
 /**
@@ -594,11 +610,13 @@ function installMarker(doc: Document, range: Range, label: string) {
   // both readable without adding a node to the paragraph.
   const text = (marker.textContent ?? "").trim();
   marker.setAttribute("aria-label", text ? `${text} — ${label}` : label);
+  return marker;
 }
 
 function markerStyleSheet(doc: Document) {
   const style = doc.createElement("style");
   style.setAttribute(PASSIVE_VOCAB_STYLE_ATTRIBUTE, "");
+  style.setAttribute("data-passive-vocab-sheet", "marker");
   // Host CSS cannot reach inside a section document's iframe, so the rules ship
   // as a sheet in the document they target. `currentColor` throughout: the
   // reader has five paper themes, and a fixed grey is wrong in at least three.
@@ -865,10 +883,28 @@ function installMarginOverflowBadges(
  * resolving after annotations are added or removed. Call the returned cleanup
  * before the document is discarded or before reapplying a changed selection.
  */
+/**
+ * What an in-text install put where, per document, for `updatePassiveVocabAnnotations`.
+ * Margin installs are not recorded: a rail note's place depends on every note
+ * above it, so they are only ever installed whole.
+ */
+const installedAnnotations = new WeakMap<Document, Map<string, { key: string; wrapper: HTMLElement }>>();
+
+function annotationKey(annotation: PassiveVocabDomAnnotation) {
+  return JSON.stringify([
+    annotation.stage ?? "definition",
+    annotation.kind ?? "saved",
+    annotation.label,
+    annotation.word ?? "",
+    annotation.data ?? "",
+  ]);
+}
+
 export function installPassiveVocabAnnotations(options: PassiveVocabDomInstallOptions) {
   const { doc, annotations, resolveRange, spread = false } = options;
   cleanupPassiveVocabAnnotations(doc);
   const useMargin = options.style === "margin" && !options.narrowViewport;
+  const record = new Map<string, { key: string; wrapper: HTMLElement }>();
   const rails = new Map<"left" | "right", HTMLElement>();
   const occupiedBottom = new Map<"left" | "right", number>();
   const overflow = new Map<"left" | "right", number>();
@@ -881,13 +917,15 @@ export function installPassiveVocabAnnotations(options: PassiveVocabDomInstallOp
     const kind = annotation.kind ?? "saved";
     try {
       if (annotation.stage === "marker") {
-        installMarker(doc, range, annotation.label);
+        record.set(annotation.cfi, { key: annotationKey(annotation), wrapper: installMarker(doc, range, annotation.label) });
         markers += 1;
       } else if (useMargin) {
         installMargin(doc, range, annotation.label, kind, idForAnnotation(index), rails, occupiedBottom, overflow, spread, annotation.data);
         index += 1;
       } else {
-        rubies.push(installRuby(doc, range, annotation.label, kind, annotation.data));
+        const ruby = installRuby(doc, range, annotation.label, kind, annotation.data);
+        record.set(annotation.cfi, { key: annotationKey(annotation), wrapper: ruby });
+        rubies.push(ruby);
         index += 1;
       }
     } catch {
@@ -908,7 +946,70 @@ export function installPassiveVocabAnnotations(options: PassiveVocabDomInstallOp
   // Only pay for the stylesheet and the two listeners on pages that actually
   // carry a marker.
   if (markers > 0) installMarkerBehaviour(doc);
+  if (!useMargin && !options.uniformLineHeight) installedAnnotations.set(doc, record);
   return () => cleanupPassiveVocabAnnotations(doc);
+}
+
+/**
+ * Brings an in-text install to `annotations` by unwrapping only the glosses
+ * that went or changed and wrapping only the ones that came, then spacing the
+ * glosses out again. What it leaves is what `installPassiveVocabAnnotations`
+ * would leave for the same list. Returns false, having touched nothing, when
+ * the document's current install cannot be updated in place (none recorded, a
+ * margin install, uniform line height): the caller installs whole instead.
+ */
+export function updatePassiveVocabAnnotations(options: PassiveVocabDomInstallOptions): boolean {
+  const { doc, annotations, resolveRange } = options;
+  const record = installedAnnotations.get(doc);
+  const useMargin = options.style === "margin" && !options.narrowViewport;
+  if (!record || useMargin || options.uniformLineHeight) return false;
+  const wanted = new Map<string, PassiveVocabDomAnnotation>();
+  for (const annotation of annotations) {
+    if (annotation.label && !wanted.has(annotation.cfi)) wanted.set(annotation.cfi, annotation);
+  }
+  const gone: HTMLElement[] = [];
+  for (const [cfi, installed] of record) {
+    const next = wanted.get(cfi);
+    if (next && annotationKey(next) === installed.key && installed.wrapper.isConnected) continue;
+    gone.push(installed.wrapper);
+    record.delete(cfi);
+  }
+  if (gone.length > 0) closeMarkerPopover(doc);
+  for (const wrapper of gone) {
+    const content = doc.createDocumentFragment();
+    content.append(...wrapper.childNodes);
+    wrapper.replaceWith(content);
+  }
+  let added = false;
+  for (const [cfi, annotation] of wanted) {
+    if (record.has(cfi)) continue;
+    const range = resolveRange(annotation.cfi, annotation.word);
+    if (!range || range.collapsed) continue;
+    try {
+      const wrapper = annotation.stage === "marker"
+        ? installMarker(doc, range, annotation.label)
+        : installRuby(doc, range, annotation.label, annotation.kind ?? "saved", annotation.data);
+      record.set(cfi, { key: annotationKey(annotation), wrapper });
+      added = true;
+    } catch {
+      // Same as a whole install: one bad range never blocks the rest.
+    }
+  }
+  if (gone.length === 0 && !added) return true;
+  const rubies = [...record.values()].map((entry) => entry.wrapper).filter((wrapper) => wrapper.localName === "ruby");
+  const markers = record.size - rubies.length;
+  const rubySheet = doc.querySelector(`style[${PASSIVE_VOCAB_STYLE_ATTRIBUTE}=""][data-passive-vocab-sheet="ruby"]`);
+  if (rubies.length > 0 && !rubySheet) doc.head?.append(rubyStyleSheet(doc));
+  if (rubies.length === 0) rubySheet?.remove();
+  if (markers > 0 && !markerTeardowns.has(doc)) installMarkerBehaviour(doc);
+  if (markers === 0 && markerTeardowns.has(doc)) {
+    markerTeardowns.get(doc)?.();
+    doc.querySelector(`style[data-passive-vocab-sheet="marker"]`)?.remove();
+  }
+  // A neighbour that came or went changes every shift on its line.
+  for (const ruby of rubies) ruby.style.removeProperty("--lantern-passive-vocab-shift");
+  spreadGlosses(rubies);
+  return true;
 }
 
 /**
@@ -940,6 +1041,7 @@ function uniformLineHeightSheet(doc: Document, baseLineHeight: number) {
 
 /** Remove all injected notes and restore each annotation's original content. */
 export function cleanupPassiveVocabAnnotations(doc: Document) {
+  installedAnnotations.delete(doc);
   markerTeardowns.get(doc)?.();
   doc.querySelectorAll<HTMLElement>(`[${PASSIVE_VOCAB_ROOT_ATTRIBUTE}]`).forEach((wrapper) => {
     // Every wrapper holds nothing but the book's own nodes — the ruby gloss is

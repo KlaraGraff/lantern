@@ -236,7 +236,7 @@ export default function FlashcardReview() {
 
   const recordReview = useCallback(async (id: string, rating: Rating) => {
     const reviewed = await invoke<DictionaryWord>("record_vocab_review", { id, rating });
-    notifyReaders("vocab-changed", { bookId: reviewed.book_id, cfi: reviewed.cfi });
+    notifyReaders("vocab-changed", { bookId: reviewed.book_id, cfi: reviewed.cfi, word: reviewed.word });
     return reviewed;
   }, []);
 

@@ -113,6 +113,7 @@ export default function VocabEntryDetails({
       notifyReaders("vocab-changed", {
         bookId: word.book_id,
         cfi: word.cfi ?? undefined,
+        word: word.word,
       });
     } catch (error) {
       console.error("Failed to regenerate vocabulary card:", error);

@@ -42,25 +42,37 @@ function notesHost() {
   return { requests, rows, invoke, loadReaderNotes: module.exports.loadReaderNotes };
 }
 
-for (const consumer of ["notes", "anchors"]) {
-  test(`${consumer} consumer loads all 1001 notes through cursors`, async () => {
-    const h = notesHost(); let published: any[] = [];
-    const globals = {
-      ...h, bookId: "book", NOTES_PAGE_SIZE: 500, NOTE_ANCHOR_LIMIT: 500, AbortController,
-      notesRequestRef: { current: null }, annotationRequestRef: { current: null },
-      setNotes: (notes: any[]) => { published = notes; }, setFailed() {}, setLoading() {},
-      isTextBook: false, supportsManualAnnotations: true, supportsWordMarkers: false,
-      viewRef: { current: {} }, markerSnapshotRef: { current: null as any },
-      applyAnnotations: async () => {}, applyFoliateMarkerStyles() {}, applyPassiveVocabAnnotations() {},
-    };
-    const file = consumer === "notes" ? "src/components/ReaderNotesPanel.tsx" : "src/pages/reader/useFoliateAnnotations.ts";
-    await callback(file, consumer === "notes" ? "refreshNotes" : "refreshAnnotations", globals)();
-    if (consumer === "anchors") published = globals.markerSnapshotRef.current.noteAnchors;
-    assert.equal(published.length, 1001);
-    assert.deepEqual(h.requests.map((request) => request.cursor), [null, "500", "1000"]);
-    assert.ok(h.requests.every((request) => request.bookId === "book" && request.anchorKind === (consumer === "notes" ? null : "selection")));
+test("notes consumer loads all 1001 notes through cursors", async () => {
+  const h = notesHost(); let published: any[] = [];
+  const globals = {
+    ...h, bookId: "book", NOTES_PAGE_SIZE: 500, AbortController,
+    notesRequestRef: { current: null },
+    setNotes: (notes: any[]) => { published = notes; }, setFailed() {}, setLoading() {},
+  };
+  await callback("src/components/ReaderNotesPanel.tsx", "refreshNotes", globals)();
+  assert.equal(published.length, 1001);
+  assert.deepEqual(h.requests.map((request) => request.cursor), [null, "500", "1000"]);
+  assert.ok(h.requests.every((request) => request.bookId === "book" && request.anchorKind === null));
+});
+
+const storeBundle = await build({ entryPoints: ["src/pages/reader/mark-store.ts"], bundle: true, write: false, format: "cjs", platform: "node" });
+
+test("anchors consumer (the reader's mark store) loads all 1001 notes through cursors", async () => {
+  const h = notesHost();
+  const module = { exports: {} as { createMarkStore: (...args: any[]) => any } };
+  runInNewContext(storeBundle.outputFiles[0].text, { module, exports: module.exports, setTimeout, clearTimeout, AbortController });
+  const store = module.exports.createMarkStore({
+    bookId: "book",
+    supportsWordMarkers: false,
+    invoke: async (command: string, args: any) => command === "reader_marks_revision" ? "r" : h.invoke(command, args),
+    loadNotes: (signal: AbortSignal) => h.loadReaderNotes("book", "selection", signal),
+    onChange() {},
   });
-}
+  await store.load();
+  assert.equal(store.data.noteAnchors.length, 1001);
+  assert.deepEqual(h.requests.map((request) => request.cursor), [null, "500", "1000"]);
+  assert.ok(h.requests.every((request) => request.bookId === "book" && request.anchorKind === "selection"));
+});
 
 test("aborting a paged load prevents further pages and partial publication", async () => {
   const h = notesHost(); const request = new AbortController();
