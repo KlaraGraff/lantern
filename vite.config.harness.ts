@@ -111,7 +111,7 @@ function harnessPlugin(): Plugin {
 
     // Put the harness entry ahead of /src/main.tsx. Module scripts run in
     // document order, so this is what guarantees "collectors first".
-    transformIndexHtml() {
+    transformIndexHtml: { order: "pre", handler() {
       return [
         {
           tag: "script",
@@ -119,12 +119,12 @@ function harnessPlugin(): Plugin {
           injectTo: "head-prepend" as const,
         },
       ];
-    },
+    } },
 
     configureServer(server) {
       const fixtures: Record<string, [string, string]> = {
         "/__harness/book.epub": [
-          resolvePath(here, "tests/fixtures/reader-compat/minimal-deflated.epub"),
+          process.env.HARNESS_EPUB || resolvePath(here, "tests/fixtures/reader-compat/minimal-deflated.epub"),
           "application/epub+zip",
         ],
         "/__harness/book.pdf": [

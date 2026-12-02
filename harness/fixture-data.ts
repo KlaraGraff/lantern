@@ -87,7 +87,7 @@ export const BOOKS: HarnessBook[] = [
     status: "reading",
     progress: 37,
     // The served compatibility EPUB has one spine item; resume inside its paragraph.
-    current_cfi: "epubcfi(/6/2!/4/4/1:8)",
+    current_cfi: (globalThis as any).__PERF_CFI__ ?? null,
     created_at: ago(40),
     updated_at: ago(1),
     available: true,

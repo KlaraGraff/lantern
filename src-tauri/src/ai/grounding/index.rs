@@ -497,7 +497,9 @@ pub fn ensure_index(db: &Db, book_id: &str) -> AppResult<IndexStatus> {
         )?;
     }
 
+    let __t_extract = std::time::Instant::now();
     let result = extract_source_text(db, book_id, &source).map(chunk_sections);
+    let __extract_ms = __t_extract.elapsed().as_secs_f64()*1e3;
 
     let chunks = match result {
         Ok(chunks) => chunks,
@@ -526,11 +528,14 @@ pub fn ensure_index(db: &Db, book_id: &str) -> AppResult<IndexStatus> {
         }
     };
 
+    let __t_wait = std::time::Instant::now();
     let now = chrono::Utc::now().timestamp_millis();
     let mut conn = db
         .conn
         .lock()
         .map_err(|error| AppError::Other(error.to_string()))?;
+    let __wait_ms = __t_wait.elapsed().as_secs_f64()*1e3;
+    let __t_hold = std::time::Instant::now();
     let transaction = conn.transaction()?;
     transaction.execute(
         "DELETE FROM book_chunk_vectors WHERE book_id = ?1",
@@ -573,6 +578,7 @@ pub fn ensure_index(db: &Db, book_id: &str) -> AppResult<IndexStatus> {
         ],
     )?;
     transaction.commit()?;
+    println!("PERF   ensure_index detail: extract+chunk={:.0}ms lock_wait={:.0}ms write_lock_held={:.0}ms chunks={}", __extract_ms, __wait_ms, __t_hold.elapsed().as_secs_f64()*1e3, chunks.len());
     Ok(IndexStatus::Ready)
 }
 

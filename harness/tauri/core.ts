@@ -41,6 +41,11 @@ export function invoke<T = unknown>(command: string, args?: InvokeArgs): Promise
 
   return new Promise<T>((resolve, reject) => {
     void macrotask().then(() => {
+      const perfOverride = (globalThis as any).__PERF_OVERRIDES__?.[command];
+      if (perfOverride !== undefined) {
+        resolve((typeof perfOverride === "function" ? perfOverride(callArgs) : perfOverride) as T);
+        return;
+      }
       const deliberate = DELIBERATE_REJECTIONS[command];
       if (deliberate) {
         harness.rejected.add(command);
