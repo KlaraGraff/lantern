@@ -50,6 +50,8 @@ pub mod settings;
 pub mod speech;
 pub mod sync;
 pub mod translation;
+#[cfg(test)]
+mod ui_latency_e2e;
 pub mod vocab;
 pub mod vocab_learning;
 pub mod vocab_regloss;

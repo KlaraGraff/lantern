@@ -1022,7 +1022,7 @@ fn spawn_computation(app: AppHandle, db: Db, book_id: String) {
     });
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_book_coverage(book_id: String, db: State<'_, Db>) -> AppResult<BookReaderCoverage> {
     crate::sync::validation::validate_entity_id(&book_id)?;
     load(&db, &book_id)
@@ -1040,7 +1040,7 @@ pub fn compute_book_coverage(book_id: String, app: AppHandle, db: State<'_, Db>)
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_vocab_profile(db: State<'_, Db>) -> AppResult<VocabProfileSummary> {
     load_vocab_profile_summary(&db)
 }
@@ -1048,7 +1048,7 @@ pub fn get_vocab_profile(db: State<'_, Db>) -> AppResult<VocabProfileSummary> {
 /// Synchronous rather than spawned, unlike the coverage pass: this runs only
 /// when the reader expands the list, and it does the frequency scan once for a
 /// book whose word list is already in the database.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_book_unknown_words(
     book_id: String,
     count_familiar: bool,
@@ -1107,7 +1107,7 @@ pub fn load_shelf_coverage(db: &Db) -> AppResult<Vec<ShelfCoverage>> {
     Ok(rows)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_shelf_coverage(db: State<'_, Db>) -> AppResult<Vec<ShelfCoverage>> {
     load_shelf_coverage(&db)
 }

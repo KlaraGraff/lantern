@@ -566,6 +566,24 @@ impl SyncWriter {
         self.with_stamped_tx(db, |_| Ok(ts), |tx, _, events| f(tx, events))
     }
 
+    /// `with_tx` with the logical timestamp taken inside the transaction,
+    /// under the `db.conn` lock, instead of by the caller beforehand.
+    ///
+    /// A command that runs off the main thread can take its timestamp, then
+    /// wait for the write lock while a later-stamped write commits first. The
+    /// local row then ends on the older write (the last to commit) while
+    /// every peer keeps the newer one (the higher timestamp wins there).
+    /// Stamping under the lock makes commit order and timestamp order the
+    /// same. Every writer of a field that an off-main-thread command also
+    /// writes must use this, or the inversion survives in the other
+    /// direction.
+    pub fn with_tx_now<F, R>(&self, db: &Db, f: F) -> AppResult<R>
+    where
+        F: FnOnce(&Transaction, i64, &mut Vec<EventBody>) -> AppResult<R>,
+    {
+        self.with_stamped_tx(db, |_| Ok(self.next_logical_timestamp()), f)
+    }
+
     /// `with_tx` for a write whose timestamp depends on what the database
     /// already holds — e.g. a stamp that must outrank a peer's row or
     /// tombstone. `stamp` runs inside the same transaction as `f`, under the

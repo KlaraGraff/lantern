@@ -146,7 +146,7 @@ fn delete_global_setting_in_tx(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_all_settings(
     db: State<'_, Db>,
     _secrets: State<'_, Secrets>,
@@ -225,7 +225,7 @@ pub async fn ai_embedding_probe(
     crate::ai::grounding::vector::probe_and_save(&db, &secrets, endpoint, model, api_key).await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_setting(key: String, db: State<'_, Db>) -> AppResult<Option<String>> {
     if Secrets::is_sensitive_key(&key) {
         return Err(AppError::Other("SECRET_READ_FORBIDDEN".to_string()));
@@ -584,7 +584,7 @@ pub async fn ai_test_credential(
     router::test_credential(&app, &db, &secrets, &id).await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_book_settings(book_id: String, db: State<'_, Db>) -> AppResult<HashMap<String, String>> {
     let conn = db.reader();
     let mut stmt = conn.prepare("SELECT key, value FROM book_settings WHERE book_id = ?1")?;
@@ -698,7 +698,7 @@ pub(crate) fn do_delete_book_settings(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_reader_setting_conflicts(
     source_book_id: String,
     keys: Vec<String>,

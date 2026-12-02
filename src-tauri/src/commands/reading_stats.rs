@@ -697,7 +697,7 @@ pub fn get_reading_stats_dashboard_inner(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_reading_stats_dashboard(
     query: ReadingStatsQuery,
     db: State<'_, Db>,
@@ -705,7 +705,7 @@ pub fn get_reading_stats_dashboard(
     get_reading_stats_dashboard_inner(&db, &query)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn record_reading_session(
     input: ReadingSessionInput,
     db: State<'_, Db>,

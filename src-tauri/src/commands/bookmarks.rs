@@ -165,7 +165,7 @@ pub(crate) fn query_bookmarks(db: &Db, book_id: &str) -> AppResult<Vec<Bookmark>
     Ok(bookmarks)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_bookmarks(book_id: String, db: State<'_, Db>) -> AppResult<Vec<Bookmark>> {
     query_bookmarks(&db, &book_id)
 }
@@ -382,7 +382,7 @@ pub(crate) fn query_highlights(db: &Db, book_id: &str) -> AppResult<Vec<Highligh
     Ok(highlights)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_highlights(book_id: String, db: State<'_, Db>) -> AppResult<Vec<Highlight>> {
     query_highlights(&db, &book_id)
 }

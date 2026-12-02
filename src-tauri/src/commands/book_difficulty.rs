@@ -693,7 +693,7 @@ pub fn schedule_book_difficulty(app: AppHandle, book_id: String) {
     spawn_computation(app, db, book_id);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_book_difficulty(book_id: String, db: State<'_, Db>) -> AppResult<BookDifficulty> {
     crate::sync::validation::validate_entity_id(&book_id)?;
     load(&db, &book_id)
@@ -908,7 +908,7 @@ pub(crate) fn compute_vocab_pass_rates(db: &Db, now: i64) -> AppResult<VocabPass
 /// reader, the same way `level_observation.rs`'s record is. The open card
 /// multiplies this against a book's own band distribution to get that book's
 /// weighted "unfamiliar" share.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_vocab_pass_rates(db: State<'_, Db>) -> AppResult<VocabPassRates> {
     compute_vocab_pass_rates(&db, chrono::Utc::now().timestamp_millis())
 }
@@ -959,7 +959,7 @@ pub(crate) fn load_difficulty_sections(
     Ok(rows)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_book_difficulty_sections(
     book_id: String,
     db: State<'_, Db>,
@@ -1046,7 +1046,7 @@ pub(crate) fn load_reading_pace(db: &Db, book_id: &str) -> AppResult<ReadingPace
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_reading_pace(book_id: String, db: State<'_, Db>) -> AppResult<ReadingPace> {
     crate::sync::validation::validate_entity_id(&book_id)?;
     load_reading_pace(&db, &book_id)

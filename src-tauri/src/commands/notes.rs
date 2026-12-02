@@ -277,7 +277,7 @@ pub(crate) fn query_notes(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub fn list_notes(
     book_id: Option<String>,
@@ -337,7 +337,7 @@ pub(crate) fn query_context_notes(
     Ok(notes)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_context_notes(
     book_id: String,
     word: Option<String>,

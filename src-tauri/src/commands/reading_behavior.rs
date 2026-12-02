@@ -374,7 +374,7 @@ pub fn list_word_exposures_inner(book_id: &str, db: &Db) -> AppResult<Vec<WordEx
     Ok(rows)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_word_exposures(book_id: String, db: State<'_, Db>) -> AppResult<Vec<WordExposureRow>> {
     list_word_exposures_inner(&book_id, &db)
 }

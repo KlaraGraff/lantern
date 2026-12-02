@@ -204,7 +204,7 @@ fn get_cached_explanation_inner(
     )?)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_cached_explanation(
     book_id: String,
     cfi: Option<String>,
@@ -465,7 +465,7 @@ pub(crate) fn query_all_explanations(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_explanations(
     search: Option<String>,
     book_id: Option<String>,
