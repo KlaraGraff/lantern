@@ -1,0 +1,165 @@
+# 阅读器装饰改成增量：实现计划（性能包 5）
+
+状态：草稿，待规划线程审。依据：`docs/reviews/performance-architecture-review-2026-12-02.md` 第四节、第五节第 5 步；执行包「包 5」；包 1 结果（PR #201，main `d7357c2`）。没有界面变化，不需要设计提示词。
+
+## 0. 现在慢在哪（包 1 之后，云端 Chromium，同一台机器）
+
+改前数字（main `d7357c2` + 测量分支探针，每个探针 3 遍）见 §6。剖析（`marks-profile.cjs`，查一次词 = 触发一次 `lookup-record-changed`）：
+
+| 场景 | 一次查词 | 主要开销（自身时间） | 计数 |
+| --- | --- | --- | --- |
+| 普通长章节（《荒凉山庄》最长一章，300 条规则，530 个生词） | 182–235 ms | 重包单词标记 `splitText`/`normalize`/`insertBefore` 约 100 ms；`getBoundingClientRect` 35–52 ms（行间释义量位置，前面刚改过 DOM，每次都强制重排）；CFI 解析 `epubcfi.js parser`/`getChildNodes` 约 30 ms | `resolveCFI` 1,609 次、`getCFI` 19 次、TreeWalker 157 个 |
+| 超大章节只有生词（80 个本章、1,500 个别处） | 179–276 ms | `getBoundingClientRect` 63–116 ms；CFI 解析约 60 ms | `resolveCFI` 4,820 次（每个生词每次刷新解析 3 遍：覆盖层、行间释义、章末提示）、TreeWalker 480 个 |
+| 切回窗口 | 0 ms | — | 包 1 已解决重画，但仍取四个列表 |
+
+结论：慢的三样（重包整章标记、重复解析几千个 CFI、改完 DOM 再量位置导致的强制重排）都来自「每次整份重做」，没有哪一样单独去掉就能到 50 ms，所以按方案做完整版。
+
+一次查词现在做的事：
+1. `lookup-record-changed` → `refreshAnnotations()`：重取 `list_highlights` / `list_vocab_words` / `list_lookup_occurrence_marks` / `list_notes` 四份整本书的列表。
+2. `applyAnnotations`：对**每个**生词 `resolveCFI` → `anchor`（新建 Range）→ `textRangeWithinRange`（再建 Range）→ `getCFI`，再和已画的比对。
+3. `applyFoliateMarkerStyles`：整章拆掉单词标记、整章重新分词、重新包。
+4. `applyPassiveVocabAnnotations`：每个已加载章节先整份拆掉行间释义 / 句译 / 织入，再全部重装；章末提示把每个生词的 CFI 再解析一遍（每个一个 Range）。
+5. 打开了「查过的词自动标记」时，`ensure_word_mark_rule` 之后还有一次 `word-mark-changed` → 重取规则和例外 → 再做一遍 3 和 2。
+
+而这一次查词实际改动的，最多是**一个词**：这个词的生词行（观察区或熟练度）、这个词的一条规则或一个查词位置。
+
+## 1. 总体做法
+
+两块新东西，对应方案第四节的「数据仓」和「装饰引擎」：
+
+```
+标记仓 MarkStore（每本书一个，纯 TS）
+  打开时取一次：划线、生词、查词位置、笔记锚点、规则、例外
+  之后只按「带内容的通知」改：某个词变了 → 只取这个词的几行
+  每次改动产出一份「变了什么」：changedWords、highlightsChanged、notesChanged
+        │
+        ▼
+装饰引擎 DecorationEngine（每个已加载章节一份状态，挂在 Document 上）
+  覆盖层（foliate overlay：生词、查词位置、划线、笔记）  按 CFI 比对，只增删变了的
+  单词标记层（<lantern-mark>）                            本章词表 + 按词增删
+  行间释义 / 句译 / 织入 / 章末提示 / 读完提示           输入签名没变就不动；变了只重装这一章
+```
+
+整章重画（今天的路径）保留为兜底，由引擎在三种情况自己选：章节刚加载、样式整体变化（标记样式、字体、匹配范围、显示开关）、增量要动的词超过阈值（暂定本章词表的 1/4，比整章重画还贵时）。另有一个开关强制全走兜底（§5）。
+
+## 2. 第一次合并：标记仓和带内容的通知（行为不变）
+
+### 2.1 标记仓 `src/pages/reader/mark-store.ts`
+
+- 状态：`highlights`、`vocab`、`lookupOccurrences`、`noteAnchors`、`rules`（启用的规则）、`exceptions`，外加 `revision`（见 2.3）。
+- `loadAll()`：今天 `refreshAnnotations` 和 `useFoliateView` 打开时那 6 个列表调用，搬进来，一次取齐。
+- `applyWordChange(word)`：调新命令 `reader_marks_for_word`（2.2），用返回的几行替换仓里这个词的条目（生词按 `word` 不分大小写，规则、例外、查词位置按 `normalized_word`）。
+- `reloadHighlights()` / `reloadNotes()`：划线、笔记不按词组织，变了只重取这一份。
+- 每个改动返回 `MarkDelta = { words: Set<string>, highlights: boolean, notes: boolean, full: boolean }`，交给装饰引擎。
+- 规则展开词形（`expandWordForms`）留在仓里做，仓对外给的是「要标的词」集合。
+
+### 2.2 后端：两条只读命令，不改表结构
+
+| 命令 | 返回 | 用在 |
+| --- | --- | --- |
+| `reader_marks_for_word(book_id, word)` | 这个词在这本书的生词行、规则、例外、查词位置（各 0–几行） | 带词的通知 |
+| `reader_marks_revision(book_id)` | 一个字符串：六张表按这本书的 `count`、`sum(updated_at)` 拼起来 | 切回窗口 |
+
+两条都是读连接上的一次查询，加 `#[tauri::command(async)]`，写单元测试（写入一条后两条命令的返回要变、无关的书不变）。
+
+执行包写的是「需要后端在通知里带上内容时，只加事件载荷」。这里选了「通知带词、仓按词取几行」，没有选「写命令把改后的行直接塞进通知」，理由：写这些数据的命令有十几处（查词、收词、复习、改熟练度、MCP、同步回放），逐个改返回值面太宽；按词取一次只读几行，同样做到「查完一个词，四个列表 0 次」。**请规划线程确认这个替换可以。**
+
+### 2.3 通知
+
+- 现有事件名不变（`lookup-record-changed`、`vocab-changed`、`word-mark-changed`、`lookup-mark-changed`、`highlight-changed`、`note-changed`），`detail` 里加一个可选的 `word`。
+- 带 `word` 的 → `applyWordChange(word)`；不带的 → `loadAll()`（今天的行为，之后由引擎按差异画，见第 3 节）。所以漏改的发出点只会慢，不会错。
+- 加 `word` 的发出点（查词这条路上的全部）：`LearningCardController` 的 `save_lookup_record` 之后；`Reader.tsx` `handleLookupSuccess` 里 `ensure_word_mark_rule`（带回后端返回的规则词，词形匹配时可能是原形）和 `ensure_lookup_occurrence_mark`；`notifyReaders` 的几处 `vocab-changed`（`useDictionary`、`DictionaryContent`、`ExplainPopover`、`TranslationPopover`）有词的都带上。右键菜单那几处（改例外、开关规则）也带上，它们后面原本跟着的 `await refreshAnnotations()` 留着不动（它们不在查词这条路上）。
+- 跨窗口：`notifyReaders` 已经把同样的 `detail` 发给别的阅读窗口，`useReaderNavigation` 收到后现在调 `refreshAnnotations()`，改成转成同名 DOM 事件交给仓（带 `word` 的走按词）。
+- **切回窗口**：先调 `reader_marks_revision`，和仓里记的一样就什么都不做（列表 0 次、重画 0 次）；不一样才 `loadAll()`。这条覆盖同步回放、MCP 写入这些不发通知的来源，和今天 focus 重取的作用一样。
+  - 差别一处：查词位置的淡出程度由阅读曝光决定，曝光表不进 revision（读书时每页都在写，进了就等于每次都不一样）。今天切回窗口会顺带更新淡出；改后要等下一次任何标记变化或重开书。淡出本来就按章、按次数缓慢变化，我认为可以接受。**请规划线程确认。**
+- `useFoliateView` 打开书时取规则、例外的那段搬进仓（只是挪位置，打开流程的顺序不动；包 7 的范围不碰）。
+
+### 2.4 第一次合并的验收
+
+- 画法完全不变：仓改完后仍调今天的整章重画三件套。
+- 硬门槛测试（`tests/` 新增，用假 `invoke` 计数）：一次带词的查词通知之后，`list_highlights`、`list_vocab_words`、`list_lookup_occurrence_marks`、`list_notes` 调用 0 次；切回窗口 revision 没变时 0 次、变了时各 1 次。
+- 现有测试全过；`smoke:ci` 全过（harness 补两条新命令的夹具，从同一份夹具数据里筛）。
+
+## 3. 第二次合并：增量绘制
+
+### 3.1 覆盖层（生词、查词位置、划线、笔记锚点）
+
+`applyAnnotations` 已经按 CFI 比对、只增删变了的，慢在**每次都把所有生词的位置重新解析一遍**（每个生词 2 个 Range + 一次 `getCFI`）。改成：
+
+- 每个章节文档一张解析缓存：`(生词 CFI, 词) → 可见 CFI | 不可解析`。文档换了（章节重新加载）缓存跟着丢。单词标记和释义的包裹元素都是 CFI 透明的，所以可见 CFI 在同一份文档里不会变。
+- 解析只对缓存里没有的做。`resolveCFI` 只解析出章节号的结果也缓存，别的章节的生词不再碰文档。
+
+### 3.2 单词标记层
+
+- **本章词表**：章节第一次画单词标记时，走一遍文本节点、分一次词，建 `词 → 含这个词的段落（块级元素）` 的索引。记段落、不记文本节点和偏移：包标记会拆文本节点，但不会换段落，所以索引在本章整个生命周期里都有效。
+- 每个 `<lantern-mark>` 加 `data-word`（规范化后的词）。
+- 状态（`WeakMap<Document, …>`）：已标的词集合、待处理的段落、已标数量（保留 20,000 上限）。
+- **加一个词**：查词表拿到那几个段落，只在这些段落里分词、包。**删一个词**：`querySelectorAll` 按 `data-word` 找到这些标记，拆掉，受影响的父节点各 `normalize()` 一次。**例外变了**：先删后加这一个词。
+- 仓给出的「要标的词」和状态里的「已标的词」直接求差，所以按词的通知、整份重取、词形范围切换走的是同一段代码，不按来源分叉。差太多时（§1 的阈值）退回整章重画。
+- **章节加载分片**：先画当前页所在的段落（用 foliate 现有的可见范围判断，`range.intersectsNode`，不新建 Range），其余段落按文档顺序分片，每片 ≤ 8 ms，用 `setTimeout(0)` 接续，不用 `requestIdleCallback`。分片中途来了增删：加的词在已处理段落里立刻包、未处理段落轮到时按当时的词集合包；删的词直接拆。所以不需要等分片结束。
+- 标记样式、字体只改 `<style>` 的内容，不重新包（今天每次都整章重包）。
+
+### 3.3 行间释义、句译、织入、章末提示、读完提示
+
+这几层的排版本身是整章的（每屏条数上限、页边栏排位、整章统一行高），做成「按词增删」会把它们的布局规则拆散，收益也小（一章里释义最多每屏几条）。做法：
+
+- 每个章节文档算一个**输入签名**：落在本章的生词（id、词、释义、熟练度、CFI）、预注释 / 句译 / 织入条目、相关设置、窄窗口、主题。签名和上次装的一样就整层跳过；不一样只重装这一章（不再把所有已加载章节都拆了重装）。
+- 判断「哪些生词落在本章」用 3.1 的解析缓存，不再每次 `anchor`。
+- 章末提示不再为每个生词留一个 Range（今天 `chapterWordRanges`）：存 CFI，点击词时才解析那一个。
+- 一次查词如果没改到本章的释义输入（多数情况），这一层 0 工作；改到了（本章新收了一个生词且被动释义开着），重装本章，代价和本章释义条数成正比。
+
+### 3.4 「活着的 Range 不随使用增长」做成通用规则
+
+逐个过 `results/1.md` 列出的地方：
+
+| 位置 | 现在 | 改成 |
+| --- | --- | --- |
+| `epubcfi.js` `toRange`（经 `epub.js anchor`） | 每次解析一个 | 函数本身不动（返回 Range 是它的约定）；调用方用 3.1 的缓存，不再每次刷新都解析 |
+| `paginator.js` `getVisibleRange` 的 `acceptNode` | 每个文本节点一个，每翻一页约 140 个 | 整个函数复用一个 |
+| `paginator.js` `bisectNode` / `makeRange` | 每步 2 个 | 每个文档两个可复用的，函数内复用 |
+| `reader-interaction.ts` `rangeForFlatSegment`（经 `textRangeWithinRange`） | 每个生词一个 | 只在 3.1 缓存没命中时建，结果算完 CFI 即丢；接口加一个可传入的复用 Range |
+| `pregloss.ts` `preglossRange`、`sentence-gloss.ts` `sentenceRangeAfter` | 每条一个 | 只在重装时调用（3.3 之后不再每次刷新），量测和安装共用同一个 |
+| 章末提示 `chapterWordRanges` | 每个生词一个，一直留着 | 存 CFI，点击时解析 |
+
+`public/foliate-js/` 原地改，按 `LANTERN.md`；改完跑 `npm run build`（会转译并跑 `check-reader-compat`）。
+
+### 3.5 兜底开关
+
+`src/pages/reader/decoration-engine.ts` 里一个开关：`localStorage["lantern.decorations.fullRepaint"] === "1"` 时所有变化都走整章重画（等于第一次合并之后的状态）。不加界面；出问题时在开发者工具里一行切回。读写都包 try/catch。
+
+### 3.6 第二次合并的验收
+
+- 硬门槛测试（给 `document.createRange` 计数）：查一次词（带词通知，加一条规则 + 一个查词位置）新建的 Range ≤ 2；翻一页新建的 Range ≤ 2；切回窗口没变时重画 0 次、列表 0 次。
+- **两条路径比对 DOM**：同一章，先增量加 / 删 / 改例外若干词，再对同一份数据走整章重画，两边 `body.innerHTML` 相同（单元测试 + 一个 Playwright 探针）。切换标记样式走整章重画。
+- 包 1 的测试（重画 10 遍节点数不变、跨元素的词、例外）全部保留并对增量路径各跑一遍。
+- `node scripts/check-reader-compat.mjs`、`npm run test:unit`、`npm run lint`、`npm run smoke:ci` 全绿。
+
+## 4. 不做的事
+
+- 不用 CSS 高亮接口、`requestIdleCallback`。不改标记的样子和交互。不动 `Reader.tsx` 的打开流程（只改那几处发通知的地方）。
+- 行间释义不做按词增量（理由见 3.3）。
+- `passive-vocab.ts` 不在执行包的「只准改」名单里。3.3 的做法不需要改它（签名和跳过都在调用方）；如果实测发现非改不可，先回来问。
+
+## 5. 风险和回退
+
+- 最大的风险是增量画出来和整章重画不一致（重叠、例外、词形）。用 3.6 的 DOM 比对兜住，另有 3.5 的开关。
+- 每次合并单独可回退，不动数据。两条新命令只读。
+- 停手规则照执行包：第一次合并若让任何行为变了，先修到不变；增量绘制连续两版到不了 100 ms 以内，停下带剖析结果回来。
+
+## 6. 怎么量，目标
+
+同一台机器（云端 Linux 4 核，headless Chromium），改前 = main `d7357c2`，测量分支探针，每个 3 遍。探针 `marks.cjs` 的「查一次词」事件改成带 `bookId`、`cfi`、`word`（真实查词发出的样子；旧代码不读 `word`，所以改前数字不受影响），另加 Range 计数一列；改动给 0A 合进去。
+
+| 场景（改前，ms，3 遍 × 每遍的第 1/2/3 次） | 改前 | 目标 |
+| --- | --- | --- |
+| 普通长章节查一次词 | 第 1 次 219–247，第 2 次 120–144，第 3 次 180–194 | ≤ 50 |
+| 只有生词（80 个）的超大章节查一次词 | 171–243 | ≤ 50 |
+| 超大章节 300 条规则查一次词 | 第 1 次 360–441，第 3 次 538–763（1.5–2.1 倍） | ≤ 50，第 3 次 ≤ 第 1 次 1.3 倍 |
+| 超大章节 1,000 条规则查一次词 | 213–353 | 只记录 |
+| 超大章节换章：300 条 / 1,000 条规则 | 375–419 / 453–537 | 首屏 ≤ 300 |
+| 切回窗口，标记没变 | 0 ms，但四个列表各取 1 次 | 0 ms，列表 0 次 |
+| 翻页 | 0（1,000 条时偶有 65） | 不变；新建 Range ≤ 2 |
+
+原始日志：`/mnt/project-files/perf-review-2026-12-01/results/5-raw/before/`。
+
+合并后给本机验证线程一张交接单：Mac headless WebKit 重跑四个 `marks` 探针。
