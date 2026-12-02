@@ -18,7 +18,8 @@ interface UseReaderNavigationOptions {
   textNavigationRegistration: number;
   viewRef: MutableRefObject<FoliateView | null>;
   textReaderNavigateRef: MutableRefObject<((location: string, flash?: boolean) => boolean) | null>;
-  refreshAnnotations(): Promise<void>;
+  /** Hands another window's mark notification to this reader's mark store. */
+  notifyMarkChange(kind: "word", detail?: { bookId?: string | null; word?: string | null } | null): void;
   /**
    * Format-aware navigate-with-flash, already wired to push a jump-history entry
    * (P1.3). Resolves to whether the reader actually landed on the target.
@@ -40,7 +41,7 @@ export function useReaderNavigation({
   textNavigationRegistration,
   viewRef,
   textReaderNavigateRef,
-  refreshAnnotations,
+  notifyMarkChange,
   flashNavigationTarget,
   pushJump,
   getCurrentLabel,
@@ -85,15 +86,11 @@ export function useReaderNavigation({
 
     const appWindow = getCurrentWebviewWindow();
     const unlisten = Promise.all([
-      appWindow.listen<{ bookId?: string }>("lookup-record-changed", (event) => {
-        if (!event.payload.bookId || event.payload.bookId === bookId) {
-          refreshAnnotations().catch(() => {});
-        }
+      appWindow.listen<{ bookId?: string; word?: string }>("lookup-record-changed", (event) => {
+        notifyMarkChange("word", event.payload);
       }),
-      appWindow.listen<{ bookId?: string }>("vocab-changed", (event) => {
-        if (!event.payload.bookId || event.payload.bookId === bookId) {
-          refreshAnnotations().catch(() => {});
-        }
+      appWindow.listen<{ bookId?: string; word?: string }>("vocab-changed", (event) => {
+        notifyMarkChange("word", event.payload);
       }),
       appWindow.listen<ReaderNavigation>("reader:navigate", (event) => {
         applyNavigation(event.payload).catch(() => {});
@@ -112,7 +109,7 @@ export function useReaderNavigation({
     getCurrentLabel,
     isTextBook,
     pushJump,
-    refreshAnnotations,
+    notifyMarkChange,
     setInitialChatId,
     setSidePanel,
     setTracesTab,

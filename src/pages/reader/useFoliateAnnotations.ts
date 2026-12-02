@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useRef,
-  useState,
   type Dispatch,
   type MutableRefObject,
   type SetStateAction,
@@ -17,7 +16,6 @@ import {
   applyWordMarks,
   classifySelection,
   contextForRange,
-  createRepaintGate,
   normalizeInteractionText,
   textRangeWithinRange,
   viewportRectForRange,
@@ -53,7 +51,6 @@ import {
   fadedLookupMarkStyle,
   lookupFadeLevel,
   FADED_LOOKUP_STRENGTH,
-  type LookupFade,
 } from "../../components/lookup-fade";
 import {
   installCustomFontFacesInDocument,
@@ -112,6 +109,14 @@ import {
   installBookFinishedHint,
 } from "../../components/book-finished-hint";
 import { loadReaderNotes } from "./load-reader-notes";
+import {
+  createMarkStore,
+  type LookupOccurrenceMark,
+  type MarkChange,
+  type MarkData,
+  type MarkStore,
+  type NoteAnchorMark,
+} from "./mark-store";
 import { notifySettingsChanged } from "../../components/settings-events";
 
 // Reader.tsx has its own copy of this pair for the same reason: a standalone
@@ -123,32 +128,12 @@ import { notifySettingsChanged } from "../../components/settings-events";
 const chapterEndHintAppWindow = getCurrentWebviewWindow();
 const isStandaloneReaderWindow = chapterEndHintAppWindow.label.startsWith("reader-");
 
-export interface WordMarkRule {
-  normalized_word: string;
-  enabled: boolean;
-}
-
-export interface WordMarkException {
-  normalized_word: string;
-  location: string;
-  excluded: boolean;
-}
-
-export interface LookupOccurrenceMark {
-  location: string;
-  enabled: boolean;
-  /**
-   * How much of the mark is left at this occurrence. `gone` occurrences still
-   * arrive — the list is what selection is judged against — and are simply not
-   * drawn. See `lookupFadeLevel`.
-   */
-  fade: LookupFade;
-}
-
-/** Just enough of a margin note (P3.2) to mark the passage it was written about. */
-export interface NoteAnchorMark {
-  location: string | null;
-}
+export type {
+  LookupOccurrenceMark,
+  NoteAnchorMark,
+  WordMarkException,
+  WordMarkRule,
+} from "./mark-store";
 
 type MarkerKind = "lookup" | "vocab";
 /**
@@ -1189,34 +1174,33 @@ export function useFoliateAnnotations({
     view.refreshSearchHighlights();
   }, [markerStyleRef, readerSettingsRef, supportsReflowSettings, viewRef]);
 
-  const annotationRequestRef = useRef<AbortController | null>(null);
-  useEffect(() => () => { annotationRequestRef.current?.abort(); }, [bookId]);
-  const [repaintGate] = useState(createRepaintGate);
+  const storeRef = useRef<MarkStore | null>(null);
+  // An explicit refresh paints after its own read, with its own options; the
+  // store's change callback stands down meanwhile so the read is not drawn twice.
+  const explicitRefreshRef = useRef(0);
 
-  // `onlyIfChanged`: skip the repaint when the four lists come back exactly as
-  // last painted. Getting focus back is the common case — nothing changed, and
-  // a full-chapter repaint for it was a visible stall.
-  const refreshAnnotations = useCallback(async (reapplyVisible = false, onlyIfChanged = false) => {
-    if (isTextBook || !bookId || !viewRef.current || !supportsManualAnnotations) return;
-    annotationRequestRef.current?.abort();
-    const request = new AbortController();
-    annotationRequestRef.current = request;
-    repaintGate.begin(onlyIfChanged);
-    const view = viewRef.current;
-    const [highlights, vocab, lookupOccurrences, noteAnchors] = await Promise.all([
-      invoke<Highlight[]>("list_highlights", { bookId }),
-      supportsWordMarkers
-        ? invoke<DictionaryWord[]>("list_vocab_words", { bookId })
-        : Promise.resolve([]),
-      invoke<LookupOccurrenceMark[]>("list_lookup_occurrence_marks", { bookId }),
-      // A margin note the reader cannot find again is a note they will not
-      // write. The shipped rail left the passage unmarked, so a card and its
-      // sentence had nothing tying them together on the page itself.
-      loadReaderNotes<NoteAnchorMark>(bookId, "selection", request.signal)
-        .catch(() => [] as NoteAnchorMark[]),
-    ]);
-    if (request.signal.aborted || noteAnchors === null || viewRef.current !== view) return;
-    if (!repaintGate.shouldPaint([highlights, vocab, lookupOccurrences, noteAnchors], onlyIfChanged)) return;
+  /**
+   * Draws what the store holds. The in-text word layer only needs its rule
+   * words worked out again when rules, exceptions or the word-form scope moved.
+   */
+  const paintMarks = useCallback(async (data: MarkData, change: MarkChange, reapplyVisible = false) => {
+    if (!viewRef.current) return;
+    if (supportsWordMarkers && (change.full || change.wordMarks)) {
+      wordMarkWordsRef.current = await expandWordForms(
+        data.rules.filter((rule) => rule.enabled).map((rule) => rule.normalized_word),
+        markerStyleRef.current.wordMatchScope === "forms",
+      );
+      wordMarkExceptionsRef.current = new Set(data.exceptions
+        .filter((exception) => exception.excluded)
+        .map((exception) => `${exception.normalized_word}\0${exception.location}`));
+    }
+    if (!supportsManualAnnotations) {
+      // Without the overlay there is nothing else here to draw; the word layer
+      // is all a change can reach.
+      if (change.full || change.wordMarks) applyFoliateMarkerStyles();
+      return;
+    }
+    const { highlights, vocab, lookupOccurrences, noteAnchors } = data;
     markerSnapshotRef.current = { highlights, vocab, lookupOccurrences, noteAnchors };
     await applyAnnotations(reapplyVisible);
     applyFoliateMarkerStyles();
@@ -1225,13 +1209,72 @@ export function useFoliateAnnotations({
     applyAnnotations,
     applyFoliateMarkerStyles,
     applyPassiveVocabAnnotations,
-    bookId,
-    isTextBook,
-    repaintGate,
+    markerStyleRef,
     supportsManualAnnotations,
     supportsWordMarkers,
     viewRef,
   ]);
+  const paintMarksRef = useRef(paintMarks);
+  useEffect(() => {
+    paintMarksRef.current = paintMarks;
+  }, [paintMarks]);
+
+  useEffect(() => {
+    if (!bookId || isTextBook) {
+      storeRef.current = null;
+      return;
+    }
+    const store = createMarkStore({
+      bookId,
+      supportsWordMarkers,
+      invoke: (command, args) => invoke(command, args),
+      loadNotes: (signal) => loadReaderNotes<NoteAnchorMark>(bookId, "selection", signal),
+      onChange: (data, change) => {
+        if (explicitRefreshRef.current > 0) return;
+        paintMarksRef.current(data, change).catch(() => {});
+      },
+    });
+    storeRef.current = store;
+    return () => {
+      store.dispose();
+      if (storeRef.current === store) storeRef.current = null;
+    };
+  }, [bookId, isTextBook, supportsWordMarkers]);
+
+  // Reads every list again and draws. Callers that just wrote something use
+  // this; `onlyIfChanged` (a focus) asks the revision stamp first and reads
+  // only when it moved.
+  const refreshAnnotations = useCallback(async (reapplyVisible = false, onlyIfChanged = false) => {
+    if (isTextBook || !bookId || !viewRef.current) return;
+    const store = storeRef.current;
+    if (!store) return;
+    if (onlyIfChanged && store.data) {
+      await store.checkRevision();
+      return;
+    }
+    explicitRefreshRef.current += 1;
+    try {
+      await store.load();
+    } finally {
+      explicitRefreshRef.current -= 1;
+    }
+    if (store !== storeRef.current || !store.data) return;
+    await paintMarks(store.data, { full: true, words: [], highlights: true, notes: true, wordMarks: true }, reapplyVisible);
+  }, [bookId, isTextBook, paintMarks, viewRef]);
+
+  /** A change notification from this window or another one showing the book. */
+  const notifyMarkChange = useCallback((
+    kind: "word" | "highlights" | "notes",
+    detail?: { bookId?: string | null; word?: string | null } | null,
+  ) => {
+    if (detail?.bookId && detail.bookId !== bookId) return;
+    const store = storeRef.current;
+    if (!store || !viewRef.current) return;
+    if (kind === "highlights") void store.reloadHighlights().catch(() => {});
+    else if (kind === "notes") void store.reloadNotes().catch(() => {});
+    else if (typeof detail?.word === "string" && detail.word.trim()) store.word(detail.word);
+    else void store.load().catch(() => {});
+  }, [bookId, viewRef]);
 
   const flashNavigationTarget = useCallback(async (cfi: string): Promise<boolean> => {
     // Centralized here rather than at each caller: every AI/vocab/cross-window
@@ -1355,10 +1398,9 @@ export function useFoliateAnnotations({
     continuousHighlightRenderedRef.current = null;
     navigationFlashRef.current.clear();
     markerSnapshotRef.current = null;
-    repaintGate.reset();
     wordMarkWordsRef.current = [];
     wordMarkExceptionsRef.current.clear();
-  }, [repaintGate, viewRef]);
+  }, [viewRef]);
 
   useEffect(() => {
     const refreshFonts = async (event: Event) => {
@@ -1439,96 +1481,45 @@ export function useFoliateAnnotations({
     refreshAnnotations,
   ]);
 
-  useEffect(() => {
-    if (!bookId || !supportsWordMarkers || isTextBook) return;
-    const refresh = (event: Event) => {
-      const detail = (event as CustomEvent<{ bookId?: string }>).detail;
-      if (detail?.bookId && detail.bookId !== bookId) return;
-      Promise.all([
-        invoke<WordMarkRule[]>("list_word_marks", { bookId }),
-        invoke<WordMarkException[]>("list_word_mark_exceptions", { bookId }),
-      ]).then(async ([rules, exceptions]) => {
-        wordMarkWordsRef.current = await expandWordForms(
-          rules.filter((rule) => rule.enabled).map((rule) => rule.normalized_word),
-          markerStyleRef.current.wordMatchScope === "forms",
-        );
-        wordMarkExceptionsRef.current = new Set(exceptions
-          .filter((exception) => exception.excluded)
-          .map((exception) => `${exception.normalized_word}\0${exception.location}`));
-        applyFoliateMarkerStyles();
-        // The overlay stands down where this layer paints, so a rule that just
-        // started painting a word has to take the overlay's mark off it in the
-        // same pass — otherwise the two lines sit together until the next full
-        // refresh, which is exactly the moment the reader is looking.
-        void applyAnnotations();
-      }).catch(() => {});
-    };
-    window.addEventListener("word-mark-changed", refresh);
-    return () => window.removeEventListener("word-mark-changed", refresh);
-  }, [
-    applyAnnotations,
-    applyFoliateMarkerStyles,
-    bookId,
-    isTextBook,
-    markerStyleRef,
-    supportsWordMarkers,
-  ]);
-
+  // Rules changed shape without a rule changing: the word-form scope, or the
+  // forms themselves. Only the words the in-text layer paints move.
+  const repaintWordForms = useCallback(() => {
+    const data = storeRef.current?.data;
+    if (!data) return;
+    paintMarksRef.current(data, { full: false, words: [], highlights: false, notes: false, wordMarks: true })
+      .catch(() => {});
+  }, []);
   useEffect(() => {
     if (!bookId || isTextBook || !supportsWordMarkers) return;
-    const refresh = async () => {
-      const rules = await invoke<WordMarkRule[]>("list_word_marks", { bookId });
-      wordMarkWordsRef.current = await expandWordForms(
-        rules.filter((rule) => rule.enabled).map((rule) => rule.normalized_word),
-        markerStyleRef.current.wordMatchScope === "forms",
-      );
-      applyFoliateMarkerStyles();
-      // Same reason as the rule listener above: the set of words this layer
-      // paints just changed, and the overlay's mark for them has to go.
-      void applyAnnotations();
-    };
-    void refresh();
-    window.addEventListener("word-forms-changed", refresh);
-    return () => window.removeEventListener("word-forms-changed", refresh);
-  }, [
-    applyAnnotations,
-    applyFoliateMarkerStyles,
-    bookId,
-    isTextBook,
-    markerStyle.wordMatchScope,
-    markerStyleRef,
-    supportsWordMarkers,
-  ]);
+    repaintWordForms();
+    window.addEventListener("word-forms-changed", repaintWordForms);
+    return () => window.removeEventListener("word-forms-changed", repaintWordForms);
+  }, [bookId, isTextBook, markerStyle.wordMatchScope, repaintWordForms, supportsWordMarkers]);
 
   useEffect(() => {
     if (!bookId || isTextBook) return;
-    const refresh = (event: Event) => {
-      const detail = (event as CustomEvent<{ bookId?: string }>).detail;
-      if (!detail?.bookId || detail.bookId === bookId) refreshAnnotations().catch(() => {});
-    };
-    window.addEventListener("lookup-mark-changed", refresh);
-    return () => window.removeEventListener("lookup-mark-changed", refresh);
-  }, [bookId, isTextBook, refreshAnnotations]);
-
-  useEffect(() => {
-    const refresh = (event: Event) => {
-      const detail = (event as CustomEvent<{ bookId?: string }>).detail;
-      if (!detail?.bookId || detail.bookId === bookId) refreshAnnotations().catch(() => {});
-    };
-    window.addEventListener("lookup-record-changed", refresh);
-    window.addEventListener("vocab-changed", refresh);
-    window.addEventListener("highlight-changed", refresh);
-    window.addEventListener("note-changed", refresh);
-    const refreshIfChanged = () => { refreshAnnotations(false, true).catch(() => {}); };
-    window.addEventListener("focus", refreshIfChanged);
+    const detailOf = (event: Event) => (event as CustomEvent<{ bookId?: string; word?: string } | undefined>).detail;
+    const onWord = (event: Event) => notifyMarkChange("word", detailOf(event));
+    const onHighlights = (event: Event) => notifyMarkChange("highlights", detailOf(event));
+    const onNotes = (event: Event) => notifyMarkChange("notes", detailOf(event));
+    const words = ["lookup-record-changed", "vocab-changed", "word-mark-changed", "lookup-mark-changed"];
+    for (const name of words) window.addEventListener(name, onWord);
+    window.addEventListener("highlight-changed", onHighlights);
+    window.addEventListener("note-changed", onNotes);
+    // Sync, MCP and other devices write without telling this page. Getting
+    // focus back, or opening another chapter, asks whether anything moved.
+    const checkRevision = () => { void storeRef.current?.checkRevision().catch(() => {}); };
+    window.addEventListener("focus", checkRevision);
+    const view = bookReady ? viewRef.current : null;
+    view?.addEventListener("load", checkRevision);
     return () => {
-      window.removeEventListener("lookup-record-changed", refresh);
-      window.removeEventListener("vocab-changed", refresh);
-      window.removeEventListener("highlight-changed", refresh);
-      window.removeEventListener("note-changed", refresh);
-      window.removeEventListener("focus", refreshIfChanged);
+      for (const name of words) window.removeEventListener(name, onWord);
+      window.removeEventListener("highlight-changed", onHighlights);
+      window.removeEventListener("note-changed", onNotes);
+      window.removeEventListener("focus", checkRevision);
+      view?.removeEventListener("load", checkRevision);
     };
-  }, [bookId, refreshAnnotations]);
+  }, [bookId, bookReady, isTextBook, notifyMarkChange, viewRef]);
 
   return {
     applyAnnotations,
@@ -1538,6 +1529,7 @@ export function useFoliateAnnotations({
     clearContinuousReadingHighlight,
     clearReadingHighlight,
     flashNavigationTarget,
+    notifyMarkChange,
     refreshAnnotations,
     resetAnnotationState,
     showContinuousReadingHighlight,

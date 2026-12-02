@@ -1207,7 +1207,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
           contextSentence: interaction.context || null,
           cfi: interaction.location || null,
         });
-        window.dispatchEvent(new CustomEvent("vocab-changed", { detail: { bookId, cfi: interaction.location } }));
+        window.dispatchEvent(new CustomEvent("vocab-changed", { detail: { bookId, cfi: interaction.location, word: interaction.text } }));
       } else {
         void feedback(false, "lookup").catch(() => {});
         openLearningCard({ ...interaction, trigger: "word-quick-lookup" });
@@ -1292,7 +1292,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
           contextSentence: interaction.context || null,
           cfi: interaction.location || null,
         });
-        window.dispatchEvent(new CustomEvent("vocab-changed", { detail: { bookId, cfi: interaction.location } }));
+        window.dispatchEvent(new CustomEvent("vocab-changed", { detail: { bookId, cfi: interaction.location, word: item.english } }));
       }
       window.dispatchEvent(new Event(WEAVE_CHANGED_EVENT));
       setWeaveCard(null);
@@ -1326,7 +1326,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
       })
         .then((result) => {
           if (!result.changed) return;
-          window.dispatchEvent(new CustomEvent("word-mark-changed", { detail: { bookId } }));
+          window.dispatchEvent(new CustomEvent("word-mark-changed", { detail: { bookId, word: result.normalized_word } }));
         })
         .catch(() => {});
       return;
@@ -1338,7 +1338,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
       word: interaction.text,
       location: interaction.location,
     }).then(() => {
-      window.dispatchEvent(new CustomEvent("lookup-mark-changed", { detail: { bookId } }));
+      window.dispatchEvent(new CustomEvent("lookup-mark-changed", { detail: { bookId, word: interaction.text } }));
     }).catch(() => {});
   }, [
     autoHighlightLookupsRef,
@@ -1371,7 +1371,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
       },
     }).then((outcome) => {
       if (!outcome.entered_watchlist) return;
-      window.dispatchEvent(new CustomEvent("vocab-changed", { detail: { bookId, cfi: interaction.location } }));
+      window.dispatchEvent(new CustomEvent("vocab-changed", { detail: { bookId, cfi: interaction.location, word: interaction.text } }));
     }).catch(() => {
       // A glance is a background signal; a failed one is not worth a toast.
     });
@@ -1637,6 +1637,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     clearContinuousReadingHighlight,
     clearReadingHighlight,
     flashNavigationTarget,
+    notifyMarkChange,
     refreshAnnotations,
     resetAnnotationState,
     showContinuousReadingHighlight,
@@ -1975,7 +1976,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
         contextSentence: interaction.context,
         cfi: interaction.location,
       }).then(() => {
-        window.dispatchEvent(new CustomEvent("vocab-changed", { detail: { bookId, cfi: interaction.location } }));
+        window.dispatchEvent(new CustomEvent("vocab-changed", { detail: { bookId, cfi: interaction.location, word: interaction.text } }));
       });
     } else if (actionId === "highlight" && bookId && interaction.location) {
       void (async () => {
@@ -1986,7 +1987,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             enabled: true,
             color: "lookup",
           });
-          window.dispatchEvent(new CustomEvent("word-mark-changed", { detail: { bookId } }));
+          window.dispatchEvent(new CustomEvent("word-mark-changed", { detail: { bookId, word: interaction.text } }));
         } else {
           const highlights = await invoke<Highlight[]>("list_highlights", { bookId });
           const plan = await highlightMutationPlan(interaction, highlights);
@@ -2142,7 +2143,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     textNavigationRegistration,
     viewRef,
     textReaderNavigateRef,
-    refreshAnnotations,
+    notifyMarkChange,
     flashNavigationTarget,
     pushJump,
     getCurrentLabel,
@@ -4127,7 +4128,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               contextSentence: contextMenu.context,
               cfi: contextMenu.location,
             }).then(() => {
-              window.dispatchEvent(new CustomEvent("vocab-changed", { detail: { bookId, cfi: contextMenu.location } }));
+              window.dispatchEvent(new CustomEvent("vocab-changed", { detail: { bookId, cfi: contextMenu.location, word: contextMenu.text } }));
             }).catch((error) => console.error("Failed to save selection:", error));
             setContextMenu(null);
           }}
@@ -4160,7 +4161,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                     location: interaction.location,
                     enabled: false,
                   });
-                  window.dispatchEvent(new CustomEvent("lookup-mark-changed", { detail: { bookId } }));
+                  window.dispatchEvent(new CustomEvent("lookup-mark-changed", { detail: { bookId, word: interaction.text } }));
                 }
                 if (hasManualSelectionMark) {
                   await replaceManualMarks(await highlightRemovalPlan(interaction, highlights));
@@ -4173,7 +4174,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                     excluded: true,
                     matchForms: markerStyleRef.current.wordMatchScope === "forms",
                   });
-                  window.dispatchEvent(new CustomEvent("word-mark-changed", { detail: { bookId } }));
+                  window.dispatchEvent(new CustomEvent("word-mark-changed", { detail: { bookId, word: interaction.text } }));
                 }
               } else if (interaction.kind === "word" && hasBookRule) {
                 if (bookRuleExcluded) {
@@ -4184,7 +4185,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                     excluded: false,
                     matchForms: markerStyleRef.current.wordMatchScope === "forms",
                   });
-                  window.dispatchEvent(new CustomEvent("word-mark-changed", { detail: { bookId } }));
+                  window.dispatchEvent(new CustomEvent("word-mark-changed", { detail: { bookId, word: interaction.text } }));
                 } else {
                   // The fully-marked branch above owns removal. This path is
                   // retained for defensive state refreshes only.
@@ -4200,7 +4201,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                   enabled: true,
                   color: "lookup",
                 });
-                window.dispatchEvent(new CustomEvent("word-mark-changed", { detail: { bookId } }));
+                window.dispatchEvent(new CustomEvent("word-mark-changed", { detail: { bookId, word: interaction.text } }));
               } else if (interaction.kind === "word") {
                 await replaceManualMarks(await highlightMutationPlan(interaction, highlights));
               } else {
@@ -4222,8 +4223,8 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             if (!bookId) return;
             invoke("remove_word_mark", { bookId, word: ruleWord })
               .then(async () => {
-                window.dispatchEvent(new CustomEvent("word-mark-changed", { detail: { bookId } }));
-                window.dispatchEvent(new CustomEvent("lookup-mark-changed", { detail: { bookId } }));
+                window.dispatchEvent(new CustomEvent("word-mark-changed", { detail: { bookId, word: ruleWord } }));
+                window.dispatchEvent(new CustomEvent("lookup-mark-changed", { detail: { bookId, word: ruleWord } }));
                 await refreshAnnotations();
               })
               .catch((error) => console.error("Failed to remove book word mark:", error));
