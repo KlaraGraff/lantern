@@ -126,3 +126,65 @@ for (const locale of locales) {
     );
   });
 }
+
+// English needs a singular form wherever a counted noun follows {{count}}
+// ("1 books" reads as a bug). i18next picks "_one"/"_other" itself, so the only
+// thing to police is that a counted key is declared as a plural pair. Keys
+// below are exempt on purpose: unit abbreviations, bare numbers, and counters
+// that are not followed by a noun that inflects. Adding a new {{count}} string
+// without a plural pair — or without listing it here — fails this test.
+const COUNT_WITHOUT_PLURAL = new Set([
+  "reader.chapter.peopleMore",
+  "vocab.review.allWordsDivider",
+  "vocab.bulk.selected",
+  "readerSettings.scope.confirmSelection",
+  "settings.ai.duration.seconds",
+  "settings.ai.duration.minutes",
+  "settings.ai.duration.hours",
+  "settings.ai.enabledKeyCount",
+  "time.minutesAgo",
+  "time.hoursAgo",
+  "time.daysAgo",
+  "readingStats.duration",
+  "reviewBoard.pile.moreChips",
+  "profile.strip.lastSummarized",
+  "profile.yourText.count",
+  "profile.yourText.countWarn",
+  "profile.yourText.countBlocked",
+  "profile.evidence.lookup.bandCount",
+  "profile.move.delta",
+]);
+
+test("English {{count}} strings are plural pairs unless exempted", () => {
+  const en = parsed.get("en.json")!;
+  const bare = Object.keys(en).filter(
+    (key) =>
+      /\{\{\s*count\s*\}\}/.test(en[key]) &&
+      !PLURAL_SUFFIXES.some((suffix) => key.endsWith(suffix)) &&
+      !PLURAL_SUFFIXES.some((suffix) => `${key}${suffix}` in en),
+  );
+  assert.deepEqual(
+    bare.filter((key) => !COUNT_WITHOUT_PLURAL.has(key)),
+    [],
+    "add _one/_other siblings (and mirror them in zh.json), or exempt the key above",
+  );
+  assert.deepEqual(
+    [...COUNT_WITHOUT_PLURAL].filter((key) => !bare.includes(key)),
+    [],
+    "stale exemption: key was removed or now has plural forms",
+  );
+});
+
+test("English plural pairs differ in the way count 1 vs 2 reads", async () => {
+  const { createInstance } = await import("i18next");
+  const i18n = createInstance();
+  await i18n.init({
+    lng: "en",
+    resources: { en: { translation: parsed.get("en.json")! } },
+    interpolation: { escapeValue: false },
+  });
+  assert.equal(i18n.t("vocab.merged.bookCount", { count: 1 }), "1 book");
+  assert.equal(i18n.t("vocab.merged.bookCount", { count: 2 }), "2 books");
+  assert.equal(i18n.t("readerNotes.count", { count: 1 }), "1 note");
+  assert.equal(i18n.t("settings.learner.explanationStyleSample.pointCount", { count: 1 }), "1 point");
+});
