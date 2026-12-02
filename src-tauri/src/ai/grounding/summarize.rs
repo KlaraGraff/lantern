@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
 use super::index::{index_status, IndexStatus};
+use super::paid;
 use crate::ai::router::{complete_with_failover_cached, complete_with_profile, register_request};
 use crate::commands::ai::ChatMessage;
 use crate::db::Db;
@@ -148,6 +149,60 @@ fn book_prompt(language: &str, sections: &[SectionOverview]) -> Vec<ChatMessage>
     ]
 }
 
+fn summary_profile_id(db: &Db) -> Option<String> {
+    db.reader()
+        .query_row(
+            "SELECT value FROM settings WHERE key = 'ai_summary_profile_id'",
+            [],
+            |row| row.get::<_, String>(0),
+        )
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+}
+
+/// One generation run's use of the paid-result cache (see `paid`).
+struct SummaryReuse {
+    keyer: Option<paid::Keyer>,
+    /// Whether answers on file may stand in for calls. Only when the book has
+    /// no summaries yet or they are stale: generating over fresh summaries is
+    /// the reader asking for new ones, and handing back the same text would
+    /// make that button do nothing. Answers are kept either way.
+    read: bool,
+    /// The inputs this run's summaries came from, for the prune at the end.
+    used: Vec<String>,
+}
+
+/// `complete_summary`, answered from the cache when this exact request has
+/// been paid for already.
+async fn complete_summary_reusing(
+    app: &AppHandle,
+    db: &Db,
+    secrets: &Secrets,
+    book_id: &str,
+    messages: &[ChatMessage],
+    request_id: &str,
+    reuse: &mut SummaryReuse,
+) -> AppResult<(String, String)> {
+    let key = reuse.keyer.as_ref().map(|keyer| keyer.key(messages, None));
+    if let Some(key) = &key {
+        reuse.used.push(key.input_sha256.clone());
+        if reuse.read {
+            if let Some(summary) = paid::lookup(&db.reader(), book_id, key)? {
+                return Ok((summary, key.model.clone()));
+            }
+        }
+    }
+    let (summary, model) = complete_summary(app, db, secrets, messages, request_id).await?;
+    if let Some(key) = key.filter(|_| !summary.is_empty()) {
+        let conn = db
+            .conn
+            .lock()
+            .map_err(|error| AppError::Other(error.to_string()))?;
+        paid::store(&conn, book_id, &key, &summary)?;
+    }
+    Ok((summary, model))
+}
+
 async fn complete_summary(
     app: &AppHandle,
     db: &Db,
@@ -162,16 +217,7 @@ async fn complete_summary(
         return Err(AppError::Ai("AI_REQUEST_CANCELLED".to_string()));
     }
     register_request(request_id);
-    let profile_id = {
-        let conn = db.reader();
-        conn.query_row(
-            "SELECT value FROM settings WHERE key = 'ai_summary_profile_id'",
-            [],
-            |row| row.get::<_, String>(0),
-        )
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-    };
+    let profile_id = summary_profile_id(db);
     let completion = if let Some(profile_id) = profile_id {
         complete_with_profile(
             app,
@@ -393,6 +439,12 @@ pub async fn generate_book_summaries(
     if index_status(db, book_id)? != IndexStatus::Ready {
         return Err(AppError::Other("AI_INDEX_NOT_READY".to_string()));
     }
+    let state = get_book_ai_state(db, book_id)?;
+    let mut reuse = SummaryReuse {
+        keyer: paid::keyer(db, paid::Kind::Summary, summary_profile_id(db).as_deref()),
+        read: !state.has_summaries || state.summaries_stale,
+        used: Vec::new(),
+    };
     let language = {
         let conn = db.reader();
         conn.query_row(
@@ -462,12 +514,14 @@ pub async fn generate_book_summaries(
                     .map(|chunk| chunk.text)
                     .collect::<Vec<_>>()
                     .join("\n\n");
-                let (summary, model) = complete_summary(
+                let (summary, model) = complete_summary_reusing(
                     app,
                     db,
                     secrets,
+                    book_id,
                     &section_prompt(&language, title.as_deref(), &source),
                     request_id,
+                    &mut reuse,
                 )
                 .await?;
                 models.push(model);
@@ -477,12 +531,14 @@ pub async fn generate_book_summaries(
             }
             if batch_summaries.len() > 1 {
                 let source = batch_summaries.join("\n\n");
-                let (summary, model) = complete_summary(
+                let (summary, model) = complete_summary_reusing(
                     app,
                     db,
                     secrets,
+                    book_id,
                     &section_prompt(&language, title.as_deref(), &source),
                     request_id,
+                    &mut reuse,
                 )
                 .await?;
                 models.push(model);
@@ -508,12 +564,14 @@ pub async fn generate_book_summaries(
         )
     } else {
         emit_progress(app, book_id, done, total, "book");
-        complete_summary(
+        complete_summary_reusing(
             app,
             db,
             secrets,
+            book_id,
             &book_prompt(&language, &sections),
             request_id,
+            &mut reuse,
         )
         .await?
     };
@@ -547,6 +605,13 @@ pub async fn generate_book_summaries(
     }));
     let sync = app.state::<SyncWriter>();
     persist_summaries(db, &sync, &rows, overwrite_edited)?;
+    if reuse.keyer.is_some() {
+        let conn = db
+            .conn
+            .lock()
+            .map_err(|error| AppError::Other(error.to_string()))?;
+        paid::keep_only(&conn, book_id, paid::Kind::Summary, &reuse.used)?;
+    }
     emit_progress(app, book_id, total, total, "done");
     Ok(())
 }
@@ -804,7 +869,12 @@ mod tests {
                   source_sha256, created_at, updated_at, user_edited, updated_by_device)
                  VALUES (?1, 'b1', ?2, ?3, 'Mine', ?4, 'en', 'user', 'old-hash',
                          1700000000000, 1700000000500, 1, 'dev-B')",
-                params![format!("edited-{scope}-{section:?}"), scope, section, content],
+                params![
+                    format!("edited-{scope}-{section:?}"),
+                    scope,
+                    section,
+                    content
+                ],
             )
             .unwrap();
     }
@@ -845,7 +915,10 @@ mod tests {
         persist_summaries(
             &db,
             &sync,
-            &[generated("section", Some(0), "gen 0"), generated("book", None, "gen book")],
+            &[
+                generated("section", Some(0), "gen 0"),
+                generated("book", None, "gen book"),
+            ],
             false,
         )
         .unwrap();
@@ -854,7 +927,10 @@ mod tests {
             Some("my notes on chapter 8".to_string()),
             "a rebuild must not delete a summary the reader wrote"
         );
-        assert_eq!(stored(&db, "section", 0).map(|row| row.0), Some("gen 0".into()));
+        assert_eq!(
+            stored(&db, "section", 0).map(|row| row.0),
+            Some("gen 0".into())
+        );
     }
 
     /// An edit saved while the (slow, AI-backed) rebuild was running must
@@ -869,14 +945,20 @@ mod tests {
         persist_summaries(
             &db,
             &sync,
-            &[generated("section", Some(0), "gen 0"), generated("book", None, "gen book")],
+            &[
+                generated("section", Some(0), "gen 0"),
+                generated("book", None, "gen book"),
+            ],
             false,
         )
         .unwrap();
         let (content, edited, hash) = stored(&db, "section", 0).unwrap();
         assert_eq!(content, "edited mid-rebuild");
         assert!(edited, "the row must still be marked as the reader's");
-        assert_eq!(hash, "new-hash", "a kept edit belongs to the rebuilt overview");
+        assert_eq!(
+            hash, "new-hash",
+            "a kept edit belongs to the rebuilt overview"
+        );
         assert_eq!(stored(&db, "book", -1).unwrap().0, "my book summary");
     }
 
@@ -889,7 +971,10 @@ mod tests {
         persist_summaries(
             &db,
             &sync,
-            &[generated("section", Some(0), "gen 0"), generated("book", None, "gen book")],
+            &[
+                generated("section", Some(0), "gen 0"),
+                generated("book", None, "gen book"),
+            ],
             true,
         )
         .unwrap();
