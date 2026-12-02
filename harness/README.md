@@ -26,6 +26,7 @@ open http://localhost:1440/?smoke=1  # run the automated sweep
 npm run smoke:ci                   # what CI runs: boots the harness, sweeps, gates
 npm run smoke:ci -- --reader-only  # foreground EPUB proof only
 npm run smoke:ci -- --keep         # same, but leave the dev server up afterwards
+HARNESS_EPUB=book.epub npm run smoke  # serve another EPUB as the reading book
 ```
 
 The sweep writes its report to `window.__SMOKE__` and flips
@@ -88,6 +89,14 @@ This fails CI even when only a settings region or a silent boundary disappears
 and the React root remains populated. Console text and component stacks are
 not used to decide whether a boundary crashed.
 
+**Startup budget:** before the sweeps, the driver builds the harness for
+production (seconds), opens it in a foreground tab, and counts the backend
+commands the app issues until 3 s after the shelf appears (diagnostic logging
+excluded). More than `STARTUP_CALL_BUDGET` in `harness/smoke-gate.mjs` fails the
+build. It is counted on the production build because StrictMode doubles every
+mount effect on the dev server. The number may only go down; see
+`scripts/perf/README.md`.
+
 The background pass reports `readerRendered` for diagnosis but does not gate
 on it. The independent foreground pass **must** prove loaded EPUB content,
 visible iframe and text rectangles intersecting the reader and viewport, and
@@ -107,6 +116,8 @@ harness/reader-proof.ts    collects foreground EPUB text/layout evidence
 harness/collectors.ts      window error / unhandledrejection / console wrappers
 harness/smoke.ts           the sweep runner + the __SMOKE__ report contract
 harness/state.ts           window.__HARNESS__ bookkeeping
+harness/tauri/core.ts      the invoke mock; also honours __PERF_OVERRIDES__, the
+                           per-command hook scripts/perf uses for large fixtures
 harness/fixture-data.ts    the fake library, vocab, settings, chats…
 harness/invoke-fixtures.ts per-command invoke responses
 harness/shape-defaults.ts  fallback stubs guessed from the Rust return type

@@ -1,13 +1,15 @@
 name: Test assets
 description: >-
-  Public-domain books and the pinned ECDICT CSV that the real-app checks read,
-  restored from the Actions cache and downloaded only on a miss. The key is
-  the OS plus a hash of this file, so changing the list below makes a new
-  cache; restore-keys brings back the old one and only what is missing is
-  downloaded.
+  Public-domain books and the pinned ECDICT CSV that the real-app checks and
+  the perf probes read, restored from the Actions cache and downloaded only on
+  a miss. The key is the OS plus a hash of this file and of the perf book list
+  (scripts/perf/fetch-assets.sh), so changing either makes a new cache;
+  restore-keys brings back the old one and only what is missing is downloaded.
 outputs:
   dir:
-    description: Directory holding pride.epub and ecdict.csv
+    description: >-
+      Directory holding pride.epub, ecdict.csv, and perf/books/ (the five books
+      scripts/perf reads; pass "<dir>/perf" as PERF_ASSETS)
     value: ${{ steps.dir.outputs.dir }}
 runs:
   using: composite
@@ -19,7 +21,7 @@ runs:
       uses: actions/cache@v4
       with:
         path: ${{ steps.dir.outputs.dir }}
-        key: lantern-test-assets-${{ runner.os }}-${{ hashFiles('.github/actions/test-assets/action.yml') }}
+        key: lantern-test-assets-${{ runner.os }}-${{ hashFiles('.github/actions/test-assets/action.yml', 'scripts/perf/fetch-assets.sh') }}
         restore-keys: lantern-test-assets-${{ runner.os }}-
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
@@ -39,6 +41,8 @@ runs:
         # macOS has shasum, Git Bash on Windows has sha256sum.
         sum=$(if command -v sha256sum >/dev/null; then sha256sum < "$DIR/ecdict.csv"; else shasum -a 256 < "$DIR/ecdict.csv"; fi)
         [ "${sum%% *}" = "d1ecbdf9ee2b920afb6f430ca6b6bb9f559588cf0dff86e04bd255f9390843cc" ] || { echo "ecdict.csv hash mismatch: $sum"; exit 1; }
+        # The perf probes' five books (7.3 MB); keeps any already restored.
+        bash scripts/perf/fetch-assets.sh "$DIR/perf/books"
     - if: steps.cache.outputs.cache-hit == 'true'
       shell: bash
       run: echo "test-assets - cache hit, nothing downloaded"

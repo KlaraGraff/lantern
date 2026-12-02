@@ -41,6 +41,14 @@ export function invoke<T = unknown>(command: string, args?: InvokeArgs): Promise
 
   return new Promise<T>((resolve, reject) => {
     void macrotask().then(() => {
+      // `scripts/perf/` swaps in large fixtures per command. A function override
+      // also gets the answer it replaces, so it can patch one field of it.
+      const perfOverride = (globalThis as { __PERF_OVERRIDES__?: Record<string, unknown> }).__PERF_OVERRIDES__?.[command];
+      if (perfOverride !== undefined) {
+        const standard = () => (hasFixture(command) ? resolveFixture(command, callArgs) : stubValueFor(command));
+        resolve((typeof perfOverride === "function" ? perfOverride(callArgs, standard) : perfOverride) as T);
+        return;
+      }
       const deliberate = DELIBERATE_REJECTIONS[command];
       if (deliberate) {
         harness.rejected.add(command);

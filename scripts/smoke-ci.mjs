@@ -20,13 +20,14 @@
  * render makes the sweep reload the page and resume in a fresh JS realm where
  * any promise we were holding no longer exists.
  */
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gate } from "../harness/smoke-gate.mjs";
+import { gate, startupGate, STARTUP_WINDOW_MS } from "../harness/smoke-gate.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 1440;
@@ -312,7 +313,11 @@ async function backgroundTheSweepTab(port) {
  * The sweep
  * ------------------------------------------------------------------ */
 
-async function runSweep(layout, readerOnly = false) {
+/**
+ * Launch headless Chrome at the layout's window size and connect to its page.
+ * `close()` kills it and removes its profile; call it from a `finally`.
+ */
+async function launchChrome(layout) {
   const chromeBin = findChrome();
   const profile = await mkdtemp(join(tmpdir(), "lantern-smoke-"));
   const args = [
@@ -336,10 +341,35 @@ async function runSweep(layout, readerOnly = false) {
   chrome.stderr.on("data", (d) => (chromeStderr += d));
 
   let cdp = null;
+  const close = async () => {
+    cdp?.close();
+    chrome.kill("SIGKILL");
+    // SIGKILL is not synchronous. Deleting the profile while Chrome is still
+    // flushing it races the writes and `rmSync` fails with ENOTEMPTY even under
+    // `recursive`/`force` — which, thrown from a `finally`, replaces whatever
+    // the sweep was actually reporting. That is exactly how the first CI run
+    // failed: a finished sweep, reported as a driver crash, no report written.
+    await once(chrome, "exit", EXIT_GRACE_MS);
+    try {
+      rmSync(profile, { recursive: true, force: true });
+    } catch (error) {
+      // A leftover temp directory is not worth failing a build over.
+      console.warn(`! could not remove ${profile}: ${error.message}`);
+    }
+  };
   try {
     const port = await readDevToolsPort(profile);
     cdp = await Cdp.connect(await openPageTarget(port));
+    return { cdp, port, chrome, chromeStderr: () => chromeStderr, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
 
+async function runSweep(layout, readerOnly = false) {
+  const { cdp, port, chrome, chromeStderr, close } = await launchChrome(layout);
+  try {
     // A `window.confirm` anywhere in the app blocks Runtime.evaluate until it
     // is answered, which from out here is indistinguishable from a hang.
     await cdp.send("Page.enable");
@@ -395,7 +425,7 @@ async function runSweep(layout, readerOnly = false) {
       if (chrome.exitCode !== null) {
         throw new Error(
           `Chrome exited (code ${chrome.exitCode}) before the sweep finished\n` +
-            chromeStderr.slice(-2000),
+            chromeStderr().slice(-2000),
         );
       }
       if (Date.now() - startedAt > RUN_TIMEOUT_MS) {
@@ -437,20 +467,61 @@ async function runSweep(layout, readerOnly = false) {
     if (!raw) throw new Error("sweep reported done but left no window.__SMOKE__");
     return JSON.parse(raw);
   } finally {
-    cdp?.close();
-    chrome.kill("SIGKILL");
-    // SIGKILL is not synchronous. Deleting the profile while Chrome is still
-    // flushing it races the writes and `rmSync` fails with ENOTEMPTY even under
-    // `recursive`/`force` — which, thrown from a `finally`, replaces whatever
-    // the sweep was actually reporting. That is exactly how the first CI run
-    // failed: a finished sweep, reported as a driver crash, no report written.
-    await once(chrome, "exit", EXIT_GRACE_MS);
-    try {
-      rmSync(profile, { recursive: true, force: true });
-    } catch (error) {
-      // A leftover temp directory is not worth failing a build over.
-      console.warn(`! could not remove ${profile}: ${error.message}`);
+    await close();
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Startup budget
+ * ------------------------------------------------------------------ */
+
+/**
+ * How many backend commands the app issues in its first seconds, gated by
+ * `startupGate` (harness/smoke-gate.mjs). Counted on the production build, not
+ * the dev server: React's StrictMode runs every mount effect twice in dev, which
+ * would count 52 where the shipped app issues 29. The build takes seconds.
+ *
+ * The window starts at navigation and ends STARTUP_WINDOW_MS after the shelf is
+ * on screen, so a slow runner gets the same count as a fast one.
+ */
+async function runStartupBudget() {
+  const dist = join(root, "dist", "harness-startup");
+  console.log("· building the harness (production) for the startup budget …");
+  const build = spawnSync("npx", ["vite", "build", "--config", "vite.config.harness.ts", "--outDir", dist, "--emptyOutDir", "--logLevel", "error"], {
+    cwd: root, stdio: ["ignore", "inherit", "inherit"],
+  });
+  if (build.status !== 0) throw new Error("harness production build failed");
+
+  const server = createServer((req, res) => {
+    let file = join(dist, decodeURIComponent((req.url ?? "/").split("?")[0]));
+    if (!file.startsWith(dist) || !existsSync(file) || statSync(file).isDirectory()) file = join(dist, "index.html");
+    const type = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+    res.setHeader("Content-Type", type[file.slice(file.lastIndexOf("."))] ?? "application/octet-stream");
+    createReadStream(file).pipe(res);
+  });
+  await new Promise((res) => server.listen(0, "127.0.0.1", res));
+  const { cdp, close } = await launchChrome(LAYOUTS[0]);
+  try {
+    // Foreground: a hidden tab clamps timers, which would delay deferred startup work.
+    await cdp.send("Page.enable");
+    await cdp.send("Page.bringToFront");
+    await cdp.send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
+    const until = Date.now() + 30_000;
+    let shelf = false;
+    while (!shelf && Date.now() < until) {
+      await sleep(100);
+      shelf = await cdp.evaluate("!!document.querySelector('[data-book-cover]')").catch(() => false);
     }
+    if (!shelf) throw new Error("startup budget: the shelf never appeared");
+    await sleep(STARTUP_WINDOW_MS);
+    const calls = JSON.parse(await cdp.evaluate("JSON.stringify(window.__HARNESS__.calls.map((c) => ({ command: c.command, at: c.at })))"));
+    const result = startupGate(calls);
+    const tally = Object.entries(result.tally).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}×${v}`).join(", ");
+    console.log(`  startup commands ${result.count} (budget ${result.budget}): ${tally}`);
+    return result;
+  } finally {
+    await close();
+    server.close();
   }
 }
 
@@ -533,8 +604,20 @@ let harness = null;
 let exitCode = 0;
 
 try {
-  harness = await ensureHarness();
   mkdirSync(dirname(reportPath(LAYOUTS[0])), { recursive: true });
+  if (!process.argv.includes("--reader-only") && !only) {
+    const startup = await runStartupBudget();
+    if (startup.ok) {
+      console.log("✓ startup budget PASSED\n");
+    } else {
+      console.error(
+        `\n✗ startup budget FAILED — ${startup.count} backend commands in the first seconds, budget ${startup.budget}.\n` +
+          "  Startup may only get cheaper. If the new call is needed, remove another; see STARTUP_CALL_BUDGET in harness/smoke-gate.mjs.\n",
+      );
+      exitCode = 1;
+    }
+  }
+  harness = await ensureHarness();
 
   // Sequential, not parallel: two Chromes sweeping one dev server would race
   // for it, and the sweep's own timing budgets are tuned for an idle machine.
