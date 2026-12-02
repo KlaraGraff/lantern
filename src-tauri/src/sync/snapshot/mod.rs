@@ -26,7 +26,10 @@ mod apply;
 mod compact;
 mod rows;
 
-pub use compact::{compact_own_log, should_compact};
+pub use compact::{
+    compact_own_log, make_room_for_append, should_compact, MAX_APPEND_BATCH_BYTES,
+    MAX_APPEND_BATCH_EVENTS,
+};
 pub use rows::*;
 
 /// Compaction is triggered when the log crosses any of these

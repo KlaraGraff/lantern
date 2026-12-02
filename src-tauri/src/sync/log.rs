@@ -64,7 +64,10 @@ impl EventLog {
         // newline. Drop it before the next append, otherwise the new event is
         // concatenated onto the fragment and the whole line is unreadable.
         truncate_torn_tail(path)?;
-        let last_id = read_log_file(path)?
+        // The own-log reader, not the peer one: a log that once grew past
+        // the peer caps must still open, or sync never starts again and the
+        // compaction that would shrink it never runs.
+        let last_id = read_own_log_file(path)?
             .into_iter()
             .filter(|event| event.device == device && is_supported_event_schema_version(event.v))
             .filter_map(|event| event.id.parse::<ulid::Ulid>().ok())
@@ -94,6 +97,10 @@ impl EventLog {
     ///
     /// Compaction is rare (every few minutes / days), so the brief
     /// stall on appends during a compaction is acceptable.
+    ///
+    /// Reads with `read_own_log_file`, so a log past the peer caps
+    /// (`MAX_LOG_FILE_BYTES` / `MAX_LOG_EVENTS`) can still be folded away.
+    /// Compaction is what brings it back under them.
     pub fn with_locked_log<F, R>(&self, f: F) -> AppResult<R>
     where
         F: FnOnce(&Path, &[Event]) -> AppResult<R>,
@@ -102,7 +109,7 @@ impl EventLog {
             .inner
             .lock()
             .map_err(|e| AppError::Other(format!("EventLog inner lock poisoned: {e}")))?;
-        let events = read_log_file(&self.path)?;
+        let events = read_own_log_file(&self.path)?;
         f(&self.path, &events)
     }
 
@@ -211,9 +218,10 @@ impl EventLog {
         encode_event_line(&probe, &mut buf)
     }
 
-    /// Parse every event in the log. Malformed or truncated lines are
-    /// skipped with a `log::warn` so a partial tail (from a crash
-    /// mid-write) doesn't poison the whole read.
+    /// Parse every event in the log the way a peer reads it — caps
+    /// included. Malformed or truncated lines are skipped with a
+    /// `log::warn` so a partial tail (from a crash mid-write) doesn't
+    /// poison the whole read.
     #[cfg(test)]
     pub fn read_all(&self) -> AppResult<Vec<Event>> {
         read_log_file(&self.path)
@@ -259,16 +267,38 @@ fn next_ulid(previous: Option<ulid::Ulid>, now: SystemTime) -> AppResult<ulid::U
 }
 
 /// Read every event from a log file at `path` without opening an `EventLog`
-/// (no writer, no generator). Used by `ReplayEngine` to ingest peer logs
-/// without touching them. Missing files return an empty vec — a peer that
-/// hasn't published a log yet is the same as a peer with zero events.
+/// (no writer, no generator), with the caps a peer reader applies. The
+/// engine reads peers through `read_log_file_with_timeout`, which applies the
+/// same caps; tests use this one to see a log the way a peer does. Missing
+/// files return an empty vec — a peer that hasn't published a log yet is the
+/// same as a peer with zero events.
+#[cfg(test)]
 pub fn read_log_file(path: &Path) -> AppResult<Vec<Event>> {
     let bytes = match read_file_bounded(path, MAX_LOG_FILE_BYTES) {
         Ok(b) => b,
         Err(AppError::Io(e)) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e),
     };
-    parse_log_bytes(&bytes, path)
+    parse_log_bytes(&bytes, path, Some(MAX_LOG_EVENTS))
+}
+
+/// Read this device's own log. Same parse as `read_log_file`, without the
+/// whole-file byte cap and the event-count cap.
+///
+/// Those caps protect a reader from a damaged or hostile *peer* file. The own
+/// log was written by this process, and the writer keeps it under the caps by
+/// compacting before an append would cross the compaction thresholds. But a
+/// log that crossed them anyway (an older build, or compaction failing for a
+/// while) must stay readable here: compaction reads it to fold it into a
+/// snapshot, and refusing that read would leave it too big for peers forever.
+/// The per-line cap still applies — no legal line is longer.
+pub fn read_own_log_file(path: &Path) -> AppResult<Vec<Event>> {
+    let bytes = match fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(AppError::Io(e)),
+    };
+    parse_log_bytes(&bytes, path, None)
 }
 
 /// Like `read_log_file` but skips iCloud-evicted files and applies a
@@ -317,7 +347,7 @@ pub fn read_log_file_with_timeout(
     match rx.recv_timeout(timeout) {
         Ok(Ok(bytes)) => {
             on_success(path);
-            parse_log_bytes(&bytes, path)
+            parse_log_bytes(&bytes, path, Some(MAX_LOG_EVENTS))
         }
         Ok(Err(e)) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
         Ok(Err(e)) => Err(AppError::Io(e)),
@@ -333,7 +363,8 @@ pub fn read_log_file_with_timeout(
     }
 }
 
-fn parse_log_bytes(bytes: &[u8], path: &Path) -> AppResult<Vec<Event>> {
+/// `max_events` is the peer cap; `None` only for the device's own log.
+fn parse_log_bytes(bytes: &[u8], path: &Path, max_events: Option<usize>) -> AppResult<Vec<Event>> {
     let mut out = Vec::new();
     for (idx, line) in bytes.split(|&b| b == b'\n').enumerate() {
         if line.is_empty() {
@@ -346,12 +377,13 @@ fn parse_log_bytes(bytes: &[u8], path: &Path) -> AppResult<Vec<Event>> {
                 path.display()
             )));
         }
-        if out.len() >= MAX_LOG_EVENTS {
-            return Err(AppError::Other(format!(
-                "sync log exceeds {} events in {}",
-                MAX_LOG_EVENTS,
-                path.display()
-            )));
+        if let Some(max_events) = max_events {
+            if out.len() >= max_events {
+                return Err(AppError::Other(format!(
+                    "sync log exceeds {max_events} events in {}",
+                    path.display()
+                )));
+            }
         }
         match serde_json::from_slice::<Event>(line) {
             Ok(ev) => out.push(ev),
@@ -385,6 +417,7 @@ fn parse_log_bytes(bytes: &[u8], path: &Path) -> AppResult<Vec<Event>> {
     Ok(out)
 }
 
+#[cfg(test)]
 fn read_file_bounded(path: &Path, max_bytes: u64) -> AppResult<Vec<u8>> {
     read_file_bounded_io(path, max_bytes).map_err(AppError::Io)
 }
@@ -394,13 +427,16 @@ fn read_file_bounded(path: &Path, max_bytes: u64) -> AppResult<Vec<u8>> {
 /// `read_log_file` skips such a line, but the bytes stay on disk: the next
 /// append would land directly behind the fragment and the resulting line
 /// would be unparseable, losing the new event for every reader.
+///
+/// Runs on the device's own log only, so it has no size cap: an oversized
+/// log still needs a clean tail before the next append.
 fn truncate_torn_tail(path: &Path) -> AppResult<()> {
     let len = match fs::metadata(path) {
         Ok(metadata) => metadata.len(),
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(AppError::Io(e)),
     };
-    if len == 0 || len > MAX_LOG_FILE_BYTES {
+    if len == 0 {
         return Ok(());
     }
     let bytes = fs::read(path)?;

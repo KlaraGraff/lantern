@@ -429,7 +429,8 @@ impl ReplayEngine {
                     report.bytes_freed,
                 ),
                 Ok(_) => {}
-                Err(e) => ::log::warn!("sync: compaction failed: {e}"),
+                // Logged, with how many failed in a row, by `compact_own_log`.
+                Err(_) => {}
             }
         }
 
@@ -791,11 +792,20 @@ fn interleave_peer_logs(mut peers: Vec<Vec<Event>>) -> Vec<Event> {
     order
 }
 
-/// Drain `_pending_publish` into `log` as a single batched write. All
-/// pending rows are deserialized, appended atomically via
-/// `append_batch_varied` (one `NSFileCoordinator` call, one fsync), then
-/// bulk-deleted from the outbox. If the batch write fails, no rows are
-/// deleted and the entire batch retries on the next call.
+/// Drain `_pending_publish` into `log`, oldest row first, in batches of at
+/// most `MAX_APPEND_BATCH_EVENTS` events / `MAX_APPEND_BATCH_BYTES` bytes.
+/// Each batch is one `append_batch_varied` (one `NSFileCoordinator` call,
+/// one fsync), and its rows are deleted from the outbox only after that
+/// append succeeded. A failed append leaves its batch and everything after
+/// it queued for the next call; batches already written stay written.
+///
+/// **Bounded log.** Before each batch, `make_room_for_append` compacts the
+/// own log if the batch would carry it over a compaction threshold. However
+/// many events one command or a long offline stretch queued, they reach the
+/// log in batches with compaction in between, so the log never grows past
+/// what peers can read (`MAX_LOG_FILE_BYTES` / `MAX_LOG_EVENTS`). If
+/// compaction fails and the next batch would cross those caps, the drain
+/// stops there and the rest waits in the outbox.
 ///
 /// A row whose serialised log line exceeds
 /// `MAX_LOG_LINE_BYTES` is retired from the outbox without being
@@ -816,74 +826,103 @@ fn interleave_peer_logs(mut peers: Vec<Vec<Event>>) -> Vec<Event> {
 ///
 /// Returns how many events actually reached the log.
 pub fn flush_outbox(db: &Db, log: &EventLog) -> AppResult<usize> {
+    flush_outbox_batches(db, log, None)
+}
+
+/// `flush_outbox`, stopping after `max_batches` appends when given. Tests use
+/// the limit to stand in for the app quitting between two batches.
+fn flush_outbox_batches(db: &Db, log: &EventLog, max_batches: Option<usize>) -> AppResult<usize> {
     let _guard = FLUSH_OUTBOX_MUTEX
         .lock()
         .map_err(|e| AppError::Other(format!("flush outbox mutex poisoned: {e}")))?;
-    let pending = {
+    let mut published = 0;
+    let mut batches = 0;
+    while max_batches.is_none_or(|max| batches < max) {
+        let pending = {
+            let conn = db
+                .conn
+                .lock()
+                .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
+            read_outbox(&conn, snapshot::MAX_APPEND_BATCH_EVENTS)?
+        };
+        if pending.is_empty() {
+            break;
+        }
+
+        // Rows taken this round: published ones plus retired oversized ones.
+        // A row that would push the batch past the byte cap is left for the
+        // next round, along with everything after it.
+        let mut taken = 0;
+        let mut batch: Vec<(EventBody, i64)> = Vec::with_capacity(pending.len());
+        let mut batch_bytes = 0_u64;
+        for row in &pending {
+            // Deserialize before any I/O so a malformed row fails the flush
+            // without writing. Per-event timestamps come from the outbox row.
+            let body: EventBody = serde_json::from_str(&row.body_json).map_err(|e| {
+                AppError::Other(format!("outbox row {}: malformed body_json: {e}", row.id))
+            })?;
+            // Measuring here, rather than letting `append_batch_varied`
+            // reject the whole batch, is what stops one oversized event from
+            // blocking every other event and every later tick.
+            let line_len = log.line_len(&body, row.ts)?;
+            if line_len > super::log::MAX_LOG_LINE_BYTES {
+                ::log::warn!(
+                    "sync: dropping outbox row {} (SYNC_EVENT_TOO_LARGE: {line_len} bytes, over the {}-byte log line limit)",
+                    row.id,
+                    super::log::MAX_LOG_LINE_BYTES,
+                );
+                taken += 1;
+                continue;
+            }
+            let line_len = line_len as u64;
+            if !batch.is_empty() && batch_bytes + line_len > snapshot::MAX_APPEND_BATCH_BYTES {
+                break;
+            }
+            batch_bytes += line_len;
+            batch.push((body, row.ts));
+            taken += 1;
+        }
+
+        if !batch.is_empty() {
+            if !snapshot::make_room_for_append(log, db, batch_bytes, batch.len())? {
+                ::log::error!(
+                    "sync: own log is full and could not be compacted — {} event(s) stay queued until compaction succeeds",
+                    count_outbox(db)?,
+                );
+                break;
+            }
+            let n = batch.len();
+            log.append_batch_varied(batch)?;
+            published += n;
+        }
+
+        // The append succeeded, so every taken row is either in the log or
+        // retired as unpublishable; deleting them prevents a re-publish.
         let conn = db
             .conn
             .lock()
             .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
-        read_outbox(&conn)?
-    };
-    if pending.is_empty() {
-        return Ok(0);
-    }
-
-    // Deserialize all bodies up front so a malformed row fails before
-    // any I/O. Per-event timestamps are preserved from the outbox row.
-    let entries: Vec<(EventBody, i64)> = pending
-        .iter()
-        .map(|row| {
-            let body: EventBody = serde_json::from_str(&row.body_json).map_err(|e| {
-                AppError::Other(format!("outbox row {}: malformed body_json: {e}", row.id))
-            })?;
-            Ok((body, row.ts))
-        })
-        .collect::<AppResult<_>>()?;
-
-    // Split off rows that cannot become a legal log line. Measuring here,
-    // rather than letting `append_batch_varied` reject the whole batch,
-    // is what stops one oversized event from blocking every other event
-    // and every later tick.
-    let mut publishable: Vec<(EventBody, i64)> = Vec::with_capacity(entries.len());
-    for (row, entry) in pending.iter().zip(entries) {
-        let line_len = log.line_len(&entry.0, entry.1)?;
-        if line_len > super::log::MAX_LOG_LINE_BYTES {
-            ::log::warn!(
-                "sync: dropping outbox row {} (SYNC_EVENT_TOO_LARGE: {line_len} bytes, over the {}-byte log line limit)",
-                row.id,
-                super::log::MAX_LOG_LINE_BYTES,
-            );
-            continue;
+        let tx = conn.unchecked_transaction()?;
+        for row in &pending[..taken] {
+            tx.execute(
+                "DELETE FROM _pending_publish WHERE id = ?1",
+                params![row.id],
+            )?;
         }
-        publishable.push(entry);
+        tx.commit()?;
+        drop(conn);
+        batches += 1;
     }
 
-    // Single coordinated write for all events — one NSFileCoordinator
-    // call instead of N. This is the big win: 500 pending events go
-    // from 500 × bird-latency to 1 × bird-latency.
-    let published = publishable.len();
-    if !publishable.is_empty() {
-        log.append_batch_varied(publishable)?;
-    }
+    Ok(published)
+}
 
-    // Bulk delete from outbox. The batch append already succeeded so
-    // all rows are either published or dropped as unpublishable above;
-    // deleting them prevents re-publish on the next flush.
+fn count_outbox(db: &Db) -> AppResult<i64> {
     let conn = db
         .conn
         .lock()
         .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
-    for row in &pending {
-        conn.execute(
-            "DELETE FROM _pending_publish WHERE id = ?1",
-            params![row.id],
-        )?;
-    }
-    drop(conn);
-
-    Ok(published)
+    Ok(conn.query_row("SELECT COUNT(*) FROM _pending_publish", [], |r| r.get(0))?)
 }
 
 // ---------------------------------------------------------------------------
@@ -1003,16 +1042,17 @@ struct OutboxRow {
     body_json: String,
 }
 
-fn read_outbox(conn: &Connection) -> AppResult<Vec<OutboxRow>> {
+fn read_outbox(conn: &Connection, limit: usize) -> AppResult<Vec<OutboxRow>> {
     // ORDER BY rowid preserves insertion order; the `id` column is a random
     // UUID and would shuffle related events that share a `created_at` (e.g.
     // a multi-event command emitting `book.import` + `highlight.add` in one
     // tx). The merge engine already converges on (ts, device) order across
     // peers, but cross-event causality inside a single device still needs
     // append-order preserved when we drain the outbox into the log.
-    let mut stmt = conn.prepare("SELECT id, ts, body_json FROM _pending_publish ORDER BY rowid")?;
+    let mut stmt =
+        conn.prepare("SELECT id, ts, body_json FROM _pending_publish ORDER BY rowid LIMIT ?1")?;
     let collected: Vec<OutboxRow> = stmt
-        .query_map([], |r| {
+        .query_map(params![limit as i64], |r| {
             Ok(OutboxRow {
                 id: r.get("id")?,
                 ts: r.get("ts")?,
@@ -2658,5 +2698,364 @@ mod tests {
                 Some("OCR_ASSET_LOCAL_RELEASED".into())
             )
         );
+    }
+
+    // -----------------------------------------------------------------------
+    // Package 10: the own log never outgrows what peers can read.
+    // -----------------------------------------------------------------------
+
+    /// One device on a shared folder: its own in-memory database and engine.
+    struct Device {
+        db: Db,
+        engine: ReplayEngine,
+    }
+
+    fn device_on(shared: &Path, root: &Path, name: &str) -> Device {
+        let conn = Connection::open_in_memory().unwrap();
+        Db::run_migrations_on(&conn).unwrap();
+        crate::db::register_unicode_lower(&conn).unwrap();
+        let conn = Arc::new(crate::db::ConnMutex::new(conn));
+        let db = Db {
+            read_conn: Arc::new(crate::db::ReadPool::single(conn.clone())),
+            conn,
+            data_dir: Arc::new(Mutex::new(root.to_path_buf())),
+            local_dir: Arc::new(Mutex::new(root.to_path_buf())),
+        };
+        Device {
+            engine: engine_on(shared, name),
+            db,
+        }
+    }
+
+    /// A fresh engine over `name`'s log, as after an app restart.
+    fn engine_on(shared: &Path, name: &str) -> ReplayEngine {
+        let log_path = shared.join("logs").join(format!("{name}.jsonl"));
+        let log = Arc::new(EventLog::open(&log_path, name, false).unwrap());
+        ReplayEngine::new(shared.to_path_buf(), name.to_string(), log)
+    }
+
+    /// Event `i` of a bulk run: 200 books, then a highlight on every tenth
+    /// event and reading progress on the rest. `pad` lengthens the CFI so a
+    /// run can be made as many bytes as a test needs.
+    fn bulk_body(i: usize, pad: usize) -> EventBody {
+        let book = format!("b{}", i % 200);
+        if i < 200 {
+            import(&book)
+        } else if i.is_multiple_of(10) {
+            EventBody::HighlightAdd(HighlightPayload {
+                id: format!("h{i}"),
+                book_id: book,
+                cfi_range: format!("epubcfi(/6/{i})"),
+                color: "yellow".into(),
+                text_content: Some(format!("passage {i}")),
+            })
+        } else {
+            EventBody::BookProgressSet {
+                book,
+                progress: (i % 100) as i32,
+                cfi: Some(format!("epubcfi(/6/{i}{})", "!".repeat(pad))),
+            }
+        }
+    }
+
+    /// What a local write does: change the row and queue its event, in one
+    /// transaction. `queue = false` changes only the row (the event is written
+    /// to the log some other way by the test).
+    fn record_local(dev: &Device, bodies: &[(i64, EventBody)], queue: bool) {
+        let conn = dev.db.conn.lock().unwrap();
+        let tx = conn.unchecked_transaction().unwrap();
+        for (ts, body) in bodies {
+            let event = Event {
+                id: ulid::Ulid::new().to_string(),
+                ts: *ts,
+                device: dev.engine.self_device.clone(),
+                v: EVENT_SCHEMA_VERSION,
+                body: body.clone(),
+                extra: Map::new(),
+            };
+            merge::apply_event(&tx, &event).unwrap();
+            if queue {
+                tx.execute(
+                    "INSERT INTO _pending_publish (id, ts, body_json, created_at) VALUES (?1, ?2, ?3, 0)",
+                    params![
+                        uuid::Uuid::new_v4().to_string(),
+                        ts,
+                        serde_json::to_string(body).unwrap()
+                    ],
+                )
+                .unwrap();
+            }
+        }
+        tx.commit().unwrap();
+    }
+
+    fn record_bulk(dev: &Device, range: std::ops::Range<usize>, pad: usize, queue: bool) {
+        let bodies: Vec<(i64, EventBody)> = range
+            .map(|i| (1_000_000 + i as i64, bulk_body(i, pad)))
+            .collect();
+        for chunk in bodies.chunks(10_000) {
+            record_local(dev, chunk, queue);
+        }
+    }
+
+    fn outbox_len(db: &Db) -> i64 {
+        db.conn
+            .lock()
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM _pending_publish", [], |r| r.get(0))
+            .unwrap()
+    }
+
+    fn line_count(path: &Path) -> usize {
+        fs::read(path)
+            .unwrap()
+            .iter()
+            .filter(|b| **b == b'\n')
+            .count()
+    }
+
+    /// The synced tables these runs touch, row by row.
+    fn exported(db: &Db) -> Vec<String> {
+        let conn = db.conn.lock().unwrap();
+        let mut out = Vec::new();
+        for table in ["books", "highlights"] {
+            let mut stmt = conn
+                .prepare(&format!("SELECT * FROM {table} ORDER BY 1"))
+                .unwrap();
+            let cols = stmt.column_count();
+            let rows = stmt
+                .query_map([], |r| {
+                    let mut line = format!("{table}|");
+                    for i in 0..cols {
+                        let v: rusqlite::types::Value = r.get(i)?;
+                        line.push_str(&format!("{v:?}|"));
+                    }
+                    Ok(line)
+                })
+                .unwrap();
+            out.extend(rows.map(|r| r.unwrap()));
+        }
+        out
+    }
+
+    /// Events queued at once (a big import, or a long time offline) reach
+    /// the log in batches with compaction in between. After every batch the
+    /// log is inside the compaction thresholds, so far inside the caps a peer
+    /// reads with, and the peer ends with exactly this device's state.
+    ///
+    /// 25,000 events is already more than `MAX_LOG_EVENTS`, so an unbatched
+    /// flush would make the log unreadable. The 150,000-event run is the
+    /// package's acceptance size; it is ignored in the normal suite because
+    /// its long ticks hold the process-wide tick lock for seconds, which
+    /// starves the watcher tests' timed waits.
+    #[test]
+    fn bulk_outbox_flushes_in_batches_and_never_crosses_the_read_caps() {
+        bulk_flush_stays_readable(25_000);
+    }
+
+    #[test]
+    #[ignore = "acceptance size, slow: cargo test bulk_outbox_150k -- --ignored"]
+    fn bulk_outbox_150k_flushes_in_batches_and_never_crosses_the_read_caps() {
+        bulk_flush_stays_readable(150_000);
+    }
+
+    fn bulk_flush_stays_readable(events: usize) {
+        let dir = TempDir::new().unwrap();
+        let shared = dir.path().join("shared");
+        fs::create_dir_all(shared.join("logs")).unwrap();
+        let a = device_on(&shared, &dir.path().join("a"), "dev-a");
+        let b = device_on(&shared, &dir.path().join("b"), "dev-b");
+        record_bulk(&a, 0..events, 0, true);
+
+        let log_path = a.engine.own_log.path().to_path_buf();
+        let mut published = 0;
+        let mut batches = 0;
+        loop {
+            let n = flush_outbox_batches(&a.db, &a.engine.own_log, Some(1)).unwrap();
+            if n == 0 {
+                break;
+            }
+            published += n;
+            batches += 1;
+            let bytes = fs::metadata(&log_path).unwrap().len();
+            let lines = line_count(&log_path);
+            assert!(
+                bytes <= snapshot::COMPACT_LOG_BYTE_THRESHOLD
+                    && lines <= snapshot::COMPACT_LOG_EVENT_THRESHOLD,
+                "after batch {batches}: own log at {bytes} bytes / {lines} events"
+            );
+            assert!(super::super::log::read_log_file(&log_path).is_ok());
+            if batches % 40 == 0 {
+                b.engine.tick(&b.db).unwrap();
+            }
+        }
+        assert_eq!(published, events);
+        assert_eq!(outbox_len(&a.db), 0);
+        assert!(batches >= events / snapshot::MAX_APPEND_BATCH_EVENTS);
+
+        b.engine.tick(&b.db).unwrap();
+        let a_state = exported(&a.db);
+        assert_eq!(a_state.len(), 200 + (events - 200) / 10);
+        assert_eq!(exported(&b.db), a_state);
+    }
+
+    /// A log that already grew past both peer caps, as a device could have
+    /// before this fix: peers skip it, but the device still opens it, and the
+    /// next tick compacts it, after which the peer catches up with nothing
+    /// lost. The normal suite uses 25,000 events padded to over 16 MB; the
+    /// ignored run is the acceptance size, 150,000 events and over 30 MB.
+    #[test]
+    fn own_log_past_the_read_caps_is_compacted_on_the_next_tick() {
+        over_cap_log_recovers(25_000, 700, 16 * 1024 * 1024);
+    }
+
+    #[test]
+    #[ignore = "acceptance size, slow: cargo test own_log_150k -- --ignored"]
+    fn own_log_150k_past_the_read_caps_is_compacted_on_the_next_tick() {
+        over_cap_log_recovers(150_000, 60, 30 * 1024 * 1024);
+    }
+
+    fn over_cap_log_recovers(events: usize, pad: usize, min_bytes: u64) {
+        let dir = TempDir::new().unwrap();
+        let shared = dir.path().join("shared");
+        fs::create_dir_all(shared.join("logs")).unwrap();
+        let a = device_on(&shared, &dir.path().join("a"), "dev-a");
+        let b = device_on(&shared, &dir.path().join("b"), "dev-b");
+
+        // Row changes locally, events written straight into the log the way
+        // an unbatched flush used to.
+        record_bulk(&a, 0..events, pad, false);
+        for chunk in (0..events).collect::<Vec<_>>().chunks(10_000) {
+            let entries = chunk
+                .iter()
+                .map(|&i| (bulk_body(i, pad), 1_000_000 + i as i64))
+                .collect();
+            a.engine.own_log.append_batch_varied(entries).unwrap();
+        }
+        let log_path = a.engine.own_log.path().to_path_buf();
+        let bytes = fs::metadata(&log_path).unwrap().len();
+        assert!(bytes > min_bytes, "log is {bytes} bytes");
+        assert!(events > super::super::log::MAX_LOG_EVENTS);
+        assert!(
+            super::super::log::read_log_file(&log_path).is_err(),
+            "a peer cannot read the log"
+        );
+        b.engine.tick(&b.db).unwrap();
+        assert!(exported(&b.db).is_empty(), "the peer skipped it");
+
+        // Restart: the log must open, and the first tick compacts it.
+        let restarted = engine_on(&shared, "dev-a");
+        restarted.tick(&a.db).unwrap();
+        assert_eq!(fs::metadata(&log_path).unwrap().len(), 0);
+
+        b.engine.tick(&b.db).unwrap();
+        let a_state = exported(&a.db);
+        assert_eq!(a_state.len(), 200 + (events - 200) / 10);
+        assert_eq!(exported(&b.db), a_state);
+    }
+
+    /// Bulk flush and compaction running at the same time: every event either
+    /// lands in the log after the compaction that is folding, or is folded
+    /// by it. None is lost between the read and the truncate.
+    #[test]
+    fn bulk_appends_racing_compaction_lose_nothing() {
+        const EVENTS: usize = 20_000;
+        let dir = TempDir::new().unwrap();
+        let shared = dir.path().join("shared");
+        fs::create_dir_all(shared.join("logs")).unwrap();
+        let a = device_on(&shared, &dir.path().join("a"), "dev-a");
+        let b = device_on(&shared, &dir.path().join("b"), "dev-b");
+        record_bulk(&a, 0..EVENTS, 0, true);
+
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let compactor = {
+            let (db, log, shared, stop) = (
+                a.db.clone(),
+                a.engine.own_log.clone(),
+                shared.clone(),
+                stop.clone(),
+            );
+            std::thread::spawn(move || {
+                let mut runs = 0;
+                while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                    snapshot::compact_own_log(&shared, &log, &db).unwrap();
+                    runs += 1;
+                }
+                runs
+            })
+        };
+        let mut published = 0;
+        loop {
+            let n = flush_outbox_batches(&a.db, &a.engine.own_log, Some(1)).unwrap();
+            if n == 0 {
+                break;
+            }
+            published += n;
+        }
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(compactor.join().unwrap() > 0);
+        assert_eq!(published, EVENTS);
+
+        b.engine.tick(&b.db).unwrap();
+        assert_eq!(exported(&b.db), exported(&a.db));
+    }
+
+    /// Quitting between two batches: the batches written are gone from the
+    /// outbox, the rest are still queued, and the next start publishes each
+    /// remaining event exactly once.
+    #[test]
+    fn flush_stopped_between_batches_resumes_without_loss_or_duplicates() {
+        const EVENTS: usize = 4_500;
+        let dir = TempDir::new().unwrap();
+        let shared = dir.path().join("shared");
+        fs::create_dir_all(shared.join("logs")).unwrap();
+        let a = device_on(&shared, &dir.path().join("a"), "dev-a");
+        let bodies: Vec<(i64, EventBody)> = (0..EVENTS)
+            .map(|i| {
+                (
+                    1_000 + i as i64,
+                    EventBody::BookStatusSet {
+                        book: format!("b{i}"),
+                        status: "reading".into(),
+                    },
+                )
+            })
+            .collect();
+        {
+            // Queue only: the rows these events touch do not matter here.
+            let conn = a.db.conn.lock().unwrap();
+            for (ts, body) in &bodies {
+                conn.execute(
+                    "INSERT INTO _pending_publish (id, ts, body_json, created_at) VALUES (?1, ?2, ?3, 0)",
+                    params![
+                        uuid::Uuid::new_v4().to_string(),
+                        ts,
+                        serde_json::to_string(body).unwrap()
+                    ],
+                )
+                .unwrap();
+            }
+        }
+
+        let first = flush_outbox_batches(&a.db, &a.engine.own_log, Some(2)).unwrap();
+        assert_eq!(first, 2 * snapshot::MAX_APPEND_BATCH_EVENTS);
+        assert_eq!(outbox_len(&a.db), (EVENTS - first) as i64);
+
+        let restarted = engine_on(&shared, "dev-a");
+        let rest = flush_outbox(&a.db, &restarted.own_log).unwrap();
+        assert_eq!(first + rest, EVENTS);
+        assert_eq!(outbox_len(&a.db), 0);
+
+        let logged = super::super::log::read_own_log_file(restarted.own_log.path()).unwrap();
+        let books: Vec<String> = logged
+            .iter()
+            .map(|e| match &e.body {
+                EventBody::BookStatusSet { book, .. } => book.clone(),
+                other => panic!("unexpected event {other:?}"),
+            })
+            .collect();
+        let expected: Vec<String> = (0..EVENTS).map(|i| format!("b{i}")).collect();
+        assert_eq!(books, expected, "each event once, in queue order");
+        assert!(logged.windows(2).all(|w| w[0].id < w[1].id));
     }
 }
