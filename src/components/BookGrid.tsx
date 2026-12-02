@@ -19,10 +19,13 @@ import { SortableBookItem } from "./BookSort";
 import { platform } from "../services/platform";
 import { wantsNewWindow } from "../utils/reader-open-mode";
 import { nameBookCover } from "../utils/book-transition";
+import { bookCoverSrc } from "../utils/book-cover";
 
-function CoverImage({ src, alt, title }: { src: string; alt: string; title: string }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) {
+/** The cover, loaded lazily by address, or the title when there is none yet
+ * (or it fails to load). */
+function CoverImage({ src, alt, title }: { src: string | null; alt: string; title: string }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (!src || failedSrc === src) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-bg-muted">
         <span className="text-callout text-text-muted text-center px-4">{title}</span>
@@ -33,8 +36,10 @@ function CoverImage({ src, alt, title }: { src: string; alt: string; title: stri
     <img
       src={src}
       alt={alt}
+      loading="lazy"
+      decoding="async"
       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
     />
   );
 }
@@ -186,15 +191,7 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
             style={staggerEntrance ? ({ "--motion-stagger-index": Math.min(index, STAGGER_CAP) } as React.CSSProperties) : undefined}
           >
             <div data-book-cover={book.id} className={`relative bg-border overflow-hidden shadow-card aspect-[3/4] rounded-[4px_8px_8px_4px] transition-transform duration-[var(--motion-instant)] ease-[var(--ease-out-soft)] group-hover:-translate-y-[3px] motion-reduce:transition-none motion-reduce:group-hover:translate-y-0`}>
-              {book.cover_data ? (
-                <CoverImage src={book.cover_data} alt={book.title} title={book.title} />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center bg-bg-muted">
-                  <span className="text-callout text-text-muted text-center px-4">
-                    {book.title}
-                  </span>
-                </div>
-              )}
+              <CoverImage src={bookCoverSrc(book)} alt={book.title} title={book.title} />
               <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,.22)_0,rgba(0,0,0,.06)_6px,rgba(255,255,255,.08)_8px,transparent_12px)]" />
               {book.available === false && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/30">
@@ -321,7 +318,7 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
           bookId={editBook.id}
           currentTitle={editBook.title}
           currentAuthor={editBook.author}
-          currentCover={editBook.cover_data}
+          currentCover={bookCoverSrc(editBook)}
           onClose={() => setEditBook(null)}
           onSaved={() => {
             setEditBook(null);

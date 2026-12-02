@@ -96,12 +96,35 @@ pub(crate) fn decode_raster(
 
 fn raster_cover_jpeg(bytes: &[u8], format: image::ImageFormat) -> Option<Vec<u8>> {
     let rgba = decode_raster(bytes, format, COVER_MAX_EDGE)?.to_rgba8();
-    rgba_over_white_jpeg(rgba.width(), rgba.height(), rgba.as_raw())
+    rgba_over_white_jpeg(rgba.width(), rgba.height(), rgba.as_raw(), 90)
+}
+
+/// An imported book's embedded cover, held to the same `COVER_MAX_EDGE` as a
+/// picked one. A cover within the limit is kept byte for byte; a larger raster
+/// is scaled down and stored as JPEG. Anything the decoders here cannot size
+/// (SVG, HEIC, damaged bytes) is kept as it is.
+pub(crate) fn limit_imported_cover(bytes: Vec<u8>) -> Vec<u8> {
+    let Ok(format) = image::guess_format(&bytes) else {
+        return bytes;
+    };
+    let dimensions =
+        image::ImageReader::with_format(std::io::Cursor::new(&bytes), format).into_dimensions();
+    match dimensions {
+        Ok((width, height)) if width.max(height) > COVER_MAX_EDGE => {
+            raster_cover_jpeg(&bytes, format).unwrap_or(bytes)
+        }
+        _ => bytes,
+    }
 }
 
 /// JPEG has no transparency, so transparent pixels become the white a cover
 /// card is drawn on.
-fn rgba_over_white_jpeg(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+pub(super) fn rgba_over_white_jpeg(
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+    quality: u8,
+) -> Option<Vec<u8>> {
     let rgb = rgba
         .as_chunks::<4>()
         .0
@@ -119,7 +142,7 @@ fn rgba_over_white_jpeg(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>>
         .collect();
     let image = image::RgbImage::from_raw(width, height, rgb)?;
     let mut jpeg = Vec::new();
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90)
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, quality)
         .encode_image(&image)
         .ok()?;
     Some(jpeg)
@@ -190,7 +213,7 @@ pub(crate) fn heic_jpeg(bytes: &[u8], max_edge: u32) -> Option<Vec<u8>> {
     // to sRGB.
     let options = heifer::PreviewOptions::new(max_edge, max_edge);
     let decoded = heifer::decode_preview_rgba8(bytes, &options).ok()?;
-    rgba_over_white_jpeg(decoded.width, decoded.height, &decoded.data)
+    rgba_over_white_jpeg(decoded.width, decoded.height, &decoded.data, 90)
 }
 
 pub(crate) fn do_delete_book_with_note_policy(
@@ -341,6 +364,7 @@ pub fn delete_book<R: tauri::Runtime>(
     if let Ok(temporary_path) = convert_prepare::converted_temporary_path(&converted_path) {
         let _ = fs::remove_file(temporary_path);
     }
+    thumbs::remove(&local_dir.0, &id);
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
     crate::commands::library_backup::schedule_auto(&app);
     #[cfg(any(target_os = "ios", target_os = "android"))]
@@ -685,6 +709,7 @@ fn do_update_book_cover(id: &str, image_path: &str, db: &Db, sync: &SyncWriter) 
     // fails; deleting it could race another successful use of the same hash.
     result?;
     sync.queue_cover_write(db, &id, &bytes);
+    thumbs::write_logged(db, &id, &relative_path, &bytes);
     Ok(())
 }
 

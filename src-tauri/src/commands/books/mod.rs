@@ -35,6 +35,7 @@ mod pdf;
 mod query;
 mod text_headings;
 mod text_prepare;
+pub(crate) mod thumbs;
 
 // Each `#[tauri::command]` expands to two hidden `macro_rules!` items beside the
 // function: `__cmd__<name>`, and — since Tauri 2.11 — `__tauri_command_name_<name>`,
@@ -216,7 +217,16 @@ pub struct Book {
     /// as "file not found" instead of failing the whole list over it.
     #[serde(default)]
     pub file_missing: bool,
-    /// Base64-encoded cover image bytes. Rendered as data URI on the frontend.
+    /// Whether the book has a cover (its `cover_path` names one). The bytes
+    /// may still be on their way through sync.
+    #[serde(default)]
+    pub has_cover: bool,
+    /// Absolute path of the cover's local thumbnail, which the shelf loads by
+    /// address. `None` until one has been written (see `thumbs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_thumb: Option<String>,
+    /// The full cover as a data URI. Only filled when a caller asks for it
+    /// with `full_cover` — the fallback to the old inline path.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cover_data: Option<String>,
 }

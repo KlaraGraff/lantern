@@ -1,6 +1,8 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "../i18n";
+import { withCoverThumbs } from "../utils/book-cover";
+import { useCoverThumbsReady } from "./useCoverThumbsReady";
 
 export interface Book {
   id: string;
@@ -27,7 +29,12 @@ export interface Book {
   available: boolean;
   /** The stored file path can't be resolved: listed as "file not found". */
   file_missing?: boolean;
-  cover_data: string | null;
+  /** The book has a cover; its thumbnail may still be on the way. */
+  has_cover?: boolean;
+  /** Absolute path of the cover's local thumbnail. Load it with `bookCoverSrc`. */
+  cover_thumb?: string | null;
+  /** Full cover as a data URI — only when asked for with `fullCover` (fallback). */
+  cover_data?: string | null;
 }
 
 export type BookAvailabilityStatus =
@@ -134,6 +141,8 @@ export function useBooks(filter?: string, search?: string, collectionId?: string
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useCoverThumbsReady((ready) => setBooks((current) => withCoverThumbs(current, ready)));
 
   useLayoutEffect(() => () => {
     generationRef.current += 1;

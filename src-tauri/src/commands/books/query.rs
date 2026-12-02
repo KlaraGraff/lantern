@@ -9,6 +9,8 @@ pub(super) fn cover_blob_to_data_uri(bytes: &[u8]) -> String {
         "image/gif"
     } else if bytes.len() > 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
         "image/webp"
+    } else if thumbs::is_svg(bytes) {
+        "image/svg+xml"
     } else {
         "image/png"
     };
@@ -21,8 +23,8 @@ pub(super) fn cover_blob_to_data_uri(bytes: &[u8]) -> String {
 /// JOIN; SQLite still names the *result* columns without the prefix, which is
 /// what the lookups in `row_to_book` use.
 ///
-/// The cover is not in here — the three callers read it differently (BLOB, or
-/// a `has_cover` flag) and each appends its own column.
+/// The cover bytes are not in here: only `list_books`/`get_book` with
+/// `full_cover` read them, and they append the column themselves.
 const BOOK_COLUMNS: &str = "books.id, books.title, books.author, books.description, books.cover_path, books.file_path, books.format, books.source_format, books.render_format, books.source_file_path, books.source_sha256, books.conversion_version, books.genre, books.pages, books.status, books.progress, books.current_cfi, books.created_at, books.updated_at, books.preparation_state, books.preparation_error";
 
 /// Map a `books` row selected with [`BOOK_COLUMNS`] to a `Book`.
@@ -32,12 +34,15 @@ const BOOK_COLUMNS: &str = "books.id, books.title, books.author, books.descripti
 /// already drifted out of order — a swap between two TEXT columns is
 /// something neither the compiler nor any test would have caught.
 fn row_to_book(row: &rusqlite::Row<'_>, cover_data: Option<String>) -> rusqlite::Result<Book> {
+    let cover_path: Option<String> = row.get("cover_path")?;
     Ok(Book {
+        has_cover: thumbs::has_cover(cover_path.as_deref()),
+        cover_thumb: None,
         id: row.get("id")?,
         title: row.get("title")?,
         author: row.get("author")?,
         description: row.get("description")?,
-        cover_path: row.get("cover_path")?,
+        cover_path,
         file_path: row.get("file_path")?,
         format: row.get("format")?,
         source_format: row.get("source_format")?,
@@ -154,9 +159,19 @@ pub(crate) fn query_books(
     cursor: Option<&str>,
     limit: usize,
 ) -> AppResult<BookPage> {
-    query_books_sorted(db, filter, search, collection_id, cursor, limit, false)
+    query_books_sorted(
+        db,
+        filter,
+        search,
+        collection_id,
+        cursor,
+        limit,
+        false,
+        false,
+    )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn query_books_sorted(
     db: &Db,
     filter: Option<&str>,
@@ -165,6 +180,7 @@ pub(crate) fn query_books_sorted(
     cursor: Option<&str>,
     limit: usize,
     manual: bool,
+    full_cover: bool,
 ) -> AppResult<BookPage> {
     // `limit` arrives straight from the command. Zero used to panic on
     // `books[limit - 1]` once a row came back, and a huge value overflowed
@@ -295,7 +311,8 @@ pub(crate) fn query_books_sorted(
         "books.updated_at DESC, books.id ASC"
     };
     let sql = format!(
-        "SELECT {BOOK_COLUMNS}, books.cover_data FROM {from_clause}{where_clause} ORDER BY {order} LIMIT ?{}",
+        "SELECT {BOOK_COLUMNS}{} FROM {from_clause}{where_clause} ORDER BY {order} LIMIT ?{}",
+        cover_column(full_cover),
         if manual { " OFFSET ?" } else { "" },
     );
     param_values.push(Box::new((limit + 1) as i64));
@@ -317,13 +334,7 @@ pub(crate) fn query_books_sorted(
     let mut stmt = conn.prepare(&sql)?;
     let mut books: Vec<Book> = stmt
         .query_map(params_refs.as_slice(), |row| {
-            let cover_blob: Option<Vec<u8>> = row.get("cover_data")?;
-            row_to_book(
-                row,
-                cover_blob
-                    .filter(|b| !b.is_empty())
-                    .map(|b| cover_blob_to_data_uri(&b)),
-            )
+            row_to_book(row, read_full_cover(row, full_cover)?)
         })?
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -349,26 +360,43 @@ pub(crate) fn query_books_sorted(
 /// Shared query helper for the single-book lookup. Same relative-path
 /// guarantee as `query_books`.
 pub(crate) fn query_book(db: &Db, id: &str) -> AppResult<Book> {
+    query_book_with(db, id, false)
+}
+
+fn query_book_with(db: &Db, id: &str, full_cover: bool) -> AppResult<Book> {
     let conn = db.reader();
     let book = conn.query_row(
-        &format!("SELECT {BOOK_COLUMNS}, books.cover_data FROM books WHERE books.id = ?1"),
+        &format!(
+            "SELECT {BOOK_COLUMNS}{} FROM books WHERE books.id = ?1",
+            cover_column(full_cover)
+        ),
         params![id],
-        |row| {
-            let cover_blob: Option<Vec<u8>> = row.get("cover_data")?;
-            row_to_book(
-                row,
-                cover_blob
-                    .filter(|b| !b.is_empty())
-                    .map(|b| cover_blob_to_data_uri(&b)),
-            )
-        },
+        |row| row_to_book(row, read_full_cover(row, full_cover)?),
     )?;
     Ok(book)
 }
 
-/// Lightweight book query for MCP — computes `has_cover` from the BLOB
-/// without actually loading/encoding cover bytes. Prevents hundreds of
-/// MB of wasted DB reads + base64 allocations when MCP lists 1000 books.
+/// The cover BLOB column, selected only for the inline fallback.
+fn cover_column(full_cover: bool) -> &'static str {
+    if full_cover {
+        ", books.cover_data"
+    } else {
+        ""
+    }
+}
+
+fn read_full_cover(row: &rusqlite::Row<'_>, full_cover: bool) -> rusqlite::Result<Option<String>> {
+    if !full_cover {
+        return Ok(None);
+    }
+    let blob: Option<Vec<u8>> = row.get("cover_data")?;
+    Ok(blob
+        .filter(|b| !b.is_empty())
+        .map(|b| cover_blob_to_data_uri(&b)))
+}
+
+/// Lightweight book query for MCP. Never touches the cover BLOB: `has_cover`
+/// comes from `cover_path`, like every other listing.
 pub(crate) fn query_books_lite(
     db: &Db,
     filter: Option<&str>,
@@ -419,7 +447,7 @@ pub(crate) fn query_books_lite(
     };
 
     let sql = format!(
-        "SELECT {BOOK_COLUMNS}, (books.cover_data IS NOT NULL AND LENGTH(books.cover_data) > 0) AS has_cover FROM books{where_clause} ORDER BY books.updated_at DESC LIMIT ?",
+        "SELECT {BOOK_COLUMNS} FROM books{where_clause} ORDER BY books.updated_at DESC LIMIT ?",
     );
     param_values.push(Box::new(limit as i64));
     let params_refs: Vec<&dyn rusqlite::types::ToSql> =
@@ -427,10 +455,7 @@ pub(crate) fn query_books_lite(
 
     let mut stmt = conn.prepare(&sql)?;
     let books = stmt
-        .query_map(params_refs.as_slice(), |row| {
-            let has_cover: bool = row.get("has_cover")?;
-            row_to_book(row, has_cover.then(|| "has_cover".to_string()))
-        })?
+        .query_map(params_refs.as_slice(), |row| row_to_book(row, None))?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(books)
 }
@@ -446,10 +471,13 @@ pub(crate) fn query_book_exists(db: &Db, id: &str) -> AppResult<bool> {
 }
 
 const DEFAULT_PAGE_SIZE: usize = 20;
-/// Largest page `list_books` returns; covers carry inline data URIs.
+/// Largest page `list_books` returns.
 const MAX_PAGE_SIZE: usize = 500;
 
-#[tauri::command]
+/// `full_cover: true` puts each cover back inline as a data URI, the way the
+/// shelf used to receive it. It is the fallback should loading thumbnails by
+/// address fail on some platform; the shelf does not use it.
+#[tauri::command(async)]
 #[allow(clippy::too_many_arguments)] // Tauri exposes these as separate named command inputs.
 pub fn list_books(
     filter: Option<String>,
@@ -458,11 +486,12 @@ pub fn list_books(
     cursor: Option<String>,
     limit: Option<usize>,
     sort: Option<String>,
+    full_cover: Option<bool>,
     db: State<'_, Db>,
     app: AppHandle,
 ) -> AppResult<BookPage> {
     let page_size = limit.unwrap_or(DEFAULT_PAGE_SIZE);
-    let mut page = query_books_sorted(
+    let page = list_books_page(
         &db,
         filter.as_deref(),
         search.as_deref(),
@@ -470,8 +499,42 @@ pub fn list_books(
         cursor.as_deref(),
         page_size,
         sort.as_deref() == Some("manual"),
+        full_cover.unwrap_or(false),
+        Some(&app),
     )?;
-    resolve_listed_books(&mut page.books, &db, Some(&app));
+    Ok(page)
+}
+
+/// `list_books` without the webview boundary: one page, with thumbnail
+/// addresses attached and paths resolved. Books whose thumbnail is missing
+/// get one generated in the background when an `AppHandle` is given.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn list_books_page(
+    db: &Db,
+    filter: Option<&str>,
+    search: Option<&str>,
+    collection_id: Option<&str>,
+    cursor: Option<&str>,
+    limit: usize,
+    manual: bool,
+    full_cover: bool,
+    app: Option<&AppHandle>,
+) -> AppResult<BookPage> {
+    let mut page = query_books_sorted(
+        db,
+        filter,
+        search,
+        collection_id,
+        cursor,
+        limit,
+        manual,
+        full_cover,
+    )?;
+    let missing = thumbs::attach(&mut page.books, db);
+    if let Some(app) = app {
+        thumbs::schedule_backfill(app, missing);
+    }
+    resolve_listed_books(&mut page.books, db, app);
     Ok(page)
 }
 
@@ -546,7 +609,7 @@ pub fn move_book(
     move_book_in_manual_order(&db, &book_id, &target_id, after, from_recent)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_book_counts(db: State<'_, Db>) -> AppResult<BookCounts> {
     let conn = db.reader();
     let all: usize = conn.query_row("SELECT COUNT(*) FROM books", [], |r| r.get(0))?;
@@ -567,9 +630,16 @@ pub fn get_book_counts(db: State<'_, Db>) -> AppResult<BookCounts> {
     })
 }
 
-#[tauri::command]
-pub fn get_book(id: String, db: State<'_, Db>, app: AppHandle) -> AppResult<Book> {
-    let mut book = query_book(&db, &id)?;
+#[tauri::command(async)]
+pub fn get_book(
+    id: String,
+    full_cover: Option<bool>,
+    db: State<'_, Db>,
+    app: AppHandle,
+) -> AppResult<Book> {
+    let mut book = query_book_with(&db, &id, full_cover.unwrap_or(false))?;
+    let missing = thumbs::attach(std::slice::from_mut(&mut book), &db);
+    thumbs::schedule_backfill(&app, missing);
     resolve_book_paths(&mut book, &db, Some(&app))?;
     Ok(book)
 }
@@ -586,7 +656,7 @@ pub fn get_book(id: String, db: State<'_, Db>, app: AppHandle) -> AppResult<Book
 /// On cellular with no remembered "allow" (D-016) it refuses with
 /// `BOOK_DOWNLOAD_NEEDS_CELLULAR_CONSENT` instead of asking iCloud, so the
 /// reader's poll can put the question on screen first.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn check_book_available(
     id: String,
     db: State<'_, Db>,
@@ -608,7 +678,7 @@ pub fn check_book_available(
 /// `book-download-<request_id>`; omit it — as the background callers do — and
 /// the placeholder is still nudged, just silently. It is optional rather than
 /// required because not every caller is a reader waiting on a screen.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn diagnose_book_file(
     id: String,
     request_id: Option<String>,

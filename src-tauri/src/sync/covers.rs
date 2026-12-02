@@ -72,18 +72,24 @@ pub fn ingest(data_dir: &Path, db: &Db) -> usize {
         if !matches(&id, &relative, &bytes) {
             continue;
         }
-        let Ok(conn) = db.conn.lock() else {
-            return ingested;
-        };
-        if conn
-            .execute(
+        let stored = {
+            let Ok(conn) = db.conn.lock() else {
+                return ingested;
+            };
+            conn.execute(
                 "UPDATE books SET cover_data = ?1 WHERE id = ?2 AND cover_path IS ?3
              AND (cover_data IS NULL OR LENGTH(cover_data) = 0)",
                 params![bytes, id, stored_path],
             )
             .is_ok_and(|count| count > 0)
-        {
+        };
+        if stored {
             ingested += 1;
+            // The shelf loads covers by thumbnail; write it before the
+            // `sync-covers-ingested` refresh asks for the list again.
+            if let Some(cover_path) = stored_path.as_deref() {
+                crate::commands::books::thumbs::write_logged(db, &id, cover_path, &bytes);
+            }
         }
     }
     ingested

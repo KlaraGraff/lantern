@@ -77,6 +77,14 @@ echo "e2e: covers"
 launch "$LIBRARY" || fail "launch for covers"
 shot macos-library-covers
 quit
+# Each cover has its thumbnail file in the app's local data, which is what
+# the shelf loads (the screenshot above shows them drawn).
+THUMBS="$LIBRARY/Library/Application Support/$IDENTIFIER/cover-thumbs"
+thumb_count=$(find "$THUMBS" -type f 2>/dev/null | wc -l | tr -d ' ')
+book_count=$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$OUT/books.json")
+echo "e2e: $thumb_count thumbnail file(s) for $book_count book(s)"
+mkdir -p "$OUT/cover-thumbs" && cp "$THUMBS"/* "$OUT/cover-thumbs/" 2>/dev/null || true
+[ "$thumb_count" -ge "$book_count" ] || fail "covers without a thumbnail file"
 
 # The first three books are the HEIC, TIFF and transparent PNG.
 for index in 0 1 2; do

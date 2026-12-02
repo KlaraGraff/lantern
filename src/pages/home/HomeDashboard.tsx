@@ -14,6 +14,8 @@ import { platform } from "../../services/platform";
 import { openSettings } from "../../components/settings-open";
 import { avatarInitials } from "../../utils/avatar-initials";
 import { nameBookCover } from "../../utils/book-transition";
+import { bookCoverSrc, withCoverThumbs } from "../../utils/book-cover";
+import { useCoverThumbsReady } from "../../hooks/useCoverThumbsReady";
 import {
   greetingFor,
   lastReadOf,
@@ -72,6 +74,7 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
       .catch(() => { if (alive) setBook(null); });
     return () => { alive = false; };
   }, [refreshKey]);
+  useCoverThumbsReady((ready) => setBook((current) => (current ? withCoverThumbs([current], ready)[0] : current)));
 
   useEffect(() => {
     let alive = true;
@@ -228,8 +231,8 @@ function ContinueCard({ book, now }: { book: Book; now: Date }) {
           aria-label={t("home.continue.resumeBook", { title: book.title })}
           className="book-cover relative h-[106px] w-[76px] shrink-0 md:h-[134px] md:w-[96px] cursor-pointer overflow-hidden rounded-[3px_8px_8px_3px] bg-bg-muted shadow-card"
         >
-          {book.cover_data ? (
-            <img src={book.cover_data} alt="" className="h-full w-full object-cover" />
+          {bookCoverSrc(book) ? (
+            <img src={bookCoverSrc(book) ?? undefined} alt="" className="h-full w-full object-cover" />
           ) : (
             <span className="flex h-full items-end p-2.5 text-left font-serif text-caption leading-tight text-text-secondary">{book.title}</span>
           )}

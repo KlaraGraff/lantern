@@ -42,6 +42,8 @@ function renderUseBooks(invoke: () => Promise<unknown>) {
       useCallback: (fn: unknown) => fn,
       useEffect: (effect: () => void) => { if (!mounted) effect(); },
       useLayoutEffect: () => {},
+      useCoverThumbsReady: () => {},
+      withCoverThumbs: (books: unknown) => books,
       invoke,
       console: { error: () => {} },
       JSON,

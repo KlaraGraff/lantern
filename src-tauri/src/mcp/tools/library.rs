@@ -98,7 +98,7 @@ pub(crate) struct McpBook {
 
 impl McpBook {
     pub(crate) fn project(b: books::Book, db: &Db) -> AppResult<Self> {
-        let has_cover = b.cover_data.as_ref().is_some_and(|d| !d.is_empty());
+        let has_cover = b.has_cover;
         let readiness = project_file_readiness(&b, db)?;
         let index = grounding::index::index_details(db, &b.id)?;
         let ocr = is_pdf(&b).then(|| project_ocr_status(&b, db)).transpose()?;
@@ -246,7 +246,7 @@ fn project_ocr_status(book: &books::Book, db: &Db) -> AppResult<McpOcrStatus> {
 #[tool_router(router = library_router, vis = "pub(crate)")]
 impl LanternMcpHandler {
     #[tool(
-        description = "List books in the local library. Optionally filter by status or genre and search title/author. Returns relative file paths (under the app data directory). Covers are stored as BLOBs in the DB — use `has_cover` to check availability.",
+        description = "List books in the local library. Optionally filter by status or genre and search title/author. Returns relative file paths (under the app data directory). Covers are not returned — use `has_cover` to check whether a book has one.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -611,6 +611,8 @@ mod tests {
             updated_at: 1,
             available: true,
             file_missing: false,
+            has_cover: false,
+            cover_thumb: None,
             cover_data: None,
         };
         std::fs::write(dir.path().join("books/book.txt"), "source").unwrap();
