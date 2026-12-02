@@ -206,6 +206,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     ),
     (84, include_str!("../migrations/084_weave.sql")),
     (85, include_str!("../migrations/085_vocab_confirmed_at.sql")),
+    (86, include_str!("../migrations/086_paid_ai_results.sql")),
 ];
 
 fn register_sqlite_vec() {

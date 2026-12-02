@@ -526,54 +526,123 @@ pub fn ensure_index(db: &Db, book_id: &str) -> AppResult<IndexStatus> {
         }
     };
 
-    let now = chrono::Utc::now().timestamp_millis();
-    let mut conn = db
-        .conn
-        .lock()
-        .map_err(|error| AppError::Other(error.to_string()))?;
-    let transaction = conn.transaction()?;
-    transaction.execute(
-        "DELETE FROM book_chunk_vectors WHERE book_id = ?1",
-        params![book_id],
-    )?;
-    transaction.execute(
-        "DELETE FROM book_chunk_embeddings WHERE book_id = ?1",
-        params![book_id],
-    )?;
-    transaction.execute(
-        "DELETE FROM book_chunks_fts WHERE book_id = ?1",
-        params![book_id],
-    )?;
-    transaction.execute(
-        "DELETE FROM book_chunks WHERE book_id = ?1",
-        params![book_id],
-    )?;
-    for (chunk_index, chunk) in chunks.iter().enumerate() {
-        let id = Uuid::new_v4().to_string();
-        // A freshly built chunk has no context line yet — the pass that
-        // writes them runs later and patches its own FTS row by rowid.
-        let fts_rowid = insert_fts_row(&transaction, &id, book_id, &chunk.text, None)?;
-        transaction.execute(
-            "INSERT INTO book_chunks (id, book_id, chunk_index, section_index, section_href, section_title, char_start, char_end, text, snippet, token_estimate, created_at, fts_rowid)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-            params![id, book_id, chunk_index as i64, chunk.section_index, chunk.section_href, chunk.section_title,
-                chunk.char_start, chunk.char_end, chunk.text, chunk.snippet, chunk.token_estimate as i64, now, fts_rowid],
+    // Segmenting for the full-text index is the slow part of writing a chunk
+    // and needs nothing from the database, so it is done before any lock.
+    let prepared: Vec<(String, String)> = chunks
+        .iter()
+        .map(|chunk| {
+            (
+                Uuid::new_v4().to_string(),
+                segment_for_fts(&chunk.text, SegmentMode::Index),
+            )
+        })
+        .collect();
+    let old: Vec<(String, Option<i64>)> = {
+        let conn = db.reader();
+        let mut statement = conn.prepare(
+            "SELECT id, fts_rowid FROM book_chunks WHERE book_id = ?1 ORDER BY chunk_index",
         )?;
+        let rows = statement
+            .query_map(params![book_id], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        rows
+    };
+
+    // The swap goes in batches, each its own transaction, so the single write
+    // connection is never held for the whole book: a long book used to keep it
+    // for a quarter of a second, and every save the reader made waited that
+    // long. The book reads as 'building' until the last batch lands, and
+    // everything that reads chunks waits for 'ready' (`index_status`,
+    // `ready_source_sha256`), so nobody sees the half-written state; a crash
+    // in between leaves a 'building' row that the next call rebuilds.
+    for batch in old.chunks(WRITE_BATCH) {
+        in_write_batch(db, |transaction| {
+            let ids = batch.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();
+            super::vector::park_vectors(transaction, book_id, &ids)?;
+            for (id, fts_rowid) in batch {
+                if let Some(rowid) = fts_rowid {
+                    transaction.execute(
+                        "DELETE FROM book_chunks_fts WHERE rowid = ?1",
+                        params![rowid],
+                    )?;
+                }
+                transaction.execute("DELETE FROM book_chunks WHERE id = ?1", params![id])?;
+            }
+            Ok(())
+        })?;
     }
-    fill_missing_language(&transaction, book_id, &chunks)?;
-    transaction.execute(
-        "UPDATE book_index_state SET source_sha256 = ?2, index_version = ?3, chunk_count = ?4,
-             status = 'ready', error = NULL, indexed_at = ?5 WHERE book_id = ?1",
-        params![
-            book_id,
-            actual_sha256,
-            INDEX_VERSION,
-            chunks.len() as i64,
-            now
-        ],
-    )?;
-    transaction.commit()?;
+    let now = chrono::Utc::now().timestamp_millis();
+    for (offset, batch) in prepared.chunks(WRITE_BATCH).enumerate() {
+        in_write_batch(db, |transaction| {
+            for (position, (id, segmented)) in batch.iter().enumerate() {
+                let chunk_index = offset * WRITE_BATCH + position;
+                let chunk = &chunks[chunk_index];
+                // A freshly built chunk has no context line yet — the pass that
+                // writes them runs later and patches its own FTS row by rowid.
+                transaction.execute(
+                    "INSERT INTO book_chunks_fts (seg_text, seg_context, chunk_id, book_id) VALUES (?1, '', ?2, ?3)",
+                    params![segmented, id, book_id],
+                )?;
+                let fts_rowid = transaction.last_insert_rowid();
+                transaction.execute(
+                    "INSERT INTO book_chunks (id, book_id, chunk_index, section_index, section_href, section_title, char_start, char_end, text, snippet, token_estimate, created_at, fts_rowid)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                    params![id, book_id, chunk_index as i64, chunk.section_index, chunk.section_href, chunk.section_title,
+                        chunk.char_start, chunk.char_end, chunk.text, chunk.snippet, chunk.token_estimate as i64, now, fts_rowid],
+                )?;
+            }
+            Ok(())
+        })?;
+    }
+    in_write_batch(db, |transaction| {
+        // Vectors whose chunk vanished some other way than the batches above
+        // (there is no other way today; this keeps it that way).
+        transaction.execute(
+            "DELETE FROM book_chunk_embeddings WHERE book_id = ?1
+               AND chunk_id NOT IN (SELECT id FROM book_chunks WHERE book_id = ?1)",
+            params![book_id],
+        )?;
+        fill_missing_language(transaction, book_id, &chunks)?;
+        transaction.execute(
+            "UPDATE book_index_state SET source_sha256 = ?2, index_version = ?3, chunk_count = ?4,
+                 status = 'ready', error = NULL, indexed_at = ?5 WHERE book_id = ?1",
+            params![
+                book_id,
+                actual_sha256,
+                INDEX_VERSION,
+                chunks.len() as i64,
+                now
+            ],
+        )?;
+        Ok(())
+    })?;
     Ok(IndexStatus::Ready)
+}
+
+/// Chunks per write transaction while a book is rebuilt. Small enough that one
+/// batch holds the write connection for a few milliseconds, large enough that
+/// a three-thousand-chunk book is fifteen commits, not three thousand.
+const WRITE_BATCH: usize = 200;
+
+/// Run one batch in its own write transaction, then step aside. The write
+/// connection's mutex is not fair — a thread that has just let go can take it
+/// straight back ahead of one that has been waiting — so the pause after each
+/// commit is what actually lets a waiting save in between two batches.
+fn in_write_batch(
+    db: &Db,
+    write: impl FnOnce(&rusqlite::Transaction<'_>) -> AppResult<()>,
+) -> AppResult<()> {
+    {
+        let mut conn = db
+            .conn
+            .lock()
+            .map_err(|error| AppError::Other(error.to_string()))?;
+        let transaction = conn.transaction()?;
+        write(&transaction)?;
+        transaction.commit()?;
+    }
+    std::thread::sleep(std::time::Duration::from_millis(1));
+    Ok(())
 }
 
 pub fn force_reindex(db: &Db, book_id: &str) -> AppResult<IndexStatus> {
