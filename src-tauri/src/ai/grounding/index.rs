@@ -626,8 +626,9 @@ const WRITE_BATCH: usize = 200;
 
 /// Run one batch in its own write transaction, then step aside. The write
 /// connection's mutex is not fair — a thread that has just let go can take it
-/// straight back ahead of one that has been waiting — so the pause after each
-/// commit is what actually lets a waiting save in between two batches.
+/// straight back ahead of one that has been waiting — so `yield_to_waiters`
+/// after each commit is what actually lets a waiting save in between two
+/// batches.
 fn in_write_batch(
     db: &Db,
     write: impl FnOnce(&rusqlite::Transaction<'_>) -> AppResult<()>,
@@ -641,7 +642,7 @@ fn in_write_batch(
         write(&transaction)?;
         transaction.commit()?;
     }
-    std::thread::sleep(std::time::Duration::from_millis(1));
+    db.conn.yield_to_waiters();
     Ok(())
 }
 
