@@ -14,6 +14,12 @@ export interface ReaderNotificationDetail {
    */
   bookId?: string | null;
   cfi?: string | null;
+  /**
+   * The word the change is about. A reader then reads only that word's rows
+   * (`reader_marks_for_word`) instead of every list; without it the reader
+   * reads everything, which is always correct, only slower.
+   */
+  word?: string | null;
 }
 
 /**

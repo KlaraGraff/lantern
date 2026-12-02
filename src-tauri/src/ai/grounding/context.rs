@@ -13,6 +13,7 @@ use futures::StreamExt;
 use rusqlite::{params, Connection, OptionalExtension};
 use tauri::{AppHandle, Runtime};
 
+use super::paid;
 use super::segment::{segment_for_fts, SegmentMode};
 use crate::ai::router::{self, AiRequestPurpose, AiRetryMode};
 use crate::commands::ai::ChatMessage;
@@ -32,6 +33,9 @@ const CONTEXT_LOCAL_WINDOW_TOKENS: usize = 2_000;
 /// `context_line` is capped to this many characters after cleanup — a
 /// locator sentence, not a summary.
 const CONTEXT_LINE_MAX_CHARS: usize = 200;
+/// The output cap each context-line call asks for. Part of what a cached
+/// answer is keyed on (`paid::input_sha256`), so it lives in one place.
+const CONTEXT_LINE_MAX_TOKENS: u32 = 120;
 /// How many chunks in a row may fail before the run gives up on the book.
 /// Five, because the router has already retried each of those five itself:
 /// reaching this count means five independently-retried calls failed back to
@@ -380,21 +384,119 @@ fn truncate_to_cap(value: &str) -> String {
         .to_string()
 }
 
-fn write_context_line(db: &Db, chunk_id: &str, context_line: &str, model: &str) -> AppResult<()> {
+/// One chunk's line, as `write_context_lines` writes a batch of them.
+struct ContextLineWrite<'a> {
+    chunk_id: &'a str,
+    line: &'a str,
+    model: &'a str,
+    /// The cached answer this line is (see `paid`); `None` for a line no
+    /// answer was kept for — the `''` sentinel.
+    input_sha256: Option<&'a str>,
+}
+
+fn write_context_line(
+    db: &Db,
+    chunk_id: &str,
+    context_line: &str,
+    model: &str,
+    input_sha256: Option<&str>,
+) -> AppResult<()> {
+    write_context_lines(
+        db,
+        &[ContextLineWrite {
+            chunk_id,
+            line: context_line,
+            model,
+            input_sha256,
+        }],
+    )
+}
+
+fn write_context_lines(db: &Db, lines: &[ContextLineWrite<'_>]) -> AppResult<()> {
+    let mut conn = db
+        .conn
+        .lock()
+        .map_err(|error| AppError::Other(error.to_string()))?;
+    let transaction = conn.transaction()?;
+    let now = chrono::Utc::now().timestamp_millis();
+    for line in lines {
+        transaction.execute(
+            "UPDATE book_chunks SET context_line = ?1, context_model = ?2, context_at = ?3,
+                 context_input_sha256 = ?4
+             WHERE id = ?5",
+            params![line.line, line.model, now, line.input_sha256, line.chunk_id],
+        )?;
+        write_fts_context(&transaction, line.chunk_id, line.line)?;
+    }
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Lines already paid for, written back without asking again: every pending
+/// chunk whose exact request has an answer on file. Returns how many.
+fn reuse_paid_context_lines(
+    db: &Db,
+    book_id: &str,
+    tasks: &mut Vec<(String, Vec<ChatMessage>, Option<paid::Key>)>,
+) -> AppResult<usize> {
+    let mut found = Vec::new();
+    {
+        let conn = db.reader();
+        tasks.retain(|(chunk_id, _, key)| {
+            let Some(key) = key else {
+                return true;
+            };
+            match paid::lookup(&conn, book_id, key) {
+                Ok(Some(line)) => {
+                    found.push((chunk_id.clone(), line, key.clone()));
+                    false
+                }
+                _ => true,
+            }
+        });
+    }
+    for batch in found.chunks(REUSE_BATCH) {
+        let writes = batch
+            .iter()
+            .map(|(chunk_id, line, key)| ContextLineWrite {
+                chunk_id,
+                line,
+                model: &key.model,
+                input_sha256: Some(&key.input_sha256),
+            })
+            .collect::<Vec<_>>();
+        write_context_lines(db, &writes)?;
+    }
+    Ok(found.len())
+}
+
+/// Lines written back per write transaction when they come from the cache —
+/// the index rebuild's batch size, for the same reason (`index::WRITE_BATCH`).
+const REUSE_BATCH: usize = 200;
+
+/// Once every chunk has its line, drop the cached answers none of them came
+/// from: the passage, its chapter or the prompt has moved on since.
+fn prune_unreferenced_context_lines(db: &Db, book_id: &str) -> AppResult<()> {
     let conn = db
         .conn
         .lock()
         .map_err(|error| AppError::Other(error.to_string()))?;
-    conn.execute(
-        "UPDATE book_chunks SET context_line = ?1, context_model = ?2, context_at = ?3 WHERE id = ?4",
-        params![
-            context_line,
-            model,
-            chrono::Utc::now().timestamp_millis(),
-            chunk_id
-        ],
+    let pending: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM book_chunks WHERE book_id = ?1 AND context_line IS NULL)",
+        params![book_id],
+        |row| row.get(0),
     )?;
-    write_fts_context(&conn, chunk_id, context_line)?;
+    if pending {
+        return Ok(());
+    }
+    let keep = conn
+        .prepare(
+            "SELECT context_input_sha256 FROM book_chunks
+             WHERE book_id = ?1 AND context_input_sha256 IS NOT NULL",
+        )?
+        .query_map(params![book_id], |row| row.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    paid::keep_only(&conn, book_id, paid::Kind::ContextLine, &keep)?;
     Ok(())
 }
 
@@ -575,7 +677,7 @@ async fn resolve_context_line<R: Runtime>(
             db,
             secrets,
             messages,
-            Some(120),
+            Some(CONTEXT_LINE_MAX_TOKENS),
             AiRequestPurpose::BackgroundUtility,
             AiRetryMode::Automatic,
             None,
@@ -702,16 +804,13 @@ pub async fn ensure_context_lines<R: Runtime>(
     // network recovers within a call or two, a broken provider never does.
     let mut consecutive_failures = 0usize;
     let pending = pending_rows(&rows);
-    if !pending.is_empty() {
-        router::ensure_background_profile_configured(db)?;
-    }
     let total = rows.len();
     let mut done = total - pending.len();
     if let Some(progress) = progress.filter(|_| !pending.is_empty()) {
         progress(done, total);
     }
-    let concurrency = router::index_context_concurrency(db);
-    let tasks: Vec<(String, Vec<ChatMessage>)> = pending
+    let keyer = paid::keyer(db, paid::Kind::ContextLine, None);
+    let mut tasks: Vec<(String, Vec<ChatMessage>, Option<paid::Key>)> = pending
         .into_iter()
         .map(|row| {
             let section_rows = sections.get(&row.section_index).expect("row's own section");
@@ -722,27 +821,63 @@ pub async fn ensure_context_lines<R: Runtime>(
                 section_rows,
                 row,
             );
-            (row.id.clone(), messages)
+            let key = keyer
+                .as_ref()
+                .map(|keyer| keyer.key(&messages, Some(CONTEXT_LINE_MAX_TOKENS)));
+            (row.id.clone(), messages, key)
         })
         .collect();
-    let mut requests =
-        futures::stream::iter(tasks.into_iter().map(|(chunk_id, messages)| async move {
+    let reused = reuse_paid_context_lines(db, book_id, &mut tasks)?;
+    if reused > 0 {
+        done += reused;
+        log::info!(
+            "context lines for {book_id}: {reused} reused, {} to ask",
+            tasks.len()
+        );
+        if let Some(progress) = progress {
+            progress(done, total);
+        }
+    }
+    if !tasks.is_empty() {
+        router::ensure_background_profile_configured(db)?;
+    }
+    let concurrency = router::index_context_concurrency(db);
+    let mut requests = futures::stream::iter(tasks.into_iter().map(
+        |(chunk_id, messages, key)| async move {
             if !context_lines_enabled(db) {
-                return (chunk_id, Ok(ContextLineOutcome::Skipped), 0);
+                return (chunk_id, key, Ok(ContextLineOutcome::Skipped), 0);
             }
             let mut failures = 0;
             let outcome =
                 resolve_context_line(app, db, secrets, &messages, &chunk_id, &mut failures).await;
-            (chunk_id, outcome, failures)
-        }))
-        .buffer_unordered(concurrency);
-    while let Some((chunk_id, outcome, failures)) = requests.next().await {
+            (chunk_id, key, outcome, failures)
+        },
+    ))
+    .buffer_unordered(concurrency);
+    while let Some((chunk_id, key, outcome, failures)) = requests.next().await {
         if !context_lines_enabled(db) {
             break;
         }
         match outcome {
             Ok(ContextLineOutcome::Written { cleaned, model }) => {
-                write_context_line(db, &chunk_id, &cleaned, &model)?;
+                // Only a real line is kept: a blank is the "tried, got
+                // nothing" sentinel, and caching it would turn a retry the
+                // reader asks for into a replay of the same nothing.
+                let key = key.filter(|_| !cleaned.is_empty());
+                write_context_line(
+                    db,
+                    &chunk_id,
+                    &cleaned,
+                    &model,
+                    key.as_ref().map(|key| key.input_sha256.as_str()),
+                )?;
+                if let Some(key) = &key {
+                    let conn = db
+                        .conn
+                        .lock()
+                        .map_err(|error| AppError::Other(error.to_string()))?;
+                    paid::store(&conn, book_id, key, &cleaned)?;
+                }
                 done += 1;
                 if let Some(progress) = progress {
                     progress(done, total);
@@ -767,7 +902,7 @@ pub async fn ensure_context_lines<R: Runtime>(
             ));
         }
     }
-    Ok(())
+    prune_unreferenced_context_lines(db, book_id)
 }
 
 /// A real run against a real book and a real provider, kept out of the normal
@@ -1564,7 +1699,7 @@ mod live_tests {
                     .await
                 {
                     Ok(ContextLineOutcome::Written { cleaned, model }) => {
-                        write_context_line(db, &row.id, &cleaned, &model).unwrap();
+                        write_context_line(db, &row.id, &cleaned, &model, None).unwrap();
                         written.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     }
                     Ok(ContextLineOutcome::Skipped) => {}

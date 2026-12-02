@@ -457,7 +457,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
         contextExplanation: record.context_explanation ?? record.definition ?? null,
         cfi: record.cfi,
       });
-      notifyReaders("vocab-changed", { bookId: record.book_id, cfi: record.cfi });
+      notifyReaders("vocab-changed", { bookId: record.book_id, cfi: record.cfi, word: record.lookup_text });
       await refreshWords();
     } catch (err) {
       console.error("Failed to collect looked-up word:", err);

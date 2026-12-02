@@ -757,6 +757,32 @@ export const FIXTURES: Record<string, Fixture> = {
   list_word_marks: () => MARK_STAGE_NOW ? [] : SAVED_WORDS.map((w) => ({ normalized_word: w.normalized_word, enabled: true })),
   list_word_mark_exceptions: [],
   list_lookup_occurrence_marks: [],
+  // The reader's per-word read is the same lists filtered to one word, so the
+  // harness answers it from whatever the lists answer (perf probes override
+  // those), never from a second copy of the data.
+  reader_marks_for_word: (args: Args) => {
+    const word = String(args.word ?? "").trim();
+    const key = word.replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, "").toLowerCase();
+    const lower = (value: string) => value.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+    const vocabKeys = [...new Set([lower(word), lower(key)].filter(Boolean))];
+    const read = (command: string) => {
+      const override = (globalThis as { __PERF_OVERRIDES__?: Record<string, unknown> }).__PERF_OVERRIDES__?.[command];
+      const value = override !== undefined
+        ? (typeof override === "function" ? (override as (a: Args) => unknown)(args) : override)
+        : resolveFixture(command, args);
+      return (Array.isArray(value) ? value : []) as Array<Record<string, unknown>>;
+    };
+    const owned = (row: Record<string, unknown>) => row.normalized_word === key;
+    return {
+      keys: key ? [key] : [],
+      vocab_keys: vocabKeys,
+      vocab: read("list_vocab_words").filter((row) => vocabKeys.includes(lower(String(row.word ?? "")))),
+      lookup_marks: read("list_lookup_occurrence_marks").filter(owned),
+      rules: read("list_word_marks").filter(owned),
+      exceptions: read("list_word_mark_exceptions").filter(owned),
+    };
+  },
+  reader_marks_revision: "harness",
   list_word_forms: [],
   get_word_forms: [],
   find_covering_word_mark_rule: null,
