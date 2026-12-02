@@ -219,6 +219,17 @@ interface DrawAnnotationDetail {
 const CONTINUOUS_SPOKEN_OPACITY = "0.42";
 const CONTINUOUS_AHEAD_OPACITY = "0.16";
 
+
+/**
+ * Which screen a range falls on: one screen is one column of the paginated
+ * layout, measured across the whole section (see `applyPassiveVocabAnnotations`).
+ */
+function screenOfRange(range: Range, screenSize: number, alongBlockAxis: boolean): number {
+  if (screenSize <= 0) return 0;
+  const rect = range.getBoundingClientRect();
+  const offset = alongBlockAxis ? rect.top : rect.left;
+  return Number.isFinite(offset) ? Math.floor(offset / screenSize) : 0;
+}
 export function drawFoliateAnnotation(
   { draw, annotation, range }: DrawAnnotationDetail,
   markerStyle: MarkerStyleConfig,
@@ -766,6 +777,45 @@ export function useFoliateAnnotations({
     return resolves;
   }, [resolveLocation]);
 
+  // A saved word's own text inside the section document it resolves into.
+  const wordRangeIn = useCallback((doc: Document, index: number, cfi: string, word?: string) => {
+    try {
+      const resolved = resolveLocation(cfi);
+      if (!resolved || resolved.index !== index) return null;
+      const sourceRange = resolved.anchor(doc);
+      return word
+        ? textRangeWithinRange(sourceRange, word, doc.documentElement.lang || undefined)
+        : sourceRange;
+    } catch {
+      return null;
+    }
+  }, [resolveLocation]);
+
+  // Reads before writes. A paint measures the screen of every saved word the
+  // gloss layer has not placed yet before any layer writes, so the browser
+  // answers from the layout it already has; the gloss layer then reads only
+  // after its own writes. One forced layout per paint instead of two.
+  const measureNewPassiveWords = useCallback((vocab: DictionaryWord[]) => {
+    const renderer = viewRef.current?.renderer;
+    if (!renderer || !incrementalRef.current) return;
+    if (!passiveVocab.enabled || preglossEnabled || sentenceGlossEnabled || weaveEnabled) return;
+    const screenSize = Number(renderer.size) || 0;
+    const alongBlockAxis = renderer.scrollProp === "scrollTop";
+    for (const { doc, index } of (renderer.getContents?.() ?? []) as Array<{ doc?: Document; index?: number }>) {
+      if (!doc || typeof index !== "number") continue;
+      // Only a document whose glosses were installed keeps screens to add to.
+      const screens = passiveScreensRef.current.get(doc);
+      if (!screens) continue;
+      for (const word of vocab) {
+        if (!word.cfi || sectionIndexOf(word.cfi) !== index) continue;
+        const key = `${word.cfi}\0${word.word}`;
+        if (screens.has(key)) continue;
+        const range = wordRangeIn(doc, index, word.cfi, word.word);
+        screens.set(key, range ? screenOfRange(range, screenSize, alongBlockAxis) : null);
+      }
+    }
+  }, [passiveVocab.enabled, preglossEnabled, sectionIndexOf, sentenceGlossEnabled, viewRef, weaveEnabled, wordRangeIn]);
+
   const applyPassiveVocabAnnotations = useCallback((loaded?: { doc: Document; index: number }, options?: { force?: boolean }) => {
     const view = viewRef.current;
     if (!view) return;
@@ -995,18 +1045,7 @@ export function useFoliateAnnotations({
         renderer?.getAttribute?.("max-column-count"),
       ]);
       if (layoutUnchanged && previousVocabInput === vocabInput) continue;
-      const resolveRange = (cfi: string, word?: string) => {
-        try {
-          const resolved = resolveLocation(cfi);
-          if (!resolved || resolved.index !== index) return null;
-          const sourceRange = resolved.anchor(doc);
-          return word
-            ? textRangeWithinRange(sourceRange, word, doc.documentElement.lang || undefined)
-            : sourceRange;
-        } catch {
-          return null;
-        }
-      };
+      const resolveRange = (cfi: string, word?: string) => wordRangeIn(doc, index, cfi, word);
       // Which screen each saved word falls on, as the last whole install
       // measured it with no gloss on the page. Kept until the layout inputs
       // above move, which sends the document down the whole install again.
@@ -1019,18 +1058,11 @@ export function useFoliateAnnotations({
         const placed = vocab.flatMap((word) => {
           if (!word.cfi || sectionIndexOf(word.cfi) !== index) return [];
           const key = `${word.cfi}\0${word.word}`;
+          // Normally measured already, before this paint's first write
+          // (`measureNewPassiveWords`); a call outside a paint measures here.
           if (!screens.has(key)) {
             const range = resolveRange(word.cfi, word.word);
-            let screen: number | null = null;
-            if (range) {
-              screen = 0;
-              if (screenSize > 0) {
-                const rect = range.getBoundingClientRect();
-                const offset = alongBlockAxis ? rect.top : rect.left;
-                if (Number.isFinite(offset)) screen = Math.floor(offset / screenSize);
-              }
-            }
-            screens.set(key, screen);
+            screens.set(key, range ? screenOfRange(range, screenSize, alongBlockAxis) : null);
           }
           const screen = screens.get(key);
           return screen === null || screen === undefined ? [] : [{ ...word, cfi: word.cfi, screen }];
@@ -1077,12 +1109,7 @@ export function useFoliateAnnotations({
           measured.set(`${word.cfi}\0${word.word}`, null);
           return [];
         }
-        let screen = 0;
-        if (screenSize > 0) {
-          const rect = range.getBoundingClientRect();
-          const offset = alongBlockAxis ? rect.top : rect.left;
-          if (Number.isFinite(offset)) screen = Math.floor(offset / screenSize);
-        }
+        const screen = screenOfRange(range, screenSize, alongBlockAxis);
         measured.set(`${word.cfi}\0${word.word}`, screen);
         return [{ ...word, cfi: word.cfi, screen }];
       });
@@ -1113,13 +1140,7 @@ export function useFoliateAnnotations({
           }
           const range = preglossRange(doc, entry.item.quote, entry.ordinal);
           if (!range) return [];
-          let screen = 0;
-          if (screenSize > 0) {
-            const rect = range.getBoundingClientRect();
-            const offset = alongBlockAxis ? rect.top : rect.left;
-            if (Number.isFinite(offset)) screen = Math.floor(offset / screenSize);
-          }
-          return [{ ...entry, screen }];
+          return [{ ...entry, screen: screenOfRange(range, screenSize, alongBlockAxis) }];
         }),
       );
       const preglossById = new Map(preglossPlaced.map((entry) => [
@@ -1177,6 +1198,7 @@ export function useFoliateAnnotations({
     viewRef,
     weaveEnabled,
     weavePercent,
+    wordRangeIn,
   ]);
 
   useEffect(() => {
@@ -1421,6 +1443,7 @@ export function useFoliateAnnotations({
     // Every write to the documents first, the overlay last: the overlay
     // measures its rects as it adds them, and a measurement taken between two
     // writes makes the browser lay the whole chapter out once more.
+    if (!reapplyVisible) measureNewPassiveWords(vocab);
     applyFoliateMarkerStyles({ full: reapplyVisible, redo });
     applyPassiveVocabAnnotations(undefined, { force: reapplyVisible });
     await applyAnnotations(reapplyVisible);
@@ -1429,6 +1452,7 @@ export function useFoliateAnnotations({
     applyFoliateMarkerStyles,
     applyPassiveVocabAnnotations,
     markerStyleRef,
+    measureNewPassiveWords,
     supportsManualAnnotations,
     supportsWordMarkers,
     viewRef,
