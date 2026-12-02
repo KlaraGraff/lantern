@@ -307,7 +307,7 @@ pub(crate) fn query_annotations(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub fn list_annotations(
     book_id: Option<String>,

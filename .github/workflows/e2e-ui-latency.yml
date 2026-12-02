@@ -1,0 +1,122 @@
+name: E2E UI latency
+
+# Manual, plus PRs that touch this check. Builds a debug app on a Windows and
+# a macOS runner, fills the library with 50 copies of a public-domain book,
+# then in the real app starts what a 50-book import leaves running (every
+# book's local index and difficulty, all at once) and measures how long the
+# cheapest main-thread command, a reading-session write and a word-mark read
+# take meanwhile (scripts/e2e-ui-latency-driver.js). Times are recorded, not
+# gated.
+#
+# `before` builds the same tree with the files listed in ASYNC_FILES taken
+# from the PR's base, so the two variants differ only in which commands run
+# off the main thread. On a manual run `before` uses the `base` input.
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Ref whose command files the `before` variant builds with
+        required: false
+        default: main
+  pull_request:
+    paths:
+      - .github/workflows/e2e-ui-latency.yml
+      - scripts/e2e-ui-latency*
+      - src-tauri/src/commands/ui_latency_e2e.rs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-ui-latency-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ASYNC_FILES: >-
+    src-tauri/src/commands/annotations.rs
+    src-tauri/src/commands/book_difficulty.rs
+    src-tauri/src/commands/books/mutate.rs
+    src-tauri/src/commands/bookmarks.rs
+    src-tauri/src/commands/coverage.rs
+    src-tauri/src/commands/explanations.rs
+    src-tauri/src/commands/lookup_history.rs
+    src-tauri/src/commands/mastery_events.rs
+    src-tauri/src/commands/notes.rs
+    src-tauri/src/commands/offline_dictionary.rs
+    src-tauri/src/commands/reading_behavior.rs
+    src-tauri/src/commands/reading_stats.rs
+    src-tauri/src/commands/settings.rs
+    src-tauri/src/commands/vocab.rs
+    src-tauri/src/commands/word_marks.rs
+
+jobs:
+  latency:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+        variant: [before, after]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 0
+      - name: Take the command files from the base
+        if: matrix.variant == 'before'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
+        run: |
+          git fetch --no-tags origin "$BASE" 2>/dev/null || true
+          git checkout "$BASE" -- $ASYNC_FILES
+          git status --short
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          # Shared with warm-caches.yml, which saves it on main for every PR.
+          shared-key: e2e-debug
+          save-if: false
+      - run: npm ci
+      - id: assets
+        uses: ./.github/actions/test-assets
+      # The driver goes into this CI-only build; a release build never has it.
+      - name: Build debug app with the latency driver
+        run: |
+          echo '{"build":{"beforeBuildCommand":"npm run build && node scripts/e2e-ui-latency-inject.mjs"}}' > "$RUNNER_TEMP/e2e.conf.json"
+          npx tauri build --debug --no-bundle --config "$RUNNER_TEMP/e2e.conf.json"
+      - name: Build the test binary that seeds the library
+        working-directory: src-tauri
+        run: |
+          exe=$(cargo test --lib --no-run --message-format=json \
+            | node -e 'let last = ""; require("readline").createInterface({ input: process.stdin }).on("line", (line) => { try { const m = JSON.parse(line); if (m.reason === "compiler-artifact" && m.executable && m.profile?.test) last = m.executable; } catch {} }).on("close", () => console.log(last));')
+          [ -n "$exe" ] || { echo "no lib test binary was built"; exit 1; }
+          echo "LANTERN_TEST_EXE=$exe" >> "$GITHUB_ENV"
+      # Same manifest step as e2e-pages.yml: without it the lib's test binary
+      # dies on load on Windows.
+      - name: Give the test binary its manifest
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $mt = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" |
+            Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+          & $mt -nologo -manifest .github\windows-test.manifest "-outputresource:$env:LANTERN_TEST_EXE;#1"
+          if ($LASTEXITCODE -ne 0) { throw "mt.exe failed ($LASTEXITCODE)" }
+      - name: Measure in the real app
+        run: |
+          app=src-tauri/target/debug/lantern
+          [ "$RUNNER_OS" = Windows ] && app=src-tauri/target/debug/lantern.exe
+          node scripts/e2e-ui-latency.mjs "$app" "$LANTERN_TEST_EXE" "${{ steps.assets.outputs.dir }}/pride.epub" "$RUNNER_TEMP/e2e-ui-latency" "${{ runner.os }}-${{ matrix.variant }}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-ui-latency-${{ runner.os }}-${{ matrix.variant }}
+          path: ${{ runner.temp }}/e2e-ui-latency

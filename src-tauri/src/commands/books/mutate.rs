@@ -348,7 +348,7 @@ pub fn delete_book<R: tauri::Runtime>(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn update_reading_progress(
     id: String,
     progress: i32,
@@ -390,9 +390,8 @@ pub(crate) fn do_update_reading_progress(
     // event publication is coalesced. Semantic transitions like
     // `do_mark_finished` deliberately do NOT consult the throttle.
     let emit = sync.should_emit_progress(id);
-    let ts = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    let should_finish = sync.with_tx(db, ts, |tx, events| {
+    let should_finish = sync.with_tx_now(db, |tx, ts, events| {
         // Reading a book is what puts it on the "reading" shelf — the user
         // shouldn't have to say so by hand. Read the status BEFORE the UPDATE
         // so we know whether the promotion actually happened and an event is
@@ -496,8 +495,7 @@ pub fn update_book_pages(id: String, pages: i32, db: State<'_, Db>) -> AppResult
 fn do_mark_finished(db: &Db, sync: &SyncWriter, id: &str) -> AppResult<()> {
     let device = sync.self_device().to_string();
 
-    let status_ts = sync.next_logical_timestamp();
-    sync.with_tx(db, status_ts, |tx, events| {
+    sync.with_tx_now(db, |tx, status_ts, events| {
         tx.execute(
             "UPDATE books SET status = 'finished', updated_at = ?1, updated_by_device = ?2 WHERE id = ?3",
             params![status_ts, device, id],
@@ -509,8 +507,7 @@ fn do_mark_finished(db: &Db, sync: &SyncWriter, id: &str) -> AppResult<()> {
         Ok(())
     })?;
 
-    let progress_ts = sync.next_logical_timestamp();
-    sync.with_tx(db, progress_ts, |tx, events| {
+    sync.with_tx_now(db, |tx, progress_ts, events| {
         // Read the current cfi BEFORE the UPDATE so the synthesized
         // `book.progress.set` carries the resume position the local row
         // keeps. Local SQL doesn't touch `current_cfi` here, so emitting
@@ -553,9 +550,8 @@ pub(crate) fn do_update_book(
     db: &Db,
     sync: &SyncWriter,
 ) -> AppResult<Book> {
-    let now = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         if let Some(t) = title {
             tx.execute(
                 "UPDATE books SET title = ?1, updated_at = ?2, updated_by_device = ?3 WHERE id = ?4",
@@ -1081,5 +1077,114 @@ mod cover_tests {
                 ),
             ),
         ]
+    }
+}
+
+#[cfg(test)]
+mod stamp_order_tests {
+    use super::*;
+    use crate::sync::events::EventBody;
+    use std::sync::Arc;
+
+    /// Two threads write the same book's status and progress at once, as a
+    /// progress save on the worker pool and a shelf "mark finished" on the
+    /// main thread can. Whatever order they commit in, the local row must
+    /// equal what a peer gets by applying the published events, where the
+    /// higher timestamp wins. Holds only if each write takes its timestamp
+    /// under the write lock (`SyncWriter::with_tx_now`).
+    #[test]
+    fn concurrent_book_field_writes_end_where_the_highest_timestamp_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::init(dir.path()).unwrap();
+        let sync = Arc::new(SyncWriter::new("dev-A".into()));
+        sync.set_should_queue(true);
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO books(id, title, author, file_path, format, status, created_at, updated_at, updated_by_device)
+                 VALUES ('b1', 'T', 'A', 'books/t.epub', 'epub', 'reading', 1, 1, 'dev-A')",
+                [],
+            )
+            .unwrap();
+        let shelf = {
+            let (db, sync) = (db.clone(), Arc::clone(&sync));
+            std::thread::spawn(move || {
+                for i in 0..150 {
+                    if i % 2 == 0 {
+                        do_mark_finished(&db, &sync, "b1").unwrap();
+                    } else {
+                        do_update_book("b1", None, None, None, Some("unread"), &db, &sync).unwrap();
+                    }
+                }
+            })
+        };
+        let reader = {
+            let (db, sync) = (db.clone(), Arc::clone(&sync));
+            std::thread::spawn(move || {
+                for i in 0..300 {
+                    do_update_book("b1", None, None, None, Some("reading"), &db, &sync).unwrap();
+                    do_update_reading_progress("b1", 1 + i % 90, None, &db, &sync).unwrap();
+                }
+            })
+        };
+        shelf.join().unwrap();
+        reader.join().unwrap();
+
+        let conn = db.conn.lock().unwrap();
+        let mut statement = conn
+            .prepare("SELECT ts, body_json FROM _pending_publish ORDER BY rowid")
+            .unwrap();
+        let rows: Vec<(i64, String)> = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        // Rows are in commit order. A peer keeps each field's highest
+        // timestamp, so every field's timestamps must rise in commit order;
+        // one that falls is a write the local row ends on but peers reject.
+        let mut status: Option<(i64, String)> = None;
+        let mut progress: Option<(i64, i32)> = None;
+        for (ts, body) in rows {
+            match serde_json::from_str::<EventBody>(&body).unwrap() {
+                EventBody::BookStatusSet { status: s, .. } => {
+                    if let Some((before, _)) = &status {
+                        assert!(ts > *before, "status committed at {ts} after {before}");
+                    }
+                    status = Some((ts, s));
+                }
+                EventBody::BookProgressSet { progress: p, .. } => {
+                    if let Some((before, _)) = &progress {
+                        assert!(ts > *before, "progress committed at {ts} after {before}");
+                    }
+                    progress = Some((ts, p));
+                }
+                _ => {}
+            }
+        }
+        let (status_ts, status) = status.unwrap();
+        let (progress_ts, progress) = progress.unwrap();
+        let clock = |field: &str| -> i64 {
+            conn.query_row(
+                "SELECT updated_at FROM book_field_clocks WHERE book_id = 'b1' AND field = ?1",
+                [field],
+                |row| row.get(0),
+            )
+            .unwrap()
+        };
+        let (local_status, local_progress): (String, i32) = conn
+            .query_row("SELECT status, progress FROM books WHERE id = 'b1'", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap();
+        // Every status write publishes, so the newest event is the local row.
+        assert_eq!(clock("status"), status_ts, "local status clock is not the newest event's");
+        assert_eq!(local_status, status, "status differs from the event replay");
+        // Progress saves are throttled: a later unpublished save may be newer
+        // locally, but the local row may never be older than a published one.
+        assert!(clock("progress") >= progress_ts, "a published progress is newer than the local row");
+        if clock("progress") == progress_ts {
+            assert_eq!(local_progress, progress, "progress differs from the event replay");
+        }
     }
 }

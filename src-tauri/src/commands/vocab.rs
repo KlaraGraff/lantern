@@ -1126,7 +1126,7 @@ pub(crate) fn add_vocab_word_inner(
 /// 067), so folding the snapshot into it would either bloat every list fetch
 /// or leave the field silently `None` on rows that do have one. Nothing
 /// calls this yet; it exists for a future vocabulary detail surface.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_vocab_card_snapshot(word_id: String, db: State<'_, Db>) -> AppResult<Option<String>> {
     get_vocab_card_snapshot_inner(&word_id, &db)
 }
@@ -1409,7 +1409,7 @@ pub(crate) fn query_vocab_words(db: &Db, book_id: &str) -> AppResult<Vec<VocabWo
         .collect())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_vocab_words(book_id: String, db: State<'_, Db>) -> AppResult<Vec<VocabWord>> {
     // Unfiltered on purpose: this command also backs in-text annotation,
     // which must see watchlist words. See
@@ -1419,7 +1419,7 @@ pub fn list_vocab_words(book_id: String, db: State<'_, Db>) -> AppResult<Vec<Voc
     query_vocab_words_including_watchlist(&db, &book_id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn check_vocab_exists(
     book_id: String,
     word: String,
@@ -1453,7 +1453,7 @@ pub(crate) fn check_vocab_exists_inner(
 /// including the confirmed-only filter: a watchlist row is one the reader has
 /// never consciously saved, so it must still read as "not yet collected", and
 /// saving it promotes it (see `add_vocab_word_inner`).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn check_vocab_exists_global(word: String, db: State<'_, Db>) -> AppResult<bool> {
     check_vocab_exists_global_inner(&db, &word)
 }
@@ -1500,7 +1500,7 @@ pub(crate) fn query_all_vocab_words(db: &Db) -> AppResult<Vec<VocabWord>> {
     Ok(words)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_all_vocab_words(db: State<'_, Db>) -> AppResult<Vec<VocabWord>> {
     query_all_vocab_words(&db)
 }
@@ -1872,7 +1872,7 @@ pub(crate) fn query_vocab_due(db: &Db) -> AppResult<Vec<VocabWord>> {
     Ok(words)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_vocab_due_for_review(db: State<'_, Db>) -> AppResult<Vec<VocabWord>> {
     query_vocab_due(&db)
 }
@@ -4711,7 +4711,7 @@ mod tests {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_vocab_stats(db: State<'_, Db>) -> AppResult<VocabStats> {
     query_vocab_stats(&db)
 }

@@ -33,7 +33,7 @@ pub struct MasteryEvent {
 /// legitimately has nothing to show here — which is exactly why the
 /// one-sentence explanation lives on `vocab_words.mastery_reason` and syncs,
 /// while this does not.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_mastery_events(
     db: State<'_, Db>,
     vocab_word_id: String,

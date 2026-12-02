@@ -310,7 +310,7 @@ fn find_cached_lookup(
     .optional()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_cached_lookup(
     book_id: String,
     lookup_text: String,
@@ -332,7 +332,7 @@ pub fn get_cached_lookup(
     )?)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_lookup_records(book_id: String, db: State<'_, Db>) -> AppResult<Vec<LookupRecord>> {
     let conn = db.reader();
     let mut stmt = conn.prepare(&format!(
@@ -450,7 +450,7 @@ pub(crate) fn query_all_lookup_records(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_all_lookup_records(
     search: Option<String>,
     book_id: Option<String>,

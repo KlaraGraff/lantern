@@ -177,7 +177,7 @@ pub(crate) fn query_word_forms(db: &Db) -> AppResult<Vec<WordFormsEntry>> {
     Ok(values)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_word_forms(db: State<'_, Db>) -> AppResult<Vec<WordFormsEntry>> {
     query_word_forms(&db)
 }
@@ -280,7 +280,7 @@ pub(crate) fn query_word_forms_for(db: &Db, words: Vec<String>) -> AppResult<Vec
     Ok(result)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_word_forms(words: Vec<String>, db: State<'_, Db>) -> AppResult<Vec<WordFormsEntry>> {
     query_word_forms_for(&db, words)
 }
@@ -342,7 +342,7 @@ fn find_covering_rule(
 /// Answers "is this word already marked in this book?" for the reader, which
 /// cannot resolve forms itself. `match_forms` comes from the frontend because
 /// the scope lives in `marker_style_config`, which the backend never sees.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn find_covering_word_mark_rule(
     book_id: String,
     word: String,
@@ -419,10 +419,10 @@ pub(crate) fn ensure_word_mark_rule_inner(
 ) -> AppResult<EnsuredWordMarkRule> {
     let (id, normalized_word, display_word, match_mode, color) =
         prepare_rule(book_id, word, color)?;
-    let timestamp = sync.next_logical_timestamp();
+
     let device = sync.self_device().to_string();
 
-    sync.with_tx(db, timestamp, |tx, events| {
+    sync.with_tx_now(db, |tx, timestamp, events| {
         require_book(tx, book_id)?;
         let existing = tx
             .query_row(
@@ -540,10 +540,10 @@ pub(crate) fn set_word_mark_rule_enabled_inner(
 ) -> AppResult<WordMarkRule> {
     let (id, normalized_word, display_word, match_mode, requested_color) =
         prepare_rule(book_id, word, color)?;
-    let timestamp = sync.next_logical_timestamp();
+
     let device = sync.self_device().to_string();
 
-    sync.with_tx(db, timestamp, |tx, events| {
+    sync.with_tx_now(db, |tx, timestamp, events| {
         require_book(tx, book_id)?;
         let existing = tx
             .query_row(
@@ -672,7 +672,7 @@ pub(crate) fn set_word_mark_rule_enabled_inner(
 
 /// Insert the rule only when it has never been seen. In particular, a lookup
 /// must not turn a rule back on after the user explicitly disabled it.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ensure_word_mark_rule(
     book_id: String,
     word: String,
@@ -722,7 +722,7 @@ pub(crate) fn query_word_marks(db: &Db, book_id: &str) -> AppResult<Vec<WordMark
     Ok(rules)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_word_marks(book_id: String, db: State<'_, Db>) -> AppResult<Vec<WordMarkRule>> {
     query_word_marks(&db, &book_id)
 }
@@ -741,10 +741,8 @@ pub(crate) fn set_word_mark_exception_inner(
     let rule_id = word_mark_rule_id(book_id, &normalized_word, "exact");
     let id = word_mark_exception_id(&rule_id, location);
     validate_word_mark_exception_fields(&id, &rule_id, book_id, &normalized_word, location)?;
-    let timestamp = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    let mut created_at = timestamp;
-    sync.with_tx(db, timestamp, |tx, events| {
+    let (created_at, timestamp) = sync.with_tx_now(db, |tx, timestamp, events| {
         require_book(tx, book_id)?;
         // The occurrence may be painted by another form's rule, so ask the
         // covering rule rather than this word's own. The row itself stays keyed
@@ -753,7 +751,7 @@ pub(crate) fn set_word_mark_exception_inner(
         if find_covering_rule(tx, book_id, &normalized_word, match_forms)?.is_none() {
             return Err(AppError::Other("WORD_MARK_RULE_NOT_ACTIVE".to_string()));
         }
-        created_at = tx
+        let created_at = tx
             .query_row(
                 "SELECT created_at FROM word_mark_exceptions
                  WHERE rule_id = ?1 AND location = ?2",
@@ -793,7 +791,7 @@ pub(crate) fn set_word_mark_exception_inner(
             excluded,
             created_at,
         }));
-        Ok(())
+        Ok((created_at, timestamp))
     })?;
     Ok(WordMarkException {
         id,
@@ -881,7 +879,7 @@ pub(crate) fn query_word_mark_exceptions(
     Ok(exceptions)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_word_mark_exceptions(
     book_id: String,
     db: State<'_, Db>,
@@ -1071,7 +1069,7 @@ pub(crate) const MARKED_WORD_UNAIDED_SQL: &str = "SELECT normalized_word,
        )
      GROUP BY normalized_word";
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_lookup_occurrence_marks(
     book_id: String,
     db: State<'_, Db>,
@@ -1138,9 +1136,8 @@ pub(crate) fn clear_lookup_marks_for_book_inner(
     sync: &SyncWriter,
 ) -> AppResult<()> {
     validate_entity_id(book_id)?;
-    let timestamp = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, timestamp, |tx, events| {
+    sync.with_tx_now(db, |tx, timestamp, events| {
         require_book(tx, book_id)?;
         let legacy_disabled_rule_resets = {
             let mut statement = tx.prepare(&format!(

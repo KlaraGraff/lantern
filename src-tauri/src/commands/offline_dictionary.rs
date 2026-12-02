@@ -954,7 +954,7 @@ fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn offline_dictionary_status(db: State<'_, Db>) -> AppResult<OfflineDictionaryStatus> {
     status(&db)
 }
