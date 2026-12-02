@@ -1011,6 +1011,8 @@ interface WordLayerState {
   words: Set<string>;
   index: Map<string, Element[]> | null;
   marked: number;
+  /** Painted by `applyWordMarks`: the next sync starts over. */
+  stale?: boolean;
 }
 
 const wordLayers = new WeakMap<Document, Map<string, WordLayerState>>();
@@ -1049,7 +1051,7 @@ export function syncWordMarks(
   const redo = new Set(Array.from(options.redo ?? [], (word) => normalizeInteractionText(word)));
   // A layer that ran into the mark ceiling is repainted whole: which matches
   // the ceiling cut off depends on every word, not just the ones that moved.
-  if (state && !options.full && state.marked < MAX_WORD_MARKS) {
+  if (state && !state.stale && !options.full && state.marked < MAX_WORD_MARKS) {
     // A layer first painted with no words never walked the chapter.
     state.index ??= buildWordIndex(doc, name);
     const removed = [...state.words].filter((word) => !words.has(word) || redo.has(word));
@@ -1078,7 +1080,9 @@ export function syncWordMarks(
       if (state.marked < MAX_WORD_MARKS) return "delta";
     }
   }
-  clearWordMarks(doc, name);
+  // A document this layer never painted has none of its marks to take off,
+  // and on a long chapter looking for them is a full-document query.
+  if (state) clearWordMarks(doc, name);
   const budget = { marked: 0 };
   let index: Map<string, Element[]> | null = null;
   if (words.size > 0) {
@@ -1096,11 +1100,6 @@ function sortInDocumentOrder(elements: Element[]): Element[] {
   ));
 }
 
-/** Forget a document's layer state, so the next sync paints it whole. */
-export function resetWordMarkLayer(doc: Document, name: string): void {
-  wordLayers.get(doc)?.delete(name);
-}
-
 export function applyWordMarks(
   doc: Document,
   normalizedWords: Iterable<string>,
@@ -1112,7 +1111,10 @@ export function applyWordMarks(
   css: string,
 ): void {
   clearWordMarks(doc, name);
-  wordLayers.get(doc)?.delete(name);
+  // Marks this sync did not paint: the next sync clears them and starts over.
+  let layers = wordLayers.get(doc);
+  if (!layers) wordLayers.set(doc, layers = new Map());
+  layers.set(name, { words: new Set(), index: null, marked: 0, stale: true });
   wordMarkStyleElement(doc, name).textContent =
     `${WORD_MARK_TAG}[data-lantern-mark="${name}"] { display: inline; ${css} }`;
   const words = new Set(

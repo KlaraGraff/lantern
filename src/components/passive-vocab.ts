@@ -511,7 +511,15 @@ export function passiveVocabRubyCss() {
  * would read positions that the next insertion invalidates.
  */
 export function spreadGlosses(wrappers: HTMLElement[]) {
-  if (wrappers.length < 2) return;
+  if (wrappers.length < 2) {
+    // Nothing left to keep apart: a gloss that lost its neighbour re-centres.
+    for (const wrapper of wrappers) {
+      if (wrapper.style.getPropertyValue("--lantern-passive-vocab-shift")) {
+        wrapper.style.removeProperty("--lantern-passive-vocab-shift");
+      }
+    }
+    return;
+  }
   let boxes: PassiveVocabGlossBox[];
   try {
     boxes = glossBoxes(wrappers);
@@ -520,8 +528,15 @@ export function spreadGlosses(wrappers: HTMLElement[]) {
     return;
   }
   const shifts = passiveVocabGlossShifts(boxes);
+  // The only write after the measurement, and it feeds a transform: it needs
+  // no new layout. A gloss whose nudge did not change is not touched, so a
+  // lookup restyles only the line it changed.
   shifts.forEach((shift, index) => {
-    if (shift > 0) wrappers[index].style.setProperty("--lantern-passive-vocab-shift", `${Math.round(shift)}px`);
+    const value = shift > 0 ? `${Math.round(shift)}px` : "";
+    const style = wrappers[index].style;
+    if (style.getPropertyValue("--lantern-passive-vocab-shift") === value) return;
+    if (value) style.setProperty("--lantern-passive-vocab-shift", value);
+    else style.removeProperty("--lantern-passive-vocab-shift");
   });
 }
 
@@ -1006,8 +1021,9 @@ export function updatePassiveVocabAnnotations(options: PassiveVocabDomInstallOpt
     markerTeardowns.get(doc)?.();
     doc.querySelector(`style[data-passive-vocab-sheet="marker"]`)?.remove();
   }
-  // A neighbour that came or went changes every shift on its line.
-  for (const ruby of rubies) ruby.style.removeProperty("--lantern-passive-vocab-shift");
+  // A neighbour that came or went changes every shift on its line;
+  // `spreadGlosses` measures without the shifts (they only move the gloss
+  // sideways) and rewrites just the ones that changed.
   spreadGlosses(rubies);
   return true;
 }

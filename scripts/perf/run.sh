@@ -149,7 +149,7 @@ run_frontend() { # <dist> <out> [<tree>]
   [ "$SCALE" = large ] && run marks-huge-vocab-5000 marks.cjs "$DIST" "$BIG" huge-vocab-5000
   # Reported, not gating, until the gloss underline difference after a whole
   # reinstall is fixed (package 5): exit 1 means a difference beyond screen boundaries.
-  REPORT_ONLY=1 run marks-equivalence marks-equivalence.cjs "$DIST" "$BIG"
+  run marks-equivalence  marks-equivalence.cjs "$DIST" "$BIG"
   # Inline originals stay at 300 books at any scale: 3,000 would be ~2 GB of JSON.
   run shelf-full         shelf.cjs "$DIST" "$COVERS/cover-full.jpg" 300 full
   run shelf-thumb        shelf.cjs "$DIST" "$COVERS/cover-thumb.jpg" "$SHELF_BOOKS" thumb

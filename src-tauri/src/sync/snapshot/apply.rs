@@ -1,6 +1,7 @@
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use ulid::Ulid;
 
+use crate::db::CachedSql;
 use crate::error::{AppError, AppResult};
 use crate::sync::{merge, validation};
 
@@ -27,7 +28,7 @@ impl Snapshot {
     #[cfg(test)]
     pub fn from_events(device: &str, events: &[Event]) -> AppResult<Self> {
         let mut conn = Connection::open_in_memory()?;
-        crate::db::Db::run_migrations_on(&conn)?;
+        crate::db::Db::run_migrations_on_scratch(&conn)?;
         {
             let tx = conn.transaction()?;
             for ev in events {
@@ -577,7 +578,7 @@ impl Snapshot {
             {
                 continue;
             }
-            tx.execute(
+            tx.execute_cached(
                 "DELETE FROM _tombstones WHERE entity = ?1 AND id = ?2",
                 params![merge::entity::COLLECTION_BOOK, key],
             )?;
@@ -623,7 +624,7 @@ impl Snapshot {
             {
                 continue;
             }
-            tx.execute(
+            tx.execute_cached(
                 "DELETE FROM _tombstones WHERE entity = ?1 AND id = ?2",
                 params![merge::entity::SETTING, row.key],
             )?;
@@ -644,7 +645,7 @@ impl Snapshot {
             {
                 continue;
             }
-            tx.execute(
+            tx.execute_cached(
                 "DELETE FROM _tombstones WHERE entity = ?1 AND id = ?2",
                 params![merge::entity::BOOK_SETTING, tombstone_id],
             )?;
@@ -740,7 +741,7 @@ pub(super) fn upsert_book(tx: &Transaction, id: &str, r: &BookRow) -> AppResult<
             _ => unreachable!(),
         }
     }
-    tx.execute(
+    tx.execute_cached(
         "UPDATE books SET created_at = MIN(created_at, ?2) WHERE id = ?1",
         params![id, r.created_at],
     )?;
@@ -748,7 +749,7 @@ pub(super) fn upsert_book(tx: &Transaction, id: &str, r: &BookRow) -> AppResult<
 }
 
 fn upsert_book_source(tx: &Transaction, id: &str, r: &BookRow) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO books
          (id, title, author, description, cover_path, file_path, genre, pages,
           format, source_format, render_format, source_file_path, source_sha256, conversion_version, preparation_state, preparation_error, status, progress, current_cfi, created_at, updated_at, updated_by_device)
@@ -806,7 +807,7 @@ fn upsert_book_source(tx: &Transaction, id: &str, r: &BookRow) -> AppResult<()> 
 }
 
 fn upsert_custom_font(tx: &Transaction, id: &str, r: &CustomFontRow) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO custom_fonts
            (id, family_name, file_name, format, file_size, created_at, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
@@ -833,7 +834,7 @@ fn upsert_custom_font(tx: &Transaction, id: &str, r: &CustomFontRow) -> AppResul
 
 fn upsert_setting(tx: &Transaction, book_id: Option<&str>, r: &SettingRow) -> AppResult<()> {
     match book_id {
-        None => tx.execute(
+        None => tx.execute_cached(
             "INSERT INTO settings (key, value, updated_at, updated_by_device)
              VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT(key) DO UPDATE SET value=excluded.value,
@@ -842,7 +843,7 @@ fn upsert_setting(tx: &Transaction, book_id: Option<&str>, r: &SettingRow) -> Ap
                  < (excluded.updated_at, excluded.updated_by_device)",
             params![r.key, r.value, r.updated_at, r.updated_by_device],
         )?,
-        Some(book_id) => tx.execute(
+        Some(book_id) => tx.execute_cached(
             "INSERT INTO book_settings (book_id, key, value, updated_at, updated_by_device)
              VALUES (?1, ?2, ?3, ?4, ?5)
              ON CONFLICT(book_id, key) DO UPDATE SET value=excluded.value,
@@ -856,7 +857,7 @@ fn upsert_setting(tx: &Transaction, book_id: Option<&str>, r: &SettingRow) -> Ap
 }
 
 fn insert_book_asset(tx: &Transaction, id: &str, row: &BookAssetRow) -> AppResult<()> {
-    let inserted = tx.execute(
+    let inserted = tx.execute_cached(
         "INSERT OR IGNORE INTO book_assets (
              id, book_id, role, format, relative_path, content_sha256,
              byte_size, source_sha256, pipeline, pipeline_version,
@@ -887,7 +888,7 @@ fn insert_book_asset(tx: &Transaction, id: &str, row: &BookAssetRow) -> AppResul
         ],
     )?;
     if inserted > 0 {
-        tx.execute(
+        tx.execute_cached(
             "INSERT INTO book_asset_local_state (
                  asset_id, availability, verified_at, error_code, updated_at
              ) VALUES (?1, 'remote_only', NULL, NULL, ?2)",
@@ -898,7 +899,7 @@ fn insert_book_asset(tx: &Transaction, id: &str, row: &BookAssetRow) -> AppResul
 }
 
 fn upsert_highlight(tx: &Transaction, id: &str, r: &HighlightRow) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO highlights
          (id, book_id, cfi_range, color, text_content,
           created_at, updated_at, updated_by_device)
@@ -932,7 +933,7 @@ fn upsert_highlight(tx: &Transaction, id: &str, r: &HighlightRow) -> AppResult<(
 /// source snapshot predates the merge, so whatever is already under that id
 /// locally is newer by construction.
 fn insert_legacy_bookmark_as_note(tx: &Transaction, id: &str, r: &BookmarkRow) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "INSERT OR IGNORE INTO notes
          (id, book_id, anchor_kind, normalized_word, scope, location, selected_text,
           content, content_format, created_at, updated_at, updated_by_device)
@@ -956,7 +957,7 @@ fn insert_legacy_bookmark_as_note(tx: &Transaction, id: &str, r: &BookmarkRow) -
 /// present the local copy is the same review, so there is nothing to update
 /// and nothing lost by skipping it.
 fn insert_vocab_review_log(tx: &Transaction, id: &str, r: &VocabReviewLogRow) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "INSERT OR IGNORE INTO vocab_review_log
          (id, vocab_word_id, reviewed_at, rating, state_before, stability_before,
           difficulty_before, elapsed_days, scheduled_days, fsrs_version,
@@ -994,7 +995,7 @@ fn insert_vocab_review_log(tx: &Transaction, id: &str, r: &VocabReviewLogRow) ->
 /// adopts a peer's repaired `definition` wholesale still ends up with the
 /// long text that definition displaced.
 fn upsert_vocab(tx: &Transaction, id: &str, r: &VocabRow) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO vocab_words
          (id, book_id, word, definition, context_sentence, context_explanation, cfi,
           mastery, mastery_source, mastery_reason, review_count, next_review_at,
@@ -1071,9 +1072,9 @@ fn upsert_note(tx: &Transaction, id: &str, r: &NoteRow) -> AppResult<()> {
         // Detachment is an invariant imposed by the parent tombstone, not a
         // competing note edit. Enforce it even when the local note has a newer
         // LWW tuple (for example after replaying data from an older client).
-        tx.execute("UPDATE notes SET book_id = NULL WHERE id = ?1", params![id])?;
+        tx.execute_cached("UPDATE notes SET book_id = NULL WHERE id = ?1", params![id])?;
     }
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO notes
          (id, book_id, anchor_kind, normalized_word, scope, location, selected_text,
           content, content_format, created_at, updated_at, updated_by_device)
@@ -1115,7 +1116,7 @@ fn upsert_word_mark(tx: &Transaction, id: &str, r: &WordMarkRow) -> AppResult<()
     {
         return Ok(());
     }
-    tx.execute(
+    tx.execute_cached(
         "DELETE FROM _tombstones WHERE entity = ?1 AND id = ?2",
         params![merge::entity::WORD_MARK, id],
     )?;
@@ -1127,7 +1128,7 @@ fn upsert_word_mark(tx: &Transaction, id: &str, r: &WordMarkRow) -> AppResult<()
             |row| row.get(0),
         )
         .optional()?;
-    let changed = tx.execute(
+    let changed = tx.execute_cached(
         "INSERT INTO word_mark_rules
          (id, book_id, normalized_word, display_word, match_mode, color, enabled,
           created_at, updated_at, updated_by_device)
@@ -1158,7 +1159,7 @@ fn upsert_word_mark(tx: &Transaction, id: &str, r: &WordMarkRow) -> AppResult<()
         .as_deref()
         .is_some_and(|prior_id| prior_id != id);
     if repaired_legacy_id {
-        tx.execute(
+        tx.execute_cached(
             "UPDATE word_mark_rules SET id = ?1
              WHERE book_id = ?2 AND normalized_word = ?3 AND match_mode = ?4",
             params![id, r.book_id, r.normalized_word, r.match_mode],
@@ -1179,7 +1180,7 @@ fn upsert_word_mark(tx: &Transaction, id: &str, r: &WordMarkRow) -> AppResult<()
             false,
         )?;
     } else if changed > 0 {
-        tx.execute(
+        tx.execute_cached(
             "UPDATE word_mark_exceptions
              SET excluded = 0, updated_at = ?2, updated_by_device = ?3
              WHERE rule_id = ?1
@@ -1210,7 +1211,7 @@ fn upsert_word_mark_exception(
         }
         _ => (r.excluded, r.updated_at, r.updated_by_device.clone()),
     };
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO word_mark_exceptions
          (id, rule_id, book_id, normalized_word, location, excluded,
           created_at, updated_at, updated_by_device)
@@ -1242,7 +1243,7 @@ fn upsert_lookup_occurrence_mark(
     id: &str,
     row: &LookupOccurrenceMarkRow,
 ) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO lookup_occurrence_marks
          (id, book_id, normalized_word, display_word, location, enabled,
           created_at, updated_at, updated_by_device)
@@ -1273,7 +1274,7 @@ fn upsert_auto_highlight_dismissal(
     id: &str,
     r: &AutoHighlightDismissalRow,
 ) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO auto_highlight_dismissals
          (id, book_id, anchor, dismissed, created_at, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -1296,7 +1297,7 @@ fn upsert_auto_highlight_dismissal(
 }
 
 fn upsert_pregloss_feedback(tx: &Transaction, r: &PreglossFeedbackRow) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO pregloss_feedback
          (lemma, sense, known, source, book_id, difficulty, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7)
@@ -1320,7 +1321,7 @@ fn upsert_pregloss_feedback(tx: &Transaction, r: &PreglossFeedbackRow) -> AppRes
 }
 
 fn upsert_collection(tx: &Transaction, id: &str, r: &CollectionRow) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO collections
          (id, name, sort_order, created_at, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -1344,7 +1345,7 @@ fn upsert_collection(tx: &Transaction, id: &str, r: &CollectionRow) -> AppResult
 }
 
 fn upsert_collection_book(tx: &Transaction, r: &CollectionBookRow) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO collection_books
          (collection_id, book_id, created_at, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, ?5)
@@ -1365,7 +1366,7 @@ fn upsert_collection_book(tx: &Transaction, r: &CollectionBookRow) -> AppResult<
 }
 
 fn upsert_book_summary(tx: &Transaction, id: &str, r: &BookSummaryRow) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO book_summaries
          (id, book_id, scope, section_index, section_title, content, language, model,
           source_sha256, created_at, updated_at, user_edited, updated_by_device)
@@ -1397,7 +1398,7 @@ fn upsert_book_summary(tx: &Transaction, id: &str, r: &BookSummaryRow) -> AppRes
 }
 
 fn upsert_chat(tx: &Transaction, id: &str, r: &ChatRow) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO chats
          (id, book_id, title, model, pinned, metadata, created_at, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
@@ -1426,7 +1427,7 @@ fn upsert_chat(tx: &Transaction, id: &str, r: &ChatRow) -> AppResult<()> {
 }
 
 fn insert_chat_message(tx: &Transaction, id: &str, r: &ChatMessageRow) -> AppResult<()> {
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO chat_messages
          (id, chat_id, role, content, context, metadata, created_at, updated_at, updated_by_device)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
@@ -1460,7 +1461,7 @@ fn upsert_replay_state(
     last_event: Option<&str>,
 ) -> AppResult<()> {
     let now = chrono::Utc::now().timestamp_millis();
-    tx.execute(
+    tx.execute_cached(
         "INSERT INTO _replay_state (peer_device, last_snapshot_id, last_event_id, updated_at)
          VALUES (?1, ?2, ?3, ?4)
          ON CONFLICT(peer_device) DO UPDATE SET

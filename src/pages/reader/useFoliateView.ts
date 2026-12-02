@@ -191,6 +191,8 @@ interface UseFoliateViewOptions {
   markerStyleRef: MutableRefObject<Parameters<typeof drawFoliateAnnotation>[1]>;
   wordMarkWordsRef: MutableRefObject<string[]>;
   wordMarkExceptionsRef: MutableRefObject<Set<string>>;
+  /** The reader's mark lists, read once for the whole open (`useFoliateAnnotations`). */
+  ensureMarksLoaded(): Promise<{ rules: WordMarkRule[]; exceptions: WordMarkException[] } | null>;
   autoMarkersRef: MutableRefObject<Map<string, FoliateMarker>>;
   applyAnnotations(reapplyVisible?: boolean): Promise<void>;
   applyPassiveVocabAnnotations(loaded?: { doc: Document; index: number }): void;
@@ -321,6 +323,7 @@ export function useFoliateView({
   markerStyleRef,
   wordMarkWordsRef,
   wordMarkExceptionsRef,
+  ensureMarksLoaded,
   autoMarkersRef,
   applyAnnotations,
   applyPassiveVocabAnnotations,
@@ -432,16 +435,14 @@ export function useFoliateView({
       );
       logReaderDiagnostic("reader.env", JSON.stringify(readerEnvironmentSnapshot()));
       if (openedCapabilities.supportsWordMarkers && bookId) {
-        const [rules, exceptions] = await Promise.all([
-          invoke<WordMarkRule[]>("list_word_marks", { bookId }).catch((error) => {
-            logIgnoredError("reader.load-word-marks", error);
-            return [];
-          }),
-          invoke<WordMarkException[]>("list_word_mark_exceptions", { bookId }).catch((error) => {
-            logIgnoredError("reader.load-word-mark-exceptions", error);
-            return [];
-          }),
-        ]);
+        // The mark store's first read, which the first paint then reuses:
+        // the lists are read once per open.
+        const marks = await ensureMarksLoaded().catch((error) => {
+          logIgnoredError("reader.load-word-marks", error);
+          return null;
+        });
+        const rules = marks?.rules ?? [];
+        const exceptions = marks?.exceptions ?? [];
         const ruleWords = rules
           .filter((rule) => rule.enabled)
           .map((rule) => rule.normalized_word);

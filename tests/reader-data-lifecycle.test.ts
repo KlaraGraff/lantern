@@ -12,7 +12,7 @@ const bundles = await Promise.all([
   plugins: [{ name: "boundaries", setup(builder) {
     builder.onResolve({ filter: /^(react|@tauri-apps\/api\/core)$|useBooks$/ }, ({ path }) => ({ path, namespace: "mock" }));
     builder.onLoad({ filter: /.*/, namespace: "mock" }, ({ path }) => ({ contents: path === "react"
-      ? "export const {useState,useRef,useCallback,useMemo,useEffect} = globalThis.host;"
+      ? "export const {useState,useRef,useCallback,useMemo,useEffect} = globalThis.host; export const createContext = (value) => ({ value }); export const useContext = (context) => globalThis.host.context ?? context.value;"
       : path.includes("useBooks") ? "export const updateReadingProgress = (...args) => globalThis.host.write(...args);"
         : "export const invoke = globalThis.host.invoke;" }));
   } }],
@@ -25,7 +25,7 @@ function deferred<T>() {
 }
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-function highlightsHost() {
+function highlightsHost(context: unknown = null) {
   const slots: any[] = [];
   const pending: (() => void)[] = [];
   const effects: (() => void)[] = [];
@@ -40,6 +40,7 @@ function highlightsHost() {
     return { index, changed, value: slots[index].value };
   }
   const host = {
+    context,
     useState(initial: any) {
       const index = cursor++;
       if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial;
@@ -186,4 +187,32 @@ test("failed obsolete session cannot overwrite a newer same-book position on ret
   assert.equal(await oldSession.flush(), true);
   assert.equal(oldSession.hasPending(), false);
   assert.deepEqual(h.writes, [["A", 10, "old"], ["A", 40, "new"]]);
+});
+
+test("inside the reader the list follows its mark store and is never read here", async () => {
+  let data: any = null;
+  const listeners = new Set<(next: any) => void>();
+  const reloads: string[] = [];
+  const store = {
+    bookId: "A",
+    get data() { return data; },
+    subscribe(listener: (next: any) => void) { listeners.add(listener); return () => listeners.delete(listener); },
+    async reloadHighlights() { reloads.push("A"); },
+  };
+  const h = highlightsHost({ bookId: "A", store });
+  assert.equal(h.render().highlights.length, 0);
+  data = { highlights: [{ id: "h1" }] };
+  listeners.forEach((listener) => listener(data));
+  h.render();
+  assert.equal(JSON.stringify(h.render().highlights), JSON.stringify([{ id: "h1" }]));
+  h.emit("A");
+  await h.render().refresh();
+  assert.equal(h.requests.length, 0, "no list_highlights of its own");
+  assert.deepEqual(reloads, ["A"]);
+});
+
+test("a panel for another book than the reader's reads for itself", () => {
+  const h = highlightsHost({ bookId: "B", store: null });
+  h.render("A");
+  assert.equal(h.requests.length, 1);
 });
