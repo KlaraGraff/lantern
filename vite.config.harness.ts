@@ -111,20 +111,26 @@ function harnessPlugin(): Plugin {
 
     // Put the harness entry ahead of /src/main.tsx. Module scripts run in
     // document order, so this is what guarantees "collectors first".
-    transformIndexHtml() {
-      return [
-        {
-          tag: "script",
-          attrs: { type: "module", src: "/harness/entry.ts" },
-          injectTo: "head-prepend" as const,
-        },
-      ];
+    // `order: "pre"` injects it before Vite bundles the page, so a production
+    // build (scripts/perf, the startup budget) bundles the harness too.
+    transformIndexHtml: {
+      order: "pre",
+      handler() {
+        return [
+          {
+            tag: "script",
+            attrs: { type: "module", src: "/harness/entry.ts" },
+            injectTo: "head-prepend" as const,
+          },
+        ];
+      },
     },
 
     configureServer(server) {
       const fixtures: Record<string, [string, string]> = {
         "/__harness/book.epub": [
-          resolvePath(here, "tests/fixtures/reader-compat/minimal-deflated.epub"),
+          // HARNESS_EPUB: open another book (a large one, for measuring) instead.
+          process.env.HARNESS_EPUB || resolvePath(here, "tests/fixtures/reader-compat/minimal-deflated.epub"),
           "application/epub+zip",
         ],
         "/__harness/book.pdf": [

@@ -33,6 +33,8 @@ mod import;
 mod mutate;
 mod pdf;
 mod query;
+#[cfg(test)]
+mod perf_probe;
 mod text_headings;
 mod text_prepare;
 pub(crate) mod thumbs;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { collectBoundaryDiagnostic, getFaults, record } from "../harness/collectors.ts";
-import { gate } from "../harness/smoke-gate.mjs";
+import { gate, startupGate, STARTUP_CALL_BUDGET } from "../harness/smoke-gate.mjs";
 
 test("a caught region render crash fails the smoke gate while the root survives", () => {
   const before = getFaults().length;
@@ -51,4 +51,15 @@ test("foreground reader proof fails the gate even if empty chrome throws no erro
   assert.equal(result.failures.length, 1);
   assert.equal(result.failures[0].kind, "reader-not-rendered");
   assert.equal(gate({ errors: [], mode: "reader-visible", readerRendered: true }).failures.length, 0);
+});
+
+test("startup budget counts backend commands, not diagnostic logging, and fails one over", () => {
+  const calls = Array.from({ length: STARTUP_CALL_BUDGET }, () => ({ command: "get_all_settings", at: 0 }));
+  calls.push({ command: "log_webview_warning", at: 0 });
+  assert.equal(startupGate(calls).ok, true);
+  assert.equal(startupGate(calls).count, STARTUP_CALL_BUDGET);
+  calls.push({ command: "list_books", at: 0 });
+  const over = startupGate(calls);
+  assert.equal(over.ok, false);
+  assert.deepEqual(over.tally, { get_all_settings: STARTUP_CALL_BUDGET, list_books: 1 });
 });
