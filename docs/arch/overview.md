@@ -323,6 +323,10 @@ The watcher also handles:
 - **iCloud placeholders** — `.icloud` files that indicate the real file is evicted. The watcher calls `trigger_download_file` to request iCloud download and skips to the next tick.
 - **Peer discovery** — new `.jsonl` files in the logs directory mean a new device has joined.
 
+### 5.8 Export and import between devices
+
+`sync::transfer` (settings → 书库与同步 → 导出与导入) bridges devices that share no sync folder. An export is a `.lantern` zip holding `manifest.json` (with the `sync::compat` `v` / `min_reader`), a full `Snapshot` (`dump_state`), covers, imported fonts and, optionally, the book files. An import merges it through `Snapshot::apply_peer` under a peer id derived from (importer, source device); with sync on the snapshot is also written to `logs/<derived>.snapshot.json`, so every device in the group reads it as one more peer. The importer is that file's only writer (`owned_sync_files`); it stays in the folder until a newer import from the same source replaces it or this device leaves sync (`remove_owned_imports`). Deleting it earlier strands a member that has not read it yet — see `sync/snapshot/import_probe.rs`.
+
 ## 6. Boot sequence
 
 ```
