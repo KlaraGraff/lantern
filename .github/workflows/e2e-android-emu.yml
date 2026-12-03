@@ -203,6 +203,31 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash scripts/e2e-android-smoke.sh "$RUNNER_TEMP/apk/lantern-x86_64.apk" "$RUNNER_TEMP/seed" "${{ steps.assets.outputs.dir }}/pride.epub" "$RUNNER_TEMP/e2e-android"
+      # Artifacts cannot be downloaded from where the probe is read, so the
+      # report, the filtered logs and the key screenshots go into the log.
+      - name: Print the results into the log
+        if: always()
+        shell: bash
+        run: |
+          dir="$RUNNER_TEMP/e2e-android"
+          cat "$dir/android-report.json" 2>/dev/null || echo "no report"
+          for name in android-report.json logcat-filtered.txt lantern-log.txt first-launch-log.txt first-launch-files.txt picker-action.txt install.txt \
+            android-first-launch.png android-launch.png android-shelf.png android-glass.png android-reader.png android-reader-word-card.png \
+            android-reader-chrome.png android-settings-root.png android-picker.png android-after-back.png; do
+            f="$dir/$name"
+            [ -f "$f" ] || continue
+            if [[ "$name" == *.png ]]; then
+              python3 -c 'import sys; from PIL import Image' 2>/dev/null && python3 - "$f" <<'PY' || true
+          import sys
+          from PIL import Image
+          im = Image.open(sys.argv[1]); im.thumbnail((540, 1200)); im.convert("RGB").save(sys.argv[1] + ".jpg", quality=70)
+          PY
+              [ -f "$f.jpg" ] && f="$f.jpg"
+            fi
+            echo "E2E-FILE $name"
+            base64 -w 4000 "$f"
+            echo "E2E-END"
+          done
       - if: always()
         uses: actions/upload-artifact@v4
         with:
