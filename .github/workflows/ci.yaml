@@ -122,6 +122,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          # Only main saves; PRs read main's copy (one 1.6 GB cache, not one per PR).
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # Tauri 2 on Linux needs webkit2gtk and friends even for `cargo check`
       # because tauri-runtime-wry links against them. cache-apt-pkgs-action
       # caches the *installed filesystem* (not just the .debs), so a cache

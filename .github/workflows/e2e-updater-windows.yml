@@ -54,6 +54,7 @@ jobs:
           workspaces: src-tauri -> target
           # Shared with warm-caches.yml, which saves it on main for every PR.
           shared-key: e2e-debug
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Packaging the NSIS installer downloads NSIS and its Tauri plugin; pdfium
       # is fetched by build.rs. Both are restored from the cache instead.

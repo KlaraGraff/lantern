@@ -54,6 +54,7 @@ jobs:
         with:
           workspaces: src-tauri -> target
           shared-key: e2e-ios
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: command -v xcodegen || brew install xcodegen
       - run: npm ci
       - uses: ./.github/actions/test-assets
