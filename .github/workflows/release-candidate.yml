@@ -75,6 +75,47 @@ jobs:
       - run: cargo test --all-features sync
       - run: cargo test --all-features --lib large_log_ -- --ignored
 
+  # 「旧版读新版」: the previous release tag's sync reading code reads the
+  # samples the current code writes. G1 provides the script; until it exists
+  # this row says "not wired yet" instead of passing silently.
+  #   node scripts/check-old-reads-new.mjs <previous tag>
+  old-reads-new:
+    name: Previous release reads this commit's sync files
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      wired: ${{ steps.find.outputs.wired }}
+      previous: ${{ steps.find.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Find the script and the previous release tag
+        id: find
+        run: |
+          previous=$(git tag --list 'v*' --sort=-v:refname | grep -v -- - | head -1)
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          if [ -f scripts/check-old-reads-new.mjs ]; then echo "wired=true" >> "$GITHUB_OUTPUT"; else echo "wired=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.find.outputs.wired == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: steps.find.outputs.wired == 'true'
+        uses: dtolnay/rust-toolchain@stable
+      - if: steps.find.outputs.wired == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - if: steps.find.outputs.wired == 'true'
+        name: Install system dependencies (cached)
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.0
+        timeout-minutes: 5
+        with:
+          packages: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+          version: 1.0
+      - if: steps.find.outputs.wired == 'true'
+        run: node scripts/check-old-reads-new.mjs "${{ steps.find.outputs.previous }}"
+
   summary:
     name: Result table
     needs:
@@ -88,6 +129,7 @@ jobs:
       - updater-windows
       - ios-simulator
       - sync
+      - old-reads-new
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -111,14 +153,24 @@ jobs:
             ["sync", "同步测试（含样本兼容）", "Linux"],
           ];
           const mark = { success: "✅ 通过", failure: "❌ 失败", cancelled: "⏹ 取消", skipped: "⏭ 跳过" };
+          // Until G1's script exists the job passes without checking anything;
+          // the table must not count that as a pass.
+          const old = needs["old-reads-new"];
+          const pending = ["| 安卓模拟器 | Android | ⏳ 未接入（安卓工程建好后加） |", "| 两台设备同步互通 | — | ⏳ 未接入（G4 每晚任务） |"];
+          if (old?.outputs?.wired === "true") {
+            rows.push(["old-reads-new", `旧版（${old.outputs.previous}）读新版同步文件`, "Linux"]);
+          } else if (old?.result === "success") {
+            pending.push("| 旧版读新版同步文件 | Linux | ⏳ 未接入（等 G1 的脚本） |");
+          } else {
+            rows.push(["old-reads-new", "旧版读新版同步文件", "Linux"]);
+          }
           const lines = [
             "## 发版候选检查",
             "",
             "| 检查 | 平台 | 结果 |",
             "|---|---|---|",
             ...rows.map(([id, name, os]) => `| ${name} | ${os} | ${mark[needs[id]?.result] ?? needs[id]?.result ?? "?"} |`),
-            "| 安卓模拟器 | Android | ⏳ 未接入（安卓工程建好后加） |",
-            "| 两台设备同步互通 | — | ⏳ 未接入（G4 每晚任务） |",
+            ...pending,
             "",
           ];
           const failed = rows.filter(([id]) => needs[id]?.result !== "success");
