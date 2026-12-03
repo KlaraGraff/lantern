@@ -1,35 +1,39 @@
 #!/bin/bash
-# Self-hosted macOS runner for KlaraGraff/lantern on maple's Mac.
+# Self-hosted macOS runners on maple's Mac, one per repository, all inside one
+# separate standard account.
 #
-# Run it as maple (an admin), from the repository checkout, never with sudo:
-#   bash scripts/mac-runner/setup.sh install    # one time; asks for your Mac password
-#   bash scripts/mac-runner/setup.sh stop       # Mac jobs go back to GitHub's Macs
-#   bash scripts/mac-runner/setup.sh start      # Mac jobs come to this Mac again
-#   bash scripts/mac-runner/setup.sh status
-#   bash scripts/mac-runner/setup.sh uninstall  # unregister, optionally delete the account
+# Run as maple (an admin), never with sudo. REPO is owner/name; with none given
+# the command acts on every repository already installed (install: lantern).
+#   bash setup.sh install [REPO...]   # asks for your Mac password once
+#   bash setup.sh start   [REPO...]   # that repo's Mac jobs come to this Mac
+#   bash setup.sh stop    [REPO...]   # that repo's Mac jobs go back to GitHub's Macs
+#   bash setup.sh status
+#   bash setup.sh uninstall [REPO...] # unregister; with no REPO, can delete the account
 #
-# What it sets up (docs/guide/mac-runner.md has the why):
-# - a separate standard account `lantern-ci` (not an admin) that owns the runner,
-#   so jobs cannot read maple's files; maple's home is closed to other accounts;
-# - the runner registered to this one repository only, label `lantern-mac`,
-#   one job at a time, at lower CPU priority;
-# - a root-owned guard that fails any job that is not this repository's own
-#   (fork pull requests above all) before its first step;
-# - the repository setting that holds fork pull requests' workflows until
-#   maple approves them;
-# - the runner starts inside Terminal in lantern-ci's own login session, so
+# What it sets up (lantern's docs/guide/mac-runner.md has the why):
+# - a separate standard account `lantern-ci` (not an admin) that owns the
+#   runners, so jobs cannot read maple's files; maple's home is closed;
+# - for each repository, a runner registered to that repository only, labels
+#   `maple-mac` and `<name>-mac`;
+# - for each repository, a root-owned guard (guard.sh) that fails any job that
+#   is not that repository's own (fork pull requests above all) before its
+#   first step, and lets only one job run on the whole Mac at a time;
+# - for each public repository, the setting that holds fork pull requests'
+#   workflows until maple approves them;
+# - the repository variable MAC_RUNNER (`self` / `hosted`), which the
+#   workflows read to pick this Mac or GitHub's;
+# - the runners start inside Terminal in lantern-ci's own login session, so
 #   test windows open there and never on maple's screen.
 set -euo pipefail
 
-REPO=KlaraGraff/lantern
 CI_USER=lantern-ci
 CI_HOME=/Users/$CI_USER
-RUNNER_DIR=$CI_HOME/actions-runner
-LABEL=lantern-mac
-GUARD=/usr/local/libexec/lantern-runner-guard.sh
+RUNNERS=$CI_HOME/runners
+LIBEXEC=/usr/local/libexec/maple-mac-ci
 LAUNCHER=$CI_HOME/lantern-runner.command
 AGENT=$CI_HOME/Library/LaunchAgents/dev.lantern.runner.plist
 HERE=$(cd "$(dirname "$0")" && pwd)
+cd / # sudo -u lantern-ci cannot enter maple's home, so never run from there
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\n!! %s\n' "$*" >&2; exit 1; }
@@ -41,28 +45,28 @@ need_maple() {
 }
 
 ci_uid() { id -u "$CI_USER" 2>/dev/null; }
+slug() { echo "$1" | tr '/' '_'; }                       # KlaraGraff/lantern -> KlaraGraff_lantern
+dir_of() { echo "$RUNNERS/$(slug "$1")"; }
+label_of() { echo "${1#*/}" | tr '[:upper:]' '[:lower:]' | tr '_' '-'; } # XL_Translator -> xl-translator
+installed_repos() { sudo find "$RUNNERS" -mindepth 2 -maxdepth 2 -name .repo -exec cat {} \; 2>/dev/null || true; }
+any_listener() { pgrep -u "$CI_USER" -f Runner.Listener >/dev/null 2>&1; }
 
-runner_running() { pgrep -u "$CI_USER" -f Runner.Listener >/dev/null 2>&1; }
-
-set_route() { # self | hosted
-  gh variable set MAC_RUNNER --repo "$REPO" --body "$1" >/dev/null
-  echo "Mac 检查现在走：$([ "$1" = self ] && echo '这台 Mac' || echo 'GitHub 的 Mac')"
+set_route() { # repo self|hosted
+  gh variable set MAC_RUNNER --repo "$1" --body "$2" >/dev/null
+  echo "  $1 的 Mac 检查现在走：$([ "$2" = self ] && echo '这台 Mac' || echo 'GitHub 的 Mac')"
 }
 
-install_runner() {
-  need_maple
-  echo "会问一次你的 Mac 开机密码（sudo）。"
-  sudo -v
-
-  say "1/8 建普通账户 $CI_USER（不是管理员）"
+make_account() {
+  say "建普通账户 $CI_USER（不是管理员）"
   if ci_uid >/dev/null; then
-    echo "已存在，跳过。"
+    echo "  已存在，跳过。"
   else
+    local pw1 pw2
     while :; do
-      read -r -s -p "给 $CI_USER 设一个登录密码（之后切换账户要用）：" pw1; echo
-      read -r -s -p "再输一次：" pw2; echo
+      read -r -s -p "  给 $CI_USER 设一个登录密码（之后切换账户要用）：" pw1; echo
+      read -r -s -p "  再输一次：" pw2; echo
       [ -n "$pw1" ] && [ "$pw1" = "$pw2" ] && break
-      echo "两次不一致或为空，重来。"
+      echo "  两次不一致或为空，重来。"
     done
     sudo sysadminctl -addUser "$CI_USER" -fullName "Lantern CI" -home "$CI_HOME" -password "$pw1" 2>&1 | grep -v '^$' || true
     unset pw1 pw2
@@ -72,27 +76,22 @@ install_runner() {
   if dseditgroup -o checkmember -m "$CI_USER" admin >/dev/null 2>&1; then
     die "$CI_USER 在管理员组里，停止。"
   fi
+  sudo -u "$CI_USER" mkdir -p "$RUNNERS"
 
-  say "2/8 你的主目录改成只有你能进"
+  say "你的主目录改成只有你能进"
   chmod go-rwx "$HOME"
   ls -ld "$HOME"
 
-  say "3/8 两份测试专用钥匙复制给 $CI_USER（只有它自己能读）"
-  for f in .lantern-e2e-key .lantern-webdav-test; do
-    if [ -f "$HOME/$f" ]; then
-      sudo install -m 600 -o "$CI_USER" -g staff "$HOME/$f" "$CI_HOME/$f"
-      echo "  $f"
-    fi
-  done
-
-  say "4/8 补工作流要用的工具"
+  say "补工作流要用的工具"
   command -v xcodegen >/dev/null || brew install xcodegen
+}
 
-  say "5/8 下载 GitHub 官方运行器"
+fetch_runner() { # -> path of a verified tarball in a world-readable /tmp dir
   local ver url tmp sha want
   ver=$(gh api repos/actions/runner/releases/latest --jq .tag_name | sed 's/^v//')
   url="https://github.com/actions/runner/releases/download/v$ver/actions-runner-osx-arm64-$ver.tar.gz"
-  tmp=$(mktemp -d /tmp/lantern-runner.XXXXXX) # not $TMPDIR: lantern-ci cannot enter maple's private temp folder
+  # Not $TMPDIR: lantern-ci cannot enter maple's private temp folder.
+  tmp=$(mktemp -d /tmp/maple-mac-ci.XXXXXX)
   chmod 755 "$tmp"
   curl -fsSL "$url" -o "$tmp/runner.tgz"
   chmod 644 "$tmp/runner.tgz"
@@ -101,48 +100,80 @@ install_runner() {
   sha=$(shasum -a 256 "$tmp/runner.tgz" | cut -d' ' -f1)
   if [ -n "$want" ]; then
     [ "$sha" = "$want" ] || die "下载的运行器校验不对（$sha ≠ $want），停止。"
-    echo "  v$ver，校验通过"
+    echo "  运行器 v$ver，校验通过" >&2
   else
-    echo "  v$ver（发布说明里没找到校验值，已从 github.com 官方地址下载）"
+    echo "  运行器 v$ver（发布说明里没找到校验值，已从 github.com 官方地址下载）" >&2
   fi
-  sudo -u "$CI_USER" mkdir -p "$RUNNER_DIR"
-  sudo -u "$CI_USER" tar xzf "$tmp/runner.tgz" -C "$RUNNER_DIR"
-  rm -rf "$tmp"
+  echo "$tmp/runner.tgz"
+}
 
-  say "6/8 只注册到 $REPO 这一个仓库"
-  local token name
-  token=$(gh api -X POST "repos/$REPO/actions/runners/registration-token" --jq .token)
-  name=$(scutil --get LocalHostName)
-  sudo -u "$CI_USER" -H bash -c "cd '$RUNNER_DIR' && ./config.sh --unattended --replace \
-    --url 'https://github.com/$REPO' --token '$token' --name '$name' --labels '$LABEL' --work _work" |
-    grep -v -i token || true
+add_repo() { # repo tarball
+  local repo=$1 tgz=$2 dir label name token vis guard
+  dir=$(dir_of "$repo")
+  label=$(label_of "$repo")-mac
+  name="$(scutil --get LocalHostName)-$(label_of "$repo")"
+  say "$repo：只注册到这一个仓库（标签 maple-mac、$label）"
+  vis=$(gh api "repos/$repo" --jq .visibility) || die "读不到 $repo。"
 
-  say "7/8 装守门脚本，打开「外部贡献者的工作流需批准」"
-  sudo mkdir -p "$(dirname "$GUARD")"
-  sudo install -m 755 -o root -g wheel "$HERE/guard.sh" "$GUARD"
-  sudo -u "$CI_USER" touch "$RUNNER_DIR/.env"
-  if ! sudo grep -q ACTIONS_RUNNER_HOOK_JOB_STARTED "$RUNNER_DIR/.env"; then
-    echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD" | sudo -u "$CI_USER" tee -a "$RUNNER_DIR/.env" >/dev/null
+  if sudo test -e "$dir/.runner"; then
+    echo "  已注册，跳过注册。"
+  else
+    sudo -u "$CI_USER" mkdir -p "$dir"
+    sudo -u "$CI_USER" tar xzf "$tgz" -C "$dir"
+    token=$(gh api -X POST "repos/$repo/actions/runners/registration-token" --jq .token)
+    sudo -u "$CI_USER" -H bash -c "cd '$dir' && ./config.sh --unattended --replace \
+      --url 'https://github.com/$repo' --token '$token' --name '$name' \
+      --labels 'maple-mac,$label' --work _work" | grep -v -i token || true
+    sudo test -e "$dir/.runner" || die "$repo 注册失败。"
   fi
-  gh api -X PUT "repos/$REPO/actions/permissions/fork-pr-contributor-approval" \
-    -f approval_policy=all_external_contributors >/dev/null &&
-    echo "  已设为：所有外部贡献者都要你批准" ||
-    echo "  !! 没设成，请到仓库 Settings → Actions → General 选「Require approval for all external contributors」"
+  echo "$repo" | sudo -u "$CI_USER" tee "$dir/.repo" >/dev/null
 
-  say "8/8 登录 $CI_USER 时自动在它自己的终端里启动运行器"
+  guard="$LIBEXEC/guard-$(slug "$repo").sh"
+  sudo mkdir -p "$LIBEXEC"
+  sed "s|__REPO__|$repo|" "$HERE/guard.sh" | sudo tee "$guard" >/dev/null
+  sudo install -m 755 -o root -g wheel "$HERE/release.sh" "$LIBEXEC/release.sh"
+  sudo chown root:wheel "$guard"
+  sudo chmod 755 "$guard"
+  sudo -u "$CI_USER" touch "$dir/.env"
+  sudo -u "$CI_USER" sed -i '' '/^ACTIONS_RUNNER_HOOK_JOB_/d' "$dir/.env"
+  printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=%s\nACTIONS_RUNNER_HOOK_JOB_COMPLETED=%s\n' "$guard" "$LIBEXEC/release.sh" |
+    sudo -u "$CI_USER" tee -a "$dir/.env" >/dev/null
+  echo "  守门脚本：$guard"
+
+  if [ "$vis" = public ]; then
+    if gh api -X PUT "repos/$repo/actions/permissions/fork-pr-contributor-approval" \
+      -f approval_policy=all_external_contributors >/dev/null 2>&1; then
+      echo "  公开仓库：外部贡献者的工作流一律要你批准"
+    else
+      echo "  !! 没设成：请到 $repo 的 Settings → Actions → General 选「Require approval for all external contributors」"
+    fi
+  else
+    echo "  私有仓库：外人看不到也提不了 PR"
+  fi
+  gh variable get MAC_RUNNER --repo "$repo" >/dev/null 2>&1 || set_route "$repo" hosted
+}
+
+write_launcher() {
+  say "登录 $CI_USER 时自动在它自己的终端里启动全部运行器"
   sudo -u "$CI_USER" tee "$LAUNCHER" >/dev/null <<'CMD'
 #!/bin/bash
-# Lantern runner. Runs in Terminal so that macOS's screen-recording and
-# accessibility grants to Terminal cover the window tests' screenshots.
-cd "$HOME/actions-runner" || exit 1
+# Starts every runner in ~/runners. Runs in Terminal so that macOS's
+# screen-recording, accessibility and automation grants to Terminal cover the
+# window tests.
 if [ ! -f "$HOME/.lantern-runner-granted" ]; then
-  echo "第一次启动：如果弹出「屏幕录制」「辅助功能」「自动化」授权，全部点允许。"
-  screencapture -x /tmp/lantern-runner-probe.png || true
+  echo "第一次启动：弹出「屏幕录制」「辅助功能」「自动化」授权时全部点允许。"
+  screencapture -x /tmp/maple-mac-ci-probe.png || true
   osascript -e 'tell application "System Events" to get name of first process' >/dev/null || true
   touch "$HOME/.lantern-runner-granted"
 fi
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
-exec nice -n 10 ./run.sh
+rm -rf /tmp/maple-mac-ci.lock # nothing runs yet, so any lock is left from before
+for dir in "$HOME"/runners/*/; do
+  [ -f "$dir/.runner" ] || continue
+  echo "启动 $(cat "$dir/.repo" 2>/dev/null || basename "$dir")"
+  (cd "$dir" && exec nice -n 5 ./run.sh) &
+done
+wait
 CMD
   sudo chmod 755 "$LAUNCHER"
   sudo -u "$CI_USER" mkdir -p "$(dirname "$AGENT")"
@@ -157,71 +188,116 @@ CMD
   <key>RunAtLoad</key><true/>
 </dict></plist>
 PLIST
+}
+
+remove_legacy() { # the first draft kept lantern's runner in ~/actions-runner
+  local old=$CI_HOME/actions-runner token
+  sudo test -e "$old/.runner" || return 0
+  say "移走旧位置的 lantern 运行器"
+  token=$(gh api -X POST repos/KlaraGraff/lantern/actions/runners/remove-token --jq .token)
+  sudo -u "$CI_USER" -H bash -c "cd '$old' && ./config.sh remove --token '$token'" | grep -v -i token || true
+  sudo rm -rf "$old"
+  sudo rm -f /usr/local/libexec/lantern-runner-guard.sh
+}
+
+install_runners() {
+  need_maple
+  # macOS ships bash 3.2: plain word lists, no arrays (repo names have no spaces)
+  local repos=${*:-KlaraGraff/lantern} tgz r
+  echo "会问一次你的 Mac 开机密码（sudo）。"
+  sudo -v
+  make_account
+
+  if [ -f "$HOME/.lantern-e2e-key" ] || [ -f "$HOME/.lantern-webdav-test" ]; then
+    say "Lantern 的两份测试专用钥匙复制给 $CI_USER（只有它自己能读）"
+    for r in .lantern-e2e-key .lantern-webdav-test; do
+      [ -f "$HOME/$r" ] && sudo install -m 600 -o "$CI_USER" -g staff "$HOME/$r" "$CI_HOME/$r" && echo "  $r"
+    done
+  fi
+
+  say "下载 GitHub 官方运行器"
+  tgz=$(fetch_runner)
+  remove_legacy
+  for r in $repos; do add_repo "$r" "$tgz"; done
+  rm -rf "$(dirname "$tgz")"
+  write_launcher
 
   cat <<EOF
 
 装好了。最后一步要你手动做一次（约 2 分钟）：
-  1. 点屏幕右上角菜单栏的用户名/快速切换图标 → 选「Lantern CI」，输入刚设的密码。
+  1. 点屏幕右上角菜单栏的用户图标 → 选「Lantern CI」，输入刚设的密码。
      第一次登录会有欢迎向导，一路「以后」「跳过」即可（不用登录 Apple 账户）。
   2. 终端会自动打开并启动运行器；弹出的「屏幕录制」「辅助功能」「自动化」授权全部点允许。
      如果提示要重开终端才生效：关掉终端，在 Lantern CI 的主目录里双击 lantern-runner.command。
-  3. 再从菜单栏切回你自己的账户。Lantern CI 留在后台登录着，测试窗口都开在它那边，不会出现在你屏幕上。
-  （电脑重启后要再这样切换登录一次；没登录时运行器离线，我会把 Mac 检查改回 GitHub 的 Mac。）
-
-切回来后运行：bash scripts/mac-runner/setup.sh start
+  3. 再从菜单栏切回你自己的账户。Lantern CI 留在后台登录着，测试窗口都开在它那边。
+  （电脑重启后要再切换登录一次；没登录时运行器离线，Mac 检查要切回 GitHub 的 Mac。）
 EOF
 }
 
-start_runner() {
+start_runners() {
   need_maple
-  local uid
+  local uid repos=${*:-$(installed_repos)} r
   uid=$(ci_uid) || die "还没安装，先运行 install。"
-  if ! runner_running; then
+  if ! any_listener; then
     sudo launchctl asuser "$uid" sudo -u "$CI_USER" /usr/bin/open -a Terminal "$LAUNCHER" 2>/dev/null ||
       die "Lantern CI 账户现在没登录：从菜单栏切换登录一次再回来。"
-    sleep 8
+    sleep 10
   fi
-  runner_running || die "运行器没起来：切到 Lantern CI 看终端窗口里的报错。"
-  set_route self
+  any_listener || die "运行器没起来：切到 Lantern CI 看终端窗口里的报错。"
+  for r in $repos; do set_route "$r" self; done
 }
 
-stop_runner() {
+stop_runners() {
   need_maple
-  set_route hosted
-  if ci_uid >/dev/null && runner_running; then
+  local repos=${*:-$(installed_repos)} r
+  for r in $repos; do set_route "$r" hosted; done
+  if [ $# -eq 0 ] && ci_uid >/dev/null && any_listener; then
     sudo pkill -INT -u "$CI_USER" -f Runner.Listener || true
-    echo "运行器已停。"
+    echo "运行器已全部停下。"
   fi
 }
 
-status_runner() {
+status_runners() {
   need_maple
-  echo "本机进程：$(runner_running && echo 在跑 || echo 没在跑)"
-  echo "GitHub 看到的：$(gh api "repos/$REPO/actions/runners" --jq '.runners[] | "\(.name) \(.status) busy=\(.busy)"' 2>/dev/null || echo '查不到')"
-  echo "Mac 检查走：$(gh variable get MAC_RUNNER --repo "$REPO" 2>/dev/null || echo '未设（GitHub 的 Mac）')"
+  local r
+  echo "本机：$(any_listener && echo "在跑（$(pgrep -u "$CI_USER" -f Runner.Listener | wc -l | tr -d ' ') 个）" || echo 没在跑)"
+  while read -r r; do
+    [ -n "$r" ] || continue
+    echo "$r：GitHub 看到 $(gh api "repos/$r/actions/runners" --jq '[.runners[] | "\(.status) busy=\(.busy)"] | join(", ")' 2>/dev/null || echo '查不到')；Mac 检查走 $(gh variable get MAC_RUNNER --repo "$r" 2>/dev/null || echo '未设')"
+  done < <(installed_repos)
 }
 
-uninstall_runner() {
+uninstall_runners() {
   need_maple
-  stop_runner
-  if [ -x "$RUNNER_DIR/config.sh" ]; then
-    local token
-    token=$(gh api -X POST "repos/$REPO/actions/runners/remove-token" --jq .token)
-    sudo -u "$CI_USER" -H bash -c "cd '$RUNNER_DIR' && ./config.sh remove --token '$token'" | grep -v -i token || true
-  fi
-  sudo rm -f "$AGENT" "$GUARD"
-  read -r -p "连同 $CI_USER 账户和它的全部文件一起删掉？[y/N] " yn
-  if [ "$yn" = y ] || [ "$yn" = Y ]; then
-    sudo sysadminctl -deleteUser "$CI_USER"
+  local repos=${*:-$(installed_repos)} r dir token all=
+  [ $# -gt 0 ] || all=1
+  for r in $repos; do
+    set_route "$r" hosted
+    dir=$(dir_of "$r")
+    if sudo test -x "$dir/config.sh"; then
+      token=$(gh api -X POST "repos/$r/actions/runners/remove-token" --jq .token)
+      sudo -u "$CI_USER" -H bash -c "cd '$dir' && ./config.sh remove --token '$token'" | grep -v -i token || true
+      sudo rm -rf "$dir"
+    fi
+    sudo rm -f "$LIBEXEC/guard-$(slug "$r").sh"
+  done
+  if [ -n "$all" ]; then
+    sudo pkill -INT -u "$CI_USER" -f Runner.Listener 2>/dev/null || true
+    sudo rm -f "$AGENT"
+    sudo rm -rf "$LIBEXEC"
+    read -r -p "连同 $CI_USER 账户和它的全部文件一起删掉？[y/N] " yn
+    if [ "$yn" = y ] || [ "$yn" = Y ]; then sudo sysadminctl -deleteUser "$CI_USER"; fi
   fi
   echo "已卸载。"
 }
 
-case "${1:-}" in
-  install) install_runner ;;
-  start) start_runner ;;
-  stop) stop_runner ;;
-  status) status_runner ;;
-  uninstall) uninstall_runner ;;
-  *) sed -n '2,10p' "$0"; exit 1 ;;
+cmd=${1:-}
+shift || true
+case "$cmd" in
+  install) install_runners "$@" ;;
+  start) start_runners "$@" ;;
+  stop) stop_runners "$@" ;;
+  status) status_runners ;;
+  uninstall) uninstall_runners "$@" ;;
+  *) sed -n '2,12p' "$0"; exit 1 ;;
 esac

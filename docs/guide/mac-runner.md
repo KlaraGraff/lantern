@@ -31,7 +31,7 @@ notices sets `MAC_RUNNER=hosted` (`setup.sh stop`, or
 | `runs-on` sends fork PRs to `macos-latest` | workflows | Fork PRs asking for the Mac through normal workflows |
 | Job-started guard (`scripts/mac-runner/guard.sh`, root-owned copy) | the Mac | Any job that is not a push, manual run, schedule, or same-repo PR, even if a PR edited the workflow |
 | Separate standard account `lantern-ci`; maple's home `chmod 700` | the Mac | Jobs reading maple's files; no admin, no sudo |
-| One runner, `nice 10` | the Mac | More than one job at a time; starving maple's apps |
+| One Mac-wide job lock in the guard (`/tmp/maple-mac-ci.lock`, freed by `release.sh`) | the Mac | Two jobs at once, from any of the repositories, photographing each other |
 
 The runner connects out to GitHub; it opens no port and nobody can log in to
 the Mac through it. The two test-only credentials (`.lantern-e2e-key`,
@@ -40,14 +40,24 @@ else of maple's is.
 
 ## Windows stay off maple's screen
 
-The runner runs in `lantern-ci`'s own login session (fast user switching,
+The runners run in `lantern-ci`'s own login session (fast user switching,
 logged in once and left in the background), started inside Terminal so the
 screen-recording and accessibility grants cover the window tests. Test windows
 and the dark-mode toggles of `e2e-window-chrome` happen in that session only.
 After a reboot the account must be logged in again once.
 
+## Other repositories
+
+The same account serves maple's other projects: one runner per repository in
+`~lantern-ci/runners/<owner>_<name>`, each registered to its own repository
+only, labels `maple-mac` and `<name>-mac`, each with its own guard copy, all
+sharing the one-job lock. Their workflows opt in the same way (`MAC_RUNNER`
+variable, fork PRs to GitHub's Macs); their own sessions make that change.
+
 ## Commands
 
-`bash scripts/mac-runner/setup.sh install|start|stop|status|uninstall`, run as
-maple from the checkout (never with sudo). `stop` also points the checks back
-at GitHub; `uninstall` unregisters the runner and can delete the account.
+`bash scripts/mac-runner/setup.sh install|start|stop|status|uninstall [owner/repo ...]`,
+run as maple (never with sudo); with no repository it acts on all installed
+ones (`install` defaults to lantern). `stop` points the checks back at
+GitHub's Macs; `uninstall` with no repository unregisters everything and can
+delete the account.
