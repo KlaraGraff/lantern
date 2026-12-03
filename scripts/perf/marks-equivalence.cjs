@@ -205,7 +205,7 @@ function judge(a, b) {
       : definitions(a).filter((x) => x.clean === w?.glossed || x.glossed === w?.glossed).length >= LIMIT;
     const explained = takesPlace && full;
     const onScreen = (s) => a.glosses.filter((g) => g.kind === "definition" && vocab.get(g.id)?.glossed === s).length;
-    const line = `${w?.word ?? id} (${id}) ${inA.has(k) ? "only incremental" : "only whole"}: screen ${w?.glossed} with glosses / ${w?.clean} without; definitions on screen ${w?.glossed}: ${onScreen(w?.glossed)}, limit ${LIMIT}; words changing screen nearby: ${moved.filter((m) => screens.has(m.glossed) || screens.has(m.clean)).map((m) => `${m.word} ${m.clean}→${m.glossed}`).join(", ") || "none"}`;
+    const line = `${w?.word ?? id} (${id}) ${inA.has(k) ? "only incremental" : "only whole"}: screen ${w?.glossed} with glosses / ${w?.clean} without; definitions on screen ${w?.glossed}: ${onScreen(w?.glossed)}, limit ${LIMIT}; words changing screen nearby: ${moved.filter((m) => screens.has(m.glossed) || screens.has(m.clean)).map((m) => `${m.word} (${stageOf(m.mastery)}) ${m.clean}→${m.glossed}`).join(", ") || "none"}`;
     (explained ? boundary : unexplained).push(line);
   }
   // A gloss placed on one page and not the other changes the line heights
