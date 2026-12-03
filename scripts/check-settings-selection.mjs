@@ -28,7 +28,6 @@ const PENDING = new Set([
   "src/components/settings/AiSettings.tsx",
   "src/components/settings/AutoAnalysisSettings.tsx",
   "src/components/settings/DensityHelpDialog.tsx",
-  "src/components/settings/LearningSettings.tsx",
   "src/components/settings/MarkerStyleSettings.tsx",
   "src/components/settings/PassiveVocabSettings.tsx",
   "src/components/settings/ReaderBindingsSettings.tsx",

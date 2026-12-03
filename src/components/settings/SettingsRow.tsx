@@ -15,7 +15,10 @@ interface SettingsRowProps {
   stacked?: boolean;
   className?: string;
   id?: string;
-  /** Extra content after the hint (a stacked row's second control, an inline status). */
+  /**
+   * Extra content after the hint, e.g. a progress bar. On the desktop grid give
+   * it `settings-row-extra` so it spans the row under the hint.
+   */
   children?: ReactNode;
 }
 

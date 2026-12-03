@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
+import ProfileSoftLimitRow from "./settings/ProfileSoftLimitRow";
 import {
   AlertTriangle,
   ChevronDown,
@@ -839,6 +840,11 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
                   </div>
                 );
               })}
+            </div>
+          )}
+          {embedded && (
+            <div className="mt-6">
+              <ProfileSoftLimitRow onSaved={() => void refresh()} />
             </div>
           )}
         </div>

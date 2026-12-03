@@ -37,6 +37,7 @@ import {
   WEAVE_ENABLED_SETTING_KEY,
   WEAVE_MAX_PERCENT_SETTING_KEY,
   notifyReadingAssistanceSettingsChanged,
+  readingAidEnabled,
 } from "../reading-assistance-events";
 import { WEAVE_MAX_PERCENT, WEAVE_MIN_PERCENT, clampWeavePercent, parseWeavePercent } from "../weave";
 import { SENTENCE_GLOSS_ENABLED_SETTING_KEY, SENTENCE_GLOSS_JOB_ID } from "../sentence-gloss";
@@ -152,7 +153,7 @@ export default function ReadingSettings({
   // 自动分析 are two doors to the same switch.
   const [preglossEnabled, setPreglossEnabled] = useState(false);
   useEffect(() => {
-    setPreglossEnabled(settings[PREGLOSS_ENABLED_SETTING_KEY] === "true");
+    setPreglossEnabled(readingAidEnabled(settings[PREGLOSS_ENABLED_SETTING_KEY]));
   }, [settings]);
   const setPregloss = (enabled: boolean) => {
     setPreglossEnabled(enabled);
@@ -168,7 +169,7 @@ export default function ReadingSettings({
   };
   const [sentenceGlossEnabled, setSentenceGlossEnabled] = useState(false);
   useEffect(() => {
-    setSentenceGlossEnabled(settings[SENTENCE_GLOSS_ENABLED_SETTING_KEY] === "true");
+    setSentenceGlossEnabled(readingAidEnabled(settings[SENTENCE_GLOSS_ENABLED_SETTING_KEY]));
   }, [settings]);
   const setSentenceGloss = (enabled: boolean) => {
     setSentenceGlossEnabled(enabled);
@@ -185,7 +186,7 @@ export default function ReadingSettings({
   // Weave (中文书里换英文词) is an auto-analysis job too, switched the same way.
   const [weaveEnabled, setWeaveEnabled] = useState(false);
   useEffect(() => {
-    setWeaveEnabled(settings[WEAVE_ENABLED_SETTING_KEY] === "true");
+    setWeaveEnabled(readingAidEnabled(settings[WEAVE_ENABLED_SETTING_KEY]));
   }, [settings]);
   const setWeave = (enabled: boolean) => {
     setWeaveEnabled(enabled);
@@ -362,7 +363,7 @@ export default function ReadingSettings({
           setSkipFrontMatter(values.skip_front_matter !== "false");
           break;
         case "bookOpenCard":
-          setBookOpenCardEnabled(values.book_open_card_enabled === "true");
+          setBookOpenCardEnabled(values.book_open_card_enabled !== "false");
           break;
         case "bindings":
           if (values.previous_page_binding) setPreviousPageBinding(values.previous_page_binding);
