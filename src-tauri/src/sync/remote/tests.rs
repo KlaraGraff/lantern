@@ -183,10 +183,10 @@ async fn two_devices_sync_each_other_through_webdav() {
     // A replays its own log too (that is how a reinstalled device recovers).
     assert_eq!(book_titles(&a_db), vec!["book-a", "book-b"]);
 
-    // The tick wrote A's device manifest; one round carries it over.
-    a.transfer.run_pass().await.unwrap();
-    let report = b.transfer.run_pass().await.unwrap();
-    assert_eq!(report.downloaded, vec![format!("devices/{A}.json")]);
+    // The tick rewrote A's manifest (its last-seen time); that goes up at
+    // most every MANIFEST_MIN_INTERVAL, so not yet.
+    let report = a.transfer.run_pass().await.unwrap();
+    assert!(!report.uploaded.contains(&format!("devices/{A}.json")), "{report:?}");
 
     // Nothing changed since: a quiet pass on each side moves nothing.
     for device in [&mut a, &mut b] {
@@ -401,8 +401,8 @@ async fn a_download_cut_off_part_way_resumes_where_it_stopped() {
     server.put_file("Lantern/books/big_00000000.pdf", &book);
 
     server.cut_next_get_after(600_000);
-    let error = b.transfer.run_pass().await.unwrap_err();
-    assert!(matches!(error, RemoteError::Interrupted(_)), "{error:?}");
+    let report = b.transfer.run_pass().await.unwrap();
+    assert_eq!(report.failed, vec![("books/big_00000000.pdf".to_string(), "interrupted".to_string())]);
     assert!(b.read("books/big_00000000.pdf").is_none(), "nothing visible until complete");
 
     server.clear_requests();
@@ -419,7 +419,8 @@ async fn a_download_cut_off_part_way_resumes_where_it_stopped() {
     server.put_file("Lantern/books/big_00000000.pdf", &newer);
     b.transfer.list_everything_next_pass();
     server.cut_next_get_after(500_000);
-    b.transfer.run_pass().await.unwrap_err();
+    let report = b.transfer.run_pass().await.unwrap();
+    assert_eq!(report.failed.len(), 1, "{report:?}");
     let replaced: Vec<u8> = book.iter().map(|x| x.wrapping_add(1)).collect();
     server.put_file("Lantern/books/big_00000000.pdf", &replaced);
     b.transfer.run_pass().await.unwrap();
@@ -493,8 +494,11 @@ async fn oversize_files_are_not_fetched_and_reported_once() {
     assert!(server.requests().iter().all(|r| r.method != "GET"), "not fetched again");
 }
 
+/// Review P0-1, with the reviewer's steps: B's whole local sync folder is
+/// wiped while its transfer record stays. Nothing may go from the drive; B
+/// brings everything back down, its own files included.
 #[tokio::test]
-async fn deletions_travel_both_ways() {
+async fn a_wiped_local_folder_deletes_nothing_on_the_drive() {
     let server = DavServer::start().await;
     let mut a = Device::new(&server, A, true);
     let mut b = Device::new(&server, B, true);
@@ -502,24 +506,285 @@ async fn deletions_travel_both_ways() {
     a.write(&format!("logs/{A}.snapshot.json"), b"{}");
     crate::sync::peers::write_own_manifest(&a.data, A, "A", "windows", "4.1.0", 1).unwrap();
     a.write("covers/x.1.img", b"c");
+    a.write("books/x_11111111.epub", b"book");
     a.transfer.run_pass().await.unwrap();
+    b.write(&b.log_rel(), b"b1\n");
     b.transfer.run_pass().await.unwrap();
-    assert!(b.read(&format!("devices/{A}.json")).is_some());
+    let before = server.paths();
 
-    // B removes device A in settings: the files go from the drive as well.
-    crate::sync::peers::delete_peer(&b.data, A, B).unwrap();
-    let report = b.transfer.run_pass().await.unwrap();
-    assert_eq!(report.deleted_remote.len(), 3, "{report:?}");
-    assert!(server.file(&remote(&a.log_rel())).is_none());
-    let deletes: Vec<String> = server.requests().into_iter().filter(|r| r.method == "DELETE").map(|r| r.path).collect();
-    assert!(deletes[0].ends_with(".jsonl") && deletes[2].ends_with(".json"), "log first, manifest last: {deletes:?}");
-
-    // A cover removed on the drive goes from B too.
-    server.remove("Lantern/covers/x.1.img");
+    fs::remove_dir_all(&b.data).unwrap();
     b.transfer.list_everything_next_pass();
     let report = b.transfer.run_pass().await.unwrap();
-    assert_eq!(report.deleted_local, vec!["covers/x.1.img"]);
-    assert!(b.read("covers/x.1.img").is_none());
+    assert!(report.deleted_remote.is_empty(), "{report:?}");
+    assert!(report.uploaded.is_empty(), "{report:?}");
+    assert_eq!(server.paths(), before, "the drive is untouched");
+    for rel in [
+        a.log_rel(),
+        format!("logs/{A}.snapshot.json"),
+        format!("devices/{A}.json"),
+        "covers/x.1.img".to_string(),
+        "books/x_11111111.epub".to_string(),
+        b.log_rel(),
+    ] {
+        assert!(b.read(&rel).is_some(), "{rel} came back: {report:?}");
+    }
+    assert_eq!(b.read(&b.log_rel()).unwrap(), b"b1\n", "own history restored");
+}
+
+/// After a local reset the engine may write a new, shorter own log before the
+/// transfer runs. That must not replace the history on the drive.
+#[tokio::test]
+async fn a_restarted_own_log_does_not_replace_the_history_on_the_drive() {
+    let server = DavServer::start().await;
+    let mut a = Device::new(&server, A, true);
+    a.write(&a.log_rel(), b"1\n2\n");
+    a.transfer.run_pass().await.unwrap();
+
+    fs::remove_dir_all(&a.data).unwrap();
+    a.write(&a.log_rel(), b"fresh\n");
+    let report = a.transfer.run_pass().await.unwrap();
+    assert_eq!(report.own_conflict.as_deref(), Some(a.log_rel().as_str()));
+    assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"1\n2\n");
+}
+
+/// Review P0-2, with the reviewer's steps: B's copy of A's log gets a new
+/// modification time (and then new content). B fetches A's version again and
+/// never uploads; once A's log is gone from the drive, B does not bring it
+/// back.
+#[tokio::test]
+async fn a_peers_file_touched_here_is_fetched_again_never_uploaded() {
+    let server = DavServer::start().await;
+    let mut a = Device::new(&server, A, true);
+    let mut b = Device::new(&server, B, true);
+    a.write(&a.log_rel(), b"1\n");
+    a.transfer.run_pass().await.unwrap();
+    b.transfer.run_pass().await.unwrap();
+    server.clear_requests();
+
+    std::thread::sleep(Duration::from_millis(20));
+    b.write(&a.log_rel(), b"1\n");
+    let report = b.transfer.run_pass().await.unwrap();
+    assert!(report.uploaded.is_empty(), "{report:?}");
+    assert_eq!(report.downloaded, vec![a.log_rel()]);
+
+    b.write(&a.log_rel(), b"stale or damaged\n");
+    let report = b.transfer.run_pass().await.unwrap();
+    assert!(report.uploaded.is_empty(), "{report:?}");
+    assert_eq!(b.read(&a.log_rel()).unwrap(), b"1\n", "the owner's version wins");
+
+    server.remove(&remote(&a.log_rel()));
+    std::thread::sleep(Duration::from_millis(20));
+    b.write(&a.log_rel(), b"1\n");
+    let report = b.transfer.run_pass().await.unwrap();
+    assert!(report.uploaded.is_empty(), "{report:?}");
+    assert!(server.file(&remote(&a.log_rel())).is_none(), "not resurrected");
+    assert!(server.requests().iter().all(|r| r.method != "PUT"), "B never wrote A's files");
+}
+
+/// Remote deletions come from the explicit queue only; a file missing on one
+/// side is never taken for a deletion on the other (review P1-2), and another
+/// device's files cannot be queued at all.
+#[tokio::test]
+async fn deletions_go_only_from_the_queue() {
+    let server = DavServer::start().await;
+    let mut a = Device::new(&server, A, true);
+    let mut b = Device::new(&server, B, true);
+    a.write(&a.log_rel(), b"1\n");
+    a.write("covers/x.1.img", b"c");
+    a.transfer.run_pass().await.unwrap();
+    b.transfer.run_pass().await.unwrap();
+
+    // Gone here without a request: fetched again, not deleted there.
+    fs::remove_file(b.data.join("covers/x.1.img")).unwrap();
+    b.transfer.list_everything_next_pass();
+    let report = b.transfer.run_pass().await.unwrap();
+    assert!(report.deleted_remote.is_empty());
+    assert_eq!(report.downloaded, vec!["covers/x.1.img"]);
+
+    // Another device's files cannot be queued.
+    assert!(b.transfer.queue_remote_delete(&a.log_rel()).is_err());
+    assert!(b.transfer.queue_remote_delete(&format!("devices/{A}.json")).is_err());
+
+    // Asked for: the engine removed a book's cover.
+    fs::remove_file(b.data.join("covers/x.1.img")).unwrap();
+    b.transfer.queue_remote_delete("covers/x.1.img").unwrap();
+    let report = b.transfer.run_pass().await.unwrap();
+    assert_eq!(report.deleted_remote, vec!["covers/x.1.img"]);
+    assert!(server.file("Lantern/covers/x.1.img").is_none());
+    assert!(server.file(&remote(&a.log_rel())).is_some());
+
+    // Missing on the drive is not a deletion here either (an incomplete
+    // listing looks the same). A keeps its copy and leaves the drive alone;
+    // its engine removes the copy when it applies the tombstone.
+    a.transfer.list_everything_next_pass();
+    let report = a.transfer.run_pass().await.unwrap();
+    assert!(!report.changed_anything(), "{report:?}");
+    assert_eq!(a.read("covers/x.1.img").unwrap(), b"c");
+    fs::remove_file(a.data.join("covers/x.1.img")).unwrap();
+    a.transfer.list_everything_next_pass();
+    let report = a.transfer.run_pass().await.unwrap();
+    assert!(!report.changed_anything(), "{report:?}");
+}
+
+#[tokio::test]
+async fn many_queued_deletions_wait_for_confirmation() {
+    let server = DavServer::start().await;
+    let mut a = Device::new(&server, A, true);
+    for i in 0..7 {
+        a.write(&format!("covers/x.{i}.img"), b"c");
+    }
+    a.transfer.run_pass().await.unwrap();
+    for i in 0..7 {
+        fs::remove_file(a.data.join(format!("covers/x.{i}.img"))).unwrap();
+        a.transfer.queue_remote_delete(&format!("covers/x.{i}.img")).unwrap();
+    }
+    let error = a.transfer.run_pass().await.unwrap_err();
+    assert!(matches!(error, RemoteError::DeletionsHeld { count: 7 }), "{error:?}");
+    assert!(error.stops_the_pass());
+    assert_eq!(server.paths().iter().filter(|p| p.contains("covers/x.")).count(), 7);
+    assert!(server.requests().iter().all(|r| r.method != "DELETE"));
+
+    a.transfer.confirm_deletions();
+    let report = a.transfer.run_pass().await.unwrap();
+    assert_eq!(report.deleted_remote.len(), 7);
+    assert_eq!(server.paths().iter().filter(|p| p.contains("covers/x.")).count(), 0);
+}
+
+/// "Remove device" leaves the other device's files on the drive (only their
+/// owner deletes them) but stops fetching them; a new version brings the
+/// device back, as on iCloud.
+#[tokio::test]
+async fn a_removed_device_is_not_fetched_again_until_it_writes() {
+    let server = DavServer::start().await;
+    let mut a = Device::new(&server, A, true);
+    let mut b = Device::new(&server, B, true);
+    a.write(&a.log_rel(), b"1\n");
+    crate::sync::peers::write_own_manifest(&a.data, A, "A", "windows", "4.1.0", 1).unwrap();
+    a.transfer.run_pass().await.unwrap();
+    b.transfer.run_pass().await.unwrap();
+
+    crate::sync::peers::delete_peer(&b.data, A, B).unwrap();
+    b.transfer.dismiss_peer(&Uuid::parse_str(A).unwrap()).unwrap();
+    let report = b.transfer.run_pass().await.unwrap();
+    assert!(!report.changed_anything(), "{report:?}");
+    assert!(b.read(&a.log_rel()).is_none());
+    assert!(server.file(&remote(&a.log_rel())).is_some(), "left on the drive");
+
+    a.write(&a.log_rel(), b"1\n2\n");
+    a.transfer.run_pass().await.unwrap();
+    let report = b.transfer.run_pass().await.unwrap();
+    assert!(report.downloaded.contains(&a.log_rel()), "{report:?}");
+}
+
+/// Review P1-1: a file the drive refuses (413 here) is recorded and skipped;
+/// everything else in the pass still moves, and the same version is not sent
+/// again. A transient error on one file backs off for that file alone.
+#[tokio::test]
+async fn a_file_the_drive_refuses_is_skipped_and_not_sent_again() {
+    let server = DavServer::start().await;
+    let mut a = Device::new(&server, A, true);
+    server.reject_puts("big_11111111", Some(413));
+    server.reject_puts("bad.2.img", Some(500));
+    a.write("books/big_11111111.epub", b"too big for this drive");
+    a.write("covers/bad.2.img", b"x");
+    a.write("covers/x.1.img", b"c");
+    a.write(&a.log_rel(), b"1\n");
+
+    let report = a.transfer.run_pass().await.unwrap();
+    assert_eq!(report.uploaded, vec!["covers/x.1.img".to_string(), a.log_rel()]);
+    let codes: Vec<(&str, &str)> = report.failed.iter().map(|(p, c)| (p.as_str(), c.as_str())).collect();
+    assert!(codes.contains(&("books/big_11111111.epub", "too_large")), "{codes:?}");
+    assert!(codes.contains(&("covers/bad.2.img", "server_error")), "{codes:?}");
+
+    let puts_for = |fragment: &str| {
+        server.requests().iter().filter(|r| r.method == "PUT" && r.path.contains(fragment)).count()
+    };
+    server.clear_requests();
+    a.transfer.list_everything_next_pass();
+    let report = a.transfer.run_pass().await.unwrap();
+    assert_eq!(puts_for("big_11111111"), 0, "not sent again");
+    assert_eq!(puts_for("bad.2.img"), 0, "backing off");
+    assert_eq!(report.failed.len(), 2, "still shown: {report:?}");
+
+    // A new version is tried afresh.
+    server.reject_puts("big_11111111", None);
+    std::thread::sleep(Duration::from_millis(20));
+    a.write("books/big_11111111.epub", b"smaller now");
+    let report = a.transfer.run_pass().await.unwrap();
+    assert_eq!(report.uploaded, vec!["books/big_11111111.epub"]);
+}
+
+/// Over the upload limit is known before sending: no bytes are spent.
+#[tokio::test]
+async fn a_book_over_the_upload_limit_is_not_sent() {
+    let server = DavServer::start().await;
+    let mut a = Device::new(&server, A, true);
+    let path = a.data.join("books/huge_11111111.pdf");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::File::create(&path).unwrap().set_len(super::paths::MAX_UPLOAD_BYTES + 1).unwrap();
+    let report = a.transfer.run_pass().await.unwrap();
+    assert_eq!(report.failed, vec![("books/huge_11111111.pdf".to_string(), "too_large".to_string())]);
+    assert!(report.refused.iter().any(|(p, _)| p == "books/huge_11111111.pdf"));
+    assert!(server.requests().iter().all(|r| r.method != "PUT"));
+}
+
+/// Review P1-3: with no record of having written it (record lost, copied app
+/// folder), an own file on the drive is compared first, never overwritten
+/// blindly.
+#[tokio::test]
+async fn an_own_file_without_a_record_is_compared_before_writing() {
+    let server = DavServer::start().await;
+    let mut a = Device::new(&server, A, true);
+    a.write(&a.log_rel(), b"1\n");
+    a.transfer.run_pass().await.unwrap();
+
+    // Same bytes: adopted, nothing sent.
+    let mut same = Device::new(&server, A, true);
+    same.write(&same.log_rel(), b"1\n");
+    server.clear_requests();
+    let report = same.transfer.run_pass().await.unwrap();
+    assert_eq!(report.own_conflict, None);
+    assert!(report.uploaded.is_empty() || report.uploaded == vec![same.log_rel()], "{report:?}");
+    assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"1\n");
+
+    // The drive's copy is an earlier version of the local one: sent.
+    let mut longer = Device::new(&server, A, true);
+    longer.write(&longer.log_rel(), b"1\n2\n");
+    let report = longer.transfer.run_pass().await.unwrap();
+    assert_eq!(report.own_conflict, None);
+    assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"1\n2\n");
+
+    // Something else: stop and report.
+    let mut other = Device::new(&server, A, true);
+    other.write(&other.log_rel(), b"other install\n");
+    let report = other.transfer.run_pass().await.unwrap();
+    assert_eq!(report.own_conflict.as_deref(), Some(a.log_rel().as_str()));
+    assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"1\n2\n");
+}
+
+#[tokio::test]
+async fn an_own_log_over_the_event_cap_is_not_sent() {
+    let server = DavServer::start().await;
+    let mut a = Device::new(&server, A, true);
+    a.write(&a.log_rel(), "1\n".repeat(crate::sync::log::MAX_LOG_EVENTS + 1).as_bytes());
+    let report = a.transfer.run_pass().await.unwrap();
+    assert!(report.refused.iter().any(|(p, _)| p == &a.log_rel()), "{report:?}");
+    assert!(server.file(&remote(&a.log_rel())).is_none());
+}
+
+#[tokio::test]
+async fn temporary_uploads_left_by_this_device_are_cleaned_up() {
+    let server = DavServer::start().await;
+    let mut config = config(&server);
+    config.temp_tag = "dev1".into();
+    let mut a = Device::with_config(config, A, true);
+    a.transfer.run_pass().await.unwrap();
+    server.put_file("Lantern/books/.x_11111111.epub.up-dev1-00000000000000ab", b"half");
+    server.put_file("Lantern/books/.x_11111111.epub.up-other-00000000000000ab", b"theirs");
+    a.transfer.list_everything_next_pass();
+    a.transfer.run_pass().await.unwrap();
+    assert!(server.file("Lantern/books/.x_11111111.epub.up-dev1-00000000000000ab").is_none());
+    assert!(server.file("Lantern/books/.x_11111111.epub.up-other-00000000000000ab").is_some());
 }
 
 #[tokio::test]
@@ -587,7 +852,6 @@ async fn a_wiped_remote_folder_is_refilled_not_mirrored_as_deletions() {
 
     server.remove("Lantern");
     let report = a.transfer.run_pass().await.unwrap();
-    assert!(report.deleted_local.is_empty(), "{report:?}");
     assert_eq!(report.uploaded.len(), 3, "{report:?}");
     assert_eq!(a.read("covers/x.1.img").unwrap(), b"c");
     assert_eq!(a.read("books/x_11111111.epub").unwrap(), b"book");
@@ -789,4 +1053,23 @@ async fn remote_conformance() {
     let root = WebDavStore::new(root_config).unwrap();
     root.delete(&format!("{folder}/books"), Expect::Any).await.unwrap();
     root.delete(&folder, Expect::Any).await.unwrap();
+}
+
+/// A compaction (new snapshot, shorter log) is an ordinary own change: the
+/// snapshot goes up, then the shorter log.
+#[tokio::test]
+async fn a_compacted_own_log_still_goes_up() {
+    let server = DavServer::start().await;
+    let mut a = Device::new(&server, A, true);
+    let snapshot = format!("logs/{A}.snapshot.json");
+    a.write(&snapshot, b"{\"v\":1}");
+    a.write(&a.log_rel(), b"1\n2\n");
+    a.transfer.run_pass().await.unwrap();
+
+    a.write(&snapshot, b"{\"v\":2}");
+    a.write(&a.log_rel(), b"3\n");
+    let report = a.transfer.run_pass().await.unwrap();
+    assert_eq!(report.own_conflict, None);
+    assert_eq!(report.uploaded, vec![snapshot.clone(), a.log_rel()]);
+    assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"3\n");
 }

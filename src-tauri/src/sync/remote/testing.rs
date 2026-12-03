@@ -57,6 +57,8 @@ struct Faults {
     cut_next_put_after: Option<usize>,
     cut_puts: u32,
     understate: BTreeMap<String, u64>,
+    /// PUTs whose path contains the key are answered with the status.
+    reject_puts: BTreeMap<String, u16>,
 }
 
 #[derive(Default)]
@@ -137,6 +139,16 @@ impl DavServer {
         let mut faults = self.shared.faults.lock().unwrap();
         faults.cut_next_put_after = Some(bytes);
         faults.cut_puts = times;
+    }
+
+    /// Every PUT whose path contains `fragment` is answered with `status`
+    /// (413 for "too large for this drive"), until cleared with `None`.
+    pub fn reject_puts(&self, fragment: &str, status: Option<u16>) {
+        let mut faults = self.shared.faults.lock().unwrap();
+        match status {
+            Some(status) => faults.reject_puts.insert(fragment.to_string(), status),
+            None => faults.reject_puts.remove(fragment),
+        };
     }
 
     /// Listings report `size` for `path` whatever the file really holds.
@@ -475,6 +487,18 @@ async fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()
             respond(&mut stream, status, &headers, body).await
         }
         "PUT" => {
+            let rejected = {
+                let faults = shared.faults.lock().unwrap();
+                faults
+                    .reject_puts
+                    .iter()
+                    .find(|(fragment, _)| request.path.contains(fragment.as_str()))
+                    .map(|(_, status)| *status)
+            };
+            if let Some(status) = rejected {
+                shared.record("PUT", &request.path, None, chunked, status);
+                return respond(&mut stream, status, &[], b"").await;
+            }
             let parent = request.path.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default();
             let parent_exists = shared.dirs.lock().unwrap().contains(&parent);
             let (status, etag) = if !parent_exists {

@@ -11,7 +11,7 @@
 //! crash loses at most the last operation's record, which the next pass
 //! redoes or recognises (see `transfer.rs`, "own file changed elsewhere").
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -50,6 +50,27 @@ pub struct Synced {
     /// [`super::store::RemoteEntry::fingerprint`] when last in step.
     pub remote: String,
     pub local: LocalStamp,
+    /// For this device's own log: SHA-256 of the bytes uploaded, so the next
+    /// upload can check locally that the log only grew since (an append)
+    /// and was not started over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent_sha256: Option<String>,
+}
+
+/// A file that failed on its own (not because the connection did).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Failure {
+    /// The version that failed: the remote fingerprint for a download, the
+    /// local size and time for an upload. A new version is tried afresh.
+    pub version: String,
+    /// [`super::store::RemoteError::code`].
+    pub code: String,
+    pub attempts: u32,
+    /// Unix millis before which it is not tried again.
+    pub retry_at_ms: i64,
+    /// Will not succeed as it is (too large for the drive, refused by the
+    /// server): not retried at all until the file changes.
+    pub permanent: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +91,21 @@ pub struct TransferState {
     /// again every pass.
     #[serde(default)]
     pub refused: BTreeMap<String, String>,
+    /// Files that failed on their own, by relative path.
+    #[serde(default)]
+    pub failed: BTreeMap<String, Failure>,
+    /// Remote deletions asked for explicitly (the engine removed a book's
+    /// files, sync was turned off). The transfer never infers a remote
+    /// deletion from a file missing here.
+    #[serde(default)]
+    pub pending_deletes: BTreeSet<String>,
+    /// Another device's files the user removed on this device ("remove
+    /// device"), by relative path: the remote fingerprint at that moment.
+    /// They stay on the drive (only their owner may delete them) but are not
+    /// downloaded again while unchanged; a new version means the device is
+    /// still in use, and it comes back as on iCloud.
+    #[serde(default)]
+    pub dismissed: BTreeMap<String, String>,
 }
 
 pub struct StateFile {
@@ -117,7 +153,7 @@ mod tests {
         let mut file = StateFile::load(&path, "acct-a");
         file.state.synced.insert(
             "logs/x.jsonl".into(),
-            Synced { remote: "e:\"1\"".into(), local: LocalStamp { size: 3, mtime_ns: 9 } },
+            Synced { remote: "e:\"1\"".into(), local: LocalStamp { size: 3, mtime_ns: 9 }, sent_sha256: None },
         );
         file.save().unwrap();
         assert_eq!(StateFile::load(&path, "acct-a").state, file.state);

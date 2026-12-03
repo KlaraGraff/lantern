@@ -28,32 +28,82 @@ transport never parses a log or snapshot; it moves bytes and checks sizes.
 
 ## Rules
 
-- **Own files** (`logs/<me>.jsonl`, `logs/<me>.snapshot.json`, `devices/<me>.json`, plus any id `TransferConfig::also_owned` claims, such as package 12's imported snapshots) go up
-  only. Each upload names the remote version it replaces. If the remote copy changed and is
-  not this device's own earlier upload, own uploads stop and the pass reports
-  `own_conflict`; the user decides (`take_over_own_files`).
-- **Everything else** is three-way: a change on one side is copied to the other, deletions
-  included; a change on both sides is settled for the remote copy.
-- A log is uploaded up to its last newline, so an append in progress never travels half.
-- **Order:** covers and fonts; snapshots; logs; manifests; books; then deletions (log,
-  snapshot, manifest, like `peers::delete_peer`). Snapshot before log keeps a reader from
-  holding a freshly truncated log with the old snapshot.
+These came out of the independent review of PR #228 (`/mnt/project-files/roadmap-2026-12-03/包1-审核.md`)
+and the planner's general rules that followed. Each has a test in `tests.rs`.
+
+- **Ownership is by name only, never by time or size.** Three code paths:
+  - *Own files* (`logs/<me>.jsonl`, `logs/<me>.snapshot.json`, `devices/<me>.json`, plus any
+    id `TransferConfig::also_owned` claims, such as package 12's imported snapshots) go up.
+    Each upload names the remote version it replaces. With no record of having written the
+    remote copy (record lost, copied app folder), the remote copy is fetched and compared:
+    equal → adopted; for a log, a prefix of the local one → uploaded; anything else → own
+    uploads stop and the pass reports `own_conflict` ("这台设备的同步文件在别处被改过");
+    the user decides (`take_over_own_files`). An own log that did not only grow (checked
+    against a hash of the bytes last sent) and came with no new snapshot is compared the same
+    way, so a reset local folder cannot replace the history on the drive. An own file missing
+    here is restored from the drive.
+  - *Another device's* log, snapshot and manifest come down only (`decide_peer` has no upload
+    or delete to return). A local copy that changed in any way is replaced by the owner's
+    version; one removed from the drive is left here for the engine.
+  - *Shared content* (covers, fonts, books, sources) is three-way: a change on one side is
+    copied to the other; a change on both is settled for the remote copy.
+- **"Missing" never means "delete".** Missing here → download; missing on the drive →
+  upload (or, for content unchanged here since it was in step, nothing: the engine is about to
+  remove it). The transfer never deletes a local file; the engine does, from tombstones.
+- **Remote deletions come only from the queue** (`queue_remote_delete`), fed by the engine
+  (a removed book's files, the own manifest when sync is turned off) and package 12. Another
+  device's files cannot be queued. More than 5 queued deletions, or more than 10 % of the
+  files on the drive (once it holds 20), stop the pass with `DeletionsHeld` and nothing is
+  deleted until `confirm_deletions`.
+- **"Remove device"** (`dismiss_peer`, after `peers::delete_peer`) leaves that device's files
+  on the drive and stops fetching them while unchanged. A new version means the device is
+  still in use and it comes back, as on iCloud.
+- **A file that fails on its own** is recorded with its version and the pass goes on.
+  Permanent failures (413 or over `MAX_UPLOAD_BYTES`, other 4xx) are not retried until the
+  file changes and show as "cannot sync" (`PassReport::failed`); others back off per file
+  (1 min doubling, at most a day; a kept partial download resumes at once). Only connection
+  and account failures (offline, throttled, sign-in, drive full, held deletions) stop the
+  pass; a book upload that times out is also backed off on its own. Files already sent are
+  never sent again within a pass.
+- A log is uploaded up to its last newline, so an append in progress never travels half; an
+  own log over 20,000 lines is refused like one over 16 MB.
+- **Order:** covers and fonts; snapshots; logs; manifests; books; then queued deletions (log,
+  snapshot, manifest). Snapshot before log keeps a reader from holding a freshly truncated log
+  with the old snapshot; an own log also waits while the own snapshot on disk is newer than
+  the one on the drive.
 - **Books** come down on demand (`fetch`) unless set to eager, and go up only while book
   uploads are allowed (to be switched off on metered connections, package 10).
 - **Size caps:** a remote file over its cap is not fetched, also when the listing
-  understates its size; refused once per version, then skipped quietly. An own log or
-  snapshot over the cap is not uploaded.
+  understates its size; refused once per version, then skipped quietly. Uploads are checked
+  against the file's cap and `MAX_UPLOAD_BYTES` (500 MB, a conservative guess until package
+  0 measures 坚果云's single-file limit) before any byte is sent.
 - **Downloads** land as a hidden `.name.lantern-dl` and are renamed into place; the engine's
   watcher reacts to the rename. A cut-off download of 256 KB or more is resumed with
   `Range` + `If-Range` against the same etag.
-- **A remote folder that is gone** is recreated and refilled from this device, not mirrored
-  as local deletions.
+- **Temporary uploads** carry `WebDavConfig::temp_tag` (set it to the device id); a pass
+  removes this device's leftovers from cut-off uploads.
+- **A remote folder that is gone** is recreated and refilled from this device.
+
+## Wiring conventions (for packages 2, 10 and 12)
+
+- Turning sync off, switching account or folder, resetting the library: stop the runner,
+  then delete the record file, then touch `data_dir`.
+- `own_conflict` and permanent failures must be visible, with "use this device's copy"
+  (`take_over_own_files`) and "try again" (`retry_failed`); otherwise sync stops silently.
+- Deleting a book: the engine removes the local files and queues them with
+  `queue_remote_delete`. Freeing space for an on-demand book (package 10) only removes the
+  local file; it is not queued and the drive keeps it.
+- `DeletionsHeld` is shown as a confirmation ("delete N files from the drive?") that calls
+  `confirm_deletions`.
+- Package 12: imports are owned through `also_owned`; clearing an import queues its files.
 
 ## Cost and pacing (placeholders until the 坚果云 measurements)
 
 - A quiet pass is two PROPFINDs (`logs/`, `devices/`). Content folders are listed when a
   device file moved, when local content changed, after an unfinished pass, on "sync now",
   for three passes after a peer's log moved, and every tenth pass.
+- The own manifest (rewritten by every engine tick for `last_seen`) goes up at most every
+  10 minutes.
 - Runner: a pass at start; every 60 s in front; 8 s after a local write; at once on
   coming to the front, on going to the back, and on "sync now". After a failure: 15 s,
   doubling, at most 10 min, or longer when the server sent `Retry-After`.
@@ -75,11 +125,14 @@ transport never parses a log or snapshot; it moves bytes and checks sizes.
 `cargo test --lib sync::remote` runs against the in-process server: two devices syncing
 through it end to end (the second device's replay engine applies what arrived), a quiet
 pass's request count, upload order, whole-line log uploads, offline and recovery, 429 with
-retries and `Retry-After`, an upload cut part way (the remote copy stays whole, no temporary
-file left), a download cut part way and resumed, an own file changed elsewhere, a lost
-record that is not a conflict, oversize and understated files, deletions both ways, hostile
-names, on-demand books and metered uploads, a wiped remote folder, direct upload mode, wrong
-password, store preconditions, and the runner's pacing and backoff.
+retries and `Retry-After`, an upload cut part way, a download cut part way and resumed, an
+own file changed elsewhere, own files with no record, a restarted own log, a compaction,
+the review's two P0 repros (a wiped local folder; a peer's file touched here), deletions
+only from the queue and the confirmation brake, a removed device, per-file failures (413,
+500, over the upload limit), the event-line cap, leftover temporary uploads, oversize and
+understated files, hostile names, on-demand books and metered uploads, a wiped remote
+folder, direct upload mode, wrong password, store preconditions, and the runner's pacing
+and backoff.
 
 `remote_conformance` runs the store calls against a real server when
 `LANTERN_WEBDAV_TEST_URL` (and `_USER`, `_PASSWORD`) is set; CI runs it against dufs.

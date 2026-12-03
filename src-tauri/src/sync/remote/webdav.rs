@@ -111,6 +111,11 @@ pub struct WebDavConfig {
     /// and data travel unencrypted.
     pub allow_plain_http: bool,
     pub upload_mode: UploadMode,
+    /// Marks this device's temporary upload names (`.<name>.up-<tag>-…`) so
+    /// it can remove its own leftovers without touching another device's
+    /// upload in progress. The device id is a good tag; empty turns the
+    /// cleanup off.
+    pub temp_tag: String,
     pub retry: RetryPolicy,
     pub connect_timeout: Duration,
     /// For one whole request, body included. Generous because a book upload
@@ -131,6 +136,7 @@ impl WebDavConfig {
             root_dir: DEFAULT_ROOT_DIR.to_string(),
             allow_plain_http: false,
             upload_mode: UploadMode::TempThenMove,
+            temp_tag: String::new(),
             retry: RetryPolicy::default(),
             connect_timeout: Duration::from_secs(15),
             request_timeout: Duration::from_secs(10 * 60),
@@ -169,6 +175,8 @@ pub struct WebDavStore {
     username: String,
     password: String,
     upload_mode: UploadMode,
+    temp_tag: String,
+    request_timeout: Duration,
     retry: RetryPolicy,
 }
 
@@ -232,6 +240,13 @@ impl WebDavStore {
             username: config.username,
             password: config.password,
             upload_mode: config.upload_mode,
+            temp_tag: config
+                .temp_tag
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .take(36)
+                .collect(),
+            request_timeout: config.request_timeout,
             retry: config.retry,
         })
     }
@@ -350,8 +365,14 @@ impl WebDavStore {
     }
 
     fn upload_request(&self, method: Method, url: &Url, body: &UploadBody) -> RemoteResult<RequestBuilder> {
+        // A big book on a slow line must not hit the whole-request timeout:
+        // allow at least 50 KB/s plus a minute on top of the base timeout.
+        let timeout = self
+            .request_timeout
+            .max(Duration::from_secs(60 + body.len() / (50 * 1024)));
         let builder = self
             .request(method, url.clone())
+            .timeout(timeout)
             .header(CONTENT_TYPE, "application/octet-stream");
         Ok(match body {
             UploadBody::Bytes(bytes) => builder.body(bytes.clone()),
@@ -437,7 +458,7 @@ impl WebDavStore {
             Some((dir, name)) => (format!("{dir}/"), name),
             None => (String::new(), path),
         };
-        let temp = format!("{dir}.{name}.up-{:016x}", rand::random::<u64>());
+        let temp = format!("{dir}.{name}.up-{}-{:016x}", self.temp_tag, rand::random::<u64>());
         let temp_url = self.url(&temp, false);
         let response = self
             .send(|| self.upload_request(Method::PUT, &temp_url, body))
@@ -611,6 +632,12 @@ impl RemoteStore for WebDavStore {
             }
         }
         self.delete_raw(path).await
+    }
+
+    fn is_own_leftover(&self, name: &str) -> bool {
+        !self.temp_tag.is_empty()
+            && name.starts_with('.')
+            && name.contains(&format!(".up-{}-", self.temp_tag))
     }
 
     async fn ensure_dir(&self, dir: &str) -> RemoteResult<()> {

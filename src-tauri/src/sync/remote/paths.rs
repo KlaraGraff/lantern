@@ -32,6 +32,10 @@ pub const MAX_COVER_BYTES: u64 = 30 * 1024 * 1024;
 pub const MAX_FONT_BYTES: u64 = 64 * 1024 * 1024;
 /// A scanned PDF can be large; this only stops a runaway download.
 pub const MAX_BOOK_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// Largest file uploaded to the drive. 坚果云's single-file limit is not
+/// measured yet (package 0); 500 MB is the conservative guess. A book over it
+/// is marked "cannot sync" instead of being sent only to be refused.
+pub const MAX_UPLOAD_BYTES: u64 = 500 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum FileKind {

@@ -125,6 +125,10 @@ pub enum RemoteError {
     /// user's consent).
     #[error("configuration: {0}")]
     Config(String),
+    /// More remote deletions are queued than one pass carries out without
+    /// the user's confirmation.
+    #[error("{count} remote deletions are waiting for confirmation")]
+    DeletionsHeld { count: usize },
     /// Reading or writing the local copy failed.
     #[error("local file: {0}")]
     Local(#[from] std::io::Error),
@@ -142,6 +146,28 @@ impl RemoteError {
         )
     }
 
+    /// Whether the failure concerns the connection or the account (every
+    /// file would fail the same way), so the pass stops. Anything else is the
+    /// one file's problem: it is recorded and the pass moves on.
+    pub fn stops_the_pass(&self) -> bool {
+        matches!(
+            self,
+            RemoteError::Offline(_)
+                | RemoteError::Throttled { .. }
+                | RemoteError::Auth
+                | RemoteError::Full
+                | RemoteError::DeletionsHeld { .. }
+        )
+    }
+
+    /// Will not succeed by trying the same file again.
+    pub fn is_permanent(&self) -> bool {
+        matches!(
+            self,
+            RemoteError::TooLarge { .. } | RemoteError::Protocol(_) | RemoteError::Config(_)
+        )
+    }
+
     /// A short, stable code for status and logs. Never carries a secret.
     pub fn code(&self) -> &'static str {
         match self {
@@ -156,6 +182,7 @@ impl RemoteError {
             RemoteError::Full => "storage_full",
             RemoteError::Protocol(_) => "protocol",
             RemoteError::Config(_) => "config",
+            RemoteError::DeletionsHeld { .. } => "deletions_held",
             RemoteError::Local(_) => "local_io",
         }
     }
@@ -206,4 +233,10 @@ pub trait RemoteStore: Send + Sync {
 
     /// Create folder `dir` (one level; its parent exists). Existing is success.
     fn ensure_dir(&self, dir: &str) -> impl Future<Output = RemoteResult<()>> + Send;
+
+    /// Whether a listed name is a temporary upload this device left behind
+    /// (a pass was cut off). Such files are removed by the next pass.
+    fn is_own_leftover(&self, _name: &str) -> bool {
+        false
+    }
 }
