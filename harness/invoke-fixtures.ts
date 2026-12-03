@@ -917,8 +917,11 @@ export const FIXTURES: Record<string, Fixture> = {
    * whose last test came back `invalid`. Without both fields the app decides
    * AI is unconfigured and the library grows a warning banner — which is a
    * fixture bug, not a finding.
+   *
+   * `?ai=none` takes the key away, for the screens that change without AI
+   * (阅读辅助's greyed rows, the first-run card).
    */
-  ai_list_credentials: (): AiCredential[] => [
+  ai_list_credentials: (): AiCredential[] => new URLSearchParams(location.search).get("ai") === "none" ? [] : [
     {
       id: "cred-1",
       profile_id: "profile-1",

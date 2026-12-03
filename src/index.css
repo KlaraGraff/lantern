@@ -762,6 +762,11 @@
 .settings-footnote button:hover {
   color: var(--color-text-primary);
 }
+/* A row that is on screen but cannot be used yet (阅读辅助's AI rows with no
+   AI set up): the title steps down to the hint's colour, the switch greys. */
+.settings-row-unavailable .settings-title {
+  color: var(--color-text-muted);
+}
 
 /* A status line (S4): dot, one sentence, at most one button, on a tint. Only
    for state and warnings. */

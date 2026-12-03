@@ -450,6 +450,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
         <ReadingSettings
           {...settingsProps}
           initialView={activeView}
+          onConfigureAi={() => requestPane({ section: "services", view: "models" })}
           onPassiveVocabPreviewChange={setPassiveVocabPreview}
           onSubPageChange={setSubPageBack}
         />
