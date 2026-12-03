@@ -149,7 +149,8 @@ export function faultCount(): number {
 /** The same diagnostic contract used by app, page, region and silent boundaries. */
 export function collectBoundaryDiagnostic(command: string, args: Record<string, unknown>): void {
   if (command !== "log_webview_warning" || args.scope !== "reader.diag") return;
-  if (typeof args.message !== "string" || !/^ui\.boundary\.(app|page|region|silent) \| /.test(args.message)) return;
+  // One call can carry a batch of diagnostic lines (`readerDiagnostics.ts`), so look at each line.
+  if (typeof args.message !== "string" || !/^ui\.boundary\.(app|page|region|silent) \| /m.test(args.message)) return;
   record("render-boundary", args.message, null);
 }
 

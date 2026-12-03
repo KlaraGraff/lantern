@@ -20,6 +20,7 @@ import BookList from "../components/BookList";
 import { BookSortContext } from "../components/BookSort";
 import { openSettings } from "../components/settings-open";
 import { listenForSettingsChanged } from "../components/settings-events";
+import { getAllSettings } from "../hooks/useSettings";
 import LibraryHintBanner from "../components/onboarding/LibraryHintBanner";
 import Button from "../components/ui/Button";
 import LoadingNote from "../components/ui/LoadingNote";
@@ -173,7 +174,7 @@ export default function Home() {
   // the settings modal closing keeps it correct wherever the edit came from —
   // the modal itself is mounted above this page now and never reports back.
   useEffect(() => {
-    invoke<Record<string, string>>("get_all_settings")
+    getAllSettings()
       .then((s) => setUserName(s.user_name ?? ""))
       .catch(() => {});
     const unlisten = listenForSettingsChanged((values) => {
@@ -233,8 +234,7 @@ export default function Home() {
   // sync tick calls `refreshCounts` — and when the window regains focus, which
   // is how a session in a reader window ends from this window's point of view.
   const [dashboardKey, setDashboardKey] = useState(0);
-  const refreshCounts = useCallback(async () => {
-    setDashboardKey((key) => key + 1);
+  const loadCounts = useCallback(async () => {
     try {
       const counts = await invoke<{ all: number; reading: number; finished: number }>("get_book_counts");
       setBookCounts(counts);
@@ -242,7 +242,13 @@ export default function Home() {
       console.error("Failed to load book counts:", err);
     }
   }, []);
-  useEffect(() => { refreshCounts(); }, [refreshCounts]);
+  const refreshCounts = useCallback(async () => {
+    setDashboardKey((key) => key + 1);
+    await loadCounts();
+  }, [loadCounts]);
+  // On mount only the counts: the dashboard is mounting too and reads its own
+  // data once. Bumping its key here as well read all of it a second time.
+  useEffect(() => { loadCounts(); }, [loadCounts]);
   useEffect(() => {
     const bump = () => setDashboardKey((key) => key + 1);
     window.addEventListener("focus", bump);

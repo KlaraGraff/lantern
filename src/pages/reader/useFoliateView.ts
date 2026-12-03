@@ -168,6 +168,11 @@ interface UseFoliateViewOptions {
    * meant opening twice — once with defaults, once for real.
    */
   settingsReady: boolean;
+  /**
+   * The global `skip_front_matter` choice, read with the rest of the settings
+   * for this open (so it is current once `settingsReady` is true).
+   */
+  skipFrontMatterRef: MutableRefObject<boolean>;
   readerSettings: ReaderSettingsState;
   readerSettingsRef: MutableRefObject<ReaderSettingsState>;
   initialCapabilities: ReaderCapabilities;
@@ -297,6 +302,7 @@ export function useFoliateView({
   isTextBook,
   readerRetry,
   settingsReady,
+  skipFrontMatterRef,
   readerSettings,
   readerSettingsRef,
   initialCapabilities,
@@ -956,14 +962,10 @@ export function useFoliateView({
       // the EPUB `bodymatter`/`text` landmark, skipping front matter (cover,
       // contents, acclaim, foreword…). Most e-readers do this, so it stays the
       // default; users who want to start at the very first section can turn it
-      // off via the `skip_front_matter` setting. Read at open time so the
-      // choice takes effect on the next book open. Only matters when there is
-      // no saved location, so skip the read on the common resume path.
-      const skipFrontMatter = startLocation
-        ? true
-        : await invoke<string | null>("get_setting", { key: "skip_front_matter" })
-          .then((value) => value !== "false")
-          .catch(() => true);
+      // off via the `skip_front_matter` setting. It comes with the settings
+      // this open already read, so the choice takes effect on the next book
+      // open. Only matters when there is no saved location.
+      const skipFrontMatter = startLocation ? true : skipFrontMatterRef.current;
       logReaderDiagnostic("reader.open.init-start", `startLocation=${startLocation ?? "-"}`);
       try {
         await withTimeout(

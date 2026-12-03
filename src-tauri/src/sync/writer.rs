@@ -551,6 +551,7 @@ impl SyncWriter {
     /// lock through `with_tx_now` / `with_stamped_tx`; tests use this to pin
     /// a timestamp so they can assert on it.
     #[cfg(test)]
+    #[cfg_attr(test, track_caller)]
     pub(crate) fn with_tx<F, R>(&self, db: &Db, ts: i64, f: F) -> AppResult<R>
     where
         F: FnOnce(&Transaction, &mut Vec<EventBody>) -> AppResult<R>,
@@ -596,6 +597,7 @@ impl SyncWriter {
     /// command, the next command, or `ReplayEngine::tick`) republishes it.
     /// Surfacing those errors to the caller would force every UI write to
     /// handle an iCloud transient as a hard failure.
+    #[cfg_attr(test, track_caller)]
     pub fn with_tx_now<F, R>(&self, db: &Db, f: F) -> AppResult<R>
     where
         F: FnOnce(&Transaction, i64, &mut Vec<EventBody>) -> AppResult<R>,
@@ -615,6 +617,7 @@ impl SyncWriter {
     ///
     /// The timestamp `stamp` returns is handed to `f` and used for the
     /// outbox rows and the published events.
+    #[cfg_attr(test, track_caller)]
     pub fn with_stamped_tx<S, F, R>(&self, db: &Db, stamp: S, f: F) -> AppResult<R>
     where
         S: FnOnce(&Transaction, i64) -> AppResult<i64>,
@@ -625,6 +628,7 @@ impl SyncWriter {
 
     /// The one transaction runner. `stamp` is called inside the transaction,
     /// after `BEGIN IMMEDIATE`, and picks the timestamp `f` writes at.
+    #[cfg_attr(test, track_caller)]
     fn run_tx<S, F, R>(&self, db: &Db, stamp: S, f: F) -> AppResult<R>
     where
         S: FnOnce(&Transaction, ()) -> AppResult<i64>,

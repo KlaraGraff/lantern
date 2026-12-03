@@ -69,8 +69,26 @@ export function installCustomFontFaces(records: CustomFontRecord[]) {
   window.dispatchEvent(new CustomEvent("custom-font-faces-loaded", { detail: records }));
 }
 
+let firstLoad: Promise<CustomFontRecord[]> | null = null;
+
 export async function loadCustomFonts() {
-  const records = await invoke<CustomFontRecord[]>("list_custom_fonts");
-  installCustomFontFaces(records);
-  return records;
+  const load = invoke<CustomFontRecord[]>("list_custom_fonts").then((records) => {
+    installCustomFontFaces(records);
+    return records;
+  });
+  if (!firstLoad) {
+    firstLoad = load;
+    load.catch(() => { if (firstLoad === load) firstLoad = null; });
+  }
+  return load;
+}
+
+/**
+ * The window's font catalog, installed. Read once per window (`App` starts it
+ * at launch) and kept current by the backend's `custom-fonts-changed` event,
+ * which `App` installs on arrival — so the reader waits on that first load
+ * instead of reading the catalog again for every book it opens.
+ */
+export function customFontsLoaded(): Promise<CustomFontRecord[]> {
+  return firstLoad ?? loadCustomFonts();
 }

@@ -40,10 +40,12 @@ const MIME = {
 
 // Serve the production harness build, with `epub` standing in for the harness's
 // reading book (`/__harness/book.epub`). Unknown paths fall back to index.html so
-// client-side routes load. Resolves to the base URL; `server.close()` when done.
-async function serve(dist, epub) {
+// client-side routes load. `handle(req, res)` may answer a request first (return
+// true). Resolves to the base URL; `server.close()` when done.
+async function serve(dist, epub, handle) {
   const root = path.resolve(dist);
   const server = http.createServer((req, res) => {
+    if (handle && handle(req, res)) return;
     const url = decodeURIComponent((req.url || "/").split("?")[0]);
     if (epub && url === "/__harness/book.epub") {
       res.setHeader("Content-Type", "application/epub+zip");
@@ -68,7 +70,7 @@ async function openReadingBook(page, settleMs = 2500) {
   await page.click(`[data-book-cover="${READING_BOOK}"]`);
   for (let i = 0; i < 600; i++) {
     await sleep(50);
-    const ready = await page.evaluate(() => window.__HARNESS__.calls.some((c) => c.command === "log_webview_warning" && String(c.args.message).startsWith("reader.open.ready")));
+    const ready = await page.evaluate(() => window.__HARNESS__.calls.some((c) => c.command === "log_webview_warning" && /(^|\n)reader\.open\.ready/.test(String(c.args.message))));
     if (ready) break;
   }
   await sleep(settleMs);

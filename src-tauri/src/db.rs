@@ -275,6 +275,9 @@ pub fn register_unicode_lower(conn: &Connection) -> AppResult<()> {
 pub struct ConnMutex {
     conn: Mutex<Connection>,
     waiters: AtomicUsize,
+    /// Tests only: who took the lock last, and when (see `lock_trace`).
+    #[cfg(test)]
+    holder: Mutex<Option<(&'static std::panic::Location<'static>, Instant)>>,
 }
 
 /// Longest `yield_to_waiters` holds a background loop back. Bounds how long
@@ -287,19 +290,28 @@ impl ConnMutex {
         Self {
             conn: Mutex::new(conn),
             waiters: AtomicUsize::new(0),
+            #[cfg(test)]
+            holder: Mutex::new(None),
         }
     }
 
+    #[cfg_attr(test, track_caller)]
     pub fn lock(&self) -> LockResult<MutexGuard<'_, Connection>> {
         if let Ok(guard) = self.try_lock() {
+            #[cfg(test)]
+            lock_trace::acquired(self, std::panic::Location::caller(), None);
             return Ok(guard);
         }
+        #[cfg(test)]
+        let wait = lock_trace::waiting(self);
         self.waiters.fetch_add(1, Ordering::SeqCst);
         let guard = self
             .conn
             .lock()
             .unwrap_or_else(|poisoned| self.recover(poisoned.into_inner()));
         self.waiters.fetch_sub(1, Ordering::SeqCst);
+        #[cfg(test)]
+        lock_trace::acquired(self, std::panic::Location::caller(), Some(wait));
         Ok(guard)
     }
 
@@ -334,6 +346,91 @@ impl ConnMutex {
         }
         self.conn.clear_poison();
         guard
+    }
+}
+
+/// Tests only: who made a foreground write wait for the lock, and for how long.
+/// The perf probes (`commands/books/perf_probe.rs`) turn it on around a
+/// measurement; nothing is recorded otherwise, and none of this is compiled
+/// into the app. Callers are told apart by `#[track_caller]` on
+/// `ConnMutex::lock` (and on the `SyncWriter` transaction helpers), which in
+/// test builds only.
+#[cfg(test)]
+pub mod lock_trace {
+    use super::ConnMutex;
+    use std::cell::Cell;
+    use std::panic::Location;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
+    use std::time::Instant;
+
+    type Holder = Option<(&'static Location<'static>, Instant)>;
+    /// (call site, milliseconds)
+    pub type Sites = Vec<(String, f64)>;
+
+    static ACTIVE: AtomicBool = AtomicBool::new(false);
+    /// (who held the lock when a foreground thread started waiting, ms waited)
+    static WAITS: Mutex<Sites> = Mutex::new(Vec::new());
+    /// (who held the lock while someone waited, ms from taking it to handing it on)
+    static HOLDS: Mutex<Sites> = Mutex::new(Vec::new());
+    thread_local! {
+        static FOREGROUND: Cell<bool> = const { Cell::new(false) };
+    }
+
+    fn at(location: &Location<'_>) -> String {
+        format!("{}:{}", location.file(), location.line())
+    }
+
+    /// Start recording; the calling thread is the foreground.
+    pub fn start() {
+        WAITS.lock().unwrap().clear();
+        HOLDS.lock().unwrap().clear();
+        FOREGROUND.with(|f| f.set(true));
+        ACTIVE.store(true, Ordering::SeqCst);
+    }
+
+    /// Stop recording and return (waits, holds).
+    pub fn finish() -> (Sites, Sites) {
+        ACTIVE.store(false, Ordering::SeqCst);
+        FOREGROUND.with(|f| f.set(false));
+        (
+            std::mem::take(&mut *WAITS.lock().unwrap()),
+            std::mem::take(&mut *HOLDS.lock().unwrap()),
+        )
+    }
+
+    pub(super) fn waiting(m: &ConnMutex) -> (Holder, Instant) {
+        (*m.holder.lock().unwrap(), Instant::now())
+    }
+
+    pub(super) fn acquired(
+        m: &ConnMutex,
+        me: &'static Location<'static>,
+        waited: Option<(Holder, Instant)>,
+    ) {
+        let now = Instant::now();
+        let previous = m.holder.lock().unwrap().replace((me, now));
+        let Some((holder_at_entry, started)) = waited else {
+            return;
+        };
+        if !ACTIVE.load(Ordering::SeqCst) {
+            return;
+        }
+        if let Some((location, since)) = previous {
+            HOLDS
+                .lock()
+                .unwrap()
+                .push((at(location), (now - since).as_secs_f64() * 1e3));
+        }
+        if FOREGROUND.with(|f| f.get()) {
+            let who = holder_at_entry
+                .map(|(l, _)| at(l))
+                .unwrap_or_else(|| "?".into());
+            WAITS
+                .lock()
+                .unwrap()
+                .push((who, (now - started).as_secs_f64() * 1e3));
+        }
     }
 }
 
@@ -1012,7 +1109,8 @@ mod tests {
         let batches = Arc::new(AtomicUsize::new(0));
         let stop = Arc::new(AtomicBool::new(false));
         let background = {
-            let (conn, batches, stop) = (Arc::clone(&conn), Arc::clone(&batches), Arc::clone(&stop));
+            let (conn, batches, stop) =
+                (Arc::clone(&conn), Arc::clone(&batches), Arc::clone(&stop));
             std::thread::spawn(move || {
                 while !stop.load(Ordering::SeqCst) && batches.load(Ordering::SeqCst) < 200 {
                     let guard = conn.lock().unwrap();
