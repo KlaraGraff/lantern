@@ -404,7 +404,13 @@ pub fn make_room_for_append(
 ) -> AppResult<bool> {
     let path = log_handle.path();
     let bytes = log_bytes(path)?;
-    let lines = count_lines_bounded(path, COMPACT_LOG_EVENT_THRESHOLD + 1).unwrap_or_default();
+    // A missing log is empty; any other read error is reported, so the caller
+    // appends nothing and the batch stays in the outbox.
+    let lines = match count_lines_bounded(path, COMPACT_LOG_EVENT_THRESHOLD + 1) {
+        Ok(n) => n,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(e) => return Err(e.into()),
+    };
     if lines == 0
         || (bytes + add_bytes <= COMPACT_LOG_BYTE_THRESHOLD
             && lines + add_events <= COMPACT_LOG_EVENT_THRESHOLD)
