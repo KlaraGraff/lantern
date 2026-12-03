@@ -19,7 +19,7 @@ Create a new versioned release for Lantern.
 
 3. **Bump the version with the script, never by hand or with `sed`**:
    - Confirm you're on `main` and the working tree is clean (`git status`). If not, stop and report.
-   - `node scripts/bump-version.mjs {version}` writes `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and both version keys of `src-tauri/gen/apple/lantern_iOS/Info.plist`, then runs `cargo check`. `node scripts/bump-version.mjs --check` confirms they agree; `ci.yaml` and `release.yml` run the same check, and `release.yml` also refuses a tag that differs from the files.
+   - `node scripts/bump-version.mjs {version}` writes `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and both version keys of `src-tauri/gen/apple/lantern_iOS/Info.plist` and of `src-tauri/gen/apple/project.yml` (xcodegen regenerates the plist from it), then runs `cargo check`. `node scripts/bump-version.mjs --check` confirms they agree; `ci.yaml` and `release.yml` run the same check, and `release.yml` also refuses a tag that differs from the files.
    - The script edits the plist as text and keeps the hand-written comment above `UTImportedTypeDeclarations`. `xcodegen generate` and `npm run tauri ios build` rewrite that file wholesale and have eaten the comment three times — if `git diff` on the plist shows it missing, restore it rather than committing the deletion (it explains why fb2/fbz/cbz must be declared by hand; without the block those formats go grey and unpickable in the iOS file picker, with no error).
    - Commit the bump and the notes file together: `chore: bump version to v{version}`. Push to `main`.
 

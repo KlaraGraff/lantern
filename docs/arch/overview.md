@@ -457,10 +457,10 @@ The reader normally lives in the main window as a route. A reader opened with "O
 
 ### 10.2 Release process
 
-The version lives in six files and the notes in one; scripts write everything else from them. The `release` skill (`.agents/skills/release/SKILL.md`) has the full procedure.
+The version lives in seven files and the notes in one; scripts write everything else from them. The `release` skill (`.agents/skills/release/SKILL.md`) has the full procedure.
 
 1. Write `docs/releases/v{version}.md` (format: `docs/releases/README.md`).
-2. `node scripts/bump-version.mjs {version}` — `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock` and both version keys of the iOS `Info.plist` (an Android `versionCode` is derived from the same number when that project exists). `--check` verifies they agree; `ci.yaml` runs it.
+2. `node scripts/bump-version.mjs {version}` — `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, and both version keys of the iOS `Info.plist` and of `project.yml`, its xcodegen source (an Android `versionCode` is derived from the same number when that project exists). `--check` verifies they agree; `ci.yaml` runs it.
 3. Commit to `main`; run `release-candidate.yml` and read its table.
 4. Tag `v{version}` and push it (maple's confirmation; from maple's Mac).
 5. `release.yml` builds macOS and Windows into a draft release whose body, `latest.json` notes and download section all come from the notes file and the build results, checks and labels the assets, and uploads the iPhone build to TestFlight with the same notes.

@@ -6,8 +6,8 @@
  *   node scripts/bump-version.mjs <version> --no-cargo   skip `cargo check` (tests, CI)
  *   node scripts/bump-version.mjs --check            every file agrees? (ci.yaml runs this)
  *
- * The version lives in six places. Four are hand-edited sources, two are lock
- * files that must follow them:
+ * The version lives in seven places. Five are hand-edited sources, two are
+ * lock files that must follow them:
  *
  *   package.json                              "version"
  *   package-lock.json                         "version" and packages[""].version
@@ -15,6 +15,7 @@
  *   src-tauri/Cargo.toml                      [package] version
  *   src-tauri/Cargo.lock                      the `lantern` package entry
  *   src-tauri/gen/apple/lantern_iOS/Info.plist CFBundleShortVersionString, CFBundleVersion
+ *   src-tauri/gen/apple/project.yml           the same two keys (xcodegen's source for the plist)
  *
  * The iOS plist is the one that drifted: nothing on the desktop path reads it,
  * so it sat three versions behind until v2.18.1. Every file is edited as text,
@@ -130,6 +131,30 @@ export function writePlistVersion(text, version) {
   return out;
 }
 
+/**
+ * project.yml: xcodegen's source for Info.plist. `xcodegen generate` and
+ * `tauri ios build` rewrite the plist from it, so a version left behind here
+ * comes back over the plist on the next iOS build.
+ */
+const yamlKey = (key) => new RegExp(`^(\\s*${key}:\\s*"?)([^"\\n]*?)("?\\s*)$`, "m");
+
+export function readProjectYmlVersions(text) {
+  return [
+    yamlKey("CFBundleShortVersionString").exec(text)?.[2] ?? null,
+    yamlKey("CFBundleVersion").exec(text)?.[2] ?? null,
+  ];
+}
+export function writeProjectYmlVersion(text, version) {
+  const { core } = parseVersion(version);
+  let out = text;
+  for (const key of ["CFBundleShortVersionString", "CFBundleVersion"]) {
+    const re = yamlKey(key);
+    if (!re.test(out)) throw new Error(`project.yml: no ${key}`);
+    out = out.replace(re, `$1${core}$3`);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // The file table
 // ---------------------------------------------------------------------------
@@ -172,6 +197,12 @@ export const FILES = [
       return [short, bundle];
     },
     write: writePlistVersion,
+    expect: (v) => [parseVersion(v).core, parseVersion(v).core],
+  },
+  {
+    file: "src-tauri/gen/apple/project.yml",
+    read: readProjectYmlVersions,
+    write: writeProjectYmlVersion,
     expect: (v) => [parseVersion(v).core, parseVersion(v).core],
   },
 ];
