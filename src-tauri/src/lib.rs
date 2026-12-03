@@ -9,12 +9,12 @@ mod commands;
 pub mod db;
 mod epub;
 mod error;
-mod icloud;
 mod lifecycle;
 mod mastery;
 mod mcp;
 mod panic_hook;
 mod pdfium;
+mod platform;
 mod reset;
 mod restore;
 mod secrets;
@@ -22,6 +22,10 @@ mod startup_failure;
 mod sync;
 mod tls;
 mod word_frequency;
+
+// Moved under `platform` with the rest of the per-OS code; the old path is
+// kept so the sync engine's call sites did not have to change with it.
+use platform::icloud;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
