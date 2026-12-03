@@ -1486,7 +1486,7 @@
   "settings.ai.grounding": "Search the whole book",
   "settings.ai.groundingHint": "Also searches the whole book for passages related to your question",
   "settings.ai.spoilerGuard": "Reading thought protection",
-  "settings.ai.spoilerGuardHint": "Answers only from what you have read, so nothing is spoiled; set per book too",
+  "settings.ai.spoilerGuardHint": "Answers only from what you have read; can be set per book too",
   "settings.ai.newPassageNewChat": "New passage, new chat",
   "settings.ai.newPassageNewChatHint": "Quoting a new place in the book starts a separate chat",
   "settings.ai.chatRoutingDetails": "Detailed rules",
