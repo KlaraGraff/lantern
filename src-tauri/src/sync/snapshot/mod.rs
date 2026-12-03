@@ -63,3 +63,6 @@ pub const MAX_SNAPSHOT_BYTES: u64 = 64 * 1024 * 1024;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod import_probe;
