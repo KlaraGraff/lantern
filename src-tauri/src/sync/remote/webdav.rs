@@ -112,6 +112,12 @@ pub struct WebDavConfig {
     /// and data travel unencrypted.
     pub allow_plain_http: bool,
     pub upload_mode: UploadMode,
+    /// The server is known to refuse `MOVE` onto an existing file, so
+    /// replacements go straight to a direct `PUT` + `If-Match` instead of
+    /// being sent twice the first time. Preset for 坚果云; the caller can
+    /// also save [`WebDavStore::move_overwrite_refused`] after a session and
+    /// pass it back here.
+    pub move_overwrite_refused: bool,
     /// Marks this device's temporary upload names (`.<name>.up-<tag>-…`) so
     /// it can remove its own leftovers without touching another device's
     /// upload in progress. The device id is a good tag; empty turns the
@@ -122,6 +128,15 @@ pub struct WebDavConfig {
     /// For one whole request, body included. Generous because a book upload
     /// on a slow line is one request.
     pub request_timeout: Duration,
+}
+
+/// 坚果云's WebDAV host: refuses MOVE onto an existing file (measured
+/// 2026-12-03).
+fn is_nutstore(server_url: &str) -> bool {
+    Url::parse(server_url)
+        .ok()
+        .and_then(|url| url.host_str().map(|h| h.eq_ignore_ascii_case("dav.jianguoyun.com")))
+        .unwrap_or(false)
 }
 
 /// The folder Lantern keeps under the WebDAV root. Fixed, like the iCloud
@@ -137,6 +152,7 @@ impl WebDavConfig {
             root_dir: DEFAULT_ROOT_DIR.to_string(),
             allow_plain_http: false,
             upload_mode: UploadMode::TempThenMove,
+            move_overwrite_refused: is_nutstore(server_url),
             temp_tag: String::new(),
             retry: RetryPolicy::default(),
             connect_timeout: Duration::from_secs(15),
@@ -254,7 +270,7 @@ impl WebDavStore {
                 .collect(),
             request_timeout: config.request_timeout,
             retry: config.retry,
-            move_overwrite_refused: AtomicBool::new(false),
+            move_overwrite_refused: AtomicBool::new(config.move_overwrite_refused),
         })
     }
 
@@ -467,6 +483,12 @@ impl WebDavStore {
 
     /// `Ok(false)`: the server refused to move onto the existing file
     /// (nothing changed; the temporary file is removed).
+    /// Whether this store has learned (or was told) that the server refuses
+    /// `MOVE` onto an existing file. Worth saving with the account settings.
+    pub fn move_overwrite_refused(&self) -> bool {
+        self.move_overwrite_refused.load(Ordering::Relaxed)
+    }
+
     async fn put_via_temp(&self, path: &str, body: &UploadBody, expect: &Expect) -> RemoteResult<bool> {
         let (dir, name) = match path.rsplit_once('/') {
             Some((dir, name)) => (format!("{dir}/"), name),
@@ -507,7 +529,9 @@ impl WebDavStore {
                 StatusCode::PRECONDITION_FAILED => {
                     Err(RemoteError::Precondition(format!("{path} exists")))
                 }
-                StatusCode::CONFLICT if overwrite == "T" => Ok(false),
+                // 409 also means "parent folder missing"; it only says
+                // "will not overwrite" when the destination is there.
+                StatusCode::CONFLICT if overwrite == "T" && self.stat(path).await?.is_some() => Ok(false),
                 status => Err(status_error(status)),
             }
         }
@@ -974,5 +998,13 @@ mod tests {
             store.url("books/A #1? 傲慢.epub", false).as_str(),
             "https://dav.example.com/dav/Lantern/books/A%20%231%3F%20%E5%82%B2%E6%85%A2.epub"
         );
+    }
+
+    #[test]
+    fn nutstore_is_known_to_refuse_move_overwrite() {
+        assert!(WebDavConfig::new("https://dav.jianguoyun.com/dav/", "u", "p").move_overwrite_refused);
+        assert!(WebDavConfig::new("https://DAV.jianguoyun.com/dav", "u", "p").move_overwrite_refused);
+        assert!(!WebDavConfig::new("https://dav.example.com/dav/", "u", "p").move_overwrite_refused);
+        assert!(!WebDavConfig::new("https://dav.jianguoyun.com.evil.test/", "u", "p").move_overwrite_refused);
     }
 }

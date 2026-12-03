@@ -1082,6 +1082,10 @@ async fn remote_conformance() {
         .await
         .unwrap();
     eprintln!("etags in listings: {}", first.etag.is_some());
+    if let Some(etag) = &first.etag {
+        // A weak etag would make If-Match and If-Range unreliable.
+        assert!(!etag.starts_with("W/"), "weak etag: {etag}");
+    }
     assert_ne!(first.fingerprint(), second.fingerprint(), "a rewrite changes the fingerprint");
     assert!(matches!(
         store.put(name, UploadBody::Bytes(vec![9]), Expect::Fingerprint(first.fingerprint())).await,
@@ -1096,6 +1100,21 @@ async fn remote_conformance() {
         .put(name, UploadBody::Bytes(vec![8u8; 300_001]), Expect::Fingerprint(second.fingerprint()))
         .await
         .unwrap();
+    // The same through a store that does not know the server's MOVE rule:
+    // it must find out and still replace the file, and still refuse a stale
+    // fingerprint.
+    let mut fresh_config = config.clone();
+    fresh_config.move_overwrite_refused = false;
+    let fresh = WebDavStore::new(fresh_config).unwrap();
+    let second = fresh
+        .put(name, UploadBody::Bytes(vec![8u8; 300_001]), Expect::Fingerprint(second.fingerprint()))
+        .await
+        .unwrap();
+    eprintln!("server refuses MOVE overwrite: {}", fresh.move_overwrite_refused());
+    assert!(matches!(
+        fresh.put(name, UploadBody::Bytes(vec![9]), Expect::Fingerprint(first.fingerprint())).await,
+        Err(RemoteError::Precondition(_))
+    ));
 
     struct Sink(Vec<u8>);
     impl super::store::ChunkSink for Sink {
@@ -1181,4 +1200,96 @@ async fn a_server_that_refuses_move_overwrite_still_syncs() {
     let again = store.put("covers/y.2.img", UploadBody::Bytes(b"second".to_vec()), Expect::Absent).await;
     assert!(matches!(again, Err(RemoteError::Precondition(_))), "{again:?}");
     assert_eq!(server.file("Lantern/covers/y.2.img").unwrap(), b"first");
+
+    // Told up front (saved from an earlier session, or the 坚果云 host):
+    // replacements never try MOVE.
+    let mut known = config(&server);
+    known.move_overwrite_refused = true;
+    let known = WebDavStore::new(known).unwrap();
+    let current = known.stat("covers/y.2.img").await.unwrap().unwrap();
+    server.clear_requests();
+    known
+        .put("covers/y.2.img", UploadBody::Bytes(b"third".to_vec()), Expect::Fingerprint(current.fingerprint()))
+        .await
+        .unwrap();
+    assert!(server.requests().iter().all(|r| r.method != "MOVE"));
+    assert!(known.move_overwrite_refused());
+}
+
+/// Against a real server (`LANTERN_WEBDAV_TEST_URL`, as `remote_conformance`):
+/// a direct PUT over an existing file that is cut off part way must leave the
+/// old file whole, not a half one (on 坚果云 replacements are direct PUTs).
+#[tokio::test]
+async fn remote_cut_off_direct_put_leaves_the_old_file() {
+    let Ok(url) = std::env::var("LANTERN_WEBDAV_TEST_URL") else {
+        eprintln!("LANTERN_WEBDAV_TEST_URL not set; skipped");
+        return;
+    };
+    let user = std::env::var("LANTERN_WEBDAV_TEST_USER").unwrap_or_default();
+    let password = std::env::var("LANTERN_WEBDAV_TEST_PASSWORD").unwrap_or_default();
+    let parent = std::env::var("LANTERN_WEBDAV_TEST_PARENT").unwrap_or_else(|_| "lantern-ci".into());
+    let folder = format!("{parent}/lantern-cutput-{:08x}", rand::random::<u32>());
+    let mut config = WebDavConfig::new(&url, &user, &password);
+    config.allow_plain_http = url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost");
+    let mut root_config = config.clone();
+    root_config.root_dir = String::new();
+    let root = WebDavStore::new(root_config).unwrap();
+    root.ensure_dir(&parent).await.unwrap();
+    config.root_dir = folder.clone();
+    let store = WebDavStore::new(config).unwrap();
+    store.ensure_dir("").await.unwrap();
+    store.ensure_dir("books").await.unwrap();
+
+    const LEN: usize = 4 * 1024 * 1024;
+    let old = store.put("books/cut.bin", UploadBody::Bytes(vec![1u8; LEN]), Expect::Absent).await.unwrap();
+
+    // A PUT announcing the full length that dies after a quarter.
+    let file_url = format!("{}/{folder}/books/cut.bin", url.trim_end_matches('/'));
+    let chunks: Vec<Result<Vec<u8>, std::io::Error>> = vec![
+        Ok(vec![2u8; LEN / 4]),
+        Err(std::io::Error::new(std::io::ErrorKind::ConnectionReset, "cut")),
+    ];
+    let client = reqwest::Client::new();
+    let mut request = client
+        .put(&file_url)
+        .basic_auth(&user, Some(&password))
+        .header("Content-Length", LEN.to_string())
+        .body(reqwest::Body::wrap_stream(futures::stream::iter(chunks)));
+    if let Some(etag) = &old.etag {
+        request = request.header("If-Match", etag.as_str());
+    }
+    let cut = request.send().await;
+    eprintln!("cut-off PUT: {}", match &cut {
+        Ok(response) => format!("answered {}", response.status()),
+        Err(_) => "connection failed, as intended".into(),
+    });
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    let after = store.stat("books/cut.bin").await.unwrap();
+    struct Sink(Vec<u8>);
+    impl super::store::ChunkSink for Sink {
+        fn write(&mut self, chunk: &[u8]) -> std::io::Result<()> {
+            self.0.extend_from_slice(chunk);
+            Ok(())
+        }
+        fn restart(&mut self) -> std::io::Result<()> {
+            self.0.clear();
+            Ok(())
+        }
+    }
+    let mut sink = Sink(Vec::new());
+    if after.is_some() {
+        store.get("books/cut.bin", 0, None, 1 << 30, &mut sink).await.unwrap();
+    }
+    eprintln!(
+        "after the cut: exists {}, size {:?}, same as before {}",
+        after.is_some(),
+        after.as_ref().map(|e| e.size),
+        sink.0 == vec![1u8; LEN]
+    );
+
+    let _ = store.delete("books/cut.bin", Expect::Any).await;
+    let _ = root.delete(&format!("{folder}/books"), Expect::Any).await;
+    let _ = root.delete(&folder, Expect::Any).await;
+    assert_eq!(sink.0, vec![1u8; LEN], "a cut-off replacement left a different file behind");
 }

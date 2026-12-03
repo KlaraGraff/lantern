@@ -89,7 +89,12 @@ and the planner's general rules that followed. Each has a test in `tests.rs`.
 - **坚果云** refuses `MOVE` onto an existing file (409, even with `Overwrite: T`) and ignores
   `If-None-Match: *`. The store notices the first 409 and from then on replaces existing files
   with a direct `PUT` + `If-Match`; new files keep temporary name + `MOVE` with `Overwrite: F`,
-  and a direct create looks first instead of trusting `If-None-Match`. Every top-level folder
+  and a direct create looks first instead of trusting `If-None-Match`. A 409 counts only when
+  the destination exists (409 also means a missing parent folder). The rule is preset for the
+  坚果云 host (`WebDavConfig::move_overwrite_refused`); package 2 can also save
+  `WebDavStore::move_overwrite_refused()` with the account so the first replacement after a
+  start is not sent twice. `remote_cut_off_direct_put_leaves_the_old_file` checks on a real
+  server that a cut-off direct replacement leaves the old file whole. Every top-level folder
   there is a "sync folder" WebDAV cannot delete; the conformance test therefore works in a
   random folder under a fixed parent (`LANTERN_WEBDAV_TEST_PARENT`, default `lantern-ci`).
 - **Temporary uploads** carry `WebDavConfig::temp_tag` (set it to the device id); a pass
