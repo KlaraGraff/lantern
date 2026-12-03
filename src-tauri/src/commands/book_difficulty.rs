@@ -369,6 +369,53 @@ pub(crate) fn write_sections(
     sections: &[SectionText],
     source_sha256: Option<&str>,
 ) -> AppResult<()> {
+    let rows = compute_section_rows(db, format, sections)?;
+    write_section_rows(db, book_id, &rows, source_sha256)
+}
+
+/// One `book_difficulty_sections` row, computed before the write lock is
+/// taken: tokenizing a chapter and looking every word up is the expensive
+/// part, and holding the one write connection through it stalls every UI
+/// write behind a whole book's worth of counting.
+struct ComputedSection {
+    title: Option<String>,
+    tally: BandTally,
+}
+
+/// The rows [`write_section_rows`] stores; none for a PDF (no reliable
+/// sections). Reads `word_forms` through the read pool, never the writer.
+fn compute_section_rows(
+    db: &Db,
+    format: &str,
+    sections: &[SectionText],
+) -> AppResult<Vec<ComputedSection>> {
+    if format == "pdf" {
+        return Ok(Vec::new());
+    }
+    // One FormIndex for every section in this book: its lazy `word_forms`
+    // scan then runs at most once per call, not once per section.
+    let forms = FormIndex::new(db);
+    sections
+        .iter()
+        .map(|section| {
+            let counts = count_words(section.blocks.iter().map(|block| block.text.as_str()));
+            Ok(ComputedSection {
+                title: section.section_title.clone(),
+                tally: accumulate_with(&forms, &counts)?,
+            })
+        })
+        .collect()
+}
+
+/// Replace a book's section rows with `rows` in one transaction: only the
+/// DELETE and the INSERTs run under the write lock.
+fn write_section_rows(
+    db: &Db,
+    book_id: &str,
+    rows: &[ComputedSection],
+    source_sha256: Option<&str>,
+) -> AppResult<()> {
+    let now = now_rfc3339();
     let mut conn = db
         .conn
         .lock()
@@ -378,37 +425,29 @@ pub(crate) fn write_sections(
         "DELETE FROM book_difficulty_sections WHERE book_id = ?1",
         params![book_id],
     )?;
-    if format != "pdf" {
-        // One FormIndex for every section in this book: its lazy
-        // `word_forms` scan then runs at most once per call, not once per
-        // section.
-        let forms = FormIndex::new(db);
-        let now = now_rfc3339();
-        for (order, section) in sections.iter().enumerate() {
-            let counts = count_words(section.blocks.iter().map(|block| block.text.as_str()));
-            let tally = accumulate_with(&forms, &counts)?;
-            tx.execute(
-                "INSERT INTO book_difficulty_sections (
-                     book_id, section_order, chapter_title, total_tokens,
-                     band1, band2, band3, band4, band5, band_unlisted,
-                     source_sha256, computed_at
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-                params![
-                    book_id,
-                    order as i64,
-                    section.section_title,
-                    tally.total_tokens,
-                    tally.bands[0],
-                    tally.bands[1],
-                    tally.bands[2],
-                    tally.bands[3],
-                    tally.bands[4],
-                    tally.unlisted,
-                    source_sha256,
-                    now,
-                ],
-            )?;
-        }
+    for (order, row) in rows.iter().enumerate() {
+        let tally = &row.tally;
+        tx.execute(
+            "INSERT INTO book_difficulty_sections (
+                 book_id, section_order, chapter_title, total_tokens,
+                 band1, band2, band3, band4, band5, band_unlisted,
+                 source_sha256, computed_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![
+                book_id,
+                order as i64,
+                row.title,
+                tally.total_tokens,
+                tally.bands[0],
+                tally.bands[1],
+                tally.bands[2],
+                tally.bands[3],
+                tally.bands[4],
+                tally.unlisted,
+                source_sha256,
+                now,
+            ],
+        )?;
     }
     tx.commit()?;
     Ok(())
@@ -430,6 +469,11 @@ pub(crate) fn write_word_counts(
     counts: &HashMap<String, WordTally>,
     source_sha256: Option<&str>,
 ) -> AppResult<()> {
+    // Insert in primary-key order, sorted before the lock: SQLite then
+    // appends to the (book_id, word) index instead of splitting pages all
+    // over it, which keeps the write lock short. Same rows either way.
+    let mut rows: Vec<(&String, &WordTally)> = counts.iter().collect();
+    rows.sort_unstable_by(|a, b| a.0.cmp(b.0));
     let mut conn = db
         .conn
         .lock()
@@ -444,7 +488,7 @@ pub(crate) fn write_word_counts(
             "INSERT INTO book_word_counts (book_id, word, tokens, capitalized, source_sha256)
              VALUES (?1, ?2, ?3, ?4, ?5)",
         )?;
-        for (word, tally) in counts {
+        for (word, tally) in rows {
             statement.execute(params![
                 book_id,
                 word,
@@ -1578,6 +1622,99 @@ mod tests {
     /// rows under a machine label — see the migration's own comment on
     /// `chapter_title`. Exercised directly against synthetic sections so the
     /// test does not depend on pdfium being available in CI.
+    /// Everything a table holds for one book except `computed_at`, as text,
+    /// in primary-key order.
+    fn rows_of(db: &Db, sql: &str) -> Vec<Vec<String>> {
+        let conn = db.reader();
+        let mut statement = conn.prepare(sql).unwrap();
+        let columns = statement.column_count();
+        statement
+            .query_map([], |row| {
+                (0..columns)
+                    .map(|i| row.get::<_, rusqlite::types::Value>(i).map(|v| format!("{v:?}")))
+                    .collect()
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    /// The section rows as `write_sections` stored them before the counting
+    /// moved out of the write lock: the reference the new split must match.
+    fn write_sections_counting_under_the_lock(
+        db: &Db,
+        book_id: &str,
+        sections: &[SectionText],
+        source_sha256: Option<&str>,
+    ) {
+        let mut conn = db.conn.lock().unwrap();
+        let tx = conn.transaction().unwrap();
+        tx.execute("DELETE FROM book_difficulty_sections WHERE book_id = ?1", params![book_id])
+            .unwrap();
+        let forms = FormIndex::new(db);
+        for (order, section) in sections.iter().enumerate() {
+            let counts = count_words(section.blocks.iter().map(|block| block.text.as_str()));
+            let tally = accumulate_with(&forms, &counts).unwrap();
+            tx.execute(
+                "INSERT INTO book_difficulty_sections (
+                     book_id, section_order, chapter_title, total_tokens,
+                     band1, band2, band3, band4, band5, band_unlisted,
+                     source_sha256, computed_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'then')",
+                params![
+                    book_id,
+                    order as i64,
+                    section.section_title,
+                    tally.total_tokens,
+                    tally.bands[0],
+                    tally.bands[1],
+                    tally.bands[2],
+                    tally.bands[3],
+                    tally.bands[4],
+                    tally.unlisted,
+                    source_sha256,
+                ],
+            )
+            .unwrap();
+        }
+        tx.commit().unwrap();
+    }
+
+    /// Counting a book's sections before taking the write lock must store
+    /// exactly what counting under the lock did: same section rows, same word
+    /// list, row for row.
+    #[test]
+    fn counting_outside_the_write_lock_stores_the_same_rows() {
+        let (directory, db) = test_db();
+        let books_dir = directory.path().join("books");
+        std::fs::create_dir_all(&books_dir).unwrap();
+        write_three_section_epub(&books_dir.join("book.epub"));
+        insert_book(&db, "");
+        compute_and_store(&db, "book").unwrap();
+        let sections_sql = "SELECT book_id, section_order, chapter_title, total_tokens, band1, band2, band3, band4, band5, band_unlisted, source_sha256
+                            FROM book_difficulty_sections ORDER BY book_id, section_order";
+        let words_sql = "SELECT * FROM book_word_counts ORDER BY book_id, word";
+        let (new_sections, new_words) = (rows_of(&db, sections_sql), rows_of(&db, words_sql));
+        assert_eq!(new_sections.len(), 3);
+        assert!(!new_words.is_empty());
+
+        let BookSource::Ready(source) = resolve_readable_source(&db, "book").unwrap() else {
+            panic!("the fixture book is readable");
+        };
+        let sections = extract_source_text(&db, "book", &source).unwrap();
+        let sha: Option<String> = db
+            .reader()
+            .query_row(
+                "SELECT source_sha256 FROM book_difficulty_sections WHERE book_id = 'book' LIMIT 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        write_sections_counting_under_the_lock(&db, "book", &sections, sha.as_deref());
+        assert_eq!(rows_of(&db, sections_sql), new_sections);
+        assert_eq!(rows_of(&db, words_sql), new_words);
+    }
+
     #[test]
     fn write_sections_skips_pdf_even_with_real_content() {
         let (_dir, db) = test_db();
