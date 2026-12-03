@@ -462,6 +462,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
           onDirtyChange={setAiDirty}
           onSaveRef={(fn) => { aiSaveRef.current = fn; }}
           initialView={activeView}
+          onSubPageChange={setSubPageBack}
         />
       );
       case "autoAnalysis": return <AutoAnalysisSettings />;

@@ -25,8 +25,6 @@ const EXEMPT = /selection-exempt:\s*\S/;
  * by the change that redraws it. Empty once the redesign lands.
  */
 const PENDING = new Set([
-  "src/components/settings/AiSettings.tsx",
-  "src/components/settings/AutoAnalysisSettings.tsx",
   "src/components/settings/DensityHelpDialog.tsx",
   "src/components/settings/MarkerStyleSettings.tsx",
   "src/components/settings/PassiveVocabSettings.tsx",
