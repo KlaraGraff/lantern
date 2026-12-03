@@ -11,7 +11,7 @@
 #   bash setup.sh uninstall [REPO...] # unregister; with no REPO, can delete the account
 #
 # What it sets up (lantern's docs/guide/mac-runner.md has the why):
-# - a separate standard account `lantern-ci` (not an admin) that owns the
+# - a separate standard account `macci` (not an admin) that owns the
 #   runners, so jobs cannot read maple's files; maple's home is closed;
 # - for each repository, a runner registered to that repository only, labels
 #   `maple-mac` and `<name>-mac`;
@@ -22,18 +22,18 @@
 #   workflows until maple approves them;
 # - the repository variable MAC_RUNNER (`self` / `hosted`), which the
 #   workflows read to pick this Mac or GitHub's;
-# - the runners start inside Terminal in lantern-ci's own login session, so
+# - the runners start inside Terminal in macci's own login session, so
 #   test windows open there and never on maple's screen.
 set -euo pipefail
 
-CI_USER=lantern-ci
+CI_USER=macci
 CI_HOME=/Users/$CI_USER
 RUNNERS=$CI_HOME/runners
 LIBEXEC=/usr/local/libexec/maple-mac-ci
-LAUNCHER=$CI_HOME/lantern-runner.command
-AGENT=$CI_HOME/Library/LaunchAgents/dev.lantern.runner.plist
+LAUNCHER=$CI_HOME/mac-ci.command
+AGENT=$CI_HOME/Library/LaunchAgents/dev.maple.macci.plist
 HERE=$(cd "$(dirname "$0")" && pwd)
-cd / # sudo -u lantern-ci cannot enter maple's home, so never run from there
+cd / # sudo -u macci cannot enter maple's home, so never run from there
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\n!! %s\n' "$*" >&2; exit 1; }
@@ -68,7 +68,7 @@ make_account() {
       [ -n "$pw1" ] && [ "$pw1" = "$pw2" ] && break
       echo "  两次不一致或为空，重来。"
     done
-    sudo sysadminctl -addUser "$CI_USER" -fullName "Lantern CI" -home "$CI_HOME" -password "$pw1" 2>&1 | grep -v '^$' || true
+    sudo sysadminctl -addUser "$CI_USER" -fullName "Mac CI" -home "$CI_HOME" -password "$pw1" 2>&1 | grep -v '^$' || true
     unset pw1 pw2
     sudo createhomedir -c -u "$CI_USER" >/dev/null
     ci_uid >/dev/null || die "账户没建成。"
@@ -90,7 +90,7 @@ fetch_runner() { # -> path of a verified tarball in a world-readable /tmp dir
   local ver url tmp sha want
   ver=$(gh api repos/actions/runner/releases/latest --jq .tag_name | sed 's/^v//')
   url="https://github.com/actions/runner/releases/download/v$ver/actions-runner-osx-arm64-$ver.tar.gz"
-  # Not $TMPDIR: lantern-ci cannot enter maple's private temp folder.
+  # Not $TMPDIR: macci cannot enter maple's private temp folder.
   tmp=$(mktemp -d /tmp/maple-mac-ci.XXXXXX)
   chmod 755 "$tmp"
   curl -fsSL "$url" -o "$tmp/runner.tgz"
@@ -160,11 +160,11 @@ write_launcher() {
 # Starts every runner in ~/runners. Runs in Terminal so that macOS's
 # screen-recording, accessibility and automation grants to Terminal cover the
 # window tests.
-if [ ! -f "$HOME/.lantern-runner-granted" ]; then
+if [ ! -f "$HOME/.mac-ci-granted" ]; then
   echo "第一次启动：弹出「屏幕录制」「辅助功能」「自动化」授权时全部点允许。"
   screencapture -x /tmp/maple-mac-ci-probe.png || true
   osascript -e 'tell application "System Events" to get name of first process' >/dev/null || true
-  touch "$HOME/.lantern-runner-granted"
+  touch "$HOME/.mac-ci-granted"
 fi
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 rm -rf /tmp/maple-mac-ci.lock # nothing runs yet, so any lock is left from before
@@ -181,7 +181,7 @@ CMD
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>Label</key><string>dev.lantern.runner</string>
+  <key>Label</key><string>dev.maple.macci</string>
   <key>ProgramArguments</key><array>
     <string>/usr/bin/open</string><string>-a</string><string>Terminal</string><string>$LAUNCHER</string>
   </array>
@@ -225,11 +225,11 @@ install_runners() {
   cat <<EOF
 
 装好了。最后一步要你手动做一次（约 2 分钟）：
-  1. 点屏幕右上角菜单栏的用户图标 → 选「Lantern CI」，输入刚设的密码。
+  1. 点屏幕右上角菜单栏的用户图标 → 选「Mac CI」，输入刚设的密码。
      第一次登录会有欢迎向导，一路「以后」「跳过」即可（不用登录 Apple 账户）。
   2. 终端会自动打开并启动运行器；弹出的「屏幕录制」「辅助功能」「自动化」授权全部点允许。
-     如果提示要重开终端才生效：关掉终端，在 Lantern CI 的主目录里双击 lantern-runner.command。
-  3. 再从菜单栏切回你自己的账户。Lantern CI 留在后台登录着，测试窗口都开在它那边。
+     如果提示要重开终端才生效：关掉终端，在 Mac CI 的主目录里双击 mac-ci.command。
+  3. 再从菜单栏切回你自己的账户。Mac CI 留在后台登录着，测试窗口都开在它那边。
   （电脑重启后要再切换登录一次；没登录时运行器离线，Mac 检查要切回 GitHub 的 Mac。）
 EOF
 }
@@ -240,10 +240,10 @@ start_runners() {
   uid=$(ci_uid) || die "还没安装，先运行 install。"
   if ! any_listener; then
     sudo launchctl asuser "$uid" sudo -u "$CI_USER" /usr/bin/open -a Terminal "$LAUNCHER" 2>/dev/null ||
-      die "Lantern CI 账户现在没登录：从菜单栏切换登录一次再回来。"
+      die "Mac CI 账户现在没登录：从菜单栏切换登录一次再回来。"
     sleep 10
   fi
-  any_listener || die "运行器没起来：切到 Lantern CI 看终端窗口里的报错。"
+  any_listener || die "运行器没起来：切到 Mac CI 看终端窗口里的报错。"
   for r in $repos; do set_route "$r" self; done
 }
 
