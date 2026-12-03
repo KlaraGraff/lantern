@@ -3462,14 +3462,10 @@ fn snapshot_size_of_10k_words_and_10k_chat_messages() {
     .unwrap();
     // Alternating questions (~60 chars) and answers (~600 Chinese chars, a
     // typical explanation), each with the passage it was asked about.
-    let answer = "这句话的关键在于".to_string()
-        + &"作者用倒装和插入语制造停顿，让读者先看到结果再看到原因。".repeat(20);
+    let answer = "这句话的关键在于".to_string() + &"作者用倒装和插入语制造停顿，让读者先看到结果再看到原因。".repeat(20);
     for i in 0..10_000 {
         let (role, content) = if i % 2 == 0 {
-            (
-                "user",
-                "What does the author mean by 'the weight of the unsaid' here?".to_string(),
-            )
+            ("user", "What does the author mean by 'the weight of the unsaid' here?".to_string())
         } else {
             ("assistant", answer.clone())
         };

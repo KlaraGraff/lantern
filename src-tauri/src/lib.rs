@@ -294,13 +294,13 @@ fn open_stores(
     data_dir: &Path,
 ) -> Result<(Db, bool, Secrets), startup_failure::StartupFailure> {
     use startup_failure::{FailedStore, StartupFailure};
-    let library_failed = |error: error::AppError| {
-        StartupFailure::new(FailedStore::Library, &error, local_dir, data_dir)
-    };
+    let library_failed =
+        |error: error::AppError| StartupFailure::new(FailedStore::Library, &error, local_dir, data_dir);
     let (db, needs_cover_backfill) = Db::init_split(local_dir, data_dir).map_err(library_failed)?;
     ai::router::ensure_default_ai_profile(&db).map_err(library_failed)?;
-    let secrets = Secrets::init(&local_dir.to_path_buf())
-        .map_err(|error| StartupFailure::new(FailedStore::Secrets, &error, local_dir, data_dir))?;
+    let secrets = Secrets::init(&local_dir.to_path_buf()).map_err(|error| {
+        StartupFailure::new(FailedStore::Secrets, &error, local_dir, data_dir)
+    })?;
     Ok((db, needs_cover_backfill, secrets))
 }
 

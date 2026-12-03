@@ -734,15 +734,7 @@ mod tests {
         let period = (1_700_000_000_000, 1_700_100_000_000);
         // First seen long before the period, promoted inside it — the same
         // UPDATE the three-lookup promotion and a manual save run.
-        insert_vocab_word(
-            &db,
-            "promoted",
-            "b1",
-            "new",
-            "watchlist",
-            1_600_000_000_000,
-            None,
-        );
+        insert_vocab_word(&db, "promoted", "b1", "new", "watchlist", 1_600_000_000_000, None);
         db.conn
             .lock()
             .unwrap()
@@ -752,35 +744,11 @@ mod tests {
             )
             .unwrap();
         // Saved directly inside the period.
-        insert_vocab_word(
-            &db,
-            "saved",
-            "b1",
-            "new",
-            "confirmed",
-            1_700_000_020_000,
-            None,
-        );
+        insert_vocab_word(&db, "saved", "b1", "new", "confirmed", 1_700_000_020_000, None);
         // Saved long before the period.
-        insert_vocab_word(
-            &db,
-            "old",
-            "b1",
-            "new",
-            "confirmed",
-            1_600_000_000_000,
-            None,
-        );
+        insert_vocab_word(&db, "old", "b1", "new", "confirmed", 1_600_000_000_000, None);
         // Seen inside the period but never saved.
-        insert_vocab_word(
-            &db,
-            "watched",
-            "b1",
-            "new",
-            "watchlist",
-            1_700_000_030_000,
-            None,
-        );
+        insert_vocab_word(&db, "watched", "b1", "new", "watchlist", 1_700_000_030_000, None);
 
         let dashboard =
             get_vocab_learning_dashboard_inner(&db, &base_query(period.0, period.1)).unwrap();

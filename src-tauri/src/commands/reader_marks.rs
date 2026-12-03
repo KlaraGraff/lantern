@@ -64,10 +64,7 @@ fn normalized_keys(db: &Db, word: &str) -> AppResult<BTreeSet<String>> {
         let forms_json: String = row.get(1)?;
         let forms: Vec<String> = serde_json::from_str(&forms_json).unwrap_or_default();
         let head = normalize_learning_term(&head);
-        let family: Vec<String> = forms
-            .iter()
-            .map(|form| normalize_learning_term(form))
-            .collect();
+        let family: Vec<String> = forms.iter().map(|form| normalize_learning_term(form)).collect();
         if head == base || family.contains(&base) {
             keys.insert(head);
             keys.extend(family.into_iter().filter(|form| !form.is_empty()));
@@ -83,11 +80,10 @@ pub(crate) fn reader_marks_for_word_inner(
 ) -> AppResult<ReaderMarksForWord> {
     validate_entity_id(book_id)?;
     let keys = normalized_keys(db, word)?;
-    let vocab_keys: BTreeSet<String> =
-        [nocase(word.trim()), nocase(&normalize_learning_term(word))]
-            .into_iter()
-            .filter(|key| !key.is_empty())
-            .collect();
+    let vocab_keys: BTreeSet<String> = [nocase(word.trim()), nocase(&normalize_learning_term(word))]
+        .into_iter()
+        .filter(|key| !key.is_empty())
+        .collect();
     let vocab = query_vocab_words_including_watchlist(db, book_id)?
         .into_iter()
         .filter(|row| vocab_keys.contains(&nocase(&row.word)))
@@ -143,10 +139,7 @@ pub(crate) fn reader_marks_revision_inner(db: &Db, book_id: &str) -> AppResult<S
             .optional()?
             .unwrap_or(0))
     };
-    let mut parts = vec![
-        format!("book:{}", version(book_id)?),
-        format!("forms:{}", version("*")?),
-    ];
+    let mut parts = vec![format!("book:{}", version(book_id)?), format!("forms:{}", version("*")?)];
     // A lookup mark's fade has three steps, decided by unaided encounters
     // 0–1, 2–3 and 4+. Capping each word at 4 makes this sum move only when a
     // mark may change step — not on every page the reader turns.
@@ -229,19 +222,9 @@ mod tests {
     }
 
     fn lists(db: &Db) -> Lists {
-        let notes = query_notes(
-            db,
-            Some(BOOK),
-            Some("selection"),
-            None,
-            None,
-            None,
-            None,
-            None,
-            500,
-        )
-        .unwrap()
-        .notes;
+        let notes = query_notes(db, Some(BOOK), Some("selection"), None, None, None, None, None, 500)
+            .unwrap()
+            .notes;
         Lists {
             highlights: keyed(query_highlights(db, BOOK).unwrap()),
             notes: keyed(notes),
@@ -278,24 +261,20 @@ mod tests {
     fn assert_word_covers(db: &Db, before: &Lists, word: &str) {
         let after = lists(db);
         let answer = reader_marks_for_word_inner(db, BOOK, word).unwrap();
-        assert_eq!(
-            before.highlights, after.highlights,
-            "a word change touched highlights"
-        );
+        assert_eq!(before.highlights, after.highlights, "a word change touched highlights");
         assert_eq!(before.notes, after.notes, "a word change touched notes");
 
-        let patch =
-            |list: &BTreeMap<String, Value>, rows: Vec<Value>, owned: &dyn Fn(&Value) -> bool| {
-                let mut patched: BTreeMap<String, Value> = list
-                    .iter()
-                    .filter(|(_, value)| !owned(value))
-                    .map(|(id, value)| (id.clone(), value.clone()))
-                    .collect();
-                for row in rows {
-                    patched.insert(row["id"].as_str().unwrap().to_string(), row);
-                }
-                patched
-            };
+        let patch = |list: &BTreeMap<String, Value>, rows: Vec<Value>, owned: &dyn Fn(&Value) -> bool| {
+            let mut patched: BTreeMap<String, Value> = list
+                .iter()
+                .filter(|(_, value)| !owned(value))
+                .map(|(id, value)| (id.clone(), value.clone()))
+                .collect();
+            for row in rows {
+                patched.insert(row["id"].as_str().unwrap().to_string(), row);
+            }
+            patched
+        };
         let vocab_owned = |value: &Value| {
             answer
                 .vocab_keys
@@ -307,55 +286,18 @@ mod tests {
                 .contains(&value["normalized_word"].as_str().unwrap().to_string())
         };
         let to_values = |rows: Vec<Value>| rows;
-        let vocab_rows = to_values(
-            answer
-                .vocab
-                .iter()
-                .map(|row| serde_json::to_value(row).unwrap())
-                .collect(),
-        );
-        let mark_rows = answer
-            .lookup_marks
-            .iter()
-            .map(|row| serde_json::to_value(row).unwrap())
-            .collect();
-        let rule_rows = answer
-            .rules
-            .iter()
-            .map(|row| serde_json::to_value(row).unwrap())
-            .collect();
-        let exception_rows = answer
-            .exceptions
-            .iter()
-            .map(|row| serde_json::to_value(row).unwrap())
-            .collect();
+        let vocab_rows = to_values(answer.vocab.iter().map(|row| serde_json::to_value(row).unwrap()).collect());
+        let mark_rows = answer.lookup_marks.iter().map(|row| serde_json::to_value(row).unwrap()).collect();
+        let rule_rows = answer.rules.iter().map(|row| serde_json::to_value(row).unwrap()).collect();
+        let exception_rows = answer.exceptions.iter().map(|row| serde_json::to_value(row).unwrap()).collect();
 
         for changed in changed_ids(&before.vocab, &after.vocab) {
-            assert!(
-                vocab_owned(changed),
-                "vocab row {changed} changed outside {word:?}"
-            );
+            assert!(vocab_owned(changed), "vocab row {changed} changed outside {word:?}");
         }
-        assert_eq!(
-            patch(&before.vocab, vocab_rows, &vocab_owned),
-            after.vocab,
-            "vocab after {word:?}"
-        );
-        assert_eq!(
-            patch(&before.lookup_marks, mark_rows, &word_owned),
-            after.lookup_marks,
-            "lookup marks after {word:?}"
-        );
-        assert_eq!(
-            patch(&before.rules, rule_rows, &word_owned),
-            after.rules,
-            "rules after {word:?}"
-        );
-        assert_eq!(
-            patch(&before.exceptions, exception_rows, &word_owned),
-            after.exceptions,
-            "exceptions after {word:?}"
-        );
+        assert_eq!(patch(&before.vocab, vocab_rows, &vocab_owned), after.vocab, "vocab after {word:?}");
+        assert_eq!(patch(&before.lookup_marks, mark_rows, &word_owned), after.lookup_marks, "lookup marks after {word:?}");
+        assert_eq!(patch(&before.rules, rule_rows, &word_owned), after.rules, "rules after {word:?}");
+        assert_eq!(patch(&before.exceptions, exception_rows, &word_owned), after.exceptions, "exceptions after {word:?}");
     }
 
     fn lookup(db: &Db, sync: &SyncWriter, text: &str, cfi: &str) {
@@ -401,8 +343,7 @@ mod tests {
             // With "mark matching words" on, the rule in force is what the
             // page names next; under form matching that can be another form.
             let before = lists(&db);
-            let ensured =
-                ensure_word_mark_rule_inner(BOOK, text, Some("lookup"), true, &db, &sync).unwrap();
+            let ensured = ensure_word_mark_rule_inner(BOOK, text, Some("lookup"), true, &db, &sync).unwrap();
             assert_word_covers(&db, &before, &ensured.rule.normalized_word);
 
             // Otherwise it is one lookup mark at this occurrence.
@@ -431,23 +372,13 @@ mod tests {
 
         // Looked up as "ran" while a rule on "run" covers it by form.
         let before = lists(&db);
-        let ensured =
-            ensure_word_mark_rule_inner(BOOK, "ran", Some("lookup"), true, &db, &sync).unwrap();
+        let ensured = ensure_word_mark_rule_inner(BOOK, "ran", Some("lookup"), true, &db, &sync).unwrap();
         assert_word_covers(&db, &before, &ensured.rule.normalized_word);
 
         // An exception on a form goes dead with its rule; the rule's word must
         // bring the form's exception along.
         let before = lists(&db);
-        set_word_mark_exception_inner(
-            BOOK,
-            "ran",
-            "epubcfi(/6/4!/4/12,/1:0,/1:3)",
-            true,
-            true,
-            &db,
-            &sync,
-        )
-        .unwrap();
+        set_word_mark_exception_inner(BOOK, "ran", "epubcfi(/6/4!/4/12,/1:0,/1:3)", true, true, &db, &sync).unwrap();
         assert_word_covers(&db, &before, "ran");
         let before = lists(&db);
         set_word_mark_rule_enabled_inner(BOOK, "running", false, None, &db, &sync).unwrap();
@@ -455,20 +386,8 @@ mod tests {
 
         // Collecting a word and changing its tier.
         let before = lists(&db);
-        let added = add_vocab_word_inner(
-            Some(BOOK),
-            "Ran",
-            "past of run",
-            None,
-            None,
-            Some("epubcfi(/6/4!/4/12,/1:0,/1:3)".into()),
-            None,
-            None,
-            None,
-            &db,
-            &sync,
-        )
-        .unwrap();
+        let added = add_vocab_word_inner(Some(BOOK), "Ran", "past of run", None, None,
+            Some("epubcfi(/6/4!/4/12,/1:0,/1:3)".into()), None, None, None, &db, &sync).unwrap();
         assert_word_covers(&db, &before, "Ran");
         let before = lists(&db);
         update_vocab_mastery_inner(&added.id, "learning", None, &db, &sync).unwrap();
@@ -481,20 +400,7 @@ mod tests {
     #[test]
     fn a_word_answer_never_reaches_another_book() {
         let (_dir, db, sync) = setup();
-        add_vocab_word_inner(
-            Some("other"),
-            "alone",
-            "x",
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            &db,
-            &sync,
-        )
-        .unwrap();
+        add_vocab_word_inner(Some("other"), "alone", "x", None, None, None, None, None, None, &db, &sync).unwrap();
         ensure_word_mark_rule_inner("other", "alone", None, false, &db, &sync).unwrap();
         let answer = reader_marks_for_word_inner(&db, BOOK, "alone").unwrap();
         assert!(answer.vocab.is_empty() && answer.rules.is_empty());
@@ -522,165 +428,47 @@ mod tests {
             change();
             let now = (lists(&db), reader_marks_revision_inner(&db, BOOK).unwrap());
             assert_ne!(now.0, last.0, "{label}: the step did not change any list");
-            assert_ne!(
-                now.1, last.1,
-                "{label}: the lists changed but the revision did not"
-            );
+            assert_ne!(now.1, last.1, "{label}: the lists changed but the revision did not");
             last = now;
         };
 
         let highlight = std::cell::RefCell::new(String::new());
         step("add highlight", &|| {
-            *highlight.borrow_mut() =
-                add_highlight_inner(BOOK, "epubcfi(/6/4!/4/2,/1:0,/1:4)", None, None, &db, &sync)
-                    .unwrap()
-                    .id;
+            *highlight.borrow_mut() = add_highlight_inner(BOOK, "epubcfi(/6/4!/4/2,/1:0,/1:4)", None, None, &db, &sync).unwrap().id;
         });
-        step("recolour highlight", &|| {
-            update_highlight_inner(&highlight.borrow(), "green", &db, &sync).unwrap();
-        });
-        step("delete highlight", &|| {
-            delete_highlights_inner(&[highlight.borrow().clone()], &db, &sync).unwrap();
-        });
+        step("recolour highlight", &|| { update_highlight_inner(&highlight.borrow(), "green", &db, &sync).unwrap(); });
+        step("delete highlight", &|| { delete_highlights_inner(&[highlight.borrow().clone()], &db, &sync).unwrap(); });
 
         let note = std::cell::RefCell::new(String::new());
         step("add note", &|| {
-            *note.borrow_mut() = save_note_inner(
-                None,
-                Some(BOOK.into()),
-                "selection",
-                None,
-                "book",
-                Some("epubcfi(/6/4!/4/2,/1:0,/1:4)".into()),
-                Some("text".into()),
-                "a note",
-                &db,
-                &sync,
-            )
-            .unwrap()
-            .id;
+            *note.borrow_mut() = save_note_inner(None, Some(BOOK.into()), "selection", None, "book",
+                Some("epubcfi(/6/4!/4/2,/1:0,/1:4)".into()), Some("text".into()), "a note", &db, &sync).unwrap().id;
         });
         step("move note", &|| {
-            save_note_inner(
-                Some(note.borrow().clone()),
-                Some(BOOK.into()),
-                "selection",
-                None,
-                "book",
-                Some("epubcfi(/6/4!/4/4,/1:0,/1:4)".into()),
-                Some("text".into()),
-                "a note",
-                &db,
-                &sync,
-            )
-            .unwrap();
+            save_note_inner(Some(note.borrow().clone()), Some(BOOK.into()), "selection", None, "book",
+                Some("epubcfi(/6/4!/4/4,/1:0,/1:4)".into()), Some("text".into()), "a note", &db, &sync).unwrap();
         });
-        step("delete note", &|| {
-            delete_notes_inner(&[note.borrow().clone()], &db, &sync).unwrap();
-        });
+        step("delete note", &|| { delete_notes_inner(&[note.borrow().clone()], &db, &sync).unwrap(); });
 
         let word = std::cell::RefCell::new(String::new());
         step("collect word", &|| {
-            *word.borrow_mut() = add_vocab_word_inner(
-                Some(BOOK),
-                "harbour",
-                "port",
-                None,
-                None,
-                Some("epubcfi(/6/4!/4/6,/1:0,/1:7)".into()),
-                None,
-                None,
-                None,
-                &db,
-                &sync,
-            )
-            .unwrap()
-            .id;
+            *word.borrow_mut() = add_vocab_word_inner(Some(BOOK), "harbour", "port", None, None,
+                Some("epubcfi(/6/4!/4/6,/1:0,/1:7)".into()), None, None, None, &db, &sync).unwrap().id;
         });
-        step("change tier", &|| {
-            update_vocab_mastery_inner(&word.borrow(), "learning", None, &db, &sync).unwrap();
-        });
-        step("observe a lookup", &|| {
-            lookup(&db, &sync, "quay", "epubcfi(/6/4!/4/8,/1:0,/1:4)")
-        });
-        step("forget word", &|| {
-            remove_vocab_word_inner(&word.borrow(), &db, &sync).unwrap();
-        });
+        step("change tier", &|| { update_vocab_mastery_inner(&word.borrow(), "learning", None, &db, &sync).unwrap(); });
+        step("observe a lookup", &|| lookup(&db, &sync, "quay", "epubcfi(/6/4!/4/8,/1:0,/1:4)"));
+        step("forget word", &|| { remove_vocab_word_inner(&word.borrow(), &db, &sync).unwrap(); });
 
-        step("lookup mark", &|| {
-            ensure_lookup_occurrence_mark_inner(
-                BOOK,
-                "quay",
-                "epubcfi(/6/4!/4/8,/1:0,/1:4)",
-                &db,
-                &sync,
-            )
-            .unwrap();
-        });
-        step("lookup mark off", &|| {
-            set_lookup_occurrence_mark_inner(
-                BOOK,
-                "quay",
-                "epubcfi(/6/4!/4/8,/1:0,/1:4)",
-                false,
-                &db,
-                &sync,
-            )
-            .unwrap();
-        });
-        step("lookup mark on", &|| {
-            set_lookup_occurrence_mark_inner(
-                BOOK,
-                "quay",
-                "epubcfi(/6/4!/4/8,/1:0,/1:4)",
-                true,
-                &db,
-                &sync,
-            )
-            .unwrap();
-        });
+        step("lookup mark", &|| { ensure_lookup_occurrence_mark_inner(BOOK, "quay", "epubcfi(/6/4!/4/8,/1:0,/1:4)", &db, &sync).unwrap(); });
+        step("lookup mark off", &|| { set_lookup_occurrence_mark_inner(BOOK, "quay", "epubcfi(/6/4!/4/8,/1:0,/1:4)", false, &db, &sync).unwrap(); });
+        step("lookup mark on", &|| { set_lookup_occurrence_mark_inner(BOOK, "quay", "epubcfi(/6/4!/4/8,/1:0,/1:4)", true, &db, &sync).unwrap(); });
 
-        step("rule", &|| {
-            ensure_word_mark_rule_inner(BOOK, "quay", Some("lookup"), false, &db, &sync).unwrap();
-        });
-        step("exception", &|| {
-            set_word_mark_exception_inner(
-                BOOK,
-                "quay",
-                "epubcfi(/6/4!/4/8,/1:0,/1:4)",
-                true,
-                false,
-                &db,
-                &sync,
-            )
-            .unwrap();
-        });
-        step("exception lifted", &|| {
-            set_word_mark_exception_inner(
-                BOOK,
-                "quay",
-                "epubcfi(/6/4!/4/8,/1:0,/1:4)",
-                false,
-                false,
-                &db,
-                &sync,
-            )
-            .unwrap();
-        });
-        step("rule off", &|| {
-            set_word_mark_rule_enabled_inner(BOOK, "quay", false, None, &db, &sync).unwrap();
-        });
+        step("rule", &|| { ensure_word_mark_rule_inner(BOOK, "quay", Some("lookup"), false, &db, &sync).unwrap(); });
+        step("exception", &|| { set_word_mark_exception_inner(BOOK, "quay", "epubcfi(/6/4!/4/8,/1:0,/1:4)", true, false, &db, &sync).unwrap(); });
+        step("exception lifted", &|| { set_word_mark_exception_inner(BOOK, "quay", "epubcfi(/6/4!/4/8,/1:0,/1:4)", false, false, &db, &sync).unwrap(); });
+        step("rule off", &|| { set_word_mark_rule_enabled_inner(BOOK, "quay", false, None, &db, &sync).unwrap(); });
 
-        step("lookup mark again", &|| {
-            ensure_lookup_occurrence_mark_inner(
-                BOOK,
-                "quay",
-                "epubcfi(/6/4!/4/9,/1:0,/1:4)",
-                &db,
-                &sync,
-            )
-            .unwrap();
-        });
+        step("lookup mark again", &|| { ensure_lookup_occurrence_mark_inner(BOOK, "quay", "epubcfi(/6/4!/4/9,/1:0,/1:4)", &db, &sync).unwrap(); });
 
         // Fade: 0–1 unaided encounters draw full, 2–3 faded, 4+ nothing.
         step("fade to faded", &|| exposure(&db, "quay", "One", 2));
@@ -691,15 +479,7 @@ mod tests {
         exposure(&db, "quay", "Three", 9);
         assert_eq!(reader_marks_revision_inner(&db, BOOK).unwrap(), before);
         // Nor does anything in another book.
-        add_highlight_inner(
-            "other",
-            "epubcfi(/6/4!/4/2,/1:0,/1:4)",
-            None,
-            None,
-            &db,
-            &sync,
-        )
-        .unwrap();
+        add_highlight_inner("other", "epubcfi(/6/4!/4/2,/1:0,/1:4)", None, None, &db, &sync).unwrap();
         ensure_word_mark_rule_inner("other", "quay", None, false, &db, &sync).unwrap();
         assert_eq!(reader_marks_revision_inner(&db, BOOK).unwrap(), before);
     }
@@ -710,17 +490,12 @@ mod tests {
     #[test]
     fn the_revision_moves_for_a_change_that_keeps_its_timestamp() {
         let (_dir, db, sync) = setup();
-        let id = add_highlight_inner(BOOK, "epubcfi(/6/4!/4/2,/1:0,/1:4)", None, None, &db, &sync)
-            .unwrap()
-            .id;
+        let id = add_highlight_inner(BOOK, "epubcfi(/6/4!/4/2,/1:0,/1:4)", None, None, &db, &sync).unwrap().id;
         let before = reader_marks_revision_inner(&db, BOOK).unwrap();
         db.conn
             .lock()
             .unwrap()
-            .execute(
-                "UPDATE highlights SET color = 'green' WHERE id = ?1",
-                params![id],
-            )
+            .execute("UPDATE highlights SET color = 'green' WHERE id = ?1", params![id])
             .unwrap();
         let after = reader_marks_revision_inner(&db, BOOK).unwrap();
         assert_ne!(after, before);
