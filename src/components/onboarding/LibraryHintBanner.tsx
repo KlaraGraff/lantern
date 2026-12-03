@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
+import { getAllSettings } from "../../hooks/useSettings";
 import { AlertCircle } from "lucide-react";
 import { openSettings } from "../settings-open";
 import { isAiConfigured, isCefrLevelUnset, type AiCredentialLike, type AiProfileLike } from "./onboarding-state";
@@ -26,7 +27,7 @@ export default function LibraryHintBanner() {
   const check = useCallback(async () => {
     try {
       const [settings, profiles] = await Promise.all([
-        invoke<Record<string, string>>("get_all_settings"),
+        getAllSettings(),
         invoke<AiProfileLike[]>("ai_list_profiles"),
       ]);
       const credentialLists = await Promise.all(

@@ -68,7 +68,7 @@ async function openReadingBook(page, settleMs = 2500) {
   await page.click(`[data-book-cover="${READING_BOOK}"]`);
   for (let i = 0; i < 600; i++) {
     await sleep(50);
-    const ready = await page.evaluate(() => window.__HARNESS__.calls.some((c) => c.command === "log_webview_warning" && String(c.args.message).startsWith("reader.open.ready")));
+    const ready = await page.evaluate(() => window.__HARNESS__.calls.some((c) => c.command === "log_webview_warning" && /(^|\n)reader\.open\.ready/.test(String(c.args.message))));
     if (ready) break;
   }
   await sleep(settleMs);

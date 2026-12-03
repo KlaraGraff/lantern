@@ -77,7 +77,7 @@ import { getBook, markFinished, needsPreparation, retryPreparation, type Book } 
 import { getAllSettings, getBookSettings } from "../hooks/useSettings";
 import type { Highlight } from "../hooks/useBookmarks";
 import { LearningCardController } from "../components/learning-card";
-import { loadCustomFonts } from "../components/custom-fonts";
+import { customFontsLoaded } from "../components/custom-fonts";
 import { notifyReadingAssistanceSettingsChanged } from "../components/reading-assistance-events";
 import { type ReaderActionId } from "../components/reader-bindings";
 import {
@@ -340,6 +340,8 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   }, false));
   const autoSaveRevisionRef = useRef(0);
   const oneHandModeRef = useRef(false);
+  // The global `skip_front_matter` choice for this open (see useFoliateView).
+  const skipFrontMatterRef = useRef(true);
   const [oneHandMode, setOneHandMode] = useState(false);
   const [edgePeek, setEdgePeek] = useState(true);
   useEffect(() => {
@@ -1802,6 +1804,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     if (!bookId) return;
     let cancelled = false;
     dbSettingsLoadedRef.current = null;
+    skipFrontMatterRef.current = true;
     setSettingsSettledBookId(null);
     setLoading(true);
     setFailedBookId(null);
@@ -1857,7 +1860,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     });
     Promise.all([
       globalSettingsPromise,
-      loadCustomFonts(),
+      customFontsLoaded(),
       // Per-book overrides — one row per key, the row's existence *is* the
       // override, and the only per-book store the reader has. Failing to read
       // them must not abort the load, so a book with unreadable rows simply
@@ -1866,6 +1869,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     ]).then(([globalSettings, , perBookSettings]) => {
       if (cancelled) return;
       const g = globalSettings;
+      skipFrontMatterRef.current = g.skip_front_matter !== "false";
       oneHandModeRef.current = g.one_hand_mode === "true";
       setOneHandMode(g.one_hand_mode === "true");
       setEdgePeek(g.reader_edge_peek !== "false");
@@ -2090,6 +2094,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     isTextBook,
     readerRetry,
     settingsReady: settingsSettledBookId !== null && settingsSettledBookId === bookId,
+    skipFrontMatterRef,
     readerSettings,
     readerSettingsRef,
     initialCapabilities,

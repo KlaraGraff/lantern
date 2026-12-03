@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getSetting } from "./useSettings";
 import { listen } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { platform } from "../services/platform";
@@ -203,7 +204,7 @@ export function UpdaterProvider({
     const unlisten = listen("menu:check-for-updates", () => void check(true));
     // Absent means on: a reader who never opened the toggle still gets told
     // about a new version.
-    invoke<string | null>("get_setting", { key: "auto_check_updates" })
+    getSetting("auto_check_updates")
       .then((value) => {
         if (value !== "false") void check(false);
       })
