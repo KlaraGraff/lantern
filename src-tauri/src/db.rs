@@ -1217,6 +1217,81 @@ mod tests {
         assert_eq!(conn.waiters.load(Ordering::SeqCst), 0);
     }
 
+    /// A queued job and a foreground write both want the lock while someone
+    /// else holds it: the foreground write gets it first.
+    #[test]
+    fn a_waiting_foreground_lock_goes_before_a_queued_job() {
+        use crate::background_jobs::{BackgroundJobs, JobKind, Priority};
+        use std::sync::atomic::Ordering;
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let conn = Arc::new(ConnMutex::new(Connection::open_in_memory().unwrap()));
+        let held = conn.lock().unwrap();
+        let (order_tx, order_rx) = mpsc::channel::<&'static str>();
+        let foreground = {
+            let (conn, order) = (Arc::clone(&conn), order_tx.clone());
+            std::thread::spawn(move || {
+                let _guard = conn.lock().unwrap();
+                order.send("foreground").unwrap();
+            })
+        };
+        while conn.waiters.load(Ordering::SeqCst) == 0 {
+            std::thread::yield_now();
+        }
+        let jobs = BackgroundJobs::new(1);
+        let (started_tx, started_rx) = mpsc::channel::<()>();
+        {
+            let (conn, order) = (Arc::clone(&conn), order_tx.clone());
+            jobs.submit(JobKind::Index, "book", Priority::Batch, move || {
+                started_tx.send(()).unwrap();
+                let _guard = conn.lock().unwrap();
+                order.send("job").unwrap();
+            });
+        }
+        started_rx.recv().unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        drop(held);
+        foreground.join().unwrap();
+        jobs.wait_idle();
+        drop(order_tx);
+        assert_eq!(order_rx.iter().collect::<Vec<_>>(), ["foreground", "job"]);
+    }
+
+    /// A queued job stands aside for waiting foreground writes for at most
+    /// `YIELD_TO_WAITERS_MAX`, then takes the lock anyway: a steady stream of
+    /// foreground writes cannot starve it.
+    #[test]
+    fn a_queued_job_takes_the_lock_after_standing_aside_for_the_limit() {
+        use crate::background_jobs::{BackgroundJobs, JobKind, Priority};
+        use std::sync::atomic::Ordering;
+        use std::sync::mpsc;
+
+        let conn = Arc::new(ConnMutex::new(Connection::open_in_memory().unwrap()));
+        // Someone always appears to be waiting, while the lock itself is free.
+        conn.waiters.fetch_add(1, Ordering::SeqCst);
+        let jobs = BackgroundJobs::new(1);
+        let (waited_tx, waited_rx) = mpsc::channel::<Duration>();
+        {
+            let conn = Arc::clone(&conn);
+            jobs.submit(JobKind::Index, "book", Priority::Batch, move || {
+                let started = Instant::now();
+                let _guard = conn.lock().unwrap();
+                waited_tx.send(started.elapsed()).unwrap();
+            });
+        }
+        let waited = waited_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the job never got the lock");
+        jobs.wait_idle();
+        conn.waiters.fetch_sub(1, Ordering::SeqCst);
+        assert!(waited >= YIELD_TO_WAITERS_MAX, "took it after {waited:?}");
+        // And a foreground lock never stands aside.
+        let started = Instant::now();
+        drop(conn.lock().unwrap());
+        assert!(started.elapsed() < YIELD_TO_WAITERS_MAX);
+    }
+
     /// How long a library-list read waits while a background pass holds a
     /// reader for a long scan (the cover backfill reads every cover blob).
     /// Run with `cargo test --release read_pool_latency -- --ignored --nocapture`.

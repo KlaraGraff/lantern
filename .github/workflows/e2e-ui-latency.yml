@@ -1,9 +1,11 @@
 name: E2E UI latency
 
-# Manual, plus PRs that touch this check. Builds a debug app on a Windows and
-# a macOS runner, fills the library with 50 copies of a public-domain book,
-# then in the real app starts what a 50-book import leaves running (every
-# book's local index and difficulty, all at once) and measures how long the
+# Manual, plus PRs that touch this check. Builds a debug app on a Windows
+# runner (the Mac run belongs on the maintainer's Mac, not on GitHub's macOS
+# runners: `node scripts/e2e-ui-latency.mjs` runs there as is), fills the
+# library with 50 copies of a public-domain book, then in the real app starts
+# what a 50-book import leaves running (every book's local index and
+# difficulty) and measures how long the
 # cheapest main-thread command, a reading-session write and a word-mark read
 # take meanwhile (scripts/e2e-ui-latency-driver.js). Times are recorded, not
 # gated.
@@ -46,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [windows-latest]
         variant: [before, after]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90

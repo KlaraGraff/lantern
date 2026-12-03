@@ -3,7 +3,7 @@
 //! A batch import used to start a local index build and a difficulty count for
 //! every book at once: fifty books were a hundred threads taking turns on the
 //! one write connection and the four read connections, and on the CPU the
-//! reader needs to paint. Here at most [`MAX_RUNNING`] jobs run at a time and
+//! reader needs to paint. Here at most [`max_running`] jobs run at a time and
 //! the rest wait as plain data — a queued job holds no thread and no database
 //! connection.
 //!
@@ -25,10 +25,21 @@ use std::collections::VecDeque;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Condvar, Mutex};
 
-/// Jobs that run at the same time. Two keeps one book moving while another
-/// waits on the write lock, without the herd the old one-thread-per-job
-/// scheduling made.
-pub const MAX_RUNNING: usize = 2;
+/// Jobs that run at the same time on a machine with `cores` cores: two cores
+/// stay for the reader (its page and the main thread), and never more than
+/// one fewer than the read connections — a job holds at most one read
+/// connection at a time, so a foreground read always finds one free. At
+/// least two, so one book moves while another waits on the write lock.
+/// 4 cores → 2, 5 or more → 3.
+pub fn limit_for_cores(cores: usize) -> usize {
+    (crate::db::READ_POOL_SIZE - 1).min(cores.saturating_sub(2).max(2))
+}
+
+/// `limit_for_cores` for this machine.
+pub fn max_running() -> usize {
+    let cores = std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get);
+    limit_for_cores(cores)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum JobKind {
@@ -106,7 +117,7 @@ pub fn on_worker_thread() -> bool {
 
 impl Default for BackgroundJobs {
     fn default() -> Self {
-        Self::new(MAX_RUNNING)
+        Self::new(max_running())
     }
 }
 
@@ -267,8 +278,17 @@ mod tests {
     }
 
     #[test]
+    fn the_limit_follows_the_cores_and_leaves_a_read_connection_free() {
+        for (cores, limit) in [(1, 2), (2, 2), (4, 2), (5, 3), (6, 3), (18, 3)] {
+            assert_eq!(limit_for_cores(cores), limit, "{cores} cores");
+            assert!(limit_for_cores(cores) < crate::db::READ_POOL_SIZE);
+        }
+        assert!(max_running() < crate::db::READ_POOL_SIZE);
+    }
+
+    #[test]
     fn fifty_books_never_run_more_than_two_at_once() {
-        let jobs = BackgroundJobs::new(MAX_RUNNING);
+        let jobs = BackgroundJobs::new(2);
         let now = Arc::new(AtomicUsize::new(0));
         let peak = Arc::new(AtomicUsize::new(0));
         let done = Arc::new(AtomicUsize::new(0));
@@ -309,7 +329,7 @@ mod tests {
 
     #[test]
     fn a_waiting_request_starts_next_ahead_of_the_batch() {
-        let jobs = BackgroundJobs::new(MAX_RUNNING);
+        let jobs = BackgroundJobs::new(2);
         let (first_gate, open_first) = gate();
         let (second_gate, open_second) = gate();
         let (order_tx, order_rx) = mpsc::channel::<String>();
@@ -399,12 +419,16 @@ mod tests {
         let jobs = BackgroundJobs::new(1);
         let (gate, open) = gate();
         let runs = Arc::new(AtomicUsize::new(0));
+        let (started_tx, started_rx) = mpsc::channel::<()>();
         {
             let gate = Arc::clone(&gate);
             jobs.submit(JobKind::Difficulty, "busy", Priority::Batch, move || {
-                wait_gate(&gate)
+                started_tx.send(()).unwrap();
+                wait_gate(&gate);
             });
         }
+        // The only worker is taken, so everything below stays queued.
+        started_rx.recv().unwrap();
         let outcomes: Vec<Submitted> = [
             Priority::Batch,
             Priority::Batch,

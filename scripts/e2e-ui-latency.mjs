@@ -119,6 +119,10 @@ for (const phase of ["idle", "load"]) {
   const w = report[phase]?.readPoolWaits;
   console.log(`| ${label} | ${phase} | ${f.n ?? "-"} | ${f.turns ?? "-"} | ${f.p50 ?? "-"} | ${f.p99 ?? "-"} | ${f.max ?? "-"} | ${f.over50 ?? "-"} | ${w ? `${w.foreground} / ${w.background}` : "-"} |`);
 }
+for (const phase of ["idle", "load"]) {
+  const r = report[phase];
+  if (r?.slowPings) console.log(`e2e: ${phase} pings over 100 ms (start ms into the phase / ms): ${r.slowPings.map((p) => `${p.at}/${p.ms}`).join(" ") || "none"}; marks ${JSON.stringify(r.marks ?? {})}`);
+}
 console.log(`e2e: load phase background ${report.load?.backgroundMs} ms over ${report.books} books; errors ${report.load?.errorCount ?? "-"}`);
 if (report.failures.length) {
   console.error(`e2e: FAILED\n${report.failures.join("\n")}`);

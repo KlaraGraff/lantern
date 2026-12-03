@@ -112,7 +112,7 @@ fn while_background(
 
 /// What a batch import leaves running: every book's local index rebuilt and its
 /// difficulty counted, handed to the background queue the way import does
-/// (`background_jobs`, at most `MAX_RUNNING` at a time). Returns when all of
+/// (`background_jobs`, at most `max_running()` at a time). Returns when all of
 /// it is done.
 fn import_herd(db: &Db, ids: &[String]) {
     use crate::background_jobs::{BackgroundJobs, JobKind, Priority};
@@ -120,7 +120,7 @@ fn import_herd(db: &Db, ids: &[String]) {
     let limit = std::env::var("PERF_BG_JOBS")
         .ok()
         .and_then(|value| value.parse().ok())
-        .unwrap_or(crate::background_jobs::MAX_RUNNING);
+        .unwrap_or_else(crate::background_jobs::max_running);
     let jobs = BackgroundJobs::new(limit);
     for id in ids {
         let (a, b) = (db.clone(), db.clone());

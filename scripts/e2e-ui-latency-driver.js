@@ -48,7 +48,12 @@
   }
 
   /** Calls `call` every `everyMs` until `stop()` is true; returns the latencies. */
-  async function loop(everyMs, call, isDone, errors) {
+  /** Milliseconds since the current phase began; `marks` notes when its steps finished. */
+  let phaseStart = 0;
+  const sincePhase = () => Math.round(performance.now() - phaseStart);
+  let marks = {};
+
+  async function loop(everyMs, call, isDone, errors, slow = null) {
     const latencies = [];
     while (!isDone()) {
       const started = performance.now();
@@ -59,6 +64,7 @@
       }
       const took = performance.now() - started;
       latencies.push(took);
+      if (slow && took > 100) slow.push({ at: Math.round(started - phaseStart), ms: Math.round(took) });
       await sleep(Math.max(0, everyMs - took));
     }
     return latencies;
@@ -119,8 +125,11 @@
     const waitsBefore = await readPoolWaits();
     let session = 0;
     const startedAt = Date.now() - 3_600_000;
+    const slowPings = [];
+    phaseStart = performance.now();
+    marks = {};
     const loops = Promise.all([
-      loop(50, () => invoke("app_build_info"), () => done, errors),
+      loop(50, () => invoke("app_build_info"), () => done, errors, slowPings),
       loop(200, () => {
         session += 1;
         return invoke("record_reading_session", {
@@ -148,6 +157,10 @@
       write: summary(write),
       read: summary(read),
       frames,
+      // Pings over 100 ms, by when they started (ms into the phase), and
+      // when the phase's steps finished, to place them.
+      slowPings: slowPings.slice(0, 60),
+      marks,
       readPoolWaits: waitsBefore && waitsAfter
         ? {
             foreground: waitsAfter.foreground - waitsBefore.foreground,
@@ -188,7 +201,9 @@
             report.failures.push(`difficulty ${book.id}: ${error}`);
           });
         }
+        marks.difficultyQueuedAt = sincePhase();
         await Promise.all(reindex);
+        marks.reindexDoneAt = sincePhase();
         for (;;) {
           const states = await Promise.all(books.map((book) => invoke("get_book_difficulty", { bookId: book.id }).catch(() => null)));
           if (states.every((state) => state && state.status !== "running")) break;
