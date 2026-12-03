@@ -15,7 +15,9 @@
 //    word, its screen in both layouts, the screen's glosses and the limit). One on
 //    a screen where no word changes screen between the two layouts is a bug.
 // At the end both pages reopen the chapter — a whole install on each — and must
-// then be identical. The gate: no difference other than screen boundaries.
+// then be identical. The gate: no difference other than screen boundaries. An
+// overlay that differs only because a gloss differs at a boundary (line
+// heights moved) counts with that boundary difference.
 // usage: node marks-equivalence.cjs <dist-dir> <book.epub> [steps] [seed] [section]
 const { chromium, serve, sleep, openReadingBook } = require("./lib.cjs");
 const [dist, epub, stepsArg, seedArg, sectionArg] = process.argv.slice(2);
@@ -149,10 +151,11 @@ function judge(a, b) {
   const problems = [];
   if (a.body !== b.body) problems.push("word marks differ");
   if (a.head !== b.head) problems.push("word-mark stylesheet differs");
+  let overlay = null;
   if (a.overlay !== b.overlay) {
     const x = new Set(a.overlay.split("\n")), y = new Set(b.overlay.split("\n"));
     const onlyA = [...x].filter((e) => !y.has(e)), onlyB = [...y].filter((e) => !x.has(e));
-    problems.push(`overlay differs: ${onlyA.length} only incremental, ${onlyB.length} only whole; e.g. ${(onlyA[0] ?? "").slice(0, 300)} | ${(onlyB[0] ?? "").slice(0, 300)}`);
+    overlay = `overlay differs: ${onlyA.length} only incremental, ${onlyB.length} only whole; e.g. ${(onlyA[0] ?? "").slice(0, 300)} | ${(onlyB[0] ?? "").slice(0, 300)}`;
   }
   const vocab = new Map(a.vocab.map((w) => [w.id, w]));
   for (const [label, page] of [["incremental", a], ["whole", b]]) {
@@ -189,6 +192,15 @@ function judge(a, b) {
     const onScreen = (s) => a.glosses.filter((g) => g.kind === "definition" && vocab.get(g.id)?.glossed === s).length;
     const line = `${w?.word ?? id} (${id}) ${inA.has(k) ? "only incremental" : "only whole"}: screen ${w?.glossed} with glosses / ${w?.clean} without; definitions on screen ${w?.glossed}: ${onScreen(w?.glossed)}, limit ${LIMIT}; words changing screen nearby: ${moved.filter((m) => screens.has(m.glossed) || screens.has(m.clean)).map((m) => `${m.word} ${m.clean}→${m.glossed}`).join(", ") || "none"}`;
     (explained ? boundary : unexplained).push(line);
+  }
+  // A gloss placed on one page and not the other changes the line heights
+  // around it, so the overlay below it sits elsewhere too. That follows from
+  // the gloss difference: it counts as a boundary difference when every
+  // gloss difference is one. Otherwise, or with identical glosses, it is a
+  // problem. (The forced reinstall at the end must still match exactly.)
+  if (overlay) {
+    if (differing.length > 0 && unexplained.length === 0) boundary.push(`${overlay} (follows from the gloss difference above)`);
+    else problems.push(overlay);
   }
   return { problems, boundary, unexplained };
 }
