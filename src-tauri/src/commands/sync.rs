@@ -92,6 +92,13 @@ pub struct SyncStatus {
     pub peers: Vec<PeerInfo>,
     pub pending_events: i64,
     pub last_replay_at: Option<i64>,
+    /// Set while this device's edits are held back from other devices:
+    /// `"too_large"` (the snapshot is over the limit) or `"compaction_failed"`.
+    pub upload_paused: Option<&'static str>,
+    /// This device's own sync data in the shared folder, in bytes. While
+    /// paused for size, the size of the snapshot that was refused.
+    pub sync_data_bytes: Option<u64>,
+    pub sync_data_limit_bytes: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -172,7 +179,8 @@ pub async fn sync_status(
     let local_dir = local.0.clone();
     let db = db.inner().clone();
     let device_uuid = device.device_uuid.clone();
-    let enabled = sync_state.engine_snapshot()?.is_some();
+    let engine = sync_state.engine_snapshot()?;
+    let enabled = engine.is_some();
 
     tokio::task::spawn_blocking(move || {
         let sync_enabled = sync::migration::is_sync_enabled(&local_dir);
@@ -183,6 +191,16 @@ pub async fn sync_status(
         // Peer list + outbox count when the user has sync enabled (even
         // if the engine hasn't booted yet — e.g. during async boot or
         // offline queue-only mode). Skip when fully disabled.
+        let (upload_paused, sync_data_bytes) = if sync_enabled {
+            sync_data_status(
+                usable_shared_dir.as_deref(),
+                &device_uuid,
+                engine.as_ref().map(|e| e.own_log.as_ref()),
+            )
+        } else {
+            (None, None)
+        };
+
         let (peer_infos, pending_events, last_replay_at) = if sync_enabled {
             let peers = match usable_shared_dir.as_ref() {
                 Some(dir) => peers::list_peers(dir, &device_uuid).unwrap_or_else(|e| {
@@ -198,8 +216,7 @@ pub async fn sync_status(
                     name: p.name,
                     platform: p.platform,
                     app_version: p.app_version,
-                    newer_than_this: p.max_event_schema
-                        > crate::sync::events::EVENT_SCHEMA_VERSION,
+                    newer_than_this: p.max_event_schema > crate::sync::events::EVENT_SCHEMA_VERSION,
                     max_event_schema: p.max_event_schema,
                     last_seen: p.last_seen,
                     pending_events: 0,
@@ -223,6 +240,9 @@ pub async fn sync_status(
             peers: peer_infos,
             pending_events,
             last_replay_at,
+            upload_paused,
+            sync_data_bytes,
+            sync_data_limit_bytes: snapshot::MAX_SNAPSHOT_BYTES,
         })
     })
     .await
@@ -739,6 +759,35 @@ fn publish_bootstrap_snapshot(db: &Db, shared_dir: &Path, device_uuid: &str) -> 
     let snap = Snapshot::from_legacy_db(&conn, device_uuid)?;
     snap.write_atomic(&path)?;
     Ok(())
+}
+
+/// Upload pause and own sync-data size for `sync_status`. The settings page
+/// calls it on open, so it only reads file sizes and the log's in-memory
+/// compaction health: never a snapshot's content, never a database dump.
+///
+/// While uploads are paused because the snapshot is too large, the size is
+/// that of the refused snapshot. The one on disk is the older, smaller one,
+/// and showing it would understate how far over the limit the data is.
+fn sync_data_status(
+    shared_dir: Option<&Path>,
+    device_uuid: &str,
+    own_log: Option<&EventLog>,
+) -> (Option<&'static str>, Option<u64>) {
+    let pause = own_log.and_then(snapshot::upload_pause);
+    let reason = pause.map(|p| match p {
+        snapshot::UploadPause::SnapshotTooLarge { .. } => "too_large",
+        snapshot::UploadPause::CompactionFailing => "compaction_failed",
+    });
+    if let Some(snapshot::UploadPause::SnapshotTooLarge { snapshot_bytes }) = pause {
+        return (reason, Some(snapshot_bytes));
+    }
+    let Some(shared_dir) = shared_dir else {
+        return (reason, None);
+    };
+    let logs = shared_dir.join("logs");
+    let size = |name: String| fs::metadata(logs.join(name)).map(|m| m.len()).unwrap_or(0);
+    let bytes = size(format!("{device_uuid}.snapshot.json")) + size(format!("{device_uuid}.jsonl"));
+    (reason, Some(bytes))
 }
 
 fn count_local_outbox(db: &Db) -> AppResult<i64> {
@@ -1548,5 +1597,60 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM books", [], |r| r.get(0))
             .unwrap();
         assert_eq!(n, 2, "peer should see both pre- and post-disable books");
+    }
+
+    /// The settings page calls `sync_status` on open, so the sync-data part
+    /// must cost file sizes only. A FIFO where the snapshot lives blocks any
+    /// read until something writes to it, so a call that read the snapshot's
+    /// content would hang here instead of returning.
+    #[cfg(unix)]
+    #[test]
+    fn sync_data_status_reads_sizes_never_the_snapshot() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let logs = dir.path().join("logs");
+        fs::create_dir_all(&logs).unwrap();
+        let fifo = logs.join("dev-a.snapshot.json");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        fs::write(logs.join("dev-a.jsonl"), vec![b'x'; 1234]).unwrap();
+
+        let started = Instant::now();
+        let (paused, bytes) = sync_data_status(Some(dir.path()), "dev-a", None);
+        assert!(started.elapsed() < Duration::from_secs(1));
+        assert_eq!(paused, None);
+        assert_eq!(bytes, Some(1234), "log bytes plus a zero-length FIFO");
+    }
+
+    /// The pause reason and size come from the log's compaction health. While
+    /// paused for size, the size is the refused snapshot's, not the files on
+    /// disk; any other pause still reports the files.
+    #[test]
+    fn sync_data_status_reports_the_pause_and_the_refused_size() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let logs = dir.path().join("logs");
+        fs::create_dir_all(&logs).unwrap();
+        fs::write(logs.join("dev-a.snapshot.json"), vec![b'{'; 100]).unwrap();
+        let log = EventLog::open(&logs.join("dev-a.jsonl"), "dev-a", false).unwrap();
+        let shared = Some(dir.path());
+
+        assert_eq!(
+            sync_data_status(shared, "dev-a", Some(&log)),
+            (None, Some(100))
+        );
+
+        log.compaction_health().upload_paused = true;
+        assert_eq!(
+            sync_data_status(shared, "dev-a", Some(&log)),
+            (Some("compaction_failed"), Some(100))
+        );
+
+        log.compaction_health().refused_snapshot_bytes = Some(70_000_000);
+        assert_eq!(
+            sync_data_status(shared, "dev-a", Some(&log)),
+            (Some("too_large"), Some(70_000_000))
+        );
     }
 }

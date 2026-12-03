@@ -10,6 +10,7 @@ import { platform } from "../../services/platform";
 import { SETTINGS_ROW_TEXT, SETTINGS_ROW, ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
 import { CELLULAR_CONSENT_SETTING_KEY, type CellularDownloadConsent } from "../../hooks/useBooks";
 import { createSettingsSaveFeedback, runSettingsSave } from "./settings-save-feedback";
+import { syncDataView, type UploadPausedReason } from "./sync-upload-status";
 
 interface PeerInfo {
   device_uuid: string;
@@ -32,6 +33,9 @@ interface SyncStatus {
   peers: PeerInfo[];
   pending_events: number;
   last_replay_at: number | null;
+  upload_paused?: UploadPausedReason | null;
+  sync_data_bytes?: number | null;
+  sync_data_limit_bytes?: number;
 }
 
 interface SyncNowResult {
@@ -288,6 +292,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
   const engineRunning = status?.enabled ?? false;
   const available = status?.available ?? false;
   const peers = status?.peers ?? [];
+  const dataView = syncDataView(status ?? { pending_events: 0 }, t);
   const initialStatusLoading = loadingStatus && !status;
   const disableProgressValue = disableProgress ? progressPercent(disableProgress) : 0;
   // D-016. Absent settings row reads the same as an explicit "ask" — the
@@ -376,6 +381,31 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
             </>
           )}
         </div>
+
+        {/* This device's sync data: its size against the snapshot limit, and
+            why uploads are held back when they are. Only here — no banner,
+            no badge elsewhere (package 11). */}
+        {syncOn && status && (dataView.size || dataView.paused) && (
+          <>
+            <div className="settings-divider h-px bg-border-light" />
+            {dataView.paused && (
+              <div role="status" className="my-3 rounded-md bg-warning/10 px-3 py-2.5">
+                <p className="text-body leading-[1.6] text-warning">{dataView.paused}</p>
+                {dataView.pending && (
+                  <p className="text-caption text-text-muted mt-1">{dataView.pending}</p>
+                )}
+              </div>
+            )}
+            {dataView.size && (
+              <div className={SETTINGS_ROW}>
+                <p className="min-w-0 text-callout font-medium text-text-primary tracking-[-0.15px]">
+                  {t("settings.librarySync.dataSize")}
+                </p>
+                <p className="shrink-0 text-body text-text-muted tabular-nums">{dataView.size}</p>
+              </div>
+            )}
+          </>
+        )}
 
         {/* Other devices — visible whenever the user has sync on,
             including queue-only sessions where the engine hasn't

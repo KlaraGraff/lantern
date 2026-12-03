@@ -39,29 +39,18 @@ impl Snapshot {
     }
 
     pub(super) fn write_atomic_capped(&self, path: &Path, max_bytes: u64) -> AppResult<()> {
+        match self.encode_capped(max_bytes)? {
+            Ok(bytes) => write_bytes_atomic(path, &bytes),
+            Err(len) => Err(snapshot_too_large(len, max_bytes)),
+        }
+    }
+
+    /// The serialised snapshot, or `Err(len)` when it is over `max_bytes`.
+    fn encode_capped(&self, max_bytes: u64) -> AppResult<Result<Vec<u8>, u64>> {
         let bytes = serde_json::to_vec(self)
             .map_err(|e| AppError::Other(format!("snapshot serialize: {e}")))?;
-        if bytes.len() as u64 > max_bytes {
-            return Err(AppError::Other(format!(
-                "SYNC_SNAPSHOT_TOO_LARGE: snapshot is {} bytes, over the {max_bytes}-byte limit readers accept; not written",
-                bytes.len()
-            )));
-        }
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let tmp = path.with_extension("snapshot.json.tmp");
-        let mut f = fs::OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&tmp)?;
-        f.write_all(&bytes)?;
-        f.sync_all()?;
-        drop(f);
-        fs::rename(&tmp, path)?;
-        fsync_parent_dir(path)?;
-        Ok(())
+        let len = bytes.len() as u64;
+        Ok(if len > max_bytes { Err(len) } else { Ok(bytes) })
     }
 
     pub fn read_from(path: &Path) -> AppResult<Self> {
@@ -122,6 +111,54 @@ impl Snapshot {
             }
         }
     }
+}
+
+fn snapshot_too_large(len: u64, max_bytes: u64) -> AppError {
+    AppError::Other(format!(
+        "SYNC_SNAPSHOT_TOO_LARGE: snapshot is {len} bytes, over the {max_bytes}-byte limit readers accept; not written"
+    ))
+}
+
+/// Temp file, fsync, rename, parent-dir fsync — see `Snapshot::write_atomic`.
+fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> AppResult<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension("snapshot.json.tmp");
+    let mut f = fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(&tmp)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    drop(f);
+    fs::rename(&tmp, path)?;
+    fsync_parent_dir(path)?;
+    Ok(())
+}
+
+/// Why this device's edits are not reaching other devices right now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UploadPause {
+    /// Compaction refused a snapshot over `MAX_SNAPSHOT_BYTES`;
+    /// `snapshot_bytes` is the size of the refused one.
+    SnapshotTooLarge { snapshot_bytes: u64 },
+    /// Compaction failed for another reason.
+    CompactionFailing,
+}
+
+/// The upload pause on `log`, from its in-memory compaction health. Reads no
+/// file.
+pub fn upload_pause(log: &EventLog) -> Option<UploadPause> {
+    let health = log.compaction_health();
+    if !health.upload_paused {
+        return None;
+    }
+    Some(match health.refused_snapshot_bytes {
+        Some(snapshot_bytes) => UploadPause::SnapshotTooLarge { snapshot_bytes },
+        None => UploadPause::CompactionFailing,
+    })
 }
 
 fn read_snapshot_bytes(path: &Path) -> AppResult<Vec<u8>> {
@@ -301,13 +338,19 @@ fn attempt_compaction(
     log_handle: &EventLog,
     db: &Db,
 ) -> AppResult<CompactReport> {
-    log_handle.compaction_health().attempts += 1;
+    {
+        let mut health = log_handle.compaction_health();
+        health.attempts += 1;
+        // Set again by `fold_log_into_snapshot` if this attempt is refused.
+        health.refused_snapshot_bytes = None;
+    }
     let result = fold_log_into_snapshot(snap_path, log_handle, db);
     let mut health = log_handle.compaction_health();
     match &result {
         Ok(_) => {
             health.failures_in_a_row = 0;
             health.last_failure = None;
+            health.upload_paused = false;
         }
         Err(e) => {
             health.failures_in_a_row += 1;
@@ -366,6 +409,7 @@ pub fn make_room_for_append(
         || (bytes + add_bytes <= COMPACT_LOG_BYTE_THRESHOLD
             && lines + add_events <= COMPACT_LOG_EVENT_THRESHOLD)
     {
+        log_handle.compaction_health().upload_paused = false;
         return Ok(true);
     }
 
@@ -386,6 +430,7 @@ pub fn make_room_for_append(
         Err(e) => return Err(e.into()),
     };
     let room = bytes + add_bytes <= MAX_LOG_FILE_BYTES && lines + add_events <= MAX_LOG_EVENTS;
+    log_handle.compaction_health().upload_paused = !room;
     if !room && !backing_off {
         log::error!(
             "sync: own log is full ({bytes} bytes, {lines} events) and could not be compacted; queued events wait in the outbox"
@@ -493,7 +538,14 @@ fn fold_log_into_snapshot(
         // BEFORE the log is truncated; otherwise a crash window where
         // the empty-log rename is durable but the snapshot rename is
         // not loses every event the log held.
-        new_snap.write_atomic(&snap_path)?;
+        let bytes = match new_snap.encode_capped(MAX_SNAPSHOT_BYTES)? {
+            Ok(bytes) => bytes,
+            Err(len) => {
+                log_handle.compaction_health().refused_snapshot_bytes = Some(len);
+                return Err(snapshot_too_large(len, MAX_SNAPSHOT_BYTES));
+            }
+        };
+        write_bytes_atomic(&snap_path, &bytes)?;
 
         // Step 2: truncate the log. Atomic temp + rename + fsync of
         // the empty file AND the parent dir so the truncation itself
