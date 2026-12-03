@@ -1311,6 +1311,41 @@ export const FIXTURES: Record<string, Fixture> = {
     }),
   }),
   library_restore_apply: null,
+  // 导出到其他设备 / 从其他设备导入（`sync::transfer`）。导出：保存框选好后的结果；
+  // 导入：选好文件后的预览（来自一台 Windows，有 2 本重复书）。
+  transfer_export: () => ({
+    bytes: 87_400_000,
+    counts: { books: 128, highlights: 412, notes: 57, vocabWords: 936, chats: 12, collections: 4, bookFiles: 128 },
+    missingFiles: 0,
+  }),
+  transfer_choose_import: () => ({
+    fileName: "Lantern-DESKTOP-W11-2026-12-03.lantern",
+    preview: {
+      manifest: {
+        format: "lantern-transfer",
+        v: 12,
+        minReader: 12,
+        writerV: 12,
+        appVersion: "4.1.0",
+        device: "bbbbbbbb-0000-4000-8000-000000000001",
+        deviceName: "DESKTOP-W11",
+        platform: "windows",
+        exportedAt: Date.now() - 2 * 60 * 60 * 1000,
+        snapshotId: "01KXNWV7QDQKNLWS4O1LFS4X8G",
+        includesBooks: true,
+        counts: { books: 46, highlights: 203, notes: 31, vocabWords: 388, chats: 5, collections: 2, bookFiles: 46 },
+      },
+      block: null,
+      duplicateBooks: 2,
+      newBooks: 9,
+    },
+  }),
+  transfer_import: () => ({
+    counts: { books: 46, highlights: 203, notes: 31, vocabWords: 388, chats: 5, collections: 2, bookFiles: 46 },
+    filesCopied: 18,
+    shared: true,
+  }),
+  transfer_cancel_import: null,
   // 形状和 `mcp_config_snippet` 一样：serde 的 pretty JSON，两个空格。
   mcp_config_snippet: JSON.stringify(
     { mcpServers: { lantern: { command: MCP_BINARY_PATH, args: ["mcp"] } } },

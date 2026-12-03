@@ -542,7 +542,9 @@ fn block_for(target: &Target<'_>, manifest: &TransferManifest) -> AppResult<Opti
         }
     }
     let peer = import_peer_id(target.device, &manifest.device);
-    if last_imported_id(target, &peer)?.is_some_and(|last| last.as_str() >= manifest.snapshot_id.as_str()) {
+    if last_imported_id(target, &peer)?
+        .is_some_and(|last| last.as_str() >= manifest.snapshot_id.as_str())
+    {
         return Ok(Some(ImportBlock::NotNewer));
     }
     Ok(None)
@@ -780,7 +782,9 @@ fn write_imports(local_dir: &Path, records: &[ImportRecord]) -> AppResult<()> {
     fs::create_dir_all(local_dir)?;
     let mut temporary = tempfile::NamedTempFile::new_in(local_dir)?;
     temporary.write_all(&serde_json::to_vec_pretty(records).map_err(json_error)?)?;
-    temporary.persist(&path).map_err(|e| AppError::Io(e.error))?;
+    temporary
+        .persist(&path)
+        .map_err(|e| AppError::Io(e.error))?;
     Ok(())
 }
 
@@ -799,13 +803,18 @@ fn import_snapshot_path(shared_dir: &Path, peer: &str) -> PathBuf {
 
 /// Peer ids of the import snapshots this device has written.
 pub fn owned_import_peers(local_dir: &Path) -> Vec<String> {
-    read_imports(local_dir).into_iter().map(|r| r.peer).collect()
+    read_imports(local_dir)
+        .into_iter()
+        .map(|r| r.peer)
+        .collect()
 }
 
 /// Every file in the sync folder this device is the only writer of: its own
 /// log, snapshot and manifest, and the import snapshots it published. A
 /// transport that uploads "this device's files" (the WebDAV mover) uploads
 /// exactly these; everything else in the folder it only downloads.
+// Wired into the WebDAV mover's `also_owned` check by package 2.
+#[allow(dead_code)]
 pub fn owned_sync_files(local_dir: &Path, shared_dir: &Path, device: &str) -> Vec<PathBuf> {
     let logs = shared_dir.join("logs");
     let mut out = vec![

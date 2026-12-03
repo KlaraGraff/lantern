@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import BookSourcesSettings from "./BookSourcesSettings";
 import LibrarySyncSettings from "./LibrarySyncSettings";
 import LibraryBackupSection from "./LibraryBackupSection";
+import TransferSection from "./TransferSection";
 import { platform } from "../../services/platform";
 import type { SettingsProps } from "./types";
 
@@ -32,6 +33,19 @@ export default function LibrarySettings(props: SettingsProps) {
           </div>
           <div className="settings-divider h-px bg-border-light" />
           <LibrarySyncSettings {...props} />
+        </>
+      )}
+
+      {/* Export / import: merges between devices that share no sync. Desktop
+          for now, like backup, since it saves and opens files with the native
+          dialogs; the phone gets the share sheet with the Android work. */}
+      {platform.hasFileReveal && (
+        <>
+          <div className="mt-8 mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
+            {t("settings.library.transferGroupHeader")}
+          </div>
+          <div className="settings-divider h-px bg-border-light" />
+          <TransferSection />
         </>
       )}
 

@@ -753,6 +753,7 @@ pub fn run() {
             app.manage(device);
             app.manage(sync_writer);
             app.manage(SyncState::new(None, None));
+            app.manage(commands::transfer::PendingImport::default());
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             app.manage(ocr_manager);
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -1204,6 +1205,10 @@ pub fn run() {
             commands::mcp::mcp_reject_action,
             // Sync
             commands::sync::sync_status,
+            commands::transfer::transfer_export,
+            commands::transfer::transfer_choose_import,
+            commands::transfer::transfer_import,
+            commands::transfer::transfer_cancel_import,
             commands::sync::sync_reveal_folder,
             commands::sync::sync_enable,
             commands::sync::sync_disable,

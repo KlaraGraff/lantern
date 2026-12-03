@@ -177,9 +177,7 @@ impl Dev {
         snap.device = peer.clone();
         match &self.shared {
             Some(shared) => {
-                let path = shared
-                    .join("logs")
-                    .join(format!("{peer}.snapshot.json"));
+                let path = shared.join("logs").join(format!("{peer}.snapshot.json"));
                 if path.exists() {
                     let existing = Snapshot::read_from(&path).unwrap();
                     if existing.id.as_str() >= snap.id.as_str() {
@@ -328,10 +326,8 @@ fn newer_export_updates_the_group_older_one_is_refused() {
     // the shared folder stays at `second`.
     assert_eq!(a.import(&first), ImportResult::NotNewer);
     let peer = import_peer_id(A, W);
-    let on_disk = Snapshot::read_from(
-        &w.icloud.join("logs").join(format!("{peer}.snapshot.json")),
-    )
-    .unwrap();
+    let on_disk =
+        Snapshot::read_from(&w.icloud.join("logs").join(format!("{peer}.snapshot.json"))).unwrap();
     assert_eq!(on_disk.id, second.id);
 
     // Even without that check, the engine would not regress: an older id is
@@ -340,7 +336,10 @@ fn newer_export_updates_the_group_older_one_is_refused() {
     snap.device = peer.clone();
     let mut conn = a2.db.conn.lock().unwrap();
     let tx = conn.transaction().unwrap();
-    assert_eq!(snap.apply_peer(&tx, &peer).unwrap(), ApplyOutcome::HeaderOnly);
+    assert_eq!(
+        snap.apply_peer(&tx, &peer).unwrap(),
+        ApplyOutcome::HeaderOnly
+    );
     drop(tx);
     drop(conn);
     assert_eq!(a2.color("hw"), "red");
@@ -440,15 +439,11 @@ fn a_device_joining_later_gets_imported_data() {
     assert_eq!(a3.state(), a.state());
 
     // Compaction folds the importer's whole local state into its snapshot.
-    let report = crate::sync::snapshot::compact_own_log(
-        &w.icloud,
-        a.log.as_ref().unwrap(),
-        &a.db,
-    )
-    .unwrap();
+    let report =
+        crate::sync::snapshot::compact_own_log(&w.icloud, a.log.as_ref().unwrap(), &a.db).unwrap();
     assert!(report.snapshot_written);
-    let own = Snapshot::read_from(&w.icloud.join("logs").join(format!("{A}.snapshot.json")))
-        .unwrap();
+    let own =
+        Snapshot::read_from(&w.icloud.join("logs").join(format!("{A}.snapshot.json"))).unwrap();
     assert!(own.state.books.contains_key("w1"));
 }
 
@@ -473,7 +468,10 @@ fn deleting_the_import_file_strands_a_peer_that_had_not_read_it() {
     let peer = import_peer_id(A, W);
     fs::remove_file(w.icloud.join("logs").join(format!("{peer}.snapshot.json"))).unwrap();
     a2.tick();
-    assert!(!a2.has("books", "w1"), "documents the hazard: the row never arrives");
+    assert!(
+        !a2.has("books", "w1"),
+        "documents the hazard: the row never arrives"
+    );
 }
 
 /// 6. Two members of one group import from the same source: two files, one

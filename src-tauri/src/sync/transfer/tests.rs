@@ -266,7 +266,8 @@ fn craft(dest: &Path, manifest: &TransferManifest, snapshot: &[u8], extra: &[(&s
         .compression_method(zip::CompressionMethod::Deflated)
         .large_file(true);
     zip.start_file(MANIFEST, options).unwrap();
-    zip.write_all(&serde_json::to_vec(manifest).unwrap()).unwrap();
+    zip.write_all(&serde_json::to_vec(manifest).unwrap())
+        .unwrap();
     zip.start_file(SNAPSHOT, options).unwrap();
     zip.write_all(snapshot).unwrap();
     for (name, bytes) in extra {
@@ -367,7 +368,11 @@ fn standalone_to_group_merges_and_reaches_every_member_with_files() {
     a2.tick();
 
     for dev in [&a, &a2] {
-        assert!(dev.has("books", "a1") && dev.has("books", "w1"), "{}", dev.id);
+        assert!(
+            dev.has("books", "a1") && dev.has("books", "w1"),
+            "{}",
+            dev.id
+        );
         assert!(dev.has("highlights", "hw"));
         let cover: Vec<u8> = dev.scalar("SELECT cover_data FROM books WHERE id = ?1", "w1");
         assert_eq!(cover, b"cover of w1".to_vec(), "{}", dev.id);
@@ -384,7 +389,8 @@ fn standalone_to_group_merges_and_reaches_every_member_with_files() {
         "hw",
     );
     assert_eq!(writer, W);
-    let on_disk = Snapshot::read_from(&import_snapshot_path(&icloud, &import_peer_id(A, W))).unwrap();
+    let on_disk =
+        Snapshot::read_from(&import_snapshot_path(&icloud, &import_peer_id(A, W))).unwrap();
     assert_eq!(on_disk.device, import_peer_id(A, W));
 }
 
@@ -408,9 +414,21 @@ fn group_to_group_both_ways_converges() {
     x2.import(&a.export_to(&w.dir("out"), true)).unwrap();
     x.tick();
     // Both sides edit the same highlight while apart; the later one wins.
-    x.write(2_000, EventBody::HighlightColorSet { id: "h".into(), color: "red".into() });
+    x.write(
+        2_000,
+        EventBody::HighlightColorSet {
+            id: "h".into(),
+            color: "red".into(),
+        },
+    );
     x.tick();
-    a2.write(3_000, EventBody::HighlightColorSet { id: "h".into(), color: "blue".into() });
+    a2.write(
+        3_000,
+        EventBody::HighlightColorSet {
+            id: "h".into(),
+            color: "blue".into(),
+        },
+    );
     a2.tick();
     a.tick();
 
@@ -442,13 +460,22 @@ fn an_older_or_repeated_file_is_refused() {
         inspect(&a.target(), &first).unwrap().block,
         Some(ImportBlock::NotNewer)
     );
-    assert_eq!(blocked(a.import(&first)), "TRANSFER_IMPORT_BLOCKED:NOT_NEWER");
-    assert_eq!(blocked(a.import(&second)), "TRANSFER_IMPORT_BLOCKED:NOT_NEWER");
+    assert_eq!(
+        blocked(a.import(&first)),
+        "TRANSFER_IMPORT_BLOCKED:NOT_NEWER"
+    );
+    assert_eq!(
+        blocked(a.import(&second)),
+        "TRANSFER_IMPORT_BLOCKED:NOT_NEWER"
+    );
 
     // Same with sync off, where only the local record and watermark know.
     let b = standalone(A2, w.dir("b"));
     b.import(&second).unwrap();
-    assert_eq!(blocked(b.import(&first)), "TRANSFER_IMPORT_BLOCKED:NOT_NEWER");
+    assert_eq!(
+        blocked(b.import(&first)),
+        "TRANSFER_IMPORT_BLOCKED:NOT_NEWER"
+    );
 }
 
 #[test]
@@ -463,13 +490,19 @@ fn own_export_and_same_sync_group_are_refused() {
         inspect(&a.target(), &own).unwrap().block,
         Some(ImportBlock::OwnExport)
     );
-    assert_eq!(blocked(a.import(&own)), "TRANSFER_IMPORT_BLOCKED:OWN_EXPORT");
+    assert_eq!(
+        blocked(a.import(&own)),
+        "TRANSFER_IMPORT_BLOCKED:OWN_EXPORT"
+    );
     // a2 shares the folder with a: a's manifest is in `devices/`.
     assert_eq!(
         inspect(&a2.target(), &own).unwrap().block,
         Some(ImportBlock::SameSyncGroup)
     );
-    assert_eq!(blocked(a2.import(&own)), "TRANSFER_IMPORT_BLOCKED:SAME_SYNC_GROUP");
+    assert_eq!(
+        blocked(a2.import(&own)),
+        "TRANSFER_IMPORT_BLOCKED:SAME_SYNC_GROUP"
+    );
 }
 
 #[test]
@@ -486,7 +519,10 @@ fn a_file_from_a_newer_lantern_is_refused_before_its_snapshot_is_read() {
     craft(&file, &manifest, b"not json", &[]);
     let preview = inspect(&a.target(), &file).unwrap();
     assert_eq!(preview.block, Some(ImportBlock::NewerVersion));
-    assert_eq!(blocked(a.import(&file)), "TRANSFER_IMPORT_BLOCKED:NEWER_VERSION");
+    assert_eq!(
+        blocked(a.import(&file)),
+        "TRANSFER_IMPORT_BLOCKED:NEWER_VERSION"
+    );
     assert!(!a.has("books", "w1"));
 
     // Skippable newer content (min_reader at or below this build) goes on.
