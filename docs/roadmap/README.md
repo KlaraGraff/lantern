@@ -7,6 +7,7 @@
 | [Milestone 3 — Companion](milestone3-companion.md) | Persona engine integration | Planned |
 | [Mobile — iOS](mobile-ios.md) | Reading-focused iOS companion, iCloud-synced | Planning |
 | [Sync snapshot chunking](sync-snapshot-chunking.md) | Split the sync snapshot once real data nears 20 MB | Deferred |
+| [After the performance round](after-performance-round.md) | Nine items the 2026-12 performance round left for after v4.0.0 (sync clock first) | Deferred |
 
 ## Research notes
 
