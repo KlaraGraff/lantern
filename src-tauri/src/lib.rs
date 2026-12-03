@@ -582,6 +582,16 @@ pub fn run() {
                 }
             };
             std::fs::create_dir_all(&local_dir).expect("failed to create app data dir");
+            // The library window's traffic lights. The config no longer places
+            // them (see commands/traffic_lights.rs), so this does, before the
+            // hidden window is first shown; the page moves them with the zoom.
+            if let Some(window) = app.get_webview_window(commands::traffic_lights::MAIN_WINDOW_LABEL) {
+                commands::traffic_lights::place(
+                    &window,
+                    commands::traffic_lights::DEFAULT_X,
+                    commands::traffic_lights::DEFAULT_Y,
+                );
+            }
             // 重置全部数据 finishes here, before anything below opens a file
             // in this directory. See `reset` for why it cannot run in-session.
             reset::apply_pending_at_launch(&local_dir);
@@ -842,6 +852,7 @@ pub fn run() {
             commands::app::app_build_info,
             commands::app::read_pool_waits,
             commands::app::log_webview_warning,
+            commands::traffic_lights::set_traffic_light_position,
             startup_failure::startup_failure,
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             commands::library_backup::startup_restore_choose,
