@@ -34,6 +34,22 @@ const LANGUAGE_LINK_ROW = /^\s*(?:\[[^\]]*\]\(#(?:chinese|english)\)\s*(?:·|\|)
 const LANGUAGE_HEADING = /^#{1,3}\s*(中文|简体中文|English)\s*$/i;
 
 /**
+ * The platform subsections `scripts/release-notes.mjs` writes inside each
+ * language block: `### 全部平台` / `### All platforms`, then `### macOS`,
+ * `### Windows`, `### iPhone`, `### Android` for items only that platform got.
+ * Releases written before platform tags existed have none of these headings
+ * and pass through untouched.
+ */
+const PLATFORM_HEADING = /^###\s*(全部平台|All platforms|macOS|Windows|iPhone|Android)\s*$/i;
+const ALL_PLATFORMS = /^(全部平台|all platforms)$/i;
+const PLATFORM_TITLE: Partial<Record<string, string>> = {
+  macos: "macos",
+  windows: "windows",
+  ios: "iphone",
+  android: "android",
+};
+
+/**
  * The changelog to show for `language`, or `null` when there is nothing worth
  * showing — in which case the toast falls back to the bare "vX.Y.Z is
  * available" line it has always shown.
@@ -45,14 +61,14 @@ const LANGUAGE_HEADING = /^#{1,3}\s*(中文|简体中文|English)\s*$/i;
 export function extractLocaleNotes(
   body: string | null | undefined,
   language: string,
+  platform?: string,
 ): string | null {
   if (typeof body !== "string") return null;
 
   const anchorId = ANCHORS[language.split("-")[0].toLowerCase()] ?? ANCHORS.en;
   const block = sliceAnchoredBlock(body, anchorId) ?? sliceAnchoredBlock(body, ANCHORS.en) ?? body;
 
-  const cleaned = block
-    .split("\n")
+  const cleaned = keepPlatform(block.split("\n"), platform)
     .filter((line) => !LANGUAGE_LINK_ROW.test(line) && !LANGUAGE_HEADING.test(line))
     .join("\n")
     .replace(ANY_ANCHOR, "")
@@ -60,6 +76,33 @@ export function extractLocaleNotes(
     .trim();
 
   return cleaned.length > 0 ? cleaned : null;
+}
+
+/**
+ * Drop the subsections written for other platforms: a Windows reader is not
+ * told what changed on the Mac. The "all platforms" heading itself goes too —
+ * it only means something next to the other platforms' headings — while the
+ * reader's own platform keeps its heading, so its items read as its own.
+ * Without a known `platform` every subsection stays.
+ */
+function keepPlatform(lines: string[], platform: string | undefined): string[] {
+  const own = platform ? PLATFORM_TITLE[platform.toLowerCase()] : undefined;
+  if (!own) return lines;
+  const kept: string[] = [];
+  let skipping = false;
+  for (const line of lines) {
+    const heading = PLATFORM_HEADING.exec(line);
+    if (heading) {
+      const title = heading[1];
+      skipping = !ALL_PLATFORMS.test(title) && title.toLowerCase() !== own;
+      if (!skipping && !ALL_PLATFORMS.test(title)) kept.push(line);
+      continue;
+    }
+    // Any other heading at `###` or above ends a platform subsection.
+    if (/^#{1,3}\s/.test(line)) skipping = false;
+    if (!skipping) kept.push(line);
+  }
+  return kept;
 }
 
 /**

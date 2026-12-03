@@ -9,6 +9,8 @@ name: E2E images
 # up as the `e2e-images-<os>` artifact.
 on:
   workflow_dispatch:
+  # release-candidate.yml runs this as one row of its table.
+  workflow_call:
   pull_request:
     paths:
       - .github/workflows/e2e-images.yml
@@ -40,6 +42,7 @@ jobs:
           workspaces: src-tauri -> target
           # Shared with warm-caches.yml, which saves it on main for every PR.
           shared-key: e2e-debug
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
       # Tauri hands WebView2 its own browser arguments, which hide the usual
       # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, so this CI-only debug build
@@ -111,6 +114,7 @@ jobs:
           workspaces: src-tauri -> target
           # Shared with warm-caches.yml, which saves it on main for every PR.
           shared-key: e2e-debug
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
       - name: Build debug app
         run: npx tauri build --debug --no-bundle

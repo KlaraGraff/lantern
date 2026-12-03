@@ -32,7 +32,7 @@ import { gate, startupGate, STARTUP_WINDOW_MS } from "../harness/smoke-gate.mjs"
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 1440;
 const ORIGIN = `http://localhost:${PORT}`;
-const reportPath = (layout, readerOnly = false) => join(root, "dist", `smoke-report-${layout.name}${readerOnly ? "-reader" : ""}.json`);
+const reportPath = (layout, mode = "sweep") => join(root, "dist", `smoke-report-${layout.name}${mode === "sweep" ? "" : `-${mode}`}.json`);
 
 /**
  * Both layouts, because they are different applications.
@@ -367,7 +367,14 @@ async function launchChrome(layout) {
   }
 }
 
-async function runSweep(layout, readerOnly = false) {
+/**
+ * `mode`: "sweep" clicks through every route (hidden tab); "reader" proves the
+ * foreground EPUB layout; "settings" measures every settings hint in every
+ * interface language (harness/settings-hints.ts). The last two run foreground.
+ */
+async function runSweep(layout, mode = "sweep") {
+  const readerOnly = mode === "reader";
+  const foreground = mode !== "sweep";
   const { cdp, port, chrome, chromeStderr, close } = await launchChrome(layout);
   try {
     // A `window.confirm` anywhere in the app blocks Runtime.evaluate until it
@@ -379,17 +386,17 @@ async function runSweep(layout, readerOnly = false) {
 
     // Before navigating, so the collectors are installed in an already-hidden
     // document rather than seeing the boot frames as visible.
-    if (!readerOnly) await backgroundTheSweepTab(port);
+    if (!foreground) await backgroundTheSweepTab(port);
     else await cdp.send("Page.bringToFront");
 
-    await cdp.send("Page.navigate", { url: `${ORIGIN}/?smoke=${readerOnly ? "reader" : "1"}` });
+    await cdp.send("Page.navigate", { url: `${ORIGIN}/?smoke=${mode === "sweep" ? "1" : mode}` });
 
     // Assert it rather than assume it. If a future Chrome stops honouring tab
     // visibility in headless, the symptom is thousands of ResizeObserver
     // faults and a red build with no obvious cause — so say it here instead.
     const hidden = await cdp.evaluate("document.hidden === true");
     if (readerOnly && hidden) throw new Error("Reader proof requires a visible foreground document");
-    if (!readerOnly && !hidden) {
+    if (!foreground && !hidden) {
       console.warn(
         "! the sweep tab is visible; expect ResizeObserver noise.\n" +
           "  See backgroundTheSweepTab() — the throwaway foreground tab did not take.",
@@ -411,7 +418,7 @@ async function runSweep(layout, readerOnly = false) {
       );
     }
     console.log(
-      `· ${readerOnly ? "reader proof" : "sweeping"} ${layout.name} (${width}x${height}, tab hidden: ${hidden}) …`,
+      `· ${{ sweep: "sweeping", reader: "reader proof", settings: "settings hints" }[mode]} ${layout.name} (${width}x${height}, tab hidden: ${hidden}) …`,
     );
 
     const startedAt = Date.now();
@@ -605,7 +612,7 @@ let exitCode = 0;
 
 try {
   mkdirSync(dirname(reportPath(LAYOUTS[0])), { recursive: true });
-  if (!process.argv.includes("--reader-only") && !only) {
+  if (!process.argv.includes("--reader-only") && !process.argv.includes("--settings-only") && !only) {
     const startup = await runStartupBudget();
     if (startup.ok) {
       console.log("✓ startup budget PASSED\n");
@@ -622,11 +629,17 @@ try {
   // Sequential, not parallel: two Chromes sweeping one dev server would race
   // for it, and the sweep's own timing budgets are tuned for an idle machine.
   for (const layout of layouts) {
-    for (const readerOnly of process.argv.includes("--reader-only") ? [true] : [false, true]) {
-      const report = await runSweep(layout, readerOnly);
+    // The hint check is the desktop dialog's: on a phone a hint may wrap.
+    const modes = process.argv.includes("--reader-only")
+      ? ["reader"]
+      : process.argv.includes("--settings-only")
+        ? ["settings"]
+        : layout.wantsNarrow ? ["sweep", "reader"] : ["sweep", "reader", "settings"];
+    for (const mode of modes) {
+      const report = await runSweep(layout, mode);
       summarize(report);
 
-      const path = reportPath(layout, readerOnly);
+      const path = reportPath(layout, mode);
       writeFileSync(path, JSON.stringify(report, null, 2));
       console.log(`· full ${layout.name} report written to ${path.replace(`${root}/`, "")}`);
 
@@ -642,7 +655,7 @@ try {
         console.error(`\n✗ ${layout.name} FAILED — the sweep visited no routes at all`);
         exitCode = 1;
       } else {
-        console.log(`✓ ${layout.name} ${readerOnly ? "foreground reader layout" : "browser exception check"} PASSED`);
+        console.log(`✓ ${layout.name} ${{ sweep: "browser exception check", reader: "foreground reader layout", settings: "settings hints fit (zh + en)" }[mode]} PASSED`);
         if (report.coverageGaps?.length) console.log("  Coverage remains INCOMPLETE; unmodeled backend operations above are not accepted as tested.");
       }
       console.log("");

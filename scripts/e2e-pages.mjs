@@ -183,6 +183,25 @@ try {
   // and a "1 / 3" counter, an empty or finished review has neither.
   await expectPage("review", `path === "/flashcards" && document.querySelector('[role="progressbar"]:not([aria-hidden="true"])') && /\\d+ \\/ \\d+/.test(text)`);
   await shot("windows-10-review");
+  // Settings in a real WebView2: every hint must fit its row in this system's
+  // own fonts, which the Linux harness check (harness/settings-hints.ts) cannot
+  // stand in for. A few panes are photographed too.
+  const settingsPanes = [
+    ["general"], ["reading"], ["learning"], ["tools", "interaction"], ["services", "models"], ["services", "speech"],
+    ["personal"], ["library"], ["advanced"], ["autoAnalysis"], ["tools", "menu"], ["tools", "cards"], ["tools", "bindings"],
+    ["tools", "markers"], ["services", "embedding"], ["services", "ocr"], ["about"],
+  ];
+  const photographed = new Set(["general", "reading", "learning", "services/speech", "autoAnalysis"]);
+  for (const [section, view] of settingsPanes) {
+    const name = view ? `${section}/${view}` : section;
+    const detail = JSON.stringify(view ? { section, view } : section);
+    await run(`dispatchEvent(new CustomEvent("open-settings", { detail: ${detail} }))`);
+    await sleep(1500);
+    const overflow = await run(`[...document.querySelectorAll(".settings-pane .settings-hint")].filter((el) => el.offsetParent && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent)`);
+    for (const text of overflow ?? []) failures.push(`settings ${name}: hint does not fit its row: "${text}"`);
+    if (photographed.has(name)) await shot(`windows-20-settings-${name.replace("/", "-")}`);
+  }
+  await key("Escape", "Escape", 27);
 } catch (error) {
   failures.push(error.message);
 } finally {
