@@ -203,10 +203,9 @@ pub fn save_lookup_record_inner(
     if normalized_text.is_empty() {
         return Err(AppError::Other("Lookup text cannot be empty".to_string()));
     }
-    let now = chrono::Utc::now().timestamp_millis();
     let device = sync.self_device().to_string();
 
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         let id = uuid::Uuid::new_v4().to_string();
         // CFI is required for exact reader marking. Queries without a stable
         // CFI remain in history but are inserted independently rather than

@@ -214,9 +214,8 @@ fn import_path(path: &Path, db: &Db, sync: &SyncWriter) -> AppResult<CustomFont>
         }
     }
 
-    let created_at = chrono::Utc::now().timestamp_millis();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, created_at, |tx, events| {
+    sync.with_tx_now(db, |tx, created_at, events| {
         tx.execute(
             "INSERT INTO custom_fonts
              (id, family_name, file_name, format, file_size, created_at, updated_at, updated_by_device)
@@ -394,9 +393,8 @@ pub fn delete_custom_font(
         None
     };
 
-    let now = chrono::Utc::now().timestamp_millis();
     let device = sync.self_device().to_string();
-    let db_result = sync.with_tx(&db, now, |tx, events| {
+    let db_result = sync.with_tx_now(&db, |tx, now, events| {
         tx.execute("DELETE FROM custom_fonts WHERE id = ?1", params![id])?;
         tx.execute(
             "UPDATE settings SET value = 'system', updated_at = ?2, updated_by_device = ?3

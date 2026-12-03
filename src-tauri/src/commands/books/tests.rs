@@ -2866,7 +2866,7 @@ fn rereading_early_chapters_four_times_then_jumping_to_the_end_does_not_auto_fin
 /// was fully correct. This replays the two queued `_pending_publish`
 /// entries through the same merge path a peer would use and asserts BOTH
 /// land — the fix (two sequential transactions, each stamped by its own
-/// `next_logical_timestamp()`) removes the tie by giving the events
+/// logical timestamp, taken under the write lock) removes the tie by giving the events
 /// distinct, strictly increasing timestamps instead of leaving the outcome
 /// to an unordered tiebreak.
 #[test]

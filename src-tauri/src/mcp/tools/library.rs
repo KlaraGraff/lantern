@@ -432,9 +432,8 @@ fn do_set_reading_state(
     sync: &SyncWriter,
 ) -> AppResult<books::Book> {
     crate::sync::validation::validate_entity_id(&args.book_id)?;
-    let now = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         let current = tx
             .query_row(
                 "SELECT status, progress, current_cfi FROM books WHERE id = ?1",
@@ -683,7 +682,7 @@ mod tests {
         // `max(wall_clock, previous + 1)`.
         let mut last_issued = 0;
         for _ in 0..10_000 {
-            last_issued = sync.next_logical_timestamp();
+            last_issued = sync.logical_timestamp_for_tests();
         }
         let book = do_set_reading_state(
             &SetReadingStateArgs {

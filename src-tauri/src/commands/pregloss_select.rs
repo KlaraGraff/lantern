@@ -310,9 +310,8 @@ fn record_feedback(db: &Db, sync: &SyncWriter, input: &FeedbackInput) -> AppResu
         &payload.source,
         Some(payload.difficulty),
     )?;
-    let timestamp = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, timestamp, |tx, events| {
+    sync.with_tx_now(db, |tx, timestamp, events| {
         tx.execute(
             "INSERT INTO pregloss_feedback
              (lemma, sense, known, source, book_id, difficulty, updated_at, updated_by_device)

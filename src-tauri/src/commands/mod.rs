@@ -59,3 +59,5 @@ pub mod vocab_regloss;
 pub mod weave;
 pub mod weave_select;
 pub mod word_marks;
+#[cfg(test)]
+mod stamp_order_tests;

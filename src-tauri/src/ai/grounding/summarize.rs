@@ -335,12 +335,8 @@ fn persist_summaries(
     rows: &[BookSummaryPayload],
     overwrite_edited: bool,
 ) -> AppResult<()> {
-    let now = rows
-        .first()
-        .map(|row| row.updated_at)
-        .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         let Some(book_id) = rows.first().map(|row| row.book_id.clone()) else {
             return Ok(());
         };
@@ -358,6 +354,10 @@ fn persist_summaries(
         )?;
         for row in rows {
             let mut row = row.clone();
+            // Stamped here, under the write lock, not when the rows were
+            // built before the AI calls: a write that commits after another
+            // must carry the later timestamp.
+            row.updated_at = now;
             let key = (row.scope.clone(), row.section_index.unwrap_or(-1));
             if let Some(kept) = edited.get(&key) {
                 row.id = kept.id.clone();

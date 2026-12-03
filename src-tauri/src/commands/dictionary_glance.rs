@@ -51,9 +51,8 @@ pub fn record_dictionary_glance_inner(
     db: &Db,
     sync: &SyncWriter,
 ) -> AppResult<GlanceOutcome> {
-    let now = chrono::Utc::now().timestamp_millis();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         record_glance(
             tx,
             events,

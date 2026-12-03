@@ -265,10 +265,9 @@ pub(crate) fn set_auto_highlight_dismissed_inner(
         return Err(AppError::Other("AUTO_HIGHLIGHT_ANCHOR_INVALID".to_string()));
     }
     let id = auto_highlight_dismissal_id(book_id, anchor);
-    let timestamp = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
 
-    sync.with_tx(db, timestamp, |tx, events| {
+    sync.with_tx_now(db, |tx, timestamp, events| {
         write_dismissal(tx, &id, book_id, anchor, dismissed, timestamp, &device)?;
         events.push(EventBody::AutoHighlightDismissalSet(
             AutoHighlightDismissalPayload {
@@ -344,20 +343,9 @@ pub(crate) fn promote_auto_highlight_inner(
     let id = uuid::Uuid::new_v4().to_string();
     let color = color.unwrap_or_else(|| "yellow".to_string());
     let dismissal_id = auto_highlight_dismissal_id(book_id, anchor);
-    let timestamp = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
 
-    let highlight = Highlight {
-        id: id.clone(),
-        book_id: book_id.to_string(),
-        cfi_range: source.cfi.clone(),
-        color: color.clone(),
-        text_content: Some(source.text.clone()),
-        created_at: timestamp,
-        updated_at: timestamp,
-    };
-
-    sync.with_tx(db, timestamp, |tx, events| {
+    sync.with_tx_now(db, |tx, timestamp, events| {
         tx.execute(
             "INSERT INTO highlights
              (id, book_id, cfi_range, color, text_content, created_at, updated_at, updated_by_device)
@@ -390,10 +378,16 @@ pub(crate) fn promote_auto_highlight_inner(
                 created_at: timestamp,
             },
         ));
-        Ok(())
-    })?;
-
-    Ok(highlight)
+        Ok(Highlight {
+            id: id.clone(),
+            book_id: book_id.to_string(),
+            cfi_range: source.cfi.clone(),
+            color: color.clone(),
+            text_content: Some(source.text.clone()),
+            created_at: timestamp,
+            updated_at: timestamp,
+        })
+    })
 }
 
 #[cfg(test)]

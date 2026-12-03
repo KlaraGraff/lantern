@@ -201,9 +201,8 @@ pub fn record_reading_behavior_batch_inner(
     db: &Db,
     sync: &SyncWriter,
 ) -> AppResult<RecordReadingBehaviorResult> {
-    let now = chrono::Utc::now().timestamp_millis();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         let mut recorded = 0usize;
         let mut skipped = 0usize;
         // Measured once per batch, before this batch's own rows land: a
