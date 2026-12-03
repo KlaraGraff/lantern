@@ -3185,6 +3185,30 @@ mod tests {
         assert_eq!(snapshot::upload_pause(&a.engine.own_log), None);
     }
 
+    /// An own log that exists but cannot be read is not an empty log: making
+    /// room reports the error, nothing is appended, and the outbox keeps the
+    /// batch. (Only a missing file counts as zero lines.)
+    #[test]
+    fn unreadable_own_log_is_an_error_not_an_empty_log() {
+        let dir = TempDir::new().unwrap();
+        let shared = dir.path().join("shared");
+        fs::create_dir_all(shared.join("logs")).unwrap();
+        let a = device_on(&shared, &dir.path().join("a"), "dev-a");
+
+        let log_path = a.engine.own_log.path().to_path_buf();
+        let _ = fs::remove_file(&log_path);
+        fs::create_dir(&log_path).unwrap(); // opens, but reading it fails
+
+        assert!(snapshot::make_room_for_append(&a.engine.own_log, &a.db, 10, 1).is_err());
+
+        record_local(&a, &[(50_000, import("x1"))], true);
+        assert!(flush_outbox(&a.db, &a.engine.own_log).is_err());
+        assert_eq!(outbox_len(&a.db), 1);
+
+        fs::remove_dir(&log_path).unwrap();
+        assert!(snapshot::make_room_for_append(&a.engine.own_log, &a.db, 10, 1).unwrap());
+    }
+
     /// Compaction refusing a snapshot over `MAX_SNAPSHOT_BYTES` while the log
     /// is at the cap: paused for size, with the refused snapshot's size,
     /// and nothing written where the snapshot goes.
