@@ -654,30 +654,35 @@ fn book_files_in(archive: &Archive) -> u64 {
 /// counted, the way compaction would write it. `import` measures again on
 /// the real merge, inside its transaction.
 pub(super) fn merged_snapshot_bytes(target: &Target<'_>, mut snap: Snapshot) -> AppResult<u64> {
-    // A byte copy of this device's database, not a replay of its state.
+    // A copy of this device's synced tables, not a replay of its state.
     // This device's own rows are not on trial here: replaying them through
     // `apply_peer` would hold them to the checks a peer's file gets, and an
     // old library with one row from before a check existed would then fail
-    // every import as if the file were damaged. The copy goes to disk next
-    // to the database rather than into memory.
+    // every import as if the file were damaged. Only the tables a snapshot
+    // is made of are copied (no cover images, no AI caches or vectors, which
+    // can weigh hundreds of MB), into a scratch file next to the database.
+    // A copy left by a forced quit is swept at the next start
+    // (`sweep_leftover_estimates`).
     let scratch = tempfile::Builder::new()
-        .prefix(".transfer-estimate-")
+        .prefix(ESTIMATE_PREFIX)
         .tempdir_in(target.local_dir)?;
-    let copy = scratch.path().join("estimate.db");
-    {
-        let conn = target.db.reader();
-        conn.execute("VACUUM INTO ?1", params![copy.to_string_lossy()])
-            .map_err(|e| {
-                log::warn!(
-                    "transfer: could not copy this device's database to measure the merge: {e}"
-                );
-                AppError::from(e)
-            })?;
-    }
-    let mut conn = rusqlite::Connection::open(&copy)?;
+    let mut conn = rusqlite::Connection::open(scratch.path().join("estimate.db"))?;
     crate::db::register_unicode_lower(&conn)?;
     Db::run_migrations_on_scratch(&conn)?;
     conn.execute_batch("PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;")?;
+    let source = target
+        .db
+        .reader()
+        .path()
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| AppError::Other("transfer: the library has no file to copy".into()))?;
+    copy_synced_tables(&mut conn, &source).map_err(|e| {
+        log::warn!(
+            "transfer: could not copy this device's synced tables to measure the merge: {e}"
+        );
+        e
+    })?;
 
     // Only the incoming file is checked, as the real import checks it.
     let peer = import_peer_id(target.device, &snap.device);
@@ -691,6 +696,127 @@ pub(super) fn merged_snapshot_bytes(target: &Target<'_>, mut snap: Snapshot) -> 
     // state is built, so the two are never held at once.
     drop(snap);
     merged_bytes(&conn, target.device)
+}
+
+/// Name prefix of the merge-estimate scratch folders in the local data folder.
+const ESTIMATE_PREFIX: &str = ".transfer-estimate-";
+
+/// The tables a snapshot is built from (`snapshot::dump_state`) or that
+/// `apply_peer` consults when it merges one: what the merge estimate copies.
+/// `books.cover_data` is left out (covers travel as files, not in snapshots).
+/// A table missing here makes the estimate low, never the import wrong: the
+/// import measures the real merge again inside its transaction.
+pub(super) const ESTIMATE_TABLES: &[&str] = &[
+    "books",
+    "book_field_clocks",
+    "book_assets",
+    "book_asset_local_state",
+    "highlights",
+    "vocab_words",
+    "vocab_review_log",
+    "notes",
+    "word_mark_rules",
+    "word_mark_exceptions",
+    "lookup_occurrence_marks",
+    "auto_highlight_dismissals",
+    "pregloss_feedback",
+    "book_summaries",
+    "collections",
+    "collection_books",
+    "chats",
+    "chat_messages",
+    "custom_fonts",
+    "settings",
+    "book_settings",
+    "_tombstones",
+    "_replay_state",
+];
+
+/// Copy [`ESTIMATE_TABLES`] from the database at `source` into the freshly
+/// migrated scratch `conn`, in one read transaction (a consistent cut, as
+/// `VACUUM INTO` would give). Triggers are set aside while the rows go in, so
+/// they arrive exactly as stored (an insert trigger would otherwise add field
+/// clocks or rewrite `confirmed_at`), then put back for the merge.
+fn copy_synced_tables(conn: &mut rusqlite::Connection, source: &str) -> AppResult<()> {
+    let triggers: Vec<(String, String)> = conn
+        .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    for (name, _) in &triggers {
+        conn.execute_batch(&format!("DROP TRIGGER \"{}\";", name.replace('"', "\"\"")))?;
+    }
+    conn.execute("ATTACH DATABASE ?1 AS src", params![source])?;
+    let copied = (|| -> AppResult<()> {
+        let tx = conn.transaction()?;
+        for table in ESTIMATE_TABLES {
+            let cols: Vec<String> = tx
+                .prepare("SELECT name FROM main.pragma_table_info(?1)")?
+                .query_map(params![table], |r| r.get(0))?
+                .collect::<Result<_, _>>()?;
+            if cols.is_empty() {
+                return Err(AppError::Other(format!(
+                    "transfer: no table {table} to copy"
+                )));
+            }
+            let target = cols
+                .iter()
+                .map(|c| format!("\"{c}\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let picked = cols
+                .iter()
+                .map(|c| {
+                    if *table == "books" && c == "cover_data" {
+                        "NULL".to_string()
+                    } else {
+                        format!("\"{c}\"")
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            // Migrations seed some rows (default settings); the copy holds
+            // exactly what this device holds.
+            tx.execute_batch(&format!(
+                "DELETE FROM main.\"{table}\";
+                 INSERT INTO main.\"{table}\" ({target}) SELECT {picked} FROM src.\"{table}\";"
+            ))?;
+        }
+        tx.commit()?;
+        Ok(())
+    })();
+    conn.execute_batch("DETACH DATABASE src;")?;
+    copied?;
+    for (_, sql) in &triggers {
+        conn.execute_batch(sql)?;
+    }
+    Ok(())
+}
+
+/// Remove merge-estimate scratch folders a forced quit left in `local_dir`.
+/// Called once at start, before anything can be measuring. Never fails the
+/// start: a folder that will not go is logged and tried again next time.
+pub fn sweep_leftover_estimates(local_dir: &Path) {
+    let Ok(entries) = fs::read_dir(local_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if !name.to_string_lossy().starts_with(ESTIMATE_PREFIX) {
+            continue;
+        }
+        let path = entry.path();
+        let removed = if path.is_dir() {
+            fs::remove_dir_all(&path)
+        } else {
+            fs::remove_file(&path)
+        };
+        if let Err(e) = removed {
+            log::warn!(
+                "transfer: could not remove a leftover merge estimate {}: {e}",
+                path.display()
+            );
+        }
+    }
 }
 
 /// The most a merge may weigh: what one snapshot may hold.

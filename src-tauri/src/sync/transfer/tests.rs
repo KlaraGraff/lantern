@@ -65,8 +65,10 @@ struct Dev {
     engine: Option<ReplayEngine>,
 }
 
-fn new_db(root: &Path) -> Db {
-    let conn = Connection::open_in_memory().unwrap();
+/// A library in a file in `local`, as on a device: the merge estimate copies
+/// its synced tables from the file. `root` is where its book files live.
+fn new_db(root: &Path, local: &Path) -> Db {
+    let conn = Connection::open(local.join("lantern-test.db")).unwrap();
     Db::run_migrations_on(&conn).unwrap();
     crate::db::register_unicode_lower(&conn).unwrap();
     let conn = Arc::new(crate::db::ConnMutex::new(conn));
@@ -87,7 +89,7 @@ fn synced(id: &'static str, shared: &Path, local: PathBuf) -> Dev {
     peers::write_own_manifest(shared, id, id, "macos", "test", 1).unwrap();
     Dev {
         id,
-        db: new_db(shared),
+        db: new_db(shared, &local),
         local,
         shared: Some(shared.to_path_buf()),
         engine: Some(engine),
@@ -97,7 +99,7 @@ fn synced(id: &'static str, shared: &Path, local: PathBuf) -> Dev {
 fn standalone(id: &'static str, local: PathBuf) -> Dev {
     Dev {
         id,
-        db: new_db(&local),
+        db: new_db(&local, &local),
         local,
         shared: None,
         engine: None,
@@ -644,6 +646,81 @@ fn merged_size_counts_both_sides_once() {
         again.abs_diff(size_of(&a)) < 512,
         "{again} vs {}",
         size_of(&a)
+    );
+}
+
+#[test]
+fn the_estimate_copies_the_whole_snapshot_and_no_cover_images() {
+    let w = world();
+    let a = standalone(A, w.dir("a"));
+    book_with_files(&a, 1_000, "a1");
+    a.write(1_100, highlight("h1", "a1"));
+    font(&a, 1_200);
+    {
+        let conn = a.db.conn.lock().unwrap();
+        // A cover image in the row: not part of a snapshot, so not copied.
+        conn.execute_batch("UPDATE books SET cover_data = zeroblob(2000000);")
+            .unwrap();
+    }
+    let scratch = TempDir::new().unwrap();
+    let mut copy = Connection::open(scratch.path().join("c.db")).unwrap();
+    crate::db::register_unicode_lower(&copy).unwrap();
+    Db::run_migrations_on_scratch(&copy).unwrap();
+    let source = a.local.join("lantern-test.db");
+    copy_synced_tables(&mut copy, source.to_str().unwrap()).unwrap();
+
+    let dump =
+        |conn: &Connection| serde_json::to_string(&snapshot::dump_state(conn).unwrap()).unwrap();
+    assert_eq!(dump(&copy), dump(&a.db.reader()));
+    let covers: i64 = copy
+        .query_row(
+            "SELECT count(*) FROM books WHERE cover_data IS NOT NULL",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(covers, 0);
+    // The triggers are back for the merge.
+    let triggers = |conn: &Connection| -> i64 {
+        conn.query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'trigger'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+    };
+    let fresh = Connection::open_in_memory().unwrap();
+    crate::db::register_unicode_lower(&fresh).unwrap();
+    Db::run_migrations_on_scratch(&fresh).unwrap();
+    assert_eq!(triggers(&copy), triggers(&fresh));
+}
+
+#[test]
+fn estimates_left_by_a_forced_quit_are_swept_at_start() {
+    let w = world();
+    let local = w.dir("local");
+    let left = local.join(".transfer-estimate-abc123");
+    fs::create_dir_all(&left).unwrap();
+    fs::write(left.join("estimate.db"), b"x").unwrap();
+    fs::write(local.join("lantern.db"), b"keep").unwrap();
+    fs::create_dir_all(local.join("books")).unwrap();
+    sweep_leftover_estimates(&local);
+    assert!(!left.exists());
+    assert!(local.join("lantern.db").exists());
+    assert!(local.join("books").exists());
+    // And an estimate that finishes leaves nothing either.
+    let a = standalone(A, w.dir("a"));
+    let win = standalone(W, w.dir("w"));
+    win.write(1_000, book("w1", None));
+    let (_, bytes) = read_back(&win.export_to(&w.dir("out"), false));
+    merged_snapshot_bytes(&a.target(), serde_json::from_slice(&bytes).unwrap()).unwrap();
+    let names: Vec<String> = fs::read_dir(&a.local)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        !names.iter().any(|n| n.starts_with(".transfer-estimate-")),
+        "{names:?}"
     );
 }
 

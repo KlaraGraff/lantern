@@ -329,7 +329,7 @@ The watcher also handles:
 
 An import is refused unless this build understands the whole file (`sync::compat` Skip counts as Stop), and when this device's state merged with the file would not fit in one snapshot (64 MB): every device compacts from its whole local state, so the whole group would stop uploading.
 
-The confirm dialog measures that on a `VACUUM INTO` copy of this device's database with only the file applied, so this device's own rows are never put through a peer's checks; the import measures again on the real merge inside its transaction and rolls back, taking back the files it copied, when it does not fit. Near the cap (a 60 MB file into a 2 MB library) the check peaks at about 80 MB of heap and the import at about 160 MB (`merged_size_check_memory_near_the_cap`). If the commit fails after the snapshot is already in the sync folder, the record and files stay and this device's next sync pass merges the file like any peer's.
+The confirm dialog measures that on a scratch copy of this device's synced tables (`ESTIMATE_TABLES`: no cover images, AI caches or vectors) with only the file applied; a copy left by a forced quit is removed at the next start, so this device's own rows are never put through a peer's checks; the import measures again on the real merge inside its transaction and rolls back, taking back the files it copied, when it does not fit. Near the cap (a 60 MB file into a 2 MB library) the check peaks at about 80 MB of heap and the import at about 160 MB (`merged_size_check_memory_near_the_cap`). If the commit fails after the snapshot is already in the sync folder, the record and files stay and this device's next sync pass merges the file like any peer's.
 
 ## 6. Boot sequence
 
