@@ -268,6 +268,29 @@ async fn snapshot_goes_up_before_its_log_and_covers_before_both() {
     assert!(server.requests().iter().all(|r| !r.chunked));
 }
 
+/// A peer's snapshot lands here (renamed into place) before its log: with the
+/// log first, a tick in between could move the watermark past the events the
+/// snapshot carries.
+#[tokio::test]
+async fn a_peers_snapshot_comes_down_before_its_log() {
+    let server = DavServer::start().await;
+    let mut b = Device::new(&server, B, true);
+    server.put_file(&format!("Lantern/logs/{A}.jsonl"), b"1\n");
+    server.put_file(&format!("Lantern/logs/{A}.snapshot.json"), b"{}");
+    server.put_file(&format!("Lantern/devices/{A}.json"), b"{}");
+    let report = b.transfer.run_pass().await.unwrap();
+    assert_eq!(
+        report.downloaded,
+        vec![
+            format!("logs/{A}.snapshot.json"),
+            format!("logs/{A}.jsonl"),
+            format!("devices/{A}.json")
+        ]
+    );
+    let gets: Vec<String> = server.requests().into_iter().filter(|r| r.method == "GET").map(|r| r.path).collect();
+    assert!(gets[0].ends_with(".snapshot.json") && gets[1].ends_with(".jsonl"), "{gets:?}");
+}
+
 #[tokio::test]
 async fn a_log_is_sent_in_whole_lines_only() {
     let server = DavServer::start().await;
