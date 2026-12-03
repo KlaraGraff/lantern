@@ -57,6 +57,9 @@ struct Faults {
     cut_next_put_after: Option<usize>,
     cut_puts: u32,
     understate: BTreeMap<String, u64>,
+    /// Behave like 坚果云: MOVE onto an existing file is 409 whatever
+    /// `Overwrite` says, and `If-None-Match: *` on PUT is ignored.
+    nutstore_quirks: bool,
     /// PUTs whose path contains the key are answered with the status.
     reject_puts: BTreeMap<String, u16>,
 }
@@ -139,6 +142,11 @@ impl DavServer {
         let mut faults = self.shared.faults.lock().unwrap();
         faults.cut_next_put_after = Some(bytes);
         faults.cut_puts = times;
+    }
+
+    /// Switch the 坚果云 behaviour on (see `Faults::nutstore_quirks`).
+    pub fn nutstore_quirks(&self, on: bool) {
+        self.shared.faults.lock().unwrap().nutstore_quirks = on;
     }
 
     /// Every PUT whose path contains `fragment` is answered with `status`
@@ -508,7 +516,9 @@ async fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()
                 let current = files.get(&request.path);
                 let failed = match (request.headers.get("if-match"), request.headers.get("if-none-match")) {
                     (Some(tag), _) => current.is_none_or(|f| &f.etag != tag),
-                    (_, Some(star)) if star == "*" => current.is_some(),
+                    (_, Some(star)) if star == "*" => {
+                        current.is_some() && !shared.faults.lock().unwrap().nutstore_quirks
+                    }
                     _ => false,
                 };
                 if failed {
@@ -544,11 +554,13 @@ async fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()
         "MOVE" => {
             let destination = request.headers.get("destination").and_then(|d| decode_path(d));
             let overwrite = request.headers.get("overwrite").is_none_or(|v| v != "F");
+            let quirks = shared.faults.lock().unwrap().nutstore_quirks;
             let status = {
                 let mut files = shared.files.lock().unwrap();
                 match destination {
                     None => 400,
                     Some(_) if !files.contains_key(&request.path) => 404,
+                    Some(dest) if files.contains_key(&dest) && quirks => 409,
                     Some(dest) if files.contains_key(&dest) && !overwrite => 412,
                     Some(dest) => {
                         let existed = files.contains_key(&dest);

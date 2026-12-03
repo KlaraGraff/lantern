@@ -1053,9 +1053,17 @@ async fn remote_conformance() {
     };
     let user = std::env::var("LANTERN_WEBDAV_TEST_USER").unwrap_or_default();
     let password = std::env::var("LANTERN_WEBDAV_TEST_PASSWORD").unwrap_or_default();
-    let folder = format!("lantern-conformance-{:08x}", rand::random::<u32>());
+    // A random folder under a fixed parent: 坚果云 treats every top-level
+    // folder as a "sync folder" that WebDAV cannot delete, so only the
+    // parent stays behind, and it is reused.
+    let parent = std::env::var("LANTERN_WEBDAV_TEST_PARENT").unwrap_or_else(|_| "lantern-ci".into());
+    let folder = format!("{parent}/lantern-conformance-{:08x}", rand::random::<u32>());
     let mut config = WebDavConfig::new(&url, &user, &password);
     config.allow_plain_http = url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost");
+    let mut root_config = config.clone();
+    root_config.root_dir = String::new();
+    let root = WebDavStore::new(root_config).unwrap();
+    root.ensure_dir(&parent).await.unwrap();
     config.root_dir = folder.clone();
     let store = WebDavStore::new(config.clone()).unwrap();
 
@@ -1079,6 +1087,15 @@ async fn remote_conformance() {
         store.put(name, UploadBody::Bytes(vec![9]), Expect::Fingerprint(first.fingerprint())).await,
         Err(RemoteError::Precondition(_))
     ));
+    assert!(matches!(
+        store.put(name, UploadBody::Bytes(vec![9]), Expect::Absent).await,
+        Err(RemoteError::Precondition(_))
+    ));
+    // A second replacement (on 坚果云 by then a direct PUT with If-Match).
+    let second = store
+        .put(name, UploadBody::Bytes(vec![8u8; 300_001]), Expect::Fingerprint(second.fingerprint()))
+        .await
+        .unwrap();
 
     struct Sink(Vec<u8>);
     impl super::store::ChunkSink for Sink {
@@ -1102,9 +1119,6 @@ async fn remote_conformance() {
     store.delete(name, Expect::Fingerprint(second.fingerprint())).await.unwrap();
     assert_eq!(store.stat(name).await.unwrap(), None);
     // Clean up the test folder.
-    let mut root_config = config;
-    root_config.root_dir = String::new();
-    let root = WebDavStore::new(root_config).unwrap();
     root.delete(&format!("{folder}/books"), Expect::Any).await.unwrap();
     root.delete(&folder, Expect::Any).await.unwrap();
 }
@@ -1126,4 +1140,45 @@ async fn a_compacted_own_log_still_goes_up() {
     assert_eq!(report.own_conflict, None);
     assert_eq!(report.uploaded, vec![snapshot.clone(), a.log_rel()]);
     assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"3\n");
+}
+
+/// 坚果云 refuses MOVE onto an existing file (409 even with `Overwrite: T`)
+/// and ignores `If-None-Match: *`. Replacing a file falls back to a direct PUT
+/// with `If-Match`, once and then for good; creating one keeps temp + MOVE.
+#[tokio::test]
+async fn a_server_that_refuses_move_overwrite_still_syncs() {
+    let server = DavServer::start().await;
+    server.nutstore_quirks(true);
+    let mut a = Device::new(&server, A, true);
+    let mut b = Device::new(&server, B, true);
+    a.write(&a.log_rel(), b"1\n");
+    a.write("covers/x.1.img", b"c1");
+    a.transfer.run_pass().await.unwrap();
+    b.transfer.run_pass().await.unwrap();
+
+    a.write(&a.log_rel(), b"1\n2\n");
+    let report = a.transfer.run_pass().await.unwrap();
+    assert_eq!(report.uploaded, vec![a.log_rel()], "{report:?}");
+    assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"1\n2\n");
+    a.write(&a.log_rel(), b"1\n2\n3\n");
+    server.clear_requests();
+    a.transfer.run_pass().await.unwrap();
+    assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"1\n2\n3\n");
+    assert!(server.requests().iter().all(|r| r.method != "MOVE"), "direct from then on");
+    let report = b.transfer.run_pass().await.unwrap();
+    assert!(report.downloaded.contains(&a.log_rel()));
+
+    // A stale replacement is still refused (If-Match).
+    server.put_file(&remote(&a.log_rel()), b"someone else\n");
+    a.write(&a.log_rel(), b"1\n2\n3\n4\n");
+    let report = a.transfer.run_pass().await.unwrap();
+    assert!(report.own_conflict.is_some());
+    assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"someone else\n");
+
+    // A new file that appeared meanwhile is not overwritten.
+    let store = store(&server);
+    store.put("covers/y.2.img", UploadBody::Bytes(b"first".to_vec()), Expect::Absent).await.unwrap();
+    let again = store.put("covers/y.2.img", UploadBody::Bytes(b"second".to_vec()), Expect::Absent).await;
+    assert!(matches!(again, Err(RemoteError::Precondition(_))), "{again:?}");
+    assert_eq!(server.file("Lantern/covers/y.2.img").unwrap(), b"first");
 }

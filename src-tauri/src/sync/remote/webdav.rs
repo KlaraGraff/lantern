@@ -24,6 +24,7 @@
 //! header, and nothing in this module logs a request's headers.
 
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, CONTROLS};
@@ -178,6 +179,11 @@ pub struct WebDavStore {
     temp_tag: String,
     request_timeout: Duration,
     retry: RetryPolicy,
+    /// The server refused a `MOVE` onto an existing file (坚果云 answers
+    /// 409 even with `Overwrite: T`). From then on, replacing an existing
+    /// file is a direct `PUT` with `If-Match`; new files still go through a
+    /// temporary name and `MOVE` with `Overwrite: F`, which it honours.
+    move_overwrite_refused: AtomicBool,
 }
 
 impl fmt::Debug for WebDavStore {
@@ -248,6 +254,7 @@ impl WebDavStore {
                 .collect(),
             request_timeout: config.request_timeout,
             retry: config.retry,
+            move_overwrite_refused: AtomicBool::new(false),
         })
     }
 
@@ -425,7 +432,12 @@ impl WebDavStore {
         let url = self.url(path, false);
         let precondition: Option<(&str, String)> = match expect {
             Expect::Any => None,
-            Expect::Absent => Some(("If-None-Match", "*".to_string())),
+            Expect::Absent => {
+                // Some servers (坚果云) ignore `If-None-Match: *` and
+                // overwrite; look first, then send the header anyway.
+                self.check(path, expect).await?;
+                Some(("If-None-Match", "*".to_string()))
+            }
             Expect::Fingerprint(fp) => match fp.strip_prefix("e:") {
                 Some(etag) => Some(("If-Match", etag.to_string())),
                 None => {
@@ -453,7 +465,9 @@ impl WebDavStore {
         }
     }
 
-    async fn put_via_temp(&self, path: &str, body: &UploadBody, expect: &Expect) -> RemoteResult<()> {
+    /// `Ok(false)`: the server refused to move onto the existing file
+    /// (nothing changed; the temporary file is removed).
+    async fn put_via_temp(&self, path: &str, body: &UploadBody, expect: &Expect) -> RemoteResult<bool> {
         let (dir, name) = match path.rsplit_once('/') {
             Some((dir, name)) => (format!("{dir}/"), name),
             None => (String::new(), path),
@@ -489,15 +503,16 @@ impl WebDavStore {
                 })
                 .await?;
             match response.status() {
-                status if status.is_success() => Ok(()),
+                status if status.is_success() => Ok(true),
                 StatusCode::PRECONDITION_FAILED => {
                     Err(RemoteError::Precondition(format!("{path} exists")))
                 }
+                StatusCode::CONFLICT if overwrite == "T" => Ok(false),
                 status => Err(status_error(status)),
             }
         }
         .await;
-        if moved.is_err() {
+        if !matches!(moved, Ok(true)) {
             let _ = self.delete_raw(&temp).await;
         }
         moved
@@ -611,9 +626,18 @@ impl RemoteStore for WebDavStore {
     }
 
     async fn put(&self, path: &str, body: UploadBody, expect: Expect) -> RemoteResult<RemoteEntry> {
-        match self.upload_mode {
-            UploadMode::TempThenMove => self.put_via_temp(path, &body, &expect).await?,
-            UploadMode::Direct => self.put_direct(path, &body, &expect).await?,
+        let direct = match self.upload_mode {
+            UploadMode::Direct => true,
+            UploadMode::TempThenMove => {
+                expect != Expect::Absent && self.move_overwrite_refused.load(Ordering::Relaxed)
+            }
+        };
+        if direct {
+            self.put_direct(path, &body, &expect).await?;
+        } else if !self.put_via_temp(path, &body, &expect).await? {
+            log::info!("[sync/webdav] server refuses MOVE onto an existing file; replacing files directly");
+            self.move_overwrite_refused.store(true, Ordering::Relaxed);
+            self.put_direct(path, &body, &expect).await?;
         }
         self.stat(path)
             .await?
