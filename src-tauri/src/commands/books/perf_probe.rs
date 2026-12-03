@@ -68,6 +68,7 @@ fn while_background(
     background: impl FnOnce() + Send + 'static,
     mut foreground: impl FnMut(),
 ) {
+    crate::db::lock_trace::start();
     let done = Arc::new(AtomicBool::new(false));
     let handle = {
         let done = Arc::clone(&done);
@@ -86,8 +87,27 @@ fn while_background(
         std::thread::sleep(Duration::from_millis(4));
     }
     let background_ms = handle.join().unwrap();
+    let (lock_waits, lock_holds) = crate::db::lock_trace::finish();
     println!("PERF {label}: background took {background_ms:.0}ms");
     stats(&format!("{label} / foreground call latency"), &mut waits);
+    // Who the foreground waited behind, and who held the lock while others
+    // waited: the five worst call sites of each.
+    let top = |rows: &[(String, f64)], what: &str| {
+        let mut by: std::collections::HashMap<&str, (usize, f64, f64)> = Default::default();
+        for (site, ms) in rows {
+            let entry = by.entry(site.as_str()).or_default();
+            entry.0 += 1;
+            entry.1 += ms;
+            entry.2 = entry.2.max(*ms);
+        }
+        let mut list: Vec<_> = by.into_iter().collect();
+        list.sort_by(|a, b| b.1 .2.total_cmp(&a.1 .2));
+        for (site, (n, total, max)) in list.into_iter().take(5) {
+            println!("PERF   {what} {site}: n={n} total={total:.0}ms max={max:.1}ms");
+        }
+    };
+    top(&lock_waits, "foreground waited behind");
+    top(&lock_holds, "contended hold at");
 }
 
 #[test]
@@ -590,7 +610,15 @@ fn perf_sync_replay() {
     // device A: a long-term library, compacted into a snapshot
     let dir_a = TempDir::new().unwrap();
     let db_a = Db::init(dir_a.path()).unwrap();
-    seed_synced_library(&db_a, 300, 8000, 3000, 10000);
+    // PERF_SNAPSHOT_ROWS: vocabulary + highlights + lookups in A's library, in the
+    // proportions 8 : 3 : 10 (default 21,000; `run.sh` with PERF_SCALE=large: 150,000).
+    let rows: usize = std::env::var("PERF_SNAPSHOT_ROWS")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(21_000);
+    let (vocab, highlights) = (rows * 8 / 21, rows * 3 / 21);
+    let lookups = rows - vocab - highlights;
+    seed_synced_library(&db_a, 300, vocab, highlights, lookups);
     let log_a = Arc::new(EventLog::open(&logs.join("dev-A.jsonl"), "dev-A", false).unwrap());
     log_a
         .append(
@@ -608,9 +636,17 @@ fn perf_sync_replay() {
         .map(|m| m.len())
         .unwrap_or(0);
     println!(
-        "PERF compaction on A (300 books, 8000 vocab, 3000 highlights, 10000 lookups): {took:.0}ms ok={} snapshot={}KB",
+        "PERF compaction on A (300 books, {vocab} vocab, {highlights} highlights, {lookups} lookups): {took:.0}ms ok={} snapshot={}KB",
         report.is_ok(),
         snap_bytes / 1024
+    );
+    // The snapshot's size against the read limit (sync::snapshot::MAX_SNAPSHOT_BYTES).
+    println!(
+        "PERF snapshot size: {snap_bytes} bytes ({:.1} MB, {:.0} bytes/row, {:.0}% of the {} MB read limit)",
+        snap_bytes as f64 / 1_048_576.0,
+        snap_bytes as f64 / rows.max(1) as f64,
+        snap_bytes as f64 * 100.0 / crate::sync::snapshot::MAX_SNAPSHOT_BYTES as f64,
+        crate::sync::snapshot::MAX_SNAPSHOT_BYTES / 1_048_576
     );
 
     // device B: empty except one local book the reader is in
@@ -672,24 +708,72 @@ fn perf_sync_replay() {
 
     run_tick("B tick #2: nothing new (steady-state watcher tick)");
 
-    for tail in [5_000usize, 15_000] {
-        for start in (0..tail).step_by(500) {
-            let bodies: Vec<EventBody> = (start..(start + 500).min(tail))
-                .map(|i| EventBody::BookProgressSet {
-                    book: format!("synth-{:04}", i % 300),
-                    progress: (i % 100) as i32,
-                    cfi: Some(format!("epubcfi(/6/{}!/4/2/1:0)", 14 + (i % 300) * 2)),
-                })
-                .collect();
-            log_a.append_batch(bodies, now - 30_000).unwrap();
+    // PERF_SYNC_EVENTS: the event batches peers append, comma-separated (`run.sh`
+    // with PERF_SCALE=large adds 150,000). A batch that fits one log goes into A's;
+    // a bigger one is spread over fresh peer logs of at most PEER_LOG_EVENTS each,
+    // because a real log is compacted into a snapshot long before it holds that
+    // many (sync/log.rs reads at most MAX_LOG_EVENTS events and
+    // MAX_LOG_FILE_BYTES per log, and skips a log over either).
+    const PEER_LOG_EVENTS: usize = 18_000;
+    let tails: Vec<usize> = std::env::var("PERF_SYNC_EVENTS")
+        .unwrap_or_else(|_| "5000,15000".into())
+        .split(',')
+        .filter_map(|n| n.trim().parse().ok())
+        .collect();
+    let progress_events = |range: std::ops::Range<usize>| -> Vec<EventBody> {
+        range
+            .map(|i| EventBody::BookProgressSet {
+                book: format!("synth-{:04}", i % 300),
+                progress: (i % 100) as i32,
+                cfi: Some(format!("epubcfi(/6/{}!/4/2/1:0)", 14 + (i % 300) * 2)),
+            })
+            .collect()
+    };
+    let mut peers = 0;
+    for tail in tails {
+        let (label, files): (String, Vec<std::path::PathBuf>) = if tail <= PEER_LOG_EVENTS {
+            for start in (0..tail).step_by(500) {
+                log_a
+                    .append_batch(
+                        progress_events(start..(start + 500).min(tail)),
+                        now - 30_000,
+                    )
+                    .unwrap();
+            }
+            ("A appended".into(), vec![logs.join("dev-A.jsonl")])
+        } else {
+            let mut files = Vec::new();
+            for chunk in (0..tail).step_by(PEER_LOG_EVENTS) {
+                peers += 1;
+                let name = format!("dev-T{peers}");
+                let path = logs.join(format!("{name}.jsonl"));
+                let log = EventLog::open(&path, &name, false).unwrap();
+                let end = (chunk + PEER_LOG_EVENTS).min(tail);
+                for start in (chunk..end).step_by(500) {
+                    log.append_batch(progress_events(start..(start + 500).min(end)), now - 30_000)
+                        .unwrap();
+                }
+                files.push(path);
+            }
+            (format!("{} peers appended", files.len()), files)
+        };
+        for file in &files {
+            let bytes = std::fs::metadata(file).map(|m| m.len()).unwrap_or(0);
+            println!(
+                "PERF   {} now {}KB",
+                file.file_name().unwrap().to_string_lossy(),
+                bytes / 1024
+            );
+            if bytes > crate::sync::log::MAX_LOG_FILE_BYTES {
+                println!(
+                    "PERF   note: over the {}KB log read limit (sync/log.rs MAX_LOG_FILE_BYTES): replay skips this log",
+                    crate::sync::log::MAX_LOG_FILE_BYTES / 1024
+                );
+            }
         }
-        let log_bytes = std::fs::metadata(logs.join("dev-A.jsonl"))
-            .map(|m| m.len())
-            .unwrap_or(0);
-        println!("PERF   A's log now {}KB", log_bytes / 1024);
-        run_tick(&format!("B tick: A appended {tail} progress events"));
+        run_tick(&format!("B tick: {label} {tail} progress events"));
         run_tick(&format!(
-            "B tick: nothing new, A's log holds the {tail}-event tail"
+            "B tick: nothing new, the logs hold the {tail}-event tail"
         ));
     }
 }
@@ -748,4 +832,63 @@ fn perf_cover_overflow() {
             cover_bytes / 1000
         );
     }
+}
+
+/// A batch import: PERF_IMPORT_BOOKS books (default 50, 200 with
+/// PERF_SCALE=large), cycling through the EPUBs in PERF_BOOKS, imported one after
+/// another on a background thread while the UI thread keeps writing reading
+/// progress. Only the import itself; the indexing and difficulty work an import
+/// schedules is measured in `perf_probe`.
+#[test]
+#[ignore = "benchmark"]
+fn perf_import_many() {
+    let books_dir = std::env::var("PERF_BOOKS").expect("PERF_BOOKS");
+    let count: usize = std::env::var("PERF_IMPORT_BOOKS")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(50);
+    let mut paths: Vec<_> = std::fs::read_dir(&books_dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("epub"))
+        .collect();
+    paths.sort();
+    assert!(!paths.is_empty(), "no EPUBs in {books_dir}");
+
+    let dir = TempDir::new().unwrap();
+    let db = Db::init(dir.path()).unwrap();
+    let sync = Arc::new(SyncWriter::new("dev-A".to_string()));
+    std::fs::create_dir_all(dir.path().join("books")).unwrap();
+    {
+        let conn = db.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO books (id, title, author, file_path, format, status, progress, created_at, updated_at)
+             VALUES ('b1', 'T', 'A', 'books/t.epub', 'epub', 'reading', 0, 1, 1)",
+            [],
+        )
+        .unwrap();
+    }
+    let (db_bg, sync_bg) = (db.clone(), Arc::clone(&sync));
+    let (db_fg, sync_fg) = (db.clone(), Arc::clone(&sync));
+    while_background(
+        &format!("import {count} books one after another vs update_reading_progress"),
+        move || {
+            let mut failures = 0;
+            for i in 0..count {
+                let path = &paths[i % paths.len()];
+                if do_import_epub(path.to_str().unwrap(), &db_bg, &sync_bg).is_err() {
+                    failures += 1;
+                }
+            }
+            println!(
+                "PERF   imported {} books, {failures} failed",
+                count - failures
+            );
+        },
+        move || {
+            do_update_reading_progress("b1", 7, Some("epubcfi(/6/14!/4/2/1:0)"), &db_fg, &sync_fg)
+                .unwrap();
+        },
+    );
 }
