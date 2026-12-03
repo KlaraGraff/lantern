@@ -217,6 +217,10 @@ test("a tag without a notes file gets the neutral body; a pre-release says so", 
   assert.match(body, /这是一个预发布版本/);
   assert.match(body, /This is a pre-release/);
   assert.match(body, /\/commits\/v4\.0\.1-rc\.1/);
+  // A rehearsal's made-up tag does not rename the bundles it lists.
+  const rehearsal = renderReleaseBody(null, { tag: "v4.0.1-rehearsal.1", repo: "o/r", build: BUILD, version: "3.3.0" });
+  assert.match(rehearsal, /`Lantern_3\.3\.0_aarch64\.dmg`/);
+  assert.match(rehearsal, /这是一个预发布版本/);
 });
 
 test("the updater shows the reader's language, all-platform items and its own platform only", () => {

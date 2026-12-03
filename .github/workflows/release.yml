@@ -342,9 +342,10 @@ jobs:
           MACOS_RESULT: ${{ needs.build-macos.result }}
           MACOS_SIGNED: ${{ needs.build-macos.outputs.signed }}
           WINDOWS_RESULT: ${{ needs.build-windows.result }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          node scripts/release-notes.mjs body "$TAG" \
+          node scripts/release-notes.mjs body "$TAG" --version "$VERSION" \
             --macos-result "$MACOS_RESULT" --macos-signed "${MACOS_SIGNED:-false}" \
             --windows-result "$WINDOWS_RESULT" > notes.md
           cat notes.md

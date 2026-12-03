@@ -11,7 +11,7 @@
  *               prompt, once there is one)
  *   check       validate one file, or every file under docs/releases/
  *
- *   node scripts/release-notes.mjs body <tag> [--macos-result success|failure|skipped]
+ *   node scripts/release-notes.mjs body <tag> [--version <bundle version>] [--macos-result success|failure|skipped]
  *        [--macos-signed true|false] [--windows-result success|failure|skipped]
  *   node scripts/release-notes.mjs testflight <version>
  *   node scripts/release-notes.mjs platform <version> <zh|en> <macos|windows|iphone|android>
@@ -291,9 +291,11 @@ const FALLBACK_PREFACE = {
  * section cannot be written yet; the `release-notes` job renders again with
  * the real results.
  */
-export function renderReleaseBody(source, { tag, repo, build = null }) {
-  const version = tag.replace(/^v/, "");
-  const prerelease = version.includes("-");
+export function renderReleaseBody(source, { tag, repo, build = null, version = tag.replace(/^v/, "") }) {
+  // `version` is what the bundle file names carry. It equals the tag on a
+  // real release (release.yml refuses anything else); a rehearsal passes the
+  // version files' number, since its tag name is made up.
+  const prerelease = tag.includes("-");
   const parsed = source ? parseNotes(source) : {};
   const out = ["[简体中文](#chinese) · [English](#english)", ""];
   for (const lang of LANGUAGES) {
@@ -404,7 +406,10 @@ function main(argv) {
         }
       : null;
     if (!source) console.error(`no ${path.relative(ROOT, notesPath(tag))}; writing the neutral body`);
-    process.stdout.write(renderReleaseBody(source, { tag, repo: process.env.GH_REPO ?? process.env.GITHUB_REPOSITORY, build }));
+    const version = flag(rest, "--version", tag.replace(/^v/, ""));
+    process.stdout.write(
+      renderReleaseBody(source, { tag, repo: process.env.GH_REPO ?? process.env.GITHUB_REPOSITORY, build, version }),
+    );
     return;
   }
 
