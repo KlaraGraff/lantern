@@ -120,13 +120,30 @@ impl Snapshot {
             Decision::Skip => {}
         }
         let sections = std::mem::take(&mut self.sections);
+        let mut left_out = 0usize;
         for (name, wire) in &sections {
             let req = Requirement::from_wire(wire.v, wire.min_reader);
             match decide(req, reader) {
                 Decision::Apply => {}
                 Decision::Stop => return ReaderView::Stop(req.v),
-                Decision::Skip => self.state.leave_out(name),
+                Decision::Skip => {
+                    self.state.leave_out(name);
+                    left_out += 1;
+                }
             }
+        }
+        // The header asks for more than this reader has, yet no listed section
+        // does: whatever it does not understand is not named, so it cannot be
+        // left out cleanly. Applied anyway, the parts it does not understand
+        // would be dropped for good. A writer bug the fingerprint test should
+        // catch; stop rather than apply in part.
+        if left_out == 0 {
+            ::log::warn!(
+                "sync: snapshot of {} asks for reader {} but lists nothing to leave out; not applied",
+                self.device,
+                header.v
+            );
+            return ReaderView::Stop(header.v);
         }
         // What is left is what this reader understands. Read it as written
         // for this reader, so the envelope checks in `apply_peer` hold.

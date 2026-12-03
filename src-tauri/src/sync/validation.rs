@@ -15,7 +15,9 @@ const BOOK_EXTENSIONS: &[&str] = &[
 ];
 const COVER_EXTENSIONS: &[&str] = &["img", "jpg", "jpeg", "png", "webp"];
 const FONT_EXTENSIONS: &[&str] = &["ttf", "otf", "woff", "woff2"];
-const MAX_FUTURE_CLOCK_SKEW_MS: i64 = 24 * 60 * 60 * 1_000;
+/// How far ahead of a reader's clock a timestamp may be before the reader
+/// refuses it. The writer stays well inside it (`writer::latest_stamp_allowed`).
+pub(crate) const MAX_FUTURE_CLOCK_SKEW_MS: i64 = 24 * 60 * 60 * 1_000;
 const MAX_NOTE_CONTENT_BYTES: usize = 100_000;
 const MAX_NOTE_SELECTED_TEXT_BYTES: usize = 100_000;
 const MAX_NOTE_LOCATION_BYTES: usize = 16 * 1024;

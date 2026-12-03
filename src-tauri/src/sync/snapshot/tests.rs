@@ -3600,3 +3600,30 @@ fn font_rows_pass_one_check_on_every_path() {
     };
     assert!(crate::sync::validation::validate_event(&event, "dev-B").is_err());
 }
+
+/// A header that may be skipped but lists no section to leave out is not
+/// applied: what the reader does not understand is not named, so applying
+/// would drop it for good.
+#[test]
+fn a_skippable_header_with_nothing_listed_stops() {
+    let reader = SNAPSHOT_SCHEMA_VERSION;
+    let mut snapshot = Snapshot::from_events("dev-B", &[]).unwrap();
+    snapshot.v = reader + 1;
+    snapshot.min_reader = Some(reader);
+    assert!(matches!(
+        snapshot.clone().for_reader(reader),
+        ReaderView::Stop(v) if v == reader + 1
+    ));
+
+    snapshot.sections.insert(
+        "future_things".into(),
+        SectionWire {
+            v: reader + 1,
+            min_reader: Some(reader),
+        },
+    );
+    assert!(matches!(
+        snapshot.for_reader(reader),
+        ReaderView::Apply { skipped: true, .. }
+    ));
+}

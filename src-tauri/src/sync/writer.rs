@@ -267,9 +267,39 @@ impl SyncWriter {
 
     /// `next_logical_timestamp`, raised above `floor` — the highest timestamp
     /// this device has written, as persisted in `_sync_clock`.
+    ///
+    /// This device must never stamp a write its peers refuse as too far in
+    /// the future (`validation::ensure_not_from_far_future`): they would
+    /// refuse its whole log from there on. So a floor, or an in-memory clock,
+    /// past `latest_stamp_allowed` is left behind — the mark of a clock that
+    /// was once far ahead — and the wall clock is used, as before the clock
+    /// was persisted.
     fn next_logical_timestamp_above(&self, floor: Option<i64>) -> i64 {
         let wall = chrono::Utc::now().timestamp_millis();
-        let floor = floor.map_or(wall, |f| wall.max(f.saturating_add(1)));
+        let latest = latest_stamp_allowed(wall);
+        let floor = match floor {
+            Some(f) if f >= latest => {
+                ::log::warn!(
+                    "sync: the stored write clock ({f}) is too far ahead of this device's clock ({wall}); using the clock"
+                );
+                wall
+            }
+            Some(f) => wall.max(f.saturating_add(1)),
+            None => wall,
+        };
+        let previous = self.logical_timestamp.load(Ordering::SeqCst);
+        if previous >= latest {
+            ::log::warn!(
+                "sync: the write clock ({previous}) is too far ahead of this device's clock ({wall}); using the clock"
+            );
+            // A lost race here only means another writer moved it first.
+            let _ = self.logical_timestamp.compare_exchange(
+                previous,
+                floor.saturating_sub(1),
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            );
+        }
         self.next_logical_timestamp_from(floor)
     }
 
@@ -791,11 +821,21 @@ fn read_sync_clock(tx: &Transaction) -> AppResult<Option<i64>> {
         .optional()?)
 }
 
-/// Record `ts` as stamped, inside the write's own transaction.
+/// The latest timestamp this device stamps a write with when its clock reads
+/// `wall`: an hour inside what readers accept, so a reader whose clock is a
+/// little behind still takes it.
+fn latest_stamp_allowed(wall: i64) -> i64 {
+    const MARGIN_MS: i64 = 60 * 60 * 1_000;
+    wall.saturating_add(super::validation::MAX_FUTURE_CLOCK_SKEW_MS - MARGIN_MS)
+}
+
+/// Record `ts` as stamped, inside the write's own transaction. Taken under
+/// the write lock above the stored value, `ts` is the new high mark — except
+/// after a far-ahead stored value was left behind, which this pulls back.
 fn record_sync_clock(tx: &Transaction, ts: i64) -> AppResult<()> {
     tx.execute(
         "INSERT INTO _sync_clock (id, last_ts) VALUES (1, ?1)
-         ON CONFLICT(id) DO UPDATE SET last_ts = MAX(last_ts, excluded.last_ts)",
+         ON CONFLICT(id) DO UPDATE SET last_ts = excluded.last_ts",
         rusqlite::params![ts],
     )?;
     Ok(())
@@ -875,6 +915,43 @@ mod tests {
             .with_tx_now(&db, |_, now, _| Ok(now))
             .unwrap();
         assert!(after_restart > ahead);
+    }
+
+    /// A clock that was once far ahead must not pin later writes in the
+    /// future: peers refuse a timestamp more than a day ahead, and then the
+    /// device's whole log with it.
+    #[test]
+    fn a_far_ahead_clock_never_stamps_what_peers_refuse() {
+        let (_dir, db) = setup_db();
+        let month_ahead = chrono::Utc::now().timestamp_millis() + 30 * 24 * 3_600_000;
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO _sync_clock (id, last_ts) VALUES (1, ?1)",
+                [month_ahead],
+            )
+            .unwrap();
+        let after_restart = SyncWriter::new("dev-A".into())
+            .with_tx_now(&db, |_, now, _| Ok(now))
+            .unwrap();
+        crate::sync::validation::ensure_not_from_far_future(after_restart, "TOO_FAR")
+            .expect("peers accept it");
+        let stored: i64 = db
+            .conn
+            .lock()
+            .unwrap()
+            .query_row("SELECT last_ts FROM _sync_clock", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(stored, after_restart, "the stored clock is pulled back");
+
+        // The same for a clock that is far ahead in memory (this process).
+        let fast = SyncWriter::new("dev-A".into());
+        fast.logical_timestamp.store(month_ahead, Ordering::SeqCst);
+        let stamped = fast.with_tx_now(&db, |_, now, _| Ok(now)).unwrap();
+        crate::sync::validation::ensure_not_from_far_future(stamped, "TOO_FAR")
+            .expect("peers accept it");
+        assert!(stamped > after_restart, "still above the last write");
     }
 
     #[test]
