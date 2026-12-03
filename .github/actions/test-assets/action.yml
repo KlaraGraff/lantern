@@ -32,8 +32,12 @@ runs:
         set -euo pipefail
         mkdir -p "$DIR"
         echo "test-assets: no exact cache hit, fetching what is missing"
-        [ -s "$DIR/pride.epub" ] || curl -fsSL --retry 3 -A "Mozilla/5.0" -o "$DIR/pride.epub" \
-          "https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/jane-austen_pride-and-prejudice.epub?source=download"
+        # pride.epub is the perf book of the same name, so one fetch serves both:
+        # own release first (sha256-checked), then standardebooks.org, then the pinned
+        # commit (see scripts/perf/fetch-assets.sh). The directory is not part of the
+        # cache key, only this file and that script are.
+        bash scripts/perf/fetch-assets.sh "$DIR/perf/books"
+        cp "$DIR/perf/books/jane-austen_pride-and-prejudice.epub" "$DIR/pride.epub"
         [ "$(head -c 2 "$DIR/pride.epub")" = "PK" ] || { echo "pride.epub is not a zip"; exit 1; }
         # Same pinned file and hash as ECDICT_* in src-tauri/src/commands/offline_dictionary.rs,
         # from this repository's own copy (release ecdict-39cfb96).
@@ -41,8 +45,6 @@ runs:
         # macOS has shasum, Git Bash on Windows has sha256sum.
         sum=$(if command -v sha256sum >/dev/null; then sha256sum < "$DIR/ecdict.csv"; else shasum -a 256 < "$DIR/ecdict.csv"; fi)
         [ "${sum%% *}" = "d1ecbdf9ee2b920afb6f430ca6b6bb9f559588cf0dff86e04bd255f9390843cc" ] || { echo "ecdict.csv hash mismatch: $sum"; exit 1; }
-        # The perf probes' five books (7.3 MB); keeps any already restored.
-        bash scripts/perf/fetch-assets.sh "$DIR/perf/books"
     - if: steps.cache.outputs.cache-hit == 'true'
       shell: bash
       run: echo "test-assets - cache hit, nothing downloaded"
