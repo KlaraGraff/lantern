@@ -99,13 +99,6 @@ pub struct TransferState {
     /// deletion from a file missing here.
     #[serde(default)]
     pub pending_deletes: BTreeSet<String>,
-    /// Another device's files the user removed on this device ("remove
-    /// device"), by relative path: the remote fingerprint at that moment.
-    /// They stay on the drive (only their owner may delete them) but are not
-    /// downloaded again while unchanged; a new version means the device is
-    /// still in use, and it comes back as on iCloud.
-    #[serde(default)]
-    pub dismissed: BTreeMap<String, String>,
 }
 
 pub struct StateFile {

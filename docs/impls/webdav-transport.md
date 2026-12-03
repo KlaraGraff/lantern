@@ -53,11 +53,17 @@ and the planner's general rules that followed. Each has a test in `tests.rs`.
 - **Remote deletions come only from the queue** (`queue_remote_delete`), fed by the engine
   (a removed book's files, the own manifest when sync is turned off) and package 12. Another
   device's files cannot be queued. More than 5 queued deletions, or more than 10 % of the
-  files on the drive (once it holds 20), stop the pass with `DeletionsHeld` and nothing is
-  deleted until `confirm_deletions`.
-- **"Remove device"** (`dismiss_peer`, after `peers::delete_peer`) leaves that device's files
-  on the drive and stops fetching them while unchanged. A new version means the device is
-  still in use and it comes back, as on iCloud.
+  files on the drive (once it holds 20), are held (`PassReport::held_deletions`) until
+  `confirm_deletions`; only the deletions wait, the rest of the pass runs. Queued files are
+  never fetched back.
+- **"Remove device"** is the single exception to "another device's files are never deleted
+  from here": `remove_peer_remote(device)`, called only by that settings command, never by a
+  pass. It first brings that device's current log, snapshot and manifest down (refusing with
+  `PeerNotRead` if it cannot), then deletes each from the drive only if still unchanged
+  (a device that wrote meanwhile stops it with a precondition error). Not this device, nor
+  an id `also_owned` claims. Other devices see the files gone: they delete nothing and
+  report the device in `PassReport::peers_gone`. A device still in use comes back when it
+  next uploads, as on iCloud.
 - **A file that fails on its own** is recorded with its version and the pass goes on.
   Permanent failures (413 or over `MAX_UPLOAD_BYTES`, other 4xx) are not retried until the
   file changes and show as "cannot sync" (`PassReport::failed`); others back off per file
@@ -93,8 +99,11 @@ and the planner's general rules that followed. Each has a test in `tests.rs`.
 - Deleting a book: the engine removes the local files and queues them with
   `queue_remote_delete`. Freeing space for an on-demand book (package 10) only removes the
   local file; it is not queued and the drive keeps it.
-- `DeletionsHeld` is shown as a confirmation ("delete N files from the drive?") that calls
-  `confirm_deletions`.
+- `held_deletions` is shown as one line, "N files waiting to be deleted from the drive", with
+  a confirm button that calls `confirm_deletions`.
+- "Remove device": `remove_peer_remote` first, then an engine tick (so the device's events
+  are in the library and travel on in this device's snapshot), then `peers::delete_peer` for
+  the local copies. `peers_gone` marks the device as removed in the UI on other devices.
 - Package 12: imports are owned through `also_owned`; clearing an import queues its files.
 
 ## Cost and pacing (placeholders until the 坚果云 measurements)

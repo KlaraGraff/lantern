@@ -160,6 +160,12 @@ pub struct PassReport {
     /// earlier failure: path and [`RemoteError::code`]. Permanent ones say
     /// "cannot sync" in the settings.
     pub failed: Vec<(String, String)>,
+    /// Queued remote deletions waiting for the user's confirmation (too many
+    /// for one pass); nothing of them was deleted. Everything else synced.
+    pub held_deletions: Vec<String>,
+    /// Other devices whose manifest went from the drive since the last pass
+    /// ("remove device" on another device). Nothing was deleted here.
+    pub peers_gone: Vec<Uuid>,
     /// This device's own file that was changed on the drive by someone else.
     /// While set, own files are not uploaded.
     pub own_conflict: Option<String>,
@@ -334,30 +340,60 @@ impl<S: RemoteStore> Transfer<S> {
         }
     }
 
-    /// "Remove device" on this device, after `peers::delete_peer` removed
-    /// the local copies. Another device's files are never deleted from the
-    /// drive by this one; they are only no longer fetched while unchanged.
-    pub fn dismiss_peer(&mut self, device: &Uuid) -> std::io::Result<()> {
-        if device == &self.config.device_uuid {
-            return Ok(());
-        }
-        for rel in [
+    /// "Remove device", the one way another device's files leave the drive
+    /// from here. Only the settings command calls it, never a pass. First
+    /// brings that device's current log, snapshot and manifest down (so its
+    /// events can reach this library and travel on in this device's
+    /// snapshot); if any of them cannot be read, nothing is deleted. Then
+    /// deletes them from the drive, each only if still unchanged: a device
+    /// that wrote meanwhile is still in use, and the removal stops with
+    /// [`RemoteError::Precondition`].
+    ///
+    /// The caller runs an engine tick between this and `peers::delete_peer`
+    /// (the local copies), so the content is in the library first.
+    pub async fn remove_peer_remote(&mut self, device: &Uuid) -> RemoteResult<()> {
+        let rels = [
             format!("logs/{device}.jsonl"),
             format!("logs/{device}.snapshot.json"),
             format!("devices/{device}.json"),
-        ] {
-            let known = self
-                .state
-                .state
-                .synced
-                .remove(&rel)
-                .map(|s| s.remote)
-                .or_else(|| self.state.state.refused.get(&rel).cloned());
-            if let Some(fingerprint) = known {
-                self.state.state.dismissed.insert(rel, fingerprint);
-            }
+        ];
+        // Not this device, nor an id it writes for (package 12 imports).
+        if !matches!(self.config.classify_rel(&rels[0]), Some(Classified { owner: Owner::Peer(_), .. })) {
+            return Err(RemoteError::Config("not another device".into()));
         }
-        self.state.save()
+        let mut read = Vec::new();
+        for rel in &rels {
+            let Some(entry) = self.store.stat(rel).await? else {
+                continue;
+            };
+            let fingerprint = entry.fingerprint();
+            let path = self.config.data_dir.join(rel);
+            let in_step = self.state.state.synced.get(rel).is_some_and(|s| {
+                s.remote == fingerprint && LocalStamp::of(&path).ok() == Some(s.local)
+            });
+            if !in_step {
+                let class = self.config.classify_rel(rel).expect("peer path");
+                let mut report = PassReport::default();
+                let item = Planned {
+                    rel: rel.clone(),
+                    class,
+                    local: None,
+                    remote: Some(entry),
+                    action: Action::Download,
+                };
+                self.download(&item, &mut report).await?;
+                if self.state.state.synced.get(rel).map(|s| s.remote.as_str()) != Some(fingerprint.as_str()) {
+                    return Err(RemoteError::PeerNotRead(rel.clone()));
+                }
+            }
+            read.push((rel.clone(), fingerprint));
+        }
+        for (rel, fingerprint) in read {
+            self.store.delete(&rel, Expect::Fingerprint(fingerprint)).await?;
+            self.state.state.synced.remove(&rel);
+            self.state.save()?;
+        }
+        Ok(())
     }
 
     /// The user confirmed the queued deletions that were held back.
@@ -493,13 +529,13 @@ impl<S: RemoteStore> Transfer<S> {
             let synced = self.state.state.synced.get(&rel);
             let action = match &class.owner {
                 Owner::Me => self.decide_own(&class, local, remote_entry.as_ref(), synced),
-                Owner::Peer(_) => {
-                    let dismissed = self.state.state.dismissed.get(&rel);
-                    if remote_entry.as_ref().map(RemoteEntry::fingerprint).as_ref() == dismissed {
-                        None
-                    } else {
-                        decide_peer(local, remote_entry.as_ref(), synced).map(Action::from)
+                Owner::Peer(id) => {
+                    let action = decide_peer(local, remote_entry.as_ref(), synced);
+                    if class.kind == FileKind::Manifest && matches!(action, Some(PeerAction::Forget)) {
+                        // Removed from the drive ("remove device" elsewhere).
+                        report.peers_gone.push(*id);
                     }
+                    action.map(Action::from)
                 }
                 Owner::Shared => decide_shared(&class, local, remote_entry.as_ref(), synced, &self.config),
             };
@@ -509,23 +545,6 @@ impl<S: RemoteStore> Transfer<S> {
             if let Some(action) = action {
                 plan.push(Planned { rel, class, local, remote: remote_entry, action });
             }
-        }
-
-        let stale: Vec<String> = self
-            .state
-            .state
-            .dismissed
-            .iter()
-            .filter(|(rel, fingerprint)| {
-                under_listed(rel) && remote.get(*rel).map(|(_, e)| e.fingerprint()).as_ref() != Some(*fingerprint)
-            })
-            .map(|(rel, _)| rel.clone())
-            .collect();
-        if !stale.is_empty() {
-            for rel in stale {
-                self.state.state.dismissed.remove(&rel);
-            }
-            self.state.save()?;
         }
 
         // Queued deletions, checked against the brake before anything runs.
@@ -549,13 +568,16 @@ impl<S: RemoteStore> Transfer<S> {
         let on_drive = remote.len();
         let too_many = deletions.len() > MAX_DELETES_WITHOUT_CONFIRMATION
             || (on_drive >= DELETE_SHARE_MIN_FILES && deletions.len() * 100 > on_drive * MAX_DELETE_SHARE_PERCENT);
+        // Queued paths are never fetched back or re-sent, held or not.
+        let queued = self.state.state.pending_deletes.clone();
+        plan.retain(|item| !queued.contains(&item.rel));
         if too_many && !self.deletions_confirmed {
+            // Only the deletions wait; everything else syncs as usual.
             log::warn!("[sync/remote] {} remote deletions held for confirmation", deletions.len());
-            return Err(RemoteError::DeletionsHeld { count: deletions.len() });
+            report.held_deletions = deletions.iter().map(|d| d.rel.clone()).collect();
+        } else {
+            plan.extend(deletions);
         }
-        let deleting: BTreeSet<String> = deletions.iter().map(|d| d.rel.clone()).collect();
-        plan.retain(|item| !deleting.contains(&item.rel));
-        plan.extend(deletions);
         plan.sort_by(|a, b| a.order().cmp(&b.order()).then_with(|| a.rel.cmp(&b.rel)));
 
         let now_ms = chrono::Utc::now().timestamp_millis();

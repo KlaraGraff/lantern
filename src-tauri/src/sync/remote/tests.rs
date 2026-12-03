@@ -626,6 +626,8 @@ async fn deletions_go_only_from_the_queue() {
     assert!(!report.changed_anything(), "{report:?}");
 }
 
+/// Too many queued deletions wait for the user; only the deletions wait,
+/// everything else keeps syncing, and the queued files are not fetched back.
 #[tokio::test]
 async fn many_queued_deletions_wait_for_confirmation() {
     let server = DavServer::start().await;
@@ -638,42 +640,94 @@ async fn many_queued_deletions_wait_for_confirmation() {
         fs::remove_file(a.data.join(format!("covers/x.{i}.img"))).unwrap();
         a.transfer.queue_remote_delete(&format!("covers/x.{i}.img")).unwrap();
     }
-    let error = a.transfer.run_pass().await.unwrap_err();
-    assert!(matches!(error, RemoteError::DeletionsHeld { count: 7 }), "{error:?}");
-    assert!(error.stops_the_pass());
+    a.write(&a.log_rel(), b"1\n");
+    server.clear_requests();
+    let report = a.transfer.run_pass().await.unwrap();
+    assert_eq!(report.held_deletions.len(), 7, "{report:?}");
+    assert_eq!(report.uploaded, vec![a.log_rel()], "the rest syncs");
+    assert!(report.downloaded.is_empty(), "queued files are not fetched back: {report:?}");
     assert_eq!(server.paths().iter().filter(|p| p.contains("covers/x.")).count(), 7);
     assert!(server.requests().iter().all(|r| r.method != "DELETE"));
+
+    // Still held on the next pass until confirmed.
+    let report = a.transfer.run_pass().await.unwrap();
+    assert_eq!(report.held_deletions.len(), 7);
 
     a.transfer.confirm_deletions();
     let report = a.transfer.run_pass().await.unwrap();
     assert_eq!(report.deleted_remote.len(), 7);
+    assert!(report.held_deletions.is_empty());
     assert_eq!(server.paths().iter().filter(|p| p.contains("covers/x.")).count(), 0);
 }
 
-/// "Remove device" leaves the other device's files on the drive (only their
-/// owner deletes them) but stops fetching them; a new version brings the
-/// device back, as on iCloud.
+/// "Remove device" is the one way another device's files leave the drive
+/// from here: an explicit call that first reads them, then deletes them only
+/// if unchanged. Other devices notice and delete nothing of their own.
 #[tokio::test]
-async fn a_removed_device_is_not_fetched_again_until_it_writes() {
+async fn removing_a_device_deletes_its_files_from_the_drive_after_reading_them() {
+    const C: &str = "cccccccc-0000-4000-8000-00000000000c";
+    let server = DavServer::start().await;
+    let mut a = Device::new(&server, A, true);
+    let mut b = Device::new(&server, B, true);
+    let mut c = Device::new(&server, C, true);
+    a.write(&a.log_rel(), b"1\n");
+    a.write(&format!("logs/{A}.snapshot.json"), b"{}");
+    crate::sync::peers::write_own_manifest(&a.data, A, "A", "windows", "4.1.0", 1).unwrap();
+    a.transfer.run_pass().await.unwrap();
+    c.transfer.run_pass().await.unwrap();
+
+    // A wrote more that B has not seen yet: B reads it before deleting.
+    a.write(&a.log_rel(), b"1\n2\n");
+    a.transfer.run_pass().await.unwrap();
+    let a_uuid = Uuid::parse_str(A).unwrap();
+    b.transfer.remove_peer_remote(&a_uuid).await.unwrap();
+    assert_eq!(b.read(&a.log_rel()).unwrap(), b"1\n2\n", "read first");
+    for rel in [a.log_rel(), format!("logs/{A}.snapshot.json"), format!("devices/{A}.json")] {
+        assert!(server.file(&remote(&rel)).is_none(), "{rel}");
+    }
+    crate::sync::peers::delete_peer(&b.data, A, B).unwrap();
+    let report = b.transfer.run_pass().await.unwrap();
+    assert!(!report.changed_anything(), "{report:?}");
+
+    // C sees A gone: it keeps its copies and deletes nothing.
+    let report = c.transfer.run_pass().await.unwrap();
+    assert_eq!(report.peers_gone, vec![a_uuid]);
+    assert!(report.deleted_remote.is_empty() && report.uploaded.is_empty(), "{report:?}");
+    assert!(c.read(&a.log_rel()).is_some());
+
+    // Never this device, nor another device's files through the queue.
+    assert!(b.transfer.remove_peer_remote(&Uuid::parse_str(B).unwrap()).await.is_err());
+    assert!(b.transfer.queue_remote_delete(&c.log_rel()).is_err());
+
+    // A device still in use comes back when it writes again.
+    a.write(&a.log_rel(), b"1\n2\n3\n");
+    a.transfer.run_pass().await.unwrap();
+    let report = b.transfer.run_pass().await.unwrap();
+    assert!(report.downloaded.contains(&a.log_rel()), "{report:?}");
+}
+
+/// A device whose files cannot be read first is not deleted.
+#[tokio::test]
+async fn removing_a_device_stops_when_its_files_cannot_be_read() {
     let server = DavServer::start().await;
     let mut a = Device::new(&server, A, true);
     let mut b = Device::new(&server, B, true);
     a.write(&a.log_rel(), b"1\n");
-    crate::sync::peers::write_own_manifest(&a.data, A, "A", "windows", "4.1.0", 1).unwrap();
     a.transfer.run_pass().await.unwrap();
-    b.transfer.run_pass().await.unwrap();
+    let a_uuid = Uuid::parse_str(A).unwrap();
 
-    crate::sync::peers::delete_peer(&b.data, A, B).unwrap();
-    b.transfer.dismiss_peer(&Uuid::parse_str(A).unwrap()).unwrap();
-    let report = b.transfer.run_pass().await.unwrap();
-    assert!(!report.changed_anything(), "{report:?}");
-    assert!(b.read(&a.log_rel()).is_none());
-    assert!(server.file(&remote(&a.log_rel())).is_some(), "left on the drive");
+    // Over the read cap: cannot be read, so it stays.
+    server.put_file(&remote(&a.log_rel()), &vec![b'x'; MAX_LOG_FILE_BYTES as usize + 1]);
+    let error = b.transfer.remove_peer_remote(&a_uuid).await.unwrap_err();
+    assert!(matches!(error, RemoteError::PeerNotRead(_)), "{error:?}");
+    assert!(server.file(&remote(&a.log_rel())).is_some());
 
-    a.write(&a.log_rel(), b"1\n2\n");
-    a.transfer.run_pass().await.unwrap();
-    let report = b.transfer.run_pass().await.unwrap();
-    assert!(report.downloaded.contains(&a.log_rel()), "{report:?}");
+    // Offline: nothing deleted.
+    server.put_file(&remote(&a.log_rel()), b"1\n");
+    server.set_offline(true);
+    assert!(b.transfer.remove_peer_remote(&a_uuid).await.is_err());
+    server.set_offline(false);
+    assert!(server.file(&remote(&a.log_rel())).is_some());
 }
 
 /// Review P1-1: a file the drive refuses (413 here) is recorded and skipped;

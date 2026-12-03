@@ -62,8 +62,9 @@ pub struct RemoteStatus {
     /// Files that failed on their own: path and [`RemoteError::code`]
     /// ("cannot sync" for the permanent ones).
     pub failed: Vec<(String, String)>,
-    /// Queued remote deletions waiting for the user's confirmation.
-    pub deletions_held: Option<usize>,
+    /// Queued remote deletions waiting for the user's confirmation (the
+    /// settings show "N files waiting to be deleted from the drive").
+    pub held_deletions: Vec<String>,
     pub remote_only_books: usize,
     pub last_bytes_up: u64,
     pub last_bytes_down: u64,
@@ -80,7 +81,7 @@ enum Command {
     TakeOverOwnFiles,
     QueueRemoteDelete(Vec<String>, oneshot::Sender<RemoteResult<()>>),
     ConfirmDeletions,
-    DismissPeer(uuid::Uuid),
+    RemovePeer(uuid::Uuid, oneshot::Sender<RemoteResult<()>>),
     RetryFailed,
     Fetch(String, oneshot::Sender<RemoteResult<bool>>),
 }
@@ -135,9 +136,16 @@ impl RemoteSyncHandle {
         let _ = self.tx.send(Command::ConfirmDeletions);
     }
 
-    /// "Remove device": stop fetching that device's files.
-    pub fn dismiss_peer(&self, device: uuid::Uuid) {
-        let _ = self.tx.send(Command::DismissPeer(device));
+    /// "Remove device": delete that device's files from the drive (see
+    /// [`Transfer::remove_peer_remote`]). Runs between passes.
+    pub async fn remove_peer_remote(&self, device: uuid::Uuid) -> RemoteResult<()> {
+        let (reply, answer) = oneshot::channel();
+        self.tx
+            .send(Command::RemovePeer(device, reply))
+            .map_err(|_| RemoteError::Config("sync stopped".into()))?;
+        answer
+            .await
+            .map_err(|_| RemoteError::Config("sync stopped".into()))?
     }
 
     /// The user asked to try the files marked "cannot sync" again.
@@ -237,13 +245,11 @@ async fn run<S: RemoteStore>(
                     }
                     Some(Command::ConfirmDeletions) => {
                         transfer.confirm_deletions();
-                        update(&mut |s| s.deletions_held = None);
+                        update(&mut |s| s.held_deletions.clear());
                         due = Some(now);
                     }
-                    Some(Command::DismissPeer(device)) => {
-                        if let Err(e) = transfer.dismiss_peer(&device) {
-                            log::warn!("[sync/remote] could not record the removed device: {e}");
-                        }
+                    Some(Command::RemovePeer(device, reply)) => {
+                        let _ = reply.send(transfer.remove_peer_remote(&device).await);
                     }
                     Some(Command::RetryFailed) => {
                         if let Err(e) = transfer.retry_failed() {
@@ -273,7 +279,7 @@ async fn run<S: RemoteStore>(
                             s.own_conflict = report.own_conflict.clone();
                             s.refused = report.refused.clone();
                             s.failed = report.failed.clone();
-                            s.deletions_held = None;
+                            s.held_deletions = report.held_deletions.clone();
                             s.remote_only_books = report.remote_only_books;
                             s.last_bytes_up = report.bytes_up;
                             s.last_bytes_down = report.bytes_down;
@@ -301,9 +307,6 @@ async fn run<S: RemoteStore>(
                         update(&mut |s| {
                             s.passes += 1;
                             s.last_error = Some(error.code().to_string());
-                            if let RemoteError::DeletionsHeld { count } = &error {
-                                s.deletions_held = Some(*count);
-                            }
                             s.failures_in_a_row = failures;
                         });
                         not_before = Some(now + wait);

@@ -125,10 +125,10 @@ pub enum RemoteError {
     /// user's consent).
     #[error("configuration: {0}")]
     Config(String),
-    /// More remote deletions are queued than one pass carries out without
-    /// the user's confirmation.
-    #[error("{count} remote deletions are waiting for confirmation")]
-    DeletionsHeld { count: usize },
+    /// "Remove device" could not first read that device's current files, so
+    /// nothing was deleted.
+    #[error("could not read {0} before removing it")]
+    PeerNotRead(String),
     /// Reading or writing the local copy failed.
     #[error("local file: {0}")]
     Local(#[from] std::io::Error),
@@ -156,7 +156,6 @@ impl RemoteError {
                 | RemoteError::Throttled { .. }
                 | RemoteError::Auth
                 | RemoteError::Full
-                | RemoteError::DeletionsHeld { .. }
         )
     }
 
@@ -182,7 +181,7 @@ impl RemoteError {
             RemoteError::Full => "storage_full",
             RemoteError::Protocol(_) => "protocol",
             RemoteError::Config(_) => "config",
-            RemoteError::DeletionsHeld { .. } => "deletions_held",
+            RemoteError::PeerNotRead(_) => "peer_not_read",
             RemoteError::Local(_) => "local_io",
         }
     }
