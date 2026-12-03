@@ -1,0 +1,118 @@
+name: Sync compat fixtures
+
+# After a stable release is published, the sync log and snapshot that
+# release's code writes are added to src-tauri/tests/fixtures/sync-compat/
+# through a pull request, so every later version is tested against reading
+# them (G1's sample-compatibility tests).
+#
+# The writer is the released tag's own `scripts/write-sync-compat-fixture.mjs`
+# — the samples have to come from that version's code, not from main's. A tag
+# that predates the script (anything before G1) is skipped, and the run page
+# says so.
+#
+# Pull requests opened with the workflow token do not start other workflows,
+# so CI on that PR starts when someone pushes to it or re-runs it; the run
+# page links the PR. If the repository does not let Actions open pull
+# requests, the branch is still pushed and the run page says to open the PR
+# by hand.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Released tag to write samples for, e.g. v4.0.1"
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-compat-fixtures-${{ inputs.tag || github.event.release.tag_name }}
+
+jobs:
+  fixtures:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Check out the released tag beside main
+        id: tag
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
+          git worktree add "$RUNNER_TEMP/release" "$TAG"
+          if [ -f "$RUNNER_TEMP/release/scripts/write-sync-compat-fixture.mjs" ]; then
+            echo "writer=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "writer=false" >> "$GITHUB_OUTPUT"
+            echo "### Sync samples for $TAG: skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "$TAG has no scripts/write-sync-compat-fixture.mjs (it predates the sample tests)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - if: steps.tag.outputs.writer == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: steps.tag.outputs.writer == 'true'
+        uses: dtolnay/rust-toolchain@stable
+      - if: steps.tag.outputs.writer == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ runner.temp }}/release/src-tauri
+      - if: steps.tag.outputs.writer == 'true'
+        name: Install system dependencies (cached)
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.0
+        timeout-minutes: 5
+        with:
+          packages: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+          version: 1.0
+
+      - name: Write the samples with the released code
+        if: steps.tag.outputs.writer == 'true'
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          out="$GITHUB_WORKSPACE/src-tauri/tests/fixtures/sync-compat/v$version"
+          mkdir -p "$out"
+          cd "$RUNNER_TEMP/release"
+          node scripts/write-sync-compat-fixture.mjs "$version" "$out"
+          ls -la "$out"
+
+      - name: Open the pull request
+        if: steps.tag.outputs.writer == 'true'
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          branch="sync-compat/v$version"
+          if [ -z "$(git status --porcelain src-tauri/tests/fixtures/sync-compat)" ]; then
+            echo "### Sync samples for $TAG: already on main" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add src-tauri/tests/fixtures/sync-compat
+          git commit -m "test(sync): add the $TAG sync samples to the compatibility fixtures"
+          git push --force-with-lease origin "$branch"
+          body="Samples written by \`$TAG\`'s own \`scripts/write-sync-compat-fixture.mjs\`, so every later version is tested against reading them. Opened by sync-compat-fixtures.yml after the release was published."
+          if url=$(gh api "repos/$GH_REPO/pulls" -f title="test(sync): $TAG sync samples" -f head="$branch" -f base=main -f body="$body" --jq .html_url 2>err.txt); then
+            echo "### Sync samples for $TAG: $url" >> "$GITHUB_STEP_SUMMARY"
+            echo "CI starts once the PR is pushed to or its checks are re-run (a workflow-token PR starts none)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat err.txt
+            echo "### Sync samples for $TAG: branch \`$branch\` pushed, open the PR by hand" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "Actions may not open pull requests in this repository (Settings → Actions → Workflow permissions)." >> "$GITHUB_STEP_SUMMARY"
+          fi

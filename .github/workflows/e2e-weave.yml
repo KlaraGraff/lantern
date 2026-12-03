@@ -10,6 +10,8 @@ name: E2E weave
 # and, base64, into the log.
 on:
   workflow_dispatch:
+  # release-candidate.yml runs this as one row of its table.
+  workflow_call:
   pull_request:
     paths:
       - .github/workflows/e2e-weave.yml

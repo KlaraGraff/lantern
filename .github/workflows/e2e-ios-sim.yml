@@ -14,6 +14,8 @@ name: E2E iOS Simulator
 #   - the test book: .github/actions/test-assets.
 on:
   workflow_dispatch:
+  # release-candidate.yml runs this as one row of its table.
+  workflow_call:
   pull_request:
     paths:
       - .github/workflows/e2e-ios-sim.yml
