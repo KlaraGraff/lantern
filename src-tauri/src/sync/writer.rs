@@ -260,8 +260,17 @@ impl SyncWriter {
     /// `with_stamped_tx`, under the write lock. A timestamp taken before the
     /// lock can lose the race to a later-stamped write and commit after it —
     /// see `with_tx_now`.
+    #[cfg(test)]
     fn next_logical_timestamp(&self) -> i64 {
         self.next_logical_timestamp_from(chrono::Utc::now().timestamp_millis())
+    }
+
+    /// `next_logical_timestamp`, raised above `floor` — the highest timestamp
+    /// this device has written, as persisted in `_sync_clock`.
+    fn next_logical_timestamp_above(&self, floor: Option<i64>) -> i64 {
+        let wall = chrono::Utc::now().timestamp_millis();
+        let floor = floor.map_or(wall, |f| wall.max(f.saturating_add(1)));
+        self.next_logical_timestamp_from(floor)
     }
 
     fn next_logical_timestamp_from(&self, wall_clock: i64) -> i64 {
@@ -623,7 +632,19 @@ impl SyncWriter {
         S: FnOnce(&Transaction, i64) -> AppResult<i64>,
         F: FnOnce(&Transaction, i64, &mut Vec<EventBody>) -> AppResult<R>,
     {
-        self.run_tx(db, |tx, ()| stamp(tx, self.next_logical_timestamp()), f)
+        self.run_tx(
+            db,
+            |tx, ()| {
+                // Only the offered timestamp is persisted: a stamp raised past
+                // a peer's row (possibly from a fast clock) must not drag this
+                // device's clock forward.
+                let floor = read_sync_clock(tx)?;
+                let now = self.next_logical_timestamp_above(floor);
+                record_sync_clock(tx, now)?;
+                stamp(tx, now)
+            },
+            f,
+        )
     }
 
     /// The one transaction runner. `stamp` is called inside the transaction,
@@ -759,6 +780,27 @@ impl SyncWriter {
     }
 }
 
+/// The highest timestamp this device has stamped a write with, across
+/// processes and restarts (`_sync_clock`, migration 090).
+fn read_sync_clock(tx: &Transaction) -> AppResult<Option<i64>> {
+    use rusqlite::OptionalExtension;
+    Ok(tx
+        .query_row("SELECT last_ts FROM _sync_clock WHERE id = 1", [], |r| {
+            r.get(0)
+        })
+        .optional()?)
+}
+
+/// Record `ts` as stamped, inside the write's own transaction.
+fn record_sync_clock(tx: &Transaction, ts: i64) -> AppResult<()> {
+    tx.execute(
+        "INSERT INTO _sync_clock (id, last_ts) VALUES (1, ?1)
+         ON CONFLICT(id) DO UPDATE SET last_ts = MAX(last_ts, excluded.last_ts)",
+        rusqlite::params![ts],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -795,6 +837,44 @@ mod tests {
     fn book_count(conn: &Connection) -> i64 {
         conn.query_row("SELECT COUNT(*) FROM books", [], |r| r.get(0))
             .unwrap()
+    }
+
+    /// The app and `lantern mcp` are two writers with one device id over one
+    /// database. Each has its own in-memory clock, so they used to be able to
+    /// stamp two writes with the same (timestamp, device) pair. The persisted
+    /// clock orders them.
+    #[test]
+    fn two_processes_on_one_database_never_share_a_timestamp() {
+        let (_dir, db) = setup_db();
+        let app = SyncWriter::new("dev-A".into());
+        let mcp = SyncWriter::new("dev-A".into());
+        let mut stamps = Vec::new();
+        for i in 0..200 {
+            let writer = if i % 2 == 0 { &app } else { &mcp };
+            stamps.push(writer.with_tx_now(&db, |_, now, _| Ok(now)).unwrap());
+        }
+        assert!(
+            stamps.windows(2).all(|w| w[0] < w[1]),
+            "every write above the one before it: {stamps:?}"
+        );
+    }
+
+    /// A writer started after the wall clock moved back (a new process, so no
+    /// in-memory clock) still stamps above the last write in the database.
+    #[test]
+    fn a_restart_with_the_clock_set_back_stamps_above_the_last_write() {
+        let (_dir, db) = setup_db();
+        // A first run whose clock was an hour fast.
+        let before = SyncWriter::new("dev-A".into());
+        before.logical_timestamp.store(
+            chrono::Utc::now().timestamp_millis() + 3_600_000,
+            Ordering::SeqCst,
+        );
+        let ahead = before.with_tx_now(&db, |_, now, _| Ok(now)).unwrap();
+        let after_restart = SyncWriter::new("dev-A".into())
+            .with_tx_now(&db, |_, now, _| Ok(now))
+            .unwrap();
+        assert!(after_restart > ahead);
     }
 
     #[test]

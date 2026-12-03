@@ -51,6 +51,9 @@ impl Snapshot {
             generated_at: chrono::Utc::now().timestamp_millis(),
             truncated_before: Some(max_id),
             state,
+            min_reader: None,
+            writer_v: None,
+            sections: Default::default(),
         })
     }
 
@@ -77,11 +80,64 @@ impl Snapshot {
             generated_at: chrono::Utc::now().timestamp_millis(),
             truncated_before: None,
             state,
+            min_reader: None,
+            writer_v: None,
+            sections: Default::default(),
         })
     }
 }
 
+/// What a reader makes of a peer snapshot before applying it
+/// (`Snapshot::for_reader`).
+// One per peer per tick, moved straight into the apply list.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug)]
+pub enum ReaderView {
+    /// Apply it. `skipped` is true when sections this reader may leave out
+    /// were removed from it: the peer must then be marked for a re-read.
+    Apply { snapshot: Snapshot, skipped: bool },
+    /// Do not apply any of it (`compat::Decision::Stop`); the value is the
+    /// reader version it needs.
+    Stop(u32),
+}
+
 impl Snapshot {
+    /// Decide, as a reader at snapshot version `reader`, what to do with this
+    /// peer snapshot (`compat::decide`). Sections this reader may skip are
+    /// removed — never applied in part — and any section it must stop at keeps
+    /// the whole snapshot out, as before G1.
+    pub fn for_reader(mut self, reader: u32) -> ReaderView {
+        use crate::sync::compat::{decide, Decision, Requirement};
+        let header = Requirement::from_wire(self.v, self.min_reader);
+        match decide(header, reader) {
+            Decision::Apply => {
+                return ReaderView::Apply {
+                    snapshot: self,
+                    skipped: false,
+                }
+            }
+            Decision::Stop => return ReaderView::Stop(header.v),
+            Decision::Skip => {}
+        }
+        let sections = std::mem::take(&mut self.sections);
+        for (name, wire) in &sections {
+            let req = Requirement::from_wire(wire.v, wire.min_reader);
+            match decide(req, reader) {
+                Decision::Apply => {}
+                Decision::Stop => return ReaderView::Stop(req.v),
+                Decision::Skip => self.state.leave_out(name),
+            }
+        }
+        // What is left is what this reader understands. Read it as written
+        // for this reader, so the envelope checks in `apply_peer` hold.
+        self.v = self.v.min(reader);
+        self.min_reader = None;
+        ReaderView::Apply {
+            snapshot: self,
+            skipped: true,
+        }
+    }
+
     /// Apply this snapshot into local SQLite. Idempotent under repeated
     /// application; tombstones in `state.tombstones` are written first so
     /// the entity rows that follow can short-circuit on the local-tombstone

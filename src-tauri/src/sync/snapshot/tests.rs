@@ -236,6 +236,10 @@ fn write_then_read_roundtrip() {
         generated_at: 1_714_770_000_000,
         truncated_before: Some("01HYZX0000000000000000FFFF".into()),
         state,
+        min_reader: None,
+        // Stamped on write with this build's version.
+        writer_v: Some(SNAPSHOT_SCHEMA_VERSION),
+        sections: Default::default(),
     };
     let path = tmp.path().join("logs/dev-A.snapshot.json");
     snap.write_atomic(&path).unwrap();
@@ -292,6 +296,9 @@ fn older_snapshot_versions_cannot_carry_newer_learning_state() {
         generated_at: 1_714_770_000_000,
         truncated_before: None,
         state: v1_state,
+        min_reader: None,
+        writer_v: None,
+        sections: Default::default(),
     };
     let mut db = open_db();
     let tx = db.transaction().unwrap();
@@ -319,6 +326,9 @@ fn older_snapshot_versions_cannot_carry_newer_learning_state() {
         generated_at: 1_714_770_000_000,
         truncated_before: None,
         state: v2_state,
+        min_reader: None,
+        writer_v: None,
+        sections: Default::default(),
     };
     let tx = db.transaction().unwrap();
     assert!(v2.apply_peer(&tx, "dev-A").is_err());
@@ -371,6 +381,9 @@ fn snapshot_exception_respects_a_newer_local_parent_rule() {
         generated_at: 1_714_770_000_000,
         truncated_before: None,
         state,
+        min_reader: None,
+        writer_v: None,
+        sections: Default::default(),
     };
     let tx = db.transaction().unwrap();
     snapshot.apply_peer(&tx, "dev-B").unwrap();
@@ -411,6 +424,9 @@ fn snapshot_rejects_word_mark_with_noncanonical_id() {
         generated_at: 1_714_770_000_000,
         truncated_before: None,
         state,
+        min_reader: None,
+        writer_v: None,
+        sections: Default::default(),
     };
     let mut db = open_db();
     let tx = db.transaction().unwrap();
@@ -1436,6 +1452,9 @@ fn apply_peer_rejects_escaping_source_file_path() {
         generated_at: 1_714_770_000_000,
         truncated_before: None,
         state,
+        min_reader: None,
+        writer_v: None,
+        sections: Default::default(),
     };
     let mut local = open_db();
     let tx = local.transaction().unwrap();
@@ -1481,6 +1500,9 @@ fn apply_peer_rejects_invalid_tombstone_metadata() {
             generated_at: 1_714_770_000_000,
             truncated_before: None,
             state,
+            min_reader: None,
+            writer_v: None,
+            sections: Default::default(),
         };
         let mut local = open_db();
         let tx = local.transaction().unwrap();
@@ -2531,6 +2553,9 @@ fn should_compact_true_when_event_count_exceeds_threshold() {
         generated_at: chrono::Utc::now().timestamp_millis(),
         truncated_before: None,
         state: SnapshotState::default(),
+        min_reader: None,
+        writer_v: None,
+        sections: Default::default(),
     };
     snap.write_atomic(&snap_path).unwrap();
 

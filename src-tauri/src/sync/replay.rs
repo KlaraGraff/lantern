@@ -42,8 +42,9 @@ use tauri::Emitter;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
+use super::compat::ReaderVersions;
 use super::events::{Event, EventBody};
-use super::log::{self, EventLog};
+use super::log::{self, EventLog, LogItem};
 use super::merge;
 use super::peers;
 use super::snapshot::{self, Snapshot};
@@ -170,6 +171,9 @@ pub struct ReplayEngine {
     /// worth persisting; a font is either present or it is not.) The engine
     /// emits `custom-fonts-changed` when this set changes across a tick.
     available_fonts: std::sync::Mutex<std::collections::BTreeSet<String>>,
+    /// Versions this engine reads at. Always `ReaderVersions::CURRENT` outside
+    /// tests, which lower it to play an older build.
+    reader: ReaderVersions,
 }
 
 impl ReplayEngine {
@@ -181,7 +185,15 @@ impl ReplayEngine {
             app_handle: None,
             cancelled: std::sync::atomic::AtomicBool::new(false),
             available_fonts: std::sync::Mutex::new(std::collections::BTreeSet::new()),
+            reader: ReaderVersions::CURRENT,
         }
+    }
+
+    /// Read as an older build would. Tests only.
+    #[cfg(test)]
+    pub(crate) fn reading_at(mut self, reader: ReaderVersions) -> Self {
+        self.reader = reader;
+        self
     }
 
     /// Attach an `AppHandle` so ticks can emit non-modal frontend events.
@@ -326,10 +338,14 @@ impl ReplayEngine {
             self_device = self.self_device,
         );
 
-        // Peers marked to be read again from the start (migration 089). One
-        // without a snapshot is cleared here; one with a snapshot is cleared
-        // in the transaction that applies it (Phase B), so a snapshot that
-        // cannot be read or is refused leaves the peer as it was.
+        // A peer this device skipped content from, while it read at a lower
+        // version than it does now, is read again from the start.
+        reset_skipped_peers(db, self.reader)?;
+        // Peers marked to be read again from the start (migration 089, and
+        // the peers `reset_skipped_peers` just marked). One without a
+        // snapshot is cleared here; one with a snapshot is cleared in the
+        // transaction that applies it (Phase B), so a snapshot that cannot be
+        // read, is refused or must stop leaves the peer as it was.
         let reread = reread_marked_peers(db, &self.self_device, &peers)?;
 
         // Phase 2/3/4 — read peer files (no SQL lock), then apply in
@@ -477,7 +493,7 @@ impl ReplayEngine {
         // with a reader thread still blocked from a prior tick are also
         // skipped (IN_FLIGHT) — at most one OS thread per path.
         let read_timeout = std::time::Duration::from_secs(30);
-        let mut snapshots: Vec<(String, Snapshot)> = Vec::new();
+        let mut snapshots: Vec<(String, Snapshot, bool)> = Vec::new();
         // Peers whose snapshot file exists but was not applied this tick. The
         // log only holds what came after the snapshot, so applying it would
         // move the watermark past the snapshot, which would then count as
@@ -521,7 +537,22 @@ impl ReplayEngine {
                     }
                     // Cleared once it applies (Phase B), so a snapshot that
                     // reads but is refused keeps its problem and start time.
-                    snapshots.push((device.clone(), s));
+                    let snap_id = s.id.clone();
+                    match s.for_reader(self.reader.snapshot) {
+                        snapshot::ReaderView::Apply { snapshot, skipped } => {
+                            snapshots.push((device.clone(), snapshot, skipped));
+                        }
+                        snapshot::ReaderView::Stop(needed) => {
+                            // Read fine; the peer is newer, which settings say
+                            // through `newer_than_this`, not as a problem.
+                            snapshot_problems.push((device.clone(), None));
+                            ::log::info!(
+                                "sync: snapshot of peer {device} needs snapshot reader {needed}; not applied (this build reads {})",
+                                self.reader.snapshot
+                            );
+                            held_back.insert(device.clone(), Some(snap_id));
+                        }
+                    }
                 }
                 Ok(None) => {
                     // Not downloaded yet, or the read timed out: wait for it.
@@ -550,7 +581,7 @@ impl ReplayEngine {
                 }
             }
         }
-        let mut peer_logs: Vec<(String, Vec<Event>)> = Vec::new();
+        let mut peer_logs: Vec<(String, Vec<LogItem>)> = Vec::new();
         for (device, files) in peers {
             let Some(log_path) = &files.log_path else {
                 continue;
@@ -564,14 +595,15 @@ impl ReplayEngine {
             }
             mark_in_flight(log_path);
             let log_path_owned = log_path.to_path_buf();
-            let events = match log::read_log_file_with_timeout(
+            let peer_log = match log::read_log_file_with_timeout(
                 log_path,
                 read_timeout,
                 mark_stalled,
                 clear_stalled,
                 move || clear_in_flight(&log_path_owned),
+                self.reader.event,
             ) {
-                Ok(events) => events,
+                Ok(peer_log) => peer_log,
                 Err(e) => {
                     // One unreadable log (oversized, or an event type this
                     // build does not know) must cost that peer only — the
@@ -582,7 +614,7 @@ impl ReplayEngine {
                     continue;
                 }
             };
-            if events.is_empty() {
+            if peer_log.items.is_empty() {
                 // No thread was spawned (evicted/missing) or read returned
                 // empty — clear in-flight. If a thread timed out, on_stall
                 // already fired and the thread's on_thread_done will clear
@@ -591,11 +623,26 @@ impl ReplayEngine {
                     clear_in_flight(log_path);
                 }
             }
+            if let Some(needed) = peer_log.stopped_at {
+                ::log::info!(
+                    "sync: peer {device} has content that needs event reader {needed}; reading up to it (this build reads {})",
+                    self.reader.event
+                );
+            }
+            let events = peer_log.items;
             let mut previous_id: Option<&str> = None;
-            let valid = events.iter().all(|event| {
-                let ordered = previous_id.is_none_or(|previous| previous < event.id.as_str());
-                previous_id = Some(&event.id);
-                ordered && super::validation::validate_event(event, device).is_ok()
+            let valid = events.iter().all(|item| {
+                let ordered = previous_id.is_none_or(|previous| previous < item.id());
+                previous_id = Some(item.id());
+                ordered
+                    && match item {
+                        LogItem::Event(event) => {
+                            super::validation::validate_event(event, device).is_ok()
+                        }
+                        LogItem::Skipped {
+                            id, device: from, ..
+                        } => from == device && id.parse::<ulid::Ulid>().is_ok(),
+                    }
             });
             if !valid {
                 ::log::warn!("sync: rejecting invalid event log for peer {device}");
@@ -607,7 +654,7 @@ impl ReplayEngine {
         // -- Phase B — apply snapshots (one write tx per peer). --
         let mut snapshots_applied = 0usize;
         let mut applied_problems: Vec<(String, Option<&'static str>)> = Vec::new();
-        for (device, snap) in &snapshots {
+        for (device, snap, skipped) in &snapshots {
             let mut conn = db
                 .conn
                 .lock()
@@ -615,12 +662,18 @@ impl ReplayEngine {
             let tx = conn.transaction()?;
             // A peer marked for a re-read is cleared here, with its snapshot:
             // if the apply fails, the rollback keeps its watermarks and mark.
-            let applied = if reread.contains(device) {
+            let cleared = if reread.contains(device) {
                 ::log::info!("sync: reading peer {device} again from the start");
-                clear_for_reread(&tx, device).and_then(|()| snap.apply_peer(&tx, device))
+                clear_for_reread(&tx, device)
             } else {
-                snap.apply_peer(&tx, device)
+                Ok(())
             };
+            let applied = cleared.and_then(|()| snap.apply_peer(&tx, device)).and_then(|outcome| {
+                if *skipped {
+                    mark_skipped(&tx, device, "skipped_snapshot_reader", self.reader.snapshot)?;
+                }
+                Ok(outcome)
+            });
             match applied {
                 Ok(outcome) => {
                     tx.commit()?;
@@ -653,7 +706,7 @@ impl ReplayEngine {
         snapshot_problems.extend(applied_problems);
 
         // Read watermarks through the reader — no write lock needed.
-        let mut pending_by_peer: Vec<Vec<Event>> = Vec::with_capacity(peer_logs.len());
+        let mut pending_by_peer: Vec<Vec<LogItem>> = Vec::with_capacity(peer_logs.len());
         // Held-back peers whose log turns out to continue from the watermark:
         // nothing is waiting on their snapshot, so the problem is cleared.
         let mut not_waiting: Vec<(String, Option<&'static str>)> = Vec::new();
@@ -669,7 +722,7 @@ impl ReplayEngine {
                     // the snapshot can be skipped by applying it — the case of
                     // a snapshot applied long ago and since evicted by iCloud.
                     let contiguous = match (&last_id, events.first()) {
-                        (Some(w), Some(first)) => first.id.as_str() <= w.as_str(),
+                        (Some(w), Some(first)) => first.id() <= w.as_str(),
                         _ => false,
                     };
                     let below = match snap_id {
@@ -686,9 +739,9 @@ impl ReplayEngine {
                         continue;
                     }
                 }
-                let pending: Vec<Event> = events
+                let pending: Vec<LogItem> = events
                     .iter()
-                    .filter(|ev| last_id.as_deref().is_none_or(|w| ev.id.as_str() > w))
+                    .filter(|ev| last_id.as_deref().is_none_or(|w| ev.id() > w))
                     .cloned()
                     .collect();
                 if !pending.is_empty() {
@@ -752,23 +805,29 @@ impl ReplayEngine {
                     cancelled = true;
                     break;
                 }
-                if blocked_peers.contains(&ev.device) {
+                if blocked_peers.contains(ev.device()) {
                     ::log::debug!(
                         "sync: deferring event {} from {} behind an earlier failed event",
-                        ev.id,
-                        ev.device
+                        ev.id(),
+                        ev.device()
                     );
                     continue;
                 }
-                match apply_event_in_savepoint(&tx, ev) {
+                let outcome = match ev {
+                    LogItem::Event(event) => apply_event_in_savepoint(&tx, event),
+                    LogItem::Skipped { id, device, .. } => {
+                        skip_event_in_savepoint(&tx, device, id, self.reader.event)
+                    }
+                };
+                match outcome {
                     Ok(()) => batch_applied += 1,
                     Err(EventFailure::Event(e)) => {
                         ::log::warn!(
                             "sync: deferring event {} from {} and its later peer events (will retry next tick): {e}",
-                            ev.id,
-                            ev.device
+                            ev.id(),
+                            ev.device()
                         );
-                        blocked_peers.insert(ev.device.clone());
+                        blocked_peers.insert(ev.device().to_string());
                     }
                     Err(EventFailure::Batch(e)) => {
                         // SQLite rolled the whole transaction back (a full
@@ -777,8 +836,8 @@ impl ReplayEngine {
                         // tick. Stop here rather than keep writing.
                         ::log::warn!(
                             "sync: batch rolled back at event {} from {} (will retry next tick): {e}",
-                            ev.id,
-                            ev.device
+                            ev.id(),
+                            ev.device()
                         );
                         break 'batches;
                     }
@@ -832,6 +891,15 @@ fn apply_event_in_savepoint(tx: &rusqlite::Transaction, ev: &Event) -> Result<()
         .map_err(|e| EventFailure::Batch(e.into()))?;
     let applied =
         merge::apply_event(tx, ev).and_then(|()| bump_event_watermark(tx, &ev.device, &ev.id));
+    finish_savepoint(tx, applied)
+}
+
+/// Release the `replay_event` savepoint on success, roll back to it on a
+/// failure of the event alone.
+fn finish_savepoint(
+    tx: &rusqlite::Transaction,
+    applied: AppResult<()>,
+) -> Result<(), EventFailure> {
     match applied {
         Ok(()) => tx
             .execute_batch("RELEASE replay_event")
@@ -842,6 +910,207 @@ fn apply_event_in_savepoint(tx: &rusqlite::Transaction, ev: &Event) -> Result<()
             Err(rollback) => Err(EventFailure::Batch(rollback.into())),
         },
     }
+}
+
+/// Leave out one event this reader does not understand and may skip: move
+/// its peer's watermark past it and mark the peer for a re-read once this
+/// device reads at a higher version (`reset_skipped_peers`). Same savepoint
+/// shape as `apply_event_in_savepoint`.
+fn skip_event_in_savepoint(
+    tx: &rusqlite::Transaction,
+    peer: &str,
+    id: &str,
+    reader: u32,
+) -> Result<(), EventFailure> {
+    tx.execute_batch("SAVEPOINT replay_event")
+        .map_err(|e| EventFailure::Batch(e.into()))?;
+    let outcome = bump_event_watermark(tx, peer, id)
+        .and_then(|()| mark_skipped(tx, peer, "skipped_event_reader", reader));
+    finish_savepoint(tx, outcome)
+}
+
+/// Record that `peer` had content a reader at `reader` left out. Keeps the
+/// lowest version recorded, so one re-read after any upgrade covers it all.
+pub(crate) fn mark_skipped(
+    tx: &rusqlite::Transaction,
+    peer: &str,
+    column: &str,
+    reader: u32,
+) -> AppResult<()> {
+    debug_assert!(matches!(
+        column,
+        "skipped_event_reader" | "skipped_snapshot_reader"
+    ));
+    let now = chrono::Utc::now().timestamp_millis();
+    tx.execute(
+        &format!(
+            "INSERT INTO _replay_state (peer_device, last_snapshot_id, last_event_id, updated_at, {column})
+             VALUES (?1, NULL, NULL, ?2, ?3)
+             ON CONFLICT(peer_device) DO UPDATE SET
+               {column} = MIN(COALESCE(_replay_state.{column}, excluded.{column}), excluded.{column})"
+        ),
+        params![peer, now, reader],
+    )?;
+    Ok(())
+}
+
+/// Read again, from the start, every peer marked `reread_pending`: clear its
+/// watermarks and the mark, so its snapshot and log are applied afresh.
+/// Re-reading changes nothing that is already in step (equal clocks are
+/// no-ops) and puts back whatever an earlier read missed. This device never
+/// re-reads itself.
+///
+/// A peer with no snapshot file is cleared here. A peer with one is returned
+/// instead and cleared by `clear_for_reread` in the same transaction that
+/// applies its snapshot: a snapshot that is not downloaded, cannot be read or
+/// is refused leaves the peer exactly as it was — its live changes keep
+/// coming in (its log still continues from the watermark) and the mark waits
+/// for a snapshot that applies. Cut off at any point, the re-read carries on
+/// at the next tick: a cleared watermark is itself "read from the start".
+fn reread_marked_peers(
+    db: &Db,
+    self_device: &str,
+    peers: &BTreeMap<String, PeerFiles>,
+) -> AppResult<HashSet<String>> {
+    let conn = db
+        .conn
+        .lock()
+        .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
+    let marked: Vec<String> = {
+        let mut stmt =
+            conn.prepare("SELECT peer_device FROM _replay_state WHERE reread_pending = 1")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    let mut with_snapshot = HashSet::new();
+    for peer in marked {
+        if peer == self_device {
+            conn.execute(
+                "UPDATE _replay_state SET reread_pending = NULL WHERE peer_device = ?1",
+                params![peer],
+            )?;
+            continue;
+        }
+        if peers
+            .get(&peer)
+            .is_some_and(|files| files.snap_path.is_some())
+        {
+            with_snapshot.insert(peer);
+            continue;
+        }
+        ::log::info!("sync: reading peer {peer} again from the start");
+        clear_for_reread(&conn, &peer)?;
+    }
+    Ok(with_snapshot)
+}
+
+/// Clear a marked peer's watermarks and its mark (`reread_marked_peers`).
+fn clear_for_reread(conn: &Connection, peer: &str) -> AppResult<()> {
+    conn.execute(
+        "UPDATE _replay_state
+         SET last_snapshot_id = NULL, last_event_id = NULL, reread_pending = NULL
+         WHERE peer_device = ?1",
+        params![peer],
+    )?;
+    Ok(())
+}
+
+/// `_replay_state.snapshot_problem`: the peer's snapshot is there but not
+/// downloaded yet (or the read timed out). Not an error; the peer's log waits.
+pub const SNAPSHOT_WAITING: &str = "waiting";
+/// `_replay_state.snapshot_problem`: the peer's snapshot cannot be read
+/// (damaged, over the size cap, or another device's). The peer's log waits
+/// until the peer writes a readable one.
+pub const SNAPSHOT_UNREADABLE: &str = "unreadable";
+/// `_replay_state.snapshot_problem`: the peer's snapshot is over the size cap
+/// every reader enforces. It will not fix itself: that device has to shrink
+/// its sync data (its own settings say so, `UploadPause::TooLarge`).
+pub const SNAPSHOT_TOO_LARGE: &str = "too_large";
+
+/// The error carries one of the sync layer's own codes (`SYNC_…`): the peer's
+/// file is at fault, not this device.
+fn is_sync_code(e: &AppError) -> bool {
+    matches!(e, AppError::Other(m) if m.starts_with("SYNC_"))
+}
+
+fn is_code(e: &AppError, code: &str) -> bool {
+    matches!(e, AppError::Other(m) if m.starts_with(code))
+}
+
+/// Persist why each peer's snapshot could not be read this tick. The start
+/// time is taken when the peer goes from fine to not fine and kept while it
+/// stays not fine, whatever the reason; `None` clears both.
+fn record_snapshot_problems(db: &Db, problems: &[(String, Option<&'static str>)]) -> AppResult<()> {
+    if problems.is_empty() {
+        return Ok(());
+    }
+    let mut conn = db
+        .conn
+        .lock()
+        .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
+    let tx = conn.transaction()?;
+    let now = chrono::Utc::now().timestamp_millis();
+    for (peer, problem) in problems {
+        match problem {
+            Some(problem) => {
+                tx.execute(
+                    "INSERT INTO _replay_state
+                       (peer_device, last_snapshot_id, last_event_id, updated_at,
+                        snapshot_problem, snapshot_problem_since)
+                     VALUES (?1, NULL, NULL, ?2, ?3, ?2)
+                     ON CONFLICT(peer_device) DO UPDATE SET
+                       snapshot_problem_since = CASE
+                         WHEN _replay_state.snapshot_problem IS NOT NULL
+                           THEN _replay_state.snapshot_problem_since
+                         ELSE excluded.snapshot_problem_since END,
+                       snapshot_problem = excluded.snapshot_problem",
+                    params![peer, now, problem],
+                )?;
+            }
+            None => {
+                tx.execute(
+                    "UPDATE _replay_state
+                     SET snapshot_problem = NULL, snapshot_problem_since = NULL
+                     WHERE peer_device = ?1 AND snapshot_problem IS NOT NULL",
+                    params![peer],
+                )?;
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+
+// ---------------------------------------------------------------------------
+// Watermark + outbox SQL.
+// ---------------------------------------------------------------------------
+
+/// Mark for a re-read (`reread_marked_peers`, the one place watermarks are
+/// cleared) every peer this device skipped content from while it read at a
+/// lower version than it does now, and drop the skip marks. The re-read
+/// applies the peer's snapshot and log afresh; everything applied before
+/// compares equal and is left alone, and what was skipped lands now.
+/// Anything still not understood is skipped and marked again at the new
+/// version.
+fn reset_skipped_peers(db: &Db, reader: ReaderVersions) -> AppResult<()> {
+    let conn = db
+        .conn
+        .lock()
+        .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
+    let reset = conn.execute(
+        "UPDATE _replay_state
+         SET reread_pending = 1,
+             skipped_event_reader = NULL, skipped_snapshot_reader = NULL
+         WHERE skipped_event_reader < ?1 OR skipped_snapshot_reader < ?2",
+        params![reader.event, reader.snapshot],
+    )?;
+    if reset > 0 {
+        ::log::info!(
+            "sync: will re-read {reset} peer(s) this device skipped content from before upgrading"
+        );
+    }
+    Ok(())
 }
 
 /// Merge each peer's pending events into one apply order.
@@ -856,7 +1125,7 @@ fn apply_event_in_savepoint(tx: &rusqlite::Transaction, ev: &Event) -> Result<()
 /// applies. Across peers the merge still goes by `(ts, device, id)` of each
 /// peer's next event, which is the old global order whenever a device's
 /// timestamps do follow its ids.
-fn interleave_peer_logs(mut peers: Vec<Vec<Event>>) -> Vec<Event> {
+fn interleave_peer_logs(mut peers: Vec<Vec<LogItem>>) -> Vec<LogItem> {
     let total = peers.iter().map(Vec::len).sum();
     let mut order = Vec::with_capacity(total);
     for events in &mut peers {
@@ -867,7 +1136,9 @@ fn interleave_peer_logs(mut peers: Vec<Vec<Event>>) -> Vec<Event> {
             .iter()
             .enumerate()
             .filter_map(|(index, events)| events.last().map(|ev| (index, ev)))
-            .min_by(|(_, a), (_, b)| (a.ts, &a.device, &a.id).cmp(&(b.ts, &b.device, &b.id)))
+            .min_by(|(_, a), (_, b)| {
+                (a.ts(), a.device(), a.id()).cmp(&(b.ts(), b.device(), b.id()))
+            })
             .map(|(index, _)| index);
         let Some(index) = next else {
             break;
@@ -1007,133 +1278,6 @@ fn flush_outbox_batches(db: &Db, log: &EventLog, max_batches: Option<usize>) -> 
 struct PeerFiles {
     log_path: Option<PathBuf>,
     snap_path: Option<PathBuf>,
-}
-
-/// Read again, from the start, every peer marked `reread_pending`: clear its
-/// watermarks and the mark, so its snapshot and log are applied afresh.
-/// Re-reading changes nothing that is already in step (equal clocks are
-/// no-ops) and puts back whatever an earlier read missed. This device never
-/// re-reads itself.
-///
-/// A peer with no snapshot file is cleared here. A peer with one is returned
-/// instead and cleared by `clear_for_reread` in the same transaction that
-/// applies its snapshot: a snapshot that is not downloaded, cannot be read or
-/// is refused leaves the peer exactly as it was — its live changes keep
-/// coming in (its log still continues from the watermark) and the mark waits
-/// for a snapshot that applies. Cut off at any point, the re-read carries on
-/// at the next tick: a cleared watermark is itself "read from the start".
-fn reread_marked_peers(
-    db: &Db,
-    self_device: &str,
-    peers: &BTreeMap<String, PeerFiles>,
-) -> AppResult<HashSet<String>> {
-    let conn = db
-        .conn
-        .lock()
-        .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
-    let marked: Vec<String> = {
-        let mut stmt =
-            conn.prepare("SELECT peer_device FROM _replay_state WHERE reread_pending = 1")?;
-        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
-        rows.collect::<Result<_, _>>()?
-    };
-    let mut with_snapshot = HashSet::new();
-    for peer in marked {
-        if peer == self_device {
-            conn.execute(
-                "UPDATE _replay_state SET reread_pending = NULL WHERE peer_device = ?1",
-                params![peer],
-            )?;
-            continue;
-        }
-        if peers
-            .get(&peer)
-            .is_some_and(|files| files.snap_path.is_some())
-        {
-            with_snapshot.insert(peer);
-            continue;
-        }
-        ::log::info!("sync: reading peer {peer} again from the start");
-        clear_for_reread(&conn, &peer)?;
-    }
-    Ok(with_snapshot)
-}
-
-/// Clear a marked peer's watermarks and its mark (`reread_marked_peers`).
-fn clear_for_reread(conn: &Connection, peer: &str) -> AppResult<()> {
-    conn.execute(
-        "UPDATE _replay_state
-         SET last_snapshot_id = NULL, last_event_id = NULL, reread_pending = NULL
-         WHERE peer_device = ?1",
-        params![peer],
-    )?;
-    Ok(())
-}
-
-/// `_replay_state.snapshot_problem`: the peer's snapshot is there but not
-/// downloaded yet (or the read timed out). Not an error; the peer's log waits.
-pub const SNAPSHOT_WAITING: &str = "waiting";
-/// `_replay_state.snapshot_problem`: the peer's snapshot cannot be read
-/// (damaged, over the size cap, or another device's). The peer's log waits
-/// until the peer writes a readable one.
-pub const SNAPSHOT_UNREADABLE: &str = "unreadable";
-/// `_replay_state.snapshot_problem`: the peer's snapshot is over the size cap
-/// every reader enforces. It will not fix itself: that device has to shrink
-/// its sync data (its own settings say so, `UploadPause::TooLarge`).
-pub const SNAPSHOT_TOO_LARGE: &str = "too_large";
-
-/// The error carries one of the sync layer's own codes (`SYNC_…`): the peer's
-/// file is at fault, not this device.
-fn is_sync_code(e: &AppError) -> bool {
-    matches!(e, AppError::Other(m) if m.starts_with("SYNC_"))
-}
-
-fn is_code(e: &AppError, code: &str) -> bool {
-    matches!(e, AppError::Other(m) if m.starts_with(code))
-}
-
-/// Persist why each peer's snapshot could not be read this tick. The start
-/// time is taken when the peer goes from fine to not fine and kept while it
-/// stays not fine, whatever the reason; `None` clears both.
-fn record_snapshot_problems(db: &Db, problems: &[(String, Option<&'static str>)]) -> AppResult<()> {
-    if problems.is_empty() {
-        return Ok(());
-    }
-    let mut conn = db
-        .conn
-        .lock()
-        .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
-    let tx = conn.transaction()?;
-    let now = chrono::Utc::now().timestamp_millis();
-    for (peer, problem) in problems {
-        match problem {
-            Some(problem) => {
-                tx.execute(
-                    "INSERT INTO _replay_state
-                       (peer_device, last_snapshot_id, last_event_id, updated_at,
-                        snapshot_problem, snapshot_problem_since)
-                     VALUES (?1, NULL, NULL, ?2, ?3, ?2)
-                     ON CONFLICT(peer_device) DO UPDATE SET
-                       snapshot_problem_since = CASE
-                         WHEN _replay_state.snapshot_problem IS NOT NULL
-                           THEN _replay_state.snapshot_problem_since
-                         ELSE excluded.snapshot_problem_since END,
-                       snapshot_problem = excluded.snapshot_problem",
-                    params![peer, now, problem],
-                )?;
-            }
-            None => {
-                tx.execute(
-                    "UPDATE _replay_state
-                     SET snapshot_problem = NULL, snapshot_problem_since = NULL
-                     WHERE peer_device = ?1 AND snapshot_problem IS NOT NULL",
-                    params![peer],
-                )?;
-            }
-        }
-    }
-    tx.commit()?;
-    Ok(())
 }
 
 /// Walk `<shared>/logs/` and bucket files by device UUID. Returns a sorted
@@ -2776,9 +2920,10 @@ mod tests {
             ev(300, "peer-B", import("b1")),
             ev(500, "peer-B", import("b2")),
         ];
-        let order: Vec<i64> = interleave_peer_logs(vec![a.to_vec(), b.to_vec()])
+        let items = |events: &[Event]| events.iter().cloned().map(LogItem::Event).collect();
+        let order: Vec<i64> = interleave_peer_logs(vec![items(&a), items(&b)])
             .iter()
-            .map(|ev| ev.ts)
+            .map(LogItem::ts)
             .collect();
         assert_eq!(order, vec![100, 300, 400, 200, 500]);
     }
