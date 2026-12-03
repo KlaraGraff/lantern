@@ -20,12 +20,15 @@ At release, from the tagged code:
 The generator is deterministic (fixed device id, timestamps, ULIDs), so
 running it twice gives the same bytes.
 
-## v3.3.0 and v4.0.0
+## v3.3.0
 
-These two predate the generator. They were produced by checking out the tag,
+This one predates the generator. It was produced by checking out the tag,
 adding `compat_fixture.rs` from the G1 change with two adjustments the older
 code needs (`stamped_event` writes `v = EVENT_SCHEMA_VERSION` and nothing else,
-as those builds did; v3.3.0 has no `pregloss.feedback.set`, so that event is
+as that build did; v3.3.0 has no `pregloss.feedback.set`, so that event is
 left out and the snapshot covers one event less), and running the ignored
 `write_sync_compat_fixture` test there. Everything else — event encoding,
 snapshot building and writing — is the tag's own code.
+
+A v4.0.0 tag was made once and withdrawn unpublished; no sample is kept for
+it. The real v4.0.0 sample is recorded from the release when it ships.

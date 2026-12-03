@@ -816,8 +816,8 @@ fn every_recorded_version_still_reads() {
         .collect();
     samples.sort();
     assert!(
-        samples.len() >= 2,
-        "expected the v3.3.0 and v4.0.0 samples under {}",
+        !samples.is_empty(),
+        "expected at least the v3.3.0 sample under {}",
         root.display()
     );
     for sample in &samples {
