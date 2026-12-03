@@ -112,6 +112,13 @@ const row = (phase, kind) => {
 console.log(`| variant | phase | call | n | p50 ms | p99 ms | max ms | >100 ms |`);
 console.log(`| --- | --- | --- | --- | --- | --- | --- | --- |`);
 for (const phase of ["idle", "load"]) for (const kind of ["ping", "write", "read"]) console.log(row(phase, kind));
+console.log(`| variant | phase | frames | turns | p50 ms | p99 ms | max ms | >50 ms | read-pool waits (fg / bg) |`);
+console.log(`| --- | --- | --- | --- | --- | --- | --- | --- | --- |`);
+for (const phase of ["idle", "load"]) {
+  const f = report[phase]?.frames ?? {};
+  const w = report[phase]?.readPoolWaits;
+  console.log(`| ${label} | ${phase} | ${f.n ?? "-"} | ${f.turns ?? "-"} | ${f.p50 ?? "-"} | ${f.p99 ?? "-"} | ${f.max ?? "-"} | ${f.over50 ?? "-"} | ${w ? `${w.foreground} / ${w.background}` : "-"} |`);
+}
 console.log(`e2e: load phase background ${report.load?.backgroundMs} ms over ${report.books} books; errors ${report.load?.errorCount ?? "-"}`);
 if (report.failures.length) {
   console.error(`e2e: FAILED\n${report.failures.join("\n")}`);

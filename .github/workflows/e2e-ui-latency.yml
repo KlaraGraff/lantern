@@ -8,9 +8,10 @@ name: E2E UI latency
 # take meanwhile (scripts/e2e-ui-latency-driver.js). Times are recorded, not
 # gated.
 #
-# `before` builds the same tree with the files listed in ASYNC_FILES taken
-# from the PR's base, so the two variants differ only in which commands run
-# off the main thread. On a manual run `before` uses the `base` input.
+# `before` builds the app (`src/`, `src-tauri/`) as it is on the PR's base,
+# keeping only this check's own files (the driver, the seeding test) from the
+# PR, so the two variants differ only in the product code. On a manual run
+# `before` uses the `base` input.
 on:
   workflow_dispatch:
     inputs:
@@ -23,6 +24,7 @@ on:
       - .github/workflows/e2e-ui-latency.yml
       - scripts/e2e-ui-latency*
       - src-tauri/src/commands/ui_latency_e2e.rs
+      - src-tauri/src/background_jobs.rs
 
 permissions:
   contents: read
@@ -32,22 +34,12 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  ASYNC_FILES: >-
-    src-tauri/src/commands/annotations.rs
-    src-tauri/src/commands/book_difficulty.rs
-    src-tauri/src/commands/books/mutate.rs
-    src-tauri/src/commands/bookmarks.rs
-    src-tauri/src/commands/coverage.rs
-    src-tauri/src/commands/explanations.rs
-    src-tauri/src/commands/lookup_history.rs
-    src-tauri/src/commands/mastery_events.rs
-    src-tauri/src/commands/notes.rs
-    src-tauri/src/commands/offline_dictionary.rs
-    src-tauri/src/commands/reading_behavior.rs
-    src-tauri/src/commands/reading_stats.rs
-    src-tauri/src/commands/settings.rs
-    src-tauri/src/commands/vocab.rs
-    src-tauri/src/commands/word_marks.rs
+  # This check's own files: the `before` variant keeps the PR's copies.
+  CHECK_FILES: >-
+    scripts/e2e-ui-latency.mjs
+    scripts/e2e-ui-latency-driver.js
+    scripts/e2e-ui-latency-inject.mjs
+    src-tauri/src/commands/ui_latency_e2e.rs
 
 jobs:
   latency:
@@ -66,14 +58,16 @@ jobs:
         with:
           submodules: true
           fetch-depth: 0
-      - name: Take the command files from the base
+      - name: Take the app from the base
         if: matrix.variant == 'before'
         env:
           BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: |
           git fetch --no-tags origin "$BASE" 2>/dev/null || true
-          git checkout "$BASE" -- $ASYNC_FILES
-          git status --short
+          rm -rf src src-tauri/src
+          git checkout "$BASE" -- src src-tauri
+          git checkout HEAD -- $CHECK_FILES
+          git status --short | head -50
       - uses: actions/setup-node@v4
         with:
           node-version: 22

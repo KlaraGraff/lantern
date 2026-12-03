@@ -1,4 +1,5 @@
 mod ai;
+mod background_jobs;
 mod backup;
 mod calibration;
 mod commands;
@@ -293,13 +294,13 @@ fn open_stores(
     data_dir: &Path,
 ) -> Result<(Db, bool, Secrets), startup_failure::StartupFailure> {
     use startup_failure::{FailedStore, StartupFailure};
-    let library_failed =
-        |error: error::AppError| StartupFailure::new(FailedStore::Library, &error, local_dir, data_dir);
+    let library_failed = |error: error::AppError| {
+        StartupFailure::new(FailedStore::Library, &error, local_dir, data_dir)
+    };
     let (db, needs_cover_backfill) = Db::init_split(local_dir, data_dir).map_err(library_failed)?;
     ai::router::ensure_default_ai_profile(&db).map_err(library_failed)?;
-    let secrets = Secrets::init(&local_dir.to_path_buf()).map_err(|error| {
-        StartupFailure::new(FailedStore::Secrets, &error, local_dir, data_dir)
-    })?;
+    let secrets = Secrets::init(&local_dir.to_path_buf())
+        .map_err(|error| StartupFailure::new(FailedStore::Secrets, &error, local_dir, data_dir))?;
     Ok((db, needs_cover_backfill, secrets))
 }
 
@@ -746,6 +747,7 @@ pub fn run() {
                 manager
             };
             app.manage(LocalDir(local_dir.clone()));
+            app.manage(background_jobs::BackgroundJobs::default());
             app.manage(db);
             app.manage(secrets);
             app.manage(device);
@@ -771,6 +773,7 @@ pub fn run() {
             commands::books::resume_interrupted_text_book_preparations(app.handle().clone());
             commands::offline_dictionary::resume_pending(app.handle());
             commands::books::resume_interrupted_book_conversions(app.handle().clone());
+            commands::book_difficulty::resume_interrupted_book_difficulty(app.handle().clone());
 
             // Fill in book_difficulty_sections (migration 057) for books
             // analyzed before that table existed. Pure local recomputation
@@ -837,6 +840,7 @@ pub fn run() {
             commands::app::app_ready,
             commands::app::reveal_logs,
             commands::app::app_build_info,
+            commands::app::read_pool_waits,
             commands::app::log_webview_warning,
             startup_failure::startup_failure,
             #[cfg(not(any(target_os = "ios", target_os = "android")))]

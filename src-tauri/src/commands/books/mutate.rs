@@ -1198,18 +1198,30 @@ mod stamp_order_tests {
             .unwrap()
         };
         let (local_status, local_progress): (String, i32) = conn
-            .query_row("SELECT status, progress FROM books WHERE id = 'b1'", [], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })
+            .query_row(
+                "SELECT status, progress FROM books WHERE id = 'b1'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
             .unwrap();
         // Every status write publishes, so the newest event is the local row.
-        assert_eq!(clock("status"), status_ts, "local status clock is not the newest event's");
+        assert_eq!(
+            clock("status"),
+            status_ts,
+            "local status clock is not the newest event's"
+        );
         assert_eq!(local_status, status, "status differs from the event replay");
         // Progress saves are throttled: a later unpublished save may be newer
         // locally, but the local row may never be older than a published one.
-        assert!(clock("progress") >= progress_ts, "a published progress is newer than the local row");
+        assert!(
+            clock("progress") >= progress_ts,
+            "a published progress is newer than the local row"
+        );
         if clock("progress") == progress_ts {
-            assert_eq!(local_progress, progress, "progress differs from the event replay");
+            assert_eq!(
+                local_progress, progress,
+                "progress differs from the event replay"
+            );
         }
     }
 }

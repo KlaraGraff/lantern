@@ -16,6 +16,11 @@
 // `load` is what a 50-book import leaves running: every book's local index
 // rebuilt (`ai_reindex_book`) and its difficulty computed
 // (`compute_book_difficulty`), all at once, as import schedules them.
+// Throughout both phases the first book is open in the reader and turns a
+// page every 400 ms; `frames` is the gap between painted frames meanwhile
+// (longest, and how many went over 50 ms), and `readPoolWaits` how many reads
+// found every read connection busy (`read_pool_waits`; absent on builds
+// before that command).
 (() => {
   const config = window.__LANTERN_LATENCY_E2E;
   if (!config || window.__lanternLatencyE2E) return;
@@ -59,9 +64,59 @@
     return latencies;
   }
 
+  const view = () => document.querySelector("foliate-view");
+
+  /** Opens `bookId` in the reader and waits for its first page. */
+  async function openReader(bookId) {
+    history.pushState({}, "", `/reader/${bookId}`);
+    dispatchEvent(new PopStateEvent("popstate"));
+    const deadline = performance.now() + 90_000;
+    while (!(view()?.renderer?.getContents?.() ?? []).some(({ doc }) => doc?.body?.textContent.trim())) {
+      if (performance.now() > deadline) throw new Error("the reader did not open");
+      await sleep(250);
+    }
+    await sleep(2_000);
+  }
+
+  /** Turns a page every 400 ms (30 forward, 30 back) and times every frame until `isDone()`. */
+  async function turnPages(isDone, errors) {
+    const gaps = [];
+    let last = null;
+    const frame = (now) => {
+      if (last !== null) gaps.push(now - last);
+      last = now;
+      if (!isDone()) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    let turns = 0;
+    while (!isDone()) {
+      const target = view();
+      try {
+        if (target) await (Math.floor(turns / 30) % 2 === 0 ? target.next() : target.prev());
+      } catch (error) {
+        errors.push(`turn: ${String(error).slice(0, 160)}`);
+      }
+      turns += 1;
+      await sleep(400);
+    }
+    const sorted = [...gaps].sort((a, b) => a - b);
+    const r1 = (value) => Math.round(value * 10) / 10;
+    return {
+      n: gaps.length,
+      turns,
+      p50: r1(sorted[Math.floor((sorted.length - 1) * 0.5)] ?? 0),
+      p99: r1(sorted[Math.floor((sorted.length - 1) * 0.99)] ?? 0),
+      max: r1(sorted[sorted.length - 1] ?? 0),
+      over50: gaps.filter((gap) => gap > 50).length,
+    };
+  }
+
+  const readPoolWaits = () => invoke("read_pool_waits").catch(() => null);
+
   async function phase(name, bookId, background) {
     let done = false;
     const errors = [];
+    const waitsBefore = await readPoolWaits();
     let session = 0;
     const startedAt = Date.now() - 3_600_000;
     const loops = Promise.all([
@@ -79,17 +134,26 @@
         });
       }, () => done, errors),
       loop(200, () => invoke("list_word_marks", { bookId }), () => done, errors),
+      turnPages(() => done, errors),
     ]);
     const started = performance.now();
     await background();
     const backgroundMs = Math.round(performance.now() - started);
     done = true;
-    const [ping, write, read] = await loops;
+    const [ping, write, read, frames] = await loops;
+    const waitsAfter = await readPoolWaits();
     return {
       backgroundMs,
       ping: summary(ping),
       write: summary(write),
       read: summary(read),
+      frames,
+      readPoolWaits: waitsBefore && waitsAfter
+        ? {
+            foreground: waitsAfter.foreground - waitsBefore.foreground,
+            background: waitsAfter.background - waitsBefore.background,
+          }
+        : null,
       errors: errors.slice(0, 5),
       errorCount: errors.length,
     };
@@ -110,8 +174,9 @@
       }
       if (books.length === 0) throw new Error("no books on the shelf");
       report.books = books.length;
-      // Let the first page settle before measuring.
+      // Let the first page settle, then open the book the phases turn pages in.
       await sleep(5_000);
+      await openReader(books[0].id);
       report.idle = await phase("idle", books[0].id, () => sleep(IDLE_MS));
       report.load = await phase("load", books[0].id, async () => {
         const deadline = performance.now() + LOAD_LIMIT_MS;

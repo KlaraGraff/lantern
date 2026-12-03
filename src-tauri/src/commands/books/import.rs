@@ -534,7 +534,11 @@ fn import_user_selected_path(
         // reading the converted EPUB rather than the raw source.
         schedule_book_conversion(app.clone(), book.id.clone());
     } else {
-        crate::ai::grounding::index::schedule_index(app.clone(), book.id.clone());
+        crate::ai::grounding::index::schedule_index(
+            app.clone(),
+            book.id.clone(),
+            crate::background_jobs::Priority::Batch,
+        );
         // Difficulty is readable straight from the imported file. Text and
         // conversion books get theirs when their preparation publishes,
         // which is the first moment their text exists.

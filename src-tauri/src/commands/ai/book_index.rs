@@ -5,15 +5,32 @@ use rusqlite::OptionalExtension;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::ai::grounding::{self, IndexStatus};
+use crate::background_jobs::{BackgroundJobs, JobKind, Priority, Submitted};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::secrets::Secrets;
 
+/// The reader's own "rebuild": it goes ahead of import work in the background
+/// queue rather than past it, so an import cannot turn one press into a third
+/// concurrent build. A second press while the first is still queued answers
+/// `Building`; the queued rebuild is the one that runs.
 #[tauri::command]
-pub async fn ai_reindex_book(book_id: String, db: State<'_, Db>) -> AppResult<IndexStatus> {
+pub async fn ai_reindex_book(
+    book_id: String,
+    db: State<'_, Db>,
+    jobs: State<'_, BackgroundJobs>,
+) -> AppResult<IndexStatus> {
     crate::sync::validation::validate_entity_id(&book_id)?;
     let db = db.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || grounding::index::force_reindex(&db, &book_id))
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    let id = book_id.clone();
+    let submitted = jobs.submit(JobKind::ForcedIndex, &id, Priority::Waiting, move || {
+        let _ = sender.send(grounding::index::force_reindex(&db, &book_id));
+    });
+    if submitted != Submitted::Queued {
+        return Ok(IndexStatus::Building);
+    }
+    receiver
         .await
         .map_err(|error| AppError::Other(error.to_string()))?
 }

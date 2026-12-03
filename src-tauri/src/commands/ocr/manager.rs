@@ -298,7 +298,11 @@ impl OcrJobManager {
         };
         emit_job_changed(app, &ready);
         let _ = app.emit("book-assets-changed", &job.book_id);
-        schedule_index(app.clone(), job.book_id.clone());
+        schedule_index(
+            app.clone(),
+            job.book_id.clone(),
+            crate::background_jobs::Priority::Batch,
+        );
         Ok(())
     }
 

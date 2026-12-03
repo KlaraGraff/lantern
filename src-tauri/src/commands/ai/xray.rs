@@ -306,7 +306,11 @@ pub async fn ai_xray(
     match xray_index_gate(index_status, ready_for_source) {
         XrayIndexGate::Ready => {}
         XrayIndexGate::ScheduleAndRetry => {
-            grounding::index::schedule_index(app.clone(), book_id.clone());
+            grounding::index::schedule_index(
+                app.clone(),
+                book_id.clone(),
+                crate::background_jobs::Priority::Waiting,
+            );
             return Err(AppError::Other("XRAY_INDEX_BUILDING".to_string()));
         }
         XrayIndexGate::Retry => {

@@ -9,6 +9,7 @@ use super::chunk::chunk_sections;
 use super::segment::{segment_for_fts, SegmentMode};
 use super::source::{extract_source_text, resolve_book_source, BookSource};
 use super::INDEX_VERSION;
+use crate::background_jobs::{BackgroundJobs, JobKind, Priority};
 use crate::commands::books::source_sha256;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -659,11 +660,14 @@ pub fn force_reindex(db: &Db, book_id: &str) -> AppResult<IndexStatus> {
     ensure_index(db, book_id)
 }
 
-/// Schedule an opportunistic local rebuild. Import and reader preparation must
-/// never wait for extraction, and a failure only affects grounding.
-pub fn schedule_index(app: AppHandle, book_id: String) {
+/// Queue an opportunistic local rebuild (`background_jobs`). Import and reader
+/// preparation must never wait for extraction, and a failure only affects
+/// grounding. `Priority::Waiting` when a reader is asking about this book now.
+pub fn schedule_index(app: AppHandle, book_id: String, priority: Priority) {
     let db = app.state::<Db>().inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let jobs = app.state::<BackgroundJobs>();
+    let id = book_id.clone();
+    jobs.submit(JobKind::Index, &id, priority, move || {
         if let Err(error) = ensure_index(&db, &book_id) {
             log::warn!("grounding index failed for {book_id}: {error}");
         }

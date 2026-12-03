@@ -38,6 +38,14 @@ pub fn app_build_info() -> BuildInfo {
     }
 }
 
+/// How many reads since launch found every read connection busy
+/// (`ReadPool::waits`). Read by the real-window latency check
+/// (`scripts/e2e-ui-latency-driver.js`); nothing in the app calls it.
+#[tauri::command(async)]
+pub fn read_pool_waits(db: tauri::State<'_, crate::db::Db>) -> crate::db::ReadPoolWaits {
+    db.read_conn.waits()
+}
+
 /// Called by the frontend after React has mounted and painted its first frame.
 /// Shows the main window — the window starts hidden so the user sees the dock
 /// bounce → fully-rendered window instead of a beach ball over a blank webview.

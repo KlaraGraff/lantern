@@ -19,12 +19,12 @@ pub mod dictionary_glance;
 pub mod enhanced_fonts;
 pub mod explanations;
 pub mod followup_difficulty;
-pub mod pregloss;
-pub mod pregloss_select;
 pub mod fonts;
 pub mod language_assessments;
 pub mod level_observation;
 pub mod level_word_class;
+pub mod pregloss;
+pub mod pregloss_select;
 // Desktop-only: it needs a native folder chooser and a folder the user owns.
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod library_backup;
