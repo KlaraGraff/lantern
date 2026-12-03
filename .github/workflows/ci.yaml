@@ -9,9 +9,13 @@ on:
   # landed while Actions was disabled for the repository).
   workflow_dispatch:
 
+# A newer push cancels the older run of the same pull request. A push to main
+# never cancels anything: its group is the commit itself, so every commit on
+# main ends with its own result (five commits merged in a row once left three
+# of them without one, and a broken main went unnoticed for 16 minutes).
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   frontend:
