@@ -44,6 +44,9 @@ pub fn set_traffic_light_position(window: tauri::WebviewWindow, x: f64, y: f64) 
     if window.label() != MAIN_WINDOW_LABEL {
         return Ok(());
     }
+    // One line per zoom step: the window check reads it to tell a zoom that
+    // never arrived from lights that did not move.
+    log::info!("traffic lights: placing at ({x}, {y})");
     place(&window, x, y);
     Ok(())
 }
@@ -99,6 +102,10 @@ mod mac {
         /// cause do not call us back.
         applying: Cell<bool>,
         observers: RefCell<Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
+        /// Start of the current one-second window and the moves made in it.
+        moves: Cell<(std::time::Instant, u32)>,
+        /// Set by `note_move` when the frame watchers are fighting AppKit.
+        frame_watch_off: Cell<bool>,
     }
 
     thread_local! {
@@ -121,6 +128,8 @@ mod mac {
             position: Cell::new((x, y)),
             applying: Cell::new(false),
             observers: RefCell::new(Vec::new()),
+            moves: Cell::new((std::time::Instant::now(), 0)),
+            frame_watch_off: Cell::new(false),
         });
         apply(window, &placement);
         observe(window, &placement);
@@ -147,6 +156,7 @@ mod mac {
             window.standardWindowButton(NSWindowButton::MiniaturizeButton),
             window.standardWindowButton(NSWindowButton::ZoomButton),
         ];
+        let mut moved = false;
         if let [Some(close), Some(miniaturize), Some(zoom)] = &buttons {
             // SAFETY: plain view-hierarchy reads on the main thread.
             let container = unsafe { close.superview().and_then(|view| view.superview()) };
@@ -154,19 +164,55 @@ mod mac {
                 let close_rect = close.frame();
                 let height = close_rect.size.height + y;
                 let mut rect = container.frame();
-                rect.size.height = height;
-                rect.origin.y = window.frame().size.height - height;
-                container.setFrame(rect);
+                let origin_y = window.frame().size.height - height;
+                // Only touch a frame that is off. Setting one that is already
+                // right still marks the title bar for layout, and a layout
+                // that posts a frame change would call us straight back.
+                if !near(rect.size.height, height) || !near(rect.origin.y, origin_y) {
+                    rect.size.height = height;
+                    rect.origin.y = origin_y;
+                    container.setFrame(rect);
+                    moved = true;
+                }
 
                 let spacing = miniaturize.frame().origin.x - close_rect.origin.x;
                 for (index, button) in [close, miniaturize, zoom].into_iter().enumerate() {
                     let mut origin = button.frame().origin;
-                    origin.x = x + index as f64 * spacing;
-                    button.setFrameOrigin(origin);
+                    let target = x + index as f64 * spacing;
+                    if !near(origin.x, target) {
+                        origin.x = target;
+                        button.setFrameOrigin(origin);
+                        moved = true;
+                    }
                 }
             }
         }
+        if moved {
+            note_move(placement);
+        }
         placement.applying.set(false);
+    }
+
+    fn near(a: f64, b: f64) -> bool {
+        (a - b).abs() < 0.5
+    }
+
+    /// Moves allowed in one second before the frame watchers are taken as
+    /// fighting AppKit and switched off. A user resizing the window produces
+    /// one per frame at most; a tug-of-war produces thousands.
+    const MOVES_PER_SECOND_LIMIT: u32 = 240;
+
+    /// Fail-safe against a layout loop: if AppKit keeps moving the buttons
+    /// back as fast as we move them, stop listening to frame changes (the
+    /// window notifications still re-apply) rather than spin the main thread.
+    fn note_move(placement: &Placement) {
+        let now = std::time::Instant::now();
+        let (start, count) = placement.moves.get();
+        let (start, count) = if now.duration_since(start).as_secs_f64() >= 1.0 { (now, 1) } else { (start, count + 1) };
+        placement.moves.set((start, count));
+        if count == MOVES_PER_SECOND_LIMIT && !placement.frame_watch_off.replace(true) {
+            log::warn!("traffic lights: AppKit keeps moving the buttons back; frame watching switched off");
+        }
     }
 
     fn observe(window: &NSWindow, placement: &Rc<Placement>) {
@@ -175,19 +221,33 @@ mod mac {
 
         let reapply = {
             let placement = Rc::clone(placement);
+            let weak_window = weak_window.clone();
             RcBlock::new(move |_: NonNull<NSNotification>| {
                 if let Some(window) = weak_window.load() {
                     apply(&window, &placement);
                 }
             })
         };
+        // The same, for the frame watchers, which stand down if they ever
+        // turn out to be fighting AppKit (`note_move`).
+        let reapply_on_frame = {
+            let placement = Rc::clone(placement);
+            RcBlock::new(move |_: NonNull<NSNotification>| {
+                if placement.frame_watch_off.get() {
+                    return;
+                }
+                if let Some(window) = weak_window.load() {
+                    apply(&window, &placement);
+                }
+            })
+        };
 
-        let watch = |name: &NSNotificationName, object: &AnyObject| {
+        let watch = |name: &NSNotificationName, object: &AnyObject, block: &RcBlock<dyn Fn(NonNull<NSNotification>)>| {
             // SAFETY: `queue: None` runs the block synchronously on the
             // posting thread; AppKit posts these on the main thread, which is
             // the only thread the captured state is touched from.
             let token = unsafe {
-                center.addObserverForName_object_queue_usingBlock(Some(name), Some(object), None, &reapply)
+                center.addObserverForName_object_queue_usingBlock(Some(name), Some(object), None, block)
             };
             placement.observers.borrow_mut().push(token);
         };
@@ -203,7 +263,7 @@ mod mac {
             ]
         };
         for name in window_events {
-            watch(name, window.as_ref());
+            watch(name, window.as_ref(), &reapply);
         }
 
         // The frames themselves: AppKit's title-bar layout moves the buttons
@@ -213,11 +273,11 @@ mod mac {
         if let Some(close) = window.standardWindowButton(NSWindowButton::CloseButton) {
             let close_view: &NSView = &close;
             close_view.setPostsFrameChangedNotifications(true);
-            watch(frame_changed, close_view.as_ref());
+            watch(frame_changed, close_view.as_ref(), &reapply_on_frame);
             // SAFETY: view-hierarchy read on the main thread.
             if let Some(container) = unsafe { close.superview().and_then(|view| view.superview()) } {
                 container.setPostsFrameChangedNotifications(true);
-                watch(frame_changed, container.as_ref());
+                watch(frame_changed, container.as_ref(), &reapply_on_frame);
             }
         }
 
