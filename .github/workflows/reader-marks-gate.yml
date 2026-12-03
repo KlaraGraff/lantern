@@ -1,0 +1,94 @@
+name: Reader marks gate
+
+# The reader's word marks (highlights, vocabulary underlines, glosses) are drawn
+# incrementally. Put back to a whole-chapter redraw, every test still passes and
+# only the counts the perf probes print change, and those probes otherwise run
+# by hand (perf.yml). So a change to the reader's files runs the two marks
+# scenarios, the equivalence check (incremental decorations end where a whole
+# install puts them) and scripts/perf/budgets.mjs, which looks at counts only
+# (backend commands, Ranges created, redraws), never at time.
+#
+# It also runs on pushes to main with the same paths: a pull request can only
+# read caches saved on its own ref or on main, so that run is what keeps the
+# books and playwright-core in a cache every PR can restore.
+#
+# Nothing is downloaded twice: npm via setup-node, the books via test-assets
+# (key: OS + hash of the book list), playwright-core into a cache keyed by OS +
+# its version (it drives the runner's own Google Chrome, so no browser download).
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - src/pages/reader/**
+      - src/components/passive-vocab.ts
+      - public/foliate-js/**
+      - scripts/perf/**
+      - .github/workflows/reader-marks-gate.yml
+      - .github/actions/test-assets/**
+  push:
+    branches: [main]
+    paths:
+      - src/pages/reader/**
+      - src/components/passive-vocab.ts
+      - public/foliate-js/**
+      - scripts/perf/**
+      - .github/workflows/reader-marks-gate.yml
+      - .github/actions/test-assets/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reader-marks-gate-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PLAYWRIGHT_CORE: "1.63.0"
+
+jobs:
+  marks:
+    name: Reader marks counts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - id: assets
+        uses: ./.github/actions/test-assets
+      - id: pw
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/pw
+          key: perf-playwright-core-${{ runner.os }}-${{ env.PLAYWRIGHT_CORE }}
+      - if: steps.pw.outputs.cache-hit != 'true'
+        run: npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund "playwright-core@$PLAYWRIGHT_CORE"
+      - if: steps.pw.outputs.cache-hit == 'true'
+        run: echo "playwright-core - cache hit, nothing downloaded"
+      - name: Run the marks scenarios, the equivalence check and the count budgets
+        env:
+          PERF_ASSETS: ${{ steps.assets.outputs.dir }}/perf
+          PW_DIR: ${{ runner.temp }}/pw
+          PERF_OUT: ${{ github.workspace }}/perf-out/chromium
+          PERF_PROBES: marks-ordinary-300 marks-huge-300 marks-equivalence
+        run: |
+          export PERF_CHROME="$(command -v google-chrome)"
+          scripts/perf/run.sh frontend
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Reader marks gate"
+            echo '```'
+            cat perf-out/chromium/budgets.txt 2>/dev/null || echo "no budgets output"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reader-marks-gate
+          path: perf-out/
