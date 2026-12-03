@@ -63,10 +63,9 @@ pub(crate) fn do_create_collection(
     sync: &SyncWriter,
 ) -> AppResult<Collection> {
     let id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().timestamp_millis();
     let device = sync.self_device().to_string();
 
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         let max_order: i32 = tx
             .query_row(
                 "SELECT COALESCE(MAX(sort_order), -1) FROM collections",
@@ -110,9 +109,8 @@ pub(crate) fn do_rename_collection(
     db: &Db,
     sync: &SyncWriter,
 ) -> AppResult<()> {
-    let now = chrono::Utc::now().timestamp_millis();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         let renamed = tx.execute(
             "UPDATE collections SET name = ?1, updated_at = ?2, updated_by_device = ?3 WHERE id = ?4",
             params![name, now, device, id],
@@ -142,8 +140,7 @@ pub fn rename_collection(
 }
 
 pub(crate) fn do_delete_collection(id: &str, db: &Db, sync: &SyncWriter) -> AppResult<()> {
-    let now = chrono::Utc::now().timestamp_millis();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         // Mirror `sync::merge::apply_collection_delete`: tombstone each join
         // row so a delayed `collection.book.add` for the same pair stays
         // suppressed, then the collection itself so a delayed
@@ -185,11 +182,8 @@ pub fn reorder_collections(
     db: State<'_, Db>,
     sync: State<'_, SyncWriter>,
 ) -> AppResult<()> {
-    // Monotonic, like every other field-clock write: two reorders in one
-    // millisecond must not tie on peers.
-    let now = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    sync.with_tx(&db, now, |tx, events| {
+    sync.with_tx_now(&db, |tx, now, events| {
         for (i, id) in ids.iter().enumerate() {
             let sort_order = i as i32;
             tx.execute(
@@ -214,14 +208,14 @@ pub(crate) fn do_add_book_to_collection(
     let key = format!("{collection_id}:{book_id}");
     // The click is this device's newest intent, so its stamp must outrank any
     // membership stamp already visible here — including a tombstone written by
-    // a peer whose clock runs ahead. `next_logical_timestamp` only tracks this
-    // writer's own clock, so the peer's stamp is read first and handed to the
-    // transaction. It is read inside the write transaction (issue #69): a peer
+    // a peer whose clock runs ahead. The writer's logical clock only tracks
+    // this writer's own writes, so the peer's stamp is read first and the
+    // clock's value is raised past it. It is read inside the write transaction (issue #69): a peer
     // event the replay thread commits in between would otherwise go unseen,
     // and `with_stamped_tx` derives both the published event's timestamp and
     // the row's `updated_at` from that one value.
     let device = sync.self_device().to_string();
-    let stamp = |tx: &Transaction| membership_stamp(tx, sync, collection_id, book_id);
+    let stamp = |tx: &Transaction, now: i64| membership_stamp(tx, now, collection_id, book_id);
     sync.with_stamped_tx(db, stamp, |tx, now, events| {
         // Clears the tombstone this add supersedes — the same clearable-
         // tombstone rule `apply_collection_book_add` applies, so the row and
@@ -268,7 +262,7 @@ pub(crate) fn do_remove_book_from_collection(
     // the next snapshot would bring it back. `now` is read past the row's
     // stamp inside the write transaction, and `with_stamped_tx` writes that
     // one value into both the tombstone and the published event.
-    let stamp = |tx: &Transaction| membership_stamp(tx, sync, collection_id, book_id);
+    let stamp = |tx: &Transaction, now: i64| membership_stamp(tx, now, collection_id, book_id);
     sync.with_stamped_tx(db, stamp, |tx, now, events| {
         let changed = tx.execute(
             "DELETE FROM collection_books WHERE collection_id = ?1 AND book_id = ?2",
@@ -316,31 +310,21 @@ fn max_membership_stamp(
         .flatten())
 }
 
-/// The stamp for a local membership write, read inside its transaction.
+/// The stamp for a local membership write, read inside its transaction:
+/// the writer's next logical timestamp `now`, raised to one past the newest
+/// stamp this device already holds for the membership so it outranks a peer
+/// stamp applied here. Only stepping one past what the local database shows
+/// keeps it well inside the accepted skew.
 fn membership_stamp(
     tx: &Transaction,
-    sync: &SyncWriter,
+    now: i64,
     collection_id: &str,
     book_id: &str,
 ) -> AppResult<i64> {
-    Ok(next_stamp_above(
-        sync,
-        max_membership_stamp(tx, collection_id, book_id)?,
-    ))
-}
-
-/// The next stamp for a local membership write, raised to `seen + 1` so it
-/// outranks a peer stamp already applied here. Only stepping one past what the
-/// local database shows — `next_logical_timestamp` keeps it strictly
-/// increasing for this writer, and it stays well inside the accepted skew.
-fn next_stamp_above(sync: &SyncWriter, seen: Option<i64>) -> i64 {
-    match seen {
-        Some(ts) => {
-            let floor = ts.saturating_add(1);
-            floor.max(sync.next_logical_timestamp())
-        }
-        None => sync.next_logical_timestamp(),
-    }
+    Ok(match max_membership_stamp(tx, collection_id, book_id)? {
+        Some(seen) => seen.saturating_add(1).max(now),
+        None => now,
+    })
 }
 
 #[tauri::command]
@@ -641,7 +625,7 @@ mod tests {
 
         // A peer whose clock runs 60 s ahead removed the book; this device
         // applied that remove, so its tombstone is the newest stamp in sight.
-        let peer_remove_ts = sync.next_logical_timestamp() + 60_000;
+        let peer_remove_ts = sync.logical_timestamp_for_tests() + 60_000;
         {
             let conn = db.conn.lock().unwrap();
             conn.execute(
@@ -921,7 +905,7 @@ mod tests {
         insert_collection(&db, "c1", "Favorites");
         let db = std::sync::Arc::new(db);
         let sync = std::sync::Arc::new(sync);
-        let peer_remove_ts = sync.next_logical_timestamp() + 60_000;
+        let peer_remove_ts = sync.logical_timestamp_for_tests() + 60_000;
 
         // The replay thread holds the write connection while it applies the
         // peer's remove.
@@ -971,7 +955,7 @@ mod tests {
         }
         let db = std::sync::Arc::new(db);
         let sync = std::sync::Arc::new(sync);
-        let peer_add_ts = sync.next_logical_timestamp() + 60_000;
+        let peer_add_ts = sync.logical_timestamp_for_tests() + 60_000;
 
         let conn = db.conn.lock().unwrap();
         let click = {

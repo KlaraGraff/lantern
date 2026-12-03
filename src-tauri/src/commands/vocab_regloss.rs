@@ -178,8 +178,7 @@ pub(crate) async fn regenerate_vocab_definition_inner<R: Runtime>(
         return Err(AppError::Ai("VOCAB_GLOSS_EMPTY".to_string()));
     }
 
-    let now = chrono::Utc::now().timestamp_millis();
-    if !set_definition(db, sync, id, gloss, now)? {
+    if !set_definition(db, sync, id, gloss)? {
         // Deleted while the model was thinking. Nothing written, nothing
         // published, and the row the caller wanted to render is gone.
         return Err(AppError::Other("VOCAB_WORD_NOT_FOUND".to_string()));

@@ -116,9 +116,23 @@ pub(crate) fn create_chat_inner(
     sync: &SyncWriter,
 ) -> AppResult<Chat> {
     let id = Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().timestamp_millis();
     let title = title.unwrap_or_else(|| "New chat".to_string());
     let device = sync.self_device().to_string();
+
+    let now = sync.with_tx_now(db, |tx, now, events| {
+        tx.execute(
+            "INSERT INTO chats (id, book_id, title, model, pinned, metadata, created_at, updated_at, updated_by_device)
+             VALUES (?1, ?2, ?3, ?4, 0, NULL, ?5, ?5, ?6)",
+            params![id, book_id, title, model, now, device],
+        )?;
+        events.push(EventBody::ChatCreate {
+            id: id.clone(),
+            book: book_id.to_string(),
+            title: title.clone(),
+            model: model.clone(),
+        });
+        Ok(now)
+    })?;
 
     let chat = Chat {
         id: id.clone(),
@@ -133,21 +147,6 @@ pub(crate) fn create_chat_inner(
         message_count: None,
         last_message: None,
     };
-
-    sync.with_tx(db, now, |tx, events| {
-        tx.execute(
-            "INSERT INTO chats (id, book_id, title, model, pinned, metadata, created_at, updated_at, updated_by_device)
-             VALUES (?1, ?2, ?3, ?4, 0, NULL, ?5, ?5, ?6)",
-            params![id, book_id, title, model, now, device],
-        )?;
-        events.push(EventBody::ChatCreate {
-            id: id.clone(),
-            book: book_id.to_string(),
-            title: title.clone(),
-            model: model.clone(),
-        });
-        Ok(())
-    })?;
 
     Ok(chat)
 }
@@ -272,8 +271,7 @@ pub fn delete_chat(
 }
 
 pub(crate) fn delete_chats_inner(ids: &[String], db: &Db, sync: &SyncWriter) -> AppResult<usize> {
-    let timestamp = sync.next_logical_timestamp();
-    sync.with_tx(db, timestamp, |tx, events| {
+    sync.with_tx_now(db, |tx, timestamp, events| {
         let mut deleted = 0;
         for id in ids {
             crate::sync::validation::validate_entity_id(id)?;
@@ -313,9 +311,8 @@ pub(crate) fn rename_chat_inner(
     db: &Db,
     sync: &SyncWriter,
 ) -> AppResult<()> {
-    let now = chrono::Utc::now().timestamp_millis();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         tx.execute(
             "UPDATE chats SET title = ?1, updated_at = ?2, updated_by_device = ?3 WHERE id = ?4",
             params![title, now, device, chat_id],
@@ -406,21 +403,9 @@ pub(crate) fn save_chat_message_inner(
     sync: &SyncWriter,
 ) -> AppResult<ChatMsg> {
     let id = Uuid::new_v4().to_string();
-    let now = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
 
-    let msg = ChatMsg {
-        id: id.clone(),
-        chat_id: chat_id.to_string(),
-        role: role.to_string(),
-        content: content.to_string(),
-        context: context.clone(),
-        metadata: metadata.clone(),
-        created_at: now,
-        updated_at: now,
-    };
-
-    sync.with_tx(db, now, |tx, events| {
+    let now = sync.with_tx_now(db, |tx, now, events| {
         tx.execute(
             "INSERT INTO chat_messages
              (id, chat_id, role, content, context, metadata, created_at, updated_at, updated_by_device)
@@ -444,8 +429,19 @@ pub(crate) fn save_chat_message_inner(
             context: context.clone(),
             metadata: metadata.clone(),
         }));
-        Ok(())
+        Ok(now)
     })?;
+
+    let msg = ChatMsg {
+        id: id.clone(),
+        chat_id: chat_id.to_string(),
+        role: role.to_string(),
+        content: content.to_string(),
+        context: context.clone(),
+        metadata: metadata.clone(),
+        created_at: now,
+        updated_at: now,
+    };
 
     Ok(msg)
 }
@@ -469,9 +465,8 @@ pub(crate) fn replace_chat_message_inner(
     sync: &SyncWriter,
 ) -> AppResult<ChatMsg> {
     crate::sync::validation::validate_entity_id(message_id)?;
-    let now = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    let message = sync.with_tx(db, now, |tx, events| {
+    let message = sync.with_tx_now(db, |tx, now, events| {
         let mut message = tx.query_row(
             &format!("SELECT {CHAT_MSG_COLUMNS} FROM chat_messages WHERE id = ?1"),
             params![message_id],

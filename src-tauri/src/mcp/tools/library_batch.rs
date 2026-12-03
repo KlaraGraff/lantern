@@ -404,9 +404,8 @@ impl LanternMcpHandler {
                 None,
             ));
         }
-        let now = sync.next_logical_timestamp();
         let device = sync.self_device().to_string();
-        sync.with_tx(&self.state.db, now, |tx, events| {
+        sync.with_tx_now(&self.state.db, |tx, now, events| {
             for (sort_order, id) in collection_ids.iter().enumerate() {
                 tx.execute(
                     "UPDATE collections SET sort_order = ?1, updated_at = ?2,
@@ -464,7 +463,7 @@ mod tests {
         let sync = SyncWriter::new("mcp-test".into());
         let mut last_issued = 0;
         for _ in 0..10_000 {
-            last_issued = sync.next_logical_timestamp();
+            last_issued = sync.logical_timestamp_for_tests();
         }
         let handler = LanternMcpHandler::new(McpState::new(db.clone(), Some(sync), None));
         handler

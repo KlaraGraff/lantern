@@ -73,7 +73,7 @@ use std::sync::{
 type CoverTx = mpsc::Sender<(PathBuf, Vec<u8>)>;
 
 use fs2::FileExt;
-use rusqlite::{params, Transaction};
+use rusqlite::{params, Transaction, TransactionBehavior};
 
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -255,7 +255,12 @@ impl SyncWriter {
 
     /// Return a unix-millisecond timestamp that is strictly increasing for
     /// this writer, even when two user actions happen in the same millisecond.
-    pub fn next_logical_timestamp(&self) -> i64 {
+    ///
+    /// Private on purpose: a write takes its timestamp from `with_tx_now` or
+    /// `with_stamped_tx`, under the write lock. A timestamp taken before the
+    /// lock can lose the race to a later-stamped write and commit after it —
+    /// see `with_tx_now`.
+    fn next_logical_timestamp(&self) -> i64 {
         self.next_logical_timestamp_from(chrono::Utc::now().timestamp_millis())
     }
 
@@ -540,16 +545,48 @@ impl SyncWriter {
         }
     }
 
-    /// Run `f` inside a SQL transaction; queue any events the closure
-    /// pushes into `_pending_publish` at timestamp `ts`; commit; then
-    /// flush the outbox to the device log if sync is enabled.
+    /// Run `f` inside a SQL transaction at a timestamp the caller picked.
     ///
-    /// `ts` is the command's own logical timestamp (typically the same
-    /// `chrono::Utc::now().timestamp_millis()` it stamps onto SQL
-    /// `updated_at`). Reusing one ts across SQL writes, the outbox row,
-    /// and the published event preserves the snapshot-equivalence
-    /// invariant: replaying our own log on a peer must produce the same
-    /// row state we have locally.
+    /// Test-only. Production writes take their timestamp under the write
+    /// lock through `with_tx_now` / `with_stamped_tx`; tests use this to pin
+    /// a timestamp so they can assert on it.
+    #[cfg(test)]
+    pub(crate) fn with_tx<F, R>(&self, db: &Db, ts: i64, f: F) -> AppResult<R>
+    where
+        F: FnOnce(&Transaction, &mut Vec<EventBody>) -> AppResult<R>,
+    {
+        self.run_tx(db, |_, _| Ok(ts), |tx, _, events| f(tx, events))
+    }
+
+    /// Test-only: advance this writer's logical clock and return the value,
+    /// e.g. to fast-forward it past the wall clock.
+    #[cfg(test)]
+    pub(crate) fn logical_timestamp_for_tests(&self) -> i64 {
+        self.next_logical_timestamp()
+    }
+
+    /// Run `f` inside one SQL transaction with a logical timestamp taken
+    /// inside it, under the write lock; queue the events the closure pushes
+    /// into `_pending_publish` at that timestamp; commit; then flush the
+    /// outbox to the device log if sync is enabled.
+    ///
+    /// `f` gets the timestamp and must use it for every synced column it
+    /// stamps (`updated_at`, tombstones, …). One value across the SQL rows,
+    /// the outbox row and the published event preserves the
+    /// snapshot-equivalence invariant: replaying our own log on a peer must
+    /// produce the same row state we have locally.
+    ///
+    /// **Why under the lock.** Sync resolves two writes of one field by the
+    /// higher timestamp. A writer that takes its timestamp and then waits
+    /// for the write lock can commit after a later-stamped write: the local
+    /// row ends on the older value (the last to commit) while every peer
+    /// keeps the newer one. Stamping under the lock makes commit order and
+    /// timestamp order the same — across threads, because the `db.conn`
+    /// mutex serializes them, and across processes (`lantern mcp`), because
+    /// the transaction is `BEGIN IMMEDIATE` and so holds SQLite's write lock
+    /// before the timestamp is taken. Each process has its own logical clock;
+    /// the order between processes then rests on the wall clock not going
+    /// backwards.
     ///
     /// Returns whatever the closure returns. Errors from `f`, the SQL
     /// commit, or the outbox insert all roll the transaction back — both
@@ -559,44 +596,38 @@ impl SyncWriter {
     /// command, the next command, or `ReplayEngine::tick`) republishes it.
     /// Surfacing those errors to the caller would force every UI write to
     /// handle an iCloud transient as a hard failure.
-    pub fn with_tx<F, R>(&self, db: &Db, ts: i64, f: F) -> AppResult<R>
-    where
-        F: FnOnce(&Transaction, &mut Vec<EventBody>) -> AppResult<R>,
-    {
-        self.with_stamped_tx(db, |_| Ok(ts), |tx, _, events| f(tx, events))
-    }
-
-    /// `with_tx` with the logical timestamp taken inside the transaction,
-    /// under the `db.conn` lock, instead of by the caller beforehand.
-    ///
-    /// A command that runs off the main thread can take its timestamp, then
-    /// wait for the write lock while a later-stamped write commits first. The
-    /// local row then ends on the older write (the last to commit) while
-    /// every peer keeps the newer one (the higher timestamp wins there).
-    /// Stamping under the lock makes commit order and timestamp order the
-    /// same. Every writer of a field that an off-main-thread command also
-    /// writes must use this, or the inversion survives in the other
-    /// direction.
     pub fn with_tx_now<F, R>(&self, db: &Db, f: F) -> AppResult<R>
     where
         F: FnOnce(&Transaction, i64, &mut Vec<EventBody>) -> AppResult<R>,
     {
-        self.with_stamped_tx(db, |_| Ok(self.next_logical_timestamp()), f)
+        self.with_stamped_tx(db, |_, now| Ok(now), f)
     }
 
-    /// `with_tx` for a write whose timestamp depends on what the database
+    /// `with_tx_now` for a write whose timestamp depends on what the database
     /// already holds — e.g. a stamp that must outrank a peer's row or
-    /// tombstone. `stamp` runs inside the same transaction as `f`, under the
-    /// same `db.conn` lock, so no replayed peer event can land between the
+    /// tombstone. `stamp` gets the transaction and this writer's next logical
+    /// timestamp, taken under the lock, and returns the timestamp to use
+    /// (normally `now` raised past what it read). It runs inside the same
+    /// transaction as `f`, so no replayed peer event can land between the
     /// read that picks the timestamp and the write that uses it. Reading the
-    /// stamp through `db.reader()` before calling `with_tx` leaves exactly
-    /// that window open (issue #69).
+    /// stamp through `db.reader()` beforehand leaves exactly that window open
+    /// (issue #69).
     ///
     /// The timestamp `stamp` returns is handed to `f` and used for the
-    /// outbox rows and the published events, exactly as `with_tx`'s `ts`.
+    /// outbox rows and the published events.
     pub fn with_stamped_tx<S, F, R>(&self, db: &Db, stamp: S, f: F) -> AppResult<R>
     where
-        S: FnOnce(&Transaction) -> AppResult<i64>,
+        S: FnOnce(&Transaction, i64) -> AppResult<i64>,
+        F: FnOnce(&Transaction, i64, &mut Vec<EventBody>) -> AppResult<R>,
+    {
+        self.run_tx(db, |tx, ()| stamp(tx, self.next_logical_timestamp()), f)
+    }
+
+    /// The one transaction runner. `stamp` is called inside the transaction,
+    /// after `BEGIN IMMEDIATE`, and picks the timestamp `f` writes at.
+    fn run_tx<S, F, R>(&self, db: &Db, stamp: S, f: F) -> AppResult<R>
+    where
+        S: FnOnce(&Transaction, ()) -> AppResult<i64>,
         F: FnOnce(&Transaction, i64, &mut Vec<EventBody>) -> AppResult<R>,
     {
         let _mutation = self.mutation_guard()?;
@@ -617,8 +648,11 @@ impl SyncWriter {
                 .conn
                 .lock()
                 .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
-            let tx = conn.unchecked_transaction()?;
-            let ts = stamp(&tx)?;
+            // IMMEDIATE takes SQLite's write lock now rather than at the
+            // first write, so another process (`lantern mcp`) cannot commit
+            // between the stamp below and this transaction's commit.
+            let tx = Transaction::new_unchecked(&conn, TransactionBehavior::Immediate)?;
+            let ts = stamp(&tx, ())?;
             let mut events: Vec<EventBody> = Vec::new();
             let result = f(&tx, ts, &mut events)?;
             for body in &events {
@@ -1259,6 +1293,120 @@ mod tests {
             log.read_all().unwrap().len(),
             1,
             "the queued event should reach the device log via the worker",
+        );
+    }
+
+    // -------- timestamps are taken under the write lock --------
+
+    /// Writers on several threads: the outbox, in commit order, must carry
+    /// strictly rising timestamps. A timestamp taken before the lock can
+    /// commit after a later one, and peers would then keep a value this
+    /// device has already overwritten.
+    #[test]
+    fn concurrent_writes_commit_in_timestamp_order() {
+        let (_dir, db) = setup_db();
+        let writer = Arc::new(SyncWriter::new("dev-A".into()));
+        writer.set_should_queue(true);
+        let threads: Vec<_> = (0..4)
+            .map(|_| {
+                let (db, writer) = (db.clone(), Arc::clone(&writer));
+                std::thread::spawn(move || {
+                    for _ in 0..250 {
+                        writer
+                            .with_tx_now(&db, |_tx, _now, events| {
+                                events.push(EventBody::BookStatusSet {
+                                    book: "b1".into(),
+                                    status: "reading".into(),
+                                });
+                                Ok(())
+                            })
+                            .unwrap();
+                    }
+                })
+            })
+            .collect();
+        for thread in threads {
+            thread.join().unwrap();
+        }
+        let conn = db.conn.lock().unwrap();
+        let stamps: Vec<i64> = conn
+            .prepare("SELECT ts FROM _pending_publish ORDER BY rowid")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(stamps.len(), 1_000);
+        assert!(
+            stamps.windows(2).all(|pair| pair[0] < pair[1]),
+            "outbox timestamps fall somewhere in commit order"
+        );
+    }
+
+    /// `with_stamped_tx` hands `stamp` the writer's next logical timestamp
+    /// and writes at whatever `stamp` returns.
+    #[test]
+    fn with_stamped_tx_writes_at_the_stamp_it_returns() {
+        let (_dir, db) = setup_db();
+        let writer = SyncWriter::new("dev-A".into());
+        writer.set_should_queue(true);
+        let floor = chrono::Utc::now().timestamp_millis() + 3_600_000;
+        let (offered, written) = writer
+            .with_stamped_tx(
+                &db,
+                |_tx, now| Ok(now.max(floor)),
+                |_tx, ts, events| {
+                    events.push(EventBody::BookStatusSet {
+                        book: "b1".into(),
+                        status: "reading".into(),
+                    });
+                    Ok(ts)
+                },
+            )
+            .map(|written| (writer.next_logical_timestamp(), written))
+            .unwrap();
+        assert_eq!(written, floor);
+        assert!(
+            offered < floor,
+            "the stamp does not advance the logical clock"
+        );
+        let queued: i64 = db
+            .conn
+            .lock()
+            .unwrap()
+            .query_row("SELECT ts FROM _pending_publish", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(queued, floor);
+    }
+
+    /// The gate on the rule above: outside `sync/`, nothing takes a
+    /// timestamp on its own. `next_logical_timestamp` is private and
+    /// `with_tx(ts)` exists only in test builds, so production code cannot
+    /// call either; this catches a later change that re-exports one of them.
+    #[test]
+    fn no_timestamp_is_taken_outside_sync() {
+        fn walk(dir: &std::path::Path, offenders: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    if !path.ends_with("sync") {
+                        walk(&path, offenders);
+                    }
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    let source = std::fs::read_to_string(&path).unwrap();
+                    if source.contains("next_logical_timestamp") {
+                        offenders.push(path.display().to_string());
+                    }
+                }
+            }
+        }
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut offenders = Vec::new();
+        walk(&src, &mut offenders);
+        assert!(
+            offenders.is_empty(),
+            "take the timestamp under the write lock (`SyncWriter::with_tx_now` / \
+             `with_stamped_tx`), not with `next_logical_timestamp`: {offenders:?}"
         );
     }
 

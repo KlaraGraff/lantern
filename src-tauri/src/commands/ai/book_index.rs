@@ -831,9 +831,8 @@ fn update_summary_content(
     if content.is_empty() || content.chars().count() > 20_000 {
         return Err(AppError::Other("AI_SUMMARY_CONTENT_INVALID".to_string()));
     }
-    let now = chrono::Utc::now().timestamp_millis();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         let row = tx
             .query_row(
                 "SELECT id, scope, section_title, language, model, source_sha256, created_at
