@@ -323,6 +323,10 @@ The watcher also handles:
 - **iCloud placeholders** — `.icloud` files that indicate the real file is evicted. The watcher calls `trigger_download_file` to request iCloud download and skips to the next tick.
 - **Peer discovery** — new `.jsonl` files in the logs directory mean a new device has joined.
 
+### 5.8 Cloud-drive transport (WebDAV)
+
+For devices without iCloud (Windows, Android), `sync::remote` moves the sync folder's files to and from a WebDAV drive (坚果云 or another server) under a fixed `Lantern/` folder. `data_dir` is then an ordinary local folder with the iCloud layout, so the engine above is unchanged; the transport moves bytes, never parses a log, and applies the same read caps before fetching. Own files go up only and stop on a remote change made by another install; other files are compared three ways against a last-synced record kept in the local app folder. Uploads are atomic (temporary name, then `MOVE`), downloads land by rename and resume with `Range`. Details and the pacing constants: [`docs/impls/webdav-transport.md`](../impls/webdav-transport.md). Not yet started by the app (sign-in and wiring come with the settings screen).
+
 ## 6. Boot sequence
 
 ```

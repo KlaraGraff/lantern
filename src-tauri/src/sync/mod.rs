@@ -18,6 +18,7 @@ pub mod log;
 pub mod merge;
 pub mod migration;
 pub mod peers;
+pub mod remote;
 pub mod replay;
 pub mod snapshot;
 pub mod validation;
