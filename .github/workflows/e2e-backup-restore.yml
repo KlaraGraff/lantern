@@ -8,6 +8,8 @@ name: E2E backup and restore
 # swap has to get past the old process still holding the database file.
 on:
   workflow_dispatch:
+  # release-candidate.yml runs this as one row of its table.
+  workflow_call:
   pull_request:
     paths:
       - .github/workflows/e2e-backup-restore.yml
