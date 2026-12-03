@@ -38,12 +38,13 @@ jobs:
         with:
           workspaces: src-tauri -> target
           shared-key: e2e-ios
+          cache-on-failure: true
       - name: Build the lib test binary for the Simulator
         working-directory: src-tauri
         run: |
           start=$SECONDS
           bin=$(cargo test --release --lib --no-run --target aarch64-apple-ios-sim --message-format=json \
-            | jq -r 'select(.reason == "compiler-artifact" and .profile.test == true and .target.kind == ["lib"]) | .executable' \
+            | jq -r 'select(.reason == "compiler-artifact" and .profile.test == true and .executable != null and (.target.kind | index("rlib") or index("lib"))) | .executable' \
             | grep -v null | tail -1)
           echo "build took $((SECONDS - start))s: $bin"
           [ -x "$bin" ] || { echo "no test binary"; exit 1; }
