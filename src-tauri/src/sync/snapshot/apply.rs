@@ -214,10 +214,6 @@ impl Snapshot {
                 "SYNC_SNAPSHOT_CUSTOM_FONT_INVALID".to_string(),
             ));
         }
-        for (id, font) in &self.state.custom_fonts {
-            validation::validate_entity_id(id)?;
-            validation::validate_font_path(&format!("imported-fonts/{}", font.file_name))?;
-        }
         let snapshot_id = self
             .id
             .parse::<Ulid>()
@@ -663,6 +659,14 @@ impl Snapshot {
             insert_chat_message(tx, id, row)?;
         }
         for (id, row) in &self.state.custom_fonts {
+            // A row that fails the font check is left out on its own rather
+            // than refusing the whole snapshot: refused, the snapshot would
+            // hold back every change from that peer over one font it cannot
+            // use anyway. This build never writes such a row (`dump_state`).
+            if let Err(e) = validation::validate_custom_font(id, &row.file_name) {
+                ::log::warn!("sync: leaving out custom font {id} from a peer snapshot: {e}");
+                continue;
+            }
             if merge::is_tombstoned(tx, merge::entity::CUSTOM_FONT, id)? {
                 continue;
             }
@@ -2043,6 +2047,10 @@ pub(super) fn dump_state(conn: &Connection) -> AppResult<SnapshotState> {
     })?;
     for row in rows {
         let (id, font) = row?;
+        // Never write a row a peer would refuse (`validate_custom_font`).
+        if validation::validate_custom_font(&id, &font.file_name).is_err() {
+            continue;
+        }
         state.custom_fonts.insert(id, font);
     }
     drop(stmt);

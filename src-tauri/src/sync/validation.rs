@@ -536,9 +536,23 @@ pub fn validate_event(event: &Event, expected_device: &str) -> AppResult<()> {
             // `vocab.list_status.set`, which carries the same column under the
             // same silence.
         }
+        EventBody::CustomFontUpsert(payload) => {
+            validate_custom_font(&payload.id, &payload.file_name)?;
+        }
+        EventBody::CustomFontDelete { id } => validate_entity_id(id)?,
         _ => {}
     }
     Ok(())
+}
+
+/// The one check for a custom font row, on every path that carries one: a
+/// peer's `custom_font.upsert`, a peer's snapshot, and the snapshot this
+/// device writes. Events and snapshots used to check different things (only
+/// the snapshot looked at the file name), so a font row an event let in made
+/// every later snapshot of the device that took it unreadable for its peers.
+pub fn validate_custom_font(id: &str, file_name: &str) -> AppResult<()> {
+    validate_entity_id(id)?;
+    validate_font_path(&format!("imported-fonts/{file_name}"))
 }
 
 pub(crate) fn validate_book_asset_payload(payload: &BookAssetPayload) -> AppResult<()> {
