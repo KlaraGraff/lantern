@@ -66,6 +66,8 @@
   const main = async () => {
     try {
       if (window.location.pathname.startsWith("/reader")) return;
+      // The Android probe (scripts/e2e-android-probe.js) runs its part first.
+      if (window.__lanternBeforeSmoke) await window.__lanternBeforeSmoke.catch(() => {});
       await log("START");
       report.notes.viewport = { width: innerWidth, height: innerHeight, dpr: devicePixelRatio };
       report.notes.userAgent = navigator.userAgent;
@@ -299,6 +301,11 @@
     const count = Math.ceil(text.length / size);
     for (let index = 0; index < count; index += 1) {
       await log(`RESULT ${index + 1}/${count} ${text.slice(index * size, (index + 1) * size)}`);
+    }
+    if (window.__lanternAfterSmoke) {
+      const books = await invoke("list_books", { limit: 20 }).catch(() => null);
+      const pride = books?.books.find((book) => /pride/i.test(book.title));
+      await window.__lanternAfterSmoke(pride?.id ?? null);
     }
     await log(report.failures.length ? "DONE FAIL" : "DONE PASS");
   };

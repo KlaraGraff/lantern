@@ -1,4 +1,6 @@
 mod ai;
+#[cfg(target_os = "android")]
+mod android_tls;
 mod background_jobs;
 mod backup;
 mod calibration;
@@ -107,7 +109,12 @@ pub(crate) fn resolve_log_dir() -> PathBuf {
     {
         env_dir("LOCALAPPDATA").join(identifier).join("logs")
     }
-    #[cfg(all(unix, not(target_vendor = "apple")))]
+    #[cfg(target_os = "android")]
+    {
+        let _ = identifier;
+        android_data_dir().join("logs")
+    }
+    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
     {
         xdg_data_home().join(identifier).join("logs")
     }
@@ -127,7 +134,25 @@ fn env_dir(key: &str) -> PathBuf {
         .unwrap_or_else(std::env::temp_dir)
 }
 
-#[cfg(all(unix, not(target_vendor = "apple")))]
+/// Android sets no `HOME`, so the desktop arm would land in `temp_dir()`
+/// (`/data/local/tmp`, not writable by apps). The app's private data dir is
+/// `/data/data/<package>`, the same directory `app.path().app_data_dir()`
+/// returns there; the package name comes from the process name.
+#[cfg(target_os = "android")]
+fn android_data_dir() -> PathBuf {
+    let package = std::fs::read("/proc/self/cmdline")
+        .ok()
+        .and_then(|raw| {
+            let name = raw.split(|b| *b == 0).next()?.to_vec();
+            let name = String::from_utf8(name).ok()?;
+            let name = name.split(':').next()?.to_string();
+            (!name.is_empty()).then_some(name)
+        })
+        .unwrap_or_else(|| "com.klaragraff.lantern".to_string());
+    PathBuf::from("/data/data").join(package)
+}
+
+#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 fn xdg_data_home() -> PathBuf {
     std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
@@ -167,7 +192,12 @@ pub(crate) fn resolve_app_data_dir() -> PathBuf {
     {
         env_dir("APPDATA").join(identifier)
     }
-    #[cfg(all(unix, not(target_vendor = "apple")))]
+    #[cfg(target_os = "android")]
+    {
+        let _ = identifier;
+        android_data_dir()
+    }
+    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
     {
         xdg_data_home().join(identifier)
     }
@@ -570,12 +600,17 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            #[cfg(target_os = "android")]
+            android_tls::init();
             let local_dir = {
                 let base = app
                     .path()
                     .app_data_dir()
                     .expect("failed to resolve app data dir");
-                if cfg!(debug_assertions) {
+                // Android: app_data_dir() is the package's own private dir
+                // (/data/user/0/<package>); a sibling `-dev` dir is outside the
+                // sandbox and creating it fails the launch.
+                if cfg!(debug_assertions) && !cfg!(target_os = "android") {
                     base.with_file_name("com.klaragraff.lantern-dev")
                 } else {
                     base

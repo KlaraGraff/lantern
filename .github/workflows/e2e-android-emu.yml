@@ -1,0 +1,210 @@
+name: E2E Android Emulator (probe)
+
+# Android probe (package 0): how far the app gets on Android today. Builds a
+# CI-only x86_64 APK with scripts/e2e-android-probe.js and the iOS smoke driver
+# inside, seeds a public-domain book, and runs it on emulators from old to new
+# system images (old images carry old system WebViews). Never gates anything:
+# every emulator job records what breaks and uploads it as an artifact.
+#
+# Caches (keys = OS + lock file hash, with restore-keys):
+#   - Rust deps + target for the Android lib: rust-cache, shared key
+#     `e2e-android`; for the host seeding test: shared key `e2e-android-host`;
+#   - npm's download cache: setup-node, keyed by package-lock.json;
+#   - Gradle: setup-java `cache: gradle`, keyed by the Gradle files;
+#   - apt packages for the host test: cache-apt-pkgs-action;
+#   - emulator system images + AVD snapshot: actions/cache per API level;
+#   - the test book: .github/actions/test-assets.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - claude/project-thread-ye98xv
+    paths:
+      - .github/workflows/e2e-android-emu.yml
+      - scripts/e2e-android-*
+      - scripts/e2e-ios-smoke-driver.js
+      - src-tauri/**
+      - src/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-android-emu-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LANG: en_US.UTF-8
+  LC_ALL: en_US.UTF-8
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            src-tauri/gen/android/**/*.gradle*
+            src-tauri/gen/android/**/gradle-wrapper.properties
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: e2e-android
+      - run: npm ci
+      # CI-only: debuggable so `run-as` reaches the app's data directory.
+      - name: Make the release build debuggable (CI only)
+        run: |
+          sed -i 's/getByName("release") {/getByName("release") {\n            isDebuggable = true/' src-tauri/gen/android/app/build.gradle.kts
+          grep -n -A2 'getByName("release")' src-tauri/gen/android/app/build.gradle.kts
+      - name: Build the x86_64 APK with the probe
+        env:
+          NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: |
+          echo "e2e: NDK $NDK_HOME"
+          echo '{"build":{"beforeBuildCommand":"npm run build && node scripts/e2e-android-inject.mjs"}}' > "$RUNNER_TEMP/e2e.conf.json"
+          start=$SECONDS
+          npx tauri android build --apk --target x86_64 --ci --config "$RUNNER_TEMP/e2e.conf.json" 2>&1 | tee "$RUNNER_TEMP/build.log"
+          status=${PIPESTATUS[0]}
+          echo "e2e: Android build took $((SECONDS - start))s, exit $status"
+          exit $status
+      - name: Sign with a throwaway key
+        run: |
+          unsigned=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)
+          echo "e2e: built $unsigned ($(du -h "$unsigned" | cut -f1))"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          keytool -genkeypair -keystore "$RUNNER_TEMP/ci.jks" -storepass android -keypass android \
+            -alias ci -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Lantern CI" >/dev/null
+          mkdir -p "$RUNNER_TEMP/apk"
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/ci.jks" --ks-pass pass:android --out "$RUNNER_TEMP/apk/lantern-x86_64.apk" "$unsigned"
+          "$tools/apksigner" verify "$RUNNER_TEMP/apk/lantern-x86_64.apk"
+          ls -la "$RUNNER_TEMP/apk"
+          unzip -l "$RUNNER_TEMP/apk/lantern-x86_64.apk" | grep -E '\.so$|classes' || true
+      - if: always()
+        name: Keep the build log
+        run: cp "$RUNNER_TEMP/build.log" "$RUNNER_TEMP/apk/" 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: ${{ runner.temp }}/apk
+
+  seed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: e2e-android-host
+      - uses: awalsh128/cache-apt-pkgs-action@v1.6.0
+        timeout-minutes: 5
+        with:
+          packages: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+          version: 1.0
+      - uses: ./.github/actions/test-assets
+        id: assets
+      # The same seeding the iOS check uses; the paths in the database are
+      # relative, so the directory can be copied into the app as it is.
+      - name: Seed a library on the host
+        working-directory: src-tauri
+        run: |
+          mkdir -p "$RUNNER_TEMP/seed" "$RUNNER_TEMP/seed-out"
+          LANTERN_E2E_DIR="$RUNNER_TEMP/seed" LANTERN_E2E_OUT="$RUNNER_TEMP/seed-out" \
+            LANTERN_E2E_EPUB="${{ steps.assets.outputs.dir }}/pride.epub" LANTERN_E2E_AI_URL="http://127.0.0.1:4891" \
+            cargo test --lib -- --ignored --exact --nocapture commands::ai::learning_card::tests::e2e_dock_morph_phase
+          find "$RUNNER_TEMP/seed" -type f | head -50
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-seed
+          path: ${{ runner.temp }}/seed
+
+  emulator:
+    needs: [build, seed]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Low tier everywhere (2 cores, 2 GB); one mid-tier run on the newest.
+          - { api: 24, cores: 2, ram: 2048M, tier: low }
+          - { api: 26, cores: 2, ram: 2048M, tier: low }
+          - { api: 28, cores: 2, ram: 2048M, tier: low }
+          - { api: 29, cores: 2, ram: 2048M, tier: low }
+          - { api: 30, cores: 2, ram: 2048M, tier: low }
+          - { api: 31, cores: 2, ram: 2048M, tier: low }
+          - { api: 33, cores: 2, ram: 2048M, tier: low }
+          - { api: 35, cores: 2, ram: 2048M, tier: low }
+          - { api: 35, cores: 4, ram: 4096M, tier: mid }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: ./.github/actions/test-assets
+        id: assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: ${{ runner.temp }}/apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-seed
+          path: ${{ runner.temp }}/seed
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: AVD cache
+        uses: actions/cache@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-${{ runner.os }}-${{ matrix.api }}-google_apis-x86_64-${{ matrix.cores }}c-${{ matrix.ram }}-v1
+      - name: Create the AVD snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          cores: ${{ matrix.cores }}
+          ram-size: ${{ matrix.ram }}
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: echo "AVD snapshot created"
+      - name: Run the probe
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          cores: ${{ matrix.cores }}
+          ram-size: ${{ matrix.ram }}
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash scripts/e2e-android-smoke.sh "$RUNNER_TEMP/apk/lantern-x86_64.apk" "$RUNNER_TEMP/seed" "${{ steps.assets.outputs.dir }}/pride.epub" "$RUNNER_TEMP/e2e-android"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-android-api${{ matrix.api }}-${{ matrix.tier }}
+          path: ${{ runner.temp }}/e2e-android
