@@ -494,3 +494,23 @@ test("two hundred and fifty random changes on a real chapter always read like a 
   assert.ok(outcomes.delta > 150, `most steps are incremental (${JSON.stringify(outcomes)})`);
   assert.ok(outcomes.full > 1, "and the big swings fall back to a whole paint");
 });
+
+test("a chapter's first paint does not look for marks it cannot have", () => {
+  const doc = chapter("Pride and prejudice; pride again.");
+  let queries = 0;
+  const query = doc.querySelectorAll.bind(doc);
+  doc.querySelectorAll = (selector: string) => { queries += 1; return query(selector); };
+  sync(doc, ["pride"], new Set());
+  assert.equal(queries, 0);
+});
+
+test("a sync after a whole paint by applyWordMarks starts over and leaves no double marks", () => {
+  const build = () => chapter("Pride and prejudice; pride again.", "The quay, the Quay.");
+  const doc = build();
+  const none = new Set<string>();
+  applyWordMarks(doc as unknown as Document, ["pride"], "test-marks", undefined, undefined, "color: red");
+  assert.equal(sync(doc, ["pride", "quay"], none), "full");
+  assert.equal(html(doc.body), wholePaint(build, ["pride", "quay"], none));
+  assert.equal(sync(doc, ["quay"], none), "delta");
+  assert.equal(html(doc.body), wholePaint(build, ["quay"], none));
+});

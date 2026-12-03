@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
+type FakeStyle = {
+  setProperty(name: string, value: string): void;
+  getPropertyValue(name: string): string;
+  removeProperty(name: string): string;
+};
 import {
   PASSIVE_VOCAB_DEFAULT_LIMIT,
   clampPassiveVocabLimit,
@@ -35,7 +41,7 @@ function createFakeDoc(options: { innerWidth?: number; innerHeight?: number } = 
   class FakeElement {
     tagName: string;
     attributes = new Map<string, string>();
-    style: Record<string, string> & { setProperty(name: string, value: string): void };
+    style: Record<string, string> & FakeStyle;
     id = "";
     className = "";
     textContent = "";
@@ -45,8 +51,10 @@ function createFakeDoc(options: { innerWidth?: number; innerHeight?: number } = 
     childNodes: FakeElement[] = [];
     constructor(tagName: string) {
       this.tagName = tagName;
-      const style = {} as Record<string, string> & { setProperty(name: string, value: string): void };
+      const style = {} as Record<string, string> & FakeStyle;
       style.setProperty = (name, value) => { style[name] = value; };
+      style.getPropertyValue = (name) => style[name] ?? "";
+      style.removeProperty = (name) => { const was = style[name] ?? ""; delete style[name]; return was; };
       this.style = style;
       allElements.push(this);
     }

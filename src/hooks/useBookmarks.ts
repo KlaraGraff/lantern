@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useReaderMarkData } from "../pages/reader/mark-store-context";
 
 export interface Highlight {
   id: string;
@@ -24,11 +25,22 @@ function notifyHighlightChanged(bookId: string) {
  * them. See `ReaderNotesPanel`.
  */
 export function useHighlights(bookId: string) {
+  // Inside the reader, its mark store holds the list and keeps it current
+  // (it listens for `highlight-changed` itself); only elsewhere is it read here.
+  const marks = useReaderMarkData(bookId);
+  const followed = marks.followed;
+  const markStore = marks.store;
   const [snapshot, setSnapshot] = useState<{ bookId: string; highlights: Highlight[] }>({ bookId, highlights: [] });
   const requestRef = useRef({ bookId, disposed: false, revision: 0 });
-  const highlights = snapshot.bookId === bookId ? snapshot.highlights : [];
+  const highlights = followed
+    ? marks.data?.highlights ?? []
+    : snapshot.bookId === bookId ? snapshot.highlights : [];
 
   const refresh = useCallback(async () => {
+    if (followed) {
+      await markStore?.reloadHighlights();
+      return;
+    }
     const request = requestRef.current;
     if (request.disposed || request.bookId !== bookId) return;
     const revision = ++request.revision;
@@ -40,9 +52,10 @@ export function useHighlights(bookId: string) {
     } catch (err) {
       if (!request.disposed && revision === request.revision) console.error("Failed to load highlights:", err);
     }
-  }, [bookId]);
+  }, [bookId, followed, markStore]);
 
   useEffect(() => {
+    if (followed) return;
     const request = requestRef.current;
     request.bookId = bookId;
     request.disposed = false;
@@ -57,7 +70,7 @@ export function useHighlights(bookId: string) {
       request.revision += 1;
       window.removeEventListener("highlight-changed", changed);
     };
-  }, [bookId, refresh]);
+  }, [bookId, followed, refresh]);
 
   const add = useCallback(
     async (cfiRange: string, color?: string, textContent?: string) => {

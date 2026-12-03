@@ -51,3 +51,30 @@ turn or repaint must not leave Ranges behind. `paginator.js`'s
 keep it that way when updating Foliate. Lantern's own word marks follow the
 same rule (`src/components/reader-interaction.ts`), and the reader's
 performance probe counts Ranges per lookup and per page turn.
+
+## Overlay after Lantern's word layers
+
+Word marks and glosses wrap words in elements of the section document. Two
+things in the overlay go stale when they do, and `Overlayer#repair` (called by
+the reader once per paint, after its last write, only when a layer wrote) puts
+both right:
+
+- A live Range whose boundary sat in a text node that a wrapper moved collapses
+  onto the wrapper's edge, and its annotation draws nothing. `view.js` hands
+  `Overlayer#add` a `reanchor` callback (the annotation's CFI resolved again);
+  `repair` re-resolves exactly the ranges whose text no longer matches what
+  they held when added.
+- A gloss that came or went changes line heights, so every annotation below it
+  moved. `repair` therefore ends with `redraw`.
+
+`redraw` measures every range before it draws any of them: measuring between
+two SVG appends made each measurement lay the page out again, one layout per
+annotation.
+
+## Relocation after a relayout
+
+A relayout of the open section (a font, a gloss) makes the paginator scroll
+back to its anchor, which used to emit `relocate` every time. When that leaves
+the same text on the same page of the same section, `#afterScroll` now emits
+nothing: no reading position is saved again and the reading-behaviour screen is
+not closed and reopened. A relayout that does move the reader still relocates.

@@ -906,12 +906,10 @@ pub(crate) fn set_lookup_occurrence_mark_inner(
         &display_word,
         location,
     )?;
-    let timestamp = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    let mut created_at = timestamp;
-    sync.with_tx(db, timestamp, |tx, events| {
+    let (created_at, timestamp) = sync.with_tx_now(db, |tx, timestamp, events| {
         require_book(tx, book_id)?;
-        created_at = tx
+        let created_at = tx
             .query_row(
                 "SELECT created_at FROM lookup_occurrence_marks
                  WHERE book_id = ?1 AND location = ?2",
@@ -952,7 +950,7 @@ pub(crate) fn set_lookup_occurrence_mark_inner(
                 created_at,
             },
         ));
-        Ok(())
+        Ok((created_at, timestamp))
     })?;
     let fade = lookup_mark_fade(&db.reader(), book_id, &normalized_word)?;
     Ok(LookupOccurrenceMark {

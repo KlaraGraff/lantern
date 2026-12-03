@@ -1219,16 +1219,31 @@ export const FIXTURES: Record<string, Fixture> = {
     syncEnabled: new URLSearchParams(location.search).get("sync") === "1",
   }),
   reset_all_data: null,
-  sync_status: {
-    enabled: false,
-    available: true,
-    sync_enabled: false,
-    shared_dir: null,
-    device_uuid: "harness-device",
-    device_name: "Harness Mac",
-    peers: [],
-    pending_events: 0,
-    last_replay_at: null,
+  /**
+   * `?sync=ok|too_large|compaction_failed` turns sync on and shows the sync
+   * data row and, for the two paused states, the notice (package 11).
+   */
+  sync_status: () => {
+    const state = new URLSearchParams(location.search).get("sync");
+    const on = state === "ok" || state === "too_large" || state === "compaction_failed";
+    const MB = 1024 * 1024;
+    return {
+      enabled: on,
+      available: true,
+      sync_enabled: on,
+      shared_dir: on ? "~/Library/Mobile Documents/iCloud~com~lantern/Documents" : null,
+      device_uuid: "harness-device",
+      device_name: "Harness Mac",
+      peers: on
+        ? [{ device_uuid: "harness-phone", name: "iPhone", platform: "ios", app_version: "3.3.0",
+             max_event_schema: 1, last_seen: Date.now() - 120_000, pending_events: 0 }]
+        : [],
+      pending_events: state === "too_large" ? 37 : state === "compaction_failed" ? 5 : 0,
+      last_replay_at: on ? Date.now() - 60_000 : null,
+      upload_paused: state === "too_large" || state === "compaction_failed" ? state : null,
+      sync_data_bytes: on ? (state === "too_large" ? 70.2 * MB : 17.8 * MB) : null,
+      sync_data_limit_bytes: 64 * MB,
+    };
   },
   /**
    * MCP 那一节读的是 `McpIntegrationStatus`（`commands/mcp.rs`）：哪个客户端已经

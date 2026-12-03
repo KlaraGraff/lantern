@@ -425,7 +425,10 @@ export class View extends HTMLElement {
             overlayer.remove(value)
             if (!remove) {
                 const range = doc ? anchor(doc) : anchor
-                const draw = (func, opts) => overlayer.add(value, range, func, opts)
+                // LANTERN: the anchor lets the overlayer re-resolve a range
+                // that a word-wrapping layer collapsed (Overlayer#repair).
+                const draw = (func, opts) => overlayer.add(value, range, func, opts,
+                    doc ? () => anchor(doc) : undefined)
                 this.#emit('draw-annotation', { draw, annotation, doc, range })
             }
         }

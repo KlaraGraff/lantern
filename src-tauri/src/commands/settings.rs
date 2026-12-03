@@ -283,7 +283,7 @@ pub fn set_settings_bulk(
 /// never reach the log at all, so the event stream stays clean rather than being
 /// filtered on read.
 ///
-/// The clock is `next_logical_timestamp`, not `Utc::now`, and that matters now
+/// The clock is the writer's logical clock (`with_tx_now`), not `Utc::now`, and that matters now
 /// that a global setting can be deleted: the delete stamps a tombstone from the
 /// logical clock, which is `max(wall_clock, previous + 1)` and so can run ahead
 /// of the wall clock. A write taking the raw wall clock could land *behind* a
@@ -299,9 +299,8 @@ fn set_settings_bulk_inner(
         ));
     }
 
-    let now = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         for (key, value) in settings {
             set_global_setting_in_tx(tx, events, key, value, now, &device)?;
         }
@@ -686,8 +685,7 @@ pub(crate) fn do_delete_book_settings(
     sync: &SyncWriter,
 ) -> AppResult<HashMap<String, String>> {
     validate_reader_book_keys(keys)?;
-    let now = sync.next_logical_timestamp();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         let mut deleted = HashMap::new();
         for key in keys {
             if let Some(value) = delete_book_setting_in_tx(tx, events, book_id, key, now)? {
@@ -776,9 +774,8 @@ pub(crate) fn do_promote_book_settings_to_global(
     db: &Db,
     sync: &SyncWriter,
 ) -> AppResult<ReaderSettingsPromotion> {
-    let now = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         let mut stmt =
             tx.prepare("SELECT key, value FROM book_settings WHERE book_id = ?1 ORDER BY key")?;
         let rows = stmt
@@ -874,9 +871,8 @@ pub(crate) fn do_undo_promote_book_settings(
             .collect::<Vec<_>>(),
     )?;
 
-    let now = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         for (global_key, previous) in &undo.globals {
             let Some(value) = previous else {
                 // No row before the promotion, so undo removes the row rather
@@ -923,9 +919,8 @@ pub(crate) fn do_set_book_settings_bulk(
     db: &Db,
     sync: &SyncWriter,
 ) -> AppResult<()> {
-    let now = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         for (key, value) in settings {
             set_book_setting_in_tx(tx, events, book_id, key, value, now, &device)?;
         }

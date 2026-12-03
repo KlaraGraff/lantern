@@ -110,9 +110,8 @@ pub(crate) fn save_note_inner(
         content,
         &content_format,
     )?;
-    let timestamp = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, timestamp, |tx, events| {
+    sync.with_tx_now(db, |tx, timestamp, events| {
         if merge::is_tombstoned(tx, entity::NOTE, &id)? {
             return Err(AppError::Other("NOTE_ALREADY_DELETED".to_string()));
         }
@@ -173,8 +172,7 @@ pub(crate) fn save_note_inner(
 }
 
 pub(crate) fn delete_notes_inner(ids: &[String], db: &Db, sync: &SyncWriter) -> AppResult<usize> {
-    let timestamp = sync.next_logical_timestamp();
-    sync.with_tx(db, timestamp, |tx, events| {
+    sync.with_tx_now(db, |tx, timestamp, events| {
         let mut deleted = 0;
         for id in ids {
             validate_entity_id(id)?;

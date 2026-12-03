@@ -160,7 +160,6 @@ pub(crate) fn do_import_epub(file_path: &str, db: &Db, sync: &SyncWriter) -> App
         metadata.cover_data,
         db,
         sync,
-        now,
         LocalOnlyColumns {
             language: metadata.language.as_deref(),
             original_title: Some(original_title.as_str()),
@@ -240,7 +239,7 @@ pub(crate) fn do_import_text(
     // Plain text/markdown/html sources have no embedded title/author/language
     // metadata to read, so this import leaves the new original_*/language
     // columns NULL rather than manufacturing a baseline that isn't real.
-    do_insert_book(&mut book, None, db, sync, now, LocalOnlyColumns::default())?;
+    do_insert_book(&mut book, None, db, sync, LocalOnlyColumns::default())?;
     cleanup.commit();
     Ok(book)
 }
@@ -332,7 +331,7 @@ fn do_import_native(
     // read, and any MOBI→EPUB conversion happens later on a background
     // thread (see convert_prepare.rs) — no EPUB exists yet at this point to
     // pull dc:title/dc:creator/dc:language from. Left NULL/file-stem for now.
-    do_insert_book(&mut book, None, db, sync, now, LocalOnlyColumns::default())?;
+    do_insert_book(&mut book, None, db, sync, LocalOnlyColumns::default())?;
     cleanup.commit();
     Ok(book)
 }
@@ -410,7 +409,6 @@ pub(crate) fn do_import_pdf(file_path: &str, db: &Db, sync: &SyncWriter) -> AppR
         extracted.cover,
         db,
         sync,
-        now,
         LocalOnlyColumns::default(),
     )?;
     cleanup.commit();
@@ -446,7 +444,6 @@ fn do_insert_book(
     cover_bytes: Option<Vec<u8>>,
     db: &Db,
     sync: &SyncWriter,
-    now: i64,
     local: LocalOnlyColumns<'_>,
 ) -> AppResult<()> {
     let cover_bytes = cover_bytes
@@ -455,7 +452,10 @@ fn do_insert_book(
     let cover_bytes = cover_bytes.as_deref();
     let device = sync.self_device().to_string();
     let cover_path = cover_bytes.map(|bytes| crate::sync::covers::relative_path(&book.id, bytes));
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
+        // The row's clock is the timestamp taken under the write lock, like
+        // every other synced write; `created_at` stays the import time.
+        book.updated_at = now;
         tx.execute(
             "INSERT INTO books (id, title, author, description, cover_path, file_path, format, source_format, render_format, source_file_path, source_sha256, conversion_version, preparation_state, preparation_error, genre, pages, status, progress, current_cfi, created_at, updated_at, updated_by_device, cover_data, language, original_title, original_author)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)",

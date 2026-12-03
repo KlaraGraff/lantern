@@ -756,10 +756,9 @@ pub(crate) fn set_definition(
     sync: &SyncWriter,
     id: &str,
     definition: &str,
-    now: i64,
 ) -> AppResult<bool> {
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         let Some((current, explanation)) = tx
             .query_row_cached(
                 "SELECT definition, context_explanation FROM vocab_words WHERE id = ?1",
@@ -845,11 +844,10 @@ pub(crate) fn set_card(
     definition: &str,
     context_explanation: Option<String>,
     card_snapshot: Option<String>,
-    now: i64,
 ) -> AppResult<bool> {
     let device = sync.self_device().to_string();
     let card_snapshot = clamp_card_snapshot(card_snapshot);
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         let updated = tx.execute_cached(
             "UPDATE vocab_words
              SET definition = ?1,
@@ -919,16 +917,7 @@ pub(crate) fn update_vocab_card_inner(
             "VOCAB_CARD_DEFINITION_EMPTY".to_string(),
         ));
     }
-    let now = chrono::Utc::now().timestamp_millis();
-    if !set_card(
-        db,
-        sync,
-        id,
-        definition,
-        context_explanation,
-        card_snapshot,
-        now,
-    )? {
+    if !set_card(db, sync, id, definition, context_explanation, card_snapshot)? {
         return Err(crate::error::AppError::Other(
             "VOCAB_WORD_NOT_FOUND".to_string(),
         ));
@@ -987,7 +976,6 @@ pub(crate) fn add_vocab_word_inner(
     sync: &SyncWriter,
 ) -> AppResult<VocabWord> {
     let id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().timestamp_millis();
     let device = sync.self_device().to_string();
     let card_snapshot = clamp_card_snapshot(card_snapshot);
     let source = source.unwrap_or_else(default_source);
@@ -999,7 +987,7 @@ pub(crate) fn add_vocab_word_inner(
     // unique index on (book_id, word) — the conn mutex serializes the
     // whole tx, so the second writer's check sees the first writer's
     // committed row.
-    let vocab = sync.with_tx(db, now, |tx, events| {
+    let vocab = sync.with_tx_now(db, |tx, now, events| {
         let existing: Option<VocabWord> = if book_id.is_some() {
             let mut stmt = tx.prepare(&format!(
                 "SELECT {SELECT_COLS} FROM vocab_words WHERE book_id IS ?1 AND word = ?2 COLLATE NOCASE LIMIT 1"
@@ -1365,8 +1353,7 @@ pub fn remove_vocab_word(
 /// `merge::apply_vocab_add` and the snapshot vocab loop both gate on exactly
 /// that row and nothing else.
 pub(crate) fn remove_vocab_word_inner(id: &str, db: &Db, sync: &SyncWriter) -> AppResult<()> {
-    let now = sync.next_logical_timestamp();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         tx.execute_cached("DELETE FROM vocab_words WHERE id = ?1", params![id])?;
         insert_tombstone(tx, entity::VOCAB, id, now)?;
         events.push(EventBody::VocabDelete { id: id.to_string() });
@@ -1521,9 +1508,8 @@ pub(crate) fn record_vocab_review_inner(
     db: &Db,
     sync: &SyncWriter,
 ) -> AppResult<VocabWord> {
-    let now = chrono::Utc::now().timestamp_millis();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         record_vocab_review_in_tx(tx, events, id, rating, now, &device)
     })
 }
@@ -1769,9 +1755,8 @@ pub(crate) fn update_vocab_mastery_inner(
     sync: &SyncWriter,
 ) -> AppResult<()> {
     validate_mastery(mastery)?;
-    let now = chrono::Utc::now().timestamp_millis();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         // Read the tier first: once the UPDATE lands, the value this
         // transition came *from* is gone, and the timeline needs both ends.
         let previous_mastery = tx
@@ -2160,9 +2145,8 @@ pub(crate) fn do_import_vocab_backup(
         });
     }
 
-    let timestamp = Utc::now().timestamp_millis();
     let device = sync.self_device().to_string();
-    let (imported, replaced, skipped) = sync.with_tx(db, timestamp, |tx, events| {
+    let (imported, replaced, skipped) = sync.with_tx_now(db, |tx, timestamp, events| {
         let mut imported = 0;
         let mut replaced = 0;
         let mut skipped = preview.invalid_rows + preview.duplicate_rows + preview.missing_books;
@@ -2305,8 +2289,7 @@ pub(crate) fn delete_vocab_words_inner(
     if ids.is_empty() {
         return Ok(0);
     }
-    let timestamp = sync.next_logical_timestamp();
-    sync.with_tx(db, timestamp, |tx, events| {
+    sync.with_tx_now(db, |tx, timestamp, events| {
         let mut deleted = 0;
         for id in ids {
             if tx.execute_cached("DELETE FROM vocab_words WHERE id = ?1", params![id])? > 0 {
@@ -2344,9 +2327,8 @@ pub(crate) fn bulk_update_vocab_mastery_inner(
     if ids.is_empty() {
         return Ok(0);
     }
-    let timestamp = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, timestamp, |tx, events| {
+    sync.with_tx_now(db, |tx, timestamp, events| {
         let mut changed = 0;
         for id in ids {
             let found = tx

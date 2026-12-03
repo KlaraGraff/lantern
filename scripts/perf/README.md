@@ -66,10 +66,11 @@ it reaches the app through the harness's `__PERF_OVERRIDES__` hook
 | `live-ranges.cjs` | Does DOM mutation slow down with the number of live `Range` objects? |
 | `mark-unit-costs.cjs` | What do the pieces of word marking cost on their own? |
 | `marks.cjs <scenario>` | How long does one lookup, one window focus, one page turn, one chapter load block the page once a book has word-mark rules and vocabulary, and how many commands, Ranges and layouts does each cost? (WebKit: forced layouts and their call sites; `PROFILE=1` on Chromium: a CPU profile) |
-| `marks-equivalence.cjs [steps] [seed]` | Do incremental decorations end up where a whole-chapter install puts them? Two pages, one change sequence; exit 1 on a difference beyond screen boundaries (reported, not yet a limit) |
+| `marks-equivalence.cjs [steps] [seed]` | Do incremental decorations end up where a whole-chapter install puts them? Two pages, one change sequence; exit 1 on a difference beyond screen boundaries (a limit in `budgets.mjs`) |
 | `marks-profile.cjs <scenario>` | Where does that time go? (Chromium only; not in `run.sh`) |
 | `shelf.cjs` | 300 books: full-size covers inline, thumbnails inline, thumbnails by address (`file`, the app's path since #205) |
 | `open.cjs` | Launch to shelf, startup commands, click to readable, page turns |
+| `open-breakdown.cjs [runs]` | Where click-to-readable goes: each command, script fetch and `reader.open.*` milestone, median over runs (not in `run.sh`) |
 | `card.cjs` | Click on a word to the card appearing |
 | `switch.cjs` | Settings sections and home navigation, timed in the page from the action to the frame after the dialog appears |
 | `perf_probe.rs` | Import, index, difficulty, `list_books`, foreground write waits (and which call sites they waited behind), sync replay, batch import |
@@ -86,9 +87,10 @@ are each side's own `perf_probe.rs`. A `<ref>` older than #204 has no
 `__PERF_OVERRIDES__` hook, so the fixture-driven probes are meaningless against it.
 
 `budgets.mjs` holds the limits on counts from the marks probes (mark lists reloaded
-after a lookup or a focus, Ranges per page turn and per lookup); `run.sh frontend`
-fails when one is exceeded. Equivalence differences and WebKit forced layouts are
-printed beside them, not enforced.
+after a lookup or a focus, Ranges per page turn and per lookup), on opening a book
+(backend commands, each mark list read once) and on decoration equivalence (no
+difference beyond screen boundaries); `run.sh frontend` fails when one is
+exceeded. WebKit forced layouts are printed beside them, not enforced.
 
 `summary.mjs` reports per metric the median across runs, the range, and the change
 in percent. It marks **slower?** when the after median is more than 5% worse *and*

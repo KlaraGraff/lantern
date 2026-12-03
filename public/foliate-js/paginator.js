@@ -543,6 +543,7 @@ export class Paginator extends HTMLElement {
     #touchState
     #touchScrolled
     #lastVisibleRange
+    #lastRelocate
     constructor() {
         super()
         this.#root.innerHTML = `<style>
@@ -1117,12 +1118,27 @@ export class Paginator extends HTMLElement {
     }
     #afterScroll(reason) {
         const range = this.#getVisibleRange()
+        // LANTERN: a relayout of the open section (a gloss or a font that
+        // changed line heights) scrolls back to the anchor. When that leaves
+        // the same text on the same page, nothing moved: no relocate, so the
+        // reading position is not saved again and the screen being read is
+        // not closed and reopened.
+        const last = this.#lastVisibleRange
+        const unmoved = reason === 'anchor' && last && range
+            && this.#index === this.#lastRelocate?.index
+            && this.pages === this.#lastRelocate?.pages
+            && this.page === this.#lastRelocate?.page
+            && last.startContainer === range.startContainer
+            && last.startOffset === range.startOffset
+            && last.endContainer === range.endContainer
+            && last.endOffset === range.endOffset
         this.#lastVisibleRange = range
         // don't set new anchor if relocation was to scroll to anchor
         if (reason !== 'selection' && reason !== 'navigation' && reason !== 'anchor')
             this.#anchor = range
         else this.#justAnchored = true
 
+        if (unmoved) return
         const index = this.#index
         // LANTERN: no section is on screen yet, so there is nothing to relocate
         // to. `#display` assigns `#index` only after its promise resolves, but
@@ -1140,6 +1156,7 @@ export class Paginator extends HTMLElement {
             detail.fraction = (page - 1) / (pages - 2)
             detail.size = 1 / (pages - 2)
         }
+        this.#lastRelocate = { index, pages: this.pages, page: this.page }
         this.dispatchEvent(new CustomEvent('relocate', { detail }))
     }
     async #display(promise) {

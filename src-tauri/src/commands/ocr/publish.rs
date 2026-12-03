@@ -54,7 +54,7 @@ pub(crate) fn publish_verified_output(
     }
     fs::rename(&sidecar, &final_path)?;
 
-    let result = sync.with_tx(db, row.created_at, |tx, events| {
+    let result = sync.with_tx_now(db, |tx, now, events| {
         let asset = NewBookAsset {
             id: &asset_id,
             book_id: &row.book_id,
@@ -68,7 +68,7 @@ pub(crate) fn publish_verified_output(
             page_count: row.verified.page_count,
             supersedes_asset_id: row.supersedes_asset_id.as_deref(),
             created_at: row.created_at,
-            updated_at: row.created_at,
+            updated_at: now,
             updated_by_device: &row.updated_by_device,
         };
         insert_asset_in_transaction(tx, asset)?;
@@ -76,7 +76,7 @@ pub(crate) fn publish_verified_output(
             "INSERT INTO book_asset_local_state (
                  asset_id, availability, verified_at, error_code, updated_at
              ) VALUES (?1, 'available_verified', ?2, NULL, ?2)",
-            params![asset_id, row.created_at],
+            params![asset_id, now],
         )?;
         events.push(EventBody::BookAssetPublish(BookAssetPayload {
             id: asset_id.clone(),
@@ -94,7 +94,7 @@ pub(crate) fn publish_verified_output(
             page_count: row.verified.page_count,
             supersedes_asset_id: row.supersedes_asset_id.clone(),
             created_at: row.created_at,
-            updated_at: row.created_at,
+            updated_at: now,
             updated_by_device: row.updated_by_device.clone(),
         }));
         Ok(())

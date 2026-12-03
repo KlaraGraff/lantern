@@ -46,14 +46,37 @@ export class Overlayer {
     get element() {
         return this.#svg
     }
-    add(key, range, draw, options) {
+    // LANTERN: `reanchor` resolves the annotation's range again from its CFI;
+    // see `repair` below.
+    add(key, range, draw, options, reanchor) {
         if (this.#map.has(key)) this.remove(key)
         if (typeof range === 'function') range = range(this.#svg.getRootNode())
         const rects = range.getClientRects()
         const element = draw(rects, options)
         this.#svg.append(element)
-        this.#map.set(key, { range, draw, options, element, rects })
+        this.#map.set(key, { range, draw, options, element, rects, reanchor, text: range.toString() })
         if (!options?.search) this.redrawSearch()
+    }
+    // LANTERN: a layer that wraps words (word marks, glosses) moves text nodes
+    // into its wrappers, and a live Range whose boundary sat in a moved node
+    // collapses onto the wrapper's edge: the annotation then draws nothing.
+    // Wrapping never changes the text, so a range whose text changed is one
+    // that was damaged; only those are resolved again. Then everything is
+    // drawn again, because a gloss that came or went moves the lines around
+    // it. Reads layout: call once, after every write of the paint.
+    repair() {
+        let repaired = 0
+        for (const obj of this.#map.values()) {
+            if (!obj.reanchor || obj.range.toString() === obj.text) continue
+            let range
+            try { range = obj.reanchor() } catch { continue }
+            if (!range) continue
+            obj.range = range
+            obj.text = range.toString()
+            repaired++
+        }
+        this.redraw()
+        return repaired
     }
     remove(key) {
         if (!this.#map.has(key)) return
@@ -62,30 +85,25 @@ export class Overlayer {
         this.#map.delete(key)
         if (!search) this.redrawSearch()
     }
-    redraw() {
-        for (const obj of this.#map.values()) {
-            if (obj.options?.search) continue
-            const { range, draw, options, element } = obj
-            this.#svg.removeChild(element)
-            const rects = range.getClientRects()
-            const el = draw(rects, options)
-            this.#svg.append(el)
+    // LANTERN: every range is measured before anything is drawn. Measuring
+    // between two appends made each read lay the page out again (one layout
+    // per annotation); now a redraw costs at most one.
+    #redrawWhere(test) {
+        const objs = [...this.#map.values()].filter(test)
+        const rects = objs.map(obj => obj.range.getClientRects())
+        objs.forEach((obj, i) => {
+            const el = obj.draw(rects[i], obj.options)
+            this.#svg.replaceChild(el, obj.element)
             obj.element = el
-            obj.rects = rects
-        }
+            obj.rects = rects[i]
+        })
+    }
+    redraw() {
+        this.#redrawWhere(obj => !obj.options?.search)
         this.redrawSearch()
     }
     redrawSearch() {
-        for (const obj of this.#map.values()) {
-            if (!obj.options?.search) continue
-            const { range, draw, options, element } = obj
-            this.#svg.removeChild(element)
-            const rects = range.getClientRects()
-            const el = draw(rects, options)
-            this.#svg.append(el)
-            obj.element = el
-            obj.rects = rects
-        }
+        this.#redrawWhere(obj => obj.options?.search)
     }
     overlaps(rects, include) {
         for (const [key, obj] of this.#map) {

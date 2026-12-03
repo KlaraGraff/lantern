@@ -9,8 +9,6 @@
 // did not run is skipped, so PERF_PROBES subsets work.
 //
 // Reported but not a limit:
-//   - marks-equivalence differences beyond screen boundaries (gating once the
-//     gloss underline after a whole reinstall is fixed, package 5);
 //   - forced layouts of one lookup on WebKit (1 on the Mac; counted only with
 //     PERF_BROWSER=webkit, see the Mac handoff).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -22,6 +20,12 @@ const PAGE_TURN_RANGES = 2;
 const LOOKUP_RANGES = 10;
 // Same scenario on an ordinary and a huge chapter: a lookup must cost the same.
 const SAME_LOOKUP = ["marks-ordinary-300", "marks-huge-300"];
+// Opening a book (open.cjs, until 3 s after the reader is ready, diagnostics
+// excluded): 22 before the reader's panels and its first section followed the
+// mark store (2026-12-03), 18 after. It may only go down.
+const OPEN_CALLS = 18;
+// The lists the mark store reads for the whole reader: once per open.
+const OPEN_ONCE = ["list_highlights", "list_vocab_words", "list_word_marks", "list_word_mark_exceptions", "list_lookup_occurrence_marks", "list_notes"];
 
 const dir = process.argv[2];
 if (!dir) {
@@ -73,14 +77,34 @@ if (SAME_LOOKUP.every((p) => lookupRanges.has(p))) {
   check(SAME_LOOKUP.join(" / "), "a lookup creates as many Ranges in a huge chapter as in an ordinary one", x === y, `${x} / ${y}`);
 }
 
-for (const r of results) console.log(`${r.ok ? "ok  " : "OVER"} ${r.probe}: ${r.what} (${r.detail})`);
+const openLog = join(dir, "open.txt");
+if (existsSync(openLog)) {
+  const line = lines(readFileSync(openLog, "utf8"), "non-diag calls:")[0];
+  if (line) {
+    const calls = Object.fromEntries(line.slice("non-diag calls:".length).split(", ").map((e) => e.trim()).filter(Boolean).map((e) => {
+      const [name, n] = e.split("×");
+      return [name, Number(n)];
+    }));
+    const total = Object.values(calls).reduce((a, b) => a + b, 0);
+    check("open", `opening a book issues at most ${OPEN_CALLS} backend commands`, total <= OPEN_CALLS, `${total}`);
+    const twice = OPEN_ONCE.filter((c) => (calls[c] ?? 0) > 1).map((c) => `${c}×${calls[c]}`);
+    check("open", "opening a book reads each mark list once", twice.length === 0, twice.join(", ") || "each once");
+  }
+}
 
-const notes = [];
+// Incremental decorations end where a whole-chapter install puts them: a gloss
+// may land on the neighbouring screen (its words' screens differ between the
+// two layouts), nothing else may differ.
 const eq = join(dir, "marks-equivalence.txt");
 if (existsSync(eq)) {
   const last = /compared (\d+) times over \d+ steps: (\d+) different beyond screen boundaries/.exec(readFileSync(eq, "utf8"));
-  notes.push(last ? `marks-equivalence: ${last[2]} of ${last[1]} comparisons differ beyond screen boundaries (reported, not a limit yet)` : "marks-equivalence: no result line (did it finish?)");
+  check("marks-equivalence", "incremental decorations match a whole install beyond screen boundaries",
+    Boolean(last) && last[2] === "0", last ? `${last[2]} of ${last[1]} comparisons differ` : "no result line (did it finish?)");
 }
+
+for (const r of results) console.log(`${r.ok ? "ok  " : "OVER"} ${r.probe}: ${r.what} (${r.detail})`);
+
+const notes = [];
 for (const file of existsSync(dir) ? readdirSync(dir).filter((f) => /^marks-(?!equivalence).*\.txt$/.test(f)) : []) {
   const env = existsSync(join(dir, "environment.txt")) ? readFileSync(join(dir, "environment.txt"), "utf8") : "";
   if (!/^browser: webkit/m.test(env)) break;

@@ -191,23 +191,12 @@ pub(crate) fn add_highlight_inner(
     sync: &SyncWriter,
 ) -> AppResult<Highlight> {
     let id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().timestamp_millis();
     let color = color.unwrap_or_else(|| "yellow".to_string());
 
     log::debug!("highlights: add_highlight book_id={book_id} color={color}");
 
-    let highlight = Highlight {
-        id: id.clone(),
-        book_id: book_id.to_string(),
-        cfi_range: cfi_range.to_string(),
-        color: color.clone(),
-        text_content: text_content.clone(),
-        created_at: now,
-        updated_at: now,
-    };
-
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    let now = sync.with_tx_now(db, |tx, now, events| {
         tx.execute(
             "INSERT INTO highlights (id, book_id, cfi_range, color, text_content, created_at, updated_at, updated_by_device)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7)",
@@ -220,8 +209,18 @@ pub(crate) fn add_highlight_inner(
             color: color.clone(),
             text_content: text_content.clone(),
         }));
-        Ok(())
+        Ok(now)
     })?;
+
+    let highlight = Highlight {
+        id: id.clone(),
+        book_id: book_id.to_string(),
+        cfi_range: cfi_range.to_string(),
+        color: color.clone(),
+        text_content: text_content.clone(),
+        created_at: now,
+        updated_at: now,
+    };
 
     Ok(highlight)
 }
@@ -240,8 +239,7 @@ pub(crate) fn delete_highlights_inner(
     db: &Db,
     sync: &SyncWriter,
 ) -> AppResult<usize> {
-    let timestamp = sync.next_logical_timestamp();
-    sync.with_tx(db, timestamp, |tx, events| {
+    sync.with_tx_now(db, |tx, timestamp, events| {
         let mut deleted = 0;
         for id in ids {
             crate::sync::validation::validate_entity_id(id)?;
@@ -291,9 +289,8 @@ pub fn replace_highlights(
         return Err(AppError::Other("HIGHLIGHT_REPLACEMENT_INVALID".to_string()));
     }
 
-    let now = chrono::Utc::now().timestamp_millis();
     let device = sync.self_device().to_string();
-    sync.with_tx(&db, now, |tx, events| {
+    sync.with_tx_now(&db, |tx, now, events| {
         for id in &remove_ids {
             let owner: Option<String> = tx
                 .query_row(
@@ -406,9 +403,8 @@ pub(crate) fn update_highlight_inner(
     sync: &SyncWriter,
 ) -> AppResult<Highlight> {
     crate::sync::validation::validate_entity_id(id)?;
-    let timestamp = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, timestamp, |tx, events| {
+    sync.with_tx_now(db, |tx, timestamp, events| {
         let mut highlight = tx
             .query_row(
                 "SELECT id, book_id, cfi_range, color, text_content, created_at, updated_at

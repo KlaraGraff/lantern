@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { notifyReaders } from "../utils/notifyReaders";
 import { saveVocabWord } from "../components/vocab/collect";
+import { useReaderMarkData } from "../pages/reader/mark-store-context";
 
 export interface DictionaryWord {
   id: string;
@@ -84,8 +85,22 @@ export interface LookupBookFacet {
 
 export function useDictionary(bookId: string) {
   const [words, setWords] = useState<DictionaryWord[]>([]);
+  // Inside a reader that marks words, its mark store already holds this
+  // book's vocabulary and follows every change to it; the panel shows that
+  // instead of listing it again.
+  const marks = useReaderMarkData(bookId);
+  const followed = marks.followed && (marks.store?.supportsWordMarkers ?? true);
+  const markStore = marks.store;
+  const storeVocab = followed ? marks.data?.vocab : undefined;
+  useEffect(() => {
+    if (storeVocab) setWords(storeVocab.filter((word) => word.list_status === "confirmed"));
+  }, [storeVocab]);
 
   const refresh = useCallback(async () => {
+    if (followed) {
+      await markStore?.ensureLoaded();
+      return;
+    }
     try {
       const result = await invoke<DictionaryWord[]>("list_vocab_words", { bookId });
       // The backend command stays unfiltered — `useFoliateAnnotations` calls
@@ -96,7 +111,7 @@ export function useDictionary(bookId: string) {
     } catch (err) {
       console.error("Failed to load vocab words:", err);
     }
-  }, [bookId]);
+  }, [bookId, followed, markStore]);
 
   useEffect(() => {
     refresh();
@@ -104,12 +119,14 @@ export function useDictionary(bookId: string) {
 
   // A row's stored text can change without this list having asked — the
   // regenerate action in the expanded entry rewrites `definition` in place —
-  // so the collapsed gloss has to be told rather than left stale.
+  // so the collapsed gloss has to be told rather than left stale. (A reader's
+  // store hears the same notice and republishes.)
   useEffect(() => {
+    if (followed) return;
     const reload = () => { void refresh(); };
     window.addEventListener("vocab-changed", reload);
     return () => window.removeEventListener("vocab-changed", reload);
-  }, [refresh]);
+  }, [followed, refresh]);
 
   const add = useCallback(
     async (

@@ -168,6 +168,11 @@ interface UseFoliateViewOptions {
    * meant opening twice — once with defaults, once for real.
    */
   settingsReady: boolean;
+  /**
+   * The global `skip_front_matter` choice, read with the rest of the settings
+   * for this open (so it is current once `settingsReady` is true).
+   */
+  skipFrontMatterRef: MutableRefObject<boolean>;
   readerSettings: ReaderSettingsState;
   readerSettingsRef: MutableRefObject<ReaderSettingsState>;
   initialCapabilities: ReaderCapabilities;
@@ -186,6 +191,8 @@ interface UseFoliateViewOptions {
   markerStyleRef: MutableRefObject<Parameters<typeof drawFoliateAnnotation>[1]>;
   wordMarkWordsRef: MutableRefObject<string[]>;
   wordMarkExceptionsRef: MutableRefObject<Set<string>>;
+  /** The reader's mark lists, read once for the whole open (`useFoliateAnnotations`). */
+  ensureMarksLoaded(): Promise<{ rules: WordMarkRule[]; exceptions: WordMarkException[] } | null>;
   autoMarkersRef: MutableRefObject<Map<string, FoliateMarker>>;
   applyAnnotations(reapplyVisible?: boolean): Promise<void>;
   applyPassiveVocabAnnotations(loaded?: { doc: Document; index: number }): void;
@@ -297,6 +304,7 @@ export function useFoliateView({
   isTextBook,
   readerRetry,
   settingsReady,
+  skipFrontMatterRef,
   readerSettings,
   readerSettingsRef,
   initialCapabilities,
@@ -315,6 +323,7 @@ export function useFoliateView({
   markerStyleRef,
   wordMarkWordsRef,
   wordMarkExceptionsRef,
+  ensureMarksLoaded,
   autoMarkersRef,
   applyAnnotations,
   applyPassiveVocabAnnotations,
@@ -426,16 +435,14 @@ export function useFoliateView({
       );
       logReaderDiagnostic("reader.env", JSON.stringify(readerEnvironmentSnapshot()));
       if (openedCapabilities.supportsWordMarkers && bookId) {
-        const [rules, exceptions] = await Promise.all([
-          invoke<WordMarkRule[]>("list_word_marks", { bookId }).catch((error) => {
-            logIgnoredError("reader.load-word-marks", error);
-            return [];
-          }),
-          invoke<WordMarkException[]>("list_word_mark_exceptions", { bookId }).catch((error) => {
-            logIgnoredError("reader.load-word-mark-exceptions", error);
-            return [];
-          }),
-        ]);
+        // The mark store's first read, which the first paint then reuses:
+        // the lists are read once per open.
+        const marks = await ensureMarksLoaded().catch((error) => {
+          logIgnoredError("reader.load-word-marks", error);
+          return null;
+        });
+        const rules = marks?.rules ?? [];
+        const exceptions = marks?.exceptions ?? [];
         const ruleWords = rules
           .filter((rule) => rule.enabled)
           .map((rule) => rule.normalized_word);
@@ -956,14 +963,10 @@ export function useFoliateView({
       // the EPUB `bodymatter`/`text` landmark, skipping front matter (cover,
       // contents, acclaim, foreword…). Most e-readers do this, so it stays the
       // default; users who want to start at the very first section can turn it
-      // off via the `skip_front_matter` setting. Read at open time so the
-      // choice takes effect on the next book open. Only matters when there is
-      // no saved location, so skip the read on the common resume path.
-      const skipFrontMatter = startLocation
-        ? true
-        : await invoke<string | null>("get_setting", { key: "skip_front_matter" })
-          .then((value) => value !== "false")
-          .catch(() => true);
+      // off via the `skip_front_matter` setting. It comes with the settings
+      // this open already read, so the choice takes effect on the next book
+      // open. Only matters when there is no saved location.
+      const skipFrontMatter = startLocation ? true : skipFrontMatterRef.current;
       logReaderDiagnostic("reader.open.init-start", `startLocation=${startLocation ?? "-"}`);
       try {
         await withTimeout(

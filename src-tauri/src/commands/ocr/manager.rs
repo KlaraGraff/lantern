@@ -708,8 +708,7 @@ fn delete_asset_all_devices(
         super::assets::get_asset(&conn, asset_id)?
             .ok_or_else(|| ocr_error("OCR_ASSET_NOT_FOUND"))?
     };
-    let now = chrono::Utc::now().timestamp_millis();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         merge::cascade_delete(tx, entity::BOOK_ASSET, asset_id, now)?;
         merge::insert_tombstone(tx, entity::BOOK_ASSET, asset_id, now)?;
         events.push(EventBody::BookAssetDelete {

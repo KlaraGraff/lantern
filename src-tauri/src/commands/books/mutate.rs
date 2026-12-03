@@ -232,9 +232,8 @@ pub(crate) fn do_delete_book_with_note_policy(
         )?
     };
 
-    let now = chrono::Utc::now().timestamp_millis();
     let device = sync.self_device().to_string();
-    sync.with_tx(db, now, |tx, events| {
+    sync.with_tx_now(db, |tx, now, events| {
         if preserve_book_notes {
             let detached_notes = {
                 let mut statement = tx.prepare(
@@ -682,9 +681,8 @@ fn do_update_book_cover(id: &str, image_path: &str, db: &Db, sync: &SyncWriter) 
     let destination = db.resolve_path(&relative_path)?;
     crate::sync::covers::publish(&destination, &bytes)?;
 
-    let now = sync.next_logical_timestamp();
     let device = sync.self_device().to_string();
-    let result = sync.with_tx(db, now, |tx, events| {
+    let result = sync.with_tx_now(db, |tx, now, events| {
         let changed = tx.execute(
             "UPDATE books
              SET cover_path = ?1, cover_data = ?2, updated_at = ?3, updated_by_device = ?4

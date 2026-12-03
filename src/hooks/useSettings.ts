@@ -19,7 +19,7 @@ export function useSettings() {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await invoke<Record<string, string>>("get_all_settings");
+      const result = await getAllSettings();
       setSettings(result);
     } catch (err) {
       console.error("Failed to load settings:", err);
@@ -48,12 +48,14 @@ export function useSettings() {
   }, []);
 
   const saveBulk = useCallback((newSettings: Record<string, string>) => enqueue(async () => {
+    sharedRead = null;
     await invoke("set_settings_bulk", { settings: newSettings });
     setSettings((prev) => ({ ...prev, ...newSettings }));
     await notifySettingsChanged(newSettings).catch(() => {});
   }), [enqueue]);
 
   const save = useCallback((key: string, value: string) => enqueue(async () => {
+    sharedRead = null;
     await invoke("set_setting", { key, value });
     setSettings((prev) => ({ ...prev, [key]: value }));
     await notifySettingsChanged({ [key]: value }).catch(() => {});
@@ -62,8 +64,35 @@ export function useSettings() {
   return { settings, loading, refresh, saveBulk, save };
 }
 
-export async function getAllSettings(): Promise<Record<string, string>> {
-  return invoke<Record<string, string>>("get_all_settings");
+let sharedRead: Promise<Record<string, string>> | null = null;
+let watchingBroadcasts = false;
+
+/**
+ * Every global setting. Callers that ask while a read is already on its way
+ * share that read: much of a window mounts at once and each part wants the
+ * settings (six reads at startup, three when a book opens), and they all got
+ * the same answer. Nothing is kept once the read lands — the next call reads
+ * again — and a write through `useSettings` or a settings-changed broadcast
+ * (any window) drops a read in flight, so a caller never joins a read that
+ * started before a change it could know about.
+ */
+export function getAllSettings(): Promise<Record<string, string>> {
+  if (!watchingBroadcasts) {
+    watchingBroadcasts = true;
+    listenForSettingsChanged(() => { sharedRead = null; }).catch(() => { watchingBroadcasts = false; });
+  }
+  if (sharedRead) return sharedRead;
+  const read = invoke<Record<string, string>>("get_all_settings");
+  sharedRead = read;
+  const release = () => { if (sharedRead === read) sharedRead = null; };
+  read.then(release, release);
+  return read;
+}
+
+/** One global setting, `null` when unset — answered from `getAllSettings`, so it shares that read. */
+export async function getSetting(key: string): Promise<string | null> {
+  const settings = await getAllSettings();
+  return Object.prototype.hasOwnProperty.call(settings, key) ? settings[key] : null;
 }
 
 export async function getBookSettings(bookId: string): Promise<Record<string, string>> {
