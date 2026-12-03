@@ -61,6 +61,8 @@ Frontend: React 19, TypeScript, Tailwind CSS 4, Vite, React Router. Backend: Tau
 
 Run the smallest check that covers the change: typecheck + lint for frontend, the relevant `cargo test` target for Rust, sync-focused tests first for sync changes.
 
+**Verification cadence.** A pull request merges on `ci.yaml` (plus the Reader marks gate where it applies) and a code review. macOS/Windows/iOS end-to-end runs, perf comparisons and checks on the maintainer's Mac run once per batch of 3–5 commits (`batch-verify.yml`); a failed batch is localized from the log, else bisected, then fixed or reverted. High-risk changes (sync format, migrations, release/updater, write lock and scheduling, import/export, credentials, platform-only code) pass `batch-verify.yml` on their branch before merging. See `docs/guide/verification.md`.
+
 **iOS runtime checks.** `tauri ios dev` embeds the frontend into the Rust binary at compile time, so a cached `lantern` crate ships the *old* bundle no matter how many times the app reinstalls — the app runs, opens books, and logs normally, just from stale code. After changing frontend code, run `cd src-tauri && cargo clean -p lantern` before rebuilding, and confirm what actually shipped with `strings -a <installed>/Lantern.app/Lantern | grep -o 'index-[A-Za-z0-9_-]*\.js'` — it must match the hash in `dist/assets/`. Logs live in the simulator's `Library/Logs/com.klaragraff.lantern-dev/lantern.log`, which is **shared across reinstalls**: always read only past the last `lantern start` marker.
 
 ## Restraint

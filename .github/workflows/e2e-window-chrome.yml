@@ -9,13 +9,14 @@ name: E2E window chrome
 # the `e2e-window-chrome-macos` artifact and, base64, into the log.
 on:
   workflow_dispatch:
+  workflow_call:
+  # Product code changes are covered by the batch run (batch-verify.yml);
+  # a pull request runs this only when it changes the check itself or a
+  # high-risk path listed here (docs/guide/verification.md).
   pull_request:
     paths:
       - .github/workflows/e2e-window-chrome.yml
       - src-tauri/tauri.conf.json
-      - src/services/window-chrome.ts
-      - src/components/NavRail.tsx
-      - src/components/TitlebarActions.tsx
 
 permissions:
   contents: read

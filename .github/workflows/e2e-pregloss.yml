@@ -12,6 +12,10 @@ name: E2E pregloss
 # artifact and, base64, into the log.
 on:
   workflow_dispatch:
+  workflow_call:
+  # Product code changes are covered by the batch run (batch-verify.yml);
+  # a pull request runs this only when it changes the check itself or a
+  # high-risk path listed here (docs/guide/verification.md).
   pull_request:
     paths:
       - .github/workflows/e2e-pregloss.yml
@@ -19,15 +23,6 @@ on:
       - scripts/e2e-fake-ai.mjs
       - scripts/e2e-ai-mode.sh
       - tests/fixtures/e2e/**
-      - src/components/pregloss.ts
-      - src/components/learning-card/PreglossCard.tsx
-      - src/components/TextBookReader.tsx
-      - src/components/sentence-gloss.ts
-      - src/components/learning-card/SentenceGlossCard.tsx
-      - src-tauri/src/commands/sentence_gloss.rs
-      # How background AI answers reach their caller (two at once is the
-      # normal case when a chapter opens).
-      - src-tauri/src/ai/chunk_sink.rs
 
 permissions:
   contents: read
