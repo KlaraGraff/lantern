@@ -168,7 +168,7 @@ test("a first read that failed is tried again by the next caller", async () => {
   const store = createMarkStore({
     bookId: "book",
     supportsWordMarkers: true,
-    invoke: async (command: string, args: any) => {
+    invoke: async (command: string) => {
       if (fail && command === "list_highlights") throw new Error("offline");
       return command === "reader_marks_revision" ? "r1" : [];
     },
