@@ -52,6 +52,15 @@ pub struct CompactionHealth {
     pub last_failure: Option<Instant>,
     /// Every compaction started on this log, successful or not.
     pub attempts: u64,
+    /// Size of the snapshot the latest attempt refused to write for being
+    /// over `MAX_SNAPSHOT_BYTES`. `None` when the latest attempt succeeded or
+    /// failed for another reason.
+    pub refused_snapshot_bytes: Option<u64>,
+    /// The outbox flush stopped because the log is at a peer read cap and
+    /// compaction could not make room: local edits are waiting, not
+    /// reaching other devices. Cleared by the next batch that fits and by a
+    /// successful compaction.
+    pub upload_paused: bool,
 }
 
 struct Inner {
