@@ -3137,4 +3137,97 @@ mod tests {
         assert_eq!(health.attempts, 1);
         assert_eq!(health.failures_in_a_row, 1);
     }
+
+    /// A log exactly at the peer event cap, so the next append needs a
+    /// compaction to make room.
+    fn fill_log_to_the_event_cap(dev: &Device) {
+        let entries = (0..super::super::log::MAX_LOG_EVENTS)
+            .map(|i| {
+                (
+                    EventBody::BookStatusSet {
+                        book: format!("b{i}"),
+                        status: "reading".into(),
+                    },
+                    1_000 + i as i64,
+                )
+            })
+            .collect();
+        dev.engine.own_log.append_batch_varied(entries).unwrap();
+    }
+
+    /// The upload pause the settings page shows: set when the flush stops at
+    /// the cap because compaction fails, reported as a compaction failure
+    /// (not a size problem), and cleared once a compaction succeeds and the
+    /// waiting edit goes out.
+    #[test]
+    fn upload_pause_follows_compaction_failure_and_recovery() {
+        let dir = TempDir::new().unwrap();
+        let shared = dir.path().join("shared");
+        fs::create_dir_all(shared.join("logs")).unwrap();
+        let a = device_on(&shared, &dir.path().join("a"), "dev-a");
+        assert_eq!(snapshot::upload_pause(&a.engine.own_log), None);
+
+        fill_log_to_the_event_cap(&a);
+        let blocker = block_compaction(&shared, "dev-a");
+        record_local(&a, &[(50_000, import("x1"))], true);
+        assert_eq!(flush_outbox(&a.db, &a.engine.own_log).unwrap(), 0);
+        assert_eq!(
+            snapshot::upload_pause(&a.engine.own_log),
+            Some(snapshot::UploadPause::CompactionFailing)
+        );
+        assert_eq!(outbox_len(&a.db), 1);
+
+        fs::remove_dir_all(&blocker).unwrap();
+        a.engine.tick(&a.db).unwrap(); // compacts
+        assert_eq!(snapshot::upload_pause(&a.engine.own_log), None);
+        a.engine.tick(&a.db).unwrap(); // publishes the waiting edit
+        assert_eq!(outbox_len(&a.db), 0);
+        assert_eq!(snapshot::upload_pause(&a.engine.own_log), None);
+    }
+
+    /// Compaction refusing a snapshot over `MAX_SNAPSHOT_BYTES` while the log
+    /// is at the cap: paused for size, with the refused snapshot's size,
+    /// and nothing written where the snapshot goes.
+    #[test]
+    #[ignore = "large_log: runs in its own process, see the CI step 'Large sync log tests'"]
+    fn large_log_upload_pause_reports_the_refused_snapshot_size() {
+        let dir = TempDir::new().unwrap();
+        let shared = dir.path().join("shared");
+        fs::create_dir_all(shared.join("logs")).unwrap();
+        let a = device_on(&shared, &dir.path().join("a"), "dev-a");
+        // 1,100 saved words, each with a card near its 64 KB cap: about 70 MB.
+        record_local(&a, &[(1_000, import("b1"))], false);
+        {
+            let card = format!("{{\"note\":\"{}\"}}", "x".repeat(63 * 1024));
+            let conn = a.db.conn.lock().unwrap();
+            let tx = conn.unchecked_transaction().unwrap();
+            for i in 0..1_100 {
+                tx.execute(
+                    "INSERT INTO vocab_words (id, book_id, word, definition, created_at, updated_at, updated_by_device, card_snapshot)
+                     VALUES (?1, 'b1', ?2, 'def', 1000, 1000, 'dev-a', ?3)",
+                    params![format!("v{i}"), format!("word{i}"), card],
+                )
+                .unwrap();
+            }
+            tx.commit().unwrap();
+        }
+        fill_log_to_the_event_cap(&a);
+        record_local(&a, &[(50_000, import("x1"))], true);
+
+        assert_eq!(flush_outbox(&a.db, &a.engine.own_log).unwrap(), 0);
+        match snapshot::upload_pause(&a.engine.own_log) {
+            Some(snapshot::UploadPause::SnapshotTooLarge { snapshot_bytes }) => {
+                assert!(
+                    snapshot_bytes > snapshot::MAX_SNAPSHOT_BYTES,
+                    "{snapshot_bytes}"
+                );
+            }
+            other => panic!("expected a size pause, got {other:?}"),
+        }
+        assert!(!shared.join("logs/dev-a.snapshot.json").exists());
+        assert_eq!(
+            line_count(a.engine.own_log.path()),
+            super::super::log::MAX_LOG_EVENTS
+        );
+    }
 }
