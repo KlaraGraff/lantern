@@ -300,6 +300,13 @@ impl ConnMutex {
 
     #[cfg_attr(test, track_caller)]
     pub fn lock(&self) -> LockResult<MutexGuard<'_, Connection>> {
+        if crate::background_jobs::on_worker_thread() {
+            if let Some(guard) = self.lock_behind_waiters() {
+                #[cfg(test)]
+                lock_trace::acquired(self, std::panic::Location::caller(), None);
+                return Ok(guard);
+            }
+        }
         if let Ok(guard) = self.try_lock() {
             #[cfg(test)]
             lock_trace::acquired(self, std::panic::Location::caller(), None);
@@ -316,6 +323,26 @@ impl ConnMutex {
         #[cfg(test)]
         lock_trace::acquired(self, std::panic::Location::caller(), Some(wait));
         Ok(guard)
+    }
+
+    /// How a queued background job (`background_jobs`) takes the lock: only
+    /// while no one is blocked in `lock`, so a reader's write that arrives
+    /// while one job holds it goes next, not behind the other job too. A job
+    /// never parks in the mutex here, so the thread an unlock wakes is a
+    /// foreground one. Gives up after `YIELD_TO_WAITERS_MAX` (the caller then
+    /// queues like anyone else), so a stream of foreground writes cannot
+    /// starve the background work.
+    fn lock_behind_waiters(&self) -> Option<MutexGuard<'_, Connection>> {
+        let started = Instant::now();
+        while started.elapsed() < YIELD_TO_WAITERS_MAX {
+            if self.waiters.load(Ordering::SeqCst) == 0 {
+                if let Ok(guard) = self.try_lock() {
+                    return Some(guard);
+                }
+            }
+            std::thread::sleep(Duration::from_micros(200));
+        }
+        None
     }
 
     pub fn try_lock(&self) -> TryLockResult<MutexGuard<'_, Connection>> {

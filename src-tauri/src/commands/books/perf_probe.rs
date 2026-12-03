@@ -116,7 +116,12 @@ fn while_background(
 /// it is done.
 fn import_herd(db: &Db, ids: &[String]) {
     use crate::background_jobs::{BackgroundJobs, JobKind, Priority};
-    let jobs = BackgroundJobs::default();
+    // `PERF_BG_JOBS` tries another limit than the app's.
+    let limit = std::env::var("PERF_BG_JOBS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(crate::background_jobs::MAX_RUNNING);
+    let jobs = BackgroundJobs::new(limit);
     for id in ids {
         let (a, b) = (db.clone(), db.clone());
         let (ia, ib) = (id.clone(), id.clone());
