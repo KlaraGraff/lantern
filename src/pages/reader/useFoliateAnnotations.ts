@@ -410,11 +410,11 @@ interface UseFoliateAnnotationsOptions {
   supportsReflowSettings: boolean;
   readerSettings: ReaderSettingsState;
   passiveVocab: PassiveVocabSettings;
-  /** English-book pregloss (an auto-analysis job, default off). */
+  /** English-book pregloss (an auto-analysis job, default on). */
   preglossEnabled?: boolean;
-  /** English-book sentence translations (an auto-analysis job, default off). */
+  /** English-book sentence translations (an auto-analysis job, default on). */
   sentenceGlossEnabled?: boolean;
-  /** Chinese-book weave (an auto-analysis job, default off). */
+  /** Chinese-book weave (an auto-analysis job, default on). */
   weaveEnabled?: boolean;
   /** Weave's ceiling, in percent of a section's words. */
   weavePercent?: number;

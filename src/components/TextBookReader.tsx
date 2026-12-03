@@ -122,15 +122,15 @@ interface TextBookReaderProps {
   onTapZone?: (zone: TapZone) => void;
   chromeOpenRef?: MutableRefObject<boolean>;
   oneHandModeRef?: MutableRefObject<boolean>;
-  /** English-book pregloss (an auto-analysis job, default off). */
+  /** English-book pregloss (an auto-analysis job, default on). */
   preglossEnabled?: boolean;
   /** A tap on a pregloss gloss; `data` is the wrapper's `data-pregloss` JSON. */
   onPreglossTap?: (interaction: ReaderInteraction, data: string) => void;
-  /** English-book sentence translations (an auto-analysis job, default off). */
+  /** English-book sentence translations (an auto-analysis job, default on). */
   sentenceGlossEnabled?: boolean;
   /** A tap on a translation line; `data` is the line's `data-sentence-gloss` JSON. */
   onSentenceGlossTap?: (interaction: ReaderInteraction, data: string) => void;
-  /** Chinese-book weave (an auto-analysis job, default off). */
+  /** Chinese-book weave (an auto-analysis job, default on). */
   weaveEnabled?: boolean;
   /** Weave's ceiling, in percent of a section's words. */
   weavePercent?: number;

@@ -24,8 +24,10 @@ import SelectionMenuSettings from "./SelectionMenuSettings";
 import MarkerStyleSettings from "./MarkerStyleSettings";
 import ReaderBindingsSettings from "./ReaderBindingsSettings";
 import ConfirmDialog from "./ConfirmDialog";
+import Row, { SettingsGroup } from "./SettingsRow";
+import DetailedHint from "../ui/DetailedHint";
 import OfflineDictionarySettings from "./OfflineDictionarySettings";
-import type { SettingsProps } from "./types";
+import { ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
 import {
   MARKER_STYLE_SETTING_KEY,
   createDefaultMarkerStyleConfig,
@@ -497,90 +499,99 @@ export default function ToolsSettings({
   return (
     <div className="w-full min-w-0 pb-10">
       {view === "interaction" && (
-        <div className="mx-auto w-full max-w-[620px]">
-          <SettingsRow
-            title={t("dictionary.privacyToggleLabel")}
-            subtitle={t("dictionary.privacyToggleHint")}
+        <div className="w-full">
+          <SettingsGroup
+            label={t("settings.lookup.groupClick")}
+            footnote={<DetailedHint detail={[t("dictionary.privacyToggleHint"), t("settings.tools.interaction.tripleClickHint")].join("\n")} />}
           >
-            <Toggle
-              label={t("dictionary.privacyToggleLabel")}
-              checked={dictionaryLookupEnabled}
-              onChange={(enabled) => {
-                setDictionaryLookupEnabled(enabled);
-                persistLegacy("dictionary_lookup_enabled", String(enabled));
-              }}
-            />
-          </SettingsRow>
-          {dictionaryLookupEnabled && <OfflineDictionarySettings />}
-          {/* Below the breakpoint the reader ignores dblclick outright (each tap
-              already got its own answer from the single-tap handler), so this
-              row would be a switch that changes nothing. Same width test as the
-              guard in the reader, so the two can't drift apart. */}
-          {!isNarrow && (
-            <SettingsRow
-              title={t("settings.tools.interaction.doubleClick")}
-              subtitle={t("settings.tools.interaction.doubleClickHint")}
-            >
-              <Toggle
-                label={t("settings.tools.interaction.doubleClick")}
-                checked={doubleClickQuickLookup}
-                onChange={(enabled) => {
-                  if (enabled && readerBindings.some((binding) => binding.trigger === "mouse:double")) {
-                    showSavedToast(t("settings.tools.bindings.doubleClickConflictReverse"));
-                    return;
-                  }
-                  setDoubleClickQuickLookup(enabled);
-                  persistLegacy("double_click_quick_lookup", String(enabled));
-                }}
-              />
-            </SettingsRow>
-          )}
-          <SettingsRow
-            title={t("settings.tools.interaction.tripleClick")}
-            subtitle={t("settings.tools.interaction.tripleClickHint")}
-          >
-            <div className="flex items-center gap-3">
-              {tripleClickQuickSelect && (
-                <Select
-                  className="w-[104px]"
-                  value={tripleClickScope}
-                  onChange={(scope) => {
-                    setTripleClickScope(parseTripleClickScope(scope));
-                    persistLegacy("triple_click_scope", scope);
+            <Row
+              title={t("dictionary.privacyToggleLabel")}
+              hint={t("settings.lookup.clickHint")}
+              control={
+                <Toggle
+                  label={t("dictionary.privacyToggleLabel")}
+                  checked={dictionaryLookupEnabled}
+                  onChange={(enabled) => {
+                    setDictionaryLookupEnabled(enabled);
+                    persistLegacy("dictionary_lookup_enabled", String(enabled));
                   }}
-                  options={TRIPLE_CLICK_SCOPES.map((scope) => ({
-                    value: scope,
-                    label: t(`settings.tools.interaction.tripleClickScope.${scope}`),
-                  }))}
                 />
-              )}
-              <Toggle
-                label={t("settings.tools.interaction.tripleClick")}
-                checked={tripleClickQuickSelect}
-                onChange={(enabled) => {
-                  if (enabled && readerBindings.some((binding) => binding.trigger === "mouse:triple")) {
-                    showSavedToast(t("settings.tools.bindings.tripleClickConflictReverse"));
-                    return;
-                  }
-                  setTripleClickQuickSelect(enabled);
-                  persistLegacy("triple_click_quick_select", String(enabled));
-                }}
-              />
-            </div>
-          </SettingsRow>
-          <SettingsRow
-            title={t("settings.tools.interaction.menuShortcuts")}
-            subtitle={t("settings.tools.interaction.menuShortcutsHint")}
-          >
-            <Toggle
-              label={t("settings.tools.interaction.menuShortcuts")}
-              checked={showMenuShortcuts}
-              onChange={(enabled) => {
-                setShowMenuShortcuts(enabled);
-                persistLegacy(SHOW_MENU_SHORTCUTS_SETTING_KEY, String(enabled));
-              }}
+              }
             />
-          </SettingsRow>
+            {/* Below the breakpoint the reader ignores dblclick outright (each tap
+                already got its own answer from the single-tap handler), so this
+                row would be a switch that changes nothing. Same width test as the
+                guard in the reader, so the two can't drift apart. */}
+            {!isNarrow && (
+              <Row
+                title={t("settings.lookup.doubleClick")}
+                hint={t("settings.lookup.doubleClickHint")}
+                control={
+                  <Toggle
+                    label={t("settings.lookup.doubleClick")}
+                    checked={doubleClickQuickLookup}
+                    onChange={(enabled) => {
+                      if (enabled && readerBindings.some((binding) => binding.trigger === "mouse:double")) {
+                        showSavedToast(t("settings.tools.bindings.doubleClickConflictReverse"));
+                        return;
+                      }
+                      setDoubleClickQuickLookup(enabled);
+                      persistLegacy("double_click_quick_lookup", String(enabled));
+                    }}
+                  />
+                }
+              />
+            )}
+            {/* One dropdown for the two keys it always was: 关闭 writes the
+                switch off and leaves the scope as it was. */}
+            <Row
+              title={t("settings.lookup.tripleClick")}
+              control={
+                <Select
+                  className={ROW_CONTROL_WIDTH}
+                  value={tripleClickQuickSelect ? tripleClickScope : "off"}
+                  onChange={(choice) => {
+                    if (choice === "off") {
+                      setTripleClickQuickSelect(false);
+                      persistLegacy("triple_click_quick_select", "false");
+                      return;
+                    }
+                    if (!tripleClickQuickSelect && readerBindings.some((binding) => binding.trigger === "mouse:triple")) {
+                      showSavedToast(t("settings.tools.bindings.tripleClickConflictReverse"));
+                      return;
+                    }
+                    setTripleClickScope(parseTripleClickScope(choice));
+                    persistLegacy("triple_click_scope", choice);
+                    if (!tripleClickQuickSelect) {
+                      setTripleClickQuickSelect(true);
+                      persistLegacy("triple_click_quick_select", "true");
+                    }
+                  }}
+                  options={[
+                    ...TRIPLE_CLICK_SCOPES.map((scope) => ({
+                      value: scope as string,
+                      label: t(`settings.tools.interaction.tripleClickScope.${scope}`),
+                    })),
+                    { value: "off", label: t("settings.lookup.tripleClickOff") },
+                  ]}
+                />
+              }
+            />
+            <Row
+              title={t("settings.lookup.menuShortcuts")}
+              control={
+                <Toggle
+                  label={t("settings.lookup.menuShortcuts")}
+                  checked={showMenuShortcuts}
+                  onChange={(enabled) => {
+                    setShowMenuShortcuts(enabled);
+                    persistLegacy(SHOW_MENU_SHORTCUTS_SETTING_KEY, String(enabled));
+                  }}
+                />
+              }
+            />
+          </SettingsGroup>
+          {dictionaryLookupEnabled && <OfflineDictionarySettings />}
         </div>
       )}
 

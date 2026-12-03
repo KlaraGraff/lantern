@@ -665,6 +665,18 @@
   flex-basis: 100%;
   min-width: 0;
 }
+/* Phone: the row is a wrapping flex line with a 10px gap; the hint belongs to
+   the line above it, not halfway to the next. */
+@media (max-width: 47.99rem) {
+  .settings-grid > .settings-hint {
+    margin-top: -6px;
+  }
+}
+/* Dark: the chosen option's chip a step lighter than the track it sits on,
+   not a step darker, inside the settings blocks. */
+.dark .settings-pane .segmented > .segmented-indicator {
+  background-color: #4a423b;
+}
 @media (min-width: 48rem) {
   .settings-title {
     font-size: var(--text-body);
@@ -692,7 +704,8 @@
     grid-column: 1;
   }
   .settings-grid > .settings-row-text > :not(:first-child),
-  .settings-grid > .settings-hint {
+  .settings-grid > .settings-hint,
+  .settings-grid > .settings-row-extra {
     grid-row: auto;
     grid-column: 1 / -1;
     justify-self: stretch;
