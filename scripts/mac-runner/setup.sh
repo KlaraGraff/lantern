@@ -92,7 +92,7 @@ install_runner() {
   local ver url tmp sha want
   ver=$(gh api repos/actions/runner/releases/latest --jq .tag_name | sed 's/^v//')
   url="https://github.com/actions/runner/releases/download/v$ver/actions-runner-osx-arm64-$ver.tar.gz"
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d /tmp/lantern-runner.XXXXXX) # not $TMPDIR: lantern-ci cannot enter maple's private temp folder
   chmod 755 "$tmp"
   curl -fsSL "$url" -o "$tmp/runner.tgz"
   chmod 644 "$tmp/runner.tgz"
