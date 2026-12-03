@@ -496,21 +496,42 @@ fn read_snapshot(archive: &mut Archive) -> AppResult<Snapshot> {
         .zip
         .index_for_name(SNAPSHOT)
         .ok_or_else(|| invalid("no_snapshot"))?;
-    let bytes = match read_entry(&mut archive.zip, index, MAX_SNAPSHOT_BYTES) {
-        Err(AppError::Other(reason)) if reason.ends_with("too_large") => {
-            return Err(AppError::Other(format!(
-                "TRANSFER_IMPORT_TOO_LARGE:{MAX_SNAPSHOT_BYTES}"
-            )))
-        }
-        other => other?,
+    let too_large = || AppError::Other(format!("TRANSFER_IMPORT_TOO_LARGE:{MAX_SNAPSHOT_BYTES}"));
+    let entry = archive.zip.by_index(index).map_err(zip_error)?;
+    if entry.size() > MAX_SNAPSHOT_BYTES {
+        return Err(too_large());
+    }
+    // Parsed as it is unpacked, so the up to 64 MB of JSON is never held
+    // beside the rows it becomes.
+    let mut reader = CountingReader {
+        inner: entry.take(MAX_SNAPSHOT_BYTES + 1),
+        read: 0,
     };
-    let snap: Snapshot = serde_json::from_slice(&bytes).map_err(|_| invalid("snapshot"))?;
+    let parsed: Result<Snapshot, _> =
+        serde_json::from_reader(std::io::BufReader::with_capacity(1 << 16, &mut reader));
+    if reader.read > MAX_SNAPSHOT_BYTES {
+        return Err(too_large());
+    }
+    let snap = parsed.map_err(|_| invalid("snapshot"))?;
     if !same_device(&snap.device, &archive.manifest.device)
         || snap.id != archive.manifest.snapshot_id
     {
         return Err(invalid("snapshot_mismatch"));
     }
     Ok(snap)
+}
+
+struct CountingReader<R> {
+    inner: R,
+    read: u64,
+}
+
+impl<R: Read> Read for CountingReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.read += n as u64;
+        Ok(n)
+    }
 }
 
 /// The version check, from the manifest alone, so a file from a newer
@@ -548,15 +569,21 @@ fn last_imported_id(target: &Target<'_>, peer: &str) -> AppResult<Option<String>
         .optional()?
         .flatten()
     };
-    let on_disk = target.shared_dir.and_then(|shared| {
-        #[derive(Deserialize)]
-        struct Header {
-            id: String,
-        }
-        let bytes = fs::read(import_snapshot_path(shared, peer)).ok()?;
-        serde_json::from_slice::<Header>(&bytes).ok().map(|h| h.id)
-    });
+    let on_disk = target
+        .shared_dir
+        .and_then(|shared| published_import_id(shared, peer));
     Ok([recorded, watermark, on_disk].into_iter().flatten().max())
+}
+
+/// The id in the header of the import file in the sync folder, if one is
+/// there and readable.
+fn published_import_id(shared: &Path, peer: &str) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Header {
+        id: String,
+    }
+    let bytes = fs::read(import_snapshot_path(shared, peer)).ok()?;
+    serde_json::from_slice::<Header>(&bytes).ok().map(|h| h.id)
 }
 
 fn block_for(target: &Target<'_>, manifest: &TransferManifest) -> AppResult<Option<ImportBlock>> {
@@ -595,12 +622,12 @@ pub fn inspect(target: &Target<'_>, file: &Path) -> AppResult<ImportPreview> {
         });
     }
     let snap = read_snapshot(&mut archive)?;
-    if block.is_none() && merged_too_large(target, &snap)? {
-        block = Some(ImportBlock::MergedTooLarge);
-    }
     let overlap = book_overlap(target.db, &snap.state)?;
     let mut counts = counts(&snap.state);
     counts.book_files = book_files_in(&archive);
+    if block.is_none() && merged_snapshot_bytes(target, snap)? > merged_cap() {
+        block = Some(ImportBlock::MergedTooLarge);
+    }
     Ok(ImportPreview {
         manifest: archive.manifest,
         block,
@@ -619,46 +646,91 @@ fn book_files_in(archive: &Archive) -> u64 {
         .count() as u64
 }
 
-/// Would this device's state with the file merged in still fit in one
-/// snapshot? Every device compacts from its whole local state, so if the
-/// merge does not fit, nobody in the group can compact afterwards and they
-/// all stop uploading (#217). Measured, not guessed: both states are merged
-/// in a scratch database and dumped, the way compaction would.
-fn merged_too_large(target: &Target<'_>, snap: &Snapshot) -> AppResult<bool> {
-    Ok(merged_snapshot_bytes(target, snap)? > MAX_SNAPSHOT_BYTES)
+/// What this device's snapshot would weigh with the file merged in, for the
+/// confirm dialog. Every device compacts from its whole local state, so if
+/// the merge does not fit in one snapshot, nobody in the group can compact
+/// afterwards and they all stop uploading (#217). Measured, not guessed: the
+/// file is merged into a copy of this device's database and the result
+/// counted, the way compaction would write it. `import` measures again on
+/// the real merge, inside its transaction.
+pub(super) fn merged_snapshot_bytes(target: &Target<'_>, mut snap: Snapshot) -> AppResult<u64> {
+    // A byte copy of this device's database, not a replay of its state.
+    // This device's own rows are not on trial here: replaying them through
+    // `apply_peer` would hold them to the checks a peer's file gets, and an
+    // old library with one row from before a check existed would then fail
+    // every import as if the file were damaged. The copy goes to disk next
+    // to the database rather than into memory.
+    let scratch = tempfile::Builder::new()
+        .prefix(".transfer-estimate-")
+        .tempdir_in(target.local_dir)?;
+    let copy = scratch.path().join("estimate.db");
+    {
+        let conn = target.db.reader();
+        conn.execute("VACUUM INTO ?1", params![copy.to_string_lossy()])
+            .map_err(|e| {
+                log::warn!(
+                    "transfer: could not copy this device's database to measure the merge: {e}"
+                );
+                AppError::from(e)
+            })?;
+    }
+    let mut conn = rusqlite::Connection::open(&copy)?;
+    crate::db::register_unicode_lower(&conn)?;
+    Db::run_migrations_on_scratch(&conn)?;
+    conn.execute_batch("PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;")?;
+
+    // Only the incoming file is checked, as the real import checks it.
+    let peer = import_peer_id(target.device, &snap.device);
+    snap.device = peer.clone();
+    {
+        let tx = conn.transaction()?;
+        snap.apply_peer(&tx, &peer)?;
+        tx.commit()?;
+    }
+    // The file's rows are in the copy now; let them go before the merged
+    // state is built, so the two are never held at once.
+    drop(snap);
+    merged_bytes(&conn, target.device)
 }
 
-pub(super) fn merged_snapshot_bytes(target: &Target<'_>, snap: &Snapshot) -> AppResult<u64> {
-    let local = Snapshot {
+/// The most a merge may weigh: what one snapshot may hold.
+fn merged_cap() -> u64 {
+    #[cfg(test)]
+    if let Some(cap) = tests::fail_point::merged_cap() {
+        return cap;
+    }
+    MAX_SNAPSHOT_BYTES
+}
+
+/// The size of the snapshot this database would compact into.
+fn merged_bytes(conn: &rusqlite::Connection, device: &str) -> AppResult<u64> {
+    let merged = Snapshot {
         v: SNAPSHOT_SCHEMA_VERSION,
-        device: target.device.to_string(),
+        device: device.to_string(),
         id: Ulid::new().to_string(),
         generated_at: chrono::Utc::now().timestamp_millis(),
         truncated_before: None,
-        state: {
-            let conn = target.db.reader();
-            snapshot::dump_state(&conn)?
-        },
+        state: snapshot::dump_state(conn)?,
     };
-    let peer = import_peer_id(target.device, &snap.device);
-    let mut incoming = snap.clone();
-    incoming.device = peer.clone();
-    let mut conn = rusqlite::Connection::open_in_memory()?;
-    Db::run_migrations_on_scratch(&conn)?;
-    {
-        let tx = conn.transaction()?;
-        local.apply_peer(&tx, target.device)?;
-        incoming.apply_peer(&tx, &peer)?;
-        tx.commit()?;
+    // Counted as it is written, not built: the same bytes `encode_capped`
+    // would make, without holding up to 64 MB of them.
+    let mut counter = ByteCounter(0);
+    serde_json::to_writer(&mut counter, &merged)
+        .map_err(|e| AppError::Other(format!("snapshot serialize: {e}")))?;
+    Ok(counter.0)
+}
+
+struct ByteCounter(u64);
+
+impl std::io::Write for ByteCounter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0 += buf.len() as u64;
+        Ok(buf.len())
     }
-    let merged = Snapshot {
-        state: snapshot::dump_state(&conn)?,
-        ..local
-    };
-    Ok(match merged.encode_capped(MAX_SNAPSHOT_BYTES)? {
-        Ok(bytes) => bytes.len() as u64,
-        Err(len) => len,
-    })
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 struct BookOverlap {
@@ -711,45 +783,53 @@ fn book_overlap(db: &Db, state: &SnapshotState) -> AppResult<BookOverlap> {
 pub fn import(target: &Target<'_>, file: &Path) -> AppResult<ImportReport> {
     let mut archive = open_archive(file)?;
     if let Some(block) = block_for(target, &archive.manifest)? {
-        return Err(AppError::Other(format!(
-            "TRANSFER_IMPORT_BLOCKED:{}",
-            block.code()
-        )));
+        return Err(blocked(block));
     }
     let mut snap = read_snapshot(&mut archive)?;
-    if merged_too_large(target, &snap)? {
-        return Err(AppError::Other(format!(
-            "TRANSFER_IMPORT_BLOCKED:{}",
-            ImportBlock::MergedTooLarge.code()
-        )));
-    }
     let peer = import_peer_id(target.device, &snap.device);
     let source = snap.device.clone();
+    let mut counts = counts(&snap.state);
+    counts.book_files = book_files_in(&archive);
 
     // Files first: a row that lands before its file is what sync already
     // copes with (it shows the book as not downloaded); a file without a
     // row is harmless. Only files the rows point at are taken, and nothing
-    // already on this device is overwritten.
+    // already on this device is overwritten, so on a failure below every
+    // file this import put down can be taken away again.
     let referenced = referenced_files(&snap.state);
-    let mut files_copied = 0u64;
+    let mut copied: Vec<PathBuf> = Vec::new();
     let names: Vec<(String, usize)> = archive
         .blobs
         .iter()
         .map(|(name, index)| (name.clone(), *index))
         .collect();
-    for (name, index) in names {
-        let Some(owner) = referenced.get(&name) else {
-            continue;
-        };
-        let dest = target.data_dir.join(&name);
-        // An evicted file is still there, in iCloud: writing at its path
-        // would leave iCloud holding two copies.
-        if crate::icloud::exists_or_placeholder(&dest) {
-            continue;
+    let copy_result = (|| -> AppResult<()> {
+        for (name, index) in names {
+            let Some(owner) = referenced.get(&name) else {
+                continue;
+            };
+            let dest = target.data_dir.join(&name);
+            // An evicted file is still there, in iCloud: writing at its path
+            // would leave iCloud holding two copies.
+            if crate::icloud::exists_or_placeholder(&dest) {
+                continue;
+            }
+            if copy_blob(&mut archive.zip, index, &name, owner.as_deref(), &dest)? {
+                copied.push(dest);
+            }
         }
-        if copy_blob(&mut archive.zip, index, &name, owner.as_deref(), &dest)? {
-            files_copied += 1;
+        Ok(())
+    })();
+    let remove_copied = |copied: &[PathBuf]| {
+        for path in copied {
+            if let Err(e) = fs::remove_file(path) {
+                log::warn!("transfer: could not remove {}: {e}", path.display());
+            }
         }
+    };
+    if let Err(e) = copy_result {
+        remove_copied(&copied);
+        return Err(e);
     }
 
     // Only the header names the derived peer. Rows keep the clocks and
@@ -760,8 +840,14 @@ pub fn import(target: &Target<'_>, file: &Path) -> AppResult<ImportReport> {
     // The record comes first, so a published file is always one this device
     // knows it owns (uploaded as its own, removed when it leaves sync). Then
     // the merge and the file go together: the file is written inside the
-    // transaction and the transaction commits only after it. A failure
-    // before the commit leaves neither, and puts the record back.
+    // transaction, which commits after it.
+    //
+    // A failure before the file is out leaves nothing: the merge rolls
+    // back, the record is put back and the copied files are removed. A
+    // failure after it (the commit itself) keeps the new record and the
+    // files: the snapshot is already where the group reads it, and this
+    // device's own next sync pass merges it like any peer's, since the
+    // watermark that would have skipped it rolled back with the transaction.
     let previous = read_imports(target.local_dir);
     record_import(
         target.local_dir,
@@ -781,29 +867,59 @@ pub fn import(target: &Target<'_>, file: &Path) -> AppResult<ImportReport> {
             .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
         let tx = conn.transaction()?;
         snap.apply_peer(&tx, &peer)?;
+        // The size check again, on the real merge: the estimate in the
+        // dialog was made on a copy, and this device may have changed
+        // since. Holding the write lock for it (about half a second near
+        // the cap) is the price of measuring exactly what will commit.
+        if merged_bytes(&tx, target.device)? > merged_cap() {
+            return Err(blocked(ImportBlock::MergedTooLarge));
+        }
+        // Up to 64 MB written to the sync folder with the write lock held:
+        // other writes on this device (reading position, highlights) wait
+        // the few seconds it takes. One-off, and the price of the file and
+        // the merge landing together.
         if let Some(shared) = target.shared_dir {
             let path = import_snapshot_path(shared, &peer);
             fs::create_dir_all(path.parent().unwrap_or(shared))?;
             snap.write_atomic(&path)?;
         }
+        #[cfg(test)]
+        tests::fail_point::before_commit()?;
         tx.commit()?;
         Ok(())
     })();
     if let Err(e) = merged {
-        if let Err(restore) = write_imports(target.local_dir, &previous) {
-            log::warn!("transfer: could not restore the import record: {restore}");
+        // Asked of the folder, not of the step that failed: a write can
+        // fail after its rename landed.
+        let published = target
+            .shared_dir
+            .and_then(|shared| published_import_id(shared, &peer))
+            .is_some_and(|id| id == snap.id);
+        if published {
+            log::warn!(
+                "transfer: the import file is out but the merge did not commit ({e}); \
+                 keeping its record, the next sync pass merges it"
+            );
+        } else {
+            if let Err(restore) = write_imports(target.local_dir, &previous) {
+                log::warn!("transfer: could not restore the import record: {restore}");
+            }
+            remove_copied(&copied);
         }
         return Err(e);
     }
+    drop(snap);
     covers::ingest(target.data_dir, target.db);
 
-    let mut counts = counts(&snap.state);
-    counts.book_files = book_files_in(&archive);
     Ok(ImportReport {
         counts,
-        files_copied,
+        files_copied: copied.len() as u64,
         shared: target.shared_dir.is_some(),
     })
+}
+
+fn blocked(block: ImportBlock) -> AppError {
+    AppError::Other(format!("TRANSFER_IMPORT_BLOCKED:{}", block.code()))
 }
 
 /// Blob path → the book id that owns it, for covers (whose name carries a

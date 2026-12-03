@@ -1901,6 +1901,7 @@
   "settings.transfer.block.sameSyncGroup": "“{{device}}” is in the same sync as this device, so its content arrives automatically. There's nothing to import.",
   "settings.transfer.block.notNewer": "This file isn't newer than the last one imported from “{{device}}”. Export again on that device.",
   "settings.transfer.block.mergedTooLarge": "Merged, the reading data would pass the 64 MB sync limit and every device would stop uploading, so nothing was imported. Clear out content you don't need on either device first.",
+  "settings.transfer.block.mergedTooLargeLocal": "Merged, the reading data would pass the 64 MB limit, and this device could then neither turn on sync nor export, so nothing was imported. Clear out content you don't need on either device first.",
   "settings.transfer.error.invalid": "This isn't a Lantern export, or the file is damaged.",
   "settings.transfer.error.tooLarge": "The reading data is over the 64 MB limit and can't be exported or imported.",
   "settings.transfer.error.syncFolder": "The sync folder can't be reached right now. Try again in a moment.",

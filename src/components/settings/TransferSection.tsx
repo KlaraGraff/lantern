@@ -89,7 +89,7 @@ export default function TransferSection() {
       setChosen(null);
       setImportLine(t("settings.transfer.imported", countsParams(report.counts)));
     } catch (err) {
-      setImportError(t(transferErrorKey(err)));
+      setImportError(t(transferErrorKey(err, syncOn)));
     } finally {
       setImporting(false);
     }

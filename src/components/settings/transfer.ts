@@ -73,14 +73,24 @@ export function countsParams(counts: TransferCounts) {
   };
 }
 
+/**
+ * The i18n key explaining a refused import. Over the size cap, what it would
+ * break depends on sync: the whole group's uploads, or with sync off this
+ * device's later sync and export.
+ */
+export function blockKey(block: ImportBlock, syncOn: boolean): string {
+  if (block === "mergedTooLarge" && !syncOn) return "settings.transfer.block.mergedTooLargeLocal";
+  return `settings.transfer.block.${block}`;
+}
+
 /** The i18n key for a failed export or import; anything unrecognised reads as "try again". */
-export function transferErrorKey(error: unknown): string {
+export function transferErrorKey(error: unknown, syncOn = true): string {
   const message = error instanceof Error ? error.message : String(error);
   if (message.includes("TRANSFER_FILE_INVALID") || message.includes("TRANSFER_ZIP") || message.includes("SYNC_SNAPSHOT")) {
     return "settings.transfer.error.invalid";
   }
   const blocked = /TRANSFER_IMPORT_BLOCKED:([A-Z_]+)/.exec(message);
-  if (blocked) return `settings.transfer.block.${blockFromCode(blocked[1])}`;
+  if (blocked) return blockKey(blockFromCode(blocked[1]), syncOn);
   if (message.includes("TOO_LARGE")) return "settings.transfer.error.tooLarge";
   if (message.includes("SYNC_FOLDER_NOT_WRITABLE")) return "settings.transfer.error.syncFolder";
   return "settings.transfer.error.unknown";

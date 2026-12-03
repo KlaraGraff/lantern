@@ -3,7 +3,7 @@ import { presencePortal } from "../presence";
 import { useTranslation } from "react-i18next";
 import { trapTabKey } from "../focus-trap";
 import Button from "../ui/Button";
-import { countsParams, type ChosenImport } from "./transfer";
+import { blockKey, countsParams, type ChosenImport } from "./transfer";
 
 interface TransferImportDialogProps {
   chosen: ChosenImport;
@@ -89,7 +89,7 @@ export default function TransferImportDialog({
 
         {block ? (
           <p role="alert" className="mt-3 rounded-md border border-border bg-bg-input px-3 py-2 text-caption leading-5 text-text-secondary">
-            {t(`settings.transfer.block.${block}`, { device })}
+            {t(blockKey(block, syncOn), { device })}
           </p>
         ) : (
           !busy && (

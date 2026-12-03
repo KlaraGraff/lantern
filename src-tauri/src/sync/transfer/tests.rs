@@ -23,6 +23,40 @@ const A2: &str = "aaaaaaaa-0000-4000-8000-000000000002";
 const W: &str = "bbbbbbbb-0000-4000-8000-000000000001";
 const W2: &str = "bbbbbbbb-0000-4000-8000-000000000002";
 
+/// Makes the import's commit fail on this thread, after the shared file is
+/// written: the one failure a bad file cannot reach, since a bad file fails
+/// the size check on the scratch copy first.
+pub(super) mod fail_point {
+    use std::cell::Cell;
+
+    use crate::error::{AppError, AppResult};
+
+    thread_local! {
+        static BEFORE_COMMIT: Cell<bool> = const { Cell::new(false) };
+        static MERGED_CAP: Cell<Option<u64>> = const { Cell::new(None) };
+    }
+
+    /// A small stand-in for the 64 MB cap, so a test library can pass it.
+    pub(in crate::sync::transfer) fn merged_cap() -> Option<u64> {
+        MERGED_CAP.with(Cell::get)
+    }
+
+    pub(super) fn set_merged_cap(cap: Option<u64>) {
+        MERGED_CAP.with(|c| c.set(cap));
+    }
+
+    pub(in crate::sync::transfer) fn before_commit() -> AppResult<()> {
+        if BEFORE_COMMIT.with(|armed| armed.replace(false)) {
+            return Err(AppError::Other("injected: commit failed".into()));
+        }
+        Ok(())
+    }
+
+    pub(super) fn fail_next_commit() {
+        BEFORE_COMMIT.with(|armed| armed.set(true));
+    }
+}
+
 struct Dev {
     id: &'static str,
     db: Db,
@@ -601,11 +635,11 @@ fn merged_size_counts_both_sides_once() {
     };
     let (_, bytes) = read_back(&win.export_to(&w.dir("out"), false));
     let snap: Snapshot = serde_json::from_slice(&bytes).unwrap();
-    let merged = merged_snapshot_bytes(&a.target(), &snap).unwrap();
+    let merged = merged_snapshot_bytes(&a.target(), snap.clone()).unwrap();
     assert!(merged > size_of(&a) && merged > size_of(&win), "{merged}");
     // The same data again adds nothing.
     a.import(&win.export_to(&w.dir("out"), false)).unwrap();
-    let again = merged_snapshot_bytes(&a.target(), &snap).unwrap();
+    let again = merged_snapshot_bytes(&a.target(), snap).unwrap();
     assert!(
         again.abs_diff(size_of(&a)) < 512,
         "{again} vs {}",
@@ -614,7 +648,7 @@ fn merged_size_counts_both_sides_once() {
 }
 
 #[test]
-fn a_failed_merge_leaves_no_file_and_no_record() {
+fn a_file_that_fails_its_checks_leaves_no_file_and_no_record() {
     let w = world();
     let icloud = w.dir("icloud");
     let a = synced(A, &icloud, w.dir("a"));
@@ -633,6 +667,145 @@ fn a_failed_merge_leaves_no_file_and_no_record() {
     // Nothing recorded, so the good file still goes in afterwards.
     a.import(&win.export_to(&w.dir("out"), false)).unwrap();
     assert!(a.has("books", "w1"));
+}
+
+#[test]
+fn a_failure_before_the_file_is_out_puts_the_previous_record_back() {
+    let w = world();
+    let icloud = w.dir("icloud");
+    let a = synced(A, &icloud, w.dir("a"));
+    let win = standalone(W, w.dir("w"));
+    let peer = import_peer_id(A, W);
+    win.write(1_000, book("w1", None));
+    let first = win.export_to(&w.dir("out"), false);
+    a.import(&first).unwrap();
+    let recorded = read_imports(&a.local);
+    assert_eq!(recorded.len(), 1);
+
+    // The second import cannot write its file: a folder sits where it goes.
+    win.write(2_000, book("w2", None));
+    let second = win.export_to(&w.dir("out"), false);
+    let path = import_snapshot_path(&icloud, &peer);
+    let first_bytes = fs::read(&path).unwrap();
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    assert!(import(&a.target(), &second).is_err());
+    assert!(!a.has("books", "w2"), "the merge rolled back");
+    assert_eq!(
+        read_imports(&a.local)[0].snapshot_id,
+        recorded[0].snapshot_id,
+        "the record is the first import's again"
+    );
+
+    // Same with nothing imported before: no record at all.
+    let b = synced(A2, &w.dir("icloud-b"), w.dir("b"));
+    let path_b = import_snapshot_path(b.shared.as_deref().unwrap(), &import_peer_id(A2, W));
+    fs::create_dir(&path_b).unwrap();
+    assert!(import(&b.target(), &second).is_err());
+    assert!(owned_import_peers(&b.local).is_empty());
+
+    // Once the way is clear the same file goes in.
+    fs::remove_dir(&path).unwrap();
+    fs::write(&path, first_bytes).unwrap();
+    a.import(&second).unwrap();
+    assert!(a.has("books", "w2"));
+}
+
+#[test]
+fn a_commit_that_fails_after_the_file_is_out_keeps_its_record_and_heals() {
+    let w = world();
+    let icloud = w.dir("icloud");
+    let a = synced(A, &icloud, w.dir("a"));
+    let a2 = synced(A2, &icloud, w.dir("a2"));
+    let win = standalone(W, w.dir("w"));
+    win.write(1_000, book("w1", None));
+    let file = win.export_to(&w.dir("out"), false);
+    let peer = import_peer_id(A, W);
+
+    fail_point::fail_next_commit();
+    assert!(import(&a.target(), &file).is_err());
+    assert!(!a.has("books", "w1"), "the merge rolled back");
+    let path = import_snapshot_path(&icloud, &peer);
+    assert!(path.exists(), "the file was already out");
+    assert_eq!(
+        owned_import_peers(&a.local),
+        vec![peer.clone()],
+        "so it stays on the record: leaving sync removes it"
+    );
+    assert!(owned_sync_files(&a.local, &icloud, A).contains(&path));
+
+    // The next sync pass on this device merges it, and the rest of the
+    // group gets it either way.
+    a.tick();
+    a2.tick();
+    assert!(a.has("books", "w1"));
+    assert!(a2.has("books", "w1"));
+    // Retrying is refused as already imported, not taken twice.
+    assert_eq!(
+        blocked(import(&a.target(), &file)),
+        "TRANSFER_IMPORT_BLOCKED:NOT_NEWER"
+    );
+}
+
+#[test]
+fn a_merge_over_the_cap_is_refused_and_leaves_nothing_behind() {
+    let w = world();
+    let icloud = w.dir("icloud");
+    let a = synced(A, &icloud, w.dir("a"));
+    let win = standalone(W, w.dir("w"));
+    for i in 0..3 {
+        book_with_files(&win, 1_000 + i, &format!("w{i}"));
+    }
+    let file = win.export_to(&w.dir("out"), true);
+    let before = a.state();
+    let size = {
+        let conn = a.db.reader();
+        merged_bytes(&conn, A).unwrap()
+    };
+    fail_point::set_merged_cap(Some(size + 64));
+    assert_eq!(
+        inspect(&a.target(), &file).unwrap().block,
+        Some(ImportBlock::MergedTooLarge)
+    );
+    // Past the dialog too (the device could have grown since): the real
+    // merge is measured again and rolled back, files and all.
+    let refused = blocked(import(&a.target(), &file));
+    fail_point::set_merged_cap(None);
+    assert_eq!(refused, "TRANSFER_IMPORT_BLOCKED:MERGED_TOO_LARGE");
+    assert_eq!(a.state(), before);
+    assert!(owned_import_peers(&a.local).is_empty());
+    assert!(!import_snapshot_path(&icloud, &import_peer_id(A, W)).exists());
+    assert!(
+        !icloud.join("books/w0.epub").exists(),
+        "copied files are taken back"
+    );
+    a.import(&file).unwrap();
+    assert!(icloud.join("books/w0.epub").exists());
+}
+
+#[test]
+fn an_old_library_that_would_fail_a_peers_checks_still_imports() {
+    let w = world();
+    let a = standalone(A, w.dir("a"));
+    a.write(1_000, book("a1", None));
+    // A row from before today's checks: a book path no peer would accept.
+    // This device's own rows are not on trial when it imports.
+    {
+        let conn = a.db.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE books SET file_path = 'legacy/a1.epub' WHERE id = 'a1'",
+            [],
+        )
+        .unwrap();
+    }
+    let win = standalone(W, w.dir("w"));
+    win.write(2_000, book("w1", None));
+    let file = win.export_to(&w.dir("out"), false);
+    let preview = inspect(&a.target(), &file).unwrap();
+    assert_eq!(preview.block, None);
+    a.import(&file).unwrap();
+    assert!(a.has("books", "w1"));
+    assert!(a.has("books", "a1"));
 }
 
 #[test]
@@ -812,4 +985,170 @@ fn a_delete_on_the_exporting_device_travels() {
     a.import(&win.export_to(&w.dir("out"), false)).unwrap();
     assert!(!a.has("highlights", "ha"));
     assert!(a.has("books", "a1"));
+}
+
+// ---------------------------------------------------------------------------
+// Measurement: memory and time of the merged-size check near the 64 MB cap.
+
+/// Heap in use by this test binary, counted at every allocation, so a peak
+/// is exact and the same on every platform (resident memory lags behind
+/// frees the allocator keeps for reuse). Two relaxed atomics per call.
+mod heap {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    pub struct Counting;
+
+    static IN_USE: AtomicU64 = AtomicU64::new(0);
+    static PEAK: AtomicU64 = AtomicU64::new(0);
+
+    unsafe impl GlobalAlloc for Counting {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            // SAFETY: forwarded unchanged to the system allocator.
+            let ptr = unsafe { System.alloc(layout) };
+            if !ptr.is_null() {
+                let now = IN_USE.fetch_add(layout.size() as u64, Ordering::Relaxed)
+                    + layout.size() as u64;
+                PEAK.fetch_max(now, Ordering::Relaxed);
+            }
+            ptr
+        }
+
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            // SAFETY: forwarded unchanged to the system allocator.
+            unsafe { System.dealloc(ptr, layout) };
+            IN_USE.fetch_sub(layout.size() as u64, Ordering::Relaxed);
+        }
+
+        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+            // SAFETY: forwarded unchanged to the system allocator.
+            let out = unsafe { System.realloc(ptr, layout, new_size) };
+            if !out.is_null() {
+                if new_size >= layout.size() {
+                    let grow = (new_size - layout.size()) as u64;
+                    let now = IN_USE.fetch_add(grow, Ordering::Relaxed) + grow;
+                    PEAK.fetch_max(now, Ordering::Relaxed);
+                } else {
+                    IN_USE.fetch_sub((layout.size() - new_size) as u64, Ordering::Relaxed);
+                }
+            }
+            out
+        }
+    }
+
+    /// Heap in use now, and the peak since then reset to it.
+    pub fn start() -> u64 {
+        let now = IN_USE.load(Ordering::Relaxed);
+        PEAK.store(now, Ordering::Relaxed);
+        now
+    }
+
+    pub fn peak() -> u64 {
+        PEAK.load(Ordering::Relaxed)
+    }
+}
+
+#[global_allocator]
+static HEAP: heap::Counting = heap::Counting;
+
+/// Peak heap above the starting point while `work` runs, and how long it
+/// took. SQLite allocates with its own malloc, not through Rust, so its
+/// page cache (2 MB per connection by default) is not in the count.
+fn peak_above_start<T>(work: impl FnOnce() -> T) -> (T, u64, std::time::Duration) {
+    let start = heap::start();
+    let began = std::time::Instant::now();
+    let out = work();
+    let took = began.elapsed();
+    (out, heap::peak().saturating_sub(start), took)
+}
+
+/// Saved words with a full card each (about 2.5 KB of snapshot JSON apiece,
+/// the heaviest common row), straight into the tables.
+fn fill_words(dev: &Dev, prefix: &str, count: usize) {
+    let card = serde_json::json!({
+        "word": "meticulous",
+        "senses": [{"pos": "adj.", "zh": "一丝不苟的；极其仔细的；小心谨慎的", "en": "showing great attention to detail; very careful and precise"}],
+        "examples": [{"en": "She was meticulous about keeping records of every expense.", "zh": "她对记录每一笔开支一丝不苟。"}],
+        "in_context": "在这句话里，作者用 meticulous 形容主人公整理书信的方式，强调他对细节的执着，也暗示了他性格中的控制欲。".repeat(3),
+        "etymology": "From Latin meticulosus 'fearful, timid', from metus 'fear'. 词义从「胆怯的」演变为「小心翼翼的」。",
+        "usage": "多用于褒义，形容做事认真细致；口语中有时带一点「过分」的意味。常与 about / in 连用。".repeat(2)
+    })
+    .to_string();
+    dev.write(1_000, book(&format!("{prefix}book"), None));
+    let mut conn = dev.db.conn.lock().unwrap();
+    let tx = conn.transaction().unwrap();
+    for i in 0..count {
+        tx.execute(
+            "INSERT INTO vocab_words (id, book_id, word, definition, context_sentence, context_explanation, cfi, created_at, updated_at, updated_by_device, card_snapshot, confirmed_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1000, 1000, ?8, ?9, 1000)",
+            params![
+                format!("{prefix}{i:06}"),
+                format!("{prefix}book"),
+                format!("{prefix}word{i}"),
+                "adj. 一丝不苟的；极其仔细的 — showing great attention to detail",
+                "He arranged the letters with meticulous care, one stack for every year of the war.",
+                "这里形容他整理信件时的细致，暗示人物性格。",
+                format!("epubcfi(/6/14!/4/2/{i},/1:10,/1:20)"),
+                dev.id,
+                card,
+            ],
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+}
+
+/// Run one case per process, so memory freed by one case is not reused by
+/// the next: `TRANSFER_MEASURE=60,2 cargo test --release --lib
+/// merged_size_check_memory -- --ignored --nocapture` (MB of this device's
+/// snapshot, MB of the file's). Prints one MEASURE line: snapshot sizes, peak
+/// resident memory above the starting point, and time, for the check behind
+/// the confirm dialog and for the import.
+#[test]
+#[ignore = "measurement"]
+fn merged_size_check_memory_near_the_cap() {
+    let words = |mb: f64| (mb * 1024.0 * 1024.0 / 1_870.0) as usize;
+    let case = std::env::var("TRANSFER_MEASURE").unwrap_or_else(|_| "2,60".into());
+    let (local_mb, incoming_mb) = case
+        .split_once(',')
+        .map(|(l, i)| (l.parse::<f64>().unwrap(), i.parse::<f64>().unwrap()))
+        .unwrap();
+    {
+        let w = world();
+        let a = standalone(A, w.dir("a"));
+        let win = standalone(W, w.dir("w"));
+        fill_words(&a, "a", words(local_mb));
+        fill_words(&win, "w", words(incoming_mb));
+        let file = win.export_to(&w.dir("out"), false);
+        let local_bytes = {
+            let conn = a.db.reader();
+            serde_json::to_vec(&snapshot::dump_state(&conn).unwrap())
+                .unwrap()
+                .len()
+        };
+        let (_, incoming) = read_back(&file);
+        let (preview, inspect_peak, inspect_took) =
+            peak_above_start(|| inspect(&a.target(), &file).unwrap());
+        let (report, import_peak, import_took) = peak_above_start(|| import(&a.target(), &file));
+        let merged = {
+            let conn = a.db.reader();
+            serde_json::to_vec(&snapshot::dump_state(&conn).unwrap())
+                .unwrap()
+                .len()
+        };
+        let mb = |b: u64| b as f64 / 1024.0 / 1024.0;
+        println!(
+            "MEASURE local {:.1} MB + file {:.1} MB -> merged {:.1} MB (block {:?}, import ok {}): \
+             check heap peak +{:.0} MB in {:.2}s; import heap peak +{:.0} MB in {:.2}s",
+            mb(local_bytes as u64),
+            mb(incoming.len() as u64),
+            mb(merged as u64),
+            preview.block,
+            report.is_ok(),
+            mb(inspect_peak),
+            inspect_took.as_secs_f64(),
+            mb(import_peak),
+            import_took.as_secs_f64(),
+        );
+    }
 }

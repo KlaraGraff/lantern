@@ -8,6 +8,10 @@ test("backend refusals map to their dialog lines", () => {
   assert.equal(transferErrorKey("TRANSFER_IMPORT_BLOCKED:SAME_SYNC_GROUP"), "settings.transfer.block.sameSyncGroup");
   assert.equal(transferErrorKey("TRANSFER_IMPORT_BLOCKED:NOT_NEWER"), "settings.transfer.block.notNewer");
   assert.equal(transferErrorKey("TRANSFER_IMPORT_BLOCKED:MERGED_TOO_LARGE"), "settings.transfer.block.mergedTooLarge");
+  assert.equal(
+    transferErrorKey("TRANSFER_IMPORT_BLOCKED:MERGED_TOO_LARGE", false),
+    "settings.transfer.block.mergedTooLargeLocal",
+  );
   assert.equal(transferErrorKey(new Error("TRANSFER_FILE_INVALID:entry_path")), "settings.transfer.error.invalid");
   assert.equal(transferErrorKey("TRANSFER_EXPORT_TOO_LARGE:70000000:67108864"), "settings.transfer.error.tooLarge");
   assert.equal(transferErrorKey("SYNC_FOLDER_NOT_WRITABLE"), "settings.transfer.error.syncFolder");
