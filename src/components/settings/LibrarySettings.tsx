@@ -25,7 +25,7 @@ export default function LibrarySettings(props: SettingsProps) {
       <div className="settings-divider h-px bg-border-light" />
       <BookSourcesSettings {...props} />
 
-      {platform.hasFolderSync && (
+      {platform.syncMethod === "icloud" && (
         <>
           <div className="mt-8 mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
             {t("settings.library.syncGroupHeader")}

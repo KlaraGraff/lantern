@@ -1,0 +1,66 @@
+name: Android compile check
+
+# Keeps the Rust backend compiling for Android while there is no Android
+# build yet: per-OS code lives in src-tauri/src/platform/, and this is what
+# notices when a change there (or anywhere) leaves Android without an arm.
+# Type-check only; the emulator workflow is what runs the app.
+#
+# Caches: Rust deps + target through rust-cache (key = OS + Cargo.lock hash,
+# separate per target). The NDK is the one preinstalled on the runner image
+# (ANDROID_NDK_LATEST_HOME), the same one the Android emulator workflow
+# builds with, so there is nothing to download or cache for it.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/android-check.yml
+      - src-tauri/src/**
+      - src-tauri/Cargo.toml
+      - src-tauri/Cargo.lock
+      - src-tauri/build.rs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: cargo check (aarch64-linux-android)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: aarch64-linux-android
+      - name: cargo check
+        run: |
+          NDK="$ANDROID_NDK_LATEST_HOME"
+          echo "NDK: $NDK"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$BIN/aarch64-linux-android24-clang"
+          export CXX_aarch64_linux_android="$BIN/aarch64-linux-android24-clang++"
+          export AR_aarch64_linux_android="$BIN/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android24-clang"
+          cargo check --target aarch64-linux-android --all-features 2>&1 | tee "$RUNNER_TEMP/check.log"
+          exit "${PIPESTATUS[0]}"
+      - name: Summarise
+        if: always()
+        run: |
+          {
+            echo "### cargo check --target aarch64-linux-android"
+            echo '```'
+            grep -E '^(error|warning)(\[|:)' "$RUNNER_TEMP/check.log" | sort | uniq -c | sort -rn | head -40 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

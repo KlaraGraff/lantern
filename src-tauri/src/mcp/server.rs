@@ -410,7 +410,7 @@ impl ServerHandler for LanternMcpHandler {
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        if crate::reset::is_pending(&crate::resolve_app_data_dir()) {
+        if crate::reset::is_pending(&crate::platform::paths::resolve_app_data_dir()) {
             return Err(ErrorData::internal_error(
                 "Lantern is resetting all data on this device; reopen the Lantern app first",
                 None,
