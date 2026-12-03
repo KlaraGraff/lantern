@@ -16,7 +16,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "package": "tauri build",
-    "lint": "eslint src/ harness/ && node scripts/check-type-scale.mjs"
+    "lint": "eslint src/ harness/ && node scripts/check-type-scale.mjs && node scripts/check-settings-selection.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

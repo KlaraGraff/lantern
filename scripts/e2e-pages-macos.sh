@@ -94,6 +94,14 @@ keys 'key code 53'; sleep 1
 # with cards on it, not an empty one.
 palette "Start review"; sleep 2; shot "macos-10-review"
 
+# Settings in a real WKWebView, in the system's own fonts: a few panes, for the
+# hint lines and the grouped rows (the hint widths are measured on Windows and
+# in the Linux harness; here they are looked at).
+for pane in General Reading Learning "Automatic analysis"; do
+  palette "Open settings › $pane"; sleep 1.5; shot "macos-20-settings-$(echo "$pane" | tr ' ' '-')"
+  keys 'key code 53'; sleep 1
+done
+
 # The app must still be there at the end: a crash mid-run leaves later shots
 # of whatever was behind it.
 kill -0 "$PID" 2>/dev/null || fail "the app exited before the run finished"

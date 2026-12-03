@@ -27,6 +27,11 @@ interface OptionMenuProps {
   value: string;
   onSelect: (value: string) => void;
   onClose: () => void;
+  /**
+   * The narrowest the menu may be. A menu wider than its trigger (options with
+   * a one-line description under a 180px field) keeps the trigger's right edge.
+   */
+  minWidth?: number;
 }
 
 const MENU_GAP = 4;
@@ -70,7 +75,7 @@ function inheritedThemeVars(element: Element): CSSProperties {
  * can't be clipped by an overflow container (settings modal scroll area,
  * accordion animations) and positioned by hand for the same reason.
  */
-export default function OptionMenu({ anchorRef, items, value, onSelect, onClose }: OptionMenuProps) {
+export default function OptionMenu({ anchorRef, items, value, onSelect, onClose, minWidth = 0 }: OptionMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuStyle, setMenuStyle] = useState<CSSProperties>();
   const groupCount = new Set(items.map((item) => item.group).filter(Boolean)).size;
@@ -128,19 +133,23 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose 
     const spaceBelow = window.innerHeight - rect.bottom - MENU_GAP - VIEWPORT_MARGIN;
     const spaceAbove = rect.top - MENU_GAP - VIEWPORT_MARGIN;
     const openUp = menuHeight > spaceBelow && spaceAbove > spaceBelow;
+    const width = Math.min(Math.max(rect.width, minWidth), window.innerWidth - VIEWPORT_MARGIN * 2);
+    const left = width > rect.width
+      ? Math.max(VIEWPORT_MARGIN, Math.min(rect.right - width, window.innerWidth - VIEWPORT_MARGIN - width))
+      : rect.left;
     setMenuStyle({
       ...inheritedThemeVars(anchor),
-      left: rect.left,
-      width: rect.width,
+      left,
+      width,
       maxHeight: Math.min(menuHeight, openUp ? spaceAbove : spaceBelow),
       // Unfolds from the edge nearest the trigger, so a menu that opened
       // upward grows up out of the field rather than down into it.
-      transformOrigin: openUp ? "left bottom" : "left top",
+      transformOrigin: `${width > rect.width ? "right" : "left"} ${openUp ? "bottom" : "top"}`,
       ...(openUp
         ? { bottom: window.innerHeight - rect.top + MENU_GAP }
         : { top: rect.bottom + MENU_GAP }),
     });
-  }, [anchorRef, groupCount, itemsHeight]);
+  }, [anchorRef, groupCount, itemsHeight, minWidth]);
 
   if (!menuStyle) return null;
 
