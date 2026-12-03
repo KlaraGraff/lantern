@@ -1,4 +1,5 @@
 mod ai;
+mod background_jobs;
 mod backup;
 mod calibration;
 mod commands;
@@ -746,6 +747,7 @@ pub fn run() {
                 manager
             };
             app.manage(LocalDir(local_dir.clone()));
+            app.manage(background_jobs::BackgroundJobs::default());
             app.manage(db);
             app.manage(secrets);
             app.manage(device);
@@ -771,6 +773,7 @@ pub fn run() {
             commands::books::resume_interrupted_text_book_preparations(app.handle().clone());
             commands::offline_dictionary::resume_pending(app.handle());
             commands::books::resume_interrupted_book_conversions(app.handle().clone());
+            commands::book_difficulty::resume_interrupted_book_difficulty(app.handle().clone());
 
             // Fill in book_difficulty_sections (migration 057) for books
             // analyzed before that table existed. Pure local recomputation
@@ -837,6 +840,7 @@ pub fn run() {
             commands::app::app_ready,
             commands::app::reveal_logs,
             commands::app::app_build_info,
+            commands::app::read_pool_waits,
             commands::app::log_webview_warning,
             startup_failure::startup_failure,
             #[cfg(not(any(target_os = "ios", target_os = "android")))]

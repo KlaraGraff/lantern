@@ -502,6 +502,18 @@ pub const READ_POOL_SIZE: usize = 4;
 pub struct ReadPool {
     conns: Vec<Arc<ConnMutex>>,
     next: std::sync::atomic::AtomicUsize,
+    /// Reads that found every connection busy and had to wait for one, split
+    /// by whether the reader was a queued background job. A foreground count
+    /// above zero means the pool, not the write lock, held the reader up.
+    waited_foreground: std::sync::atomic::AtomicUsize,
+    waited_background: std::sync::atomic::AtomicUsize,
+}
+
+/// `ReadPool`'s wait counts since launch (`read_pool_waits`).
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+pub struct ReadPoolWaits {
+    pub foreground: usize,
+    pub background: usize,
 }
 
 impl ReadPool {
@@ -513,6 +525,8 @@ impl ReadPool {
         Self {
             conns,
             next: std::sync::atomic::AtomicUsize::new(0),
+            waited_foreground: std::sync::atomic::AtomicUsize::new(0),
+            waited_background: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 
@@ -535,14 +549,26 @@ impl ReadPool {
         use std::sync::atomic::Ordering;
         let n = self.conns.len();
         let start = self.next.fetch_add(1, Ordering::Relaxed) % n;
-        if n > 1 {
-            for i in 0..n {
-                if let Ok(guard) = self.conns[(start + i) % n].try_lock() {
-                    return Ok(guard);
-                }
+        for i in 0..n {
+            if let Ok(guard) = self.conns[(start + i) % n].try_lock() {
+                return Ok(guard);
             }
         }
+        if crate::background_jobs::on_worker_thread() {
+            &self.waited_background
+        } else {
+            &self.waited_foreground
+        }
+        .fetch_add(1, Ordering::Relaxed);
         self.conns[start].lock()
+    }
+
+    pub fn waits(&self) -> ReadPoolWaits {
+        use std::sync::atomic::Ordering;
+        ReadPoolWaits {
+            foreground: self.waited_foreground.load(Ordering::Relaxed),
+            background: self.waited_background.load(Ordering::Relaxed),
+        }
     }
 }
 

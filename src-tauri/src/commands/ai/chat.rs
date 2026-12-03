@@ -1302,7 +1302,11 @@ pub async fn ai_chat(
                     if route == ChatRoute::WholeBookVocabulary {
                         route = ChatRoute::WholeBookVocabularyUnavailable;
                     }
-                    grounding::index::schedule_index(app.clone(), book_id.to_string());
+                    grounding::index::schedule_index(
+                        app.clone(),
+                        book_id.to_string(),
+                        crate::background_jobs::Priority::Waiting,
+                    );
                     let event_name = format!("ai-grounding-status-{request_id}");
                     let _ = app.emit(&event_name, serde_json::json!({ "status": "building" }));
                 }

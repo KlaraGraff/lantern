@@ -29,6 +29,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::ai::grounding::extract::SectionText;
 use crate::ai::grounding::source::{extract_source_text, resolve_readable_source, BookSource};
+use crate::background_jobs::{BackgroundJobs, JobKind, Priority};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::mastery::{median_words_per_minute, ScreenPace};
@@ -708,33 +709,73 @@ fn event_name(book_id: &str) -> String {
     format!("book-difficulty-{book_id}")
 }
 
-fn spawn_computation(app: AppHandle, db: Db, book_id: String) {
-    tauri::async_runtime::spawn_blocking(move || {
-        let result = match compute_and_store(&db, &book_id) {
-            Ok(row) => row,
-            Err(error) => {
-                let message = error.to_string();
-                log::warn!("book difficulty failed for {book_id}: {message}");
-                record_failure(&db, &book_id, &message)
-            }
-        };
+/// Queue a computation for a book already marked `'running'`. The mark comes
+/// first so the details page shows "analyzing" while the book waits its turn;
+/// a launch that finds a mark with no job behind it re-queues the book
+/// (`resume_interrupted_book_difficulty`).
+fn queue_computation(app: AppHandle, db: Db, book_id: String, priority: Priority) {
+    let jobs = app.state::<BackgroundJobs>().inner().clone();
+    let id = book_id.clone();
+    jobs.submit(JobKind::Difficulty, &id, priority, move || {
+        let result = compute_or_record_failure(&db, &book_id);
         let _ = app.emit(&event_name(&book_id), result);
     });
+}
+
+/// A queued computation's body: either outcome replaces the `'running'` mark.
+fn compute_or_record_failure(db: &Db, book_id: &str) -> BookDifficulty {
+    match compute_and_store(db, book_id) {
+        Ok(row) => row,
+        Err(error) => {
+            let message = error.to_string();
+            log::warn!("book difficulty failed for {book_id}: {message}");
+            record_failure(db, book_id, &message)
+        }
+    }
 }
 
 /// Queue a computation for a book that just finished importing.
 ///
 /// Import is already doing heavy work, and one more full-text pass does not
 /// change how long it feels — while paying for it here is what makes the
-/// details page open instantly later. This is the *only* automatic trigger:
-/// no scan on open, no timer, no startup backfill.
+/// details page open instantly later. Besides the reader's own "recompute",
+/// the only other trigger is a launch re-queueing what the last one left
+/// queued: no scan on open, no timer.
 pub fn schedule_book_difficulty(app: AppHandle, book_id: String) {
     let db = app.state::<Db>().inner().clone();
     if let Err(error) = mark_running(&db, &book_id) {
         log::warn!("book difficulty: could not queue {book_id}: {error}");
         return;
     }
-    spawn_computation(app, db, book_id);
+    queue_computation(app, db, book_id, Priority::Batch);
+}
+
+/// Books whose row says `'running'` with no job behind it: the app quit (or
+/// crashed) while they were queued or being counted. Nothing else ever clears
+/// that mark, so the details page would say "analyzing" forever.
+pub(crate) fn interrupted_book_ids(db: &Db) -> AppResult<Vec<String>> {
+    let conn = db.reader();
+    let mut statement = conn.prepare(
+        "SELECT d.book_id FROM book_difficulty d JOIN books b ON b.id = d.book_id
+         WHERE d.status = 'running' ORDER BY d.book_id",
+    )?;
+    let ids = statement
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<Vec<String>, _>>()?;
+    Ok(ids)
+}
+
+/// At launch: queue again every computation the last run left behind.
+pub fn resume_interrupted_book_difficulty(app: AppHandle) {
+    let db = app.state::<Db>().inner().clone();
+    match interrupted_book_ids(&db) {
+        Ok(book_ids) => {
+            for book_id in book_ids {
+                queue_computation(app.clone(), db.clone(), book_id, Priority::Batch);
+            }
+        }
+        Err(error) => log::warn!("book difficulty: startup scan failed: {error}"),
+    }
 }
 
 #[tauri::command(async)]
@@ -755,7 +796,7 @@ pub fn compute_book_difficulty(
     crate::sync::validation::validate_entity_id(&book_id)?;
     let db = db.inner().clone();
     mark_running(&db, &book_id)?;
-    spawn_computation(app, db, book_id);
+    queue_computation(app, db, book_id, Priority::Waiting);
     Ok(())
 }
 
@@ -1121,6 +1162,33 @@ mod tests {
                 params![sha],
             )
             .unwrap();
+    }
+
+    /// The app quit while the book was queued: its row still says
+    /// `'running'` and no job is behind it. The next launch finds it and the
+    /// queued job it starts leaves a final status.
+    #[test]
+    fn a_computation_left_queued_at_exit_is_picked_up_on_the_next_launch() {
+        let (_directory, db) = test_db();
+        insert_book(&db, "sha");
+        mark_running(&db, "book").unwrap();
+        assert_eq!(interrupted_book_ids(&db).unwrap(), vec!["book".to_string()]);
+
+        let jobs = crate::background_jobs::BackgroundJobs::new(2);
+        for book_id in interrupted_book_ids(&db).unwrap() {
+            let db = db.clone();
+            jobs.submit(
+                JobKind::Difficulty,
+                &book_id.clone(),
+                Priority::Batch,
+                move || {
+                    compute_or_record_failure(&db, &book_id);
+                },
+            );
+        }
+        jobs.wait_idle();
+        assert!(interrupted_book_ids(&db).unwrap().is_empty());
+        assert_ne!(load(&db, "book").unwrap().status, DifficultyStatus::Running);
     }
 
     #[test]

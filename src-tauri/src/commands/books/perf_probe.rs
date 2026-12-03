@@ -110,6 +110,31 @@ fn while_background(
     top(&lock_holds, "contended hold at");
 }
 
+/// What a batch import leaves running: every book's local index rebuilt and its
+/// difficulty counted, handed to the background queue the way import does
+/// (`background_jobs`, at most `max_running()` at a time). Returns when all of
+/// it is done.
+fn import_herd(db: &Db, ids: &[String]) {
+    use crate::background_jobs::{BackgroundJobs, JobKind, Priority};
+    // `PERF_BG_JOBS` tries another limit than the app's.
+    let limit = std::env::var("PERF_BG_JOBS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or_else(crate::background_jobs::max_running);
+    let jobs = BackgroundJobs::new(limit);
+    for id in ids {
+        let (a, b) = (db.clone(), db.clone());
+        let (ia, ib) = (id.clone(), id.clone());
+        jobs.submit(JobKind::Index, id, Priority::Batch, move || {
+            let _ = crate::ai::grounding::index::force_reindex(&a, &ia);
+        });
+        jobs.submit(JobKind::Difficulty, id, Priority::Batch, move || {
+            let _ = crate::commands::book_difficulty::compute_and_store(&b, &ib);
+        });
+    }
+    jobs.wait_idle();
+}
+
 #[test]
 #[ignore = "benchmark"]
 fn perf_probe() {
@@ -245,34 +270,14 @@ fn perf_probe() {
         );
     }
 
-    // ---- 6. import herd: every book indexed + difficulty at once (what a batch import schedules)
+    // ---- 6. import herd: every book indexed + difficulty, as a batch import schedules them
     {
         let ids: Vec<String> = imported.iter().map(|(id, _)| id.clone()).collect();
         let db_bg = db.clone();
         let (db_fg, sync_fg, id_fg) = (db.clone(), Arc::clone(&sync), reading.0.clone());
         while_background(
             "5 books index+difficulty concurrently vs update_reading_progress",
-            move || {
-                let handles: Vec<_> = ids
-                    .iter()
-                    .flat_map(|id| {
-                        let (a, b) = (db_bg.clone(), db_bg.clone());
-                        let (ia, ib) = (id.clone(), id.clone());
-                        [
-                            std::thread::spawn(move || {
-                                let _ = crate::ai::grounding::index::force_reindex(&a, &ia);
-                            }),
-                            std::thread::spawn(move || {
-                                let _ =
-                                    crate::commands::book_difficulty::compute_and_store(&b, &ib);
-                            }),
-                        ]
-                    })
-                    .collect();
-                for handle in handles {
-                    let _ = handle.join();
-                }
-            },
+            move || import_herd(&db_bg, &ids),
             move || {
                 do_update_reading_progress(
                     &id_fg,
@@ -291,27 +296,7 @@ fn perf_probe() {
         let (db_fg, id_fg) = (db.clone(), reading.0.clone());
         while_background(
             "5 books index+difficulty concurrently vs read (query_book)",
-            move || {
-                let handles: Vec<_> = ids
-                    .iter()
-                    .flat_map(|id| {
-                        let (a, b) = (db_bg.clone(), db_bg.clone());
-                        let (ia, ib) = (id.clone(), id.clone());
-                        [
-                            std::thread::spawn(move || {
-                                let _ = crate::ai::grounding::index::force_reindex(&a, &ia);
-                            }),
-                            std::thread::spawn(move || {
-                                let _ =
-                                    crate::commands::book_difficulty::compute_and_store(&b, &ib);
-                            }),
-                        ]
-                    })
-                    .collect();
-                for handle in handles {
-                    let _ = handle.join();
-                }
-            },
+            move || import_herd(&db_bg, &ids),
             move || {
                 let _ = query_book(&db_fg, &id_fg);
             },

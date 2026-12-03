@@ -423,7 +423,11 @@ pub(super) fn run_text_preparation(app: &AppHandle, book_id: &str) -> AppResult<
     if recover_current_text_preparation_job(&db, book_id, &source, &prepared_path)? {
         cleanup_obsolete_prepared_documents(&local_dir.0, book_id);
         emit_text_preparation_changed(app, book_id, "ready");
-        crate::ai::grounding::index::schedule_index(app.clone(), book_id.to_string());
+        crate::ai::grounding::index::schedule_index(
+            app.clone(),
+            book_id.to_string(),
+            crate::background_jobs::Priority::Batch,
+        );
         crate::commands::book_difficulty::schedule_book_difficulty(
             app.clone(),
             book_id.to_string(),
@@ -508,7 +512,11 @@ pub(super) fn run_text_preparation(app: &AppHandle, book_id: &str) -> AppResult<
         Ok(true) => {
             cleanup_obsolete_prepared_documents(&local_dir.0, book_id);
             emit_text_preparation_changed(app, book_id, "ready");
-            crate::ai::grounding::index::schedule_index(app.clone(), book_id.to_string());
+            crate::ai::grounding::index::schedule_index(
+                app.clone(),
+                book_id.to_string(),
+                crate::background_jobs::Priority::Batch,
+            );
             // The prepared document is the text book's source; this is the
             // first point at which its difficulty can be computed at all.
             crate::commands::book_difficulty::schedule_book_difficulty(
