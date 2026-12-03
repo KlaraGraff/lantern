@@ -54,6 +54,9 @@ function metrics(dir) {
     add(name, "one lookup saved, blocked (ms)", median(blocked(text, "one lookup saved")));
     add(name, "window focus, blocked (ms)", median(blocked(text, "window focus")));
     add(name, "chapter load, blocked (ms)", median(blocked(text, "chapter load")));
+    add(name, "lookup of a new word, blocked (ms)", median(blocked(text, "lookup B")));
+    add(name, "lookup of a new word, Ranges created", text.match(/^lookup B[^\n]* ranges=(\d+)/m)?.[1]);
+    add(name, "lookup of a new word, layouts", text.match(/^lookup B[^\n]* layouts=(\d+)/m)?.[1]);
   }
 
   for (const file of existsSync(dir) ? readdirSync(dir).filter((f) => /^shelf-.*\.txt$/.test(f)).sort() : []) {

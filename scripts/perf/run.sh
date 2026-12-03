@@ -136,7 +136,7 @@ run_frontend() { # <dist> <out> [<tree>]
     local started; started=$(date +%s)
     (cd "$HERE" && node "$@") > "$OUT/$name.txt" 2>&1
     local status=$?
-    [ $status -eq 0 ] || failed=1
+    [ $status -eq 0 ] || [ -n "${REPORT_ONLY:-}" ] || failed=1
     echo "$name exit=$status $(( $(date +%s) - started ))s"
   }
   run live-ranges        live-ranges.cjs     "$DIST" "$BIG"
@@ -147,6 +147,9 @@ run_frontend() { # <dist> <out> [<tree>]
   run marks-huge-300     marks.cjs "$DIST" "$BIG" huge-300
   run marks-huge-1000    marks.cjs "$DIST" "$BIG" huge-1000
   [ "$SCALE" = large ] && run marks-huge-vocab-5000 marks.cjs "$DIST" "$BIG" huge-vocab-5000
+  # Reported, not gating, until the gloss underline difference after a whole
+  # reinstall is fixed (package 5): exit 1 means a difference beyond screen boundaries.
+  REPORT_ONLY=1 run marks-equivalence marks-equivalence.cjs "$DIST" "$BIG"
   # Inline originals stay at 300 books at any scale: 3,000 would be ~2 GB of JSON.
   run shelf-full         shelf.cjs "$DIST" "$COVERS/cover-full.jpg" 300 full
   run shelf-thumb        shelf.cjs "$DIST" "$COVERS/cover-thumb.jpg" "$SHELF_BOOKS" thumb
@@ -163,6 +166,8 @@ if [ "$MODE" = "frontend" ]; then
   mkdir -p "$OUT"
   if [ ! -f "$DIST/index.html" ]; then build_harness "$ROOT" "$DIST" "$OUT/harness-build.txt" || exit 1; fi
   run_frontend "$DIST" "$OUT"
+  node "$HERE/budgets.mjs" "$OUT" | tee "$OUT/budgets.txt"
+  [ "${PIPESTATUS[0]}" -eq 0 ] || failed=1
   echo "results in $OUT"
   exit $failed
 fi

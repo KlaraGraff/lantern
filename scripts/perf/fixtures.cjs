@@ -128,9 +128,28 @@ function applyMarkScenario({ vocabIn, vocabElsewhere, rules: ruleCount, bookId }
   }
   const rules = distinct.filter((w) => w.length >= 7).slice(0, ruleCount).map((w) => ({ normalized_word: w, enabled: true }));
   const overrides = (globalThis.__PERF_OVERRIDES__ = globalThis.__PERF_OVERRIDES__ || {});
+  // Live views: marks.cjs adds to `vocab` and the next list sees it.
   overrides.list_vocab_words = () => vocab.slice();
   overrides.list_word_marks = () => rules.slice();
   overrides.list_word_mark_exceptions = () => [];
+  // For marks.cjs: a word that is already a rule (a lookup that changes nothing),
+  // and a word on the first screen that is not saved yet (a lookup that adds a
+  // watchlist word, which passive glosses may pick up).
+  const ruleWords = new Set(rules.map((r) => r.normalized_word));
+  const vocabWords = new Set(vocab.map((w) => w.word.toLowerCase()));
+  const firstScreen = v.renderer.size || 1;
+  let fresh = null;
+  for (const p of picks) {
+    const range = doc.createRange();
+    range.setStart(p.node, p.at);
+    range.setEnd(p.node, p.at + p.word.length);
+    const left = range.getBoundingClientRect().left;
+    if (left >= 0 && left < firstScreen && !ruleWords.has(p.word.toLowerCase()) && !vocabWords.has(p.word.toLowerCase())) {
+      fresh = { word: p.word, cfi: v.getCFI(index, range) };
+      break;
+    }
+  }
+  globalThis.__PROBE__ = { vocab, mk, sameWord: rules[0]?.normalized_word ?? vocab[0]?.word ?? "the", sameCfi: vocab[0]?.cfi ?? "", fresh };
   return { sectionIndex: index, sectionChars: text.length, distinctWords: distinct.length, vocab: vocab.length, rules: rules.length, sections, pages: v.renderer.pages };
 }
 
