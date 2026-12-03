@@ -3216,7 +3216,7 @@
   "profile.errors.toggle": "Couldn't switch the profile on/off — please try again.",
   "profile.errors.deleteAll": "Couldn't delete the profile — please try again.",
   "settings.learner.profileSoftLimit": "Profile suggested length",
-  "settings.learner.profileSoftLimitShort": "Past this length you get a nudge to trim; only double it blocks saving",
+  "settings.learner.profileSoftLimitShort": "Longer than this gets a nudge to trim; twice this blocks saving",
   "settings.learner.groupLevel": "Level",
   "settings.learner.groupExplain": "Explanations",
   "settings.learner.groupVocab": "Vocabulary",

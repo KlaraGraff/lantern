@@ -801,14 +801,24 @@ export function useFoliateAnnotations({
   // gloss layer has not placed yet before any layer writes, so the browser
   // answers from the layout it already has; the gloss layer then reads only
   // after its own writes. One forced layout per paint instead of two.
+  // Whether an AI reading aid has anything placed in this section. The three
+  // ship on (12-03), so "switched on" alone would send every saved-word change
+  // down the whole install even for a reader with no AI service, whose aids
+  // never return a single item. What decides is whether one is on the page.
+  const aiAidsIn = useCallback((index: number) => (
+    (preglossEnabled && (preglossRef.current.get(index)?.length ?? 0) > 0)
+    || (sentenceGlossEnabled && (sentenceGlossRef.current.get(index)?.length ?? 0) > 0)
+    || (weaveEnabled && (weaveRef.current.get(index)?.length ?? 0) > 0)
+  ), [preglossEnabled, sentenceGlossEnabled, weaveEnabled]);
+
   const measureNewPassiveWords = useCallback((vocab: DictionaryWord[]) => {
     const renderer = viewRef.current?.renderer;
     if (!renderer || !incrementalRef.current) return;
-    if (!passiveVocab.enabled || preglossEnabled || sentenceGlossEnabled || weaveEnabled) return;
+    if (!passiveVocab.enabled) return;
     const screenSize = Number(renderer.size) || 0;
     const alongBlockAxis = renderer.scrollProp === "scrollTop";
     for (const { doc, index } of (renderer.getContents?.() ?? []) as Array<{ doc?: Document; index?: number }>) {
-      if (!doc || typeof index !== "number") continue;
+      if (!doc || typeof index !== "number" || aiAidsIn(index)) continue;
       // Only a document whose glosses were installed keeps screens to add to.
       const screens = passiveScreensRef.current.get(doc);
       if (!screens) continue;
@@ -820,7 +830,7 @@ export function useFoliateAnnotations({
         screens.set(key, range ? screenOfRange(range, screenSize, alongBlockAxis) : null);
       }
     }
-  }, [passiveVocab.enabled, preglossEnabled, sectionIndexOf, sentenceGlossEnabled, viewRef, weaveEnabled, wordRangeIn]);
+  }, [aiAidsIn, passiveVocab.enabled, sectionIndexOf, viewRef, wordRangeIn]);
 
   const installPassiveVocabLayers = useCallback((loaded?: { doc: Document; index: number }, options?: { force?: boolean }) => {
     const view = viewRef.current;
@@ -1058,8 +1068,7 @@ export function useFoliateAnnotations({
       // measured it with no gloss on the page. Kept until the layout inputs
       // above move, which sends the document down the whole install again.
       const screens = passiveScreensRef.current.get(doc);
-      if (layoutUnchanged && screens && active && passiveVocab.enabled
-        && !preglossEnabled && !sentenceGlossEnabled && !weaveEnabled) {
+      if (layoutUnchanged && screens && active && passiveVocab.enabled && !aiAidsIn(index)) {
         // Only the saved words changed: place the words not seen before —
         // every one of them measured before anything is written — choose
         // again, and move only the glosses whose choice changed.
@@ -1121,7 +1130,7 @@ export function useFoliateAnnotations({
         measured.set(`${word.cfi}\0${word.word}`, screen);
         return [{ ...word, cfi: word.cfi, screen }];
       });
-      if (!preglossEnabled && !sentenceGlossEnabled && !weaveEnabled) passiveScreensRef.current.set(doc, measured);
+      if (!aiAidsIn(index)) passiveScreensRef.current.set(doc, measured);
       // Which of the three stages each saved word is in: the gloss itself, a
       // bare marker, or nothing at all. Mastery decides the stage; the limit
       // caps glosses per screen, which is why it is applied here — over the
@@ -1184,13 +1193,17 @@ export function useFoliateAnnotations({
         style: passiveVocab.style,
         narrowViewport: isNarrowPassiveVocabViewport(window.innerWidth),
         spread: Number(renderer?.getAttribute?.("max-column-count")) > 1,
-        uniformLineHeight: preglossEnabled
+        // Only when this section has pregloss to place: an empty one (no AI
+        // service, nothing cached) leaves the lines as they are, and keeps the
+        // install updatable in place on the next saved-word change.
+        uniformLineHeight: pregloss.length > 0
           ? (isAutoLineSpacing(settings.lineSpacing) ? AUTO_LINE_SPACING_LATIN : Number(settings.lineSpacing))
           : undefined,
       });
       installWeaveIn(doc, index);
     }
   }, [
+    aiAidsIn,
     anchorResolves,
     bookId,
     resolveLocation,
