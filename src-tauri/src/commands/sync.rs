@@ -934,7 +934,7 @@ fn move_dir_contents(src: &Path, dst: &Path) -> AppResult<()> {
             // this unlikely).
             continue;
         }
-        if let Some(p) = icloud_placeholder_for(&target) {
+        if let Some(p) = crate::icloud::icloud_placeholder_path(&target) {
             if p.exists() {
                 // Evicted iCloud placeholder lives at `.<name>.icloud`;
                 // the real entry isn't present at the destination but
@@ -1164,14 +1164,6 @@ fn wait_for_icloud_file(path: &Path) -> AppResult<()> {
         started.elapsed().as_millis()
     );
     Ok(())
-}
-
-/// `<dir>/foo.epub` → `<dir>/.foo.epub.icloud`. None when the path
-/// has no parent or the filename isn't valid UTF-8.
-fn icloud_placeholder_for(real: &Path) -> Option<PathBuf> {
-    let parent = real.parent()?;
-    let name = real.file_name()?.to_str()?;
-    Some(parent.join(format!(".{name}.icloud")))
 }
 
 /// `<dir>/.foo.epub.icloud` → `<dir>/foo.epub`. None when the

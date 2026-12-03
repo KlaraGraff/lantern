@@ -525,14 +525,144 @@ fn a_file_from_a_newer_lantern_is_refused_before_its_snapshot_is_read() {
     );
     assert!(!a.has("books", "w1"));
 
-    // Skippable newer content (min_reader at or below this build) goes on.
+    // Content sync could skip (min_reader at or below this build) is refused
+    // too: an import has to be understood completely.
     manifest.min_reader = compat::READER_SNAPSHOT_VERSION;
     let (_, snapshot) = read_back(&win.export_to(&w.dir("out"), false));
     let snap: Snapshot = serde_json::from_slice(&snapshot).unwrap();
     manifest.snapshot_id = snap.id.clone();
     let skippable = w.dir("out").join("skippable.lantern");
     craft(&skippable, &manifest, &snapshot, &[]);
-    assert_eq!(inspect(&a.target(), &skippable).unwrap().block, None);
+    let preview = inspect(&a.target(), &skippable).unwrap();
+    assert_eq!(preview.block, Some(ImportBlock::NewerVersion));
+    assert_eq!(preview.counts, None);
+    assert!(a.import(&skippable).is_err());
+}
+
+#[test]
+fn snapshot_header_and_manifest_carry_the_same_requirement() {
+    let w = world();
+    let win = standalone(W, w.dir("w"));
+    win.write(1_000, book("w1", None));
+    let (manifest, snapshot) = read_back(&win.export_to(&w.dir("out"), false));
+    let snap: Snapshot = serde_json::from_slice(&snapshot).unwrap();
+    assert_eq!(snap.v, manifest.v);
+    assert_eq!(
+        compat::snapshot_requirement(&snap.state),
+        compat::Requirement::from_wire(manifest.v, Some(manifest.min_reader))
+    );
+}
+
+#[test]
+fn counts_come_from_the_snapshot_not_the_manifest() {
+    let w = world();
+    let a = standalone(A, w.dir("a"));
+    let win = standalone(W, w.dir("w"));
+    win.write(1_000, book("w1", None));
+    win.write(1_001, highlight("hw", "w1"));
+    let (mut manifest, snapshot) = read_back(&win.export_to(&w.dir("out"), false));
+    manifest.counts.books = 999;
+    manifest.counts.highlights = 999;
+    let file = w.dir("out").join("lying.lantern");
+    craft(&file, &manifest, &snapshot, &[]);
+    let counts = inspect(&a.target(), &file).unwrap().counts.unwrap();
+    assert_eq!((counts.books, counts.highlights), (1, 1));
+}
+
+#[test]
+fn books_deleted_here_are_not_counted_as_new() {
+    let w = world();
+    let a = standalone(A, w.dir("a"));
+    let win = standalone(W, w.dir("w"));
+    win.write(1_000, book("gone", None));
+    win.write(1_001, book("fresh", None));
+    a.import(&win.export_to(&w.dir("out"), false)).unwrap();
+    a.write(2_000, EventBody::BookDelete { id: "gone".into() });
+    win.write(3_000, highlight("h", "fresh"));
+    let preview = inspect(&a.target(), &win.export_to(&w.dir("out"), false)).unwrap();
+    assert_eq!(preview.new_books, 0);
+    assert_eq!(preview.deleted_here, 1);
+}
+
+#[test]
+fn merged_size_counts_both_sides_once() {
+    let w = world();
+    let a = standalone(A, w.dir("a"));
+    let win = standalone(W, w.dir("w"));
+    for i in 0..20 {
+        a.write(1_000 + i, book(&format!("a{i}"), None));
+        win.write(2_000 + i, book(&format!("w{i}"), None));
+    }
+    let size_of = |dev: &Dev| {
+        let conn = dev.db.reader();
+        serde_json::to_vec(&snapshot::dump_state(&conn).unwrap())
+            .unwrap()
+            .len() as u64
+    };
+    let (_, bytes) = read_back(&win.export_to(&w.dir("out"), false));
+    let snap: Snapshot = serde_json::from_slice(&bytes).unwrap();
+    let merged = merged_snapshot_bytes(&a.target(), &snap).unwrap();
+    assert!(merged > size_of(&a) && merged > size_of(&win), "{merged}");
+    // The same data again adds nothing.
+    a.import(&win.export_to(&w.dir("out"), false)).unwrap();
+    let again = merged_snapshot_bytes(&a.target(), &snap).unwrap();
+    assert!(
+        again.abs_diff(size_of(&a)) < 512,
+        "{again} vs {}",
+        size_of(&a)
+    );
+}
+
+#[test]
+fn a_failed_merge_leaves_no_file_and_no_record() {
+    let w = world();
+    let icloud = w.dir("icloud");
+    let a = synced(A, &icloud, w.dir("a"));
+    let win = standalone(W, w.dir("w"));
+    win.write(1_000, book("w1", None));
+    let (manifest, bytes) = read_back(&win.export_to(&w.dir("out"), false));
+    // Parses, but `apply_peer` rejects it: a book path outside `books/`.
+    let mut snap: Snapshot = serde_json::from_slice(&bytes).unwrap();
+    snap.state.books.get_mut("w1").unwrap().file_path = "elsewhere/w1.epub".into();
+    let file = w.dir("out").join("bad.lantern");
+    craft(&file, &manifest, &serde_json::to_vec(&snap).unwrap(), &[]);
+    assert!(a.import(&file).is_err());
+    assert!(!import_snapshot_path(&icloud, &import_peer_id(A, W)).exists());
+    assert!(owned_import_peers(&a.local).is_empty());
+    assert!(!a.has("books", "w1"));
+    // Nothing recorded, so the good file still goes in afterwards.
+    a.import(&win.export_to(&w.dir("out"), false)).unwrap();
+    assert!(a.has("books", "w1"));
+}
+
+#[test]
+fn icloud_placeholders_count_as_present() {
+    let w = world();
+    let icloud = w.dir("icloud");
+    let a = synced(A, &icloud, w.dir("a"));
+    let win = standalone(W, w.dir("w"));
+    book_with_files(&win, 1_000, "w1");
+    // The book was imported before and iCloud has since evicted it.
+    fs::create_dir_all(icloud.join("books")).unwrap();
+    fs::write(icloud.join("books/.w1.epub.icloud"), b"placeholder").unwrap();
+    a.import(&win.export_to(&w.dir("out"), true)).unwrap();
+    assert!(!icloud.join("books/w1.epub").exists());
+
+    // A device whose manifest is evicted is still in this sync.
+    let x: &str = "cccccccc-0000-4000-8000-000000000001";
+    let manifest = peers::manifest_path(&icloud, x);
+    let placeholder = crate::icloud::icloud_placeholder_path(&manifest).unwrap();
+    fs::write(&placeholder, b"placeholder").unwrap();
+    let (mut m, bytes) = read_back(&win.export_to(&w.dir("out"), false));
+    let mut snap: Snapshot = serde_json::from_slice(&bytes).unwrap();
+    m.device = x.to_string();
+    snap.device = x.to_string();
+    let file = w.dir("out").join("evicted-peer.lantern");
+    craft(&file, &m, &serde_json::to_vec(&snap).unwrap(), &[]);
+    assert_eq!(
+        inspect(&a.target(), &file).unwrap().block,
+        Some(ImportBlock::SameSyncGroup)
+    );
 }
 
 #[test]
@@ -632,6 +762,7 @@ fn duplicate_books_are_counted_by_source_hash() {
     let preview = inspect(&a.target(), &win.export_to(&w.dir("out"), false)).unwrap();
     assert_eq!(preview.new_books, 2);
     assert_eq!(preview.duplicate_books, 1);
+    assert_eq!(preview.deleted_here, 0);
 }
 
 #[test]

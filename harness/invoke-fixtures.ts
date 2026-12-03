@@ -1336,6 +1336,8 @@ export const FIXTURES: Record<string, Fixture> = {
         counts: { books: 46, highlights: 203, notes: 31, vocabWords: 388, chats: 5, collections: 2, bookFiles: 46 },
       },
       block: null,
+      counts: { books: 46, highlights: 203, notes: 31, vocabWords: 388, chats: 5, collections: 2, bookFiles: 46 },
+      deletedHere: 1,
       duplicateBooks: 2,
       newBooks: 9,
     },

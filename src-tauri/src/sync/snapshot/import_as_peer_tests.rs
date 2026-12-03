@@ -1,12 +1,9 @@
-//! Package 12, step 1: does "an imported export is just one more device"
-//! hold up against the existing replay engine, unchanged?
-//!
-//! These tests drive the real `ReplayEngine` and `Snapshot::apply_peer` with
-//! a prototype export (`dump_state` under a fresh ULID) and a prototype
-//! import (rename the snapshot's device to a derived peer id, then either
-//! drop it into `<shared>/logs/` or apply it in one transaction). Nothing in
-//! the engine is modified. Findings are written up in
-//! `包0-导入.md` in the project folder.
+//! Package 12: an imported export replays as one more device, through the
+//! unchanged `ReplayEngine` and `Snapshot::apply_peer`. These were the step-1
+//! verification (`包0-导入.md` in the project folder) and stay as regression
+//! tests for the engine side of `sync::transfer`. Keep
+//! `deleting_the_import_file_strands_a_peer_that_had_not_read_it`: it is why
+//! import files are never removed while this device stays in sync.
 
 use std::fs;
 use std::path::{Path, PathBuf};

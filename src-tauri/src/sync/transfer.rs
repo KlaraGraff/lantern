@@ -56,6 +56,11 @@ const MANIFEST: &str = "manifest.json";
 const SNAPSHOT: &str = "snapshot.json";
 /// Largest `manifest.json` this build reads.
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
+/// Most entries an export file may hold. A library of a few thousand books
+/// with covers and assets stays far below it.
+const MAX_ENTRIES: usize = 100_000;
+/// Most bytes the book, cover and font entries may unpack to, all together.
+const MAX_UNPACKED_BYTES: u64 = 32 * 1024 * 1024 * 1024;
 /// Local (never synced) record of the import snapshots this device wrote.
 const IMPORTS_FILE: &str = "transfer-imports.json";
 
@@ -170,8 +175,10 @@ pub fn export(
     };
     let covers = cover_blobs(db)?;
     let requirement = compat::snapshot_requirement(&state);
+    // The header carries the same requirement as the manifest (G1: a
+    // snapshot's `v` is what a reader needs, not who wrote it).
     let snap = Snapshot {
-        v: SNAPSHOT_SCHEMA_VERSION,
+        v: requirement.v,
         device: source.device.to_string(),
         id: Ulid::new().to_string(),
         generated_at: chrono::Utc::now().timestamp_millis(),
@@ -348,6 +355,9 @@ pub enum ImportBlock {
     SameSyncGroup,
     /// Not newer than what was already imported from that device.
     NotNewer,
+    /// This device's data and the file together would exceed the size a
+    /// snapshot may have, so no device in the group could compact again.
+    MergedTooLarge,
 }
 
 impl ImportBlock {
@@ -358,6 +368,7 @@ impl ImportBlock {
             Self::OwnExport => "OWN_EXPORT",
             Self::SameSyncGroup => "SAME_SYNC_GROUP",
             Self::NotNewer => "NOT_NEWER",
+            Self::MergedTooLarge => "MERGED_TOO_LARGE",
         }
     }
 }
@@ -365,12 +376,20 @@ impl ImportBlock {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportPreview {
+    /// Version, source device and export time. Its counts are not shown:
+    /// `counts` below is taken from the snapshot itself.
     pub manifest: TransferManifest,
     pub block: Option<ImportBlock>,
+    /// What the file holds, counted from its snapshot. `None` when the file
+    /// was refused before its snapshot was read (a newer Lantern).
+    pub counts: Option<TransferCounts>,
+    /// New books this device deleted: its delete outranks them, so they will
+    /// not appear after the merge.
+    pub deleted_here: u64,
     /// Books in the file that this device already has under another id
     /// (same `source_sha256`). They will show twice after the merge.
     pub duplicate_books: u64,
-    /// Books in the file this device does not have yet.
+    /// Books in the file this device does not have and never deleted.
     pub new_books: u64,
 }
 
@@ -409,8 +428,16 @@ fn open_archive(file: &Path) -> AppResult<Archive> {
     let mut blobs = HashMap::new();
     let mut manifest_index = None;
     let mut seen = HashSet::new();
+    let mut unpacked = 0u64;
+    if zip.len() > MAX_ENTRIES {
+        return Err(invalid("too_many_entries"));
+    }
     for index in 0..zip.len() {
         let entry = zip.by_index_raw(index).map_err(zip_error)?;
+        unpacked = unpacked.saturating_add(entry.size());
+        if unpacked > MAX_UNPACKED_BYTES {
+            return Err(invalid("too_large"));
+        }
         let name = entry.name().map_err(zip_error)?.to_string();
         if entry.is_dir() {
             continue;
@@ -488,14 +515,15 @@ fn read_snapshot(archive: &mut Archive) -> AppResult<Snapshot> {
 
 /// The version check, from the manifest alone, so a file from a newer
 /// Lantern is refused before its snapshot is parsed.
+///
+/// An import must be understood completely: `Skip` counts as `Stop`. Skipping
+/// is for sync, which re-reads a peer after an upgrade; an import is a
+/// one-off, and with sync off there is nothing left to re-read later.
 fn version_block(manifest: &TransferManifest) -> Option<ImportBlock> {
     let requirement = Requirement::from_wire(manifest.v, Some(manifest.min_reader));
     match compat::decide_snapshot(requirement) {
-        Decision::Stop => Some(ImportBlock::NewerVersion),
-        // Skip is the engine's to carry out once G1 lands: `apply_peer` then
-        // leaves out the sections it does not know and re-reads them after an
-        // upgrade, for an imported peer like any other.
-        Decision::Apply | Decision::Skip => {
+        Decision::Stop | Decision::Skip => Some(ImportBlock::NewerVersion),
+        Decision::Apply => {
             if manifest.writer_v < MIN_SUPPORTED_SNAPSHOT_SCHEMA_VERSION {
                 Some(ImportBlock::OlderVersion)
             } else {
@@ -521,10 +549,12 @@ fn last_imported_id(target: &Target<'_>, peer: &str) -> AppResult<Option<String>
         .flatten()
     };
     let on_disk = target.shared_dir.and_then(|shared| {
-        let path = import_snapshot_path(shared, peer);
-        path.exists()
-            .then(|| Snapshot::read_from(&path).ok().map(|s| s.id))
-            .flatten()
+        #[derive(Deserialize)]
+        struct Header {
+            id: String,
+        }
+        let bytes = fs::read(import_snapshot_path(shared, peer)).ok()?;
+        serde_json::from_slice::<Header>(&bytes).ok().map(|h| h.id)
     });
     Ok([recorded, watermark, on_disk].into_iter().flatten().max())
 }
@@ -537,7 +567,7 @@ fn block_for(target: &Target<'_>, manifest: &TransferManifest) -> AppResult<Opti
         return Ok(Some(ImportBlock::OwnExport));
     }
     if let Some(shared) = target.shared_dir {
-        if peers::manifest_path(shared, &manifest.device).exists() {
+        if crate::icloud::exists_or_placeholder(&peers::manifest_path(shared, &manifest.device)) {
             return Ok(Some(ImportBlock::SameSyncGroup));
         }
     }
@@ -553,26 +583,91 @@ fn block_for(target: &Target<'_>, manifest: &TransferManifest) -> AppResult<Opti
 /// Read a file far enough to fill the confirm dialog. Changes nothing.
 pub fn inspect(target: &Target<'_>, file: &Path) -> AppResult<ImportPreview> {
     let mut archive = open_archive(file)?;
-    let block = block_for(target, &archive.manifest)?;
+    let mut block = block_for(target, &archive.manifest)?;
     if block == Some(ImportBlock::NewerVersion) {
         return Ok(ImportPreview {
             manifest: archive.manifest,
             block,
+            counts: None,
+            deleted_here: 0,
             duplicate_books: 0,
             new_books: 0,
         });
     }
     let snap = read_snapshot(&mut archive)?;
-    let (duplicate_books, new_books) = book_overlap(target.db, &snap.state)?;
+    if block.is_none() && merged_too_large(target, &snap)? {
+        block = Some(ImportBlock::MergedTooLarge);
+    }
+    let overlap = book_overlap(target.db, &snap.state)?;
+    let mut counts = counts(&snap.state);
+    counts.book_files = book_files_in(&archive);
     Ok(ImportPreview {
         manifest: archive.manifest,
         block,
-        duplicate_books,
-        new_books,
+        counts: Some(counts),
+        deleted_here: overlap.deleted_here,
+        duplicate_books: overlap.duplicates,
+        new_books: overlap.new,
     })
 }
 
-fn book_overlap(db: &Db, state: &SnapshotState) -> AppResult<(u64, u64)> {
+fn book_files_in(archive: &Archive) -> u64 {
+    archive
+        .blobs
+        .keys()
+        .filter(|name| name.starts_with("books/") || name.starts_with("sources/"))
+        .count() as u64
+}
+
+/// Would this device's state with the file merged in still fit in one
+/// snapshot? Every device compacts from its whole local state, so if the
+/// merge does not fit, nobody in the group can compact afterwards and they
+/// all stop uploading (#217). Measured, not guessed: both states are merged
+/// in a scratch database and dumped, the way compaction would.
+fn merged_too_large(target: &Target<'_>, snap: &Snapshot) -> AppResult<bool> {
+    Ok(merged_snapshot_bytes(target, snap)? > MAX_SNAPSHOT_BYTES)
+}
+
+pub(super) fn merged_snapshot_bytes(target: &Target<'_>, snap: &Snapshot) -> AppResult<u64> {
+    let local = Snapshot {
+        v: SNAPSHOT_SCHEMA_VERSION,
+        device: target.device.to_string(),
+        id: Ulid::new().to_string(),
+        generated_at: chrono::Utc::now().timestamp_millis(),
+        truncated_before: None,
+        state: {
+            let conn = target.db.reader();
+            snapshot::dump_state(&conn)?
+        },
+    };
+    let peer = import_peer_id(target.device, &snap.device);
+    let mut incoming = snap.clone();
+    incoming.device = peer.clone();
+    let mut conn = rusqlite::Connection::open_in_memory()?;
+    Db::run_migrations_on_scratch(&conn)?;
+    {
+        let tx = conn.transaction()?;
+        local.apply_peer(&tx, target.device)?;
+        incoming.apply_peer(&tx, &peer)?;
+        tx.commit()?;
+    }
+    let merged = Snapshot {
+        state: snapshot::dump_state(&conn)?,
+        ..local
+    };
+    Ok(match merged.encode_capped(MAX_SNAPSHOT_BYTES)? {
+        Ok(bytes) => bytes.len() as u64,
+        Err(len) => len,
+    })
+}
+
+struct BookOverlap {
+    new: u64,
+    duplicates: u64,
+    deleted_here: u64,
+}
+
+fn book_overlap(db: &Db, state: &SnapshotState) -> AppResult<BookOverlap> {
     let conn = db.reader();
     let mut local: HashMap<String, Option<String>> = HashMap::new();
     let mut statement = conn.prepare("SELECT id, source_sha256 FROM books")?;
@@ -580,23 +675,36 @@ fn book_overlap(db: &Db, state: &SnapshotState) -> AppResult<(u64, u64)> {
         let (id, sha) = row?;
         local.insert(id, sha);
     }
+    let mut statement = conn.prepare("SELECT id FROM _tombstones WHERE entity = ?1")?;
+    let deleted: HashSet<String> = statement
+        .query_map(params![super::merge::entity::BOOK], |r| {
+            r.get::<_, String>(0)
+        })?
+        .collect::<Result<_, _>>()?;
     let local_hashes: HashSet<&str> = local.values().flatten().map(String::as_str).collect();
-    let mut duplicates = 0;
-    let mut new = 0;
+    let mut out = BookOverlap {
+        new: 0,
+        duplicates: 0,
+        deleted_here: 0,
+    };
     for (id, book) in &state.books {
         if local.contains_key(id) {
             continue;
         }
-        new += 1;
+        if deleted.contains(id) {
+            out.deleted_here += 1;
+            continue;
+        }
+        out.new += 1;
         if book
             .source_sha256
             .as_deref()
             .is_some_and(|sha| local_hashes.contains(sha))
         {
-            duplicates += 1;
+            out.duplicates += 1;
         }
     }
-    Ok((duplicates, new))
+    Ok(out)
 }
 
 /// Merge a file into this device (and, with sync on, its whole group).
@@ -609,6 +717,12 @@ pub fn import(target: &Target<'_>, file: &Path) -> AppResult<ImportReport> {
         )));
     }
     let mut snap = read_snapshot(&mut archive)?;
+    if merged_too_large(target, &snap)? {
+        return Err(AppError::Other(format!(
+            "TRANSFER_IMPORT_BLOCKED:{}",
+            ImportBlock::MergedTooLarge.code()
+        )));
+    }
     let peer = import_peer_id(target.device, &snap.device);
     let source = snap.device.clone();
 
@@ -628,7 +742,9 @@ pub fn import(target: &Target<'_>, file: &Path) -> AppResult<ImportReport> {
             continue;
         };
         let dest = target.data_dir.join(&name);
-        if dest.exists() {
+        // An evicted file is still there, in iCloud: writing at its path
+        // would leave iCloud holding two copies.
+        if crate::icloud::exists_or_placeholder(&dest) {
             continue;
         }
         if copy_blob(&mut archive.zip, index, &name, owner.as_deref(), &dest)? {
@@ -640,21 +756,13 @@ pub fn import(target: &Target<'_>, file: &Path) -> AppResult<ImportReport> {
     // devices they were written with, so last-writer-wins resolves the same
     // way on every device.
     snap.device = peer.clone();
-    if let Some(shared) = target.shared_dir {
-        let path = import_snapshot_path(shared, &peer);
-        fs::create_dir_all(path.parent().unwrap_or(shared))?;
-        snap.write_atomic(&path)?;
-    }
-    {
-        let mut conn = target
-            .db
-            .conn
-            .lock()
-            .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
-        let tx = conn.transaction()?;
-        snap.apply_peer(&tx, &peer)?;
-        tx.commit()?;
-    }
+
+    // The record comes first, so a published file is always one this device
+    // knows it owns (uploaded as its own, removed when it leaves sync). Then
+    // the merge and the file go together: the file is written inside the
+    // transaction and the transaction commits only after it. A failure
+    // before the commit leaves neither, and puts the record back.
+    let previous = read_imports(target.local_dir);
     record_import(
         target.local_dir,
         ImportRecord {
@@ -665,10 +773,32 @@ pub fn import(target: &Target<'_>, file: &Path) -> AppResult<ImportReport> {
             imported_at: chrono::Utc::now().timestamp_millis(),
         },
     )?;
+    let merged = (|| -> AppResult<()> {
+        let mut conn = target
+            .db
+            .conn
+            .lock()
+            .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
+        let tx = conn.transaction()?;
+        snap.apply_peer(&tx, &peer)?;
+        if let Some(shared) = target.shared_dir {
+            let path = import_snapshot_path(shared, &peer);
+            fs::create_dir_all(path.parent().unwrap_or(shared))?;
+            snap.write_atomic(&path)?;
+        }
+        tx.commit()?;
+        Ok(())
+    })();
+    if let Err(e) = merged {
+        if let Err(restore) = write_imports(target.local_dir, &previous) {
+            log::warn!("transfer: could not restore the import record: {restore}");
+        }
+        return Err(e);
+    }
     covers::ingest(target.data_dir, target.db);
 
     let mut counts = counts(&snap.state);
-    counts.book_files = archive.manifest.counts.book_files;
+    counts.book_files = book_files_in(&archive);
     Ok(ImportReport {
         counts,
         files_copied,

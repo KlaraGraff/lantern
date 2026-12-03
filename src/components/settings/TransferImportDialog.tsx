@@ -31,7 +31,7 @@ export default function TransferImportDialog({
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const { manifest, block, duplicateBooks, newBooks } = chosen.preview;
+  const { manifest, block, counts, deletedHere, duplicateBooks, newBooks } = chosen.preview;
 
   useEffect(() => {
     (cancelRef.current ?? dialogRef.current)?.focus();
@@ -80,9 +80,11 @@ export default function TransferImportDialog({
           <p className="text-body leading-5 text-text-primary">
             {t("settings.transfer.dialog.source", { device, time })}
           </p>
-          <p className="text-caption leading-5 text-text-muted">
-            {t("settings.transfer.dialog.counts", countsParams(manifest.counts))}
-          </p>
+          {counts && (
+            <p className="text-caption leading-5 text-text-muted">
+              {t("settings.transfer.dialog.counts", countsParams(counts))}
+            </p>
+          )}
         </div>
 
         {block ? (
@@ -96,6 +98,11 @@ export default function TransferImportDialog({
                 <p className="mt-3 text-caption leading-5 text-text-secondary">
                   {t("settings.transfer.dialog.newBooks", { count: newBooks })}
                   {!manifest.includesBooks && ` ${t("settings.transfer.dialog.noBookFiles")}`}
+                </p>
+              )}
+              {deletedHere > 0 && (
+                <p className="mt-2 text-caption leading-5 text-text-secondary">
+                  {t("settings.transfer.dialog.deletedHere", { count: deletedHere })}
                 </p>
               )}
               {duplicateBooks > 0 && (

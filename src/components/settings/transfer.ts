@@ -29,11 +29,20 @@ export interface TransferManifest {
   counts: TransferCounts;
 }
 
-export type ImportBlock = "newerVersion" | "olderVersion" | "ownExport" | "sameSyncGroup" | "notNewer";
+export type ImportBlock =
+  | "newerVersion"
+  | "olderVersion"
+  | "ownExport"
+  | "sameSyncGroup"
+  | "notNewer"
+  | "mergedTooLarge";
 
 export interface ImportPreview {
   manifest: TransferManifest;
   block: ImportBlock | null;
+  /** Counted from the snapshot; null when the file was refused before it was read. */
+  counts: TransferCounts | null;
+  deletedHere: number;
   duplicateBooks: number;
   newBooks: number;
 }
@@ -70,10 +79,10 @@ export function transferErrorKey(error: unknown): string {
   if (message.includes("TRANSFER_FILE_INVALID") || message.includes("TRANSFER_ZIP") || message.includes("SYNC_SNAPSHOT")) {
     return "settings.transfer.error.invalid";
   }
-  if (message.includes("TOO_LARGE")) return "settings.transfer.error.tooLarge";
-  if (message.includes("SYNC_FOLDER_NOT_WRITABLE")) return "settings.transfer.error.syncFolder";
   const blocked = /TRANSFER_IMPORT_BLOCKED:([A-Z_]+)/.exec(message);
   if (blocked) return `settings.transfer.block.${blockFromCode(blocked[1])}`;
+  if (message.includes("TOO_LARGE")) return "settings.transfer.error.tooLarge";
+  if (message.includes("SYNC_FOLDER_NOT_WRITABLE")) return "settings.transfer.error.syncFolder";
   return "settings.transfer.error.unknown";
 }
 
@@ -87,6 +96,8 @@ function blockFromCode(code: string): ImportBlock {
       return "ownExport";
     case "SAME_SYNC_GROUP":
       return "sameSyncGroup";
+    case "MERGED_TOO_LARGE":
+      return "mergedTooLarge";
     default:
       return "notNewer";
   }
