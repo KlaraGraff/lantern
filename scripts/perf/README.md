@@ -70,6 +70,7 @@ it reaches the app through the harness's `__PERF_OVERRIDES__` hook
 | `marks-profile.cjs <scenario>` | Where does that time go? (Chromium only; not in `run.sh`) |
 | `shelf.cjs` | 300 books: full-size covers inline, thumbnails inline, thumbnails by address (`file`, the app's path since #205) |
 | `open.cjs` | Launch to shelf, startup commands, click to readable, page turns |
+| `open-breakdown.cjs [runs]` | Where click-to-readable goes: each command, script fetch and `reader.open.*` milestone, median over runs (not in `run.sh`) |
 | `card.cjs` | Click on a word to the card appearing |
 | `switch.cjs` | Settings sections and home navigation, timed in the page from the action to the frame after the dialog appears |
 | `perf_probe.rs` | Import, index, difficulty, `list_books`, foreground write waits (and which call sites they waited behind), sync replay, batch import |

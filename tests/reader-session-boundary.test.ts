@@ -41,7 +41,7 @@ test("font-loading failure cannot enable auto-save when its own stored setting i
     cancelled: false, autoSaveRevisionRef: {current: 0}, bookId: "A",
     progressWriter: {setAutoSave: (value: boolean) => changes.push(value)},
     getAllSettings: async () => settings,
-    loadCustomFonts: async () => { throw new Error("font load failure"); },
+    customFontsLoaded: async () => { throw new Error("font load failure"); },
     getBookSettings: async () => ({}),
     setSettingsSettledBookId() {},
   });

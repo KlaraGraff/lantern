@@ -1,6 +1,7 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
+import { getSetting } from "../hooks/useSettings";
 
 const SUPPORTED_LANGUAGES = ["en", "zh"];
 const CACHE_KEY = "lantern-language";
@@ -59,7 +60,7 @@ export const i18nReady = i18n
 // (AI system prompts) can read it too.
 export async function reconcileLanguage(): Promise<void> {
   try {
-    const stored = await invoke<string | null>("get_setting", { key: "language" });
+    const stored = await getSetting("language");
     if (stored && SUPPORTED_LANGUAGES.includes(stored)) {
       if (stored !== i18n.language) await i18n.changeLanguage(stored);
       localStorage.setItem(CACHE_KEY, stored);

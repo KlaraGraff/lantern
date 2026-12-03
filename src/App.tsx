@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, type ComponentType } from "react";
 import { unstable_HistoryRouter as HistoryRouter, Routes, Route, useLocation, useNavigate, useNavigationType } from "react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -25,6 +25,7 @@ import { motionDuration, motionEasing, prefersReducedMotion } from "./components
 import { createTransitionHistory } from "./utils/route-history";
 import { useCoarsePointer } from "./hooks/useCoarsePointer";
 import { BOOK_TRANSITION_TARGET } from "./utils/book-transition";
+import { getAllSettings } from "./hooks/useSettings";
 import {
   installCustomFontFaces,
   loadCustomFonts,
@@ -45,10 +46,47 @@ const history = createTransitionHistory({ standalone: getCurrentWebviewWindow().
 // a third lazy route; it is a same-page filter of Home now
 // (docs/impls/sidebar-ia-options-mockup.html, option C), so it ships in
 // Home's own chunk instead.
-const Reader = lazy(() => import("./pages/Reader"));
+const Reader = preloadableLazy(() => import("./pages/Reader"));
 const BookDetails = lazy(() => import("./pages/BookDetails"));
 // 学习板块的三个全屏页（词卷 / 试卷 / 翻卡）同理只在导航到时才加载。
 const FlashcardReview = lazy(() => import("./pages/FlashcardReview"));
+
+/**
+ * `lazy`, plus a `preload()` that fetches the chunk ahead of time. Once the
+ * chunk is in, the first render of the route gets the module synchronously
+ * (a thenable that resolves on the spot), so React never shows the fallback.
+ * That matters more than the fetch: a route that suspends at all is held back
+ * by React's fallback throttle (~300 ms) before it may paint its content, which
+ * was most of the wait between clicking a book and the reader starting to open.
+ */
+function preloadableLazy<T extends ComponentType<object>>(load: () => Promise<{ default: T }>) {
+  let loaded: { default: T } | null = null;
+  let pending: Promise<{ default: T }> | null = null;
+  const preload = () => {
+    pending ??= load().then((module) => (loaded = module), (error: unknown) => {
+      pending = null;
+      throw error;
+    });
+    return pending;
+  };
+  const Component = lazy(() => {
+    const module = loaded;
+    if (!module) return preload();
+    return { then: (resolve: (value: { default: T }) => void) => resolve(module) } as Promise<{ default: T }>;
+  });
+  return Object.assign(Component, { preload });
+}
+
+/** Run `task` once the page has had a quiet moment (no `requestIdleCallback` on Safari). */
+function whenIdle(task: () => void): () => void {
+  const idle = (window as { requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
+  if (typeof idle === "function") {
+    const id = idle(task, { timeout: 2000 });
+    return () => (window as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(id);
+  }
+  const id = window.setTimeout(task, 1000);
+  return () => window.clearTimeout(id);
+}
 
 // Chunks load from the local filesystem here, so this is normally on screen
 // for less than a frame. It exists only so that frame is a plain rect in the
@@ -85,7 +123,7 @@ export default function App() {
       invoke("app_ready").catch(() => {});
     }
 
-    invoke<Record<string, string>>("get_all_settings")
+    getAllSettings()
       .then((settings) => {
         const theme = settings.theme ?? "system";
         applyTheme(theme);
@@ -160,6 +198,10 @@ function AppContent() {
     });
   }, [location.pathname, navigationType, coarse]);
   const libraryLayer = isMainWindow && !location.pathname.startsWith("/reader");
+
+  // The shelf is up and the page is quiet: fetch the reader now, so opening a
+  // book does not wait on its chunk or on the fallback in front of it.
+  useEffect(() => whenIdle(() => { Reader.preload().catch(() => {}); }), []);
 
   // An MCP client asking for a book opens it the way a click would: in this
   // window. Needs the router, so it lives here rather than in `App`.

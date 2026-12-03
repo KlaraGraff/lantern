@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getAllSettings } from "../../hooks/useSettings";
 import {
   applySettingsChange,
   listenForSettingsChanged,
@@ -41,7 +42,7 @@ export function subscribeToSpeechSettings(listener: (value: SpeechSettings) => v
 export function ensureSpeechSettings(): Promise<void> {
   if (loading) return loading;
   loading = (async () => {
-    const all = await invoke<Record<string, string>>("get_all_settings");
+    const all = await getAllSettings();
     raw = all;
     publish();
     await listenForSettingsChanged((values) => {

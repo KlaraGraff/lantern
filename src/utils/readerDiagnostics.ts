@@ -73,7 +73,59 @@ export function logReaderDiagnostic(scope: string, detail?: unknown): void {
     console.info(`Lantern diag [${scope}]`, detail ?? "");
   }
   const line = message ? `${scope} | ${message}` : scope;
-  void invoke("log_webview_warning", { scope: "reader.diag", message: line }).catch(() => {});
+  if (!ROUTINE_SCOPE.test(scope) || ENDS_SEQUENCE.test(scope)) {
+    queueForLog(line, true);
+  } else {
+    // Held back, so the log's own time stamp is the batch's: keep the line's.
+    queueForLog(`${line} @${entry.atMs}ms`, false);
+  }
+}
+
+// Routine breadcrumbs (`reader.open.*`, `reader.env`) used to be one backend
+// call each — fourteen for every book opened. They now go to the log in
+// batches, oldest first, one line each: the batch goes out when the open ends
+// (ready or failed), at most a second after its first line (a stalled open
+// still leaves its trail on disk), when the page is hidden or closed, and at
+// once with anything that is not routine — faults are never held back. A line
+// that waited carries its own time (`@<ms since page load>`).
+const ROUTINE_SCOPE = /^reader\.(open\.|env$)/;
+const ENDS_SEQUENCE = /^reader\.open\.(ready|failed)$/;
+const FLUSH_AFTER_MS = 1_000;
+// `log_webview_warning` keeps the first 4,096 characters of a message.
+const BATCH_CHAR_LIMIT = 4_000;
+const pending: string[] = [];
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let flushOnHideInstalled = false;
+
+function queueForLog(line: string, now: boolean): void {
+  pending.push(line);
+  if (!flushOnHideInstalled && typeof window !== "undefined") {
+    flushOnHideInstalled = true;
+    window.addEventListener("pagehide", flushReaderDiagnostics);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") flushReaderDiagnostics();
+    });
+  }
+  if (now) flushReaderDiagnostics();
+  else if (flushTimer === null) flushTimer = setTimeout(flushReaderDiagnostics, FLUSH_AFTER_MS);
+}
+
+/** Send every line still waiting, in order, as few backend calls as fit. */
+export function flushReaderDiagnostics(): void {
+  if (flushTimer !== null) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  let batch = "";
+  const send = () => {
+    if (batch) void invoke("log_webview_warning", { scope: "reader.diag", message: batch }).catch(() => {});
+    batch = "";
+  };
+  for (const line of pending.splice(0)) {
+    if (batch && batch.length + 1 + line.length > BATCH_CHAR_LIMIT) send();
+    batch = batch ? `${batch}\n${line}` : line;
+  }
+  send();
 }
 
 /**

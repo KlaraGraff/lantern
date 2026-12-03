@@ -18,7 +18,9 @@ const TURNS = Number(turnsArg || 30);
 
   const calls = async (from) => page.evaluate((from) => {
     const all = window.__HARNESS__.calls;
-    return all.slice(from).map((c) => ({ c: c.command, at: c.at, m: c.command === "log_webview_warning" ? String(c.args.message).slice(0, 80) : undefined }));
+    // A diagnostic call can carry a batch of lines; give each line its own entry (same time).
+    return all.slice(from).flatMap((c) => c.command !== "log_webview_warning" ? [{ c: c.command, at: c.at }]
+      : String(c.args.message).split("\n").filter((m) => /^[a-z][\w.-]*( \||$| @\d+ms$)/i.test(m)).map((m, i) => ({ c: c.command, at: c.at, m: m.slice(0, 80), first: i === 0 })));
   }, from);
   const callCount = () => page.evaluate(() => window.__HARNESS__.calls.length);
   const tally = (list) => {
@@ -33,7 +35,7 @@ const TURNS = Number(turnsArg || 30);
   await page.waitForSelector("[data-book-cover]", { timeout: 20000 });
   const shelfMs = Date.now() - t0;
   await sleep(2500);
-  const home = await calls(0);
+  const home = (await calls(0)).filter((c) => c.m === undefined || c.first);
   console.log(`\n== HOME: shelf visible ${shelfMs}ms after navigation; ${home.length} IPC calls in first ~3s`);
   console.log(tally(home));
   const nav = await page.evaluate(() => {
@@ -59,11 +61,11 @@ const TURNS = Number(turnsArg || 30);
   }
   await sleep(3000);
   const open = await calls(n0);
-  console.log(`\n== OPEN BOOK: ${open.length} IPC calls until 3s after ready`);
+  console.log(`\n== OPEN BOOK: ${open.filter((c) => c.m === undefined || c.first).length} IPC calls until 3s after ready`);
   const diag = open.filter((c) => c.m && c.m.startsWith("reader.open"));
   for (const d of diag) console.log(`  +${String(d.at - clickAt).padStart(5)}ms ${d.m}`);
   console.log("non-diag calls:", tally(open.filter((c) => c.c !== "log_webview_warning")));
-  console.log("diag calls:", open.filter((c) => c.c === "log_webview_warning").length);
+  console.log("diag calls:", open.filter((c) => c.c === "log_webview_warning" && c.first).length);
   const openLong = await page.evaluate(() => globalThis.__LONG__.map((l) => ({ at: Math.round(l.start - globalThis.__T_CLICK__), dur: Math.round(l.dur) })));
   console.log("long tasks (>50ms) since click:", JSON.stringify(openLong));
   const info = await page.evaluate(() => {
