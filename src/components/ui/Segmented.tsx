@@ -17,13 +17,17 @@ interface SegmentedProps<T extends string> {
   label?: string;
   /** Icon-only options: the label becomes the button's accessible name and tooltip. */
   iconOnly?: boolean;
+  /** Spread across the full width, options sharing it evenly (a stacked settings row). */
+  fill?: boolean;
   className?: string;
 }
 
 /**
  * The capsule switch (`.segmented` in index.css): one track, the chosen
  * option a raised chip that slides from option to option (`SlidingIndicator`). The one control for picking between two to four views
- * of the same content — list/grid, words/history, a stats view.
+ * of the same content — list/grid, words/history, a stats view — and, in
+ * settings, for any single choice of two to five short options and for a
+ * page's tabs. Selection is tone only: never a border or ring.
  */
 export default function Segmented<T extends string>({
   options,
@@ -31,10 +35,11 @@ export default function Segmented<T extends string>({
   onChange,
   label,
   iconOnly = false,
+  fill = false,
   className = "",
 }: SegmentedProps<T>) {
   return (
-    <div role="group" aria-label={label} className={`segmented ${className}`}>
+    <div role="group" aria-label={label} className={`segmented ${fill ? "segmented-fill" : ""} ${className}`}>
       <SlidingIndicator activeSelector='[aria-pressed="true"]' watch={value} className="segmented-indicator" />
       {options.map((option) => (
         <button

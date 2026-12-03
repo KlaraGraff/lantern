@@ -14,9 +14,14 @@ interface SelectProps {
   placeholder?: string;
   /** `toolbar`: the trigger is a glass capsule for a page's top row (`PageHeader`). */
   variant?: "field" | "toolbar";
+  /**
+   * Lets the dropdown grow past the trigger, e.g. to 300 so each option's
+   * one-line description fits; the closed field still shows the label alone.
+   */
+  menuMinWidth?: number;
 }
 
-export default function Select({ label, value, onChange, options, className = "", placeholder = "", variant = "field" }: SelectProps) {
+export default function Select({ label, value, onChange, options, className = "", placeholder = "", variant = "field", menuMinWidth }: SelectProps) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -95,6 +100,7 @@ export default function Select({ label, value, onChange, options, className = ""
               value={value}
               onSelect={onChange}
               onClose={close}
+              minWidth={menuMinWidth}
             />
           )}
         </Presence>

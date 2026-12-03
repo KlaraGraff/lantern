@@ -1,6 +1,6 @@
 name: E2E pages
 
-# Manual, plus PRs that touch the page headers and the window's top row.
+# Manual, plus PRs that touch the page headers, the window's top row or settings.
 # Builds a debug app on a Windows and a macOS runner, seeds a small library,
 # and photographs every library page and the reader in a real window, light
 # and dark, so the headers can be checked against the system's own title bar
@@ -21,6 +21,8 @@ on:
       - src/pages/Reader.tsx
       - src/pages/BookDetails.tsx
       - src/pages/FlashcardReview.tsx
+      - src/components/SettingsModal.tsx
+      - src/components/settings/**
 
 permissions:
   contents: read
