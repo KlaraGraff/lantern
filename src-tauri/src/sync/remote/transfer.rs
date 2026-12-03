@@ -41,6 +41,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use uuid::Uuid;
 
@@ -63,6 +64,20 @@ const DOWNLOAD_SUFFIX: &str = ".lantern-dl";
 
 const CONTENT_DIRS: [&str; 4] = ["covers", "imported-fonts", "books", "sources"];
 
+/// Says whether files named after another device id are written by this
+/// device alone, so they follow the own-file rules (up only, stop on a change
+/// made elsewhere). Package 12 supplies it: an imported export lives in the
+/// sync folder as `logs/<derived id>.snapshot.json`, written only by the
+/// device that imported it.
+#[derive(Clone)]
+pub struct AlsoOwned(pub Arc<dyn Fn(&Uuid) -> bool + Send + Sync>);
+
+impl std::fmt::Debug for AlsoOwned {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("AlsoOwned(..)")
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct TransferConfig {
     pub device_uuid: Uuid,
@@ -76,6 +91,23 @@ pub struct TransferConfig {
     pub download_books: bool,
     /// Upload new book files. Off on a metered connection.
     pub upload_books: bool,
+    /// Other device ids whose files are this device's to write. `None`: only
+    /// `device_uuid` is.
+    pub also_owned: Option<AlsoOwned>,
+}
+
+impl TransferConfig {
+    /// Classify `dir/name` with this device's ownership rule: its own id plus
+    /// whatever [`TransferConfig::also_owned`] claims.
+    pub fn classify(&self, dir: &str, name: &str) -> Option<Classified> {
+        let mut class = classify(dir, name, &self.device_uuid)?;
+        if let (Owner::Peer(id), Some(AlsoOwned(owns))) = (&class.owner, &self.also_owned) {
+            if owns(id) {
+                class.owner = Owner::Me;
+            }
+        }
+        Some(class)
+    }
 }
 
 /// What one pass did.
@@ -196,10 +228,10 @@ impl<S: RemoteStore> Transfer<S> {
     /// The user chose this device's copy over what is on the drive: forget
     /// what was last uploaded so the next pass overwrites the remote copies.
     pub fn take_over_own_files(&mut self) -> std::io::Result<()> {
-        let own = self.config.device_uuid;
+        let config = &self.config;
         self.state.state.synced.retain(|rel, _| {
             let (dir, name) = rel.split_once('/').unwrap_or(("", rel));
-            !matches!(classify(dir, name, &own), Some(Classified { owner: Owner::Me, .. }))
+            !matches!(config.classify(dir, name), Some(Classified { owner: Owner::Me, .. }))
         });
         self.own_conflict = None;
         self.state.save()
@@ -250,7 +282,7 @@ impl<S: RemoteStore> Transfer<S> {
         match self.store.list(dir).await? {
             Some(entries) => {
                 for entry in entries {
-                    if let Some(class) = classify(dir, &entry.name, &self.config.device_uuid) {
+                    if let Some(class) = self.config.classify(dir, &entry.name) {
                         remote.insert(format!("{dir}/{}", entry.name), (class, entry));
                     }
                 }
@@ -265,8 +297,7 @@ impl<S: RemoteStore> Transfer<S> {
     /// returned and the caller retries later.
     pub async fn run_pass(&mut self) -> RemoteResult<PassReport> {
         self.ensure_layout().await?;
-        let own = self.config.device_uuid;
-        let local_all = scan_local(&self.config.data_dir, &own, &self.state.state.partial)?;
+        let local_all = scan_local(&self.config, &self.state.state.partial)?;
 
         let mut report = PassReport::default();
         let mut remote: BTreeMap<String, (Classified, RemoteEntry)> = BTreeMap::new();
@@ -329,7 +360,7 @@ impl<S: RemoteStore> Transfer<S> {
         let mut plan = Vec::new();
         for rel in paths {
             let (dir, name) = rel.split_once('/').expect("relative paths have a folder");
-            let Some(class) = classify(dir, name, &own) else {
+            let Some(class) = self.config.classify(dir, name) else {
                 continue;
             };
             let local = local_all.get(&rel).map(|(_, stamp)| *stamp);
@@ -359,11 +390,10 @@ impl<S: RemoteStore> Transfer<S> {
     /// eager-download setting. Returns `false` when the drive does not have
     /// it.
     pub async fn fetch(&mut self, rel: &str) -> RemoteResult<bool> {
-        let own = self.config.device_uuid;
         let (dir, name) = rel
             .split_once('/')
             .ok_or_else(|| RemoteError::Config(format!("not a sync path: {rel}")))?;
-        let class = classify(dir, name, &own)
+        let class = self.config.classify(dir, name)
             .filter(|class| class.owner != Owner::Me)
             .ok_or_else(|| RemoteError::Config(format!("not a sync path: {rel}")))?;
         let Some(entry) = self.store.stat(rel).await? else {
@@ -738,13 +768,12 @@ fn download_temp(dest: &Path) -> PathBuf {
 /// Every file in the mirrored folders that may travel, by relative path.
 /// Removes leftover partial downloads that are no longer being resumed.
 fn scan_local(
-    data_dir: &Path,
-    own: &Uuid,
+    config: &TransferConfig,
     partial: &BTreeMap<String, String>,
 ) -> std::io::Result<BTreeMap<String, (Classified, LocalStamp)>> {
     let mut out = BTreeMap::new();
     for dir in SYNC_DIRS {
-        let entries = match fs::read_dir(data_dir.join(dir)) {
+        let entries = match fs::read_dir(config.data_dir.join(dir)) {
             Ok(entries) => entries,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(e) => return Err(e),
@@ -767,7 +796,7 @@ fn scan_local(
                 }
                 continue;
             }
-            if let Some(class) = classify(dir, &name, own) {
+            if let Some(class) = config.classify(dir, &name) {
                 out.insert(format!("{dir}/{name}"), (class, LocalStamp::from_meta(&meta)));
             }
         }

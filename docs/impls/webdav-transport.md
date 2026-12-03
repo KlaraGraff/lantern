@@ -28,7 +28,7 @@ transport never parses a log or snapshot; it moves bytes and checks sizes.
 
 ## Rules
 
-- **Own files** (`logs/<me>.jsonl`, `logs/<me>.snapshot.json`, `devices/<me>.json`) go up
+- **Own files** (`logs/<me>.jsonl`, `logs/<me>.snapshot.json`, `devices/<me>.json`, plus any id `TransferConfig::also_owned` claims, such as package 12's imported snapshots) go up
   only. Each upload names the remote version it replaces. If the remote copy changed and is
   not this device's own earlier upload, own uploads stop and the pass reports
   `own_conflict`; the user decides (`take_over_own_files`).

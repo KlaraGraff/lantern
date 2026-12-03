@@ -14,7 +14,7 @@ use super::paths::MAX_MANIFEST_BYTES;
 use super::runner::{self, RunnerConfig};
 use super::store::{Expect, RemoteError, RemoteStore, UploadBody};
 use super::testing::{DavServer, PASSWORD, USER};
-use super::transfer::{Transfer, TransferConfig};
+use super::transfer::{AlsoOwned, Transfer, TransferConfig};
 use super::webdav::{RetryPolicy, UploadMode, WebDavConfig, WebDavStore};
 use crate::db::Db;
 use crate::sync::events::{BookImportPayload, EventBody};
@@ -52,6 +52,15 @@ impl Device {
     }
 
     fn with_config(config: WebDavConfig, uuid: &str, download_books: bool) -> Device {
+        Device::with_options(config, uuid, download_books, None)
+    }
+
+    fn with_options(
+        config: WebDavConfig,
+        uuid: &str,
+        download_books: bool,
+        also_owned: Option<AlsoOwned>,
+    ) -> Device {
         let dir = TempDir::new().unwrap();
         let data = dir.path().join("sync");
         fs::create_dir_all(&data).unwrap();
@@ -65,6 +74,7 @@ impl Device {
                 account,
                 download_books,
                 upload_books: true,
+                also_owned,
             },
         );
         Device { _dir: dir, uuid: Uuid::parse_str(uuid).unwrap(), data, transfer }
@@ -183,6 +193,33 @@ async fn two_devices_sync_each_other_through_webdav() {
         let report = device.transfer.run_pass().await.unwrap();
         assert!(!report.changed_anything(), "{report:?}");
     }
+}
+
+/// An imported export (package 12) sits in the sync folder as a snapshot
+/// named after a derived id. The device that imported it is its only writer:
+/// it goes up from there, comes down everywhere else, and a change made to it
+/// elsewhere stops the importer's uploads like any own file.
+#[tokio::test]
+async fn files_claimed_as_own_follow_the_own_file_rules() {
+    const IMPORTED: &str = "cccccccc-0000-4000-8000-00000000000c";
+    let server = DavServer::start().await;
+    let claimed = Uuid::parse_str(IMPORTED).unwrap();
+    let owns = AlsoOwned(Arc::new(move |id: &Uuid| *id == claimed));
+    let mut a = Device::with_options(config(&server), A, true, Some(owns));
+    let mut b = Device::new(&server, B, true);
+    let rel = format!("logs/{IMPORTED}.snapshot.json");
+
+    a.write(&rel, b"{\"v\":1}");
+    a.transfer.run_pass().await.unwrap();
+    b.transfer.run_pass().await.unwrap();
+    assert_eq!(b.read(&rel).unwrap(), b"{\"v\":1}");
+
+    // Changed on the drive by someone else: A does not overwrite it.
+    server.put_file(&remote(&rel), b"{\"v\":\"elsewhere\"}");
+    a.write(&rel, b"{\"v\":2}");
+    let report = a.transfer.run_pass().await.unwrap();
+    assert_eq!(report.own_conflict.as_deref(), Some(rel.as_str()));
+    assert_eq!(server.file(&remote(&rel)).unwrap(), b"{\"v\":\"elsewhere\"}");
 }
 
 #[tokio::test]
