@@ -140,3 +140,44 @@ test("a word answer replaces exactly that word's rows, keeping list order", () =
   assert.equal(same.changed, false);
   assert.equal(same.data, result.data);
 });
+
+test("opening a book reads each list once however many places ask, and followers see every change", async () => {
+  const h = host();
+  h.delays.list_highlights = 5;
+  const seen: any[] = [];
+  const stop = h.store.subscribe((data: any) => seen.push(data));
+  // The first section's word marks, the first paint and a side panel all ask.
+  await Promise.all([h.store.ensureLoaded(), h.store.ensureLoaded(), h.store.ensureLoaded()]);
+  await h.store.ensureLoaded();
+  assert.deepEqual(listCalls(h.calls).sort(), [...LISTS].sort());
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0], h.store.data);
+
+  h.db.highlights.push({ id: "h1", cfi_range: "c1", color: "yellow", created_at: 1 });
+  await h.store.reloadHighlights();
+  assert.equal(seen.length, 2);
+  assert.deepEqual(Array.from(seen[1].highlights, (row: any) => row.id), ["h1"]);
+  stop();
+  h.db.highlights.length = 0;
+  await h.store.reloadHighlights();
+  assert.equal(seen.length, 2, "a follower that left hears nothing more");
+});
+
+test("a first read that failed is tried again by the next caller", async () => {
+  let fail = true;
+  const store = createMarkStore({
+    bookId: "book",
+    supportsWordMarkers: true,
+    invoke: async (command: string) => {
+      if (fail && command === "list_highlights") throw new Error("offline");
+      return command === "reader_marks_revision" ? "r1" : [];
+    },
+    loadNotes: async () => [],
+    onChange: () => {},
+  });
+  await store.ensureLoaded().catch(() => {});
+  assert.equal(store.data, null);
+  fail = false;
+  await store.ensureLoaded();
+  assert.notEqual(store.data, null);
+});

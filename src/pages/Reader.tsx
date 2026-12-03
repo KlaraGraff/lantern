@@ -169,6 +169,7 @@ import { chaptersToTicks, type ScrubberTick } from "./reader/progress-scrubber-m
 import ProgressScrubber from "../components/ProgressScrubber";
 import ReaderExportDialog from "../components/ReaderExportDialog";
 import { type ReaderNoteAnchor } from "../components/ReaderNotesPanel";
+import { ReaderMarkStoreContext } from "./reader/mark-store-context";
 import ContinuousReadAloudToolbar from "../components/ContinuousReadAloudToolbar";
 import { useContinuousReadAloud } from "../hooks/useContinuousReadAloud";
 import { supportsContinuousReadAloud } from "../components/continuous-read-aloud";
@@ -1638,7 +1639,9 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     autoMarkersRef,
     clearContinuousReadingHighlight,
     clearReadingHighlight,
+    ensureMarksLoaded,
     flashNavigationTarget,
+    markSource,
     notifyMarkChange,
     refreshAnnotations,
     resetAnnotationState,
@@ -2113,6 +2116,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     markerStyleRef,
     wordMarkWordsRef,
     wordMarkExceptionsRef,
+    ensureMarksLoaded,
     autoMarkersRef,
     applyAnnotations,
     applyPassiveVocabAnnotations,
@@ -3049,6 +3053,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   // two bars are absolute children of this box rather than flex siblings of
   // <main>, so opening and closing them costs no reflow inside the chapter.
   return (
+    <ReaderMarkStoreContext.Provider value={markSource}>
     <div
       data-reader-shell
       className={`relative flex flex-col h-screen ${backgroundPicture ? "isolate" : "bg-bg-page"}`}
@@ -4376,5 +4381,6 @@ function ReaderSession({ bookId }: { bookId?: string }) {
       />
 
     </div>
+    </ReaderMarkStoreContext.Provider>
   );
 }

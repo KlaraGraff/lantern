@@ -1,7 +1,9 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
+  useState,
   type Dispatch,
   type MutableRefObject,
   type SetStateAction,
@@ -118,6 +120,7 @@ import {
   type MarkStore,
   type NoteAnchorMark,
 } from "./mark-store";
+import type { ReaderMarkSource } from "./mark-store-context";
 import { notifySettingsChanged } from "../../components/settings-events";
 
 // Reader.tsx has its own copy of this pair for the same reason: a standalone
@@ -743,6 +746,9 @@ export function useFoliateAnnotations({
   const passiveInputsRef = useRef(new WeakMap<Document, unknown[]>());
   const passiveVocabInputsRef = useRef(new WeakMap<Document, string>());
   const passiveScreensRef = useRef(new WeakMap<Document, Map<string, number | null>>());
+  // A layer wrote to a document since the overlay was last drawn: its lines
+  // may have moved, and ranges in rewrapped nodes may have collapsed.
+  const overlayStaleRef = useRef(false);
   const chapterEndInputsRef = useRef(new WeakMap<Document, unknown[]>());
   const bookFinishedInputsRef = useRef(new WeakMap<Document, unknown[]>());
   const anchorResolvesRef = useRef(new WeakMap<Document, Map<string, boolean>>());
@@ -816,7 +822,7 @@ export function useFoliateAnnotations({
     }
   }, [passiveVocab.enabled, preglossEnabled, sectionIndexOf, sentenceGlossEnabled, viewRef, weaveEnabled, wordRangeIn]);
 
-  const applyPassiveVocabAnnotations = useCallback((loaded?: { doc: Document; index: number }, options?: { force?: boolean }) => {
+  const installPassiveVocabLayers = useCallback((loaded?: { doc: Document; index: number }, options?: { force?: boolean }) => {
     const view = viewRef.current;
     if (!view) return;
     const contents = loaded ? [loaded] : (view.renderer?.getContents?.() ?? []);
@@ -1045,6 +1051,8 @@ export function useFoliateAnnotations({
         renderer?.getAttribute?.("max-column-count"),
       ]);
       if (layoutUnchanged && previousVocabInput === vocabInput) continue;
+      // Every path below may add or remove glosses, which moves lines.
+      overlayStaleRef.current = true;
       const resolveRange = (cfi: string, word?: string) => wordRangeIn(doc, index, cfi, word);
       // Which screen each saved word falls on, as the last whole install
       // measured it with no gloss on the page. Kept until the layout inputs
@@ -1200,6 +1208,24 @@ export function useFoliateAnnotations({
     weavePercent,
     wordRangeIn,
   ]);
+
+  // Every layer above wraps words by moving text nodes, which collapses an
+  // overlay range that sat in a moved node. After the paint's last write,
+  // re-resolve just those (`Overlayer#repair`, LANTERN).
+  const repairOverlays = useCallback(() => {
+    if (!overlayStaleRef.current) return;
+    overlayStaleRef.current = false;
+    for (const content of viewRef.current?.renderer?.getContents?.() ?? []) {
+      (content as { overlayer?: { repair?: () => number } }).overlayer?.repair?.();
+    }
+  }, [viewRef]);
+
+  // The gloss layers are the last writer of every paint and of a section's
+  // first load, so the overlay is repaired here.
+  const applyPassiveVocabAnnotations = useCallback((loaded?: { doc: Document; index: number }, options?: { force?: boolean }) => {
+    installPassiveVocabLayers(loaded, options);
+    repairOverlays();
+  }, [installPassiveVocabLayers, repairOverlays]);
 
   useEffect(() => {
     applyPassiveVocabRef.current = () => applyPassiveVocabAnnotations();
@@ -1398,7 +1424,10 @@ export function useFoliateAnnotations({
           },
         },
       );
-      if (outcome !== "none") changed = true;
+      if (outcome !== "none") {
+        changed = true;
+        overlayStaleRef.current = true;
+      }
     }
     if (!changed) return;
     view.refreshSearchHighlights();
@@ -1462,9 +1491,11 @@ export function useFoliateAnnotations({
     paintMarksRef.current = paintMarks;
   }, [paintMarks]);
 
+  const [markStore, setMarkStore] = useState<MarkStore | null>(null);
   useEffect(() => {
     if (!bookId || isTextBook) {
       storeRef.current = null;
+      setMarkStore(null);
       return;
     }
     const store = createMarkStore({
@@ -1478,11 +1509,32 @@ export function useFoliateAnnotations({
       },
     });
     storeRef.current = store;
+    setMarkStore(store);
     return () => {
       store.dispose();
       if (storeRef.current === store) storeRef.current = null;
     };
   }, [bookId, isTextBook, supportsWordMarkers]);
+  // For the panels beside the book (`ReaderMarkStoreContext`).
+  const markSource = useMemo<ReaderMarkSource | null>(
+    () => (bookId && !isTextBook ? { bookId, store: markStore?.bookId === bookId ? markStore : null } : null),
+    [bookId, isTextBook, markStore],
+  );
+
+  // The lists, read once however many places ask while a book opens (the
+  // first section's word marks, the first paint); a write later reads again
+  // through `refreshAnnotations` / the store's own notices.
+  const ensureMarksLoaded = useCallback(async (): Promise<MarkData | null> => {
+    const store = storeRef.current;
+    if (!store) return null;
+    explicitRefreshRef.current += 1;
+    try {
+      await store.ensureLoaded();
+    } finally {
+      explicitRefreshRef.current -= 1;
+    }
+    return store === storeRef.current ? store.data : null;
+  }, []);
 
   // Reads every list again and draws. Callers that just wrote something use
   // this; `onlyIfChanged` (a focus) asks the revision stamp first and reads
@@ -1679,11 +1731,15 @@ export function useFoliateAnnotations({
         view.renderer.setStyles?.(getReaderCSS(readerSettingsRef.current, measure.fontSize));
       }
       applyFoliateMarkerStyles();
+      // New faces moved every line.
+      overlayStaleRef.current = true;
+      repairOverlays();
     };
     window.addEventListener("custom-font-faces-loaded", refreshFonts);
     return () => window.removeEventListener("custom-font-faces-loaded", refreshFonts);
   }, [
     applyFoliateMarkerStyles,
+    repairOverlays,
     markMatchingWordsRef,
     markerStyleRef,
     readerSettingsRef,
@@ -1715,13 +1771,16 @@ export function useFoliateAnnotations({
   // A settings change draws what the store already holds; only the first
   // paint of an open book has to read the lists.
   useEffect(() => {
-    const data = storeRef.current?.data;
-    if (data && viewRef.current) {
-      paintMarks(data, { full: true, words: [], highlights: true, notes: true, wordMarks: true }, true).catch(() => {});
-      return;
-    }
-    refreshAnnotations(true).catch(() => {});
+    if (isTextBook || !bookId) return;
+    ensureMarksLoaded().then((data) => {
+      if (data && viewRef.current) {
+        return paintMarks(data, { full: true, words: [], highlights: true, notes: true, wordMarks: true }, true);
+      }
+    }).catch(() => {});
   }, [
+    bookId,
+    ensureMarksLoaded,
+    isTextBook,
     bookFinishedHintSignature,
     bookReady,
     chapterEndHintSignature,
@@ -1729,7 +1788,6 @@ export function useFoliateAnnotations({
     markerStyle,
     paintMarks,
     passiveVocabSignature,
-    refreshAnnotations,
     viewRef,
   ]);
 
@@ -1780,7 +1838,9 @@ export function useFoliateAnnotations({
     autoMarkersRef,
     clearContinuousReadingHighlight,
     clearReadingHighlight,
+    ensureMarksLoaded,
     flashNavigationTarget,
+    markSource,
     notifyMarkChange,
     refreshAnnotations,
     resetAnnotationState,

@@ -484,6 +484,101 @@ mod tests {
         assert_eq!(reader_marks_revision_inner(&db, BOOK).unwrap(), before);
     }
 
+    /// Each of the seven tables moves its version on insert, update and
+    /// delete — written straight in SQL, as sync replay or another process
+    /// would, not only through the commands.
+    #[test]
+    fn every_table_moves_the_revision_on_insert_update_and_delete() {
+        let (_dir, db, sync) = setup();
+        let cfi = "epubcfi(/6/4!/4/2,/1:0,/1:4)";
+        add_highlight_inner(BOOK, cfi, None, None, &db, &sync).unwrap();
+        save_note_inner(None, Some(BOOK.into()), "selection", None, "book",
+            Some(cfi.into()), Some("text".into()), "a note", &db, &sync).unwrap();
+        add_vocab_word_inner(Some(BOOK), "harbour", "port", None, None,
+            Some(cfi.into()), None, None, None, &db, &sync).unwrap();
+        ensure_lookup_occurrence_mark_inner(BOOK, "quay", cfi, &db, &sync).unwrap();
+        ensure_word_mark_rule_inner(BOOK, "quay", Some("lookup"), false, &db, &sync).unwrap();
+        set_word_mark_exception_inner(BOOK, "quay", cfi, true, false, &db, &sync).unwrap();
+        let tables = [
+            "highlights",
+            "notes",
+            "vocab_words",
+            "lookup_occurrence_marks",
+            "word_mark_rules",
+            "word_mark_exceptions",
+        ];
+        let write = |sql: &str| {
+            db.conn.lock().unwrap().execute(sql, []).unwrap();
+        };
+        let revision = || reader_marks_revision_inner(&db, BOOK).unwrap();
+        for table in tables {
+            let before = revision();
+            write(&format!("UPDATE {table} SET updated_at = updated_at WHERE book_id = '{BOOK}'"));
+            let updated = revision();
+            assert_ne!(updated, before, "{table}: update");
+            // Take the rows out, then put the very same rows back.
+            write(&format!("CREATE TEMP TABLE saved AS SELECT * FROM {table} WHERE book_id = '{BOOK}'"));
+            write(&format!("DELETE FROM {table} WHERE book_id = '{BOOK}'"));
+            let deleted = revision();
+            assert_ne!(deleted, updated, "{table}: delete");
+            write(&format!("INSERT INTO {table} SELECT * FROM saved"));
+            write("DROP TABLE saved");
+            assert_ne!(revision(), deleted, "{table}: insert");
+        }
+        // Word forms belong to no book, and still move every book's revision.
+        let before = revision();
+        write("INSERT INTO word_forms (normalized_word, forms, updated_at) VALUES ('run', '[]', 1)");
+        let inserted = revision();
+        assert_ne!(inserted, before, "word_forms: insert");
+        write("UPDATE word_forms SET forms = '[\"ran\"]' WHERE normalized_word = 'run'");
+        let updated = revision();
+        assert_ne!(updated, inserted, "word_forms: update");
+        write("DELETE FROM word_forms WHERE normalized_word = 'run'");
+        assert_ne!(revision(), updated, "word_forms: delete");
+    }
+
+    /// Reading — screens recorded with their word exposures, progress
+    /// written — leaves the book's revision alone, so getting focus back
+    /// after reading on re-reads nothing.
+    #[test]
+    fn reading_a_page_leaves_the_revision_alone() {
+        use crate::commands::books::do_update_reading_progress;
+        use crate::commands::reading_behavior::{record_reading_behavior_batch_inner, ScreenExposureInput};
+        let (_dir, db, sync) = setup();
+        let cfi = "epubcfi(/6/4!/4/2,/1:0,/1:4)";
+        add_vocab_word_inner(Some(BOOK), "harbour", "port", None, None,
+            Some(cfi.into()), None, None, None, &db, &sync).unwrap();
+        add_highlight_inner(BOOK, cfi, None, None, &db, &sync).unwrap();
+        ensure_word_mark_rule_inner(BOOK, "quay", Some("lookup"), false, &db, &sync).unwrap();
+        let before = reader_marks_revision_inner(&db, BOOK).unwrap();
+        for page in 0..5 {
+            record_reading_behavior_batch_inner(
+                &[ScreenExposureInput {
+                    book_id: BOOK.to_string(),
+                    chapter: Some("Chapter 1".to_string()),
+                    cfi: Some(format!("epubcfi(/6/4!/4/{})", 2 + page * 2)),
+                    started_at: 1_000 + page * 60_000,
+                    ended_at: 31_000 + page * 60_000,
+                    operation_count: 1,
+                    lookup_count: 0,
+                    word_count: 3,
+                    words: vec!["harbour".into(), "quiet".into(), "dusk".into()],
+                    looked_up_words: Vec::new(),
+                }],
+                &db,
+                &sync,
+            )
+            .unwrap();
+            do_update_reading_progress(BOOK, (page as i32 + 1) * 10, Some(cfi), &db, &sync).unwrap();
+        }
+        let after = reader_marks_revision_inner(&db, BOOK).unwrap();
+        assert_eq!(
+            after.split('|').next(),
+            before.split('|').next(),
+            "reading moved the book's version"
+        );
+    }
+
     /// A row added and changed within one millisecond keeps its `updated_at`;
     /// the revision moves anyway, and for a write from outside the commands
     /// (sync replay, the `lantern mcp` process) just the same.
@@ -506,5 +601,140 @@ mod tests {
             .unwrap();
         // No forms yet: an update touching no row moves nothing.
         assert_eq!(reader_marks_revision_inner(&db, BOOK).unwrap(), after);
+    }
+
+    fn version_of(db: &Db, scope: &str) -> Option<i64> {
+        db.reader()
+            .query_row(
+                "SELECT version FROM reader_mark_versions WHERE scope = ?1",
+                params![scope],
+                |row| row.get(0),
+            )
+            .optional()
+            .unwrap()
+    }
+
+    fn import_event(id: &str, n: u32) -> crate::sync::events::Event {
+        use crate::sync::events::{BookImportPayload, Event, EventBody, EVENT_SCHEMA_VERSION};
+        Event {
+            id: format!("01HYZX00000000000000000{n:03}"),
+            ts: 1_714_770_000_000 + i64::from(n),
+            device: "dev-B".into(),
+            v: EVENT_SCHEMA_VERSION,
+            body: EventBody::BookImport(BookImportPayload {
+                id: id.into(),
+                title: "Synced".into(),
+                author: "Author".into(),
+                description: None,
+                cover_path: None,
+                file_path: format!("books/{id}.epub"),
+                format: "epub".into(),
+                source_format: None,
+                render_format: None,
+                source_file_path: None,
+                source_sha256: None,
+                conversion_version: 0,
+                genre: None,
+                pages: None,
+            }),
+            extra: serde_json::Map::new(),
+        }
+    }
+
+    /// Every way a book arrives leaves it a version row: books already there
+    /// when the migration ran, an import, a replayed sync event and an
+    /// applied snapshot. And a mark written for a book without one (none of
+    /// the above should allow it) is still written.
+    #[test]
+    fn every_book_has_a_version_row() {
+        use rusqlite::Connection;
+        let conn = Connection::open_in_memory().unwrap();
+        Db::run_migrations_up_to(&conn, 87).unwrap();
+        conn.execute(
+            "INSERT INTO books (id, title, author, file_path, format, status, progress, created_at, updated_at)
+             VALUES ('before', 'B', 'A', 'books/b.epub', 'epub', 'unread', 0, 1, 1)",
+            [],
+        )
+        .unwrap();
+        Db::run_migrations_on(&conn).unwrap();
+        let migrated: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM books WHERE id NOT IN (SELECT scope FROM reader_mark_versions)",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(migrated, 0, "a book from before the migration has no version row");
+
+        let (dir, db, sync) = setup();
+        let source = dir.path().join("imported.txt");
+        std::fs::write(&source, "Chapter 1\n\nFirst paragraph.").unwrap();
+        let book = crate::commands::books::do_import_text(source.to_str().unwrap(), "txt", &db, &sync).unwrap();
+        assert_eq!(version_of(&db, &book.id), Some(0), "import");
+
+        {
+            let mut conn = db.conn.lock().unwrap();
+            let tx = conn.transaction().unwrap();
+            crate::sync::merge::apply_event(&tx, &import_event("replayed", 1)).unwrap();
+            tx.commit().unwrap();
+        }
+        assert_eq!(version_of(&db, "replayed"), Some(0), "replayed event");
+
+        let snapshot = crate::sync::snapshot::Snapshot::from_events("dev-C", &[import_event("snapshotted", 2)]).unwrap();
+        {
+            let mut conn = db.conn.lock().unwrap();
+            let tx = conn.transaction().unwrap();
+            snapshot.apply_peer(&tx, "dev-C").unwrap();
+            tx.commit().unwrap();
+        }
+        assert_eq!(version_of(&db, "snapshotted"), Some(0), "applied snapshot");
+
+        db.conn
+            .lock()
+            .unwrap()
+            .execute("DELETE FROM reader_mark_versions WHERE scope = ?1", params![BOOK])
+            .unwrap();
+        add_highlight_inner(BOOK, "epubcfi(/6/4!/4/2,/1:0,/1:4)", None, None, &db, &sync)
+            .expect("a mark for a book without a version row");
+        assert_eq!(version_of(&db, BOOK), None);
+    }
+
+    /// A book's version only goes up: writing the book row again (upsert,
+    /// INSERT OR REPLACE) keeps it, and so does deleting the book and
+    /// importing it again under the same id — a page that remembers an
+    /// older revision can never be handed that same revision for new marks.
+    #[test]
+    fn a_books_version_never_goes_back() {
+        let (_dir, db, sync) = setup();
+        let cfi = "epubcfi(/6/4!/4/2,/1:0,/1:4)";
+        add_highlight_inner(BOOK, cfi, None, None, &db, &sync).unwrap();
+        add_highlight_inner(BOOK, cfi, None, None, &db, &sync).unwrap();
+        let version = version_of(&db, BOOK).unwrap();
+        assert!(version >= 2);
+        let write = |sql: &str| {
+            db.conn.lock().unwrap().execute(sql, params![BOOK]).unwrap();
+        };
+        write(
+            "INSERT INTO books (id, title, author, file_path, format, status, progress, created_at, updated_at)
+             VALUES (?1, 'Again', 'Author', 'books/b.epub', 'epub', 'unread', 0, 2, 2)
+             ON CONFLICT(id) DO UPDATE SET title = excluded.title",
+        );
+        assert_eq!(version_of(&db, BOOK), Some(version), "upsert");
+        write(
+            "INSERT OR REPLACE INTO books (id, title, author, file_path, format, status, progress, created_at, updated_at)
+             VALUES (?1, 'Replaced', 'Author', 'books/b.epub', 'epub', 'unread', 0, 3, 3)",
+        );
+        assert_eq!(version_of(&db, BOOK), Some(version), "insert or replace");
+        let remembered = reader_marks_revision_inner(&db, BOOK).unwrap();
+        write("DELETE FROM highlights WHERE book_id = ?1");
+        write("DELETE FROM books WHERE id = ?1");
+        assert!(version_of(&db, BOOK).unwrap() > version, "deleting the book's marks moved it");
+        write(
+            "INSERT INTO books (id, title, author, file_path, format, status, progress, created_at, updated_at)
+             VALUES (?1, 'Back', 'Author', 'books/b.epub', 'epub', 'unread', 0, 4, 4)",
+        );
+        add_highlight_inner(BOOK, cfi, None, None, &db, &sync).unwrap();
+        add_highlight_inner(BOOK, cfi, None, None, &db, &sync).unwrap();
+        assert_ne!(reader_marks_revision_inner(&db, BOOK).unwrap(), remembered, "re-import");
     }
 }

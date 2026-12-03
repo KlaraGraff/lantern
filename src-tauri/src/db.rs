@@ -210,6 +210,10 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (85, include_str!("../migrations/085_vocab_confirmed_at.sql")),
     (86, include_str!("../migrations/086_paid_ai_results.sql")),
     (87, include_str!("../migrations/087_reader_mark_versions.sql")),
+    (
+        88,
+        include_str!("../migrations/088_reader_mark_versions_upkeep.sql"),
+    ),
 ];
 
 fn register_sqlite_vec() {
@@ -949,6 +953,27 @@ impl Db {
     /// data dir layout).
     pub fn run_migrations_on(conn: &Connection) -> AppResult<()> {
         Self::run_migrations(conn)
+    }
+
+    /// Migrations for a scratch database that only folds rows and dumps them
+    /// again (sync compaction), with the same statement cache as the real
+    /// one and without the triggers that keep the reader's
+    /// mark versions (088), which only a reader on this device reads. Each
+    /// row written there would otherwise pay for an UPDATE nobody looks at.
+    pub fn run_migrations_on_scratch(conn: &Connection) -> AppResult<()> {
+        conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
+        Self::run_migrations(conn)?;
+        let triggers: Vec<String> = conn
+            .prepare(
+                r"SELECT name FROM sqlite_master
+                  WHERE type = 'trigger' AND name LIKE 'reader\_mark\_versions\_%' ESCAPE '\'",
+            )?
+            .query_map([], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+        for name in triggers {
+            conn.execute_batch(&format!("DROP TRIGGER \"{name}\";"))?;
+        }
+        Ok(())
     }
 
     /// Run migrations up to (and including) `max_version`. For tests that need

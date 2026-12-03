@@ -492,7 +492,7 @@ fn fold_log_into_snapshot(
         };
 
         let mut conn = Connection::open_in_memory()?;
-        Db::run_migrations_on(&conn)?;
+        Db::run_migrations_on_scratch(&conn)?;
         {
             let tx = conn.transaction()?;
             local.apply_peer(&tx, &device)?;

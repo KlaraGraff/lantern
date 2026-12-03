@@ -151,8 +151,15 @@ export function createMarkStore(options: MarkStoreOptions) {
     return run;
   };
 
+  // Other readers of the same lists (the side panels) follow the store
+  // instead of asking the backend themselves: one read per list per book.
+  const listeners = new Set<(data: MarkData) => void>();
+  let firstLoad: Promise<boolean> | null = null;
+
   const publish = (change: MarkChange) => {
-    if (!disposed && data) onChange(data, change);
+    if (disposed || !data) return;
+    onChange(data, change);
+    for (const listener of [...listeners]) listener(data);
   };
 
   // Read before the data it stamps: a write that lands in between makes the
@@ -219,8 +226,25 @@ export function createMarkStore(options: MarkStoreOptions) {
   };
 
   return {
+    bookId,
+    supportsWordMarkers,
     get data() {
       return data;
+    },
+    /** Follow every change; called with the lists as they are now, after each. */
+    subscribe(listener: (data: MarkData) => void): () => void {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    /**
+     * The lists, read once: resolves at once when they are held, joins a first
+     * read already under way, and starts one otherwise. Opening a book asks
+     * from more than one place; only the first of them reads.
+     */
+    ensureLoaded(): Promise<void> {
+      if (data) return Promise.resolve();
+      firstLoad ??= enqueue(loadNow).finally(() => { firstLoad = null; });
+      return firstLoad.then(() => {});
     },
     get revision() {
       return revision;
@@ -290,6 +314,7 @@ export function createMarkStore(options: MarkStoreOptions) {
     },
     dispose(): void {
       disposed = true;
+      listeners.clear();
       if (wordTimer !== null) clearTimeout(wordTimer);
       notesRequest?.abort();
     },
