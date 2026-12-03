@@ -57,7 +57,7 @@ set_route() { # repo self|hosted
 }
 
 make_account() {
-  say "建普通账户 $CI_USER（不是管理员）"
+  say "建普通账户 ${CI_USER}（不是管理员）"
   if ci_uid >/dev/null; then
     echo "  已存在，跳过。"
   else
@@ -99,10 +99,10 @@ fetch_runner() { # -> path of a verified tarball in a world-readable /tmp dir
     sed -n 's/.*BEGIN SHA osx-arm64 -->\([0-9a-f]\{64\}\)<!-- END SHA osx-arm64.*/\1/p' | head -1)
   sha=$(shasum -a 256 "$tmp/runner.tgz" | cut -d' ' -f1)
   if [ -n "$want" ]; then
-    [ "$sha" = "$want" ] || die "下载的运行器校验不对（$sha ≠ $want），停止。"
-    echo "  运行器 v$ver，校验通过" >&2
+    [ "$sha" = "$want" ] || die "下载的运行器校验不对（$sha ≠ ${want}），停止。"
+    echo "  运行器 v${ver}，校验通过" >&2
   else
-    echo "  运行器 v$ver（发布说明里没找到校验值，已从 github.com 官方地址下载）" >&2
+    echo "  运行器 v${ver}（发布说明里没找到校验值，已从 github.com 官方地址下载）" >&2
   fi
   echo "$tmp/runner.tgz"
 }
@@ -112,8 +112,8 @@ add_repo() { # repo tarball
   dir=$(dir_of "$repo")
   label=$(label_of "$repo")-mac
   name="$(scutil --get LocalHostName)-$(label_of "$repo")"
-  say "$repo：只注册到这一个仓库（标签 maple-mac、$label）"
-  vis=$(gh api "repos/$repo" --jq .visibility) || die "读不到 $repo。"
+  say "${repo}：只注册到这一个仓库（标签 maple-mac、${label}）"
+  vis=$(gh api "repos/$repo" --jq .visibility) || die "读不到 ${repo}。"
 
   if sudo test -e "$dir/.runner"; then
     echo "  已注册，跳过注册。"
@@ -209,7 +209,7 @@ install_runners() {
   make_account
 
   if [ -f "$HOME/.lantern-e2e-key" ] || [ -f "$HOME/.lantern-webdav-test" ]; then
-    say "Lantern 的两份测试专用钥匙复制给 $CI_USER（只有它自己能读）"
+    say "Lantern 的两份测试专用钥匙复制给 ${CI_USER}（只有它自己能读）"
     for r in .lantern-e2e-key .lantern-webdav-test; do
       [ -f "$HOME/$r" ] && sudo install -m 600 -o "$CI_USER" -g staff "$HOME/$r" "$CI_HOME/$r" && echo "  $r"
     done
@@ -263,7 +263,7 @@ status_runners() {
   echo "本机：$(any_listener && echo "在跑（$(pgrep -u "$CI_USER" -f Runner.Listener | wc -l | tr -d ' ') 个）" || echo 没在跑)"
   while read -r r; do
     [ -n "$r" ] || continue
-    echo "$r：GitHub 看到 $(gh api "repos/$r/actions/runners" --jq '[.runners[] | "\(.status) busy=\(.busy)"] | join(", ")' 2>/dev/null || echo '查不到')；Mac 检查走 $(gh variable get MAC_RUNNER --repo "$r" 2>/dev/null || echo '未设')"
+    echo "${r}：GitHub 看到 $(gh api "repos/$r/actions/runners" --jq '[.runners[] | "\(.status) busy=\(.busy)"] | join(", ")' 2>/dev/null || echo '查不到')；Mac 检查走 $(gh variable get MAC_RUNNER --repo "$r" 2>/dev/null || echo '未设')"
   done < <(installed_repos)
 }
 
