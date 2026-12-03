@@ -1,0 +1,58 @@
+name: App icons
+
+# The .icns and .ico are written by scripts/build-app-icons.mjs, not by a
+# platform tool, so each OS reads its own file back here: a malformed one would
+# otherwise only show up as a blank icon in a release build.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/icons-check.yml
+      - scripts/build-app-icons.mjs
+      - src-tauri/icons/icon.icns
+      - src-tauri/icons/icon.ico
+
+permissions:
+  contents: read
+
+concurrency:
+  group: icons-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS reads icon.icns
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack with iconutil and check every size
+        run: |
+          set -euo pipefail
+          iconutil -c iconset src-tauri/icons/icon.icns -o "$RUNNER_TEMP/lantern.iconset"
+          ls -l "$RUNNER_TEMP/lantern.iconset"
+          for f in icon_16x16@2x:32 icon_32x32@2x:64 icon_128x128:128 icon_128x128@2x:256 icon_256x256:256 icon_256x256@2x:512 icon_512x512:512 icon_512x512@2x:1024; do
+            name="${f%%:*}"; want="${f##*:}"
+            got="$(sips -g pixelWidth "$RUNNER_TEMP/lantern.iconset/$name.png" | awk '/pixelWidth/ {print $2}')"
+            echo "$name: $got px"
+            test "$got" = "$want"
+          done
+
+  windows:
+    name: Windows reads icon.ico
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Load every size with System.Drawing
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($s in 16, 24, 32, 48, 64, 256) {
+            $icon = New-Object System.Drawing.Icon("src-tauri/icons/icon.ico", $s, $s)
+            Write-Host "asked $s, got $($icon.Width)x$($icon.Height)"
+            if ($icon.Width -ne $s) { throw "icon.ico has no $s px image" }
+            $bmp = $icon.ToBitmap()
+            if ($bmp.Width -ne $s) { throw "$s px image does not decode" }
+          }
