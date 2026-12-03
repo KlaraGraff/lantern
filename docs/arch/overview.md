@@ -37,7 +37,7 @@ Lantern is a local-first AI-powered ebook reader. It reads EPUBs and PDFs, provi
 │  ┌─────────────────┐  ┌─────────────────────┐  ┌──────────────────────────┐  │
 │  │ lantern.db         │  │ AI provider API     │  │ iCloud ubiquity          │  │
 │  │ (SQLite WAL,     │  │ (OpenAI, Anthropic, │  │ container                │  │
-│  │  dual-conn)      │  │  Ollama, custom)    │  │                          │  │
+│  │  1 write+4 read) │  │  Ollama, custom)    │  │                          │  │
 │  ├─────────────────┤  └─────────────────────┘  │  books/   (EPUB/PDF)     │  │
 │  │ secrets.db       │                           │  covers/  (.img blobs)   │  │
 │  │ (credentials,    │                           │  logs/    (per-device    │  │
@@ -71,8 +71,8 @@ Lantern started as a fork of [Quill](https://github.com/yicheng47/quill), and fo
 | Frontend | **React 19 + TypeScript** | Familiar, fast, no SSR concerns inside Tauri. |
 | Styling | **Tailwind CSS 4** | Utility-first; theme tokens via CSS variables. |
 | EPUB rendering | **Foliate.js** (vendored source) | Best open-source EPUB renderer. Handles CFI positions, pagination, search, annotations. |
-| PDF rendering | **PDF.js** | Standard. Loaded from CDN in the webview. |
-| Persistence | **SQLite via `rusqlite`** (WAL mode, dual connections) | All app state — library, highlights, chats, settings, sync metadata. WAL gives concurrent readers + one writer without blocking. |
+| PDF rendering | **PDF.js** (`pdfjs-dist`, bundled) | Standard. Shipped inside the app bundle, no network fetch; `public/foliate-js/pdf-compat.js` picks a matched build for the running WebKit (see `public/foliate-js/LANTERN.md`). |
+| Persistence | **SQLite via `rusqlite`** (WAL mode, one write connection + a pool of four read connections) | All app state — library, highlights, chats, settings, sync metadata. WAL gives concurrent readers + one writer without blocking. |
 | Secrets | **Separate SQLite** (`secrets.db`) | API keys, OAuth tokens. Never synced, never exposed through bulk settings queries. |
 | Sync transport | **Append-only JSONL per device** | Peer-to-peer via iCloud file sync. Each device writes its own log; peers replay each other's. |
 | File watching | **`notify` crate** | Watches iCloud directory for peer log changes + `.mcp-notify` sentinel. |
@@ -175,17 +175,22 @@ When sync is ENABLED, blobs move to the user-selected iCloud Drive folder:
 ├── logs/                                per-device JSONL event logs
 │   ├── {device-a-uuid}.jsonl
 │   └── {device-b-uuid}.jsonl
-├── snapshots/                           compacted state snapshots
+│   └── {device-uuid}.snapshot.json      compacted state snapshot, beside its log
 └── manifest.jsonl                       peer metadata (name, platform, version)
 ```
 
 **Why two directories.** `lantern.db` must never be synced via iCloud file sync — SQLite and file-level sync are incompatible (WAL corruption, partial writes, lock conflicts). The solution: keep the database local, sync the event logs, and let each device build its own materialized view from the shared logs.
 
-### 4.2 Dual-connection SQLite
+### 4.2 Connections: one writer, four readers
 
-`Db` holds two connections to the same database file:
-- **Write connection** — used by all mutation commands. One at a time (SQLite's built-in serialization).
-- **Read-only connection** — used by queries that don't need the latest write. WAL mode lets reads proceed concurrently with writes without blocking.
+`Db` holds these connections to the same database file:
+- **Write connection** (`db.conn`, a `ConnMutex`) — the only one in the app. Every mutation takes its lock, so writes are serialized in the process.
+- **Read pool** (`db.reader()`, `READ_POOL_SIZE` = 4 read-only connections) — queries that don't need to see an uncommitted write. WAL mode lets reads proceed concurrently with the writer.
+
+Rules for the write lock (see §12 for the why):
+- **Only SQL inside the lock.** Tokenizing, scoring, reading files and parsing large JSON happen before the lock is taken; the closure only runs statements.
+- **Background loops yield.** `ConnMutex` counts threads blocked in `lock()`. A batch loop (sync replay, index rebuild, cover backfill) calls `ConnMutex::yield_to_waiters()` between batches, which lets queued writers in first (bounded at 100 ms).
+- **Sync timestamps are taken inside the lock** (`SyncWriter::with_tx_now` / `with_stamped_tx`), so commit order and timestamp order agree. `next_logical_timestamp` is private to `sync/`, and a test fails if it is called anywhere else.
 
 The `Db::init_split(local_dir, data_dir)` constructor separates the database location (always `local_dir/lantern.db`) from the blob storage location (`data_dir`, which may be iCloud). This split is the key architectural decision that makes sync possible.
 
@@ -269,12 +274,14 @@ When replaying a peer event, the merge logic compares timestamps:
 
 Covers posed a unique challenge: they're binary blobs (10KB–500KB each) that don't fit well in JSONL event payloads. The solution is dual storage:
 
-- **`cover_data` BLOB in SQLite** — the authoritative copy. Used for rendering (converted to `data:image/…;base64,…` URIs). Fast to query, no file I/O.
+- **`cover_data` BLOB in SQLite** — the authoritative copy. The shelf does not render it directly (see thumbnails below); `get_book` returns it only when asked with `full_cover: true`. New imports are scaled to at most 2048 px on the long edge, the same rule as a picked cover.
 - **`covers/{book_id}.img` in iCloud** — the transport copy. A dedicated cover-writer background thread writes these files asynchronously when sync is enabled.
 
 On the receiving end, `ingest_peer_covers()` reads `.img` files from the iCloud covers directory and writes them into the local database as BLOBs. The three-phase pattern prevents lock contention: (1) read-only query for candidates, (2) file I/O with no DB lock held, (3) brief write lock per cover.
 
 Snapshots exclude `cover_data` to keep them small (metadata only). Covers sync exclusively via `.img` files.
+
+**Thumbnails (local cache, never synced).** Every cover gets a small JPEG (540 px long edge, quality 70) in `local_dir/cover-thumbs/`, written by `commands/books/thumbs.rs` on import, on a cover change and when a cover arrives through sync; a background backfill fills in missing ones and announces them with `cover-thumbs-ready`. `list_books` and `query_books_lite` carry only the thumbnail's path (`cover_thumb`), and the webview loads it by address through the asset protocol. A 300-book shelf page went from 7.8 MB of JSON to 11 KB. Losing the directory costs only a regeneration; the originals stay where they were.
 
 ### 5.5 Snapshots and log compaction
 
@@ -283,6 +290,18 @@ Over time, per-device logs grow. Snapshots provide a checkpoint:
 1. **`sync_compact`** dumps the current DB state as a snapshot (all books, collections, highlights, etc. minus cover BLOBs).
 2. The snapshot replaces the device's JSONL log — peers can bootstrap from the snapshot instead of replaying the full history.
 3. Old log entries before the snapshot watermark can be pruned.
+
+**Size limits.** Every file in the sync folder is read by other devices with caps, and a file over a cap is unreadable for them as a whole. So the rule is that **the writer never produces a file over the reader's cap** (`AGENTS.md`). The numbers, from the constants in `sync/log.rs`, `sync/snapshot/mod.rs` and `sync/snapshot/compact.rs`:
+
+| Limit | Value | Constant | What happens at the limit |
+|---|---|---|---|
+| One log line (one event) | 256 KB | `MAX_LOG_LINE_BYTES` | The writer refuses the whole batch (`SYNC_EVENT_TOO_LARGE`) before a byte reaches the file. A reader that meets a longer line rejects the whole file. |
+| Whole log, as a peer reads it | 16 MB or 20,000 events | `MAX_LOG_FILE_BYTES`, `MAX_LOG_EVENTS` | A peer skips the whole log over either cap. The device's own log is read without these two caps (only the line cap), so a device that crossed them can still open and compact it. Before each batch the writer checks that the log plus the batch stays under both; if not, and compaction cannot make room, the batch stays in the outbox. |
+| Compaction threshold | 2 MB or 5,000 events (or 30 days) | `COMPACT_LOG_BYTE_THRESHOLD`, `COMPACT_LOG_EVENT_THRESHOLD`, `COMPACT_AGE_THRESHOLD_MS` | When the log plus the next batch would cross it, the flush compacts first, so the log stays near the threshold, far under the read caps. A failed compaction is not retried by the flush for 60 s (the tick and the settings button still retry); the third failure in a row is logged as an error. |
+| One flush batch | 1,000 events or 1 MB | `MAX_APPEND_BATCH_EVENTS`, `MAX_APPEND_BATCH_BYTES` | A large outbox is written in batches with compaction in between. Outbox rows are deleted only after their batch is in the log. |
+| Snapshot | 64 MB | `MAX_SNAPSHOT_BYTES` | Compaction measures the serialized snapshot first and refuses to write one over the limit (`SYNC_SNAPSHOT_TOO_LARGE`); the old snapshot and the log stay as they were. Once the log is also full, uploads pause; this device keeps every change locally. Sync settings show "upload paused", the reason, and the size of the refused snapshot. |
+
+For scale (measured in `snapshot_size_of_10k_words_and_10k_chat_messages`): 10,000 words with ~1 KB cards are 17.8 MB, 10,000 chat messages 11.1 MB. Splitting the snapshot is on the roadmap ([`sync-snapshot-chunking.md`](../roadmap/sync-snapshot-chunking.md)) for when real libraries approach 20 MB.
 
 ### 5.6 SyncWriter modes
 
@@ -321,7 +340,7 @@ run()
      c. Resolve ubiquity_dir (iCloud container) if sync enabled
      d. Load or create DeviceIdentity
      e. Resolve data_dir (iCloud if sync, else local)
-     f. Db::init_split(local_dir, data_dir) → runs 13 migrations, returns needs_cover_backfill
+     f. Db::init_split(local_dir, data_dir) → runs every pending migration in migrations/ (001–088 at v4.0.0), returns needs_cover_backfill
      g. Create SyncWriter (queue-only if sync enabled)
      h. Init Secrets store, migrate legacy secrets
      i. Manage Tauri state: Db, Secrets, DeviceIdentity, SyncWriter, SyncState, LocalDir
@@ -395,7 +414,8 @@ All AI features respect the user's configured language. The system prompt adapts
 
 Two routes, both top-level:
 - **`/`** — Home (library). BookGrid or BookList view, sidebar with collections, chats, and saved items such as Vocab, plus search + filter and drag-drop import.
-- **`/reader/:bookId`** — Reader. Rendered in a separate Tauri window. Foliate.js for EPUB, PDF.js for PDF.
+- **`/reader/:bookId`** — Reader. A route in the main window (the shelf preloads its code when idle, so opening a book does not suspend). "Open in new window" in the book menu still opens a second window where the platform allows one. Foliate.js for EPUB, PDF.js for PDF.
+- **`/book/:id`** — Book details. **`/flashcards`** — Review.
 
 ### 9.2 State management
 
@@ -419,7 +439,7 @@ The Reader page embeds Foliate.js (EPUB) or PDF.js (PDF) in an iframe. Communica
 - **React → renderer:** navigate to CFI, apply theme, set font/size/margins.
 - **Renderer → React:** text selection (triggers lookup/translation popovers), page turn (triggers progress save), chapter change (updates TOC highlight).
 
-Reader windows are independent Tauri windows. Closing the main window hides it on macOS (standard Mac convention); reader windows close normally. The main window reappears on dock icon click.
+The reader normally lives in the main window as a route. A reader opened with "Open in new window" is an independent Tauri window. Closing the main window hides it on macOS (standard Mac convention); extra reader windows close normally. The main window reappears on dock icon click.
 
 ## 10. Build and release
 
@@ -427,7 +447,9 @@ Reader windows are independent Tauri windows. Closing the main window hides it o
 
 | Workflow | Trigger | Steps |
 |---|---|---|
-| `ci.yaml` | Pull request | TypeScript check, ESLint, `cargo clippy`, `cargo test --lib` |
+| `ci.yaml` | Pull request, and every push to `main` (each `main` commit gets its own run; only PR runs cancel older ones) | `npm audit`, TypeScript checks, ESLint (incl. the type-scale check), unit tests, build + reader Safari 15 compatibility, browser smoke incl. the startup command budget, doc link check, `cargo audit`, `cargo clippy`, `cargo test --all-features`, the large sync-log tests |
+| `reader-marks-gate.yml` | PRs touching the reader, `passive-vocab`, `public/foliate-js/` or `scripts/perf/` | The `marks` probes and the decoration equivalence check; fails on the count limits in `scripts/perf/budgets.mjs` (no time limits) |
+| `perf.yml` | Manual | Both halves of `scripts/perf` on ubuntu + Chromium; summary table on the run page |
 | `release.yml` | `v*` tag push | Build macOS (Apple Silicon) + Windows, verify macOS ad-hoc signatures, create draft GitHub release; Developer ID signing and notarization activate when Apple credentials are configured |
 
 ### 10.2 Release process
@@ -438,7 +460,7 @@ Reader windows are independent Tauri windows. Closing the main window hides it o
 4. CI builds artifacts, verifies macOS app signatures, and uploads to a draft release. When Apple Developer ID credentials are configured, it additionally signs and notarizes macOS builds.
 5. Edit release notes, publish.
 
-There is no auto-updater. `createUpdaterArtifacts` is `false` and `tauri-plugin-updater` is not a dependency; updating means downloading the new build from the release page. (An earlier version of this document described an updater polling the *upstream* Quill releases — that was never Lantern's behaviour.)
+In-app updates use `tauri-plugin-updater` (pinned to 2.14.1) with `createUpdaterArtifacts: true`: `release.yml` builds signed updater artifacts for macOS and Windows and attaches them to the draft release. Installed apps see an update only after the release is **published**; a tag with `-` is a pre-release. (An earlier version of this document said there was no updater, and before that described one polling the *upstream* Quill releases; neither is current.)
 
 ### 10.3 Dev/prod isolation
 
@@ -451,12 +473,12 @@ Debug builds use `com.klaragraff.lantern-dev` as the runtime bundle identifier f
 | Crate | Purpose |
 |---|---|
 | `tauri` 2 + plugins | Desktop shell, dialog, fs, updater, process, opener, log |
-| `rusqlite` 0.31 (bundled) | SQLite with WAL mode |
+| `rusqlite` 0.43 (bundled) | SQLite with WAL mode |
 | `tokio` | Async runtime (sync channels, timers, networking) |
-| `reqwest` 0.12 | HTTP client for AI provider APIs (streaming) |
-| `rmcp` 1.7 | MCP protocol server |
+| `reqwest` 0.13 | HTTP client for AI provider APIs (streaming) |
+| `rmcp` 3.1 | MCP protocol server |
 | `epub` 2 | EPUB metadata and content extraction |
-| `lopdf` 0.40 | PDF metadata extraction (title, author, page count) |
+| `lopdf` 0.42 | PDF metadata extraction (title, author, page count) |
 | `notify` 6 | Filesystem watcher (iCloud logs + MCP sentinel) |
 | `serde` / `serde_json` | Serialization for events, IPC, settings |
 | `chrono` | Timestamps (with serde support) |
@@ -485,3 +507,28 @@ Debug builds use `com.klaragraff.lantern-dev` as the runtime bundle identifier f
 | Submodule | Path | Purpose |
 |---|---|---|
 | `foliate-js` | `public/foliate-js/` | EPUB rendering engine |
+
+## 12. Performance architecture
+
+The 2026-12 performance round ([review](../reviews/performance-architecture-review-2026-12-02.md)) found that the slow paths shared one habit: on any change, re-read the whole list, repaint the whole chapter, or do the work on the wrong thread. These are the pieces it added; each section says the rule to keep.
+
+### 12.1 Reader: mark store and incremental decorations
+
+- **Mark store** (`src/pages/reader/mark-store.ts`, shared through `ReaderMarkStoreContext`). Opening a book reads each mark list once (highlights, vocabulary, lookup marks, word-mark rules and exceptions). After that, a notification that names a word is answered with `reader_marks_for_word` for just that word. Changes that bypass notifications (sync, MCP, another window) are caught by comparing `reader_marks_revision` (per-book versions kept by triggers, migrations 087–088) on window focus and on a chapter load; an unchanged revision means no reads and no repaint.
+- **Incremental drawing.** A chapter is tokenized once into a word index; adding or removing a word touches only its occurrences. Gloss positions are measured before any write, and the overlay re-measures after the last write, so one change costs at most one forced layout.
+- **Fallback switch.** `reader_incremental_decorations = "false"` sends every change down the old whole-chapter repaint. A whole-style change (marker style, theme) takes that path anyway. Scheduled for removal two weeks after v4.0.0 ships without a related report ([roadmap](../roadmap/after-performance-round.md)).
+- **Rules:** never create a `Range` in a loop over marks (live Ranges make every later DOM mutation slower, until GC); in a chapter, do all writes before any position read, because WebKit re-lays out the whole chapter on each forced layout (84 ms on a 220,000-character chapter, against under 1 ms in Chromium). Time-slicing a chapter paint is worse on WebKit for the same reason. Design: [`docs/impls/reader-incremental-decorations.md`](../impls/reader-incremental-decorations.md).
+
+### 12.2 Background work
+
+- **Write lock:** one writer, only SQL inside the lock, batch loops yield, timestamps inside the lock (§4.2).
+- **Job queue** (`src-tauri/src/background_jobs.rs`). Index builds and difficulty counts after an import, conversion, text preparation or OCR, and the manual "rebuild index" / "recompute difficulty", go through one queue. At most `min(READ_POOL_SIZE − 1, max(2, cores − 2))` jobs run (2 on 4 cores, 3 from 5 cores up), so a foreground read always finds a free connection. `Waiting` jobs (someone is looking) run before `Batch` jobs; the same (kind, book) is not queued twice. Books left at "computing" by a quit are re-queued on launch. Conversion, text preparation, coverage and thumbnail backfill are not in the queue yet (roadmap).
+- **Hot commands off the main thread.** Read commands and the frequent writes (`update_reading_progress`, `record_reading_session`, `ensure_word_mark_rule`) are `#[tauri::command(async)]`, so the main thread does not wait on the write lock.
+
+### 12.3 Paid AI results kept by input
+
+`ai_result_cache` (migration 086, local only, never synced) stores grounding sentences, summaries and alias replies under a hash of the full request + output limit + model name. Embeddings that are still valid are parked in `book_chunk_vector_pool` during a re-chunk and moved back by input hash. A forced rebuild of unchanged text makes 0 model calls (test `paid::tests::rebuild::a_forced_rebuild_buys_nothing_twice`). Manual "regenerate" buttons still call the model. The vector index keeps one copy per chunk (`book_chunk_embeddings`, scanned per book). `ai_reuse_paid_results = "false"` switches all of it off; that switch is also scheduled for removal two weeks after v4.0.0.
+
+### 12.4 Measuring
+
+`scripts/perf/` holds the probes and the large fixture (300-book shelf, up to 5,000 words, a 256 KB-section book, a 21,000-row synced library). `scripts/perf/run.sh frontend|backend` runs them; `run.sh compare <ref>` builds both sides and alternates them; `budgets.mjs` holds the count limits that CI enforces. See [`scripts/perf/README.md`](../../scripts/perf/README.md). Hard limits only go on counts (commands, Ranges, repaints, rows, bytes); times are recorded, compared before a release, never gated.
