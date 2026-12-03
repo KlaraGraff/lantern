@@ -49,7 +49,7 @@ slug() { echo "$1" | tr '/' '_'; }                       # KlaraGraff/lantern ->
 dir_of() { echo "$RUNNERS/$(slug "$1")"; }
 label_of() { echo "${1#*/}" | tr '[:upper:]' '[:lower:]' | tr '_' '-'; } # XL_Translator -> xl-translator
 installed_repos() { sudo find "$RUNNERS" -mindepth 2 -maxdepth 2 -name .repo -exec cat {} \; 2>/dev/null || true; }
-any_listener() { pgrep -u "$CI_USER" -f Runner.Listener >/dev/null 2>&1; }
+any_listener() { sudo pgrep -u "$CI_USER" -f Runner.Listener >/dev/null 2>&1; }
 
 set_route() { # repo self|hosted
   gh variable set MAC_RUNNER --repo "$1" --body "$2" >/dev/null
@@ -167,12 +167,21 @@ if [ ! -f "$HOME/.mac-ci-granted" ]; then
   touch "$HOME/.mac-ci-granted"
 fi
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+# Closing this Terminal window (or quitting Terminal) must not stop the runners:
+# ignore the hang-up it sends. The runners stay Terminal's children, so the
+# screen-recording grant still covers them.
+trap '' HUP
+if pgrep -u "$(id -u)" -f Runner.Listener >/dev/null; then
+  echo "运行器已经在跑了，这个窗口可以关掉。"
+  exit 0
+fi
 rm -rf /tmp/maple-mac-ci.lock # nothing runs yet, so any lock is left from before
 for dir in "$HOME"/runners/*/; do
   [ -f "$dir/.runner" ] || continue
   echo "启动 $(cat "$dir/.repo" 2>/dev/null || basename "$dir")"
-  (cd "$dir" && exec nice -n 5 ./run.sh) &
+  (cd "$dir" && exec nohup nice -n 5 ./run.sh >>"$dir/_diag/terminal.log" 2>&1) &
 done
+echo "已在后台启动。这个窗口可以关掉，运行器会继续跑。"
 wait
 CMD
   sudo chmod 755 "$LAUNCHER"
@@ -238,6 +247,8 @@ start_runners() {
   need_maple
   local uid repos=${*:-$(installed_repos)} r
   uid=$(ci_uid) || die "还没安装，先运行 install。"
+  sudo -v
+  write_launcher
   if ! any_listener; then
     sudo launchctl asuser "$uid" sudo -u "$CI_USER" /usr/bin/open -a Terminal "$LAUNCHER" 2>/dev/null ||
       die "Mac CI 账户现在没登录：从菜单栏切换登录一次再回来。"
