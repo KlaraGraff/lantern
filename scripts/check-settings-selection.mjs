@@ -31,7 +31,6 @@ const PENDING = new Set([
   "src/components/settings/MarkerStyleSettings.tsx",
   "src/components/settings/PassiveVocabSettings.tsx",
   "src/components/settings/ReaderBindingsSettings.tsx",
-  "src/components/settings/ReadingSettings.tsx",
   "src/components/settings/ToolsSettings.tsx",
 ]);
 
