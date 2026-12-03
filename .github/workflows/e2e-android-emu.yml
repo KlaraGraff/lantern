@@ -69,9 +69,9 @@ jobs:
           sed -i 's/getByName("release") {/getByName("release") {\n            isDebuggable = true/' src-tauri/gen/android/app/build.gradle.kts
           grep -n -A2 'getByName("release")' src-tauri/gen/android/app/build.gradle.kts
       - name: Build the x86_64 APK with the probe
-        env:
-          NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
         run: |
+          # The runner image ships the NDK; tauri reads NDK_HOME.
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           echo "e2e: NDK $NDK_HOME"
           echo '{"build":{"beforeBuildCommand":"npm run build && node scripts/e2e-android-inject.mjs"}}' > "$RUNNER_TEMP/e2e.conf.json"
           start=$SECONDS
