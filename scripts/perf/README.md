@@ -6,10 +6,15 @@ They report numbers; they do not pass or fail on time. The only hard limit is th
 startup command budget, which the Browser smoke check enforces (see below).
 
     npm ci
-    scripts/perf/run.sh frontend     # ~7 min, 12 probes, headless Chromium
+    scripts/perf/run.sh frontend     # ~7 min, 13 probes, headless Chromium
     scripts/perf/run.sh backend      # release build of the Rust tests, then ~1 min
     node scripts/perf/summary.mjs scripts/perf/.out/chromium            # one table
     node scripts/perf/summary.mjs <before-dir> <after-dir>              # side by side
+
+    # Before/after for a change: builds <ref> and the working tree, runs them in
+    # turn 5 times each, prints medians, ranges, % change and "slower?" marks.
+    PERF_PROBES="marks-huge-300 open" scripts/perf/run.sh compare origin/main frontend
+    scripts/perf/run.sh compare origin/main backend      # or: all
 
 Results land in `scripts/perf/.out/<engine>` (or `PERF_OUT`), one log per probe plus
 `environment.txt` (machine, browser, commit, and the hash of every book read).
@@ -48,11 +53,11 @@ it reaches the app through the harness's `__PERF_OVERRIDES__` hook
 
 | Piece | Where |
 | --- | --- |
-| 300-book shelf, every cover a distinct data URI (full size or thumbnail) | `shelfInit` |
-| Word-mark scenarios: up to 1,580 vocabulary words, 300 or 1,000 rules | `MARK_SCENARIOS`, `applyMarkScenario` |
+| 300-book shelf (3,000 at large scale), every cover distinct: inline data URI, or a `cover_thumb` path loaded by address as the app does since #205 | `shelfInit`, `shelf.cjs` |
+| Word-mark scenarios: up to 1,580 vocabulary words (5,000 at large scale), 300 or 1,000 rules | `MARK_SCENARIOS`, `applyMarkScenario` |
 | Big-chapter book (~256 KB sections) | `merge.py`, built by `run.sh` |
 | Reading book opens at a chosen position | `startAtInit` |
-| Backend: 300 books with 0–1,000 KB covers, 5,000 vocabulary words, a synced library of 8,000 words, 3,000 highlights, 10,000 lookups | `src-tauri/src/commands/books/perf_probe.rs` |
+| Backend: 300 books with 0–1,000 KB covers, 5,000 vocabulary words, a synced library of 21,000 rows (150,000 at large scale), a sync tail of 15,000 events (150,000 over nine peer logs), a 50-book import (200) | `src-tauri/src/commands/books/perf_probe.rs` |
 
 ## The probes
 
@@ -62,17 +67,36 @@ it reaches the app through the harness's `__PERF_OVERRIDES__` hook
 | `mark-unit-costs.cjs` | What do the pieces of word marking cost on their own? |
 | `marks.cjs <scenario>` | How long does one lookup, one window focus, one chapter load block the page once a book has word-mark rules and vocabulary? |
 | `marks-profile.cjs <scenario>` | Where does that time go? (Chromium only; not in `run.sh`) |
-| `shelf.cjs` | 300 books: full-size covers against thumbnails |
+| `shelf.cjs` | 300 books: full-size covers inline, thumbnails inline, thumbnails by address (`file`, the app's path since #205) |
 | `open.cjs` | Launch to shelf, startup commands, click to readable, page turns |
 | `card.cjs` | Click on a word to the card appearing |
-| `switch.cjs` | Settings sections and home navigation |
-| `perf_probe.rs` | Import, index, difficulty, `list_books`, foreground write waits, sync replay |
+| `switch.cjs` | Settings sections and home navigation, timed in the page from the action to the frame after the dialog appears |
+| `perf_probe.rs` | Import, index, difficulty, `list_books`, foreground write waits (and which call sites they waited behind), sync replay, batch import |
 
 ## Measuring a change
 
-Same data, same machine, before and after; at least three runs of anything timed,
-reported as a range. Hard limits only on numbers that do not jitter (call counts,
-bytes, redraw counts), as tests in the existing checks.
+Same data, same machine, before and after, in turn: `run.sh compare <ref>` builds
+both sides (frontend: two harness builds side by side; backend: two release test
+binaries) and alternates them `PERF_RUNS` times (default 5), so a machine that
+drifts faster or slower affects both alike. Results land in
+`.out/compare/{before,after}/<n>/`, and the summary table in `.out/compare/summary.md`.
+The frontend probe scripts are the working tree's for both sides; the backend probes
+are each side's own `perf_probe.rs`. A `<ref>` older than #204 has no
+`__PERF_OVERRIDES__` hook, so the fixture-driven probes are meaningless against it.
+
+`summary.mjs` reports per metric the median across runs, the range, and the change
+in percent. It marks **slower?** when the after median is more than 5% worse *and*
+worse by more than the before side's own spread. That is a reason to re-run, not a
+verdict: a regression is two rounds that both say so.
+
+When a difference is too small to see, enlarge the data rather than trusting one
+number: `PERF_SCALE=large` (3,000-book shelf, 5,000-word vocabulary, 150,000-row
+sync snapshot, 150,000 sync events over several peer logs, 200-book import). Counts
+(calls, rows, bytes, redraws) do not jitter: one run shows a ratio. Hard limits only
+go on those, as tests in the existing checks.
+
+`PERF_PROBES` limits a frontend run to the named logs; `PERF_DIST` measures an
+already built harness.
 
 ## In CI
 
