@@ -14,7 +14,6 @@ use std::sync::{Arc, Mutex};
 
 use rusqlite::{params, Connection};
 use serde_json::Map;
-use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 use ulid::Ulid;
 
@@ -211,14 +210,7 @@ enum ImportResult {
     NotNewer,
 }
 
-fn import_peer_id(importer: &str, source: &str) -> String {
-    let digest = Sha256::digest(format!("lantern-import\0{importer}\0{source}").as_bytes());
-    let mut bytes = [0u8; 16];
-    bytes.copy_from_slice(&digest[..16]);
-    uuid::Builder::from_random_bytes(bytes)
-        .into_uuid()
-        .to_string()
-}
+use crate::sync::transfer::import_peer_id;
 
 fn book(id: &str) -> EventBody {
     EventBody::BookImport(BookImportPayload {

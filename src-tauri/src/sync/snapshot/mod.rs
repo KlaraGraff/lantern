@@ -31,6 +31,7 @@ pub use compact::{
     MAX_APPEND_BATCH_BYTES, MAX_APPEND_BATCH_EVENTS,
 };
 pub use rows::*;
+pub(crate) use apply::dump_state;
 
 /// Compaction is triggered when the log crosses any of these
 /// thresholds. The numbers are the spec's defaults — small enough
