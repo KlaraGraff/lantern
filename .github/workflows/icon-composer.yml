@@ -76,32 +76,6 @@ jobs:
             --minimum-deployment-target 26.0 --platform macosx
           ls -l "$TMP/out"
           test -f "$TMP/out/Assets.car"
-          # The exact arguments tauri-bundler passes, to see what it sees.
-          mkdir -p "$TMP/out2"
-          actool "$TMP/Icon.icon" --compile "$TMP/out2" --output-format human-readable-text --notices --warnings \
-            --output-partial-info-plist "$TMP/out2/assetcatalog_generated_info.plist" --app-icon Icon --include-all-app-icons \
-            --accent-color AccentColor --enable-on-demand-resources NO --development-region en --target-device mac \
-            --minimum-deployment-target 26.0 --platform macosx || echo "::warning::bundler-style actool exited $?"
-          which actool || echo "actool is not on PATH"
-      - name: "Experiment: why does actool throw inside tauri-bundler?"
-        run: |
-          set -uo pipefail
-          try() { # label, dir holding Icon.icon, cwd
-            mkdir -p "$2/out"
-            ( cd "$3" && actool "$2/Icon.icon" --compile "$2/out" --output-format human-readable-text --notices --warnings \
-              --output-partial-info-plist "$2/out/assetcatalog_generated_info.plist" --app-icon Icon --include-all-app-icons \
-              --accent-color AccentColor --enable-on-demand-resources NO --development-region en --target-device mac \
-              --minimum-deployment-target 26.0 --platform macosx >"$2/log.txt" 2>&1 )
-            echo "EXPERIMENT $1: exit $? car=$(test -f "$2/out/Assets.car" && echo yes || echo no) $(grep -m1 -o 'Exception.*' "$2/log.txt" | cut -c1-120)"
-          }
-          echo "TMPDIR=$TMPDIR"
-          A="$(mktemp -d)"; cp -R src-tauri/icons/AppIcon.icon "$A/Icon.icon"; try "var-tmp, repo cwd" "$A" "$PWD"
-          B="$(mktemp -d)"; cp -R src-tauri/icons/AppIcon.icon "$B/Icon.icon"; try "var-tmp, src-tauri cwd" "$B" "$PWD/src-tauri"
-          C="$(cd "$(mktemp -d)" && pwd -P)"; cp -R src-tauri/icons/AppIcon.icon "$C/Icon.icon"; try "private-var-tmp" "$C" "$PWD"
-          D="$RUNNER_TEMP/exp-d"; mkdir -p "$D"; cp -R src-tauri/icons/AppIcon.icon "$D/Icon.icon"; try "runner-temp, src-tauri cwd" "$D" "$PWD/src-tauri"
-          E="$(mktemp -d)"; mkdir -p "$E/Icon.icon"; (cd src-tauri/icons/AppIcon.icon && find . -type d -exec mkdir -p "$E/Icon.icon/{}" \; && find . -type f -exec sh -c 'cat "$1" > "$2/Icon.icon/$1"' _ {} "$E" \;); ls -laR "$E/Icon.icon" | head -20; try "var-tmp, plain file copies" "$E" "$PWD"
-          F="$(mktemp -d)"; cp -R src-tauri/icons/AppIcon.icon "$F/Icon.icon"; env -i PATH="$PATH" HOME="$HOME" TMPDIR="$TMPDIR" bash -c "$(declare -f try); try 'var-tmp, bare env' '$F' '$PWD'"
-          env | grep -i -E "^(DEVELOPER_DIR|SDKROOT|XCODE|MACOSX_DEPLOYMENT)" || true
           xcrun assetutil --info "$TMP/out/Assets.car" | grep -E '"(Name|AssetType|Appearance)"' | sort | uniq -c
           cat "$TMP/out/info.plist"
       - uses: actions/upload-artifact@v4

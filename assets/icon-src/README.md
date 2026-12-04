@@ -19,3 +19,11 @@ NODE_PATH="$(npm root -g)" node scripts/build-app-icons.mjs
 Shapes per platform: iOS and Android get a full-bleed square that the system masks. The macOS `.icns` and the PNGs Tauri bundles carry the rounded tile themselves, with the margin macOS expects (824 of 1024). The Windows `.ico` is a rounded tile with no margin. Tiles have a faint hairline so the paper ground does not vanish on a white background.
 
 The strokes are outlines, not live strokes: each was generated as a variable-width pen path, so edit them in a vector editor or redraw rather than changing a `stroke-width`.
+
+## Icon Composer document
+
+`src-tauri/icons/AppIcon.icon` is the same drawing as an Apple Icon Composer document (the layered format macOS, iOS and iPadOS 26 prefer): paper or warm-black fill, and three layers (cat, light, halo) with a light, a dark and a white-on-dark set. The white set is for the tinted and clear appearances, where the system keeps only each layer's lightness and an ink-dark cat would vanish. No glass, shadow or translucency: rendered side by side with `ictool`, each of them made the pen line look embossed or grey.
+
+`icon-composer.yml` renders it with `ictool` in all six appearances and compiles it with `actool`.
+
+It is **not bundled yet**. Listing it in `tauri.conf.json` makes `tauri build` fail on macOS 26: `actool` throws inside the bundler, though the same command line succeeds when run by hand. Until that is understood the app ships the `.icns` and the iOS asset catalog above.
