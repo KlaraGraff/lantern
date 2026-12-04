@@ -425,6 +425,7 @@ pub fn run() {
         .plugin(tauri_plugin_os::init());
 
     let builder = platform::update::register_plugins(builder);
+    let builder = platform::register_plugins(builder);
 
     // Phones only, like the dependency itself (Cargo.toml, capabilities/mobile.json).
     #[cfg(mobile)]
@@ -663,6 +664,13 @@ pub fn run() {
             commands::offline_dictionary::resume_pending(app.handle());
             commands::books::resume_interrupted_book_conversions(app.handle().clone());
             commands::book_difficulty::resume_interrupted_book_difficulty(app.handle().clone());
+
+            // Books opened from other apps ("Open with", "Share") on Android.
+            // Started only now, with the library's state managed, so the book
+            // that launched the app is imported rather than dropped.
+            platform::book_intake::start_receiving(app.handle(), |app, received| {
+                commands::books::import_received_files(received, app);
+            });
 
             // Fill in book_difficulty_sections (migration 057) for books
             // analyzed before that table existed. Pure local recomputation

@@ -2,7 +2,9 @@ name: Android build
 
 # Builds the Android APKs (arm64-v8a for phones, x86_64 for the emulator) on
 # an ubuntu runner, then installs the x86_64 one on an emulator and checks
-# that the app starts to its home screen (scripts/android-launch-check.sh).
+# that the app starts to its home screen (scripts/android-launch-check.sh)
+# and imports public-domain books through the system picker and through
+# "Open with" (scripts/android-import-check.sh).
 #
 # Runs only when something Android-relevant changes, and on release tags. It
 # does not touch release.yml or the desktop artifacts and signing there.
@@ -39,6 +41,8 @@ on:
       - .github/workflows/android-build.yml
       - scripts/android-launch-check.sh
       - scripts/android-manifest-check.sh
+      - scripts/android-import-check.sh
+      - src-tauri/src/commands/books/import.rs
       - src-tauri/gen/android/**
       - src-tauri/src/platform/**
       - src-tauri/src/lib.rs
@@ -52,6 +56,8 @@ on:
       - .github/workflows/android-build.yml
       - scripts/android-launch-check.sh
       - scripts/android-manifest-check.sh
+      - scripts/android-import-check.sh
+      - src-tauri/src/commands/books/import.rs
       - src-tauri/gen/android/**
       - src-tauri/src/platform/**
       - src-tauri/src/lib.rs
@@ -180,12 +186,14 @@ jobs:
           retention-days: 14
 
   launch:
-    name: Emulator launch to home
+    name: Emulator launch and import
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/test-assets
+        id: assets
       - uses: actions/download-artifact@v4
         with:
           pattern: lantern-android-*
@@ -226,7 +234,7 @@ jobs:
             ~/.android/adb*
             /usr/local/lib/android/sdk/system-images/android-${{ env.EMULATOR_API }}/google_apis/x86_64
           key: ${{ steps.avd-cache.outputs.cache-primary-key }}
-      - name: Launch to home
+      - name: Launch to home, then import
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ env.EMULATOR_API }}
@@ -236,14 +244,14 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: bash scripts/android-launch-check.sh "$RUNNER_TEMP/apk/lantern-x86_64.apk" "$RUNNER_TEMP/launch"
+          script: bash scripts/android-launch-check.sh "$RUNNER_TEMP/apk/lantern-x86_64.apk" "$RUNNER_TEMP/launch" && bash scripts/android-import-check.sh "${{ steps.assets.outputs.dir }}/perf/books" "$RUNNER_TEMP/launch"
       # Artifacts cannot always be downloaded where the result is read, so the
       # screenshots also go into the log (base64 JPEG between markers).
       - name: Screenshots into the log
         if: always()
         run: |
           pip install --quiet pillow || true
-          for name in first-run launch; do
+          for name in first-run launch after-back-relaunch keyboard picker import-picker import-open; do
             f="$RUNNER_TEMP/launch/$name.png"
             [ -f "$f" ] || { echo "no $name screenshot"; continue; }
             python3 - "$f" <<'PY' || cp "$f" "$f.jpg"

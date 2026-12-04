@@ -13,6 +13,22 @@ export const isShelfFilter = (filter: string) =>
 /** Which rail workspace a filter belongs to; the key for the switch animation. */
 export const workspaceOf = (filter: string) => (isShelfFilter(filter) ? "all" : filter);
 
+/**
+ * Where the library page keeps the open workspace for this session. Read
+ * outside the page too: Android's back button returns to the shelf from any
+ * other workspace before it leaves the app (`services/android-shell.ts`).
+ */
+export const ACTIVE_FILTER_SESSION_KEY = "library-active-filter";
+
+/** True when the library page shows (or will show) the shelf workspace. */
+export function onShelfWorkspace(): boolean {
+  try {
+    return isShelfFilter(sessionStorage.getItem(ACTIVE_FILTER_SESSION_KEY) ?? "all");
+  } catch {
+    return true;
+  }
+}
+
 export type LibraryAction =
   | { type: "filter"; filter: string }
   | { type: "word"; word: string }

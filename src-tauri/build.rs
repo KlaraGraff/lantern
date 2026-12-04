@@ -17,7 +17,19 @@ fn main() {
             "cargo:warning=PDF cover rendering will fail at runtime until the dylib is present"
         );
     }
-    tauri_build::build();
+    tauri_build::try_build(
+        tauri_build::Attributes::new().plugin(
+            // Android's system text-to-speech, implemented in Kotlin
+            // (src/platform/android/speech.rs). Declared on every target so
+            // the ACL knows the commands; only capabilities/android.json
+            // grants them, and only the Android build registers the plugin.
+            "system-speech",
+            tauri_build::InlinedPlugin::new()
+                .commands(&["voices", "speak", "stop"])
+                .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
+        ),
+    )
+    .expect("failed to run tauri-build");
 }
 
 fn emit_build_metadata() {
