@@ -30,7 +30,8 @@ for (const file of ["src/pages/home/HomeDashboard.tsx", "src/components/settings
 
 test("leaving the untouched field does not save the fallback as the name", () => {
   const source = read("src/components/settings/GeneralSettings.tsx");
-  const start = source.indexOf("onBlur={() => {\n            const draft = displayNameDraftRef.current.value;");
+  // Whitespace-blind: the row's indentation is not what this test is about.
+  const start = source.search(/onBlur=\{\(\) => \{\s+const draft = displayNameDraftRef\.current\.value;/);
   assert.ok(start >= 0, "no display-name blur handler found");
   const handler = source.slice(start, source.indexOf('void persist("user_name"', start));
   // The draft stays null until a name is loaded or typed.

@@ -18,6 +18,8 @@ interface ServicesSettingsProps extends SettingsProps {
   onSaveRef?: (save: (() => void) | null) => void;
   onDirtyChange?: (dirty: boolean) => void;
   initialView?: SettingsView;
+  /** A sub-page (自定义 TTS) reports its way back, so Escape leaves it first. */
+  onSubPageChange?: (back: (() => void) | null) => void;
 }
 
 /**
@@ -29,6 +31,7 @@ export default function ServicesSettings({
   onSaveRef,
   onDirtyChange,
   initialView,
+  onSubPageChange,
   ...settingsProps
 }: ServicesSettingsProps) {
   // The view is the pane Settings has open — 模型 and 语音 are tabs of AI,
@@ -48,7 +51,7 @@ export default function ServicesSettings({
         <AiSettings {...settingsProps} onDirtyChange={onDirtyChange} onSaveRef={onSaveRef} />
       )}
       {view === "embedding" && <EmbeddingSettings />}
-      {view === "speech" && <SpeechSettings showSavedToast={settingsProps.showSavedToast} />}
+      {view === "speech" && <SpeechSettings showSavedToast={settingsProps.showSavedToast} onSubPageChange={onSubPageChange} />}
       {view === "ocr" && <OcrSettings />}
     </div>
   );
