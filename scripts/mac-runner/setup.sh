@@ -120,11 +120,16 @@ fetch_runner() { # -> path of a verified tarball in a world-readable /tmp dir
   echo "$tmp/runner.tgz"
 }
 
-# The runner hands jobs the PATH in its .path file, not its own. Homebrew's
-# rustup keeps the rustc/cargo proxies in its opt/bin, which nothing links.
+# Jobs get the PATH the runner process starts with. run.sh (unlike the
+# service wrapper) ignores .path, but the runner loads .env, so PATH goes in
+# both. Homebrew's rustup keeps the rustc/cargo proxies in its opt/bin, which
+# nothing links.
 JOB_PATH="$CI_HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 write_path_file() { # runner dir
   echo "$JOB_PATH" | sudo -u "$CI_USER" tee "$1/.path" >/dev/null
+  sudo -u "$CI_USER" touch "$1/.env"
+  sudo -u "$CI_USER" sed -i '' '/^PATH=/d' "$1/.env"
+  echo "PATH=$JOB_PATH" | sudo -u "$CI_USER" tee -a "$1/.env" >/dev/null
 }
 
 add_repo() { # repo tarball
@@ -187,7 +192,7 @@ if [ ! -f "$HOME/.mac-ci-granted" ]; then
   osascript -e 'tell application "System Events" to get name of first process' >/dev/null || true
   touch "$HOME/.mac-ci-granted"
 fi
-export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 # Closing this Terminal window (or quitting Terminal) must not stop the runners:
 # ignore the hang-up it sends. The runners stay Terminal's children, so the
 # screen-recording grant still covers them.
