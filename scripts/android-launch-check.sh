@@ -68,16 +68,18 @@ for i in $(seq 1 30); do
   fi
   dump || continue
   # A freshly booted emulator can show a system "isn't responding" dialog
-  # (often the launcher's) over the app; wait it out.
+  # (often the launcher's) over the app. Waiting only brings it back; closing
+# the launcher is harmless here (it restarts behind the app).
   if grep -q "isn&apos;t responding\|isn't responding" "$OUT/ui.xml"; then
-    say "system dialog: $(grep -oE 'text="[^"]*responding"' "$OUT/ui.xml" | head -1); pressing Wait"
-    tap_label "Wait" || adb shell -n input keyevent KEYCODE_BACK
+    say "system dialog: $(grep -oE 'text="[^"]*responding"' "$OUT/ui.xml" | head -1); pressing Close app"
+    tap_label "Close app" || adb shell -n input keyevent KEYCODE_BACK
+    sleep 1
     continue
   fi
   # The first-run guide. Its buttons sit at the end of a scrolling card, below
   # the fold on a phone: press "Maybe later" (or the step's own button) when
   # it is on screen, otherwise scroll the card down.
-  if grep -qE 'text="[^"]*(Step [0-9] of [0-9]|Last step|Got it)' "$OUT/ui.xml"; then
+  if grep -qE 'text="[^"]*(Step [0-9] of [0-9]|Last step|Got it|Start reading|Maybe later|Continue with recommended)' "$OUT/ui.xml"; then
     [ -f "$OUT/first-run.png" ] || {
       adb exec-out screencap -p >"$OUT/first-run.png" </dev/null
       say "first-run guide shown; stepping through it"
