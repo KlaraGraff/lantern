@@ -1200,23 +1200,61 @@ fn try_owned_import_peers(local_dir: &Path) -> std::io::Result<Vec<String>> {
 /// `logs/<derived id>.snapshot.json`, written only by this device, so it goes
 /// up like this device's own files. The record is read on every check, so an
 /// import made while the transfer runs counts at once. While the record
-/// cannot be read, the last list read stands: treating the file as another
-/// device's would download the drive's older import over a newer one that has
-/// not gone up yet, and that import would then never reach the group.
+/// cannot be read, the last list read stands, and no other device's snapshot
+/// that exists here is downloaded over: treating this device's import as
+/// another device's file would download the drive's older import over a newer
+/// one that has not gone up yet, and that import would then never reach the
+/// group. Other devices' logs keep coming down meanwhile.
 pub fn imports_owned_by(local_dir: &Path) -> AlsoOwned {
+    struct Claim {
+        /// The last list read.
+        peers: Vec<String>,
+        /// Whether the latest read worked. Until one does, nothing says
+        /// which snapshots here are this device's.
+        readable: bool,
+    }
     let local_dir = local_dir.to_path_buf();
-    let last = Mutex::new(try_owned_import_peers(&local_dir).unwrap_or_default());
-    AlsoOwned(Arc::new(move |id: &uuid::Uuid| {
-        let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
-        match try_owned_import_peers(&local_dir) {
-            Ok(peers) => *last = peers,
-            Err(e) => {
-                log::warn!("transfer: import record unreadable, keeping the last one read: {e}")
+    let read = move |claim: &mut Claim| match try_owned_import_peers(&local_dir) {
+        Ok(peers) => {
+            if !claim.readable {
+                log::info!("transfer: import record readable");
             }
+            claim.peers = peers;
+            claim.readable = true;
         }
+        Err(e) => {
+            // Once per change of state, not on every file of every pass.
+            if claim.readable {
+                log::warn!("transfer: import record unreadable, keeping the last one read: {e}");
+            }
+            claim.readable = false;
+        }
+    };
+    let claim = Arc::new(Mutex::new(Claim {
+        peers: Vec::new(),
+        readable: true,
+    }));
+    read(&mut claim.lock().unwrap_or_else(|e| e.into_inner()));
+    let read = Arc::new(read);
+    let (owns_claim, owns_read) = (claim.clone(), read.clone());
+    let owns = move |id: &uuid::Uuid| {
+        let mut claim = owns_claim.lock().unwrap_or_else(|e| e.into_inner());
+        owns_read(&mut claim);
         let id = id.to_string();
-        last.iter().any(|peer| peer.eq_ignore_ascii_case(&id))
-    }))
+        claim
+            .peers
+            .iter()
+            .any(|peer| peer.eq_ignore_ascii_case(&id))
+    };
+    // While the record cannot be read, a snapshot here may be this device's
+    // own newer import that is in no list read so far (unreadable since the
+    // transfer started, or imported since the last good read).
+    let uncertain = move || {
+        let mut claim = claim.lock().unwrap_or_else(|e| e.into_inner());
+        read(&mut claim);
+        !claim.readable
+    };
+    AlsoOwned(Arc::new(owns), Some(Arc::new(uncertain)))
 }
 
 /// Peer ids of the import snapshots this device has written.

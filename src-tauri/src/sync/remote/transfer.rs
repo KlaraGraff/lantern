@@ -100,8 +100,26 @@ const CONTENT_DIRS: [&str; 4] = ["covers", "imported-fonts", "books", "sources"]
 /// made elsewhere). Package 12 supplies it: an imported export lives in the
 /// sync folder as `logs/<derived id>.snapshot.json`, written only by the
 /// device that imported it.
+///
+/// The second part, when given, says the answer cannot be trusted right now
+/// (the record of what this device owns cannot be read). While it says so,
+/// another device's snapshot that exists here is not downloaded over: it may
+/// be this device's own newer file that has not gone up yet.
 #[derive(Clone)]
-pub struct AlsoOwned(pub Arc<dyn Fn(&Uuid) -> bool + Send + Sync>);
+pub struct AlsoOwned(
+    pub Arc<dyn Fn(&Uuid) -> bool + Send + Sync>,
+    pub Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+);
+
+impl AlsoOwned {
+    pub fn new(owns: impl Fn(&Uuid) -> bool + Send + Sync + 'static) -> Self {
+        AlsoOwned(Arc::new(owns), None)
+    }
+
+    fn uncertain(&self) -> bool {
+        self.1.as_ref().is_some_and(|uncertain| uncertain())
+    }
+}
 
 impl std::fmt::Debug for AlsoOwned {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -132,7 +150,7 @@ impl TransferConfig {
     /// whatever [`TransferConfig::also_owned`] claims.
     pub fn classify(&self, dir: &str, name: &str) -> Option<Classified> {
         let mut class = classify(dir, name, &self.device_uuid)?;
-        if let (Owner::Peer(id), Some(AlsoOwned(owns))) = (&class.owner, &self.also_owned) {
+        if let (Owner::Peer(id), Some(AlsoOwned(owns, _))) = (&class.owner, &self.also_owned) {
             if owns(id) {
                 class.owner = Owner::Me;
             }
@@ -552,7 +570,16 @@ impl<S: RemoteStore> Transfer<S> {
                     self.decide_own(&class, claimed, local, remote_entry.as_ref(), synced)
                 }
                 Owner::Peer(id) => {
-                    let action = decide_peer(local, remote_entry.as_ref(), synced);
+                    let mut action = decide_peer(local, remote_entry.as_ref(), synced);
+                    if class.kind == FileKind::Snapshot
+                        && local.is_some()
+                        && matches!(action, Some(PeerAction::Download))
+                        && self.config.also_owned.as_ref().is_some_and(AlsoOwned::uncertain)
+                    {
+                        // Maybe this device's own import, newer than the
+                        // drive's copy: leave it until ownership is known.
+                        action = None;
+                    }
                     if class.kind == FileKind::Manifest && matches!(action, Some(PeerAction::Forget)) {
                         // Removed from the drive ("remove device" elsewhere).
                         report.peers_gone.push(*id);

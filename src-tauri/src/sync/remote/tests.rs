@@ -204,7 +204,7 @@ async fn files_claimed_as_own_follow_the_own_file_rules() {
     const IMPORTED: &str = "cccccccc-0000-4000-8000-00000000000c";
     let server = DavServer::start().await;
     let claimed = Uuid::parse_str(IMPORTED).unwrap();
-    let owns = AlsoOwned(Arc::new(move |id: &Uuid| *id == claimed));
+    let owns = AlsoOwned::new(move |id: &Uuid| *id == claimed);
     let mut a = Device::with_options(config(&server), A, true, Some(owns));
     let mut b = Device::new(&server, B, true);
     let rel = format!("logs/{IMPORTED}.snapshot.json");
@@ -1407,7 +1407,7 @@ async fn review269_a_stale_import_left_on_the_drive_does_not_block_the_own_log()
     // Signed in again (fresh transfer record), imported a newer export from
     // the same source, and wrote to its own log.
     let claimed = Uuid::parse_str(IMPORTED).unwrap();
-    let owns = AlsoOwned(Arc::new(move |id: &Uuid| *id == claimed));
+    let owns = AlsoOwned::new(move |id: &Uuid| *id == claimed);
     let mut a = Device::with_options(config(&server), A, true, Some(owns));
     a.write(&rel, b"{\"id\":\"import after sign-in\"}");
     a.write(&a.log_rel(), b"{\"event\":1}\n");
@@ -1417,5 +1417,59 @@ async fn review269_a_stale_import_left_on_the_drive_does_not_block_the_own_log()
         server.file(&remote(&a.log_rel())).is_some(),
         "own log held back by {:?}",
         report.own_conflict
+    );
+}
+
+// ---- Re-review of PR #271 ---------------------------------------------------
+
+/// PR #271 re-review, R1: the last-list fallback only helps after one good
+/// read in this run. When the record is already unreadable as the transfer
+/// starts (a damaged file, or a scanner holding it at launch), the claim
+/// starts empty, and an import that had not gone up before the app quit is
+/// overwritten by the drive's older copy, as in M1.
+#[tokio::test]
+async fn review271_a_record_unreadable_at_launch_does_not_overwrite_the_newest_import() {
+    const IMPORTED: &str = "cccccccc-0000-4000-8000-00000000000c";
+    let server = DavServer::start().await;
+    let app = TempDir::new().unwrap();
+    let data = app.path().join("sync");
+    fs::create_dir_all(data.join("logs")).unwrap();
+    let rel = format!("logs/{IMPORTED}.snapshot.json");
+    let state_path = app.path().join("remote-sync-state.json");
+    let new_transfer = || {
+        let config = config(&server);
+        let account = config.account_key();
+        Transfer::new(
+            WebDavStore::new(config).unwrap(),
+            TransferConfig {
+                device_uuid: Uuid::parse_str(A).unwrap(),
+                data_dir: data.clone(),
+                state_path: state_path.clone(),
+                account,
+                download_books: true,
+                upload_books: true,
+                also_owned: Some(crate::sync::transfer::imports_owned_by(app.path())),
+            },
+        )
+    };
+
+    write_import_record(app.path(), IMPORTED);
+    fs::write(data.join(&rel), b"{\"id\":\"old import\"}").unwrap();
+    let mut first = new_transfer();
+    first.run_pass().await.unwrap();
+    assert_eq!(server.file(&remote(&rel)).unwrap(), b"{\"id\":\"old import\"}");
+    drop(first);
+
+    // A newer import, then the app quits before it goes up; at the next
+    // launch the record cannot be read.
+    fs::write(data.join(&rel), b"{\"id\":\"new import\"}").unwrap();
+    fs::write(app.path().join("transfer-imports.json"), b"[{\"peer\":").unwrap();
+    let mut second = new_transfer();
+    let _ = second.run_pass().await;
+
+    assert_eq!(
+        fs::read(data.join(&rel)).unwrap(),
+        b"{\"id\":\"new import\"}",
+        "the drive's older import was downloaded over the newer one"
     );
 }
