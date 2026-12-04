@@ -114,8 +114,8 @@ export interface PlatformCapabilities {
   readonly hasInAppInstall: boolean;
   /**
    * The OS has a system back gesture or button the app must answer, closing
-   * the topmost card or panel before leaving the page (Android). Off
-   * everywhere until the Android build wires it up.
+   * the topmost card or panel before leaving the page (Android, wired in
+   * `android-shell.ts`).
    */
   readonly hasSystemBackGesture: boolean;
   /**
@@ -262,9 +262,9 @@ const MOBILE: Capability = {
 const BY_PLATFORM: Record<PlatformId, Capability> = {
   // Traffic lights overlap the content; iCloud Drive backs folder sync (D-006).
   macos: { ...DESKTOP, hasTitleBarInset: true, syncMethod: "icloud", hasKeychainSync: true },
-  // iCloud sync is macOS ↔ iOS only (D-007). Windows moves to `webdav` when
-  // that channel ships.
-  windows: DESKTOP,
+  // iCloud sync is macOS ↔ iOS only (D-007). Windows syncs through a WebDAV
+  // cloud drive (坚果云 or any WebDAV server; docs/impls/webdav-settings.md).
+  windows: { ...DESKTOP, syncMethod: "webdav" },
   // Not a shipping target — `bundle.targets` is dmg/app/nsis. Reachable only
   // from a development run, and treated as a desktop for that purpose.
   linux: DESKTOP,
@@ -281,7 +281,8 @@ const BY_PLATFORM: Record<PlatformId, Capability> = {
   // Starts with nothing: each capability is switched on as the Android build
   // proves it works there, not inherited from iOS on the assumption that it
   // does. `syncMethod` becomes `webdav` with the WebDAV channel.
-  android: MOBILE,
+  // The shell measures the system bars and answers back (android-shell.ts).
+  android: { ...MOBILE, hasSafeAreaInset: true, hasSystemBackGesture: true },
   unknown: ABSENT,
 };
 

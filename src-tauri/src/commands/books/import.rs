@@ -587,6 +587,18 @@ pub async fn import_book_from_dialog(
     db: State<'_, Db>,
     sync: State<'_, SyncWriter>,
 ) -> AppResult<ImportBatchResult> {
+    // Android's picker hands out `content://` URIs, not paths; the platform
+    // copies them into the cache first (platform/book_intake.rs).
+    if crate::platform::book_intake::HAS_NATIVE_PICKER {
+        let picker_app = app.clone();
+        let received = tauri::async_runtime::spawn_blocking(move || {
+            crate::platform::book_intake::native_picker(&picker_app)
+        })
+        .await
+        .map_err(|error| AppError::Other(error.to_string()))??;
+        return Ok(import_received_batch(received, &db, &sync, &app));
+    }
+
     let Some(selected) = app
         .dialog()
         .file()
@@ -639,6 +651,85 @@ pub async fn import_book_from_dialog(
     Ok(ImportBatchResult { imported, failures })
 }
 
+/// One picker round-trip on a platform with its own picker: the same
+/// per-file contract as the dialog path, with files Lantern cannot open
+/// reported as `UNSUPPORTED_FORMAT` (that picker shows every type).
+fn import_received_batch(
+    received: crate::platform::book_intake::Received,
+    db: &Db,
+    sync: &SyncWriter,
+    app: &AppHandle,
+) -> ImportBatchResult {
+    let mut imported = Vec::new();
+    let mut failures = received_failures(&received);
+    for file in &received.files {
+        let path = file.path();
+        if !is_importable_book_path(path) {
+            failures.push(ImportFailure {
+                file_name: display_file_name(path),
+                error: "UNSUPPORTED_FORMAT".to_string(),
+            });
+            continue;
+        }
+        match import_user_selected_path(path, db, sync, app) {
+            Ok(book) => imported.push(book),
+            Err(error) => {
+                log::warn!(
+                    "import_book_from_dialog: failed for {}: {error}",
+                    path.display()
+                );
+                failures.push(ImportFailure {
+                    file_name: display_file_name(path),
+                    error: error.to_string(),
+                });
+            }
+        }
+    }
+    // `received` drops here, deleting the cache copies.
+    drop(received);
+    if !imported.is_empty() {
+        let _ = app.emit("book-imported", ());
+    }
+    ImportBatchResult { imported, failures }
+}
+
+fn received_failures(received: &crate::platform::book_intake::Received) -> Vec<ImportFailure> {
+    received
+        .failures
+        .iter()
+        .map(|(name, error)| ImportFailure {
+            file_name: name.clone(),
+            error: error.clone(),
+        })
+        .collect()
+}
+
+/// Books another app opened in or shared to Lantern (Android). Imported like
+/// a drop on the desktop window, with the same events; the cache copies are
+/// deleted when the batch is done.
+pub(crate) fn import_received_files(
+    received: crate::platform::book_intake::Received,
+    app: AppHandle,
+) {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (Some(db), Some(sync)) = (app.try_state::<Db>(), app.try_state::<SyncWriter>()) else {
+            log::warn!(
+                "import: ignoring {} opened file(s), the library is not open",
+                received.files.len()
+            );
+            return;
+        };
+        let failures = received_failures(&received);
+        let paths = received
+            .files
+            .iter()
+            .map(|f| f.path().to_path_buf())
+            .collect();
+        import_paths(paths, failures, &db, &sync, &app);
+        drop(received);
+    });
+}
+
 /// Native drag/drop and OS file-association events have already been approved
 /// by the operating system. They are handled in Rust instead of forwarding a
 /// path through a webview command.
@@ -658,7 +749,7 @@ pub(crate) fn import_external_paths(paths: Vec<PathBuf>, app: AppHandle) {
             );
             return;
         };
-        import_paths(paths, &db, &sync, &app);
+        import_paths(paths, Vec::new(), &db, &sync, &app);
     });
 }
 
@@ -666,8 +757,13 @@ pub(crate) fn import_external_paths(paths: Vec<PathBuf>, app: AppHandle) {
 /// failure summary as the Import button: `book-import-started` before the
 /// first file, `book-import-finished` with every failure — files of a kind
 /// Lantern cannot open included — after the last.
-fn import_paths(paths: Vec<PathBuf>, db: &Db, sync: &SyncWriter, app: &AppHandle) {
-    let mut failures = Vec::new();
+fn import_paths(
+    paths: Vec<PathBuf>,
+    mut failures: Vec<ImportFailure>,
+    db: &Db,
+    sync: &SyncWriter,
+    app: &AppHandle,
+) {
     let mut importable = Vec::new();
     for path in paths {
         if path.is_file() && is_importable_book_path(&path) {

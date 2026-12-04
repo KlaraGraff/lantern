@@ -10,6 +10,11 @@
 //! compacts a device's log and bootstraps a new device from a peer's. `docs/arch/overview.md` gives the wider picture.
 
 pub(crate) mod book_fields;
+pub mod compat;
+#[cfg(test)]
+mod compat_tests;
+#[cfg(test)]
+mod compat_fixture;
 pub(crate) mod covers;
 pub mod device;
 pub mod events;
@@ -17,8 +22,10 @@ pub mod log;
 pub mod merge;
 pub mod migration;
 pub mod peers;
+pub mod remote;
 pub mod replay;
 pub mod snapshot;
+pub mod transfer;
 pub mod validation;
 pub mod watcher;
 pub mod writer;

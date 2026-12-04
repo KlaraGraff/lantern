@@ -23,9 +23,11 @@
 //! `docs/impls/sync/31-sync.md` for the apply procedure.
 
 mod apply;
+pub use apply::ReaderView;
 mod compact;
 mod rows;
 
+pub(crate) use apply::dump_state;
 pub use compact::{
     compact_own_log, make_room_for_append, should_compact, upload_pause, UploadPause,
     MAX_APPEND_BATCH_BYTES, MAX_APPEND_BATCH_EVENTS,
@@ -63,3 +65,6 @@ pub const MAX_SNAPSHOT_BYTES: u64 = 64 * 1024 * 1024;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod import_as_peer_tests;
