@@ -91,19 +91,19 @@ const READER_THEME_OPTIONS: {
     value: "original",
     labelKey: "readerSettings.themeOriginal",
     swatchClass: "bg-reader-original-bg border border-reader-original-border",
-    checkClass: "text-accent",
+    checkClass: "text-accent-text",
   },
   {
     value: "paper",
     labelKey: "readerSettings.themeSepia",
     swatchClass: "bg-reader-paper-bg",
-    checkClass: "text-accent",
+    checkClass: "text-accent-text",
   },
   {
     value: "eye-care-green",
     labelKey: "readerSettings.themeEyeCareGreen",
     swatchClass: "border border-reader-original-border",
-    checkClass: "text-accent",
+    checkClass: "text-accent-text",
   },
   {
     value: "quiet",
@@ -121,7 +121,7 @@ const READER_THEME_OPTIONS: {
     value: "custom",
     labelKey: "readerSettings.themeCustom",
     swatchClass: "border border-reader-original-border",
-    checkClass: "text-accent",
+    checkClass: "text-accent-text",
   },
 ];
 

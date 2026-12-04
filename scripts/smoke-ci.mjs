@@ -62,6 +62,8 @@ const LAYOUTS = [
 const CONTRAST_THEMES = ["original", "paper", "eye-care-green", "quiet", "dark"];
 /** The fixture EPUB the reader proof opens too (harness/fixture-data.ts). */
 const CONTRAST_BOOK = "book-epub-reading";
+/** The rest of the app first (every workspace, settings pane and page), then the reader per theme. */
+const CONTRAST_RUNS = ["contrast:app", ...CONTRAST_THEMES.map((theme) => `contrast:${theme}`)];
 
 /** Whole-run ceiling. The sweep allows itself 12 restarts, each a full replay. */
 const RUN_TIMEOUT_MS = 8 * 60_000;
@@ -646,15 +648,17 @@ try {
       : process.argv.includes("--settings-only")
         ? ["settings"]
         : process.argv.includes("--contrast-only")
-          ? (layout.wantsNarrow ? [] : CONTRAST_THEMES.map((theme) => `contrast:${theme}`))
+          ? (layout.wantsNarrow ? [] : CONTRAST_RUNS)
           : layout.wantsNarrow
             ? ["sweep", "reader"]
-            : ["sweep", "reader", "settings", ...CONTRAST_THEMES.map((theme) => `contrast:${theme}`)];
+            : ["sweep", "reader", "settings", ...CONTRAST_RUNS];
     for (const run of modes) {
       const [mode, theme] = run.split(":");
-      const report = await runSweep(layout, mode, theme
-        ? { path: `/reader/${CONTRAST_BOOK}`, query: `&readertheme=${theme}` }
-        : undefined);
+      const report = await runSweep(layout, mode, theme === "app"
+        ? { path: "/", query: "&surface=app" }
+        : theme
+          ? { path: `/reader/${CONTRAST_BOOK}`, query: `&readertheme=${theme}` }
+          : undefined);
       summarize(report);
 
       const path = reportPath(layout, theme ? `${mode}-${theme}` : mode);
@@ -673,7 +677,7 @@ try {
         console.error(`\n✗ ${layout.name} FAILED — the sweep visited no routes at all`);
         exitCode = 1;
       } else {
-        console.log(`✓ ${layout.name} ${{ sweep: "browser exception check", reader: "foreground reader layout", settings: "settings hints fit (zh + en)", contrast: `text contrast, ${theme} reading theme (light + dark app)` }[mode]} PASSED`);
+        console.log(`✓ ${layout.name} ${{ sweep: "browser exception check", reader: "foreground reader layout", settings: "settings hints fit (zh + en)", contrast: theme === "app" ? "text contrast, whole app (light + dark)" : `text contrast, ${theme} reading theme (light + dark app)` }[mode]} PASSED`);
         if (report.coverageGaps?.length) console.log("  Coverage remains INCOMPLETE; unmodeled backend operations above are not accepted as tested.");
       }
       console.log("");

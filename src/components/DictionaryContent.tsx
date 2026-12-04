@@ -1232,7 +1232,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
               <div key={group.id} className={view === "card" ? undefined : "mb-6"}>
                 {group.kind === "letter" && (
                   <div className="flex items-center gap-3 mb-2">
-                    <span className="text-title font-bold text-accent">{group.label}</span>
+                    <span className="text-title font-bold text-accent-text">{group.label}</span>
                     <div className="flex-1 h-px bg-border-light" />
                     <span className="text-caption text-text-muted">{group.entries.length}</span>
                   </div>
@@ -1514,7 +1514,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             <p className="mt-2 text-body leading-5 text-text-secondary">{t("vocab.bulk.deleteBody", { count: selectedWordIds.size })}</p>
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="ghost" size="md" onClick={() => setConfirmBulkDelete(false)}>{t("common.cancel")}</Button>
-              <button type="button" onClick={() => deleteSelectedWords().catch(() => {})} disabled={bulkBusy} className="h-9 rounded-full bg-red-500 px-3 text-body font-medium text-white hover:bg-red-600 disabled:opacity-50 cursor-pointer">{t("common.delete")}</button>
+              <button type="button" onClick={() => deleteSelectedWords().catch(() => {})} disabled={bulkBusy} className="h-9 rounded-full bg-danger px-3 text-body font-medium text-on-danger hover:bg-danger-hover disabled:opacity-50 cursor-pointer">{t("common.delete")}</button>
             </div>
           </div>
         </div>
@@ -1534,7 +1534,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="ghost" size="md" onClick={() => setDeleteEntry(null)}>{t("common.cancel")}</Button>
-              <button type="button" onClick={() => deleteMergedEntry(deleteEntry).catch(() => {})} disabled={bulkBusy} className="h-9 rounded-full bg-red-500 px-3 text-body font-medium text-white hover:bg-red-600 disabled:opacity-50 cursor-pointer">{t("vocab.merged.deleteAll")}</button>
+              <button type="button" onClick={() => deleteMergedEntry(deleteEntry).catch(() => {})} disabled={bulkBusy} className="h-9 rounded-full bg-danger px-3 text-body font-medium text-on-danger hover:bg-danger-hover disabled:opacity-50 cursor-pointer">{t("vocab.merged.deleteAll")}</button>
             </div>
           </div>
         </div>

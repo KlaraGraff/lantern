@@ -9,7 +9,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className={`relative ${className}`}>
         {icon && (
-          <div className="absolute left-3 top-1/2 -translate-y-1/2 text-text-placeholder">
+          <div className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">
             {icon}
           </div>
         )}

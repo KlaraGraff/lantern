@@ -120,7 +120,7 @@ function ReviewPanel({
       <div className="flex flex-col items-start gap-3 md:flex-row md:justify-between md:gap-5">
         <div>
           <div className="flex items-center gap-2">
-            <Sparkles size={15} className="text-accent" aria-hidden="true" />
+            <Sparkles size={15} className="text-accent-text" aria-hidden="true" />
             <h2 id="reading-review-heading" className="text-body font-semibold text-text-primary">
               {labels.aiReviewHeading}
             </h2>
@@ -134,7 +134,7 @@ function ReviewPanel({
           type="button"
           onClick={onGenerate}
           disabled={generating}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 text-caption font-medium text-white disabled:cursor-wait disabled:opacity-60 touch:h-11 touch:px-4"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 text-caption font-medium text-on-accent disabled:cursor-wait disabled:opacity-60 touch:h-11 touch:px-4"
         >
           <RefreshCw size={13} className={generating ? "animate-spin" : ""} aria-hidden="true" />
           {generating ? labels.aiGenerating : review || pendingReason ? labels.aiRefresh : labels.aiGenerate}
@@ -201,7 +201,7 @@ function ReviewPanel({
           <button
             type="button"
             onClick={onAcceptAuto}
-            className="inline-flex h-7 shrink-0 items-center rounded-full bg-accent px-2.5 text-caption font-medium text-white"
+            className="inline-flex h-7 shrink-0 items-center rounded-full bg-accent px-2.5 text-caption font-medium text-on-accent"
           >
             {labels.autoOfferAccept}
           </button>
@@ -907,7 +907,7 @@ export default function ReadingStats({
         <div className="text-center" role="alert">
           <AlertCircle size={24} className="mx-auto text-danger-text" aria-hidden="true" />
           <p className="mt-3 text-caption text-text-secondary">{labels.loadFailed}</p>
-          <button type="button" onClick={() => setReloadKey((value) => value + 1)} className="mt-3 h-8 rounded-full bg-accent px-3 text-caption text-white touch:h-11 touch:px-4">{labels.retry}</button>
+          <button type="button" onClick={() => setReloadKey((value) => value + 1)} className="mt-3 h-8 rounded-full bg-accent px-3 text-caption text-on-accent touch:h-11 touch:px-4">{labels.retry}</button>
         </div>
       </div>
     );
@@ -917,7 +917,7 @@ export default function ReadingStats({
     return (
       <div className="relative grid h-full place-items-center bg-bg-surface px-6 text-center">
         <div className="max-w-md">
-          <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-accent-bg text-accent"><BookOpen size={27} aria-hidden="true" /></span>
+          <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-accent-bg text-accent-text"><BookOpen size={27} aria-hidden="true" /></span>
           <h1 className="mt-5 font-serif text-headline font-semibold text-text-primary">{labels.emptyTitle}</h1>
           <p className="mt-2 text-caption leading-6 text-text-muted">{labels.emptyDescription}</p>
           <p className="mt-5 border-t border-border pt-4 text-caption leading-5 text-text-muted">{labels.emptyRule}</p>
@@ -989,7 +989,7 @@ export default function ReadingStats({
             <li key={item} className="py-3">{item}</li>
           ))}
         </ul>
-        <button type="button" onClick={() => setPrivacyOpen(false)} className="mt-4 h-8 w-full rounded-full bg-accent text-caption font-medium text-white touch:h-11">{labels.close}</button>
+        <button type="button" onClick={() => setPrivacyOpen(false)} className="mt-4 h-8 w-full rounded-full bg-accent text-caption font-medium text-on-accent touch:h-11">{labels.close}</button>
       </Modal>
     ) : null}</Presence>
 
@@ -1002,7 +1002,7 @@ export default function ReadingStats({
           <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureExcludes}</dt><dd className="text-text-muted">{labels.aiDisclosureExcludesValue}</dd></div>
           <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureBilling}</dt><dd className="text-text-muted">{provider.billingNotice}</dd></div>
         </dl>
-        <button type="button" onClick={() => void confirmDisclosure()} className="mt-4 h-8 w-full rounded-full bg-accent text-caption font-medium text-white touch:h-11">{labels.aiDisclosureConfirm}</button>
+        <button type="button" onClick={() => void confirmDisclosure()} className="mt-4 h-8 w-full rounded-full bg-accent text-caption font-medium text-on-accent touch:h-11">{labels.aiDisclosureConfirm}</button>
       </Modal>
     ) : null}</Presence>
     </>

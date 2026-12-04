@@ -130,7 +130,7 @@ export default function StepAi({ bookTitle, onComplete, onSkip }: StepAiProps) {
       <div className="mt-5 rounded-lg border border-accent/30 bg-accent-bg p-3.5">
         <div className="flex items-center justify-between gap-2">
           <p className="text-body font-semibold text-accent-text">{t(DEEPSEEK.nameKey)}</p>
-          <span className="rounded bg-accent px-1.5 py-0.5 text-micro font-medium text-white">
+          <span className="rounded bg-accent px-1.5 py-0.5 text-micro font-medium text-on-accent">
             {t("onboarding.step3.recommended")}
           </span>
         </div>

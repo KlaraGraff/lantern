@@ -335,6 +335,8 @@ function SamplePane({
     <div
       className="min-w-0 rounded-md px-3 py-2.5 text-caption leading-[21px]"
       style={{ backgroundColor: body, color: text }}
+      // A preview of marker colours the reader picks, not interface text.
+      data-contrast-exempt="marker preview"
     >
       {parts.map((part, index) => (index % 2 === 0
         ? <span key={index}>{part}</span>
