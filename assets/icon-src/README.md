@@ -22,7 +22,7 @@ The strokes are outlines, not live strokes: each was generated as a variable-wid
 
 ## Icon Composer document
 
-`src-tauri/icons/AppIcon.icon` is the same drawing as an Apple Icon Composer document (the layered format macOS, iOS and iPadOS 26 prefer): paper or warm-black fill, and three layers (cat, light, halo) with a light, a dark and a white-on-dark set. The white set is for the tinted and clear appearances, where the system keeps only each layer's lightness and an ink-dark cat would vanish. No glass, shadow or translucency: rendered side by side with `ictool`, each of them made the pen line look embossed or grey.
+`src-tauri/icons/AppIcon.icon` is the same drawing as an Apple Icon Composer document (the layered format macOS, iOS and iPadOS 26 prefer): paper or warm-black fill, and three layers (cat, light, halo) with a light, a dark and a white-on-dark set. The white set is for the tinted and clear appearances, where the system keeps only each layer's lightness and an ink-dark cat would vanish. The cat and the light are glass with a neutral shadow; the halo stays flat and nothing is translucent. maple picked this from six combinations rendered side by side with `ictool` (flat, glass on the light only, glass on both, glass and shadow, glass with shadow and translucency, shadow only).
 
 `icon-composer.yml` renders it with `ictool` in all six appearances and compiles it with `actool`.
 

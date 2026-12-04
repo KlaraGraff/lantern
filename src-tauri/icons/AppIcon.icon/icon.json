@@ -16,7 +16,7 @@
     {
       "layers": [
         {
-          "glass": false,
+          "glass": true,
           "image-name-specializations": [
             {
               "value": "cat-light.svg"
@@ -33,7 +33,7 @@
           "name": "cat"
         },
         {
-          "glass": false,
+          "glass": true,
           "image-name-specializations": [
             {
               "value": "lamp-light.svg"
@@ -68,10 +68,10 @@
         }
       ],
       "shadow": {
-        "kind": "none",
+        "kind": "neutral",
         "opacity": 0.5
       },
-      "specular": false,
+      "specular": true,
       "translucency": {
         "enabled": false,
         "value": 0.5
