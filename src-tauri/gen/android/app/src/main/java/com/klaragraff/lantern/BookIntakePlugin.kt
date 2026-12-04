@@ -135,14 +135,18 @@ class BookIntakePlugin(private val activity: Activity) : Plugin(activity) {
 
   /**
    * 导出到其他设备: a fresh `cacheDir/transfer-out/<random>/` for Rust to
-   * write the export into. Earlier exports are removed first; the share
-   * sheet's receiver has long finished reading them by the next export.
+   * write the export into. Exports older than a day are removed first; a
+   * newer one may still be read by the app it was shared to (a drive app
+   * uploading in the background, a mail draft).
    */
   @Command
   fun exportDir(invoke: Invoke) {
     try {
       val root = File(activity.cacheDir, EXPORT_DIR)
-      root.deleteRecursively()
+      val dayAgo = System.currentTimeMillis() - 24L * 60 * 60 * 1000
+      root.listFiles()?.forEach { old ->
+        if (old.lastModified() < dayAgo) old.deleteRecursively()
+      }
       val dir = File(root, UUID.randomUUID().toString())
       if (!dir.mkdirs()) throw IllegalStateException("cannot create ${dir.path}")
       invoke.resolve(JSObject().apply { put("path", dir.absolutePath) })

@@ -43,6 +43,9 @@ export type BookAvailabilityStatus =
   // On the cloud drive and coming down (a phone keeps books there until one
   // is opened). Waited for like an iCloud placeholder.
   | "cloud_drive"
+  // The last download from the drive failed (offline, the server); asking
+  // again starts another.
+  | "cloud_drive_failed"
   | "missing"
   // Only `diagnoseBookFile` can return this: the file is where it should be and
   // still cannot be read. `checkBookAvailable` never looks that closely.

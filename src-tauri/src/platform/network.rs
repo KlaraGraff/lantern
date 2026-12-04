@@ -14,18 +14,31 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 static METERED: AtomicBool = AtomicBool::new(false);
+/// Android: the plugin has answered at least once. Until then the
+/// connection counts as metered, so the first pass after start-up sends no
+/// book over mobile data while the answer is on its way.
+static HEARD: AtomicBool = AtomicBool::new(false);
 
-/// True while the active connection is metered.
+/// True while the active connection is metered (on Android also before the
+/// system has said).
 pub fn is_metered() -> bool {
     #[cfg(target_os = "ios")]
     return super::icloud::cellular::is_on_cellular();
-    #[cfg(not(target_os = "ios"))]
-    METERED.load(Ordering::SeqCst)
+    #[cfg(target_os = "android")]
+    return !HEARD.load(Ordering::SeqCst) || METERED.load(Ordering::SeqCst);
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    {
+        let _ = &HEARD;
+        METERED.load(Ordering::SeqCst)
+    }
 }
 
+/// Record the system's answer; true when it changes what [`is_metered`]
+/// says (the first answer always does).
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 fn set_metered(metered: bool) -> bool {
-    METERED.swap(metered, Ordering::SeqCst) != metered
+    let first = !HEARD.swap(true, Ordering::SeqCst);
+    METERED.swap(metered, Ordering::SeqCst) != metered || first
 }
 
 /// Registers the platform plugin. No-op where there is none.
@@ -79,6 +92,7 @@ mod android {
     {
         let Some(plugin) = app.try_state::<Network>() else {
             log::warn!("network: plugin missing, metered connections are not detected");
+            set_metered(false);
             return;
         };
         let handle = plugin.0.clone();
@@ -109,7 +123,14 @@ mod android {
                             on_change(&app);
                         }
                     }
-                    Err(error) => log::error!("network: could not watch the connection: {error}"),
+                    Err(error) => {
+                        // Without the plugin nothing would ever say "Wi-Fi",
+                        // and books would never go up: count as not metered.
+                        log::error!("network: could not watch the connection: {error}");
+                        if set_metered(false) {
+                            on_change(&app);
+                        }
+                    }
                 }
             })
             .ok();
@@ -119,6 +140,15 @@ mod android {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_answer_always_counts_as_a_change() {
+        assert!(set_metered(false), "the first answer");
+        assert!(!set_metered(false));
+        assert!(set_metered(true));
+        assert!(!set_metered(true));
+        assert!(set_metered(false));
+    }
 
     #[test]
     fn the_wire_shape_is_one_flag() {

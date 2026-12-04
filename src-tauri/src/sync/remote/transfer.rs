@@ -339,12 +339,18 @@ pub struct Transfer<S: RemoteStore> {
     /// Kept here so that the content folders need not be listed again for
     /// them (the library may still use a file when it is first reported).
     removed_here_pending: BTreeSet<String>,
+    /// Whether book files may go up, shared with the runner's handle so that
+    /// a metered connection stops them mid-pass (`config.upload_books` is
+    /// only read when a pass plans).
+    books_up: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl<S: RemoteStore> Transfer<S> {
     pub fn new(store: S, config: TransferConfig) -> Self {
         let state = StateFile::load(&config.state_path, &config.account);
+        let books_up = Arc::new(std::sync::atomic::AtomicBool::new(config.upload_books));
         Transfer {
+            books_up,
             store,
             config,
             state,
@@ -487,8 +493,22 @@ impl<S: RemoteStore> Transfer<S> {
         self.full_listing_due = true;
     }
 
-    pub fn set_upload_books(&mut self, allowed: bool) {
+    /// Returns whether books were held back until now (back on Wi-Fi).
+    pub fn set_upload_books(&mut self, allowed: bool) -> bool {
+        // Back on Wi-Fi: the books that waited are found by a full listing.
+        let resumed = allowed && !self.config.upload_books;
+        if resumed {
+            self.full_listing_due = true;
+        }
         self.config.upload_books = allowed;
+        self.books_up.store(allowed, std::sync::atomic::Ordering::SeqCst);
+        resumed
+    }
+
+    /// The switch [`Self::set_upload_books`] turns, for a caller that must
+    /// reach it while a pass runs (the runner's handle).
+    pub fn books_up_switch(&self) -> Arc<std::sync::atomic::AtomicBool> {
+        self.books_up.clone()
     }
 
     /// The user chose this device's copy over what is on the drive: forget
@@ -670,6 +690,7 @@ impl<S: RemoteStore> Transfer<S> {
     /// later.
     pub async fn run_pass(&mut self) -> RemoteResult<PassReport> {
         let mut report = PassReport::default();
+        self.config.upload_books = self.books_up.load(std::sync::atomic::Ordering::SeqCst);
         // Standby, right after joining iCloud: only this device's own files,
         // put over its drive copies (written while it was on the drive
         // alone), so that the relay finds the two in step.
@@ -974,6 +995,10 @@ impl<S: RemoteStore> Transfer<S> {
             .classify_rel(rel)
             .filter(|class| class.owner != Owner::Me)
             .ok_or_else(|| RemoteError::Config(format!("not a sync path: {rel}")))?;
+        // Being deleted (the book was removed here): not brought back.
+        if self.state.state.pending_deletes.contains(rel) {
+            return Ok(false);
+        }
         let Some(entry) = self.store.stat(rel).await? else {
             return Ok(false);
         };
@@ -1036,7 +1061,18 @@ impl<S: RemoteStore> Transfer<S> {
                     Ok(()) => {
                         report.deleted_remote.push(item.rel.clone());
                         self.state.state.pending_deletes.remove(rel);
-                        self.state.state.synced.remove(rel);
+                        // A shared file whose untouched copy is still here
+                        // (an on-demand book that landed after the book was
+                        // deleted): keep the record, so the next pass reads
+                        // it as "removed on the drive, unchanged here" and
+                        // does not send it up again.
+                        let untouched_here = !own_file
+                            && self.state.state.synced.get(rel).is_some_and(|s| {
+                                LocalStamp::of(&self.config.data_dir.join(rel)).is_ok_and(|l| l == s.local)
+                            });
+                        if !untouched_here {
+                            self.state.state.synced.remove(rel);
+                        }
                         self.state.save()?;
                     }
                     Err(RemoteError::Precondition(_)) if own_file => {
@@ -1059,6 +1095,10 @@ impl<S: RemoteStore> Transfer<S> {
                 }
                 self.download(&item, report).await?
             }
+            // A book planned for upload waits when the connection became
+            // metered since the pass planned it.
+            Action::Upload(_)
+                if item.class.kind.is_book_blob() && !self.books_up.load(std::sync::atomic::Ordering::SeqCst) => {}
             Action::Upload(expect) => self.upload(&item, expect.clone(), true, report).await?,
             Action::VerifyOwn(fingerprint) => {
                 if self.remote_is_own_earlier_upload(&item).await? {

@@ -1876,3 +1876,85 @@ async fn e2e_android_drive_peer() {
         other => panic!("unknown phase {other}"),
     }
 }
+
+// ---------------------------------------------------------------------------
+// Review of PR #273 (package 10): reproductions.
+// ---------------------------------------------------------------------------
+
+/// Review M1: going onto mobile data while a pass is running. The runner only
+/// reads `UploadBooks(false)` between passes, so every book the pass planned
+/// still goes up over the metered connection (the same happens at start-up,
+/// where the transfer starts with `upload_books = true` before the network
+/// plugin has answered).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn review_273_books_stop_going_up_as_soon_as_the_connection_is_metered() {
+    let server = DavServer::start().await;
+    let mut slow = config(&server);
+    // Let the drive's Retry-After hold the pass for a second.
+    slow.retry.max_delay = Duration::from_secs(2);
+    let a = Device::with_config(slow, A, true);
+    for i in 0..5 {
+        a.write(&format!("books/b{i}_1111111{i}.epub"), &vec![i as u8; 64 * 1024]);
+    }
+    let passes = Arc::new(Mutex::new(0usize));
+    let counter = passes.clone();
+    server.throttle_next(1, Some(1));
+    let handle = runner::spawn(
+        &tokio::runtime::Handle::current(),
+        a.transfer,
+        RunnerConfig {
+            foreground_poll: Duration::from_secs(3600),
+            background_poll: None,
+            local_debounce: Duration::from_millis(50),
+            failure_backoff: Duration::from_millis(100),
+            failure_backoff_max: Duration::from_millis(400),
+        },
+        Some(Arc::new(move |report: Option<&_>| {
+            if report.is_some() {
+                *counter.lock().unwrap() += 1;
+            }
+        })),
+    );
+    // The pass is under way (its first request was asked to wait).
+    for _ in 0..200 {
+        if server.requests().iter().any(|r| r.status == 429) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(server.requests().iter().any(|r| r.status == 429), "the pass did not start");
+    // The phone leaves Wi-Fi: `apply_network` → `set_upload_books(false)`.
+    handle.set_upload_books(false);
+    for _ in 0..500 {
+        if *passes.lock().unwrap() >= 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(*passes.lock().unwrap() >= 1, "the pass did not finish");
+    let books_up = server.paths().iter().filter(|p| p.starts_with("Lantern/books/") && p.ends_with(".epub")).count();
+    assert!(books_up <= 1, "{books_up} books went up after the connection became metered");
+}
+
+/// Review L2: a book deleted while its on-demand fetch is under way. The
+/// fetch lands the file after `delete_book` removed it, the queued deletion
+/// then removes it from the drive and drops the record, and the next pass
+/// finds an unrecorded local file and uploads it again: an orphan book file
+/// on the drive, which every desktop then downloads.
+#[tokio::test]
+async fn review_273_a_book_deleted_during_its_fetch_does_not_come_back() {
+    let server = DavServer::start().await;
+    let mut b = Device::new(&server, B, false);
+    let rel = "books/x_11111111.epub";
+    server.put_file(&remote(rel), b"book");
+    b.transfer.run_pass().await.unwrap();
+    // Opened on the phone: the fetch is queued in the runner...
+    // ...and the book is deleted meanwhile: `delete_book` removes the (not
+    // yet present) local file and queues the deletion behind the fetch.
+    assert!(b.transfer.fetch(rel).await.unwrap());
+    b.transfer.queue_remote_delete(rel).unwrap();
+    b.transfer.run_pass().await.unwrap();
+    assert!(server.file(&remote(rel)).is_none(), "the deletion went through");
+    b.transfer.run_pass().await.unwrap();
+    assert!(server.file(&remote(rel)).is_none(), "the deleted book's file went up again");
+}

@@ -702,6 +702,9 @@ pub fn diagnose_book_file(
 /// `BookAvailability::status` for a book on the cloud drive and on its way
 /// down (package 10). The frontend waits, as for an iCloud placeholder.
 pub const STATUS_ON_DRIVE: &str = "cloud_drive";
+/// The last fetch from the drive failed (offline, the server); the reader
+/// offers to try again, which starts another.
+pub const STATUS_DRIVE_FAILED: &str = "cloud_drive_failed";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Probe {
@@ -753,9 +756,14 @@ pub(super) fn probe_book_availability_watched(
     if availability == icloud::FileAvailability::Missing {
         if let Some(app) = app {
             if let Some(rel) = crate::commands::remote_sync::drive_rel_for(app, &abs_path) {
-                crate::commands::remote_sync::fetch_book_for_reader(app, id, rel, watch);
+                use crate::commands::remote_sync::{fetch_book_for_reader, DriveFetch};
+                let status = match fetch_book_for_reader(app, id, rel, watch) {
+                    DriveFetch::Fetching => STATUS_ON_DRIVE,
+                    DriveFetch::NotOnDrive => icloud::FileAvailability::Missing.as_str(),
+                    DriveFetch::Failed => STATUS_DRIVE_FAILED,
+                };
                 return Ok(BookAvailability {
-                    status: STATUS_ON_DRIVE.to_string(),
+                    status: status.to_string(),
                     available: false,
                 });
             }

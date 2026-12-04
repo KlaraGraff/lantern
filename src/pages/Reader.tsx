@@ -2527,6 +2527,8 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     const waitingOnDownload = (readerError.fileStatus === "icloud_placeholder" || fromDrive) && !downloadEnded;
     const fileMessage = readerError.fileStatus === "missing"
       ? t("reader.fileUnavailable")
+      : readerError.fileStatus === "cloud_drive_failed"
+        ? t("reader.downloadFromDriveFailed")
       : fromDrive
         ? (downloadEnded ? t("reader.downloadFromDriveFailed") : t("reader.downloadingFromDrive"))
       : readerError.fileStatus === "icloud_placeholder"
@@ -2669,6 +2671,8 @@ function ReaderSession({ bookId }: { bookId?: string }) {
           ? t("reader.downloadTimeout")
           : availabilityState === "cellular_denied"
             ? t("reader.cellularDownloadDeclined")
+          : availabilityState === "cloud_drive_failed"
+            ? t("reader.downloadFromDriveFailed")
           : availabilityState === "cloud_drive"
             ? t("reader.downloadingFromDrive")
           : waitingForCloud

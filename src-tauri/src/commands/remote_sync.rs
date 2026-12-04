@@ -115,6 +115,17 @@ pub struct RemoteSyncState {
     fetching: Mutex<std::collections::HashMap<String, Vec<String>>>,
     /// The connection is metered (mobile data), as last heard from the OS.
     metered: std::sync::atomic::AtomicBool,
+    /// How the last fetch of a file for the reader ended, when it did not
+    /// bring the file: the next availability check reports it once.
+    fetch_failed: Mutex<std::collections::HashMap<String, FetchFailure>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FetchFailure {
+    /// The drive does not have the file (or refuses it).
+    NotOnDrive,
+    /// The fetch failed (offline, the server, …); trying again may work.
+    Failed,
 }
 
 struct HeldTask {
@@ -513,15 +524,41 @@ fn rel_under(dir: &Path, path: &Path) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("/"))
 }
 
+/// What [`fetch_book_for_reader`] tells the availability check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DriveFetch {
+    /// On its way down (or about to be).
+    Fetching,
+    /// The drive does not have it: the book's file is missing.
+    NotOnDrive,
+    /// The last try failed; the reader offers to try again.
+    Failed,
+}
+
 /// Bring one book file down for the reader (package 10: books on demand).
 ///
 /// Several polls of the same book share one fetch. `watch`: the reader's
 /// request id; it hears `downloading` now and `ready` or `failed` when the
 /// fetch ends, on the same `book-download-<id>` channel as an iCloud
-/// download, so the reader needs no second path.
-pub fn fetch_book_for_reader<R: tauri::Runtime>(app: &AppHandle<R>, book_id: &str, rel: String, watch: Option<&str>) {
+/// download, so the reader needs no second path. A fetch that ended without
+/// the file is reported to the next check once (and not started again by
+/// it); the check after that tries again.
+pub fn fetch_book_for_reader<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    book_id: &str,
+    rel: String,
+    watch: Option<&str>,
+) -> DriveFetch {
     use crate::icloud::download::{event_name, BookDownloadProgress, DownloadPhase};
-    let Some(state) = app.try_state::<RemoteSyncState>() else { return };
+    let Some(state) = app.try_state::<RemoteSyncState>() else { return DriveFetch::Failed };
+    let in_flight = state.fetching.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&rel);
+    if !in_flight {
+        match state.fetch_failed.lock().unwrap_or_else(|e| e.into_inner()).remove(&rel) {
+            Some(FetchFailure::NotOnDrive) => return DriveFetch::NotOnDrive,
+            Some(FetchFailure::Failed) => return DriveFetch::Failed,
+            None => {}
+        }
+    }
     let progress = |phase: DownloadPhase, error: Option<&str>| BookDownloadProgress {
         book_id: book_id.to_string(),
         phase,
@@ -543,31 +580,47 @@ pub fn fetch_book_for_reader<R: tauri::Runtime>(app: &AppHandle<R>, book_id: &st
         first
     };
     if !first {
-        return;
+        return DriveFetch::Fetching;
     }
     let Some(client) = state.with(RemoteSyncHandle::clone_sender) else {
         state.fetching.lock().unwrap_or_else(|e| e.into_inner()).remove(&rel);
-        return;
+        return DriveFetch::Failed;
     };
     let app = app.clone();
     let book_id = book_id.to_string();
     tauri::async_runtime::spawn(async move {
         let result = client.fetch(&rel).await;
-        let error = match &result {
+        let failure = match &result {
             Ok(true) => None,
-            Ok(false) => Some(crate::icloud::download::ERROR_FILE_MISSING),
+            Ok(false) => Some(FetchFailure::NotOnDrive),
+            // Refused for size: retrying will not change it.
+            Err(e) if e.is_permanent() => Some(FetchFailure::NotOnDrive),
             Err(e) => {
                 log::warn!("remote sync: fetching {rel} for the reader failed: {}", e.code());
-                Some(crate::icloud::download::ERROR_DOWNLOAD_FAILED)
+                Some(FetchFailure::Failed)
             }
         };
-        let waiting = app
-            .state::<RemoteSyncState>()
-            .fetching
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&rel)
-            .unwrap_or_default();
+        if failure.is_none() {
+            // Landed after the book was deleted here (review L2): the
+            // library no longer uses it, so it does not stay.
+            if let (Some(db), Some(dir)) =
+                (app.try_state::<Db>(), app.try_state::<LocalDir>().and_then(|l| transfer_dir(&l.0)))
+            {
+                if matches!(blob_in_use(&db, &rel), Ok(false)) {
+                    let _ = fs::remove_file(dir.join(&rel));
+                    app.state::<RemoteSyncState>().with(|h| h.forget_removed(vec![rel.clone()]));
+                }
+            }
+        }
+        let error = failure.map(|f| match f {
+            FetchFailure::NotOnDrive => crate::icloud::download::ERROR_FILE_MISSING,
+            FetchFailure::Failed => crate::icloud::download::ERROR_DOWNLOAD_FAILED,
+        });
+        let state = app.state::<RemoteSyncState>();
+        if let Some(failure) = failure {
+            state.fetch_failed.lock().unwrap_or_else(|e| e.into_inner()).insert(rel.clone(), failure);
+        }
+        let waiting = state.fetching.lock().unwrap_or_else(|e| e.into_inner()).remove(&rel).unwrap_or_default();
         for request_id in waiting {
             let event = BookDownloadProgress {
                 book_id: book_id.clone(),
@@ -581,6 +634,7 @@ pub fn fetch_book_for_reader<R: tauri::Runtime>(app: &AppHandle<R>, book_id: &st
         }
         let _ = app.emit(STATUS_EVENT, ());
     });
+    DriveFetch::Fetching
 }
 
 /// Check an account without saving anything.
