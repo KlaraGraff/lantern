@@ -141,7 +141,10 @@ jobs:
       - name: Unit tests (Kotlin)
         run: |
           cd src-tauri/gen/android
-          ./gradlew --no-daemon :app:testDebugUnitTest -x rustBuildArm64Debug -x rustBuildX86_64Debug -x rustBuildArmDebug -x rustBuildX86Debug
+          # Pure-JVM tests: skip every Rust compile task the Tauri plugin hooks in.
+          skip=$(./gradlew --no-daemon -q :app:tasks --all | grep -oE '^rustBuild[A-Za-z0-9]*Debug' | sort -u | sed 's/^/-x /' | tr '\n' ' ')
+          echo "skipping: $skip"
+          ./gradlew --no-daemon :app:testUniversalDebugUnitTest $skip
 
       - name: Collect and verify
         run: |
