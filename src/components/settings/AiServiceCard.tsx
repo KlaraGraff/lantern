@@ -690,7 +690,7 @@ export default function AiServiceCard({
                   onClick={() => onChange({ auth_mode: "api_key" })}
                   className={`flex h-9 flex-1 items-center justify-center gap-1.5 text-caption ${
                     profile.auth_mode === "api_key"
-                      ? "bg-accent text-white"
+                      ? "bg-accent text-on-accent"
                       : "bg-bg-page text-text-secondary hover:bg-bg-input"
                   }`}
                 >
@@ -707,7 +707,7 @@ export default function AiServiceCard({
                   })}
                   className={`flex h-9 flex-1 items-center justify-center gap-1.5 text-caption ${
                     profile.auth_mode === "oauth"
-                      ? "bg-accent text-white"
+                      ? "bg-accent text-on-accent"
                       : "bg-bg-page text-text-secondary hover:bg-bg-input"
                   }`}
                 >

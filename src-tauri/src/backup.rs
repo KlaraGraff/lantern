@@ -93,7 +93,7 @@ pub fn exclude_regenerable_paths(local_dir: &Path) {
         .iter()
         .map(|name| local_dir.join(name))
         .collect();
-    targets.push(crate::resolve_log_dir());
+    targets.push(crate::platform::paths::resolve_log_dir());
 
     for target in targets {
         if let Err(e) = std::fs::create_dir_all(&target) {

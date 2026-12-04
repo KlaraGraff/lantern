@@ -15,7 +15,7 @@ test("the channel name is the request id with the agreed prefix", () => {
 });
 
 test("the prefix matches the backend's `event_name` literally", () => {
-  const rust = readFileSync(new URL("../src-tauri/src/icloud/download.rs", import.meta.url), "utf8");
+  const rust = readFileSync(new URL("../src-tauri/src/platform/icloud/download.rs", import.meta.url), "utf8");
   // The format string in `pub fn event_name`, read rather than restated, so
   // this fails when the Rust side is edited instead of when someone remembers
   // to update the test.

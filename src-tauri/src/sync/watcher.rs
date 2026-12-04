@@ -4,7 +4,7 @@
 //!
 //! Two sources feed the same debounce loop. `notify` is the filesystem one and
 //! runs everywhere; on iOS it additionally gets an `NSMetadataQuery` over the
-//! ubiquity container ([`super::icloud_query`]), because there `notify`
+//! ubiquity container ([`crate::platform::icloud_query`]), because there `notify`
 //! resolves to a 30-second poll and the OS can say the same thing sooner.
 //! A signal is a signal — the loop does not care which arrived, only that
 //! something did.
@@ -41,7 +41,7 @@ use notify::{recommended_watcher, RecursiveMode, Watcher};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
-use super::icloud_query::{self, QueryHandle};
+use crate::platform::icloud_query::{self, QueryHandle};
 use super::replay::ReplayEngine;
 
 /// What woke the loop.

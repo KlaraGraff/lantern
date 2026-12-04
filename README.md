@@ -43,10 +43,11 @@ Lantern 是一款给中文读者用的英语原著阅读器。它按你的水平
 <td><img src="assets/screenshots/review-board.png" alt="复习页：按来由分组"></td>
 </tr>
 <tr>
-<td valign="top" colspan="2">
+<td valign="top">
 <b>读中文书，也在学英文</b><br><br>
 打开中文书，约 3% 的词换成英文。生词本里的词优先出现且不带提示，用来回忆；新词只在全书第一次出现时附一次中文。
 </td>
+<td><img src="assets/screenshots/weave.png" alt="中文书里换成英文的词"></td>
 </tr>
 <tr>
 <td valign="top">

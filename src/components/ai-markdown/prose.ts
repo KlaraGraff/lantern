@@ -34,7 +34,7 @@ const BASE = [
   // Alert strips carry their own container styling in the component; these
   // rules only keep the paragraphs inside them from inheriting block margins.
   "[&_.ai-alert-body_p]:my-0 [&_.ai-alert-body_p+p]:mt-1",
-  "[&_a]:text-accent [&_a]:underline",
+  "[&_a]:text-accent-text [&_a]:underline",
   "[&_hr]:border-border [&_hr]:my-3",
   "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
   // Never leave one word (or one Han character) alone on a paragraph's last

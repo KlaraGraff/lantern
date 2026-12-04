@@ -589,7 +589,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
               <button
                 type="button"
                 onClick={onConfirmRemovePeer}
-                className="inline-flex items-center touch:min-h-11 bg-danger hover:bg-danger-hover text-white text-callout font-medium rounded-md px-4 py-2 cursor-pointer"
+                className="inline-flex items-center touch:min-h-11 bg-danger hover:bg-danger-hover text-on-danger text-callout font-medium rounded-md px-4 py-2 cursor-pointer"
               >
                 {t("settings.librarySync.remove")}
               </button>

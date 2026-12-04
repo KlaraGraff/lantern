@@ -1,0 +1,25 @@
+{
+  "note": "Files that branched on the OS before src-tauri/src/platform/ existed, with how many platform cfgs each still has. Numbers only go down; see scripts/check-platform-cfg.mjs.",
+  "files": {
+    "src-tauri/src/ai/oauth.rs": 1,
+    "src-tauri/src/backup.rs": 7,
+    "src-tauri/src/commands/books/mod.rs": 2,
+    "src-tauri/src/commands/books/mutate.rs": 4,
+    "src-tauri/src/commands/mod.rs": 1,
+    "src-tauri/src/commands/ocr/backend.rs": 13,
+    "src-tauri/src/commands/ocr/manager.rs": 4,
+    "src-tauri/src/commands/ocr/mod.rs": 6,
+    "src-tauri/src/commands/ocr/package.rs": 16,
+    "src-tauri/src/commands/reader_exit.rs": 2,
+    "src-tauri/src/commands/sync.rs": 1,
+    "src-tauri/src/lib.rs": 33,
+    "src-tauri/src/lifecycle.rs": 5,
+    "src-tauri/src/reset.rs": 1,
+    "src-tauri/src/secrets.rs": 5,
+    "src-tauri/src/startup_failure.rs": 1,
+    "src-tauri/src/sync/log.rs": 4,
+    "src-tauri/src/sync/migration.rs": 9,
+    "src-tauri/src/sync/peers.rs": 3,
+    "src-tauri/src/sync/snapshot/compact.rs": 2
+  }
+}

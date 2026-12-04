@@ -145,7 +145,11 @@ export default function SelectionMenuSettings({
               {openId === item.id ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
             </button>
           )}
-          <span className={`min-w-0 flex-1 break-words text-caption font-medium text-text-primary ${item.enabled ? "" : "opacity-50"}`}>
+          <span
+            // A switched-off entry is dimmed as inactive, which WCAG exempts.
+            data-contrast-exempt={item.enabled ? undefined : "entry switched off"}
+            className={`min-w-0 flex-1 break-words text-caption font-medium text-text-primary ${item.enabled ? "" : "opacity-50"}`}
+          >
             {label}
           </span>
           {isDraft && (
