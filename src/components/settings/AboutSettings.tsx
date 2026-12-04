@@ -19,7 +19,7 @@ import LanternLogo from "../LanternLogo";
 import { platform as platformCaps, platformLabel } from "../../services/platform";
 import { useUpdater } from "../../hooks/useUpdater";
 import Button from "../ui/Button";
-import { SETTINGS_ROW, ROW_CONTROL_WIDTH } from "./types";
+import { SETTINGS_ROW } from "./types";
 
 const CURRENT_REPOSITORY_URL = "https://github.com/KlaraGraff/lantern";
 const CURRENT_RELEASES_URL = `${CURRENT_REPOSITORY_URL}/releases`;
@@ -169,7 +169,7 @@ export default function AboutSettings() {
           <Button
             variant={updateAction === "check" ? "secondary" : "primary"}
             size="sm"
-            className={`${ROW_CONTROL_WIDTH} justify-center gap-1.5`}
+            className="shrink-0 justify-center gap-1.5"
             disabled={updateBusy}
             onClick={() => {
               if (updateAction === "restart") void install();

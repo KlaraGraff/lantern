@@ -7,6 +7,17 @@ description: Tag a new release, push, and publish on GitHub
 
 Create a new versioned release for Lantern.
 
+## Checklist
+
+Every release walks these in order; automation does not skip any of them. The numbered steps below say how.
+
+1. Notes file, version bump, release-candidate table (steps 2–4).
+2. **The user confirms in words** (`确认发布 v{version}`) — only then the tag is pushed (step 5).
+3. Read the `release-notes` job's asset table on the run page (step 6).
+4. **Confirm notarization** in the macOS build log: `Notarizing Finished … Accepted` then `Stapling` (step 7). A pre-release or rehearsal takes the ad-hoc path and never shows these, so a passed rehearsal proves nothing about signing.
+5. Publish the draft (step 8).
+6. Check `latest.json` (`notes`, both platform `url`s and `signature`s present) and TestFlight (step 10, step 6's TestFlight check).
+
 ## Steps
 
 1. Ask the user for the version number (e.g. `0.3.0`) if not provided as an argument.
@@ -32,6 +43,7 @@ Create a new versioned release for Lantern.
    - the macOS and Windows builds create the draft release with that body (and `latest.json` with the same notes);
    - `release-notes` adds the download section from the real build results, re-syncs `latest.json`, checks the six assets by name and size and sets their display names (「macOS 安装包（Apple Silicon）」「Windows 安装包」, the rest 「自动更新用，无需下载」) — its run page shows the table;
    - `testflight` builds the iPhone app, uploads it with "What to Test" from the same notes, adds it to the public group and submits it for Beta App Review (stable tags only; a pre-release runs the unsigned build only). It is independent: a failure there does not touch the desktop release, and vice versa. Re-run it alone from the `iOS TestFlight` workflow's button if needed.
+   - **Check TestFlight before calling the release done**: the `testflight / Build, upload, distribute` job is green and its log shows the build number it picked and the distribute step's group and review submission. The rehearsal never runs this job (pre-release names skip the upload), so the first stable tag after G2 (v4.0.0) is its first real run through `release.yml`. If it fails there, the desktop release is unaffected: fix the cause, then run the `iOS TestFlight` workflow by hand on `main` with "What to Test" from `node scripts/release-notes.mjs testflight v{version}` — the build number picks itself, so a re-run never collides.
 
 7. **A green run does not by itself mean the build was notarized.** The workflow falls back to an ad-hoc build — silently, still green — when the Apple secrets are absent, when the certificate fails to import (that step is `continue-on-error` on purpose), or when the tag is a pre-release. The generated download section already states which one happened; confirm the signed path actually ran before publishing:
 

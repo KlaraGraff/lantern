@@ -5,6 +5,9 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { ExternalLink } from "lucide-react";
 import Toggle from "../ui/Toggle";
 import Stepper from "../ui/Stepper";
+import Button from "../ui/Button";
+import DetailedHint from "../ui/DetailedHint";
+import SettingsRow, { SettingsGroup, SettingsNotice } from "./SettingsRow";
 import { useSettings } from "../../hooks/useSettings";
 import { presetFor } from "./aiPresets";
 import { notifyReadingAssistanceSettingsChanged } from "../reading-assistance-events";
@@ -30,12 +33,12 @@ import {
  *   no number. Token counts are exact because the provider returned them,
  *   and comparing them to the reader's own manual spend answers what they
  *   were really asking: is this costing me anything.
- * - **The "what leaves this device" line on every row.** These calls happen
- *   without anyone pressing anything, so what they send has to be stated to
- *   someone's face, not buried in a privacy page.
- * - **The "still available by hand" line on a switched-off row.** Turning a
- *   job off removes the automatic trigger, never the feature. Saying so is
- *   what makes the switch cheap to flip.
+ * - **What leaves this device, on every row.** These calls happen without
+ *   anyone pressing anything, so what they send is stated on the row itself,
+ *   one click away under 「详细说明」 (12-03: out of the one-line summary),
+ *   not buried in a privacy page.
+ * - **What switching off leaves behind**, in the same detail. Turning a job
+ *   off removes the automatic trigger, never the feature.
  */
 export default function AutoAnalysisSettings() {
   const { t, i18n } = useTranslation();
@@ -130,68 +133,61 @@ export default function AutoAnalysisSettings() {
     .map((provider) => ({ provider, url: presetFor(provider)?.usagePage ?? null }))
     .filter((entry): entry is { provider: string; url: string } => entry.url !== null);
 
+  const concurrency = Number(settings.ai_cloud_concurrency || 20);
   return (
     <div className="flex flex-col">
-      <div className="mb-5 rounded-md border border-border p-3">
-        <p className="text-body font-medium text-text-primary">{t("settings.autoAnalysis.cloudConcurrency.title")}</p>
-        <p className="mt-1 text-caption leading-[1.6] text-text-muted">{t("settings.autoAnalysis.cloudConcurrency.description", {
-          index: Math.min(Math.floor((Number(settings.ai_cloud_concurrency || 20) * 95) / 100), Number(settings.ai_cloud_concurrency || 20) - 3),
-        })}</p>
-        <Stepper
-          className="mt-2 w-fit"
-          label={t("settings.autoAnalysis.cloudConcurrency.title")}
-          min={5}
-          max={100}
-          value={Math.max(5, Math.min(100, Math.trunc(Number(draftLimit)) || 20))}
-          onChange={(next) => setDraftLimit(String(next))}
-          onBlur={() => saveLimit(draftLimit)}
-          onStep={(next) => saveLimit(String(next))}
-        />
-        {limitError && <p role="alert" className="mt-2 text-caption text-danger-text">{t("settings.autoAnalysis.cloudConcurrency.error")}</p>}
-      </div>
-      <p className="pb-4 text-body leading-[1.65] text-text-muted">
-        {t("settings.autoAnalysis.lede")}
-      </p>
-
-      <div className="flex items-center gap-3 rounded-[var(--radius-field)] border border-accent-bg bg-accent-bg px-3.5 py-3">
-        <div className="min-w-0">
-          {/* The ratio leads when there is one. With no manual spend to
-              compare against it is not "0%" — it is a question that has no
-              answer yet, so the total stands alone instead. */}
-          {data.ratioPercent !== null && (
-            <p className="text-subhead font-semibold tabular-nums text-accent-text">
-              {t("settings.autoAnalysis.spend.ratio", { percent: data.ratioPercent })}
-            </p>
-          )}
-          <p className="mt-0.5 text-caption leading-[1.5] text-text-secondary">
-            {t("settings.autoAnalysis.spend.total", { tokens: tokenLabel(data.autoTokens) })}
-            {data.ratioPercent !== null && (
-              <>
-                <br />
-                {t("settings.autoAnalysis.spend.comparison", { percent: data.ratioPercent })}
-              </>
-            )}
-          </p>
-        </div>
-        {anyEnabled && (
-          <button
-            type="button"
-            onClick={turnEverythingOff}
-            disabled={busy !== null}
-            className="ml-auto shrink-0 rounded px-1.5 py-1 text-caption text-text-muted hover:text-text-primary disabled:opacity-50 cursor-pointer"
-          >
-            {t("settings.autoAnalysis.turnAllOff")}
-          </button>
+      <SettingsGroup
+        footnote={(
+          <DetailedHint
+            detail={t("settings.autoAnalysis.cloudConcurrency.description", {
+              index: Math.min(Math.floor((concurrency * 95) / 100), concurrency - 3),
+            })}
+          />
         )}
-      </div>
+      >
+        <SettingsRow
+          title={t("settings.autoAnalysis.cloudConcurrency.title")}
+          hint={t("settings.autoAnalysis.cloudConcurrency.short")}
+          control={(
+            <Stepper
+              label={t("settings.autoAnalysis.cloudConcurrency.title")}
+              min={5}
+              max={100}
+              value={Math.max(5, Math.min(100, Math.trunc(Number(draftLimit)) || 20))}
+              onChange={(next) => setDraftLimit(String(next))}
+              onBlur={() => saveLimit(draftLimit)}
+              onStep={(next) => saveLimit(String(next))}
+            />
+          )}
+        >
+          {limitError && <p role="alert" className="settings-row-extra pb-2 text-caption text-danger-text">{t("settings.autoAnalysis.cloudConcurrency.error")}</p>}
+        </SettingsRow>
+      </SettingsGroup>
+
+      {/* The ratio leads when there is one. With no manual spend to compare
+          against it is not "0%" — it is a question that has no answer yet, so
+          the total stands alone instead. A state line, so a tinted strip (S4). */}
+      <SettingsNotice
+        className="mt-4"
+        action={anyEnabled ? (
+          <Button variant="secondary" size="sm" onClick={turnEverythingOff} disabled={busy !== null}>
+            {t("settings.autoAnalysis.turnAllOff")}
+          </Button>
+        ) : undefined}
+      >
+        {data.ratioPercent !== null
+          ? t("settings.autoAnalysis.spend.summary", { tokens: tokenLabel(data.autoTokens), percent: data.ratioPercent })
+          : t("settings.autoAnalysis.spend.total", { tokens: tokenLabel(data.autoTokens) })}
+      </SettingsNotice>
+      <p className="settings-footnote">{t("settings.autoAnalysis.lede")}</p>
 
       {groupJobsByFamily(data.jobs).map(([family, jobs]) => (
-        <section key={family} className="mt-5">
-          <h3 className="border-b border-black/10 pb-1.5 md:border-b-0 md:pb-0 text-caption font-semibold uppercase tracking-[0.6px] text-text-muted">
-            {t(`settings.autoAnalysis.family.${family}`, {
-              defaultValue: t("settings.autoAnalysis.family.other"),
-            })}
-          </h3>
+        <SettingsGroup
+          key={family}
+          label={t(`settings.autoAnalysis.family.${family}`, {
+            defaultValue: t("settings.autoAnalysis.family.other"),
+          })}
+        >
           {jobs.map((job) => (
             <JobRow
               key={job.id}
@@ -201,10 +197,10 @@ export default function AutoAnalysisSettings() {
               onToggle={(enabled) => setEnabled(job.id, enabled)}
             />
           ))}
-        </section>
+        </SettingsGroup>
       ))}
 
-      <div className="mt-5 flex flex-col gap-1.5 border-t border-black/10 pt-3.5 text-caption leading-[1.6] text-text-muted">
+      <div className="settings-footnote mt-4 flex flex-col gap-1">
         <p>
           {t("settings.autoAnalysis.footer.noMoney")}
           {billingLinks.map((entry) => (
@@ -212,7 +208,7 @@ export default function AutoAnalysisSettings() {
               key={entry.provider}
               type="button"
               onClick={() => openUrl(entry.url).catch(() => {})}
-              className="ml-1.5 inline-flex items-center gap-0.5 text-accent-text hover:underline cursor-pointer"
+              className="ml-1.5 inline-flex items-center gap-0.5 hover:underline cursor-pointer"
             >
               {t("settings.autoAnalysis.footer.usagePage", {
                 provider: t(presetFor(entry.provider)?.nameKey ?? "", {
@@ -229,6 +225,12 @@ export default function AutoAnalysisSettings() {
   );
 }
 
+/**
+ * One job: its name, when it runs and what it cost on the first layer, one
+ * sentence of what it does under that. What it sends and what switching it off
+ * leaves behind sit behind 「详细说明」 — still stated, never removed, but no
+ * longer five lines on every row (maple 12-03).
+ */
 function JobRow({
   job,
   busy,
@@ -242,53 +244,29 @@ function JobRow({
 }) {
   const { t } = useTranslation();
   const title = t(`settings.autoAnalysis.job.${job.id}.title`);
+  const when = t(`settings.autoAnalysis.trigger.${job.trigger}`, {
+    defaultValue: t("settings.autoAnalysis.trigger.unknown"),
+  });
+  const usage = job.autoCalls > 0
+    ? t("settings.autoAnalysis.ranTimes", { times: job.autoCalls, tokens: tokenLabel(job.autoTokens) })
+    : t("settings.autoAnalysis.neverRan");
   return (
-    <div className="settings-row flex items-start justify-between gap-3 border-b border-black/10 py-3 last:border-b-0">
-      <div className="min-w-0">
-        <p
-          className={`text-body font-medium leading-[1.4] ${job.enabled ? "text-text-primary" : "text-text-muted"}`}
-        >
-          {title}
-        </p>
-        <p
-          className={`mt-1 text-caption leading-[1.55] ${job.enabled ? "text-text-secondary" : "text-text-muted"}`}
-        >
-          {t(`settings.autoAnalysis.job.${job.id}.what`)}
-        </p>
-        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-caption leading-[1.5] text-text-muted">
-          {/* When a job runs used to be the group heading. Grouping now
-              answers "what is this for", so the timing rides along with the
-              run count — the two are read together anyway. */}
-          <span>
-            {t(`settings.autoAnalysis.trigger.${job.trigger}`, {
-              defaultValue: t("settings.autoAnalysis.trigger.unknown"),
-            })}
-            {" · "}
-            {job.autoCalls > 0
-              ? t("settings.autoAnalysis.ranTimes", {
-                  times: job.autoCalls,
-                  tokens: tokenLabel(job.autoTokens),
-                })
-              : t("settings.autoAnalysis.neverRan")}
-          </span>
-          {/* Amber, not muted: nobody pressed a button for this, so what
-              goes out has to be the line that catches the eye. */}
-          <span className="text-warning">
-            {t(`settings.autoAnalysis.job.${job.id}.sends`)}
-          </span>
-        </div>
-        {!job.enabled && (
-          <p className="mt-1.5 text-caption leading-[1.5] text-accent-text">
-            {t(`settings.autoAnalysis.job.${job.id}.offButManual`)}
-          </p>
-        )}
+    <SettingsRow
+      title={title}
+      hint={`${when} · ${usage}`}
+      control={<Toggle checked={job.enabled} disabled={busy} onChange={onToggle} label={title} />}
+    >
+      <div className="settings-row-extra pb-2">
+        <p className="text-caption leading-[1.55] text-text-secondary">{t(`settings.autoAnalysis.job.${job.id}.short`)}</p>
+        <DetailedHint
+          className="mt-0.5"
+          detail={[
+            t(`settings.autoAnalysis.job.${job.id}.what`),
+            t(`settings.autoAnalysis.job.${job.id}.sends`),
+            t(`settings.autoAnalysis.job.${job.id}.offButManual`),
+          ].join("\n")}
+        />
       </div>
-      <Toggle
-        checked={job.enabled}
-        disabled={busy}
-        onChange={onToggle}
-        label={title}
-      />
-    </div>
+    </SettingsRow>
   );
 }

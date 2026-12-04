@@ -42,7 +42,7 @@ test("where every old page went", () => {
   const panes = Object.fromEntries(SETTINGS_HOMES.map((home) => [home.id, home.panes.map(paneKey)]));
   assert.deepEqual(panes, {
     general: ["general"],
-    reading: ["reading"],
+    reading: ["reading/typography", "reading/paging", "reading/aids"],
     learning: ["learning", "tools/interaction"],
     ai: ["services/models", "services/speech", "personal"],
     library: ["library"],
@@ -63,7 +63,7 @@ test("where every old page went", () => {
 test("nothing was removed: every page and view that had a home still has one", () => {
   const placed = new Set(SETTINGS_HOMES.flatMap((home) => home.panes.map(paneKey)));
   for (const page of [
-    "general", "personal", "reading", "learning", "autoAnalysis", "library", "mcp", "about",
+    "general", "personal", "reading/typography", "learning", "autoAnalysis", "library", "mcp", "about",
     "services/models", "services/embedding", "services/speech", "services/ocr",
     "tools/interaction", "tools/cards", "tools/menu", "tools/bindings", "tools/markers",
   ]) {
@@ -79,6 +79,10 @@ test("old deep links land in the right home", () => {
   assert.equal(homeOf("personal").id, "ai");
   assert.equal(homeOf("autoAnalysis").id, "advanced");
   assert.equal(homeOf("reading", "passiveVocab").id, "reading");
+  assert.equal(homeOf("reading").id, "reading");
+  // 阅读 opens on 排版; 生词辅助's sub-page keeps 阅读辅助 lit.
+  assert.equal(paneOf("reading")?.view, "typography");
+  assert.equal(paneOf("reading", "passiveVocab")?.view, "aids");
   assert.equal(homeOf("advanced").id, "advanced");
   assert.equal(paneOf("tools")?.view, "interaction");
   assert.equal(paneOf("services")?.view, "models");
