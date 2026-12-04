@@ -11,7 +11,8 @@ function fakePage({
   shelf = true,
 }: { claim?: boolean; index?: number; path?: string; shelf?: boolean }) {
   const doc = new EventTarget() as EventTarget & { body: object; activeElement: unknown; defaultView: null };
-  doc.body = {};
+  // One target stands in for body and document: nothing here bubbles.
+  doc.body = doc;
   doc.activeElement = doc.body;
   doc.defaultView = null;
   const seen: { key: string; systemBack: boolean }[] = [];

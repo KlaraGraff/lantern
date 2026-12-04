@@ -110,6 +110,39 @@ function escapeEvent(view: (Window & typeof globalThis) | null): Event {
  * all leave. Attribute changes are limited to the ones a layer toggles, so a
  * page that merely re-renders a class does not swallow the press.
  */
+/** Attributes a layer flips as it opens or closes (`presence.tsx` marks a closing layer `data-presence="closing"` and `inert`, and keeps it mounted through its exit). */
+const LAYER_ATTRIBUTES = ["open", "hidden", "inert", "aria-hidden", "aria-expanded", "data-state", "data-open", "data-presence"];
+
+/**
+ * Whether a removed node could be a layer closing, rather than background
+ * churn: a layout probe (`safe-inset.ts`), a toast or a live status line
+ * finishing on its own does not answer a back press.
+ */
+function isLayerRemoval(node: Node): boolean {
+  if (node.nodeType !== 1) return false;
+  const el = node as Element;
+  if (el.hasAttribute("data-layout-probe")) return false;
+  const role = el.getAttribute("role");
+  if (role === "status" || role === "alert" || role === "progressbar" || el.hasAttribute("aria-live")) return false;
+  return true;
+}
+
+function recordsAnswer(records: MutationRecord[]): boolean {
+  for (const record of records) {
+    if (record.type === "attributes") return true;
+    for (const node of record.removedNodes) if (isLayerRemoval(node)) return true;
+  }
+  return false;
+}
+
+/**
+ * Sends one Esc at `target` and reports whether anything answered it: either
+ * a handler claimed it (`preventDefault`), or the page lost or changed a
+ * layer before it settled. Many of the app's Esc handlers just close
+ * themselves without claiming the key, so the DOM is the only witness they
+ * all leave. Attribute changes are limited to the ones a layer toggles, so a
+ * page that merely re-renders a class does not swallow the press.
+ */
 async function escapeAnswered(target: EventTarget, deps: SystemBackDeps): Promise<boolean> {
   const doc = deps.document;
   const view = doc.defaultView;
@@ -117,25 +150,14 @@ async function escapeAnswered(target: EventTarget, deps: SystemBackDeps): Promis
   const observer =
     view && "MutationObserver" in view
       ? new view.MutationObserver((records) => {
-          for (const record of records) {
-            if (record.type === "attributes") {
-              changed = true;
-              return;
-            }
-            for (const node of record.removedNodes) {
-              if (node.nodeType === 1) {
-                changed = true;
-                return;
-              }
-            }
-          }
+          if (recordsAnswer(records)) changed = true;
         })
       : null;
   observer?.observe(doc.body, {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["open", "hidden", "aria-hidden", "aria-expanded", "data-state", "data-open"],
+    attributeFilter: LAYER_ATTRIBUTES,
   });
   const event = escapeEvent(view);
   systemBackDepth += 1;
@@ -146,13 +168,29 @@ async function escapeAnswered(target: EventTarget, deps: SystemBackDeps): Promis
   }
   await deps.settle();
   if (observer) {
-    for (const record of observer.takeRecords()) {
-      if (record.type === "attributes") changed = true;
-      else for (const node of record.removedNodes) if (node.nodeType === 1) changed = true;
-    }
+    if (recordsAnswer(observer.takeRecords())) changed = true;
     observer.disconnect();
   }
   return event.defaultPrevented || changed;
+}
+
+/**
+ * Where to send Esc when no field holds focus. Not `document`: an event sent
+ * there never passes through React's root, so a dialog that closes from its
+ * own `onKeyDown` would not hear it. The topmost open layer does, and the
+ * event still bubbles on to the window listeners (the reader's).
+ */
+function escapeTarget(doc: Document): EventTarget {
+  const active = doc.activeElement;
+  if (active && active !== doc.body && active !== doc.documentElement) return active;
+  if (typeof doc.querySelectorAll === "function") {
+    const layers = doc.querySelectorAll(
+      '[aria-modal="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [data-presence="open"]',
+    );
+    const top = layers[layers.length - 1];
+    if (top) return top;
+  }
+  return doc.body ?? doc;
 }
 
 /**
@@ -162,8 +200,7 @@ async function escapeAnswered(target: EventTarget, deps: SystemBackDeps): Promis
 export async function runSystemBack(deps: SystemBackDeps): Promise<boolean> {
   const doc = deps.document;
   const active = doc.activeElement;
-  const target = active && active !== doc.body ? active : doc;
-  if (await escapeAnswered(target, deps)) return true;
+  if (await escapeAnswered(escapeTarget(doc), deps)) return true;
 
   // A text field kept focus after the keyboard went down (the system closes
   // the keyboard itself and never tells the page). Its own Esc may mean
@@ -171,7 +208,7 @@ export async function runSystemBack(deps: SystemBackDeps): Promise<boolean> {
   // so let go of the field and ask once more from the page.
   if (isTextEntry(active)) {
     active.blur();
-    if (await escapeAnswered(doc, deps)) return true;
+    if (await escapeAnswered(escapeTarget(doc), deps)) return true;
   }
 
   // The library page is the app's start: from another workspace back goes to
@@ -250,7 +287,7 @@ function installBarStyle(bridge: AndroidBridge): void {
     last = key;
     bridge.setBarStyle(topDark, bottomDark);
   };
-  // Trailing, not per mutation: a page turn or an animation would otherwise
+  // Throttled, not per mutation: a page turn or an animation would otherwise
   // sample the page dozens of times a second.
   const schedule = () => {
     if (timer !== undefined) return;
@@ -279,6 +316,10 @@ export function installAndroidShell(options: AndroidShellOptions): void {
   if (!bridge) return;
   const root = document.documentElement;
 
+  // The shell zeroes the bottom inset itself while the keyboard is up, and
+  // knows when it goes down even if a field keeps focus; keyboard-viewport.ts
+  // leaves the bottom inset alone when this is set.
+  root.dataset.nativeInsets = "true";
   const applyInsets = (insets: Insets) => {
     root.style.setProperty("--native-safe-top", `${insets.top}px`);
     root.style.setProperty("--native-safe-right", `${insets.right}px`);

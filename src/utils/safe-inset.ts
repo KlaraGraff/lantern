@@ -34,6 +34,8 @@ export function invalidateSafeInsets(): void {
 function measure(token: string): number | null {
   if (typeof document === "undefined" || !document.body) return null;
   const probe = document.createElement("div");
+  // Android's back logic ignores this coming and going (android-shell.ts).
+  probe.setAttribute("data-layout-probe", "");
   probe.style.cssText = [
     "position:fixed",
     "left:0",

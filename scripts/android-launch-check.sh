@@ -107,11 +107,15 @@ shell_fail=""
 if [ -n "$found" ]; then
   # Safe area: nothing the page draws may sit under the status bar. Every
   # labelled node's top edge has to clear 24dp (the status bar is at least that).
+  # Full-bleed containers are left out — the WebView itself (it carries the
+  # page title) and anything taller than half the screen run under the bar
+  # on purpose; only what sits inside them is checked.
   density=$(adb shell -n wm density | grep -oE '[0-9]+' | tail -1)
   min_top_px=$(( ${density:-420} * 24 / 160 ))
-  top_node=$(grep -oE "(text|content-desc)=\"[^\"]+\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" "$OUT/ui.xml" |
+  top_node=$(grep -oE '<node [^>]*>' "$OUT/ui.xml" | grep -v 'class="android.webkit.WebView"' |
+    grep -E '(text|content-desc)="[^"]+"' |
     grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | sed -E 's/bounds="\[[0-9]+,([0-9]+)\]\[[0-9]+,([0-9]+)\]"/\1 \2/' |
-    awk '$2 > $1 { print $1 }' | sort -n | head -1)
+    awk -v half=$((SCREEN_H / 2)) '$2 > $1 && ($2 - $1) < half { print $1 }' | sort -n | head -1)
   say "safe area: highest labelled node at y=${top_node:-none}px, status bar needs ${min_top_px}px"
   if [ -n "$top_node" ] && [ "$top_node" -lt "$min_top_px" ]; then
     say "FAIL: content drawn under the status bar"
