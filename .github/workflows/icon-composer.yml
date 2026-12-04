@@ -58,6 +58,14 @@ jobs:
             "$ICTOOL" "$icon" --export-image --output-file "$OUT/$name-macOS-Default-32.png" --platform macOS --rendition Default --width 32 --height 32 --scale 1 || true
           done
           ls -l "$OUT" | head -100
+          # Artifacts are not reachable from every environment that reads this
+          # run, so the renders also go into the log, small and base64-encoded.
+          mkdir -p "$OUT/small"
+          for f in "$OUT"/*.png; do
+            n="$(basename "$f")"
+            case "$n" in *-64.png|*-32.png) cp "$f" "$OUT/small/$n" ;; *) sips -Z 256 "$f" --out "$OUT/small/$n" >/dev/null ;; esac
+            echo "BEGIN-PNG $n"; base64 -b 120 -i "$OUT/small/$n"; echo "END-PNG $n"
+          done
           echo "RENDER_FAIL=$fail" >> "$GITHUB_ENV"
       - name: Compile the repo icon with actool
         run: |

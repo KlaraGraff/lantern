@@ -8,14 +8,18 @@
 // `assets/icon-src/README.md` for which source feeds which size and why.
 
 import { createRequire } from "node:module";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync, inflateSync } from "node:zlib";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const src = (name) => readFileSync(join(root, "assets/icon-src", `${name}.svg`), "utf8");
+const written = {};
+const sha = (buf) => createHash("sha256").update(buf).digest("hex");
 const out = (rel, buf) => {
+  written[rel] = sha(Buffer.from(buf));
   const file = join(root, rel);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, buf);
@@ -188,4 +192,11 @@ out("public/app-icon-dark.png", await png("icon-medium-dark", 256));
 out("assets/icon.png", await png("icon-light", 512, "tile"));
 
 await browser.close();
+
+// The manifest ties every generated file to the sources it was drawn from, so
+// scripts/check-app-icons.mjs can tell a stale or hand-edited icon apart.
+const sources = {};
+for (const f of readdirSync(join(root, "assets/icon-src")).filter((f) => f.endsWith(".svg")).sort()) sources[f] = sha(readFileSync(join(root, "assets/icon-src", f)));
+const sorted = Object.fromEntries(Object.entries(written).sort(([a], [b]) => a.localeCompare(b)));
+writeFileSync(join(root, "assets/icon-src/manifest.json"), JSON.stringify({ sources, outputs: sorted }, null, 2) + "\n");
 console.log("app icons rebuilt");
