@@ -20,8 +20,9 @@
 #      whose repository was served longest ago goes first. Each repository
 #      has one runner per lane, so it has at most one job waiting here; the
 #      rest of its queue stays on GitHub and cannot crowd the others out.
-#    - CAP drops to 1 while maple is at the keyboard (input in the last five
-#      minutes) and while the Mac is busy or throttling for heat. A job that
+#    - CAP drops to 1 while the Mac is busy (load of two thirds of the cores;
+#      one third while maple is at the keyboard, input in the last five
+#      minutes) or throttling for heat. A job that
 #      finds the Mac busy with nothing of ours running waits up to ten
 #      minutes for it to calm down, then runs anyway.
 #    - `mac-ci-turn <command>` (turn.sh) takes a place for something run by
@@ -114,14 +115,19 @@ HALF=$((NCPU / 2)); [ "$HALF" -ge 1 ] || HALF=1
 # "Busy": a load of two thirds of the cores. One job compiling on its half
 # stays under that; the same job beside something maple started does not.
 BUSY_AT=$((NCPU * 2 / 3)); [ "$BUSY_AT" -ge 1 ] || BUSY_AT=1
+BUSY_AT_ACTIVE=$((NCPU / 3)); [ "$BUSY_AT_ACTIVE" -ge 1 ] || BUSY_AT_ACTIVE=1 # while maple is at the keyboard
 # Sets CAP_NOW and WHY for this moment.
 look() {
+  local at=$BUSY_AT who=
   CAP_NOW=$CAP WHY=
   BUSY=
+  # maple at the keyboard does not by itself hold a job back: on 2026-12-04 a
+  # build job waited 45 minutes behind a window test at load 4 of 18 because
+  # he was typing. It makes the Mac count as busy sooner.
+  if [ "$(idle_secs)" -lt "$ACTIVE_WITHIN" ]; then at=$BUSY_AT_ACTIVE who=", maple is using the Mac"; fi
   if hot; then BUSY="the Mac is throttling for heat"
-  elif [ "$(load1)" -ge "$BUSY_AT" ]; then BUSY="the Mac is busy (load $(load1) on $NCPU cores)"; fi
-  if [ -n "$BUSY" ]; then CAP_NOW=1 WHY=$BUSY
-  elif [ "$(idle_secs)" -lt "$ACTIVE_WITHIN" ]; then CAP_NOW=1 WHY="maple is using the Mac"; fi
+  elif [ "$(load1)" -ge "$at" ]; then BUSY="the Mac is busy (load $(load1) on $NCPU cores$who)"; fi
+  if [ -n "$BUSY" ]; then CAP_NOW=1 WHY=$BUSY; fi
 }
 
 # ---- places -----------------------------------------------------------------

@@ -110,13 +110,17 @@ worker q 1 build r1; sleep 4
 rm -rf "$T/state/hold.u1"; wait; ran q && ok "and runs when it is given back" || bad "never ran"
 clean
 
-echo "8. maple at the keyboard: one job at a time, and the lanes take turns"
+echo "8. maple at the keyboard: a quiet Mac still runs two; a third of the cores busy is one at a time, lanes in turn"
 echo 10 >"$T/fake/idle"
+worker a 4 window r1; sleep 1; worker b 2 build r1; wait
+overlap a b && ok "a build ran beside a window job while maple was typing on a quiet Mac" || bad "maple typing alone held the build job back"
+clean
+echo 10 >"$T/fake/idle"; echo 3 >"$T/fake/load"
 worker a 4 build r1; sleep 1; worker b 3 build r2; sleep 1; worker x 3 window r1; wait
 after b a || after x a && ok "nothing ran beside a" || bad "a second job ran while maple was using the Mac"
 ! overlap b x && ok "b and x did not overlap either" || bad "b and x overlapped"
 after x a && [ "$(t x.start)" -le "$(t b.start)" ] && ok "after a build, the window job went next" || bad "the build lane went twice in a row (b $(t b.start), x $(t x.start))"
-grep -q "maple is using the Mac" "$T/b.log" && ok "log gives the reason" || bad "log does not say why: $(tr '\n' ' ' <"$T/b.log")"
+grep -q "load 3 on 8 cores, maple is using the Mac" "$T/b.log" && ok "log gives the reason" || bad "log does not say why: $(tr '\n' ' ' <"$T/b.log")"
 clean
 
 echo "9. a busy or hot Mac: nothing is added on top; with nothing of ours running, wait, then go"

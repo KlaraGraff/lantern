@@ -168,8 +168,8 @@ rules live in the guard on the Mac, in one place for all repositories.
   stays on GitHub; fifty queued jobs cannot keep another repository out.
 - A waiting window job keeps one place for itself, so builds that keep
   coming cannot shut it out.
-- **One job only** while maple is at the keyboard (input in the last five
-  minutes) and while the Mac is busy (load over two thirds of the cores) or
+- **One job only** while the Mac is busy (load over two thirds of the cores;
+  one third while maple is at the keyboard, input in the last five minutes) or
   throttling for heat; the lanes then take turns as well. A job that finds
   the Mac busy with no job running waits up to ten minutes for it to calm
   down, then runs anyway.

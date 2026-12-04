@@ -165,7 +165,7 @@ show_holders() { # one line per job that has a place on the Mac right now
     echo "  ✓ 正在跑（旧守门脚本下开始的）：$(lock_repo)"
   fi
   [ -n "$any" ] || echo "  ✓ Mac 现在空着，没有检查在跑"
-  echo "  ✓ 整台 Mac 最多同时跑 $(cat "$LIBEXEC/slots" 2>/dev/null || echo 2) 个检查，其中开窗口的最多 1 个；你在用电脑或机器发烫时降到 1 个"
+  echo "  ✓ 整台 Mac 最多同时跑 $(cat "$LIBEXEC/slots" 2>/dev/null || echo 2) 个检查，其中开窗口的最多 1 个；机器负载高或发烫时降到 1 个（你在用电脑时更早算负载高）"
 }
 
 # Checksums of what a running runner has already read. When the job
