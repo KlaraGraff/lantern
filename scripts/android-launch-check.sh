@@ -22,9 +22,14 @@ ACT=$PKG/.MainActivity
 HOME_RE='Import|Search|导入|搜索|书架|Library'
 
 say() { echo "android-launch: $*"; }
+# A fresh accessibility dump in ui.xml, or failure: uiautomator often cannot
+# get an idle state from a busy WebView, and a stale dump must not be read.
 dump() {
+  rm -f "$OUT/ui.xml"
+  adb shell -n rm -f /sdcard/ui.xml </dev/null
   adb shell -n uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 </dev/null
   adb shell -n cat /sdcard/ui.xml >"$OUT/ui.xml" 2>/dev/null </dev/null
+  grep -q '<hierarchy' "$OUT/ui.xml"
 }
 # Tap the centre of the first node whose text or description is exactly $1.
 tap_label() {
@@ -42,7 +47,11 @@ for key in window_animation_scale transition_animation_scale animator_duration_s
   adb shell -n settings put global "$key" 0 >/dev/null 2>&1 || true
 done
 
-adb install -r "$APK" </dev/null | tail -1
+if ! adb install -r "$APK" >"$OUT/install.txt" 2>&1 </dev/null; then
+  cat "$OUT/install.txt"
+  say "FAIL: install failed"
+  exit 1
+fi
 adb logcat -c
 say "cold start: $(adb shell -n am start -W -n "$ACT" 2>&1 | grep -E '^(Status|TotalTime)' | tr -d '\r' | tr '\n' ' ')"
 
@@ -53,7 +62,7 @@ for i in $(seq 1 30); do
     say "the app is not running ($((i * 3)) s after launch)"
     break
   fi
-  dump
+  dump || continue
   # The first-run guide (three steps). Escape walks it to the end the way
   # OnboardingCard's key handler does; the guide's buttons can sit below
   # the fold on a phone, so keys are steadier than taps here.
@@ -77,6 +86,10 @@ adb exec-out screencap -p >"$OUT/launch.png" </dev/null
 adb logcat -d >"$OUT/logcat.txt" 2>&1 </dev/null
 grep -E "FATAL|AndroidRuntime|panicked|Lantern|RustStdoutStderr|chromium" "$OUT/logcat.txt" | tail -60 || true
 
+if [ -n "$found" ] && [ -z "$(adb shell -n pidof "$PKG" | tr -d '\r')" ]; then
+  say "the app died after the library appeared"
+  found=""
+fi
 if [ -n "$found" ]; then
   say "PASS: home screen reached ${found} s after launch"
   grep -oE "(text|content-desc)=\"[^\"]+\"" "$OUT/ui.xml" | sort -u | head -20

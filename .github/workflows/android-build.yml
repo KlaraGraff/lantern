@@ -8,10 +8,11 @@ name: Android build
 # does not touch release.yml or the desktop artifacts and signing there.
 #
 # Signing: the release APK is signed through gen/android's
-# `keystore.properties` (see app/build.gradle.kts). With the
+# `keystore.properties` (see app/build.gradle.kts). On a v* tag with the
 # ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS
-# secrets set, that is the real release key. Until then each run generates a
-# throwaway key, and the artifact is named `…-ci-key` so it is never mistaken
+# secrets set, that is the real release key. Everywhere else (pull requests,
+# main, and tags until the key exists) each run generates a throwaway key,
+# so code nobody has reviewed is never signed with the real one, and the artifact is named `…-ci-key` so it is never mistaken
 # for something to hand out: an APK signed with a throwaway key cannot be
 # updated by the real one later.
 #
@@ -27,6 +28,10 @@ name: Android build
 
 on:
   workflow_dispatch:
+  # Nightly on main: catches Android breakage from changes outside the paths
+  # below (the frontend, the rest of the backend), and keeps main's caches warm.
+  schedule:
+    - cron: "40 2 * * *"
   push:
     tags: ["v*"]
     branches: [main, claude/project-thread-8rllie]  # TEMP: branch push for the two-run cache check
@@ -35,6 +40,8 @@ on:
       - scripts/android-launch-check.sh
       - src-tauri/gen/android/**
       - src-tauri/src/platform/**
+      - src-tauri/src/lib.rs
+      - src-tauri/build.rs
       - src-tauri/Cargo.toml
       - src-tauri/Cargo.lock
       - src-tauri/tauri.conf.json
@@ -45,6 +52,8 @@ on:
       - scripts/android-launch-check.sh
       - src-tauri/gen/android/**
       - src-tauri/src/platform/**
+      - src-tauri/src/lib.rs
+      - src-tauri/build.rs
       - src-tauri/Cargo.toml
       - src-tauri/Cargo.lock
       - src-tauri/tauri.conf.json
@@ -55,7 +64,8 @@ permissions:
 
 concurrency:
   group: android-build-${{ github.ref }}
-  cancel-in-progress: true
+  # main's runs are the ones that save caches; let them finish.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   # Caches are written only from main; branches and PRs read main's copy.
@@ -93,9 +103,10 @@ jobs:
 
       - name: Signing key
         env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # The real key only on release tags; see the header.
+          KEYSTORE_BASE64: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          KEYSTORE_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEY_ALIAS || '' }}
         run: |
           jks="$RUNNER_TEMP/lantern-android.jks"
           props=src-tauri/gen/android/keystore.properties
@@ -110,10 +121,12 @@ jobs:
             keytool -genkeypair -keystore "$jks" -storetype PKCS12 -storepass "$password" \
               -alias "$alias" -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Lantern CI throwaway" >/dev/null
             echo "KEY_KIND=ci-key" >> "$GITHUB_ENV"
-            echo "::notice::No ANDROID_KEYSTORE_BASE64 secret: signed with a throwaway key for this run only."
+            echo "::notice::Signed with a throwaway key for this run only (the release key is used on v* tags once its secrets exist)."
           fi
           echo "::add-mask::$password"
-          printf 'storeFile=%s\npassword=%s\nkeyAlias=%s\n' "$jks" "$password" "$alias" > "$props"
+          # Java .properties: a backslash is an escape character.
+          esc() { printf '%s' "$1" | sed 's/\\/\\\\/g'; }
+          printf 'storeFile=%s\npassword=%s\nkeyAlias=%s\n' "$(esc "$jks")" "$(esc "$password")" "$(esc "$alias")" > "$props"
 
       - name: Build
         run: |
@@ -144,7 +157,10 @@ jobs:
             ls -la "$RUNNER_TEMP/apk"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          rm -f src-tauri/gen/android/keystore.properties
+
+      - name: Remove the signing files
+        if: always()
+        run: rm -f src-tauri/gen/android/keystore.properties "$RUNNER_TEMP/lantern-android.jks"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -170,7 +186,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Emulator image and AVD cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         id: avd-cache
         with:
           path: |
@@ -190,6 +206,15 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: echo "AVD snapshot created"
+      - name: Save the emulator image and AVD
+        if: steps.avd-cache.outputs.cache-hit != 'true' && env.SAVE_CACHE == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+            /usr/local/lib/android/sdk/system-images/android-${{ env.EMULATOR_API }}/google_apis/x86_64
+          key: ${{ steps.avd-cache.outputs.cache-primary-key }}
       - name: Launch to home
         uses: reactivecircus/android-emulator-runner@v2
         with:
