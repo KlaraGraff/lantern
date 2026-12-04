@@ -853,6 +853,8 @@ pub fn run() {
             commands::app::read_pool_waits,
             commands::app::log_webview_warning,
             commands::traffic_lights::set_traffic_light_position,
+            commands::traffic_lights::read_traffic_lights,
+            commands::traffic_lights::e2e_window_action,
             startup_failure::startup_failure,
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             commands::library_backup::startup_restore_choose,

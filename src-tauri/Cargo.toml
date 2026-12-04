@@ -197,4 +197,4 @@ swift-rs = { git = "https://github.com/alchaplinsky/swift-rs", rev = "aaf38d45ab
 # The library window's traffic lights (commands/traffic_lights.rs): Tauri can
 # place them only once, from config, and they have to follow the window zoom.
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSView", "NSButton", "NSControl", "NSResponder", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSWindow", "NSView", "NSButton", "NSControl", "NSResponder", "NSRunningApplication", "objc2-core-foundation"] }

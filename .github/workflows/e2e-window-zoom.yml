@@ -1,0 +1,85 @@
+name: E2E window zoom
+
+# Manual, plus PRs that touch the window zoom, the top row or where the macOS
+# traffic lights sit. Builds a debug app carrying an in-page driver
+# (scripts/e2e-window-zoom-driver.js), starts it under a throwaway HOME and
+# lets it step the zoom from 80% to 200%, resize the window, double-click the
+# title bar, go in and out of full screen and switch apps. After every step it
+# reads where AppKit put the traffic lights (`read_traffic_lights`) and checks
+# their middle against the page's top row: the verdict is numbers, not a
+# picture. Screenshots, the report and the log lines go up as the
+# `e2e-window-zoom-macos` artifact and, base64, into the log.
+#
+# It runs in its own login session on the runner, so on the self-hosted Mac it
+# never touches the screen of the person using that Mac.
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths:
+      - .github/workflows/e2e-window-zoom.yml
+      - scripts/e2e-window-zoom*
+      - src-tauri/src/commands/traffic_lights.rs
+      - src-tauri/tauri.conf.json
+      - src/services/window-chrome.ts
+      - src/services/app-zoom-window.ts
+      - src/services/app-zoom.ts
+      - src/hooks/useAppZoom.ts
+      - src/components/TitlebarActions.tsx
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-window-zoom-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    # maple's Mac (self-hosted, label lantern-mac) when the repo variable
+    # MAC_RUNNER is `self`; fork PRs and MAC_RUNNER unset use macos-latest.
+    # See docs/guide/mac-runner.md.
+    runs-on: ${{ fromJSON(vars.MAC_RUNNER == 'self' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","macOS","ARM64","lantern-mac"]' || '"macos-latest"') }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          # Shared with warm-caches.yml, which saves it on main for every PR.
+          shared-key: e2e-debug
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: npm ci
+      # The driver goes into this CI-only build; a release build never has it.
+      - name: Build debug app with the window-zoom driver
+        run: |
+          echo '{"build":{"beforeBuildCommand":"npm run build && node scripts/e2e-window-zoom-inject.mjs"}}' > "$RUNNER_TEMP/e2e.conf.json"
+          npx tauri build --debug --no-bundle --config "$RUNNER_TEMP/e2e.conf.json"
+      - name: Step the zoom and move the window, reading where the lights are
+        run: scripts/e2e-window-zoom-macos.sh src-tauri/target/debug/lantern "$RUNNER_TEMP/e2e-window-zoom"
+      - name: Print the results into the log
+        if: always()
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs"), path = require("path");
+            const dir = process.argv[1];
+            for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+              if (!/\.(png|jsonl|txt)$/.test(name)) continue;
+              const data = fs.readFileSync(path.join(dir, name)).toString("base64");
+              console.log(`E2E-FILE ${name}`);
+              for (let i = 0; i < data.length; i += 4000) console.log(data.slice(i, i + 4000));
+              console.log("E2E-END");
+            }' "$RUNNER_TEMP/e2e-window-zoom"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-window-zoom-macos
+          path: ${{ runner.temp }}/e2e-window-zoom

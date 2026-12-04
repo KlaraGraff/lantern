@@ -74,6 +74,97 @@ pub fn place(window: &tauri::WebviewWindow, x: f64, y: f64) {
 #[cfg(not(target_os = "macos"))]
 pub fn place(_window: &tauri::WebviewWindow, _x: f64, _y: f64) {}
 
+/// One of the buttons, in window points measured from the window's top-left.
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ButtonRect {
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Where the lights actually are, read back from AppKit. The window check
+/// (scripts/e2e-window-zoom-driver.js) compares it with the page's top row
+/// instead of judging a screenshot.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LightsProbe {
+    pub window_width: f64,
+    pub window_height: f64,
+    /// Close, minimise, zoom.
+    pub buttons: Vec<ButtonRect>,
+    pub full_screen: bool,
+    pub key_window: bool,
+    /// The fail-safe in `note_move` tripped.
+    pub frame_watch_off: bool,
+    /// The position last asked for, if any.
+    pub requested: Option<(f64, f64)>,
+}
+
+/// Run `work` on the main thread and wait for its answer. For the async
+/// commands below, which run off the main thread.
+#[cfg(target_os = "macos")]
+fn on_main<T: Send + 'static>(
+    window: &tauri::WebviewWindow,
+    work: impl FnOnce(&objc2_app_kit::NSWindow) -> T + Send + 'static,
+) -> Result<T, String> {
+    let (send, receive) = std::sync::mpsc::channel();
+    let target = window.clone();
+    window
+        .run_on_main_thread(move || {
+            let Ok(raw) = target.ns_window() else { return };
+            if raw.is_null() {
+                return;
+            }
+            // SAFETY: as in `place`.
+            let ns_window: &objc2_app_kit::NSWindow = unsafe { &*raw.cast() };
+            let _ = send.send(work(ns_window));
+        })
+        .map_err(|error| error.to_string())?;
+    receive
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .map_err(|_| "the main thread did not answer within 5 s".to_string())
+}
+
+/// Read where the lights are. `None` off macOS.
+#[tauri::command]
+pub async fn read_traffic_lights(window: tauri::WebviewWindow) -> Result<Option<LightsProbe>, String> {
+    #[cfg(target_os = "macos")]
+    {
+        on_main(&window, mac::probe)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window;
+        Ok(None)
+    }
+}
+
+/// The window check's hands: what a person does to a window, done natively so
+/// the check needs no accessibility permission and never touches anyone's
+/// screen but its own session's. Refused unless the app was started with
+/// `LANTERN_E2E_WINDOW=1`, so a shipped build cannot be driven by a page.
+///
+/// `resize:<w>:<h>` keeps the top-left corner; `zoom` is a double-click on the
+/// title bar; `fullscreen` toggles full screen; `hide` / `show` take the app
+/// away and back, so the window loses and regains key.
+#[tauri::command]
+pub async fn e2e_window_action(window: tauri::WebviewWindow, action: String) -> Result<(), String> {
+    if std::env::var("LANTERN_E2E_WINDOW").as_deref() != Ok("1") {
+        return Err("window actions are for the window check only".into());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        on_main(&window, move |ns_window| mac::act(ns_window, &action))?
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (window, action);
+        Err("window actions are macOS only".into())
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use std::{
@@ -88,8 +179,9 @@ mod mac {
         rc::{Retained, Weak},
         runtime::{AnyObject, ProtocolObject},
     };
+    use objc2::MainThreadMarker;
     use objc2_app_kit::{
-        NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowButton,
+        NSApplication, NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowButton,
         NSWindowDidBecomeKeyNotification, NSWindowDidEndLiveResizeNotification,
         NSWindowDidExitFullScreenNotification, NSWindowDidResignKeyNotification,
         NSWindowDidResizeNotification, NSWindowStyleMask, NSWindowWillCloseNotification,
@@ -106,6 +198,12 @@ mod mac {
         moves: Cell<(std::time::Instant, u32)>,
         /// Set by `note_move` when the frame watchers are fighting AppKit.
         frame_watch_off: Cell<bool>,
+        /// The buttons' height above the bottom of the title-bar view, as
+        /// AppKit first laid them out. Read once and then held: a resize can
+        /// lay them out again at a different height inside the view (seen as
+        /// a steady 23 pt too high after a scripted resize), and moving only
+        /// the view would carry that error into every later zoom.
+        button_y: Cell<Option<f64>>,
     }
 
     thread_local! {
@@ -130,6 +228,7 @@ mod mac {
             observers: RefCell::new(Vec::new()),
             moves: Cell::new((std::time::Instant::now(), 0)),
             frame_watch_off: Cell::new(false),
+            button_y: Cell::new(None),
         });
         apply(window, &placement);
         observe(window, &placement);
@@ -164,7 +263,13 @@ mod mac {
                 let close_rect = close.frame();
                 let height = close_rect.size.height + y;
                 let mut rect = container.frame();
-                let origin_y = window.frame().size.height - height;
+                // The view's own parent, not the window frame: the two agree
+                // in a normal window, and the parent is what `rect` is in.
+                // SAFETY: view-hierarchy read on the main thread.
+                let parent_height = unsafe { container.superview() }
+                    .map(|parent| parent.bounds().size.height)
+                    .unwrap_or_else(|| window.frame().size.height);
+                let origin_y = parent_height - height;
                 // Only touch a frame that is off. Setting one that is already
                 // right still marks the title bar for layout, and a layout
                 // that posts a frame change would call us straight back.
@@ -176,11 +281,19 @@ mod mac {
                 }
 
                 let spacing = miniaturize.frame().origin.x - close_rect.origin.x;
+                let button_y = match placement.button_y.get() {
+                    Some(held) => held,
+                    None => {
+                        placement.button_y.set(Some(close_rect.origin.y));
+                        close_rect.origin.y
+                    }
+                };
                 for (index, button) in [close, miniaturize, zoom].into_iter().enumerate() {
                     let mut origin = button.frame().origin;
-                    let target = x + index as f64 * spacing;
-                    if !near(origin.x, target) {
-                        origin.x = target;
+                    let target_x = x + index as f64 * spacing;
+                    if !near(origin.x, target_x) || !near(origin.y, button_y) {
+                        origin.x = target_x;
+                        origin.y = button_y;
                         button.setFrameOrigin(origin);
                         moved = true;
                     }
@@ -191,6 +304,65 @@ mod mac {
             note_move(placement);
         }
         placement.applying.set(false);
+    }
+
+    pub fn probe(window: &NSWindow) -> super::LightsProbe {
+        let frame = window.frame();
+        let buttons = [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton]
+            .into_iter()
+            .filter_map(|kind| window.standardWindowButton(kind))
+            .map(|button| {
+                let rect = button.convertRect_toView(button.bounds(), None);
+                super::ButtonRect {
+                    left: rect.origin.x,
+                    top: frame.size.height - (rect.origin.y + rect.size.height),
+                    width: rect.size.width,
+                    height: rect.size.height,
+                }
+            })
+            .collect();
+        let placement = PLACEMENTS.with(|map| map.borrow().get(&key(window)).cloned());
+        super::LightsProbe {
+            window_width: frame.size.width,
+            window_height: frame.size.height,
+            buttons,
+            full_screen: window.styleMask().contains(NSWindowStyleMask::FullScreen),
+            key_window: window.isKeyWindow(),
+            frame_watch_off: placement.as_ref().is_some_and(|p| p.frame_watch_off.get()),
+            requested: placement.map(|p| p.position.get()),
+        }
+    }
+
+    pub fn act(window: &NSWindow, action: &str) -> Result<(), String> {
+        let parts: Vec<&str> = action.split(':').collect();
+        match parts.as_slice() {
+            ["resize", width, height] => {
+                let width: f64 = width.parse().map_err(|_| "bad width")?;
+                let height: f64 = height.parse().map_err(|_| "bad height")?;
+                let mut frame = window.frame();
+                // Keep the top edge where it is: AppKit's origin is the bottom.
+                frame.origin.y += frame.size.height - height;
+                frame.size.width = width;
+                frame.size.height = height;
+                window.setFrame_display(frame, true);
+            }
+            ["zoom"] => window.zoom(None),
+            ["fullscreen"] => window.toggleFullScreen(None),
+            ["hide"] | ["show"] => {
+                let mtm = MainThreadMarker::new().ok_or("not on the main thread")?;
+                let app = NSApplication::sharedApplication(mtm);
+                if parts[0] == "hide" {
+                    app.hide(None);
+                } else {
+                    app.unhide(None);
+                    #[allow(deprecated)]
+                    app.activateIgnoringOtherApps(true);
+                    window.makeKeyAndOrderFront(None);
+                }
+            }
+            _ => return Err(format!("unknown window action: {action}")),
+        }
+        Ok(())
     }
 
     fn near(a: f64, b: f64) -> bool {
