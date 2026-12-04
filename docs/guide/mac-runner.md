@@ -14,6 +14,15 @@ Every macOS job in the check workflows (`e2e-*`, `cover-decode`, `https-tls`,
   request → `[self-hosted, macOS, ARM64, lantern-mac]` (maple's Mac);
 - anything else → `macos-latest` (GitHub's Mac).
 
+The checks that open a window (`e2e-pages`, `e2e-images`, `e2e-dock-morph`,
+`e2e-pregloss`, `e2e-weave`, `e2e-window-chrome`, `e2e-ios-sim`) read a second
+variable, `MAC_RUNNER_WINDOWS`, instead, and it is unset: on 2026-12-04 half of
+their runs in the Mac CI account failed (the web content process died at launch
+and the window stayed white; a driver timed out), so maple chose to keep them on
+GitHub's Mac until they are reliable there. Set `MAC_RUNNER_WINDOWS=self` to
+try them on the Mac again; the scripts already relaunch the app when the web
+content process dies and shrink retina screenshots before uploading.
+
 Release, TestFlight, notarisation, OCR-runtime and cache-warming workflows stay
 on GitHub's Macs: they sign or publish, and their results must not depend on
 this machine.
