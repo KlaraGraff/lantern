@@ -58,8 +58,14 @@ lock_age() {
   case "$m" in '' | *[!0-9]*) echo 0 ;; *) echo $(($(date +%s) - m)) ;; esac
 }
 
+# A cancelled job's hook can outlive its worker. It must not go on to take a
+# lock that nothing would ever release.
+WORKER=$(worker_pid)
+gone() { [ -n "$WORKER" ] && ! kill -0 "$WORKER" 2>/dev/null; }
+
 said=
 until mkdir "$LOCK" 2>/dev/null; do
+  gone && { echo "maple-mac guard: this job was cancelled while waiting; giving up"; exit 1; }
   holder=$(cat "$LOCK/pid" 2>/dev/null)
   if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
     echo "maple-mac guard: the job that held the lock is gone ($(cat "$LOCK/owner" 2>/dev/null)); taking over"
@@ -79,6 +85,10 @@ until mkdir "$LOCK" 2>/dev/null; do
   said=1
   sleep 15
 done
+if gone; then
+  rm -rf "$LOCK"
+  exit 1
+fi
 echo "${RUNNER_NAME:-?} $REPO run ${GITHUB_RUN_ID:-?}" >"$LOCK/owner"
-worker_pid >"$LOCK/pid"
+echo "$WORKER" >"$LOCK/pid"
 exit 0

@@ -60,6 +60,16 @@ any_listener() { [ -n "$(listener_pids)" ]; }
 listener_of() { ci_ps | grep -F "$(dir_of "$1")/bin/Runner.Listener" | awk '{ print $2 }' | head -1; }
 runsh_pids() { ci_ps | awk '/run(-helper)?\.sh/ { print $2 }'; }
 count_words() { echo $#; }
+guard_pids() { ci_ps | awk '/maple-mac-ci\/guard-/ { print $2 }'; }
+# A cancelled job can leave its guard waiting with no worker above it (parent
+# 1). An old guard in that state would take the lock and never free it.
+kill_orphan_guards() {
+  local p
+  p=$(ps -axo user=,pid=,ppid=,command= | awk -v u="$CI_USER" '$1 == u && $3 == 1 && /maple-mac-ci\/guard-/ { print $2 }')
+  [ -z "$p" ] && return 0
+  sudo kill -KILL $p 2>/dev/null || true
+  echo "  清掉了 $(count_words $p) 个被取消的检查留下的排队进程"
+}
 # The listener ignores SIGINT when it has no terminal, so: stop run.sh (which
 # would restart it), ask the listener to quit, and kill it if it lingers. A
 # worker left behind would keep the one-job lock and its test window.
@@ -72,19 +82,20 @@ stop_listeners() {
     printf '  等运行器退出…（%s/10）\n' "$i"
     sleep 2
   done
-  p="$(listener_pids) $(worker_pids)"
+  p="$(listener_pids) $(worker_pids) $(guard_pids)"
   [ -z "${p// /}" ] || sudo kill -KILL $p 2>/dev/null || true
   sleep 1
 }
-# One checksum over everything a running runner has already read; when it does
-# not change, start leaves the runners (and any job in progress) alone.
-config_sum() {
+# Checksums of what a running runner has already read. When the job
+# environment did not change, start leaves the runners (and any job in
+# progress, in any repository) alone.
+env_sum() {
   local r f
-  { sudo cat "$LAUNCHER" 2>/dev/null || true
-    for r in $(installed_repos); do
+  { for r in $(installed_repos); do
       for f in .env .path; do sudo cat "$(dir_of "$r")/$f" 2>/dev/null || true; done
     done; } | shasum | cut -d' ' -f1
 }
+launcher_sum() { { sudo cat "$LAUNCHER" 2>/dev/null || true; } | shasum | cut -d' ' -f1; }
 
 set_route() { # repo self|hosted
   gh variable set MAC_RUNNER --repo "$1" --body "$2" >/dev/null
@@ -359,7 +370,7 @@ self_check() {
   # Written by the launcher from inside macci's own Terminal at each start.
   probe=$(sudo cat "$CI_HOME/mac-ci-probe.txt" 2>/dev/null || true)
   if [ -z "$probe" ]; then
-    echo "  ✗ 还没有截图自测结果（运行器要用新的启动脚本重启一次才会有）"; bad=$((bad + 1))
+    echo "  - 还没有截图自测结果（运行器下次重启时才会测）"
   else
     shot=$(echo "$probe" | sed -n 's/^screencapture=//p')
     bytes=$(echo "$shot" | sed -n 's/.*bytes=\([0-9]*\).*/\1/p')
@@ -387,25 +398,34 @@ self_check() {
 
 start_runners() {
   need_maple
-  local uid repos=${*:-$(installed_repos)} r before after want i
+  local uid repos=${*:-$(installed_repos)} r before after want i restart
   uid=$(ci_uid) || die "还没安装，先运行 install。"
   sudo -v
   sudo launchctl print "gui/$uid" >/dev/null 2>&1 ||
     die "Mac CI 账户现在没登录：从菜单栏切换登录一次再回来，然后重跑这条命令。"
-  before=$(config_sum)
+  before="$(env_sum) $(launcher_sum)"
   write_launcher
   for r in $(installed_repos); do
+    install_guard "$r" # first, so .env keeps its order (hooks, then PATH) when nothing changed
     write_path_file "$(dir_of "$r")"
-    install_guard "$r"
   done
-  after=$(config_sum)
+  after="$(env_sum) $(launcher_sum)"
   want=$(count_words $(installed_repos))
-  if [ "$before" = "$after" ] && [ "$(count_words $(listener_pids))" = "$want" ] &&
-    sudo test -s "$CI_HOME/mac-ci-probe.txt"; then
-    say "${want} 个运行器都在跑，配置没变，不重启"
+  restart=yes
+  if [ "${before% *}" = "${after% *}" ] && [ "$(count_words $(listener_pids))" = "$want" ]; then
+    if [ "$before" = "$after" ] && sudo test -s "$CI_HOME/mac-ci-probe.txt"; then
+      say "${want} 个运行器都在跑，配置没变，不重启"
+      restart=
+    elif [ -n "$(worker_pids)" ]; then
+      say "${want} 个运行器都在跑，而且有检查正在跑：不打断它，新的启动脚本下次重启时生效"
+      restart=
+    fi
+  fi
+  if [ -z "$restart" ]; then
+    kill_orphan_guards
   else
     say "重启运行器（约半分钟）"
-    [ -z "$(worker_pids)" ] || echo "  注意：有一个检查正在跑，会被打断，之后要重跑它。"
+    [ -z "$(worker_pids)" ] || echo "  注意：有检查正在跑，会被打断，之后要重跑它。"
     if any_listener; then stop_listeners; fi
     sudo launchctl asuser "$uid" sudo -u "$CI_USER" /usr/bin/open -a Terminal "$LAUNCHER" ||
       die "没能在 Mac CI 的会话里打开终端（原因见上一行）。"
