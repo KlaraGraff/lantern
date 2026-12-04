@@ -8,25 +8,41 @@ import { useOpenBook } from "../../hooks/useOpenBook";
 import { type Book, type ImportBatchResult, IMPORT_SLOW_HINT_MS } from "../../hooks/useBooks";
 import { summarizeImportFailures } from "../../hooks/import-batch";
 import {
-  AUTO_ANALYSIS_INTRO_KEY,
   ONBOARDING_DONE,
   ONBOARDING_STATE_KEY,
+  READING_AIDS_OFFERED_STORAGE_KEY,
   onboardingProgressLabel,
-  shouldIntroduceAutoAnalysis,
+  shouldOfferReadingAids,
   shouldShowOnboarding,
   type OnboardingStep,
 } from "./onboarding-state";
 import StepLevel from "./StepLevel";
 import StepImport from "./StepImport";
 import StepAi from "./StepAi";
-import AutoAnalysisIntro from "./AutoAnalysisIntro";
-import Review from "./Review";
+import ReadingAidsStep from "./ReadingAidsStep";
+import { openSettings } from "../settings-open";
 
-type Phase = "steps" | "review";
+function readOffered(): boolean {
+  try {
+    return localStorage.getItem(READING_AIDS_OFFERED_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function markOffered() {
+  try {
+    localStorage.setItem(READING_AIDS_OFFERED_STORAGE_KEY, "true");
+  } catch {
+    // Private storage off: the card may come back once more, nothing worse.
+  }
+}
 
 /**
  * First-launch onboarding: English level, a first book, an AI service — each
- * skippable on its own, none of them blocking the other two. Mounted once,
+ * skippable on its own, none of them blocking the other two — and last the
+ * reading aids to keep (12-03). Someone who finished onboarding before that
+ * card existed and never touched those switches gets the card alone, once. Mounted once,
  * next to `SettingsHost`/`McpApprovalDialog` — see `docs/impls/onboarding-
  * three-steps-mockup.html` for the design this follows.
  *
@@ -39,26 +55,17 @@ export default function OnboardingCard() {
   const { settings, loading, save } = useSettings();
   const openBook = useOpenBook();
 
-  const visible = !loading && shouldShowOnboarding(settings);
+  const [offered, setOffered] = useState(readOffered);
+  const onboarding = !loading && shouldShowOnboarding(settings);
+  const aidsOnly = !loading && !onboarding && shouldOfferReadingAids(settings, offered);
+  const visible = onboarding || aidsOnly;
 
   const [step, setStep] = useState<OnboardingStep>(1);
-  const [phase, setPhase] = useState<Phase>("steps");
 
   const [importing, setImporting] = useState(false);
   const [importSlow, setImportSlow] = useState(false);
   const [importedBooks, setImportedBooks] = useState<Book[]>([]);
   const [importError, setImportError] = useState<string | null>(null);
-  // Set only by StepAi's own successful connection test (via the
-  // "lantern:ai-config-changed" event) — not a general "is AI configured"
-  // query, since the review screen only needs to know what happened in *this*
-  // run to phrase its hint correctly.
-  const [aiConnected, setAiConnected] = useState(false);
-  // Whether this run includes the auto-analysis step. Decided when step 3
-  // completes, because skipping step 3 means there is no quota to disclose
-  // the spending of — and promising a fourth dot before then would advertise
-  // a step that may never arrive.
-  const [autoAnalysisStep, setAutoAnalysisStep] = useState(false);
-
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
@@ -68,22 +75,13 @@ export default function OnboardingCard() {
   useEffect(() => {
     if (visible && !wasVisibleRef.current) {
       setStep(1);
-      setPhase("steps");
       setImporting(false);
       setImportSlow(false);
       setImportedBooks([]);
       setImportError(null);
-      setAiConnected(false);
-      setAutoAnalysisStep(false);
     }
     wasVisibleRef.current = visible;
   }, [visible]);
-
-  useEffect(() => {
-    const handler = () => setAiConnected(true);
-    window.addEventListener("lantern:ai-config-changed", handler);
-    return () => window.removeEventListener("lantern:ai-config-changed", handler);
-  }, []);
 
   useEffect(() => {
     if (!importing) {
@@ -117,27 +115,31 @@ export default function OnboardingCard() {
     setImportError(message);
   };
 
-  // Only a *completed* AI step opens the fourth one, and only if the
-  // disclosure has not already been made somewhere else.
-  const completeAiStep = () => {
-    if (shouldIntroduceAutoAnalysis(settings)) {
-      setAutoAnalysisStep(true);
-      setStep(4);
-    } else {
-      setPhase("review");
-    }
-  };
-
-  const finishAutoAnalysisStep = useCallback(() => {
-    void save(AUTO_ANALYSIS_INTRO_KEY, "true");
-    setPhase("review");
-  }, [save]);
-
   const startReading = () => {
+    markOffered();
     void save(ONBOARDING_STATE_KEY, ONBOARDING_DONE);
     // The first of the batch, when more than one was picked — there is only
     // one reader to open into.
     if (importedBooks[0]) openBook(importedBooks[0].id);
+  };
+
+  const finishReadingAids = useCallback(() => {
+    markOffered();
+    if (aidsOnly) setOffered(true);
+    else startReading();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aidsOnly, importedBooks]);
+
+  // In onboarding the AI step is one step back; on its own the card hands
+  // over to Settings and counts as shown.
+  const configureAi = () => {
+    if (!aidsOnly) {
+      setStep(3);
+      return;
+    }
+    markOffered();
+    setOffered(true);
+    openSettings({ section: "services", view: "models" });
   };
 
   useEffect(() => {
@@ -148,14 +150,10 @@ export default function OnboardingCard() {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        if (phase === "review") {
-          startReading();
-        } else if (step === 4) {
-          finishAutoAnalysisStep();
-        } else if (step === 3) {
-          void save(ONBOARDING_STATE_KEY, ONBOARDING_DONE);
+        if (aidsOnly || step === 4) {
+          finishReadingAids();
         } else {
-          setStep((current) => (current >= 3 ? current : ((current + 1) as OnboardingStep)));
+          setStep((current) => (current >= 4 ? current : ((current + 1) as OnboardingStep)));
         }
         return;
       }
@@ -164,15 +162,14 @@ export default function OnboardingCard() {
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, step, phase]);
+  }, [visible, step, aidsOnly, finishReadingAids]);
 
   const presence = usePresence(visible);
   if (!presence.mounted) return null;
 
-  const dots = autoAnalysisStep ? ([1, 2, 3, 4] as const) : ([1, 2, 3] as const);
+  const dots = [1, 2, 3, 4] as const;
 
-  const progress = onboardingProgressLabel(step, phase);
+  const progress = onboardingProgressLabel(step, "steps");
   const progressLabel = progress.key === "onboarding.progress.stepOf"
     ? t(progress.key, { step: progress.step })
     : t(progress.key);
@@ -195,11 +192,12 @@ export default function OnboardingCard() {
             aria-labelledby={titleId}
             className="motion-dialog surface-dialog flex max-h-full w-[min(560px,100%)] flex-col overflow-hidden"
           >
+            {!aidsOnly && (
             <div className="flex items-center justify-between gap-3 border-b border-border-light px-5 py-3">
               <div className="flex items-center gap-1.5">
                 {dots.map((dot) => {
-                  const done = phase === "review" || step > dot;
-                  const current = phase === "steps" && step === dot;
+                  const done = step > dot;
+                  const current = step === dot;
                   return (
                     <span
                       key={dot}
@@ -207,7 +205,7 @@ export default function OnboardingCard() {
                         done
                           ? "bg-success/15 text-success-text"
                           : current
-                            ? "border border-accent bg-accent-bg text-accent-text"
+                            ? "bg-accent-bg text-accent-text"
                             : "border border-border text-text-muted"
                       }`}
                     >
@@ -218,15 +216,11 @@ export default function OnboardingCard() {
               </div>
               <p id={titleId} className="text-caption font-medium text-text-muted">{progressLabel}</p>
             </div>
+            )}
 
             <div className="overflow-y-auto px-5 py-5">
-              {phase === "review" ? (
-                <Review
-                  bookTitle={importedBooks[0]?.title ?? null}
-                  cefrLevel={settings.cefr_level ?? null}
-                  aiConfigured={aiConnected}
-                  onStartReading={startReading}
-                />
+              {aidsOnly ? (
+                <ReadingAidsStep titleId={titleId} onDone={finishReadingAids} onConfigureAi={configureAi} />
               ) : step === 1 ? (
                 <StepLevel
                   settings={settings}
@@ -249,12 +243,12 @@ export default function OnboardingCard() {
               ) : step === 3 ? (
                 <StepAi
                   bookTitle={importedBooks[0]?.title ?? null}
-                  onComplete={completeAiStep}
-                  onSkip={() => void save(ONBOARDING_STATE_KEY, ONBOARDING_DONE)}
+                  onComplete={() => setStep(4)}
+                  onSkip={() => setStep(4)}
                 />
               ) : (
-                <AutoAnalysisIntro onDone={finishAutoAnalysisStep} />
-          )}
+                <ReadingAidsStep onDone={finishReadingAids} onConfigureAi={configureAi} />
+              )}
             </div>
           </div>
         </div>,

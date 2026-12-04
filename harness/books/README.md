@@ -47,6 +47,17 @@ Standard Ebooks 用的是 George Long 的公版译本，直接从那里下就没
 | Moby-Dick | Herman Melville | 1851 | 难 |
 | Meditations | Marcus Aurelius（George Long 译） | 1862 译本 | 难 |
 
+### 中文书（「读中文书，也在学英文」那张图）
+
+| 书 | 作者 | 来源 | 用在哪 |
+|---|---|---|---|
+| 西遊記 | 吳承恩 | Project Gutenberg #23962（公有领域） | `weave` 场景，第四回的换词 |
+
+Standard Ebooks 没有中文书，这本用 Gutenberg 的。Gutenberg 的中文正文每 35 字左右硬折一行，
+直接渲染会断成碎句，所以不手动下载，跑 `scripts/prepare-zh-book.sh`：它从本仓库预发布
+Release `test-assets-v1` 取原文件（`zh-novel.epub`，校验 sha256），去掉汉字间的折行，
+写成 `harness/books/xi-you-ji.epub`。
+
 十二本，书架排成 4×3 或 6×2 都不空。
 
 如果哪本在 Standard Ebooks 上找不到，跳过就行，少一两本不影响——只有前两本是必需的。

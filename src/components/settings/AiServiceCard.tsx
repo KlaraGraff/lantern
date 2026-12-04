@@ -524,7 +524,7 @@ export default function AiServiceCard({
   };
 
   return (
-    <section className="overflow-hidden rounded-lg border border-border bg-bg-surface transition-[border-color,opacity,box-shadow]">
+    <section className="overflow-hidden transition-[opacity,box-shadow]">
       <div className="flex min-h-[68px] items-center gap-2 px-2.5 py-2">
         {/* A pointer drag and a finger drag are not the same gesture: under
             touch the browser claims the press for scrolling unless the element
@@ -690,7 +690,7 @@ export default function AiServiceCard({
                   onClick={() => onChange({ auth_mode: "api_key" })}
                   className={`flex h-9 flex-1 items-center justify-center gap-1.5 text-caption ${
                     profile.auth_mode === "api_key"
-                      ? "bg-accent text-white"
+                      ? "bg-accent text-on-accent"
                       : "bg-bg-page text-text-secondary hover:bg-bg-input"
                   }`}
                 >
@@ -707,7 +707,7 @@ export default function AiServiceCard({
                   })}
                   className={`flex h-9 flex-1 items-center justify-center gap-1.5 text-caption ${
                     profile.auth_mode === "oauth"
-                      ? "bg-accent text-white"
+                      ? "bg-accent text-on-accent"
                       : "bg-bg-page text-text-secondary hover:bg-bg-input"
                   }`}
                 >

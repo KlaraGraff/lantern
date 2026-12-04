@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ChevronLeft } from "lucide-react";
 import { SETTINGS_ROW, SETTINGS_ROW_STACKED } from "./types";
 
 interface SettingsRowProps {
@@ -15,7 +16,10 @@ interface SettingsRowProps {
   stacked?: boolean;
   className?: string;
   id?: string;
-  /** Extra content after the hint (a stacked row's second control, an inline status). */
+  /**
+   * Extra content after the hint, e.g. a progress bar. On the desktop grid give
+   * it `settings-row-extra` so it spans the row under the hint.
+   */
   children?: ReactNode;
 }
 
@@ -101,6 +105,35 @@ export function SettingsNotice({
       <span aria-hidden="true" className="settings-notice-dot" />
       <div className="min-w-0 flex-1">{children}</div>
       {action}
+    </div>
+  );
+}
+
+/**
+ * The top of a page one level down inside a pane (自定义 TTS under 语音): a
+ * back link naming where it returns to, then the page's title. The same shape
+ * 高级's rows use for the way back to their list.
+ */
+export function SettingsSubPageHeader({
+  backLabel,
+  title,
+  onBack,
+}: {
+  backLabel: string;
+  title: string;
+  onBack: () => void;
+}) {
+  return (
+    <div className="mb-3 flex flex-col gap-1">
+      <button
+        type="button"
+        onClick={onBack}
+        className="-ml-1 flex w-fit cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-caption font-medium text-text-muted hover:bg-bg-input hover:text-text-primary touch:min-h-11"
+      >
+        <ChevronLeft size={14} />
+        {backLabel}
+      </button>
+      <h4 className="text-subhead font-semibold text-text-primary">{title}</h4>
     </div>
   );
 }

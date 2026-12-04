@@ -92,6 +92,19 @@ export async function runSettingsHints(): Promise<SmokeReport> {
     }
   }
   report.notes.push(`${checked} hints measured across ${SUPPORTED_LANGUAGES.join(", ")}`);
+  // A check that measured nothing passes by accident: a renamed class or a
+  // pane that no longer opens would leave it green forever.
+  if (checked === 0 && window.matchMedia("(min-width: 48rem)").matches) {
+    report.errors.push({
+      route: "settings",
+      element: null,
+      kind: "hint-overflow",
+      message: "no settings hint was measured: the panes did not open, or `.settings-hint` is gone",
+      stack: null,
+      stubsInFlight: [],
+      fatal: false,
+    });
+  }
   report.ok = report.errors.length === 0;
   report.done = true;
   report.durationMs = Date.now() - startedAt;

@@ -457,12 +457,12 @@ function luminance(color: string) {
   return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
 }
 
-function contrast(left: string, right: string) {
+export function contrast(left: string, right: string) {
   const values = [luminance(left), luminance(right)].sort((a, b) => b - a);
   return (values[0] + 0.05) / (values[1] + 0.05);
 }
 
-function mix(foreground: string, background: string, opacity: number) {
+export function mix(foreground: string, background: string, opacity: number) {
   const fg = rgb(foreground);
   const bg = rgb(background);
   const alpha = opacity / 100;

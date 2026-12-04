@@ -514,13 +514,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
         )}
 
         {/* Notes — always visible. */}
-        <div className="settings-divider h-px bg-border-light mt-2" />
-        <p className="text-caption text-text-muted leading-[1.5] mt-3">
-          {t("settings.librarySync.keysNote")}
-        </p>
-        <p className="text-caption text-text-muted leading-[1.5] mt-1">
-          {t("settings.librarySync.simultaneityNote")}
-        </p>
+        <p className="settings-footnote">{t("settings.librarySync.footnote")}</p>
 
         {/* D-016 — the remembered cellular-download answer, and the only
             place to change it back once given. Gated on `hasCellularReachability`
@@ -595,7 +589,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
               <button
                 type="button"
                 onClick={onConfirmRemovePeer}
-                className="inline-flex items-center touch:min-h-11 bg-danger hover:bg-danger-hover text-white text-callout font-medium rounded-md px-4 py-2 cursor-pointer"
+                className="inline-flex items-center touch:min-h-11 bg-danger hover:bg-danger-hover text-on-danger text-callout font-medium rounded-md px-4 py-2 cursor-pointer"
               >
                 {t("settings.librarySync.remove")}
               </button>

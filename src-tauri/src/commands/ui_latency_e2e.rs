@@ -32,6 +32,9 @@ fn e2e_ui_latency_seed() {
             )
             .unwrap();
     }
+    // Not `e2e_seed::skip_first_run_cards`: this file is one of the check's own
+    // files that e2e-ui-latency.yml's `before` variant lays over an older tree,
+    // which may not have that module. The latency driver waits on no card.
     db.conn
         .lock()
         .unwrap()

@@ -145,7 +145,11 @@ export default function SelectionMenuSettings({
               {openId === item.id ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
             </button>
           )}
-          <span className={`min-w-0 flex-1 break-words text-caption font-medium text-text-primary ${item.enabled ? "" : "opacity-50"}`}>
+          <span
+            // A switched-off entry is dimmed as inactive, which WCAG exempts.
+            data-contrast-exempt={item.enabled ? undefined : "entry switched off"}
+            className={`min-w-0 flex-1 break-words text-caption font-medium text-text-primary ${item.enabled ? "" : "opacity-50"}`}
+          >
             {label}
           </span>
           {isDraft && (
@@ -246,15 +250,15 @@ export default function SelectionMenuSettings({
   };
 
   return (
-    <div className="min-w-0">
-      <div className="pb-2">
-        <h4 className="text-caption font-medium text-text-primary">{t(`settings.tools.menu.${kind}`)}</h4>
-        <p className="text-caption leading-[1.5] text-text-muted">{t("settings.tools.menu.hint")}</p>
+    <section className="settings-group min-w-0">
+      <div className="settings-group-label">
+        <h4>{t(`settings.tools.menu.${kind}`)}</h4>
       </div>
+      <div className="settings-row !px-1.5 !py-0">
       {value.length === 0 && !newAction ? (
         // A collapsed SortableList would read as two stacked borders; the empty
         // state has to look like a row that is deliberately not there.
-        <p className="flex min-h-12 items-center border-y border-border-light py-2 text-caption leading-[1.5] text-text-muted">
+        <p className="flex min-h-12 items-center px-1.5 py-2 text-caption leading-[1.5] text-text-muted">
           {t("settings.presets.emptyMenu")}
         </p>
       ) : (
@@ -266,11 +270,12 @@ export default function SelectionMenuSettings({
             onChange(items);
             if (moved) onTouched?.(moved.id);
           }}
-          className="border-y border-border-light"
           renderItem={(item, index, { handleProps }) => renderAction(item, index, undefined, handleProps)}
         />
       )}
       {newAction && renderAction(newAction.item, value.length, newAction.definition)}
+      </div>
+      <p className="settings-footnote">{t("settings.tools.menu.hint")}</p>
       <div className="mt-2 flex items-center justify-between gap-2">
         {!newAction && value.filter((item) => item.id.startsWith("custom_")).length < MAX_CUSTOM_MENU_ACTIONS ? (
           <button
@@ -309,6 +314,6 @@ export default function SelectionMenuSettings({
           onSecondary={() => setPendingDelete(null)}
         />
       )}
-    </div>
+    </section>
   );
 }

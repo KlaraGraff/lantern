@@ -86,6 +86,7 @@ import {
 import {
   getPdfOverlays,
   getReaderThemeVars,
+  readerColorScheme,
 } from "./reader/reader-theme";
 import { ReadingProgressWriter } from "./reader/reading-progress-writer";
 import { flushBookProgress, retainReadingProgress } from "./reader/reader-exit";
@@ -2869,6 +2870,14 @@ function ReaderSession({ bookId }: { bookId?: string }) {
       : "");
 
   /**
+   * The desktop header's one line (12-03): where the reader is, like a printed
+   * running head. The book's name is what was just picked from the shelf and is
+   * in the contents card, so it only stands in where there is no chapter to name
+   * (a cover, a title page). The window title still carries the book.
+   */
+  const headerLocationLabel = narrowLocationLabel || book.title;
+
+  /**
    * The read-aloud bar covers the bottom of the page on a phone, and it carries
    * its own chapter readout — so the silent strip underneath it would be saying
    * the same thing twice, in a place the reader cannot see anyway.
@@ -3029,6 +3038,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   ];
 
   const themeColors = getThemeStyles(readerSettings.theme, readerSettings.customTheme);
+  const readerScheme = readerColorScheme(readerSettings.theme, readerSettings.customTheme);
   const backgroundPicture = readerSettings.background;
   // With a picture behind the page, every in-flow layer between it and the
   // text has to be see-through: the shell paints the theme color once, the
@@ -3058,7 +3068,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     <ReaderMarkStoreContext.Provider value={markSource}>
     <div
       data-reader-shell
-      className={`relative flex flex-col h-screen ${backgroundPicture ? "isolate" : "bg-bg-page"}`}
+      className={`relative flex flex-col h-screen ${backgroundPicture ? "isolate" : "bg-bg-page"}${readerScheme ? ` scheme-${readerScheme}` : ""}`}
       style={{
         ...getReaderThemeVars(readerSettings.theme, readerSettings.customTheme),
         ...(backgroundPicture ? { backgroundColor: themeColors.body } : null),
@@ -3124,7 +3134,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 aria-label={t("reader.returnToLibrary")}
                 className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-accent"
               >
-                <BookOpen size={18} className="text-white" />
+                <BookOpen size={18} className="text-on-accent" />
               </button>
             ) : (
               <button
@@ -3178,7 +3188,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
         ) : (
           <>
         {/* Left section */}
-        <div className="flex min-w-0 items-center gap-2 md:min-w-[auto] md:gap-3">
+        <div className="flex min-w-0 items-center gap-2 md:gap-3">
           {isStandaloneWindow ? (
             <button
               type="button"
@@ -3186,7 +3196,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               aria-label={t("reader.returnToLibrary")}
               className="hidden size-10 cursor-pointer items-center justify-center rounded-full bg-accent md:flex"
             >
-              <BookOpen size={18} className="text-white" />
+              <BookOpen size={18} className="text-on-accent" />
             </button>
           ) : (
             <>
@@ -3240,35 +3250,28 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             </>
           ) : (
             <>
-              {/* Title on the left in the main window, straight after 「← 书架」.
-                  No book square in front of it: it was decoration that said
-                  nothing the title does not. */}
-              {/* `min-w-0` + `truncate` only below the breakpoint: a wide header
-                  has room to let a long title wrap, and did. */}
-              <div className="flex min-w-0 flex-col md:min-w-[auto]">
-                <h1 className="truncate text-subhead font-semibold text-text-primary leading-5 md:overflow-visible md:whitespace-normal">
-                  {book.title}
-                </h1>
-                <span className="truncate text-body text-text-muted leading-4 md:overflow-visible md:whitespace-normal">
-                  {narrowLocationLabel}
-                </span>
-              </div>
+              {/* One line in the main window, straight after 「← 书架」: the
+                  chapter, at the button's size and a step quieter, on the same
+                  centre line as the tools on the right. The book's name stays
+                  the page heading for assistive tech. */}
+              <h1 className="sr-only">{book.title}</h1>
+              <p className="min-w-0 truncate text-body leading-5 text-text-muted" title={headerLocationLabel}>
+                {headerLocationLabel}
+              </p>
             </>
           )}
         </div>
 
-        {/* Center — book title in standalone window. Absolutely centred, so it
-            has no flex box to be squeezed by and would sit straight on top of
-            the buttons at phone width; capped rather than hidden, because it is
-            the only place a standalone window names the book. */}
+        {/* Center — the same one line in a standalone window. Absolutely
+            centred, so it has no flex box to be squeezed by and would sit
+            straight on top of the buttons at phone width; capped rather than
+            hidden. The window title (set when the book loads) names the book. */}
         {isStandaloneWindow && (
-          <div className="absolute left-1/2 max-w-[45%] -translate-x-1/2 flex flex-col items-center pointer-events-none md:max-w-none">
-            <h1 className="max-w-full truncate text-callout font-semibold leading-5 md:overflow-visible md:whitespace-normal" style={{ color: "inherit" }}>
-              {book.title}
-            </h1>
-            <span className="max-w-full truncate text-caption leading-4 opacity-60 md:overflow-visible md:whitespace-normal">
-              {narrowLocationLabel}
-            </span>
+          <div className="absolute left-1/2 max-w-[45%] -translate-x-1/2 pointer-events-none">
+            <h1 className="sr-only">{book.title}</h1>
+            <p className="truncate text-body leading-5 opacity-60" style={{ color: "inherit" }}>
+              {headerLocationLabel}
+            </p>
           </div>
         )}
 

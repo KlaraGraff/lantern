@@ -103,10 +103,31 @@ const shelfForShot = (shelf: Shelf): Shelf =>
     ? { ...shelf, status: "unread", progress: 0, touched: shelf.added }
     : shelf;
 
+/**
+ * README「读中文书，也在学英文」那一张用的中文书：Project Gutenberg #23962《西遊記》
+ * （公有领域），文件在自家 Release `test-assets-v1` 的 `zh-novel.epub`，下载后放到
+ * `harness/books/xi-you-ji.epub`。只在 `weave` 那一场出现，别的图里书架不变。
+ */
+const ZH_BOOK: HarnessBook = {
+  ...toBook({ slug: "pride-and-prejudice", genre: "Fiction", pages: 1, status: "reading", progress: 4, added: 3, touched: 0 }),
+  id: "xi-you-ji",
+  title: "西遊記",
+  author: "吳承恩",
+  cover_path: null,
+  cover_data: null,
+  file_path: bookUrl("xi-you-ji"),
+  source_sha256: "xi-you-ji".padEnd(64, "0"),
+  genre: "Fiction",
+  pages: 1200,
+  // 第四回开头（书脊第 3 项），README 里换词的那几段就在这一页。
+  current_cfi: "epubcfi(/6/6!/4/2)",
+};
+
 /** 只保留封面真的抽出来了的书 —— 少下了一两本，书架少一格，不炸。 */
 export const PROMO_BOOKS: HarnessBook[] = SHELF.filter(
   (s) => PROMO_COVERS[s.slug],
-).map(shelfForShot).map(toBook);
+).map(shelfForShot).map(toBook)
+  .concat(activeShotName() === "weave" ? [ZH_BOOK] : []);
 
 export const PROMO_COLLECTIONS = [
   { id: "col-austen", name: "Austen", book_count: 2, sort_order: 0, created_at: ago(60), updated_at: ago(2) },

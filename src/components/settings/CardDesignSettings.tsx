@@ -28,7 +28,9 @@ import CustomActionEditor, {
   type CustomImportSource,
   type UnsavedEditorController,
 } from "./CustomActionEditor";
-import { ROW_CONTROL_WIDTH_CARD } from "./types";
+import { ROW_CONTROL_WIDTH } from "./types";
+import Row, { SettingsGroup } from "./SettingsRow";
+import Segmented from "../ui/Segmented";
 
 interface CardDesignSettingsProps {
   kind: LearningCardKind;
@@ -110,87 +112,85 @@ export default function CardDesignSettings({
 
   return (
     <div className="min-w-0">
-      <div className="flex min-h-12 items-center justify-between gap-4 border-b border-border-light py-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="text-caption font-medium text-text-primary">{t("settings.tools.defaultDensity")}</span>
-            <button
-              type="button"
-              onClick={onOpenDensityHelp}
-              title={t("settings.tools.densityHelp.open")}
-              aria-label={t("settings.tools.densityHelp.open")}
-              className="flex size-6 items-center justify-center rounded-md text-text-muted hover:bg-bg-input touch:size-11"
-            >
-              <CircleHelp size={13} />
-            </button>
-          </div>
-          <p className="text-caption text-text-muted">{t(`settings.tools.densitySummary.${value.defaultDensity}`)}</p>
-        </div>
-        <div className={`flex rounded-md bg-bg-input p-0.5 ${ROW_CONTROL_WIDTH_CARD}`}>
-          {(["compact", "standard", "detailed"] as ContentDensity[]).map((density) => (
-            <button
-              key={density}
-              type="button"
-              aria-pressed={value.defaultDensity === density}
-              onClick={() => onChange({ ...value, defaultDensity: density })}
-              className={`h-7 flex-1 whitespace-nowrap px-1 text-caption font-medium ${value.defaultDensity === density ? "rounded-sm bg-bg-surface text-accent-text shadow-sm" : "text-text-muted"}`}
-            >
-              {t(`settings.tools.density.${density}`)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex min-h-12 items-center justify-between gap-4 border-b border-border-light py-2">
-        <div>
-          <p className="text-caption font-medium text-text-primary">{t("settings.tools.cardWidth")}</p>
-          <p className="text-caption text-text-muted">{t("settings.tools.cardWidthHint")}</p>
-        </div>
-        <Select
-          className={ROW_CONTROL_WIDTH_CARD}
-          value={value.widthMode}
-          onChange={(widthMode) => onChange({ ...value, widthMode: widthMode as CardWidthMode })}
-          options={[
-            { value: "auto", label: t("settings.tools.width.auto") },
-            { value: "compact", label: t("settings.tools.width.compact") },
-            { value: "wide", label: t("settings.tools.width.wide") },
-          ]}
+      <SettingsGroup>
+        <Row
+          title={(
+            <span className="inline-flex items-center gap-1">
+              {t("settings.tools.defaultDensity")}
+              <button
+                type="button"
+                onClick={onOpenDensityHelp}
+                title={t("settings.tools.densityHelp.open")}
+                aria-label={t("settings.tools.densityHelp.open")}
+                className="flex size-6 items-center justify-center rounded-md text-text-muted hover:bg-bg-input touch:size-11"
+              >
+                <CircleHelp size={13} />
+              </button>
+            </span>
+          )}
+          hint={t(`settings.tools.densitySummary.${value.defaultDensity}`)}
+          control={(
+            <Segmented
+              label={t("settings.tools.defaultDensity")}
+              value={value.defaultDensity}
+              onChange={(defaultDensity) => onChange({ ...value, defaultDensity })}
+              options={(["compact", "standard", "detailed"] as ContentDensity[]).map((density) => ({
+                value: density,
+                label: t(`settings.tools.density.${density}`),
+              }))}
+            />
+          )}
         />
-      </div>
-
-      <div className="flex min-h-12 items-center justify-between gap-4 border-b border-border-light py-2">
-        <div>
-          <p className="text-caption font-medium text-text-primary">{t("settings.tools.exampleCount")}</p>
-          <p className="text-caption text-text-muted">{t("settings.tools.exampleCountHint")}</p>
-        </div>
-        <Select
-          className={ROW_CONTROL_WIDTH_CARD}
-          value={String(value.exampleCount)}
-          onChange={(count) => onChange({ ...value, exampleCount: Number(count) })}
-          options={[0, 1, 2, 3].map((count) => ({ value: String(count), label: String(count) }))}
+        <Row
+          title={t("settings.tools.cardWidth")}
+          hint={t("settings.tools.cardWidthHint")}
+          control={(
+            <Select
+              className={ROW_CONTROL_WIDTH}
+              value={value.widthMode}
+              onChange={(widthMode) => onChange({ ...value, widthMode: widthMode as CardWidthMode })}
+              options={[
+                { value: "auto", label: t("settings.tools.width.auto") },
+                { value: "compact", label: t("settings.tools.width.compact") },
+                { value: "wide", label: t("settings.tools.width.wide") },
+              ]}
+            />
+          )}
         />
-      </div>
-
-      {kind === "passage" && (
-        <div className="flex min-h-12 items-center justify-between gap-4 border-b border-border-light py-2">
-          <div>
-            <p className="text-caption font-medium text-text-primary">{t("settings.tools.keyTermCount")}</p>
-            <p className="text-caption text-text-muted">{t("settings.tools.keyTermCountHint")}</p>
-          </div>
-          <Select
-            className={ROW_CONTROL_WIDTH_CARD}
-            value={String(value.keyTermCount)}
-            onChange={(count) => onChange({ ...value, keyTermCount: Number(count) })}
-            options={Array.from({ length: 8 }, (_, index) => index + 1).map((count) => ({ value: String(count), label: String(count) }))}
+        <Row
+          title={t("settings.tools.exampleCount")}
+          hint={t("settings.tools.exampleCountHint")}
+          control={(
+            <Select
+              className={ROW_CONTROL_WIDTH}
+              value={String(value.exampleCount)}
+              onChange={(count) => onChange({ ...value, exampleCount: Number(count) })}
+              options={[0, 1, 2, 3].map((count) => ({ value: String(count), label: String(count) }))}
+            />
+          )}
+        />
+        {kind === "passage" && (
+          <Row
+            title={t("settings.tools.keyTermCount")}
+            hint={t("settings.tools.keyTermCountHint")}
+            control={(
+              <Select
+                className={ROW_CONTROL_WIDTH}
+                value={String(value.keyTermCount)}
+                onChange={(count) => onChange({ ...value, keyTermCount: Number(count) })}
+                options={Array.from({ length: 8 }, (_, index) => index + 1).map((count) => ({ value: String(count), label: String(count) }))}
+              />
+            )}
           />
-        </div>
-      )}
+        )}
+      </SettingsGroup>
 
-      <div className="pt-3">
-        <div className="flex items-center justify-between pb-1">
-          <h4 className="text-caption font-semibold uppercase tracking-[0.3px] text-text-muted">{t("settings.tools.modulesTitle")}</h4>
+      <section className="settings-group">
+        <div className="settings-group-label">
+          <h4>{t("settings.tools.modulesTitle")}</h4>
           <span className="text-caption text-text-muted">{t("settings.tools.modulesCount", { count: value.modules.filter((module) => module.enabled).length })}</span>
         </div>
+        <div className="settings-row !px-1.5 !py-0">
         {value.modules.length === 0 && !newModule ? (
           // A collapsed SortableList would read as an empty bordered box; the
           // empty state has to look like a row that is deliberately not there.
@@ -309,6 +309,7 @@ export default function CardDesignSettings({
             )}
           />
         )}
+        </div>
         <div className="mt-2 flex items-center justify-between gap-2">
           {!newModule && Object.keys(value.customModules).length < MAX_CUSTOM_CARD_MODULES ? (
             <button
@@ -337,7 +338,7 @@ export default function CardDesignSettings({
             {t("settings.presets.restore")}
           </Button>
         </div>
-      </div>
+      </section>
       <Presence>{pendingDelete && (
         <ConfirmDialog
           title={t(pendingDelete.confirmation.titleKey, { name: pendingDelete.confirmation.nameParam })}

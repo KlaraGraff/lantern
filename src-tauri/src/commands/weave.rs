@@ -537,9 +537,15 @@ mod tests {
         assert_eq!(calls.get(), 2);
     }
 
+    /// On by default since 2026-12-03, off once switched off.
     #[test]
-    fn the_job_is_off_until_switched_on() {
+    fn the_job_is_on_until_switched_off() {
         let (_dir, db) = setup();
+        assert!(crate::commands::auto_analysis::is_enabled(
+            &db.reader(),
+            JOB_ID
+        ));
+        crate::commands::auto_analysis::set_enabled_inner(&db, JOB_ID, false).unwrap();
         assert!(!crate::commands::auto_analysis::is_enabled(
             &db.reader(),
             JOB_ID
@@ -728,8 +734,8 @@ mod tests {
                 params![profile_id, label, env("LANTERN_E2E_AI_URL"), model],
             )
             .unwrap();
+            crate::commands::e2e_seed::skip_first_run_cards(&conn);
             for (key, value) in [
-                ("onboarding_state", "done"),
                 ("auto_analysis_enabled_weave", "true"),
                 ("ai_background_profile_id", profile_id),
             ] {

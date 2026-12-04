@@ -414,7 +414,7 @@ export default function FlashcardReview() {
           </div>
         ) : queue === null ? null : done ? (
           <div className="mx-auto max-w-[520px] py-10 text-center">
-            <CheckCircle2 size={34} className="mx-auto text-accent" />
+            <CheckCircle2 size={34} className="mx-auto text-accent-text" />
             <h2 className="mt-3 text-subhead font-semibold text-text-primary">{t("vocab.reviewComplete")}</h2>
             <p className="mt-2 text-body text-text-secondary">{t("vocab.reviewCompleteSub")}</p>
             <Button className="mt-6" variant="primary" size="md" onClick={goBack}>{t("common.back")}</Button>

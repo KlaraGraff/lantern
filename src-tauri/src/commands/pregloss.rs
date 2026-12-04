@@ -571,11 +571,24 @@ mod tests {
         assert_eq!(calls.get(), 2);
     }
 
+    /// On for a reader who never touched the switch (2026-12-03, reversing
+    /// 2026-11-30's "off"), off once they write "false".
     #[test]
-    fn the_job_is_off_until_registered_and_switched_on() {
+    fn the_job_is_on_until_switched_off() {
         let (_dir, db) = setup();
-        let conn = db.reader();
-        assert!(!crate::commands::auto_analysis::is_enabled(&conn, JOB_ID));
+        assert!(crate::commands::auto_analysis::is_enabled(
+            &db.reader(),
+            JOB_ID
+        ));
+        assert!(crate::commands::auto_analysis::is_enabled(
+            &db.reader(),
+            crate::commands::sentence_gloss::JOB_ID
+        ));
+        crate::commands::auto_analysis::set_enabled_inner(&db, JOB_ID, false).unwrap();
+        assert!(!crate::commands::auto_analysis::is_enabled(
+            &db.reader(),
+            JOB_ID
+        ));
     }
 
     /// Seeds the app's data dir for the real-app pregloss check
@@ -625,8 +638,8 @@ mod tests {
                 params![profile_id, label, env("LANTERN_E2E_AI_URL"), model],
             )
             .unwrap();
+            crate::commands::e2e_seed::skip_first_run_cards(&conn);
             for (key, value) in [
-                ("onboarding_state", "done"),
                 ("auto_analysis_enabled_pregloss", "true"),
                 ("auto_analysis_enabled_sentence_gloss", "true"),
                 ("language", "zh"),
