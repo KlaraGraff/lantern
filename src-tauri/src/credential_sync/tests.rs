@@ -64,6 +64,10 @@ impl Device {
     }
 
     fn sync(&self, store: &FakeStore) -> Outcome {
+        // Edits are dated when a pass first sees them, in milliseconds; two
+        // passes in the same millisecond would tie and fall to the device
+        // id, so the order the test wrote would not decide.
+        std::thread::sleep(std::time::Duration::from_millis(2));
         reconcile(&self.db, &self.secrets, store, &self.id).unwrap()
     }
 
