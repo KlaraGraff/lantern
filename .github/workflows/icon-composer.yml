@@ -3,13 +3,26 @@ name: Icon Composer render
 # Renders src-tauri/icons/AppIcon.icon with Apple's own tools (ictool from
 # Icon Composer, actool from Xcode), so what we look at is what the system
 # draws, not a mock-up.
+#
+# It also guards src-tauri/icons/Assets.car, the compiled copy the macOS bundle
+# ships: `compiled` recompiles the document and compares, `bundle` puts the
+# catalog and the .icns in a bare .app and asks macOS 26 and macOS 15 what they
+# show (15 cannot read the catalog and must fall back to the .icns).
 
 on:
   workflow_dispatch:
+    inputs:
+      print_car:
+        description: Print the freshly compiled Assets.car into the log (gzip, base64), to commit it
+        type: boolean
+        default: false
   pull_request:
     paths:
       - .github/workflows/icon-composer.yml
       - src-tauri/icons/AppIcon.icon/**
+      - src-tauri/icons/Assets.car
+      - src-tauri/icons/Assets.car.json
+      - .github/scripts/system-icon.swift
 
 permissions:
   contents: read
@@ -78,6 +91,26 @@ jobs:
           test -f "$TMP/out/Assets.car"
           xcrun assetutil --info "$TMP/out/Assets.car" | grep -E '"(Name|AssetType|Appearance)"' | sort | uniq -c
           cat "$TMP/out/info.plist"
+      - name: The committed Assets.car is this document, compiled
+        run: |
+          set -euo pipefail
+          FRESH="$RUNNER_TEMP/actool/out/Assets.car"; MINE=src-tauri/icons/Assets.car
+          # What is in a catalog, without the fields that record when and with
+          # which tool build it was made.
+          shape() { xcrun assetutil --info "$1" | jq -S '[.[] | select(.AssetType != null) | {AssetType, Name, RenditionName, Appearance, Idiom, Scale, PixelWidth, PixelHeight, Encoding, Opaque}] | sort_by(.AssetType, .Name, .RenditionName, .Appearance, .Scale)'; }
+          shape "$FRESH" > "$RUNNER_TEMP/fresh.json"; shape "$MINE" > "$RUNNER_TEMP/mine.json"
+          echo "entries: fresh $(jq length "$RUNNER_TEMP/fresh.json"), committed $(jq length "$RUNNER_TEMP/mine.json")"
+          test "$(jq length "$RUNNER_TEMP/mine.json")" -gt 0
+          if cmp -s "$FRESH" "$MINE"; then echo "byte-identical to a fresh compile"; else echo "::notice::not byte-identical to a fresh compile (actool output varies); comparing contents"; fi
+          diff -u "$RUNNER_TEMP/mine.json" "$RUNNER_TEMP/fresh.json" || {
+            echo "::error::src-tauri/icons/Assets.car does not hold what AppIcon.icon compiles to. Recompile: run this workflow by hand with print_car, commit the file, then node scripts/check-app-icons.mjs --record-car"
+            exit 1
+          }
+      - name: Print the compiled catalog
+        if: ${{ inputs.print_car }}
+        run: |
+          shasum -a 256 "$RUNNER_TEMP/actool/out/Assets.car"
+          echo "BEGIN-CAR"; gzip -9 -c "$RUNNER_TEMP/actool/out/Assets.car" | base64 -b 120; echo "END-CAR"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -87,3 +120,58 @@ jobs:
       - name: Fail if any render failed
         run: test "$RENDER_FAIL" = "0"
 
+  bundle:
+    name: ${{ matrix.os }} shows the icon of a bundle with both files
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+    steps:
+      - uses: actions/checkout@v4
+      - name: A bare .app with the catalog and the .icns
+        run: |
+          set -euo pipefail
+          sw_vers
+          APP="$RUNNER_TEMP/Probe $RANDOM.app"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp src-tauri/icons/icon.icns src-tauri/icons/Assets.car "$APP/Contents/Resources/"
+          printf '#!/bin/sh\nexit 0\n' > "$APP/Contents/MacOS/probe"; chmod +x "$APP/Contents/MacOS/probe"
+          NAME="$(xcrun assetutil --info src-tauri/icons/Assets.car | jq -r '[.[] | select(.AssetType == "Icon Image")][0].Name')"
+          echo "icon name in the catalog: $NAME"; test -n "$NAME" && test "$NAME" != null
+          # The keys tauri-bundler writes: CFBundleIconName for the catalog,
+          # CFBundleIconFile as the fallback.
+          cat > "$APP/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>probe</string>
+            <key>CFBundleIdentifier</key><string>app.lantern.iconprobe.r$RANDOM</string>
+            <key>CFBundleName</key><string>Probe</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleIconFile</key><string>icon.icns</string>
+            <key>CFBundleIconName</key><string>$NAME</string>
+          </dict></plist>
+          PLIST
+          plutil -lint "$APP/Contents/Info.plist"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+      - name: Ask the system to draw it
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/system-icon"; mkdir -p "$OUT"
+          swift .github/scripts/system-icon.swift "$APP" src-tauri/icons/icon.icns "$OUT" | tee "$OUT/diff.txt"
+          for px in 512 128; do
+            sips -Z 256 "$OUT/system-$px.png" --out "$OUT/small-$px.png" >/dev/null
+            echo "BEGIN-PNG ${{ matrix.os }}-system-$px.png"; base64 -b 120 -i "$OUT/small-$px.png"; echo "END-PNG ${{ matrix.os }}-system-$px.png"
+          done
+          D="$(awk '$2 == 512 { print $3 }' "$OUT/diff.txt")"
+          # The generic "application" icon is nowhere near ours; ours drawn by
+          # the system is ours, give or take the system's own mask and glass.
+          if [ "${{ matrix.os }}" = macos-15 ]; then LIMIT=6; else LIMIT=40; fi
+          echo "512 px differs from the .icns by $D (limit $LIMIT)"
+          awk -v d="$D" -v l="$LIMIT" 'BEGIN { exit !(d <= l) }' || { echo "::error::the system does not show our icon for this bundle"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: system-icon-${{ matrix.os }}
+          path: ${{ runner.temp }}/system-icon

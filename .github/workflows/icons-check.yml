@@ -18,6 +18,7 @@ on:
       - src-tauri/icons/**
       - src-tauri/gen/apple/Assets.xcassets/**
       - src-tauri/tauri.conf.json
+      - src-tauri/tauri.macos.conf.json
       - public/app-icon*.png
 
 permissions:
@@ -117,7 +118,7 @@ jobs:
         # No updater archive: it needs the release signing key, and this check
         # only looks at the .app.
         run: npx tauri build --debug --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
-      - name: The bundle holds our .icns
+      - name: The bundle holds our .icns and our Assets.car
         run: |
           set -euo pipefail
           APP="$(find src-tauri/target/debug/bundle/macos -maxdepth 1 -name '*.app' | head -1)"
@@ -127,6 +128,13 @@ jobs:
           case "$ICNS" in *.icns) ;; *) ICNS="$ICNS.icns" ;; esac
           cmp "$APP/Contents/Resources/$ICNS" src-tauri/icons/icon.icns
           echo "CFBundleIconFile $ICNS is byte-identical to src-tauri/icons/icon.icns"
+          # macOS 26 draws from the compiled catalog instead; the .icns stays
+          # as what older systems fall back to.
+          cmp "$APP/Contents/Resources/Assets.car" src-tauri/icons/Assets.car
+          NAME="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' "$PLIST")"
+          WANT="$(xcrun assetutil --info src-tauri/icons/Assets.car | python3 -c 'import json,sys; print(next(e["Name"] for e in json.load(sys.stdin) if e.get("AssetType") == "Icon Image"))')"
+          test "$NAME" = "$WANT"
+          echo "Assets.car is byte-identical to src-tauri/icons/Assets.car, CFBundleIconName is $NAME"
       - name: Ask the system to draw the app's icon
         run: |
           set -euo pipefail
