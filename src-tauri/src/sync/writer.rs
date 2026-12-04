@@ -143,6 +143,12 @@ impl Drop for TransitionGuard<'_> {
     }
 }
 
+/// Called after the flush worker publishes a batch of events.
+pub type OnPublished = Arc<dyn Fn() + Send + Sync>;
+
+#[derive(Default)]
+struct PublishHook(Arc<Mutex<Option<OnPublished>>>);
+
 pub struct SyncWriter {
     /// UUID of this device. Stamped into LWW row writes via the closure
     /// (callers read it from `self_device()` and pass to the SQL UPDATE).
@@ -183,6 +189,9 @@ pub struct SyncWriter {
     /// worker coalesces a burst of signals into a single drain. Mirrors
     /// `cover_tx`'s lifecycle (set on boot/enable, cleared on disable).
     flush_tx: Mutex<Option<mpsc::Sender<()>>>,
+    /// Called after the flush worker appended events to the log: the
+    /// cloud-drive transfer uses it to send them up soon (`sync::remote`).
+    on_published: PublishHook,
     transition_gate: TransitionGate,
     /// Optional local lock file shared by the desktop process and MCP
     /// subprocesses. This must stay under the local application directory,
@@ -201,6 +210,7 @@ impl SyncWriter {
             flush_inline_for_tests: AtomicBool::new(false),
             cover_tx: Mutex::new(None),
             flush_tx: Mutex::new(None),
+            on_published: PublishHook::default(),
             transition_gate: TransitionGate::default(),
             process_lock_path: Mutex::new(None),
         }
@@ -377,7 +387,13 @@ impl SyncWriter {
     /// cover-writer), the captured `log` is always the live one. The
     /// worker exits when its sender is dropped (`set_flush_tx(None)` on
     /// disable, or replacement on re-enable) — `recv` then returns `Err`.
+    /// Set (or clear) what runs after the flush worker published events.
+    pub fn set_on_published(&self, hook: Option<OnPublished>) {
+        *self.on_published.0.lock().unwrap_or_else(|e| e.into_inner()) = hook;
+    }
+
     pub fn spawn_flush_worker(&self, db: Db, log: Arc<EventLog>) {
+        let on_published = Arc::clone(&self.on_published.0);
         let (tx, rx) = mpsc::channel::<()>();
         std::thread::Builder::new()
             .name("sync-flush".into())
@@ -404,9 +420,15 @@ impl SyncWriter {
                     let _permit = crate::lifecycle::gate().permit();
                     match replay::flush_outbox(&db, &log) {
                         Ok(0) => {}
-                        Ok(n) => log::debug!(
-                            "sync: flush worker drained {n} event(s) ({coalesced} signal(s) coalesced)"
-                        ),
+                        Ok(n) => {
+                            log::debug!(
+                                "sync: flush worker drained {n} event(s) ({coalesced} signal(s) coalesced)"
+                            );
+                            let hook = on_published.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                            if let Some(hook) = hook {
+                                hook();
+                            }
+                        }
                         Err(e) => log::warn!("sync: flush worker drain failed: {e}"),
                     }
                 }

@@ -28,6 +28,55 @@ pub struct SyncSettings {
     pub enabled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data_dir: Option<String>,
+    /// How the folder reaches other devices. Absent: iCloud Drive (every
+    /// marker written before the cloud-drive channel). `"webdav"`: an
+    /// ordinary local folder that `sync::remote` carries to a WebDAV drive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
+}
+
+/// [`SyncSettings::method`] for the cloud-drive channel.
+pub const METHOD_WEBDAV: &str = "webdav";
+
+/// The local folder a cloud-drive device syncs through: fixed, inside the
+/// app's own data folder, laid out like the iCloud one.
+pub fn webdav_data_dir(local_dir: &Path) -> PathBuf {
+    local_dir.join("cloud-sync")
+}
+
+/// Whether the recorded sync channel is the cloud drive.
+pub fn is_webdav(local_dir: &Path) -> bool {
+    read_sync_settings(local_dir).is_some_and(|s| s.method.as_deref() == Some(METHOD_WEBDAV))
+}
+
+/// The folder sync reads and writes this launch, whichever channel carries
+/// it: the recorded iCloud folder when it is still usable, or the cloud-drive
+/// folder when that is the recorded channel. The cloud-drive folder is only
+/// accepted at its fixed place, so an edited marker cannot point sync
+/// anywhere else.
+pub fn recorded_usable_sync_dir(local_dir: &Path) -> Option<PathBuf> {
+    if is_webdav(local_dir) {
+        let expected = webdav_data_dir(local_dir);
+        return recorded_data_dir(local_dir)
+            .filter(|dir| dir == &expected)
+            .filter(|dir| is_writable_dir(dir));
+    }
+    recorded_usable_icloud_dir(local_dir)
+}
+
+/// Record the cloud-drive folder as the sync folder (not yet enabled).
+pub fn set_webdav_dir(local_dir: &Path) -> AppResult<PathBuf> {
+    let dir = webdav_data_dir(local_dir);
+    fs::create_dir_all(&dir)?;
+    write_settings(
+        local_dir,
+        &SyncSettings {
+            enabled: read_sync_settings(local_dir).is_some_and(|s| s.enabled),
+            data_dir: Some(dir.to_string_lossy().into_owned()),
+            method: Some(METHOD_WEBDAV.to_string()),
+        },
+    )?;
+    Ok(dir)
 }
 
 pub fn sync_settings_path(local_dir: &Path) -> PathBuf {
@@ -227,6 +276,7 @@ pub fn set_shared_dir(local_dir: &Path, data_dir: &Path) -> AppResult<()> {
     let settings = SyncSettings {
         enabled: existing.is_some_and(|settings| settings.enabled),
         data_dir: Some(data_dir.to_string_lossy().into_owned()),
+        method: None,
     };
     write_settings(local_dir, &settings)
 }
@@ -263,6 +313,46 @@ pub fn remove_sync_settings(local_dir: &Path) -> AppResult<()> {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn cloud_drive_folder_is_fixed_and_keeps_its_method() {
+        let local = TempDir::new().unwrap();
+        assert!(!is_webdav(local.path()));
+        let dir = set_webdav_dir(local.path()).unwrap();
+        assert_eq!(dir, webdav_data_dir(local.path()));
+        assert!(dir.is_dir());
+        assert!(is_webdav(local.path()));
+        assert!(!is_sync_enabled(local.path()));
+        // Turning sync on keeps the channel.
+        set_sync_enabled(local.path(), true).unwrap();
+        assert!(is_webdav(local.path()));
+        assert_eq!(recorded_usable_sync_dir(local.path()), Some(dir));
+    }
+
+    #[test]
+    fn cloud_drive_marker_cannot_point_elsewhere() {
+        let local = TempDir::new().unwrap();
+        let other = TempDir::new().unwrap();
+        write_settings(
+            local.path(),
+            &SyncSettings {
+                enabled: true,
+                data_dir: Some(other.path().to_string_lossy().into_owned()),
+                method: Some(METHOD_WEBDAV.into()),
+            },
+        )
+        .unwrap();
+        assert_eq!(recorded_usable_sync_dir(local.path()), None);
+    }
+
+    #[test]
+    fn markers_without_a_method_stay_icloud() {
+        let local = TempDir::new().unwrap();
+        fs::write(sync_settings_path(local.path()), br#"{"enabled":true,"data_dir":"/x"}"#).unwrap();
+        assert!(!is_webdav(local.path()));
+        let written = serde_json::to_string(&read_sync_settings(local.path()).unwrap()).unwrap();
+        assert!(!written.contains("method"), "{written}");
+    }
 
     #[test]
     fn not_enabled_by_default() {

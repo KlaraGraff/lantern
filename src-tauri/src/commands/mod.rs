@@ -46,6 +46,7 @@ pub mod ocr;
 pub mod sentence_gloss;
 pub mod settings;
 pub mod speech;
+pub mod remote_sync;
 pub mod sync;
 pub mod transfer;
 pub mod translation;

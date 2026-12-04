@@ -87,10 +87,12 @@ test("iCloud sync is the macOS ↔ iOS pair, and nothing else", () => {
   // D-006 ships sync for macOS ↔ iOS; D-007 puts Windows out of scope. The
   // desktop capability set must not hand it to Windows just for being a desktop,
   // and the mobile set must not withhold it from iOS just for being mobile.
-  // Windows and Android stay `none` until the WebDAV channel exists.
+  // Windows syncs through a WebDAV cloud drive instead; Android joins it once
+  // its build proves the channel there.
   assert.equal(capabilitiesFor("macos").syncMethod, "icloud");
   assert.equal(capabilitiesFor("ios").syncMethod, "icloud");
-  for (const id of ["windows", "linux", "android", "unknown"] as PlatformId[]) {
+  assert.equal(capabilitiesFor("windows").syncMethod, "webdav");
+  for (const id of ["linux", "android", "unknown"] as PlatformId[]) {
     assert.equal(capabilitiesFor(id).syncMethod, "none", `syncMethod should be none on ${id}`);
   }
 });

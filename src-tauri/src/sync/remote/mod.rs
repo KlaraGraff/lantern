@@ -15,7 +15,7 @@
 
 // Until package 2 wires it into app start, nothing outside this module (and
 // not every handle method inside it) has a caller.
-#![allow(dead_code)]
+#![allow(dead_code)] // parts are wired by later packages
 
 pub mod paths;
 pub mod runner;
