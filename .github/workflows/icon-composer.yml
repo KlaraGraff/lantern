@@ -1,0 +1,80 @@
+name: Icon Composer render
+
+# Renders src-tauri/icons/AppIcon.icon with Apple's own tools (ictool from
+# Icon Composer, actool from Xcode), so what we look at is what the system
+# draws, not a mock-up.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/icon-composer.yml
+      - scripts/icon-composer-variants.mjs
+      - src-tauri/icons/AppIcon.icon/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: icon-composer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    name: Render with ictool and compile with actool
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the tools
+        run: |
+          set -uo pipefail
+          sw_vers; xcodebuild -version
+          ICTOOL="$(find /Applications/Xcode*.app -name ictool -type f 2>/dev/null | head -1)"
+          if [ -z "$ICTOOL" ]; then ICTOOL="$(find /Applications -maxdepth 6 -name 'ictool*' 2>/dev/null | head -1)"; fi
+          echo "ictool: $ICTOOL"
+          test -n "$ICTOOL"
+          echo "ICTOOL=$ICTOOL" >> "$GITHUB_ENV"
+          "$ICTOOL" --help 2>&1 | head -80 || true
+          xcrun actool --version --output-format=human-readable-text || true
+      - name: Render every variant
+        run: |
+          set -uo pipefail
+          OUT="$RUNNER_TEMP/render"; mkdir -p "$OUT"
+          node scripts/icon-composer-variants.mjs "$RUNNER_TEMP/variants"
+          fail=0
+          for icon in "$RUNNER_TEMP"/variants/*.icon; do
+            name="$(basename "$icon" .icon)"
+            for platform in macOS iOS; do
+              for rendition in Default Dark TintedLight TintedDark ClearLight ClearDark; do
+                "$ICTOOL" "$icon" --export-image --output-file "$OUT/$name-$platform-$rendition.png" \
+                  --platform "$platform" --rendition "$rendition" --width 512 --height 512 --scale 1 \
+                  || { echo "::warning::render failed: $name $platform $rendition"; fail=1; }
+              done
+            done
+            "$ICTOOL" "$icon" --export-image --output-file "$OUT/$name-macOS-Default-64.png" --platform macOS --rendition Default --width 64 --height 64 --scale 1 || true
+            "$ICTOOL" "$icon" --export-image --output-file "$OUT/$name-macOS-Default-32.png" --platform macOS --rendition Default --width 32 --height 32 --scale 1 || true
+          done
+          ls -l "$OUT" | head -100
+          echo "RENDER_FAIL=$fail" >> "$GITHUB_ENV"
+      - name: Compile the repo icon with actool
+        run: |
+          set -euo pipefail
+          TMP="$RUNNER_TEMP/actool"; mkdir -p "$TMP/out"
+          cp -R src-tauri/icons/AppIcon.icon "$TMP/Icon.icon"
+          xcrun actool "$TMP/Icon.icon" --compile "$TMP/out" --output-format human-readable-text --notices --warnings \
+            --output-partial-info-plist "$TMP/out/info.plist" --app-icon Icon --include-all-app-icons \
+            --enable-on-demand-resources NO --development-region en --target-device mac \
+            --minimum-deployment-target 26.0 --platform macosx
+          ls -l "$TMP/out"
+          test -f "$TMP/out/Assets.car"
+          xcrun assetutil --info "$TMP/out/Assets.car" | grep -E '"(Name|AssetType|Appearance)"' | sort | uniq -c
+          cat "$TMP/out/info.plist"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: icon-composer-render
+          path: ${{ runner.temp }}/render
+          if-no-files-found: warn
+      - name: Fail if any render failed
+        run: test "$RENDER_FAIL" = "0"
