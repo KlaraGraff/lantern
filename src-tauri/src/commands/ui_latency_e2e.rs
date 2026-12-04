@@ -32,15 +32,6 @@ fn e2e_ui_latency_seed() {
             )
             .unwrap();
     }
-    db.conn
-        .lock()
-        .unwrap()
-        .execute(
-            "INSERT INTO settings (key, value, updated_at, updated_by_device)
-             VALUES ('onboarding_state', 'done', 0, '')
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            [],
-        )
-        .unwrap();
+    crate::commands::e2e_seed::skip_first_run_cards(&db.conn.lock().unwrap());
     println!("e2e: seeded {count} books into {}", dir.display());
 }
