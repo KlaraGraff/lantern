@@ -297,8 +297,33 @@ async function run() {
   check("opening it brings the book down", fetched);
 
   // 3. Metered: Wi-Fi off, mobile data on.
-  shell("svc", "wifi", "disable");
+  // Mobile data first, so the cell network is up when Wi-Fi goes. The
+  // emulator's cell network sometimes does not come up at all ("Active
+  // default network: none"); the app then rightly reads "no network, not
+  // metered", yet still reaches the drive through `adb reverse`. So wait for
+  // the cell network to be the default, nudging the modem, before asking.
   shell("svc", "data", "enable");
+  await sleep(3000);
+  shell("svc", "wifi", "disable");
+  const defaultNetwork = () => (shell("dumpsys", "connectivity").match(/Active default network: (\S+)/) ?? [])[1] ?? "none";
+  const cell = await waitFor(
+    async () => {
+      if (defaultNetwork() !== "none") return true;
+      try {
+        adb("emu", "gsm", "data", "on");
+      } catch {
+        // Not every emulator console answers; the toggle below still helps.
+      }
+      shell("svc", "data", "disable");
+      await sleep(1000);
+      shell("svc", "data", "enable");
+      await sleep(5000);
+      return defaultNetwork() !== "none";
+    },
+    "the mobile data network",
+    90_000,
+  ).catch(() => false);
+  report.notes.mobileData = { up: cell, defaultNetwork: defaultNetwork() };
   const metered = await waitFor(async () => (await status())?.metered === true, "a metered connection", 45_000).catch(() => false);
   check("reports mobile data as metered", metered, { metered: (await status())?.metered });
   if (!metered) {
