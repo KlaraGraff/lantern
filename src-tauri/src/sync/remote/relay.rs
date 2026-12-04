@@ -61,6 +61,14 @@ pub struct RelayCandidate {
     pub platform: String,
     /// Unix millis of the heartbeat.
     pub last_seen: i64,
+    /// It was relaying when it wrote this. A device elected while none of
+    /// the others is relaying starts at once.
+    #[serde(default = "assume_relaying")]
+    pub active: bool,
+}
+
+fn assume_relaying() -> bool {
+    true
 }
 
 impl RelayCandidate {
@@ -179,17 +187,17 @@ impl Election {
         let winner = if winner.device_uuid != me.device_uuid {
             self.elected_since = None;
             winner
-        } else if self.active || fresh.is_empty() {
-            me.clone()
-        } else {
-            // Another device may be relaying: give it time to hear of this
-            // one and stop.
+        } else if let (false, Some(relaying)) = (self.active, fresh.iter().filter(|c| c.active).min_by(|a, b| a.rank().cmp(&b.rank()))) {
+            // Another device is relaying: give it time to hear of this one
+            // and stop.
             let since = *self.elected_since.get_or_insert(now_ms);
             if now_ms - since >= RELAY_HANDOVER_MS {
                 me.clone()
             } else {
-                fresh.iter().min_by(|a, b| a.rank().cmp(&b.rank())).cloned().unwrap_or_else(|| me.clone())
+                relaying.clone()
             }
+        } else {
+            me.clone()
         };
         self.active = winner.device_uuid == me.device_uuid;
         if self.active {
@@ -295,6 +303,7 @@ mod tests {
             name: id.to_string(),
             platform: platform.to_string(),
             last_seen,
+            active: true,
         }
     }
 
@@ -337,6 +346,17 @@ mod tests {
         let mut phone_side = Election::default();
         assert_eq!(phone_side.decide(&[], &phone, NOW), phone);
         assert_eq!(phone_side.decide(std::slice::from_ref(&mac), &phone, NOW), mac);
+    }
+
+    #[test]
+    fn a_device_elected_while_the_others_stand_by_starts_at_once() {
+        let standby = RelayCandidate { active: false, ..candidate("00000000-0000-4000-8000-000000000001", "ios", NOW) };
+        let mac = candidate("00000000-0000-4000-8000-00000000000a", "macos", NOW);
+        assert_eq!(Election::default().decide(std::slice::from_ref(&standby), &mac, NOW), mac);
+        // A heartbeat from before the field counts as relaying.
+        let old: RelayCandidate =
+            serde_json::from_str(r#"{"device_uuid":"d","name":"n","platform":"ios","last_seen":1}"#).unwrap();
+        assert!(old.active);
     }
 
     #[test]

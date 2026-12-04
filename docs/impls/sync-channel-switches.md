@@ -109,9 +109,11 @@ Rules (transfer.rs, "Relay")
   - Home is iCloud for a device with a heartbeat in the iCloud folder; otherwise its
     manifest says: `moved_to` → drive; `via` (`"icloud"` / `"webdav"`, written by every
     device from the folder it writes to, `peers::folder_via`; both on writes `"icloud"`);
-    no `via` (older versions) → by platform, Apple = iCloud. The manifest here is read, or
-    the drive's when there is none here. Home unknown (manifest evicted, unreadable, or
-    nowhere) → the device's files are left alone.
+    no `via` (older versions) → by platform, Apple = iCloud. The manifest here is read, and
+    the drive's when there is none here or it changed since the two were in step (a device
+    that just joined iCloud sends its new manifest up before iCloud brings it here). Home
+    unknown (a manifest evicted or unreadable, none anywhere, or the two disagreeing) → the
+    device's files are left alone that pass.
   - iCloud home: up to the drive only, when the iCloud copy has got further. Never written
     into the iCloud folder, also when iCloud has not brought this device the owner's latest
     yet; it is carried once it has.
@@ -138,9 +140,10 @@ Who relays
   then the lowest id. The others stand by: their passes touch nothing on the drive and
   the drive block says "由「X」在 iCloud 和网盘之间转送改动". A quiet relay is replaced
   after 30 min and takes over again when back (`relay::Election`).
-- Handover: a device elected while another heartbeat is fresh waits 3 min
-  (`RELAY_HANDOVER_MS`) before relaying, so the current relay hears of it through iCloud and
-  stops first. A heartbeat is fresh by its own time, or because this device saw its
+- Handover: each heartbeat says whether its device is relaying (`active`; rewritten as soon
+  as that changes). A device elected while another fresh heartbeat says it is relaying waits
+  3 min (`RELAY_HANDOVER_MS`), so the current relay hears of it through iCloud and stops
+  first; with the others standing by it starts at once. A heartbeat is fresh by its own time, or because this device saw its
   `last_seen` change within the last 30 min (clocks that disagree by more than that).
   A short overlap is still possible (a pass already running); since both only carry a drive
   device's newer copy into iCloud, the worst case is an older copy for a pass, corrected

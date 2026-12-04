@@ -327,8 +327,9 @@ pub struct Transfer<S: RemoteStore> {
     /// The user chose this device's copies: the next pass overwrites own
     /// files on the drive whatever version they are in.
     take_over_pending: bool,
-    /// Relay mode: when this device last wrote its heartbeat (unix millis).
-    heartbeat_at: Option<i64>,
+    /// Relay mode: when this device last wrote its heartbeat (unix millis),
+    /// and whether it said it was relaying.
+    heartbeat_at: Option<(i64, bool)>,
     /// Relay mode: who relays, pass after pass.
     election: relay::Election,
     /// Relay mode: [`PassReport::removed_here`] paths, reported on every pass
@@ -367,25 +368,30 @@ impl<S: RemoteStore> Transfer<S> {
         self.take_over_pending = true;
     }
 
-    /// Relay mode: write the heartbeat when due and say who relays, with the
-    /// ids of the devices that have a heartbeat in the iCloud folder.
+    /// Relay mode: say who relays, with the ids of the devices that have a
+    /// heartbeat in the iCloud folder, and write this device's heartbeat when
+    /// due or when its role changed.
     fn relay_role(&mut self, relay: &RelayConfig, now_ms: i64) -> (RelayRole, BTreeSet<String>) {
-        let me = RelayCandidate {
+        let mut me = RelayCandidate {
             device_uuid: self.config.device_uuid.to_string(),
             name: relay.name.clone(),
             platform: relay.platform.clone(),
             last_seen: now_ms,
+            active: false,
         };
-        if self.heartbeat_at.is_none_or(|at| now_ms - at >= relay::RELAY_HEARTBEAT_MS) {
+        let candidates = relay::read_candidates(&self.config.data_dir);
+        let mut with_heartbeat: BTreeSet<String> = candidates.iter().map(|c| c.device_uuid.clone()).collect();
+        with_heartbeat.remove(&me.device_uuid);
+        let winner = self.election.decide(&candidates, &me, now_ms);
+        me.active = winner.device_uuid == me.device_uuid;
+        let due = self.heartbeat_at.is_none_or(|(at, active)| active != me.active || now_ms - at >= relay::RELAY_HEARTBEAT_MS);
+        if due {
             match relay::write_heartbeat(&self.config.data_dir, &me) {
-                Ok(()) => self.heartbeat_at = Some(now_ms),
+                Ok(()) => self.heartbeat_at = Some((now_ms, me.active)),
                 Err(e) => log::warn!("[sync/remote] could not write the relay heartbeat: {e}"),
             }
         }
-        let candidates = relay::read_candidates(&self.config.data_dir);
-        let with_heartbeat = candidates.iter().map(|c| c.device_uuid.clone()).collect();
-        let winner = self.election.decide(&candidates, &me, now_ms);
-        let role = if winner.device_uuid == me.device_uuid {
+        let role = if me.active {
             RelayRole::Active
         } else {
             RelayRole::Standby { device_uuid: winner.device_uuid, name: winner.name }
@@ -394,10 +400,13 @@ impl<S: RemoteStore> Transfer<S> {
     }
 
     /// Relay mode: the home of each other device with a file in `paths`.
-    /// A heartbeat in the iCloud folder means iCloud; otherwise the manifest
-    /// here says, or the one on the drive when there is none here. A device
-    /// whose home cannot be told (manifest evicted or unreadable, or none
-    /// anywhere) is left out, and its files are left alone this pass.
+    /// A heartbeat in the iCloud folder means iCloud; otherwise its manifests
+    /// say: the one here, and the one on the drive when there is none here or
+    /// the drive's changed since they were in step (a device that just joined
+    /// iCloud sends its new manifest up before iCloud brings it here). A
+    /// device whose home cannot be told (a manifest evicted or unreadable,
+    /// none anywhere, or the two disagreeing) is left out, and its files are
+    /// left alone this pass.
     async fn homes(
         &self,
         paths: &BTreeSet<String>,
@@ -420,25 +429,45 @@ impl<S: RemoteStore> Transfer<S> {
                 continue;
             }
             let manifest = format!("devices/{id}.json");
-            let home = if evicted.contains(&manifest) {
-                None
-            } else if local.contains_key(&manifest) {
-                read_device_file(&self.config.data_dir.join(&manifest), FileKind::Manifest)?
+            if evicted.contains(&manifest) {
+                continue;
+            }
+            let here = match local.contains_key(&manifest) {
+                true => match read_device_file(&self.config.data_dir.join(&manifest), FileKind::Manifest)?
                     .and_then(|(bytes, _)| relay::home_from_manifest(&bytes))
-            } else if let Some((_, entry)) = remote.get(&manifest) {
-                let mut sink = MemorySink::default();
-                let fingerprint = entry.fingerprint();
-                match self
-                    .store
-                    .get(&manifest, 0, Some(&fingerprint), FileKind::Manifest.max_bytes(), &mut sink)
-                    .await
                 {
-                    Ok(_) => relay::home_from_manifest(&sink.bytes),
-                    Err(RemoteError::NotFound | RemoteError::Precondition(_) | RemoteError::TooLarge { .. }) => None,
-                    Err(error) => return Err(error),
+                    Some(home) => Some(home),
+                    None => continue,
+                },
+                false => None,
+            };
+            let drive_changed = remote.get(&manifest).filter(|(_, entry)| {
+                here.is_none()
+                    || self.state.state.synced.get(&manifest).map(|s| s.remote.as_str()) != Some(entry.fingerprint().as_str())
+            });
+            let there = match drive_changed {
+                Some((_, entry)) => {
+                    let mut sink = MemorySink::default();
+                    let fingerprint = entry.fingerprint();
+                    match self
+                        .store
+                        .get(&manifest, 0, Some(&fingerprint), FileKind::Manifest.max_bytes(), &mut sink)
+                        .await
+                    {
+                        Ok(_) => match relay::home_from_manifest(&sink.bytes) {
+                            Some(home) => Some(home),
+                            None => continue,
+                        },
+                        Err(RemoteError::NotFound | RemoteError::Precondition(_) | RemoteError::TooLarge { .. }) => continue,
+                        Err(error) => return Err(error),
+                    }
                 }
-            } else {
-                None
+                None => None,
+            };
+            let home = match (here, there) {
+                (Some(a), Some(b)) if a != b => None,
+                (Some(home), _) | (None, Some(home)) => Some(home),
+                (None, None) => None,
             };
             if let Some(home) = home {
                 homes.insert(id, home);
