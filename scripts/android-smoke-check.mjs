@@ -144,7 +144,13 @@ function HELPERS() {
   const s = (window.__smoke ??= { errors: [] });
   if (!s.listening) {
     s.listening = true;
-    addEventListener("error", (event) => s.errors.push(String(event.message ?? event.error).slice(0, 300)));
+    addEventListener("error", (event) => {
+      const message = String(event.message ?? event.error);
+      // The spec's notice that a ResizeObserver callback resized something
+      // again within the frame; delivered next frame, not an error in the app.
+      if (/^ResizeObserver loop/.test(message)) return;
+      s.errors.push(`${message.slice(0, 300)} @ ${String(event.filename ?? "").split("/").pop()}:${event.lineno ?? "?"}`);
+    });
     addEventListener("unhandledrejection", (event) => s.errors.push(`unhandled: ${String(event.reason?.message ?? event.reason).slice(0, 300)}`));
   }
   s.invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);

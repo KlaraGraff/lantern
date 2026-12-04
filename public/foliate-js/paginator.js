@@ -361,6 +361,14 @@ class View {
     }
     render(layout) {
         if (!layout) return
+        // Lantern: a resize can land while the section is still loading, when
+        // the iframe's document has a root but no body yet (seen on Android
+        // WebView: "Cannot destructure property 'style' of 'el' as it is
+        // null"). Keep the layout; load() renders once the body is there.
+        if (!this.document?.body) {
+            this.#layout = layout
+            return
+        }
         this.#column = layout.flow !== 'scrolled'
         this.#layout = layout
         if (this.#column) this.columnize(layout)
