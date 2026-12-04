@@ -10,7 +10,7 @@ import {
 // D-016's frontend half of the tri-state gate: `isCellularConsentError` is
 // the predicate every catch site uses to decide "was this refusal the
 // cellular-consent one, or something else". Mirrors the Rust-side coverage
-// in `src-tauri/src/icloud/cellular.rs` (`icloud::cellular::decide`), which
+// in `src-tauri/src/platform/icloud/cellular.rs` (`icloud::cellular::decide`), which
 // tests the same tri-state on the backend.
 
 test("recognises the bare error code", () => {

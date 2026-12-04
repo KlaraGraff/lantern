@@ -72,7 +72,7 @@ export default function InjectionPreviewBlock({ preview, enabled }: InjectionPre
               English on purpose — the model reads it, the reader normally
               never does. Saying so here keeps the block from looking like a
               language bug. */}
-          <p className="mt-1.5 text-caption leading-[1.6] text-text-placeholder">
+          <p className="mt-1.5 text-caption leading-[1.6] text-text-muted">
             {t("profile.injection.scaffoldingNote")}
           </p>
         </>

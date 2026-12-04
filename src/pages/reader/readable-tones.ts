@@ -5,6 +5,7 @@ import { contrast, mix } from "../../components/reader-settings.ts";
  * tint sits a shade off the paper it floats over.
  */
 const READABLE = 4.6;
+const ON_ACCENT_INK = "#151311";
 const TEXT_TONES = ["--color-text-secondary", "--color-text-muted", "--color-accent-text"] as const;
 const GROUNDS = ["--color-bg-page", "--color-bg-surface", "--color-bg-muted", "--color-bg-input", "--color-accent-bg"] as const;
 
@@ -36,6 +37,13 @@ export function readableTones(vars: Record<string, string>): Record<string, stri
       tone = mix(ink, start, step * 5);
     }
     out[name] = tone;
+  }
+  // Text on the accent fill: white or the ink, whichever reads on this theme's
+  // accent. A custom theme keeps the light sheet's amber on any paper, so the
+  // scheme's own choice (ink on a dark paper) would not do.
+  if (vars["--color-accent"]) {
+    const fill = opaque(vars["--color-accent"], paper);
+    out["--color-on-accent"] = contrast("#FFFFFF", fill) >= contrast(ON_ACCENT_INK, fill) ? "#FFFFFF" : ON_ACCENT_INK;
   }
   return out;
 }

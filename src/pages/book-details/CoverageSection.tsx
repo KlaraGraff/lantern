@@ -228,7 +228,7 @@ function CoverageBody({
             <button
               type="button"
               onClick={onStartReading}
-              className="h-8 rounded-full bg-accent px-3 text-caption font-medium text-white touch:h-11 touch:px-4 touch:text-body"
+              className="h-8 rounded-full bg-accent px-3 text-caption font-medium text-on-accent touch:h-11 touch:px-4 touch:text-body"
             >
               {t("bookCoverage.empty.start")}
             </button>

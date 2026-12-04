@@ -71,6 +71,7 @@ export default function NavRail({ activeFilter, onFilterChange, dueForReviewCoun
           <button
             key={filter}
             type="button"
+            data-nav-filter={filter}
             aria-current={current ? "page" : undefined}
             aria-label={badge !== null ? `${label} · ${t("sidebar.dueForReviewBadge", { count: badge })}` : undefined}
             title={badge !== null ? t("sidebar.dueForReviewBadge", { count: badge }) : undefined}

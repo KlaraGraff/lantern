@@ -5,7 +5,8 @@ use crate::commands::sync::{stop_for_reset, SyncState};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::sync::writer::SyncWriter;
-use crate::{reset, resolve_log_dir, sync, LocalDir};
+use crate::platform::paths::resolve_log_dir;
+use crate::{reset, sync, LocalDir};
 
 const MAX_WEBVIEW_LOG_SCOPE_CHARS: usize = 96;
 // Wide enough for a reader diagnostic line to carry a JS stack or the runtime

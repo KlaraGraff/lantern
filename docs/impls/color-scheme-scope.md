@@ -58,6 +58,28 @@ primary ink in 5% steps until it clears 4.6:1 on every reader surface. It is a
 rule rather than hand-tuned values because a custom theme is any colour the
 reader picks. Placeholders are left as they are.
 
+## The app's own tones
+
+The same check, run over the rest of the app (every workspace, the command
+palette, every settings pane, book details, flashcards), found the same
+pattern in both sheets, about 145 runs of text under AA. One rule per cause:
+
+- **Muted grey** was 4.2–4.5:1 on the darker paper steps. Light `#7a7064` →
+  `#6c6358`, dark `#9a8f80` → `#a79d8e`: the nearest tones that clear 4.6:1
+  on page, surface, muted, input and the accent tint.
+- **Text on a fill** was hard-coded white, which is 2.6:1 on the dark sheet's
+  brighter amber. `--color-on-accent` and `--color-on-danger` (white on the
+  light sheet, the ink on the dark) replace `text-white` on accent and danger
+  fills; `bg-red-500` buttons became `bg-danger`.
+- **The accent fill used as text** (`text-accent`, 4.0:1 on its own tint) is
+  `text-accent-text` everywhere.
+- **The placeholder tone used for content** (3.0:1) is `text-text-muted`;
+  `text-text-placeholder` is for `placeholder:` only.
+- **Dimming by opacity**: a faded count on a chosen chip, and an unavailable
+  book dimmed whole. The count takes the chip's tone; the book dims its cover,
+  not its title. A switched-off menu entry or card module stays dimmed as an
+  inactive control and carries `data-contrast-exempt`.
+
 ## Emphasis in the dark sheet
 
 The dark sheet does not shrink type. It lightens emphasis one step
@@ -72,7 +94,13 @@ hand-written `font-weight` values in index.css now read the variables.
 - `scripts/check-color-scheme.mjs` (in `npm run lint`): every variable a dark
   scope sets has a light value and appears in `.scheme-light` at that value;
   no `.dark` block without `.scheme-dark`, and no `.dark …` selector in any
-  stylesheet under `src/`; derived variables are re-declared in both scopes. `--print` writes the `.scheme-light` body it expects.
+  stylesheet under `src/`; derived variables are re-declared in both scopes;
+  every text tone clears 4.5:1 on every paper step and on-fill token on its
+  fill, in both sheets; no `text-accent`, content `text-text-placeholder`, or
+  `text-white` on an accent or danger fill in `src/`. `--print` writes the
+  `.scheme-light` body it expects.
+- `?smoke=contrast&surface=app` measures the app pages listed above, light
+  and dark.
 - `?smoke=contrast` (`harness/contrast.ts`, run by `npm run smoke:ci` once per
   built-in reading theme): opens the reader, and in the light and then the
   dark app opens the chapter palette and every panel on the reader toolbar,

@@ -757,7 +757,7 @@ function MarkRowView({
             <span className="line-clamp-3 whitespace-pre-wrap break-words text-caption leading-5 text-text-secondary">{body}</span>
           </button>
         ) : (
-          <button type="button" onClick={onWrite} className="mt-1 block text-left text-caption text-text-placeholder hover:text-accent-text">
+          <button type="button" onClick={onWrite} className="mt-1 block text-left text-caption text-text-muted hover:text-accent-text">
             {t("notes.writeSomething")}
           </button>
         )}
@@ -784,7 +784,7 @@ function MarkRowView({
             </p>
             <div className="mt-1.5 flex justify-end gap-1.5">
               <button type="button" onClick={onCancelDelete} className="h-6 rounded-md border border-danger-border bg-bg-surface px-2 text-caption text-danger-text">{t("common.cancel")}</button>
-              <button type="button" onClick={onDelete} className="h-6 rounded-md bg-danger px-2 text-caption text-white">{t("common.delete")}</button>
+              <button type="button" onClick={onDelete} className="h-6 rounded-md bg-danger px-2 text-caption text-on-danger">{t("common.delete")}</button>
             </div>
           </div>
         )}
