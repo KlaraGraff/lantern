@@ -38,6 +38,7 @@ on:
     paths:
       - .github/workflows/android-build.yml
       - scripts/android-launch-check.sh
+      - scripts/android-manifest-check.sh
       - src-tauri/gen/android/**
       - src-tauri/src/platform/**
       - src-tauri/src/lib.rs
@@ -50,6 +51,7 @@ on:
     paths:
       - .github/workflows/android-build.yml
       - scripts/android-launch-check.sh
+      - scripts/android-manifest-check.sh
       - src-tauri/gen/android/**
       - src-tauri/src/platform/**
       - src-tauri/src/lib.rs
@@ -136,6 +138,11 @@ jobs:
           npx tauri android build --apk --split-per-abi --target aarch64 --target x86_64 --ci
           echo "BUILD_SECONDS=$((SECONDS - start))" >> "$GITHUB_ENV"
 
+      - name: Unit tests (Kotlin)
+        run: |
+          cd src-tauri/gen/android
+          ./gradlew --no-daemon :app:testDebugUnitTest -x rustBuildArm64Debug -x rustBuildX86_64Debug -x rustBuildArmDebug -x rustBuildX86Debug
+
       - name: Collect and verify
         run: |
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
@@ -147,6 +154,7 @@ jobs:
             cp "$apk" "$out"
             "$tools/apksigner" verify --print-certs "$out" | head -3
             echo "lantern-$abi.apk: $(du -h "$out" | cut -f1)"
+            scripts/android-manifest-check.sh "$tools/aapt2" "$out"
             echo "largest entries (uncompressed bytes):"
             unzip -lv "$out" | awk 'NR>3 && $1 ~ /^[0-9]+$/ {print $1, $3, $NF}' | sort -rn | head -12
           done

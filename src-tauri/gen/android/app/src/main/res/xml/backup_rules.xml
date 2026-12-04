@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 6–11 (android:fullBackupContent). secrets.db holds API keys and
+     WebDAV passwords: it never leaves the device, so it stays out of Google
+     auto-backup. The -journal/-wal/-shm files carry the same pages. -->
+<full-backup-content>
+    <exclude domain="root" path="secrets.db" />
+    <exclude domain="root" path="secrets.db-journal" />
+    <exclude domain="root" path="secrets.db-wal" />
+    <exclude domain="root" path="secrets.db-shm" />
+</full-backup-content>
