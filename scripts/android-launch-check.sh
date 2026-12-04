@@ -70,7 +70,7 @@ for i in $(seq 1 30); do
   # The first-run guide. Its buttons sit at the end of a scrolling card, below
   # the fold on a phone: press "Maybe later" (or the step's own button) when
   # it is on screen, otherwise scroll the card down.
-  if grep -qE 'text="[^"]*(Step [0-9] of [0-9]|Got it)' "$OUT/ui.xml"; then
+  if grep -qE 'text="[^"]*(Step [0-9] of [0-9]|Last step|Got it)' "$OUT/ui.xml"; then
     [ -f "$OUT/first-run.png" ] || {
       adb exec-out screencap -p >"$OUT/first-run.png" </dev/null
       say "first-run guide shown; stepping through it"
