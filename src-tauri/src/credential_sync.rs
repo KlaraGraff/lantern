@@ -24,6 +24,7 @@ use crate::ai::router;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::secrets::Secrets;
+use crate::sync::remote::webdav::{WebDavConfig, WebDavStore};
 
 const RECORD_VERSION: u64 = 1;
 const PROFILE_PREFIX: &str = "ai.profile.";
@@ -33,7 +34,7 @@ const TTS_ID: &str = "tts.custom";
 /// records but no marker cannot happen; a store with neither was reset
 /// (iCloud signed out, keychain wiped), which is told apart from "every
 /// record deleted" by this marker still being there.
-const META_ID: &str = "sync.meta";
+pub(crate) const META_ID: &str = "sync.meta";
 /// Rotated in `lantern.db` and in `secrets.db` together after every pass that
 /// changed something. A `lantern.db` put back from a backup carries an older
 /// token, which tells the next pass that its last-synced view no longer
@@ -84,6 +85,14 @@ pub trait RecordStore {
     fn list(&self) -> Result<Vec<(String, Vec<u8>)>, StoreError>;
     fn put(&self, id: &str, data: &[u8]) -> Result<(), StoreError>;
     fn delete(&self, id: &str) -> Result<(), StoreError>;
+    /// Whether whoever hosts the store can remove files or put old ones back
+    /// (a cloud drive, unlike iCloud Keychain). Then a deletion is written
+    /// as a sealed marker instead of removing the record, a record that
+    /// vanishes is put back rather than deleted everywhere, and a revision
+    /// older than one already seen is refused.
+    fn host_can_tamper(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Debug)]
@@ -135,14 +144,34 @@ struct Remote {
     /// When the change was made, by the clock of the device that made it.
     changed_at: i64,
     device: String,
+    /// One more than the highest revision the writer had seen of this
+    /// record; 0 from a writer before revisions. Never goes back, so a
+    /// record put back from an old copy is recognised.
+    rev: i64,
+    /// A deletion marker (stores whose host can tamper, see
+    /// [`RecordStore::host_can_tamper`]).
+    deleted: bool,
 }
 
-fn encode(data: &Value, changed_at: i64, device: &str) -> Vec<u8> {
+fn encode(data: &Value, changed_at: i64, device: &str, rev: i64) -> Vec<u8> {
     serde_json::to_vec(&json!({
         "v": RECORD_VERSION,
         "changed_at": changed_at,
         "device": device,
+        "rev": rev,
         "data": data,
+    }))
+    .unwrap_or_default()
+}
+
+fn encode_deleted(changed_at: i64, device: &str, rev: i64) -> Vec<u8> {
+    serde_json::to_vec(&json!({
+        "v": RECORD_VERSION,
+        "changed_at": changed_at,
+        "device": device,
+        "rev": rev,
+        "deleted": true,
+        "data": null,
     }))
     .unwrap_or_default()
 }
@@ -155,8 +184,11 @@ fn decode(bytes: &[u8]) -> Option<Remote> {
         return None;
     }
     let data = envelope.get("data")?;
-    data.is_object().then(|| Remote {
+    let deleted = envelope.get("deleted").and_then(Value::as_bool) == Some(true);
+    (data.is_object() || deleted).then(|| Remote {
         data: data.clone(),
+        rev: envelope.get("rev").and_then(Value::as_i64).unwrap_or(0),
+        deleted,
         changed_at: envelope
             .get("changed_at")
             .and_then(Value::as_i64)
@@ -169,7 +201,7 @@ fn decode(bytes: &[u8]) -> Option<Remote> {
     })
 }
 
-fn is_known_id(id: &str) -> bool {
+pub(crate) fn is_known_id(id: &str) -> bool {
     id == META_ID || is_singleton(id) || id.starts_with(PROFILE_PREFIX)
 }
 
@@ -585,6 +617,37 @@ fn bookkeeping<T>(
     Ok(work(&conn)?)
 }
 
+fn revisions(secrets: &Secrets) -> AppResult<Vec<(String, String, i64)>> {
+    bookkeeping(secrets, |conn| {
+        conn.prepare("SELECT store, id, rev FROM credential_sync_rev")?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect()
+    })
+}
+
+fn note_revision(secrets: &Secrets, store: &str, id: &str, rev: i64) -> AppResult<()> {
+    bookkeeping(secrets, |conn| {
+        conn.execute(
+            "INSERT INTO credential_sync_rev (store, id, rev) VALUES (?1, ?2, ?3)
+             ON CONFLICT(store, id) DO UPDATE SET rev = max(rev, excluded.rev)",
+            params![store, id, rev],
+        )
+    })?;
+    Ok(())
+}
+
+/// Forget the revisions seen in `store`: its records now come from a new
+/// key, so their numbering starts again.
+pub(crate) fn forget_revisions(secrets: &Secrets, store: &str) -> AppResult<()> {
+    bookkeeping(secrets, |conn| {
+        conn.execute(
+            "DELETE FROM credential_sync_rev WHERE store = ?1",
+            params![store],
+        )
+    })?;
+    Ok(())
+}
+
 fn synced_view(secrets: &Secrets, store: &str) -> AppResult<HashMap<String, String>> {
     bookkeeping(secrets, |conn| {
         conn.prepare("SELECT id, digest FROM credential_sync_state WHERE store = ?1")?
@@ -609,7 +672,7 @@ fn set_synced(secrets: &Secrets, store: &str, id: &str, digest: Option<&str>) ->
 }
 
 /// `None` forgets every store's view.
-fn forget_synced(secrets: &Secrets, store: Option<&str>) -> AppResult<()> {
+pub(crate) fn forget_synced(secrets: &Secrets, store: Option<&str>) -> AppResult<()> {
     bookkeeping(secrets, |conn| {
         conn.execute(
             "DELETE FROM credential_sync_state WHERE ?1 IS NULL OR store = ?1",
@@ -860,9 +923,24 @@ pub fn reconcile(
         rotate_generation(db, secrets)?;
     }
 
+    let tamper = store.host_can_tamper();
+    let mut seen_rev: HashMap<String, i64> = HashMap::new();
+    let mut highest_rev: HashMap<String, i64> = HashMap::new();
+    for (name, id, rev) in revisions(secrets)? {
+        if name == store_name {
+            seen_rev.insert(id.clone(), rev);
+        }
+        let highest = highest_rev.entry(id).or_insert(0);
+        *highest = (*highest).max(rev);
+    }
+
     let mut remote = BTreeMap::new();
     // Records in the store this pass cannot read: left alone both ways.
     let mut held = BTreeSet::new();
+    // Deletion markers, and records older than a revision already seen here
+    // (a copy put back on the drive): neither is applied.
+    let mut deleted = BTreeSet::new();
+    let mut stale = BTreeSet::new();
     let mut has_meta = false;
     for (id, bytes) in store.list()? {
         if id == META_ID {
@@ -871,7 +949,23 @@ pub fn reconcile(
         }
         match decode(&bytes).filter(|_| is_known_id(&id)) {
             Some(record) => {
-                remote.insert(id, record);
+                let highest = highest_rev.entry(id.clone()).or_insert(0);
+                *highest = (*highest).max(record.rev);
+                if tamper && record.rev > seen_rev.get(&id).copied().unwrap_or(0) {
+                    // Every revision read counts, applied or not: one put
+                    // back later is older than this.
+                    note_revision(secrets, store_name, &id, record.rev)?;
+                }
+                if tamper && record.rev < seen_rev.get(&id).copied().unwrap_or(0) {
+                    log::warn!(
+                        "credential sync: an older copy of a record was put back; replacing it"
+                    );
+                    stale.insert(id);
+                } else if record.deleted {
+                    deleted.insert(id);
+                } else {
+                    remote.insert(id, record);
+                }
             }
             None => {
                 held.insert(id);
@@ -894,20 +988,37 @@ pub fn reconcile(
         .chain(remote.keys())
         .chain(synced.keys())
         .chain(unfinished.iter())
+        .chain(stale.iter())
         .filter(|id| !held.contains(*id))
         // A profile missing its key here waits for a copy from the store.
         .filter(|id| !local.incomplete.contains(*id) || remote.contains_key(*id))
         .cloned()
         .collect();
+    // The revision a write here carries: past every one seen of the record
+    // in any store, so it is never taken for an older copy.
+    let next_rev = |id: &str| highest_rev.get(id).copied().unwrap_or(0) + 1;
     let mut outcome = Outcome::default();
     let mut applied_profile = false;
     for id in ids {
         let here = local.records.get(&id);
         let there = remote.get(&id);
+        let vanished = tamper
+            && there.is_none()
+            && !deleted.contains(&id)
+            && !stale.contains(&id)
+            && synced.contains_key(&id);
         let step = if local.incomplete.contains(&id) {
             // Never sent from here (it would delete the key everywhere); the
             // store's copy, key included, repairs it.
             Step::ApplyHere
+        } else if stale.contains(&id) || vanished {
+            // Not a change anyone made: put back what this device has, or the
+            // deletion it knows of.
+            match here {
+                Some(_) => Step::Upload,
+                None if synced.contains_key(&id) || stale.contains(&id) => Step::DeleteRemote,
+                None => Step::Forget,
+            }
         } else if unfinished.contains(&id) {
             // A write here stopped halfway: finish it rather than mistake the
             // half for a local edit.
@@ -933,12 +1044,19 @@ pub fn reconcile(
                 set_synced(secrets, store_name, &id, None)?;
                 set_pending(secrets, store_name, &id, false)?;
             }
-            Step::MarkSynced(digest) => set_synced(secrets, store_name, &id, Some(&digest))?,
+            Step::MarkSynced(digest) => {
+                set_synced(secrets, store_name, &id, Some(&digest))?;
+                if let Some(remote) = there {
+                    note_revision(secrets, store_name, &id, remote.rev)?;
+                }
+            }
             Step::Upload => {
                 let data = here.cloned().unwrap_or(Value::Null);
                 let at = local_at.get(&id).copied().unwrap_or(now);
-                store.put(&id, &encode(&data, at, device))?;
+                let rev = next_rev(&id);
+                store.put(&id, &encode(&data, at, device, rev))?;
                 set_synced(secrets, store_name, &id, Some(&digest(&data)))?;
+                note_revision(secrets, store_name, &id, rev)?;
                 outcome.uploaded += 1;
             }
             Step::ApplyHere | Step::Merge(_) if changed_meanwhile()? => continue,
@@ -949,6 +1067,7 @@ pub fn reconcile(
                 apply(db, secrets, &id, Some(&remote.data))?;
                 let written = digest(&remote.data);
                 set_synced(secrets, store_name, &id, Some(&written))?;
+                note_revision(secrets, store_name, &id, remote.rev)?;
                 // What was just written is the other device's change, not a
                 // local one: it keeps that device's time.
                 note_seen(secrets, &id, Some((&written, remote.changed_at)))?;
@@ -962,9 +1081,11 @@ pub fn reconcile(
                 let at = there
                     .map_or(now, |remote| remote.changed_at)
                     .max(local_at.get(&id).copied().unwrap_or(0));
-                store.put(&id, &encode(&merged, at, device))?;
+                let rev = next_rev(&id);
+                store.put(&id, &encode(&merged, at, device, rev))?;
                 let written = digest(&merged);
                 set_synced(secrets, store_name, &id, Some(&written))?;
+                note_revision(secrets, store_name, &id, rev)?;
                 note_seen(secrets, &id, Some((&written, at)))?;
                 set_pending(secrets, store_name, &id, false)?;
                 outcome.applied += 1;
@@ -979,14 +1100,22 @@ pub fn reconcile(
                 outcome.deleted_here += 1;
             }
             Step::DeleteRemote => {
-                store.delete(&id)?;
+                if tamper {
+                    // A sealed marker: a file that simply vanishes is not
+                    // taken for a deletion (see `vanished`).
+                    let rev = next_rev(&id);
+                    store.put(&id, &encode_deleted(now, device, rev))?;
+                    note_revision(secrets, store_name, &id, rev)?;
+                } else {
+                    store.delete(&id)?;
+                }
                 set_synced(secrets, store_name, &id, None)?;
                 outcome.deleted_remote += 1;
             }
         }
     }
     if !has_meta {
-        store.put(META_ID, &encode(&json!({}), now, device))?;
+        store.put(META_ID, &encode(&json!({}), now, device, 0))?;
     }
     // A service from another device just arrived, so the untouched seed is a
     // duplicate the reader never asked for.
@@ -1011,11 +1140,17 @@ pub fn reconcile(
 #[serde(rename_all = "camelCase")]
 pub struct SyncStatus {
     pub enabled: bool,
-    /// `None` until the first attempt; `false` when this build cannot use
-    /// the store (no entitlement, or a platform without one yet).
+    /// iCloud Keychain. `None` until the first attempt; `false` when this
+    /// build cannot use it (no entitlement, or not an Apple platform).
     pub available: Option<bool>,
     pub last_synced_at: Option<i64>,
     pub last_error: Option<String>,
+    /// The cloud drive, when this device syncs through one: `"ready"`,
+    /// `"needsPairing"` (enter the code from another device) or `"error"`.
+    /// `None` when the drive is off here.
+    pub drive: Option<&'static str>,
+    pub drive_synced_at: Option<i64>,
+    pub drive_error: Option<String>,
 }
 
 static STATUS: Mutex<Option<SyncStatus>> = Mutex::new(None);
@@ -1050,9 +1185,69 @@ fn record_status(update: impl FnOnce(&mut SyncStatus)) {
     }
 }
 
-/// One pass, if sync is on. Emits [`CHANGED_EVENT`] when it changed anything
-/// here, so open settings panes reload.
-pub fn run_once(app: &AppHandle) {
+fn log_outcome(store: &str, outcome: &Outcome) {
+    if *outcome != Outcome::default() {
+        log::info!(
+            "credential sync ({store}): applied {}, uploaded {}, deleted here {}, deleted remote {}",
+            outcome.applied,
+            outcome.uploaded,
+            outcome.deleted_here,
+            outcome.deleted_remote
+        );
+    }
+}
+
+type Drive = drive::DriveRecords<WebDavStore, tokio::runtime::Handle>;
+
+/// The drive store the worker keeps between passes, with what it was made
+/// from, so its cache lasts until the account changes.
+static DRIVE: Mutex<Option<(String, Drive)>> = Mutex::new(None);
+
+/// Run `work` on the drive store, when this device syncs through one
+/// (`commands::remote_sync::drive_mode`) and its password is stored. The
+/// store is kept for the next call; `None` when the drive is off here.
+fn with_drive_store<T>(app: &AppHandle, work: impl FnOnce(&mut Drive) -> T) -> Option<T> {
+    let (made_from, fresh) = drive_store(app)?;
+    let mut kept = DRIVE.lock().ok()?;
+    if kept.as_ref().map(|(from, _)| from) != Some(&made_from) {
+        *kept = Some((made_from, fresh));
+    }
+    kept.as_mut().map(|(_, store)| work(store))
+}
+
+/// A new drive store, and a fingerprint of the account it uses.
+fn drive_store(app: &AppHandle) -> Option<(String, Drive)> {
+    use crate::commands::remote_sync::{drive_mode, read_account, PASSWORD_KEY};
+    let local_dir = &app.state::<crate::LocalDir>().0;
+    drive_mode(local_dir)?;
+    let account = read_account(local_dir)?;
+    let password = app.state::<Secrets>().get(PASSWORD_KEY).ok()??;
+    let device = &app
+        .state::<crate::sync::device::DeviceIdentity>()
+        .device_uuid;
+    let mut config = WebDavConfig::new(&account.server_url, &account.username, &password);
+    config.temp_tag = device.clone();
+    config.move_overwrite_refused |= account.move_overwrite_refused;
+    let made_from = {
+        let mut hasher = Sha256::new();
+        for part in [&account.server_url, &account.username, &password, device] {
+            hasher.update(part.as_bytes());
+            hasher.update([0]);
+        }
+        format!("{:x}", hasher.finalize())
+    };
+    let store = WebDavStore::new(config).ok()?;
+    Some((
+        made_from,
+        drive::DriveRecords::new(store, tauri::async_runtime::handle().inner().clone()),
+    ))
+}
+
+/// One pass, if sync is on: iCloud Keychain on Apple devices, and the cloud
+/// drive when this device syncs through one (`with_drive`: the drive is
+/// asked less often, see [`spawn`]). Emits [`CHANGED_EVENT`] when it changed
+/// anything here, so open settings panes reload.
+pub fn run_once(app: &AppHandle, with_drive: bool) {
     let db = app.state::<Db>();
     let secrets = app.state::<Secrets>();
     if !is_enabled(&db) {
@@ -1067,69 +1262,120 @@ pub fn run_once(app: &AppHandle) {
     let Ok(_guard) = RUN_LOCK.lock() else {
         return;
     };
-    let store = crate::platform::keychain::store();
-    let result = reconcile(&db, &secrets, store.as_ref(), &device.device_uuid);
-    match result {
-        Ok(outcome) => {
-            record_status(|status| {
-                status.available = Some(true);
-                status.last_synced_at = Some(chrono::Utc::now().timestamp_millis());
-                status.last_error = None;
-            });
-            if outcome != Outcome::default() {
-                log::info!(
-                    "credential sync: applied {}, uploaded {}, deleted here {}, deleted remote {}",
-                    outcome.applied,
-                    outcome.uploaded,
-                    outcome.deleted_here,
-                    outcome.deleted_remote
-                );
+    let mut changed_here = false;
+
+    if crate::platform::keychain::on_this_platform() {
+        let store = crate::platform::keychain::store();
+        match reconcile(&db, &secrets, store.as_ref(), &device.device_uuid) {
+            Ok(outcome) => {
+                record_status(|status| {
+                    status.available = Some(true);
+                    status.last_synced_at = Some(chrono::Utc::now().timestamp_millis());
+                    status.last_error = None;
+                });
+                log_outcome("keychain", &outcome);
+                changed_here |= outcome.changed_here();
             }
-            if outcome.changed_here() {
-                let _ = app.emit(CHANGED_EVENT, ());
+            Err(error) => {
+                let message = error.to_string();
+                // A locked device: the next pass after unlock will do.
+                if !message.starts_with("KEYCHAIN_LOCKED") {
+                    let unavailable = message.starts_with("KEYCHAIN_UNAVAILABLE")
+                        || message.starts_with("KEYCHAIN_NOT_ON_PLATFORM");
+                    if !unavailable {
+                        log::warn!("credential sync failed: {message}");
+                    }
+                    record_status(|status| {
+                        status.available = Some(!unavailable);
+                        status.last_error = (!unavailable).then_some(message);
+                    });
+                }
             }
         }
-        Err(error) => {
-            let message = error.to_string();
-            if message.starts_with("KEYCHAIN_LOCKED") {
-                // The device is locked; the next pass after unlock will do.
-                return;
+    } else {
+        record_status(|status| status.available = Some(false));
+    }
+
+    if with_drive {
+        let result = with_drive_store(app, |store| {
+            store.prepare(&secrets).and_then(|state| match state {
+                drive::KeyState::NeedsPairing => Ok(None),
+                drive::KeyState::Ready => reconcile(&db, &secrets, &*store, &device.device_uuid)
+                    .map(Some)
+                    .map_err(|e| StoreError::Other(e.to_string())),
+            })
+        });
+        match result {
+            None => record_status(|status| {
+                status.drive = None;
+                status.drive_error = None;
+            }),
+            Some(result) => {
+                match result {
+                    Ok(None) => record_status(|status| {
+                        status.drive = Some("needsPairing");
+                        status.drive_error = None;
+                    }),
+                    Ok(Some(outcome)) => {
+                        record_status(|status| {
+                            status.drive = Some("ready");
+                            status.drive_synced_at = Some(chrono::Utc::now().timestamp_millis());
+                            status.drive_error = None;
+                        });
+                        log_outcome("drive", &outcome);
+                        changed_here |= outcome.changed_here();
+                    }
+                    // Offline or throttled: keep the last state, retry later.
+                    Err(StoreError::Transient(_)) => {}
+                    Err(StoreError::Unavailable(message) | StoreError::Other(message)) => {
+                        log::warn!("credential sync (drive) failed: {message}");
+                        record_status(|status| {
+                            status.drive = Some("error");
+                            status.drive_error = Some(message);
+                        });
+                    }
+                }
             }
-            let unavailable = message.starts_with("KEYCHAIN_UNAVAILABLE")
-                || message.starts_with("KEYCHAIN_NOT_ON_PLATFORM");
-            if !unavailable {
-                log::warn!("credential sync failed: {message}");
-            }
-            record_status(|status| {
-                status.available = Some(!unavailable);
-                status.last_error = (!unavailable).then_some(message);
-            });
         }
     }
+
+    if changed_here {
+        let _ = app.emit(CHANGED_EVENT, ());
+    }
 }
+
+/// The drive is asked on every nudge and on every [`DRIVE_EVERY`]th timed
+/// pass, so a free 坚果云 account's request allowance goes to the library.
+const DRIVE_EVERY: u32 = 5;
 
 /// Start the background worker: a pass at launch, after every [`nudge`], and
 /// every [`INTERVAL`].
 pub fn spawn(app: AppHandle) {
-    if !crate::platform::keychain::on_this_platform() {
-        return;
-    }
     let (sender, receiver): (Sender<()>, Receiver<()>) = mpsc::channel();
     if WAKE.set(Mutex::new(sender)).is_err() {
         return;
     }
     let _ = std::thread::Builder::new()
         .name("credential-sync".into())
-        .spawn(move || loop {
-            run_once(&app);
-            match receiver.recv_timeout(INTERVAL) {
-                Ok(()) | Err(RecvTimeoutError::Timeout) => {
-                    // Several nudges in a burst (a save that touches profile
-                    // and key) make one pass.
-                    std::thread::sleep(Duration::from_millis(300));
-                    while receiver.try_recv().is_ok() {}
+        .spawn(move || {
+            let mut ticks = 0u32;
+            let mut with_drive = true;
+            loop {
+                run_once(&app, with_drive);
+                match receiver.recv_timeout(INTERVAL) {
+                    Ok(()) => {
+                        // Several nudges in a burst (a save that touches
+                        // profile and key) make one pass.
+                        std::thread::sleep(Duration::from_millis(300));
+                        while receiver.try_recv().is_ok() {}
+                        with_drive = true;
+                    }
+                    Err(RecvTimeoutError::Timeout) => {
+                        ticks = ticks.wrapping_add(1);
+                        with_drive = ticks.is_multiple_of(DRIVE_EVERY);
+                    }
+                    Err(RecvTimeoutError::Disconnected) => return,
                 }
-                Err(RecvTimeoutError::Disconnected) => return,
             }
         });
 }
@@ -1177,6 +1423,73 @@ pub fn ai_config_sync_set_enabled(
 pub fn ai_config_sync_now() {
     nudge();
 }
+
+/// The pairing code for another device: this device's drive sync key. Shown
+/// only when the reader asks for it; never logged.
+#[tauri::command]
+pub fn ai_config_sync_pairing_code(secrets: tauri::State<'_, Secrets>) -> AppResult<String> {
+    let key =
+        drive::stored_key(&secrets)?.ok_or_else(|| AppError::Other("DRIVE_NOT_PAIRED".into()))?;
+    Ok(drive::pairing_code(&key))
+}
+
+/// Pairing: keep another device's drive key in place of this device's own,
+/// and join the drive afresh.
+pub(crate) fn take_drive_key(secrets: &Secrets, key: &drive::SyncKey) -> AppResult<()> {
+    drive::store_key(secrets, Some(key))?;
+    forget_synced(secrets, Some("drive"))?;
+    forget_revisions(secrets, "drive")?;
+    Ok(())
+}
+
+/// Take the sync key from another device's pairing code. Checked against
+/// the key the drive's records use, so a mistyped code is refused here.
+#[tauri::command]
+pub async fn ai_config_sync_pair(app: AppHandle, code: String) -> AppResult<()> {
+    let key = drive::parse_pairing_code(&code)
+        .ok_or_else(|| AppError::Other("PAIRING_CODE_INVALID".into()))?;
+    tauri::async_runtime::spawn_blocking(move || -> AppResult<()> {
+        let matches = with_drive_store(&app, |store| store.matches(&key))
+            .ok_or_else(|| AppError::Other("DRIVE_OFF".into()))??;
+        if !matches {
+            return Err(AppError::Other("PAIRING_CODE_WRONG".into()));
+        }
+        let _guard = RUN_LOCK
+            .lock()
+            .map_err(|e| AppError::Other(e.to_string()))?;
+        // A fresh join with the drive: nothing here is deleted.
+        take_drive_key(&app.state::<Secrets>(), &key)
+    })
+    .await
+    .map_err(|e| AppError::Other(e.to_string()))??;
+    nudge();
+    Ok(())
+}
+
+/// Start the drive's AI sync over with a new key: for when every device that
+/// had the code is gone, or one was given away. The old pairing code then
+/// opens nothing; the other devices ask to pair again, and nothing on them
+/// is deleted. This device's services and keys go up under the new key.
+#[tauri::command]
+pub async fn ai_config_sync_start_over(app: AppHandle) -> AppResult<()> {
+    tauri::async_runtime::spawn_blocking(move || -> AppResult<()> {
+        let _guard = RUN_LOCK
+            .lock()
+            .map_err(|e| AppError::Other(e.to_string()))?;
+        let secrets = app.state::<Secrets>();
+        with_drive_store(&app, |store| store.start_over(&secrets))
+            .ok_or_else(|| AppError::Other("DRIVE_OFF".into()))??;
+        forget_synced(&secrets, Some("drive"))?;
+        forget_revisions(&secrets, "drive")?;
+        Ok(())
+    })
+    .await
+    .map_err(|e| AppError::Other(e.to_string()))??;
+    nudge();
+    Ok(())
+}
+
+pub mod drive;
 
 #[cfg(test)]
 mod tests;
