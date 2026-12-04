@@ -21,6 +21,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import { isPaletteRowActivation } from "../command-palette/palette-model";
 import { presetDeleteConfirm, type PresetDeleteConfirmation } from "./presetDeletion";
 import type { SettingsProps } from "./types";
+import { SettingsGroup } from "./SettingsRow";
 
 const KINDS: BookSourceKind[] = ["library", "thirdParty"];
 
@@ -227,77 +228,70 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
   }
 
   return (
-    <div className="mx-auto w-full max-w-[620px]">
-      <p className="px-1 pb-3 text-caption leading-[18px] text-text-secondary">
-        {t("settings.bookSources.intro")}
-      </p>
-
+    <div className="w-full">
       {grouped.map(({ kind, items }) => (
-        <div key={kind} className="border-t border-border-light py-3">
-          <p className="px-1 text-caption font-semibold text-text-primary">
-            {t(`settings.bookSources.kindLabel.${kind}`)}
-          </p>
-          <p className="mt-0.5 px-1 text-caption leading-[17px] text-text-placeholder">
-            {t(`settings.bookSources.kindHint.${kind}`)}
-          </p>
-          <div className="mt-2 flex flex-col gap-1">
-            {items.length === 0 && (
-              <p className="px-1 py-2 text-caption text-text-muted">{t("settings.bookSources.empty")}</p>
-            )}
-            {items.map((source) => (
-              editingId === source.id ? (
-                <div key={source.id}>{editor}</div>
-              ) : (
-                <div
-                  key={source.id}
-                  className="group flex items-center gap-2 rounded-lg px-1 py-1.5 hover:bg-bg-input/60"
+        <SettingsGroup
+          key={kind}
+          label={t(`settings.bookSources.kindLabel.${kind}`)}
+          footnote={t(`settings.bookSources.kindHint.${kind}`)}
+        >
+          {items.length === 0 && (
+            <div className="settings-row flex min-h-[44px] items-center py-2 text-caption text-text-muted">
+              {t("settings.bookSources.empty")}
+            </div>
+          )}
+          {items.map((source) => (
+            editingId === source.id ? (
+              <div key={source.id} className="settings-row py-3">{editor}</div>
+            ) : (
+              <div
+                key={source.id}
+                className="settings-row group flex min-h-[44px] items-center gap-2 py-1.5 max-md:min-h-[56px]"
+              >
+                <button
+                  type="button"
+                  onClick={() => { openUrl(source.url).catch(() => {}); }}
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left touch:min-h-11"
                 >
-                  <button
-                    type="button"
-                    onClick={() => { openUrl(source.url).catch(() => {}); }}
-                    className="flex min-w-0 flex-1 items-center gap-2 text-left touch:min-h-11"
-                  >
-                    {/* Name and URL share one line on a desktop. At 390px the
-                        two of them plus the icon and the two trailing controls
-                        leave the URL about sixty pixels, which truncates every
-                        address to `standarde…` — a stack of two lines says
-                        both. */}
-                    <span className="flex min-w-0 flex-1 flex-col md:flex-row md:items-center md:gap-2">
-                      <span className="truncate text-body text-text-primary">{source.name}</span>
-                      <span className="truncate text-caption text-text-muted">{source.url}</span>
-                    </span>
-                    <ExternalLink size={12} className="shrink-0 text-text-muted" />
-                  </button>
-                  {/* `touch:opacity-100` is not a nicety. Tailwind 4 compiles
-                      `group-hover:` behind `(hover: hover)`, so on a finger
-                      these two never leave `opacity-0` — edit and delete would
-                      be invisible and unreachable on the phone. */}
-                  <button
-                    type="button"
-                    aria-label={t("common.edit")}
-                    onClick={() => startEdit(source)}
-                    className="flex shrink-0 items-center justify-center rounded p-1 text-text-muted opacity-0 transition-opacity hover:text-accent-text focus-visible:opacity-100 group-hover:opacity-100 touch:size-11 touch:p-0 touch:opacity-100"
-                  >
-                    <Pencil size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t("common.delete")}
-                    onClick={() => requestDelete(source)}
-                    className="flex shrink-0 items-center justify-center rounded p-1 text-text-muted opacity-0 transition-opacity hover:text-danger-text focus-visible:opacity-100 group-hover:opacity-100 touch:size-11 touch:p-0 touch:opacity-100"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              )
-            ))}
-          </div>
-        </div>
+                  {/* Name and URL share one line on a desktop. At 390px the
+                      two of them plus the icon and the two trailing controls
+                      leave the URL about sixty pixels, which truncates every
+                      address to `standarde…` — a stack of two lines says both. */}
+                  <span className="flex min-w-0 flex-1 flex-col md:flex-row md:items-baseline md:gap-2">
+                    <span className="truncate text-body text-text-primary max-md:text-callout">{source.name}</span>
+                    <span className="truncate text-caption text-text-muted">{source.url}</span>
+                  </span>
+                  <ExternalLink size={12} className="shrink-0 text-text-muted" />
+                </button>
+                {/* `touch:opacity-100` is not a nicety. Tailwind 4 compiles
+                    `group-hover:` behind `(hover: hover)`, so on a finger these
+                    two never leave `opacity-0` — edit and delete would be
+                    invisible and unreachable on the phone. */}
+                <button
+                  type="button"
+                  aria-label={t("common.edit")}
+                  onClick={() => startEdit(source)}
+                  className="flex shrink-0 items-center justify-center rounded p-1 text-text-muted opacity-0 transition-opacity hover:text-accent-text focus-visible:opacity-100 group-hover:opacity-100 touch:size-11 touch:p-0 touch:opacity-100"
+                >
+                  <Pencil size={13} />
+                </button>
+                <button
+                  type="button"
+                  aria-label={t("common.delete")}
+                  onClick={() => requestDelete(source)}
+                  className="flex shrink-0 items-center justify-center rounded p-1 text-text-muted opacity-0 transition-opacity hover:text-danger-text focus-visible:opacity-100 group-hover:opacity-100 touch:size-11 touch:p-0 touch:opacity-100"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            )
+          ))}
+        </SettingsGroup>
       ))}
 
-      {adding && <div className="border-t border-border-light py-3">{editor}</div>}
+      {adding && <div className="settings-row mt-3 py-3">{editor}</div>}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-border-light pt-3">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button variant="secondary" size="sm" className="touch:h-11 touch:px-3" onClick={startAdd} disabled={adding}>
           <Plus size={13} />
           {t("settings.bookSources.add")}
@@ -314,8 +308,8 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
         </Button>
       </div>
 
-      <p className="px-1 pt-3 text-caption leading-[17px] text-text-placeholder">
-        {t("settings.bookSources.note")}
+      <p className="settings-footnote">
+        {t("settings.bookSources.intro")} {t("settings.bookSources.note")}
       </p>
 
       <Presence>{pendingDelete && (

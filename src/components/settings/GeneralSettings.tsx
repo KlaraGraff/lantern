@@ -6,7 +6,8 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import Select from "../ui/Select";
 import Toggle from "../ui/Toggle";
 import Button from "../ui/Button";
-import { SETTINGS_ROW_TEXT, SETTINGS_ROW, ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
+import { ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
+import Row, { SettingsGroup } from "./SettingsRow";
 import { LANGUAGE_OPTIONS } from "./languageOptions";
 import { platform } from "../../services/platform";
 import { HAPTIC_FEEDBACK_SETTING_KEY, hapticsEnabledFrom } from "../../services/haptics";
@@ -114,175 +115,168 @@ export default function GeneralSettings({ settings, loading, save, showSavedToas
       {/* Interface Language — row 1. Errantly setting the app to a language
           you cannot read has to be recoverable by position alone: this is
           the first section, and this is its first row. */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.language")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.general.languageHint")}</p>
-        </div>
-        <Select
-          className={ROW_CONTROL_WIDTH}
-          value={language}
-          onChange={(lang) => {
-            setLanguage(lang);
-            void persist("language", lang, async () => {
-              localStorage.setItem("lantern-language", lang);
-              await i18n.changeLanguage(lang);
-            });
-          }}
-          options={LANGUAGE_OPTIONS}
-        />
-      </div>
+      <Row
+        title={t("settings.language")}
+        control={(
+          <Select
+            className={ROW_CONTROL_WIDTH}
+            value={language}
+            onChange={(lang) => {
+              setLanguage(lang);
+              void persist("language", lang, async () => {
+                localStorage.setItem("lantern-language", lang);
+                await i18n.changeLanguage(lang);
+              });
+            }}
+            options={LANGUAGE_OPTIONS}
+          />
+        )}
+      />
 
       {/* Theme — row 2, folded in from the former 外观 section (which held
           nothing else). On a touch device `Select` already raises itself as
           a bottom sheet, so no bespoke sheet mechanism is needed here. */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.appearance.theme")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.general.themeHint")}</p>
-        </div>
-        <Select
-          className={ROW_CONTROL_WIDTH}
-          value={theme}
-          onChange={(value) => {
-            void persist("theme", value, () => {
-              localStorage.setItem("lantern-theme", value);
-              applyThemePreference(value);
-            });
-          }}
-          options={THEME_PREFERENCES.map((option) => ({
-            value: option,
-            label: t(THEME_PREFERENCE_LABEL_KEYS[option]),
-          }))}
-        />
-      </div>
+      <Row
+        title={t("settings.appearance.theme")}
+        control={(
+          <Select
+            className={ROW_CONTROL_WIDTH}
+            value={theme}
+            onChange={(value) => {
+              void persist("theme", value, () => {
+                localStorage.setItem("lantern-theme", value);
+                applyThemePreference(value);
+              });
+            }}
+            options={THEME_PREFERENCES.map((option) => ({
+              value: option,
+              label: t(THEME_PREFERENCE_LABEL_KEYS[option]),
+            }))}
+          />
+        )}
+      />
 
       {/* Display Name */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.displayName")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.general.displayNameHint")}</p>
-        </div>
-        <input
-          value={displayName ?? t("settings.general.displayNameDefault")}
-          onChange={(e) => {
-            displayNameDraftRef.current = { value: e.target.value, dirty: true };
-            setDisplayName(e.target.value);
-          }}
-          onBlur={() => {
-            const draft = displayNameDraftRef.current.value;
-            if (draft === null) return;
-            void persist("user_name", draft).then((saved) => {
-              if (saved && displayNameDraftRef.current.value === draft) displayNameDraftRef.current.dirty = false;
-            });
-          }}
-          onKeyDown={(e) => { if (isPaletteRowActivation(e.nativeEvent)) (e.target as HTMLInputElement).blur(); }}
-          placeholder={t("settings.general.displayNameDefault")}
-          className={`field-soft ${ROW_CONTROL_WIDTH} h-8 bg-white dark:bg-bg-surface rounded-full px-3 text-body font-medium text-text-secondary text-center outline-none`}
-        />
-      </div>
+      <Row
+        title={t("settings.general.displayName")}
+        hint={t("settings.general.displayNameHint")}
+        control={(
+          <input
+            value={displayName ?? t("settings.general.displayNameDefault")}
+            onChange={(e) => {
+              displayNameDraftRef.current = { value: e.target.value, dirty: true };
+              setDisplayName(e.target.value);
+            }}
+            onBlur={() => {
+              const draft = displayNameDraftRef.current.value;
+              if (draft === null) return;
+              void persist("user_name", draft).then((saved) => {
+                if (saved && displayNameDraftRef.current.value === draft) displayNameDraftRef.current.dirty = false;
+              });
+            }}
+            onKeyDown={(e) => { if (isPaletteRowActivation(e.nativeEvent)) (e.target as HTMLInputElement).blur(); }}
+            placeholder={t("settings.general.displayNameDefault")}
+            className={`field-soft ${ROW_CONTROL_WIDTH} h-8 bg-white dark:bg-bg-surface rounded-full px-3 text-body font-medium text-text-secondary text-center outline-none`}
+          />
+        )}
+      />
 
       {/* The only update control anywhere in Settings. Everything else about
           an update happens in the toast; this row just decides whether the
           launch check runs at all. Gone where there is no updater to run. */}
       {platform.hasUpdater && (
-        <div className={SETTINGS_ROW}>
-          <div className={SETTINGS_ROW_TEXT}>
-            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.autoCheckUpdates")}</p>
-            <p className="text-caption text-text-muted mt-0.5">{t("settings.general.autoCheckUpdatesHint")}</p>
-          </div>
-          <Toggle
-            label={t("settings.general.autoCheckUpdates")}
-            checked={autoCheckUpdates}
-            onChange={(v) => {
-              setAutoCheckUpdates(v);
-              void persist("auto_check_updates", String(v));
-            }}
-          />
-        </div>
+        <Row
+          title={t("settings.general.autoCheckUpdates")}
+          hint={t("settings.general.autoCheckUpdatesHint")}
+          control={(
+            <Toggle
+              label={t("settings.general.autoCheckUpdates")}
+              checked={autoCheckUpdates}
+              onChange={(v) => {
+                setAutoCheckUpdates(v);
+                void persist("auto_check_updates", String(v));
+              }}
+            />
+          )}
+        />
       )}
 
       {/* Taptic feedback on taps (`services/haptics.ts`). Only where the phone
           has the engine; unset means on, the same as the listener reads it. */}
       {platform.hasHaptics && (
-        <div className={SETTINGS_ROW}>
-          <div className={SETTINGS_ROW_TEXT}>
-            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.haptics")}</p>
-            <p className="text-caption text-text-muted mt-0.5">{t("settings.general.hapticsHint")}</p>
-          </div>
-          <Toggle
-            label={t("settings.general.haptics")}
-            checked={hapticsEnabled}
-            onChange={(v) => void persist(HAPTIC_FEEDBACK_SETTING_KEY, String(v))}
-          />
-        </div>
+        <Row
+          title={t("settings.general.haptics")}
+          hint={t("settings.general.hapticsHint")}
+          control={(
+            <Toggle
+              label={t("settings.general.haptics")}
+              checked={hapticsEnabled}
+              onChange={(v) => void persist(HAPTIC_FEEDBACK_SETTING_KEY, String(v))}
+            />
+          )}
+        />
       )}
 
       {/* Lets someone who skipped or rushed through the first-launch card see
           it again, without a support request to reset a hidden flag. */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.onboarding.replay")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.onboarding.replayHint")}</p>
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          className={`${ROW_CONTROL_WIDTH} justify-center`}
-          onClick={() => {
-            void persist(ONBOARDING_STATE_KEY, "", undefined, t("settings.onboarding.replayed"));
-          }}
-        >
-          {t("settings.onboarding.replayButton")}
-        </Button>
-      </div>
+      <Row
+        title={t("settings.onboarding.replay")}
+        control={(
+          <Button
+            variant="secondary"
+            size="sm"
+           
+            onClick={() => {
+              void persist(ONBOARDING_STATE_KEY, "", undefined, t("settings.onboarding.replayed"));
+            }}
+          >
+            {t("settings.onboarding.replayButton")}
+          </Button>
+        )}
+      />
 
       {/* Diagnostics — log triage entry point. Mirrors the Help menu's
           "Reveal Logs" item so the discoverability path doesn't depend
           on the user knowing about the menu. Nothing to reveal the logs
           *in* on a platform with no file manager, so the whole row goes. */}
       {platform.hasFileReveal && (
-        <div className={SETTINGS_ROW}>
-          <div className={SETTINGS_ROW_TEXT}>
-            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.diagnostics.revealLogs")}</p>
-            <p className="text-caption text-text-muted mt-0.5">{t("settings.diagnostics.revealLogsHint")}</p>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            className={`${ROW_CONTROL_WIDTH} justify-center`}
-            onClick={() => {
-              invoke("reveal_logs").catch(() => {});
-            }}
-          >
-            {t("settings.diagnostics.revealLogsButton")}
-          </Button>
-        </div>
+        <Row
+          title={t("settings.diagnostics.revealLogs")}
+          control={(
+            <Button
+              variant="secondary"
+              size="sm"
+             
+              onClick={() => {
+                invoke("reveal_logs").catch(() => {});
+              }}
+            >
+              {t("settings.diagnostics.revealLogsButton")}
+            </Button>
+          )}
+        />
       )}
 
       {/* 危险操作 — last, under its own heading, so it is never next to
           something clicked every day. Gone where the app cannot relaunch
           itself: the wipe only runs at the start of the next launch. */}
       {platform.hasAppRelaunch && (
-        <section aria-labelledby="settings-danger-zone" className="mt-8">
-          <h3 id="settings-danger-zone" className="border-b border-black/10 dark:border-white/10 pb-1.5 md:border-b-0 md:pb-0 text-caption font-semibold uppercase tracking-[0.6px] text-danger-text">
-            {t("settings.danger.title")}
-          </h3>
-          <div className={SETTINGS_ROW}>
-            <div className={SETTINGS_ROW_TEXT}>
-              <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.reset.title")}</p>
-              <p className="text-caption text-text-muted mt-0.5">{t("settings.reset.hint")}</p>
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              className={`${ROW_CONTROL_WIDTH} justify-center border-danger-border text-danger-text hover:bg-danger-bg`}
-              onClick={openReset}
-            >
-              {t("settings.reset.button")}
-            </Button>
-          </div>
-        </section>
+        <SettingsGroup label={<span className="text-danger-text">{t("settings.danger.title")}</span>}>
+          <Row
+            title={t("settings.reset.title")}
+            hint={t("settings.reset.hint")}
+            control={(
+              <Button
+                variant="secondary"
+                size="sm"
+                className="border-danger-border text-danger-text hover:bg-danger-bg"
+                onClick={openReset}
+              >
+                {t("settings.reset.button")}
+              </Button>
+            )}
+          />
+        </SettingsGroup>
       )}
 
       <Presence>{resetStep !== "closed" && (
