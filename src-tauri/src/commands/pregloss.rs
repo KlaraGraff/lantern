@@ -638,8 +638,8 @@ mod tests {
                 params![profile_id, label, env("LANTERN_E2E_AI_URL"), model],
             )
             .unwrap();
+            crate::commands::e2e_seed::skip_first_run_cards(&conn);
             for (key, value) in [
-                ("onboarding_state", "done"),
                 ("auto_analysis_enabled_pregloss", "true"),
                 ("auto_analysis_enabled_sentence_gloss", "true"),
                 ("language", "zh"),

@@ -1511,13 +1511,7 @@ mod tests {
                 rusqlite::params![env("LANTERN_E2E_AI_URL")],
             )
             .unwrap();
-            conn.execute(
-                "INSERT INTO settings (key, value, updated_at, updated_by_device)
-                 VALUES ('onboarding_state', 'done', 0, '')
-                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                [],
-            )
-            .unwrap();
+            crate::commands::e2e_seed::skip_first_run_cards(&conn);
         }
         std::fs::write(
             out.join("book.json"),

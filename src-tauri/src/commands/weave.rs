@@ -734,8 +734,8 @@ mod tests {
                 params![profile_id, label, env("LANTERN_E2E_AI_URL"), model],
             )
             .unwrap();
+            crate::commands::e2e_seed::skip_first_run_cards(&conn);
             for (key, value) in [
-                ("onboarding_state", "done"),
                 ("auto_analysis_enabled_weave", "true"),
                 ("ai_background_profile_id", profile_id),
             ] {
