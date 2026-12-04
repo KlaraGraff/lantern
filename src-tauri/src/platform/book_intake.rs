@@ -150,6 +150,44 @@ pub fn native_picker(app: &tauri::AppHandle) -> AppResult<Received> {
     }
 }
 
+/// The platform's own picker for one file of any kind (从其他设备导入 picks
+/// a `.lantern` file), copied like a book. Where `HAS_NATIVE_PICKER`; a
+/// cancelled picker is `Ok(None)`.
+pub fn native_pick_one(app: &tauri::AppHandle) -> AppResult<Option<IntakeFile>> {
+    #[cfg(target_os = "android")]
+    return android::pick_one(app);
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err(crate::error::AppError::Other("TRANSFER_PICKER_UNAVAILABLE".into()))
+    }
+}
+
+/// Where an export is written before it is shared (Android: a fresh folder
+/// in the app's cache, which the share sheet reads through the app's
+/// FileProvider). Earlier exports there are removed first.
+pub fn native_export_dir(app: &tauri::AppHandle) -> AppResult<PathBuf> {
+    #[cfg(target_os = "android")]
+    return android::export_dir(app);
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err(crate::error::AppError::Other("TRANSFER_SHARE_UNAVAILABLE".into()))
+    }
+}
+
+/// Hand a file written to [`native_export_dir`] to the system share sheet
+/// (导出到其他设备 on Android: send it to another app, or save it to Files).
+pub fn native_share(app: &tauri::AppHandle, path: &Path) -> AppResult<()> {
+    #[cfg(target_os = "android")]
+    return android::share(app, path);
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, path);
+        Err(crate::error::AppError::Other("TRANSFER_SHARE_UNAVAILABLE".into()))
+    }
+}
+
 #[cfg(target_os = "android")]
 mod android {
     use super::{from_wire, Received, WireReceived};
@@ -183,6 +221,50 @@ mod android {
                 AppError::Other("BOOK_PICKER_FAILED".into())
             })?;
         Ok(from_wire(wire))
+    }
+
+    pub fn pick_one(app: &AppHandle) -> AppResult<Option<super::IntakeFile>> {
+        let Some(plugin) = app.try_state::<BookIntake>() else {
+            return Err(AppError::Other("TRANSFER_PICKER_UNAVAILABLE".into()));
+        };
+        let wire: WireReceived = plugin.0.run_mobile_plugin("pickFile", ()).map_err(|error| {
+            log::error!("book intake: file picker failed: {error}");
+            AppError::Other("TRANSFER_PICKER_FAILED".into())
+        })?;
+        let mut received = from_wire(wire);
+        if let Some((_, error)) = received.failures.first() {
+            return Err(AppError::Other(error.clone()));
+        }
+        Ok(received.files.drain(..).next())
+    }
+
+    #[derive(serde::Deserialize)]
+    struct WireDir {
+        path: std::path::PathBuf,
+    }
+
+    pub fn export_dir(app: &AppHandle) -> AppResult<std::path::PathBuf> {
+        let Some(plugin) = app.try_state::<BookIntake>() else {
+            return Err(AppError::Other("TRANSFER_SHARE_UNAVAILABLE".into()));
+        };
+        let wire: WireDir = plugin.0.run_mobile_plugin("exportDir", ()).map_err(|error| {
+            log::error!("book intake: no export folder: {error}");
+            AppError::Other("TRANSFER_SHARE_FAILED".into())
+        })?;
+        Ok(wire.path)
+    }
+
+    pub fn share(app: &AppHandle, path: &std::path::Path) -> AppResult<()> {
+        let Some(plugin) = app.try_state::<BookIntake>() else {
+            return Err(AppError::Other("TRANSFER_SHARE_UNAVAILABLE".into()));
+        };
+        plugin
+            .0
+            .run_mobile_plugin::<()>("shareFile", serde_json::json!({ "path": path }))
+            .map_err(|error| {
+                log::error!("book intake: share sheet failed: {error}");
+                AppError::Other("TRANSFER_SHARE_FAILED".into())
+            })
     }
 
     pub fn start_receiving<F>(app: &AppHandle, on_received: F)

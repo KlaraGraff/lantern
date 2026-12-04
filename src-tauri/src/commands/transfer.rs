@@ -15,6 +15,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::commands::sync::SyncState;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
+use crate::platform::book_intake;
 use crate::sync::device::DeviceIdentity;
 use crate::sync::transfer::{self, ExportOptions, ExportReport, ImportPreview, ImportReport};
 use crate::sync::writer::SyncWriter;
@@ -24,7 +25,15 @@ use crate::LocalDir;
 /// The file the user picked in `transfer_choose_import`, waiting for the
 /// confirm dialog.
 #[derive(Default)]
-pub struct PendingImport(Mutex<Option<PathBuf>>);
+pub struct PendingImport(Mutex<Option<Chosen>>);
+
+/// A picked file. On Android it is a private copy of what the system picker
+/// returned (`book_intake`), removed with `copy` once the import is done or
+/// dismissed.
+struct Chosen {
+    path: PathBuf,
+    _copy: Option<book_intake::IntakeFile>,
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -68,23 +77,33 @@ pub async fn transfer_export(
     app: AppHandle,
     include_books: bool,
 ) -> AppResult<Option<ExportReport>> {
-    let Some(picked) = app
-        .dialog()
-        .file()
-        .set_file_name(default_file_name())
-        .add_filter("Lantern", &[transfer::FILE_EXTENSION])
-        .blocking_save_file()
-    else {
-        return Ok(None);
+    // Android (package 10): no save dialog that returns a path. The file is
+    // written to the app's cache and handed to the system share sheet, which
+    // sends it to another app or saves it to Files.
+    let share = book_intake::HAS_NATIVE_PICKER;
+    let dest = if share {
+        book_intake::native_export_dir(&app)?.join(default_file_name())
+    } else {
+        let Some(picked) = app
+            .dialog()
+            .file()
+            .set_file_name(default_file_name())
+            .add_filter("Lantern", &[transfer::FILE_EXTENSION])
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let mut dest = picked
+            .into_path()
+            .map_err(|_| AppError::Other("TRANSFER_PATH_INVALID".to_string()))?;
+        if dest.extension().and_then(|e| e.to_str()) != Some(transfer::FILE_EXTENSION) {
+            dest.set_extension(transfer::FILE_EXTENSION);
+        }
+        dest
     };
-    let mut dest = picked
-        .into_path()
-        .map_err(|_| AppError::Other("TRANSFER_PATH_INVALID".to_string()))?;
-    if dest.extension().and_then(|e| e.to_str()) != Some(transfer::FILE_EXTENSION) {
-        dest.set_extension(transfer::FILE_EXTENSION);
-    }
+    let shared_file = dest.clone();
     let handle = app.clone();
-    tokio::task::spawn_blocking(move || {
+    let report = tokio::task::spawn_blocking(move || {
         let db = handle.state::<Db>();
         let device = handle.state::<DeviceIdentity>();
         let data_dir = db.data_dir()?;
@@ -104,24 +123,42 @@ pub async fn transfer_export(
         .map(Some)
     })
     .await
-    .map_err(|e| AppError::Other(format!("transfer_export worker failed: {e}")))?
+    .map_err(|e| AppError::Other(format!("transfer_export worker failed: {e}")))??;
+    if share {
+        book_intake::native_share(&app, &shared_file)?;
+    }
+    Ok(report)
 }
 
 /// Ask which file to import and read it far enough for the confirm dialog.
 /// Changes nothing. `None` when the dialog was cancelled.
 #[tauri::command]
 pub async fn transfer_choose_import(app: AppHandle) -> AppResult<Option<ChosenImport>> {
-    let Some(picked) = app
-        .dialog()
-        .file()
-        .add_filter("Lantern", &[transfer::FILE_EXTENSION])
-        .blocking_pick_file()
-    else {
-        return Ok(None);
+    // Android (package 10): the system picker hands over a content:// URI,
+    // copied into the cache first (`book_intake`), like a book.
+    let (file, copy) = if book_intake::HAS_NATIVE_PICKER {
+        let picker = app.clone();
+        let Some(copy) = tokio::task::spawn_blocking(move || book_intake::native_pick_one(&picker))
+            .await
+            .map_err(|e| AppError::Other(format!("transfer_choose_import picker failed: {e}")))??
+        else {
+            return Ok(None);
+        };
+        (copy.path().to_path_buf(), Some(copy))
+    } else {
+        let Some(picked) = app
+            .dialog()
+            .file()
+            .add_filter("Lantern", &[transfer::FILE_EXTENSION])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let file = picked
+            .into_path()
+            .map_err(|_| AppError::Other("TRANSFER_PATH_INVALID".to_string()))?;
+        (file, None)
     };
-    let file = picked
-        .into_path()
-        .map_err(|_| AppError::Other("TRANSFER_PATH_INVALID".to_string()))?;
     let handle = app.clone();
     let chosen = file.clone();
     let preview = tokio::task::spawn_blocking(move || {
@@ -146,7 +183,7 @@ pub async fn transfer_choose_import(app: AppHandle) -> AppResult<Option<ChosenIm
     *app.state::<PendingImport>()
         .0
         .lock()
-        .map_err(|e| AppError::Other(format!("pending import mutex: {e}")))? = Some(file.clone());
+        .map_err(|e| AppError::Other(format!("pending import mutex: {e}")))? = Some(Chosen { path: file.clone(), _copy: copy });
     Ok(Some(ChosenImport {
         file_name: file
             .file_name()
@@ -168,12 +205,13 @@ pub fn transfer_import(
     sync_writer: State<'_, SyncWriter>,
     sync_state: State<'_, SyncState>,
 ) -> AppResult<ImportReport> {
-    let file = pending
+    let chosen = pending
         .0
         .lock()
         .map_err(|e| AppError::Other(format!("pending import mutex: {e}")))?
         .take()
         .ok_or_else(|| AppError::Other("TRANSFER_NOTHING_CHOSEN".to_string()))?;
+    let file = &chosen.path;
     // Holds off turning sync on or off halfway through.
     let _transition = sync_writer.begin_transition()?;
     let shared = shared_dir_for(&local.0)?;

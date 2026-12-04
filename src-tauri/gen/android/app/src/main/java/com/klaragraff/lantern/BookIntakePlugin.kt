@@ -1,6 +1,7 @@
 package com.klaragraff.lantern
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
@@ -8,6 +9,7 @@ import android.os.Build
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.activity.result.ActivityResult
+import androidx.core.content.FileProvider
 import app.tauri.Logger
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
@@ -61,6 +63,11 @@ class OpenHandlerArgs {
   lateinit var handler: Channel
 }
 
+@InvokeArg
+class ShareFileArgs {
+  lateinit var path: String
+}
+
 /**
  * Books arriving from outside the app: the system file picker, and other apps'
  * "Open with" / "Share" (see the intent filters in AndroidManifest.xml).
@@ -105,6 +112,83 @@ class BookIntakePlugin(private val activity: Activity) : Plugin(activity) {
     } catch (ex: Exception) {
       Logger.error("book-intake: picker failed to open: ${ex.message}")
       invoke.reject(ex.message ?: "BOOK_PICKER_UNAVAILABLE")
+    }
+  }
+
+  /**
+   * 从其他设备导入: one file of any type (a `.lantern` export carries no
+   * MIME type providers agree on), copied into the cache like a book.
+   */
+  @Command
+  fun pickFile(invoke: Invoke) {
+    try {
+      val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        addCategory(Intent.CATEGORY_OPENABLE)
+        type = "*/*"
+      }
+      startActivityForResult(invoke, intent, "pickBooksResult")
+    } catch (ex: Exception) {
+      Logger.error("book-intake: picker failed to open: ${ex.message}")
+      invoke.reject(ex.message ?: "TRANSFER_PICKER_UNAVAILABLE")
+    }
+  }
+
+  /**
+   * 导出到其他设备: a fresh `cacheDir/transfer-out/<random>/` for Rust to
+   * write the export into. Earlier exports are removed first; the share
+   * sheet's receiver has long finished reading them by the next export.
+   */
+  @Command
+  fun exportDir(invoke: Invoke) {
+    try {
+      val root = File(activity.cacheDir, EXPORT_DIR)
+      root.deleteRecursively()
+      val dir = File(root, UUID.randomUUID().toString())
+      if (!dir.mkdirs()) throw IllegalStateException("cannot create ${dir.path}")
+      invoke.resolve(JSObject().apply { put("path", dir.absolutePath) })
+    } catch (ex: Exception) {
+      invoke.reject(ex.message ?: "TRANSFER_SHARE_FAILED")
+    }
+  }
+
+  /**
+   * Hand an export to the system share sheet: another app (chat, mail, a
+   * cloud drive) or "save to Files". Only a file Rust wrote under
+   * `exportDir`, shared read-only through the app's FileProvider.
+   */
+  @Command
+  fun shareFile(invoke: Invoke) {
+    try {
+      val args = invoke.parseArgs(ShareFileArgs::class.java)
+      val root = File(activity.cacheDir, EXPORT_DIR).canonicalFile
+      val file = File(args.path).canonicalFile
+      if (!file.isFile || file.parentFile?.parentFile != root) {
+        invoke.reject("TRANSFER_SHARE_FAILED")
+        return
+      }
+      val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
+      val send = Intent(Intent.ACTION_SEND).apply {
+        type = "application/octet-stream"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_TITLE, file.name)
+        clipData = ClipData.newRawUri(file.name, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      val chooser = Intent.createChooser(send, file.name).apply {
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      activity.runOnUiThread {
+        try {
+          activity.startActivity(chooser)
+          invoke.resolve()
+        } catch (ex: Exception) {
+          Logger.error("book-intake: share sheet failed: ${ex.message}")
+          invoke.reject(ex.message ?: "TRANSFER_SHARE_FAILED")
+        }
+      }
+    } catch (ex: Exception) {
+      Logger.error("book-intake: share failed: ${ex.message}")
+      invoke.reject(ex.message ?: "TRANSFER_SHARE_FAILED")
     }
   }
 
@@ -275,6 +359,8 @@ class BookIntakePlugin(private val activity: Activity) : Plugin(activity) {
 
   companion object {
     @Volatile private var swept = false
+    /** Exports waiting for the share sheet, under `cacheDir`. */
+    private const val EXPORT_DIR = "transfer-out"
     /** Mobile's IMPORTABLE_BOOK_EXTENSIONS (src-tauri/src/commands/books/mod.rs). */
     private val BOOK_EXTENSIONS = setOf("epub", "pdf", "txt", "md", "markdown", "html", "htm", "fb2", "fbz", "cbz")
   }
