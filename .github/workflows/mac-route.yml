@@ -20,7 +20,8 @@
 #   15 minutes: a download from GitHub at a usable speed) passed, and no more
 #   than an hour ago. On 2026-12-04 the Mac's link to GitHub dropped to about
 #   10 KB/s for an hour and every job sent to it failed in "Set up job".
-# With no probe on record at all, or GitHub's API unreachable, `want` decides.
+# Before the probe has ever run (not on main yet, or no runs), `want` alone
+# decides. If the probe's result cannot be read, the job goes to GitHub's.
 # See docs/guide/mac-runner.md.
 name: Mac route
 
@@ -65,12 +66,19 @@ jobs:
           [ "$WANT" = self ] || pick "$hosted" "GitHub's Mac: the switch is '${WANT:-unset}', not 'self'."
           [ "$FORK" = true ] && pick "$hosted" "GitHub's Mac: pull request from a fork."
           url="https://api.github.com/repos/KlaraGraff/lantern/actions/workflows/mac-health.yml/runs?branch=main&status=completed&per_page=1"
-          runs=$(curl -fsS -m 20 -H "Authorization: Bearer $GH_TOKEN" "$url" 2>/dev/null) ||
-            runs=$(curl -fsS -m 20 "$url" 2>/dev/null) ||
-            pick "$self" "maple's Mac: could not read the health probe, so the switch decides."
+          # "Healthy" has to be shown, with one exception: before the probe has
+          # ever run (the workflow is not on main yet: 404, or has no runs), there
+          # is nothing to show, and the switch alone decides, as it did before the
+          # probe existed. An answer that cannot be read is not a pass.
+          code=$(curl -sS -m 20 -o runs.json -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "$url" 2>/dev/null) || code=000
+          case "$code" in 200 | 404) ;; *) code=$(curl -sS -m 20 -o runs.json -w '%{http_code}' "$url" 2>/dev/null) || code=000 ;; esac
+          [ "$code" = 404 ] && pick "$self" "maple's Mac: there is no health probe on main yet, so the switch decides."
+          [ "$code" = 200 ] || pick "$hosted" "GitHub's Mac: could not read the Mac's health probe (HTTP $code)."
+          runs=$(cat runs.json)
+          [ "$(echo "$runs" | jq -r '.total_count // "?"')" = 0 ] && pick "$self" "maple's Mac: the health probe has never run yet, so the switch decides."
           conclusion=$(echo "$runs" | jq -r '.workflow_runs[0].conclusion // empty')
           at=$(echo "$runs" | jq -r '.workflow_runs[0].updated_at // empty')
-          [ -n "$conclusion" ] || pick "$self" "maple's Mac: no health probe on record yet, so the switch decides."
+          [ -n "$conclusion" ] && [ -n "$at" ] || pick "$hosted" "GitHub's Mac: the Mac's health probe result could not be understood."
           age=$(($(date +%s) - $(date -d "$at" +%s)))
           [ "$conclusion" = success ] || pick "$hosted" "GitHub's Mac: the Mac's last health probe ($at) ended '$conclusion'."
           [ "$age" -le "$MAX_AGE" ] || pick "$hosted" "GitHub's Mac: the Mac's last good health probe is $((age / 60)) min old (busy, asleep or offline)."
