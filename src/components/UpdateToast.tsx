@@ -37,7 +37,9 @@ const releasePageUrl = (version: string) =>
  * produces no visible response reads as broken.
  *
  * Every branch is gated on `platform.hasUpdater` — Apple's mobile platforms
- * forbid self-updating and the plugin is not even compiled for them.
+ * forbid self-updating and the plugin is not even compiled for them. On
+ * Android the button opens the release's APK in the browser instead of
+ * downloading in place (`useUpdater.download`).
  */
 /** The toast to show now, or `null`. A separate function so `UpdateToast` can keep it on screen while it leaves. */
 function useUpdateToastToast() {
@@ -154,7 +156,11 @@ function useUpdateToastToast() {
       onClick={() => void (staged ? install() : download())}
       className="h-7 shrink-0 rounded-full bg-accent px-2.5 text-caption font-medium text-on-accent"
     >
-      {staged ? t("update.toast.restartNow") : t("update.toast.update")}
+      {staged
+        ? t("update.toast.restartNow")
+        : platform.hasInAppInstall
+          ? t("update.toast.update")
+          : t("update.toast.downloadInstaller")}
     </button>
   );
 

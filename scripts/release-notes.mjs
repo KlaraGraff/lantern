@@ -13,6 +13,7 @@
  *
  *   node scripts/release-notes.mjs body <tag> [--version <bundle version>] [--macos-result success|failure|skipped]
  *        [--macos-signed true|false] [--windows-result success|failure|skipped]
+ *        [--android-result success|failure|skipped] [--android-key release|ci-key]
  *   node scripts/release-notes.mjs testflight <version>
  *   node scripts/release-notes.mjs platform <version> <zh|en> <macos|windows|iphone|android>
  *   node scripts/release-notes.mjs check [<version>]
@@ -30,6 +31,8 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { androidApkName } from "./release-assets.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const RELEASES_DIR = path.join(ROOT, "docs", "releases");
@@ -234,7 +237,7 @@ const SIGNING = {
  * release body and the Windows one cannot know how macOS was signed, which is
  * how v2.9.0 once claimed notarization with no macOS asset at all.
  */
-export function renderDownload(lang, { version, macos, windows }) {
+export function renderDownload(lang, { version, macos, windows, android = null }) {
   const zh = lang === "zh";
   const out = [`### ${DOWNLOAD_TITLE[lang]}`, ""];
   if (macos.result === "success") {
@@ -264,12 +267,41 @@ export function renderDownload(lang, { version, macos, windows }) {
         : "- This release has no Windows installer: the Windows build did not succeed.",
     );
   }
+  // `android` is null for callers from before the APK was part of a release.
+  if (android) out.push(...renderAndroidDownload(lang, version, android));
   out.push(
     zh
       ? "- 下载区其余文件供应用内自动更新使用，无需下载。"
       : "- The other files in the assets list are for in-app updates; there is no need to download them.",
   );
   return out;
+}
+
+/**
+ * The APK line. `key` is `release` for a pushed tag and `ci-key` for a
+ * rehearsal, which signs with a throwaway key (android-build.yml) — an APK
+ * that can never be updated by a real one, so the page says not to keep it.
+ */
+function renderAndroidDownload(lang, version, { result, key = "release" }) {
+  const zh = lang === "zh";
+  if (result !== "success") {
+    return [
+      zh
+        ? "- 这个版本没有 Android 安装包：Android 构建未成功。"
+        : "- This release has no Android installer: the Android build did not succeed.",
+    ];
+  }
+  const file = `\`${androidApkName(version)}\``;
+  const line = zh
+    ? `- **Android**（Android 7.0 或更高版本）：${file}。在手机上下载后点开安装；第一次安装时，系统会请你允许浏览器「安装未知应用」。`
+    : `- **Android** (Android 7.0 or later): ${file}. Download it on the phone and tap it to install; the first time, Android asks you to allow your browser to install unknown apps.`;
+  if (key === "release") return [line];
+  return [
+    line +
+      (zh
+        ? "这次演练的安装包用临时密钥签名，以后无法覆盖安装正式版，只供检查。"
+        : " This rehearsal's APK is signed with a throwaway key and can never be updated by a real release; it is for checking only."),
+  ];
 }
 
 const PRERELEASE_NOTICE = {
@@ -403,6 +435,9 @@ function main(argv) {
       ? {
           macos: { result: flag(rest, "--macos-result", "skipped"), signed: flag(rest, "--macos-signed", "false") === "true" },
           windows: { result: flag(rest, "--windows-result", "skipped") },
+          android: rest.includes("--android-result")
+            ? { result: flag(rest, "--android-result", "skipped"), key: flag(rest, "--android-key", "release") }
+            : null,
         }
       : null;
     if (!source) console.error(`no ${path.relative(ROOT, notesPath(tag))}; writing the neutral body`);

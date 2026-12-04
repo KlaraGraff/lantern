@@ -2943,6 +2943,7 @@
   "settings.general.hapticsHint": "点按按钮和开关时手机轻轻震一下",
   "update.toast.available": "Lantern v{{version}} 可以更新了",
   "update.toast.update": "更新",
+  "update.toast.downloadInstaller": "下载安装包",
   "update.toast.ready": "Lantern v{{version}} 已下载完成，重启即可安装",
   "update.toast.restartNow": "重启",
   "update.toast.installing": "正在安装…",

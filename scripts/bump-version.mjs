@@ -23,10 +23,10 @@
  * `UTImportedTypeDeclarations` (xcodegen has eaten it three times) and the
  * JSON files keep their formatting.
  *
- * Android (reserved): when the project gains `src-tauri/gen/android`, its
- * versionName is this version and its versionCode is `androidVersionCode()`.
- * Tauri derives both from tauri.conf.json at build time, so nothing extra is
- * written today; `--check` already reports the code it would use.
+ * Android: `src-tauri/gen/android`'s versionName is this version and its
+ * versionCode is `androidVersionCode()`. Tauri derives both from
+ * tauri.conf.json at build time (gen/android/app/tauri.properties, not
+ * checked in), so nothing extra is written; `--check` reports the code.
  *
  * A pre-release version (`4.0.1-rc.1`) is allowed: the desktop files carry it
  * whole, the iOS plist carries the numeric core (`4.0.1`) because App Store

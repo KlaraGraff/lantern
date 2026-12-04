@@ -6,7 +6,7 @@
 
 **An ebook reader for English books, with AI built in**
 
-[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20iOS-555?style=flat-square)](#download)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20iOS%20%7C%20Android-555?style=flat-square)](#download)
 [![Release](https://img.shields.io/github/v/release/KlaraGraff/lantern?style=flat-square&color=1f6feb&label=release)](https://github.com/KlaraGraff/lantern/releases/latest)
 [![License](https://img.shields.io/badge/License-MIT-555?style=flat-square)](LICENSE)
 
@@ -118,6 +118,9 @@ https://github.com/user-attachments/assets/b9c2a311-f394-4341-a3f7-2e71f5605f38
 | macOS | [GitHub Releases](https://github.com/KlaraGraff/lantern/releases/latest) | macOS 12+, Apple silicon |
 | Windows | [GitHub Releases](https://github.com/KlaraGraff/lantern/releases/latest) | Windows 11 x64 |
 | iPhone | [TestFlight public beta](https://testflight.apple.com/join/pKFwZ8Zh) | iOS 15+ |
+| Android | The APK in [GitHub Releases](https://github.com/KlaraGraff/lantern/releases/latest); download it on the phone and tap it to install | Android 7.0+, 64-bit phones |
+
+The Android version is not in an app store yet. The first time, Android asks you to allow your browser to install unknown apps; when a new version is out, the app tells you and links to the download.
 
 ## Quick start
 
