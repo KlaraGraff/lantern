@@ -194,7 +194,7 @@ pub async fn sync_status(
     tokio::task::spawn_blocking(move || {
         let sync_enabled = sync::migration::is_sync_enabled(&local_dir);
         let shared_dir = sync::migration::recorded_data_dir(&local_dir);
-        let usable_shared_dir = sync::migration::recorded_usable_icloud_dir(&local_dir);
+        let usable_shared_dir = sync::migration::recorded_usable_sync_dir(&local_dir);
         let available = usable_shared_dir.is_some();
 
         // Peer list + outbox count when the user has sync enabled (even
@@ -326,6 +326,41 @@ pub fn sync_enable(
         Some(dir) if sync::migration::is_usable_icloud_dir(&dir) => (dir, false),
         _ => (sync::migration::create_default_icloud_dir()?, true),
     };
+    let local_dir = local.0.clone();
+    enable_in_folder(
+        &app,
+        &local.0,
+        &db,
+        &device,
+        &sync_writer,
+        &sync_state,
+        icloud_dir,
+        move |dir| {
+            if record_default_dir {
+                sync::migration::set_shared_dir(&local_dir, dir)?;
+            }
+            Ok(())
+        },
+    )?;
+    Ok(())
+}
+
+/// The part of turning sync on that does not depend on how the folder
+/// reaches other devices: lay the folder out, open the log, start the engine
+/// and watcher, publish this device, move the local blobs in, and start the
+/// first tick. `record` writes the channel-specific marker before sync is
+/// marked on. The caller holds the transition lock. Returns the engine.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn enable_in_folder(
+    app: &AppHandle,
+    local_dir: &Path,
+    db: &Db,
+    device: &DeviceIdentity,
+    sync_writer: &SyncWriter,
+    sync_state: &SyncState,
+    icloud_dir: PathBuf,
+    record: impl FnOnce(&Path) -> AppResult<()>,
+) -> AppResult<Arc<ReplayEngine>> {
     app.asset_protocol_scope()
         .allow_directory(&icloud_dir, true)
         .map_err(|error| AppError::Other(format!("SYNC_FOLDER_ASSET_ACCESS_FAILED: {error}")))?;
@@ -362,7 +397,7 @@ pub fn sync_enable(
     // any durable write. If it fails, we abort cleanly; the log file
     // creation above is orphaned but harmless.
     let watcher_handle =
-        watcher::spawn(icloud_dir.clone(), db.inner().clone(), Arc::clone(&engine))?;
+        watcher::spawn(icloud_dir.clone(), db.clone(), Arc::clone(&engine))?;
 
     // ---- Phase 2: durable-state commit ----
     // Order is load-bearing: small idempotent files first, then the
@@ -383,7 +418,7 @@ pub fn sync_enable(
     // every iCloud-side write between the move and the data_dir
     // update was a potential data-loss path.
 
-    publish_bootstrap_snapshot(&db, &icloud_dir, &device.device_uuid)?;
+    publish_bootstrap_snapshot(db, &icloud_dir, &device.device_uuid)?;
 
     peers::write_own_manifest(
         &icloud_dir,
@@ -394,10 +429,8 @@ pub fn sync_enable(
         chrono::Utc::now().timestamp_millis(),
     )?;
 
-    if record_default_dir {
-        sync::migration::set_shared_dir(&local.0, &icloud_dir)?;
-    }
-    sync::migration::set_sync_enabled(&local.0, true)?;
+    record(&icloud_dir)?;
+    sync::migration::set_sync_enabled(local_dir, true)?;
 
     {
         let mut data_dir = db
@@ -429,11 +462,11 @@ pub fn sync_enable(
     // Launch-time `reconcile_local_blobs_to_ubiquity` still backstops
     // restart recovery; this fix gives the user a working in-session
     // retry too. PR #190's seventh review pass.
-    move_dir_contents(&local.0.join("books"), &icloud_dir.join("books"))?;
-    move_dir_contents(&local.0.join("covers"), &icloud_dir.join("covers"))?;
-    move_dir_contents(&local.0.join("sources"), &icloud_dir.join("sources"))?;
+    move_dir_contents(&local_dir.join("books"), &icloud_dir.join("books"))?;
+    move_dir_contents(&local_dir.join("covers"), &icloud_dir.join("covers"))?;
+    move_dir_contents(&local_dir.join("sources"), &icloud_dir.join("sources"))?;
     move_dir_contents(
-        &local.0.join("imported-fonts"),
+        &local_dir.join("imported-fonts"),
         &icloud_dir.join("imported-fonts"),
     )?;
 
@@ -442,8 +475,8 @@ pub fn sync_enable(
     // of the app sees sync as on.
     sync_writer.set_log(Some(Arc::clone(&log)));
     sync_writer.spawn_cover_writer();
-    sync_writer.spawn_flush_worker(db.inner().clone(), Arc::clone(&log));
-    sync_writer.backfill_cover_files(&db);
+    sync_writer.spawn_flush_worker(db.clone(), Arc::clone(&log));
+    sync_writer.backfill_cover_files(db);
     {
         let mut g = sync_state
             .engine
@@ -462,7 +495,8 @@ pub fn sync_enable(
     // Fire the initial tick on a background thread so sync_enable
     // returns immediately — the UI stays responsive while the tick
     // applies peer snapshots and events. Same pattern as startup boot.
-    let bg_db = db.inner().clone();
+    let returned = Arc::clone(&engine);
+    let bg_db = db.clone();
     let bg_handle = app.clone();
     std::thread::Builder::new()
         .name("sync-enable-tick".into())
@@ -475,7 +509,7 @@ pub fn sync_enable(
         })
         .ok();
 
-    Ok(())
+    Ok(returned)
 }
 
 #[tauri::command]
@@ -495,7 +529,7 @@ pub async fn sync_disable(
     // Validate before touching the running engine. A temporarily unavailable
     // selected folder must leave this session in its existing queue-only or
     // active state, so the user can retry after iCloud is reachable again.
-    let ubiquity_dir = sync::migration::recorded_usable_icloud_dir(&local_dir)
+    let ubiquity_dir = sync::migration::recorded_usable_sync_dir(&local_dir)
         .ok_or_else(|| AppError::Other("SYNC_FOLDER_NOT_WRITABLE".to_string()))?;
 
     // Stop new watcher ticks first, then cancel any tick already in
@@ -747,12 +781,18 @@ pub fn sync_compact(
 /// process. Returns an error only when no shared dir can be resolved
 /// (iCloud unavailable AND no recorded marker).
 #[tauri::command]
-pub fn sync_remove_peer(
+pub async fn sync_remove_peer(
+    app: AppHandle,
     device_uuid: String,
     local: State<'_, LocalDir>,
     device: State<'_, DeviceIdentity>,
 ) -> AppResult<()> {
-    let shared_dir = sync::migration::recorded_usable_icloud_dir(&local.0)
+    // On a cloud-drive device the files also go from the drive, in the
+    // transfer's own order.
+    if sync::migration::is_webdav(&local.0) {
+        return super::remote_sync::remove_peer(&app, &device_uuid).await;
+    }
+    let shared_dir = sync::migration::recorded_usable_sync_dir(&local.0)
         .ok_or_else(|| AppError::Other("SYNC_FOLDER_NOT_CONFIGURED".into()))?;
     peers::delete_peer(&shared_dir, &device_uuid, &device.device_uuid)
 }

@@ -333,7 +333,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
     invoke<{ enabled: boolean }[]>("ai_list_profiles")
       .then((profiles) => { if (live) setModelsReady(profiles.some((profile) => profile.enabled)); })
       .catch(() => {});
-    if (platform.syncMethod === "icloud") {
+    if (platform.syncMethod !== "none") {
       invoke<{ sync_enabled: boolean }>("sync_status")
         .then((status) => { if (live) setSyncOn(status.sync_enabled); })
         .catch(() => {});
