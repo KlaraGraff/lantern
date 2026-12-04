@@ -288,9 +288,13 @@ allow_ui_tests() {
       echo "  ✗ 没能把 $CI_USER 加进 _developer 组" ;;
   esac
   case "$s" in *auto=off*)
-    # Its own words are the only clue when it refuses, so they are shown.
-    sudo automationmodetool enable-automationmode-without-authentication 2>&1 | sed 's/^/    automationmodetool: /' ||
-      echo "  ✗ 没能打开「界面自动化免确认」（原因见上一行）" ;;
+    # Not with sudo: the tool refuses to run as root ("must not be run as root
+    # or via sudo") and asks an admin for the password itself. The setting is
+    # the device's, so it covers the CI account too. Its own words are the only
+    # clue when it refuses, so they are shown.
+    echo "  打开「界面自动化免确认」（它会自己再问一次你的密码）："
+    automationmodetool enable-automationmode-without-authentication 2>&1 | sed 's/^/    automationmodetool: /' || true
+    case "$(ui_tests_state)" in *auto=on*) ;; *) echo "  ✗ 没能打开「界面自动化免确认」（原因见上一行）" ;; esac ;;
   esac
   echo "  界面测试免确认：$(ui_tests_state)"
 }
