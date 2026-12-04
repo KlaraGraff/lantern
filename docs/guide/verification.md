@@ -53,6 +53,17 @@ latency before/after, and the Linux perf probes on both ends of the batch.
   normal), alternate before/after, several rounds, take the median.
 - **Release:** the commit a release is tagged from must pass `release-candidate.yml`, which runs the same end-to-end rows plus the sync rows.
 
+## Nightly sync between devices
+
+`e2e-sync-interop.yml` runs every night on `main` (02:17 UTC) and by hand; a pull request
+runs it only when it changes the check itself. Real windows on both platforms: a Mac exports,
+two Windows devices sign in to a WebDAV drive through the settings form and sync each other
+plus the Mac's import, and the Mac imports the merged Windows export. The drive is a local
+dufs over HTTPS every time, and the 坚果云 test account as well when the secrets
+`LANTERN_NUTSTORE_USER` / `LANTERN_NUTSTORE_PASSWORD` are set (a fresh folder under
+`lantern-ci/`, deleted afterwards; about a hundred requests a run against the free plan's 600
+per 30 minutes). A red night is read like a red batch, below.
+
 ## When a batch fails
 
 1. **Read the log first.** If the failing test lines up with the files one commit changed,

@@ -712,7 +712,7 @@ pub(crate) fn stop_for_reset(
         // Everything else this device wrote to the sync folder stays (other
         // devices still read it), but the imports it published go: the reset
         // wipes the record of them, and nothing would remove them later.
-        let shared = sync::migration::recorded_usable_icloud_dir(local_dir);
+        let shared = sync::migration::recorded_usable_sync_dir(local_dir);
         if let Err(e) = sync::transfer::remove_owned_imports(local_dir, shared.as_deref()) {
             log::warn!("reset: failed to remove published imports: {e}");
         }

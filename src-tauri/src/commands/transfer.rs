@@ -33,14 +33,15 @@ pub struct ChosenImport {
     pub preview: ImportPreview,
 }
 
-/// The sync folder while sync is on. With sync on but the folder out of
-/// reach, nothing is imported: the rows would land locally and never reach
-/// the rest of the group.
-fn shared_dir_for(local: &std::path::Path) -> AppResult<Option<PathBuf>> {
+/// The sync folder while sync is on, whichever channel carries it (the
+/// iCloud folder, or the local folder the cloud-drive transfer mirrors).
+/// With sync on but the folder out of reach, nothing is imported: the rows
+/// would land locally and never reach the rest of the group.
+pub(crate) fn shared_dir_for(local: &std::path::Path) -> AppResult<Option<PathBuf>> {
     if !migration::is_sync_enabled(local) {
         return Ok(None);
     }
-    migration::recorded_usable_icloud_dir(local)
+    migration::recorded_usable_sync_dir(local)
         .map(Some)
         .ok_or_else(|| AppError::Other("SYNC_FOLDER_NOT_WRITABLE".to_string()))
 }
@@ -211,4 +212,152 @@ pub fn transfer_cancel_import(pending: State<'_, PendingImport>) -> AppResult<()
         .lock()
         .map_err(|e| AppError::Other(format!("pending import mutex: {e}")))? = None;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A cloud-drive device imports into its own sync folder, the one the
+    /// transfer carries to the drive. Before this, only an iCloud folder was
+    /// accepted, so every import on a signed-in Windows device failed with
+    /// SYNC_FOLDER_NOT_WRITABLE.
+    #[test]
+    fn a_cloud_drive_device_imports_into_its_sync_folder() {
+        let local = tempfile::tempdir().unwrap();
+        assert_eq!(shared_dir_for(local.path()).unwrap(), None);
+        let dir = migration::set_webdav_dir(local.path()).unwrap();
+        migration::set_sync_enabled(local.path(), true).unwrap();
+        assert_eq!(shared_dir_for(local.path()).unwrap(), Some(dir));
+    }
+
+    /// One step of the real-window interop check between devices
+    /// (scripts/e2e-sync-interop.mjs on Windows, scripts/e2e-sync-interop-macos.sh
+    /// on macOS), run between launches of the app on its own data folder
+    /// `$LANTERN_E2E_DIR`:
+    ///
+    /// - `fresh`: an empty library past the first-run cards;
+    /// - `seed`: a public-domain book (`$LANTERN_E2E_EPUB`) and one word
+    ///   (`$LANTERN_E2E_WORD`), past the first-run cards;
+    /// - `export`: 导出到其他设备 with the books, to `$LANTERN_E2E_FILE`;
+    /// - `import`: 从其他设备导入 `$LANTERN_E2E_FILE`, into the sync folder
+    ///   when sync is on, exactly as the command does;
+    /// - `expect`: every word in `$LANTERN_E2E_WORDS` (comma-separated) is in
+    ///   the library, and so is the book, with its file.
+    #[test]
+    #[ignore = "run by scripts/e2e-sync-interop.mjs and scripts/e2e-sync-interop-macos.sh"]
+    fn e2e_sync_interop_phase() {
+        let env = |key: &str| std::env::var(key).unwrap_or_else(|_| panic!("{key}"));
+        let local = PathBuf::from(env("LANTERN_E2E_DIR"));
+        let shared = shared_dir_for(&local).unwrap();
+        let data_dir = shared.clone().unwrap_or_else(|| local.clone());
+        let mut db = Db::init(&local).unwrap();
+        db.set_data_dir(&data_dir);
+        let device = DeviceIdentity::load_or_create(&local).unwrap();
+        let target = transfer::Target {
+            db: &db,
+            data_dir: &data_dir,
+            local_dir: &local,
+            device: &device.device_uuid,
+            shared_dir: shared.as_deref(),
+        };
+        let words = |db: &Db| -> Vec<String> {
+            let conn = db.reader();
+            let mut stmt = conn
+                .prepare("SELECT word FROM vocab_words ORDER BY word")
+                .unwrap();
+            let rows = stmt.query_map([], |row| row.get::<_, String>(0)).unwrap();
+            rows.map(Result::unwrap).collect()
+        };
+        match env("LANTERN_E2E_PHASE").as_str() {
+            "seed" => {
+                crate::commands::e2e_seed::skip_first_run_cards(&db.conn.lock().unwrap());
+                let sync = SyncWriter::new("e2e".into());
+                let book =
+                    crate::commands::books::do_import_epub(&env("LANTERN_E2E_EPUB"), &db, &sync)
+                        .unwrap();
+                let word = env("LANTERN_E2E_WORD");
+                crate::commands::vocab::add_vocab_word_inner(
+                    Some(&book.id),
+                    &word,
+                    "e2e interop word",
+                    Some(format!("The {word} was written on one device.")),
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    &db,
+                    &sync,
+                )
+                .unwrap();
+                println!(
+                    "e2e: seeded {} with '{word}' as device {}",
+                    book.title, device.device_uuid
+                );
+            }
+            "fresh" => {
+                crate::commands::e2e_seed::skip_first_run_cards(&db.conn.lock().unwrap());
+                println!("e2e: fresh library for device {}", device.device_uuid);
+            }
+            "export" => {
+                let file = PathBuf::from(env("LANTERN_E2E_FILE"));
+                let report = transfer::export(
+                    &db,
+                    &data_dir,
+                    &transfer::Source {
+                        device: &device.device_uuid,
+                        device_name: &peers::device_name(),
+                        platform: peers::current_platform(),
+                        app_version: env!("CARGO_PKG_VERSION"),
+                    },
+                    &file,
+                    ExportOptions {
+                        include_books: true,
+                    },
+                )
+                .unwrap();
+                println!("e2e: exported {report:?} to {}", file.display());
+            }
+            "import" => {
+                let file = PathBuf::from(env("LANTERN_E2E_FILE"));
+                let preview = transfer::inspect(&target, &file).unwrap();
+                println!("e2e: import preview {preview:?}");
+                let report = transfer::import(&target, &file).unwrap();
+                println!("e2e: imported {report:?}");
+                assert_eq!(report.shared, shared.is_some());
+            }
+            "expect" => {
+                let have = words(&db);
+                println!("e2e: words here {have:?}");
+                for want in env("LANTERN_E2E_WORDS")
+                    .split(',')
+                    .filter(|w| !w.is_empty())
+                {
+                    assert!(
+                        have.iter().any(|w| w == want),
+                        "'{want}' is missing; have {have:?}"
+                    );
+                }
+                let books: Vec<(String, String)> = {
+                    let conn = db.reader();
+                    let mut stmt = conn.prepare("SELECT title, file_path FROM books").unwrap();
+                    let rows = stmt
+                        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                        .unwrap();
+                    rows.map(Result::unwrap).collect()
+                };
+                println!("e2e: books here {books:?}");
+                assert!(!books.is_empty(), "no book arrived");
+                for (title, file) in &books {
+                    assert!(title.contains("Pride"), "{title}");
+                    assert!(
+                        db.resolve_path(file).unwrap().is_file(),
+                        "{title}: book file {file} missing"
+                    );
+                }
+            }
+            other => panic!("unknown phase {other}"),
+        }
+    }
 }
