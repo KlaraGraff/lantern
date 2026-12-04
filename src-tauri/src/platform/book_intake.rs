@@ -231,11 +231,11 @@ mod android {
             log::error!("book intake: file picker failed: {error}");
             AppError::Other("TRANSFER_PICKER_FAILED".into())
         })?;
-        let mut received = from_wire(wire);
+        let received = from_wire(wire);
         if let Some((_, error)) = received.failures.first() {
             return Err(AppError::Other(error.clone()));
         }
-        Ok(received.files.drain(..).next())
+        Ok(received.files.into_iter().next())
     }
 
     #[derive(serde::Deserialize)]
