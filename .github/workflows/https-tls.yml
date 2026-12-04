@@ -29,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: https-tls-${{ github.ref }}
+  group: https-tls-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

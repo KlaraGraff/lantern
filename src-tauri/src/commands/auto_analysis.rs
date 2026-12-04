@@ -166,9 +166,12 @@ pub const JOBS: &[AutoAnalysisJob] = &[
         // Makes reading itself easier, the same way for everyone; the
         // filtering to this reader's level happens locally and costs nothing.
         layer: AutoAnalysisLayer::Feature,
-        // Ships off (user decision 2026-11-30): it spends quota on every new
-        // chapter, so it runs only once the reader switches it on.
-        default_enabled: false,
+        // Ships on (user decision 2026-12-03, reversing the 2026-11-30 "off"):
+        // the reading aids are what the product most wants a reader to see.
+        // It spends quota on every new chapter, which is why first-run setup
+        // lists it with its own switch. A reader who has written the key keeps
+        // their choice; nothing runs without a model.
+        default_enabled: true,
     },
     AutoAnalysisJob {
         id: crate::commands::sentence_gloss::JOB_ID,
@@ -176,15 +179,17 @@ pub const JOBS: &[AutoAnalysisJob] = &[
         // next one, each paid for once.
         trigger: AutoAnalysisTrigger::ChapterOpened,
         layer: AutoAnalysisLayer::Feature,
-        // Ships off, with its own switch (user decision 2026-11-30).
-        default_enabled: false,
+        // Ships on, with its own switch (user decision 2026-12-03, reversing
+        // 2026-11-30's "off"; see pregloss above).
+        default_enabled: true,
     },
     AutoAnalysisJob {
         id: crate::commands::weave::JOB_ID,
-        // Pregloss's twin for Chinese books: same cadence, same reasons.
+        // Pregloss's twin for Chinese books: same cadence, same reasons, and
+        // on by default since 2026-12-03 like it.
         trigger: AutoAnalysisTrigger::ChapterOpened,
         layer: AutoAnalysisLayer::Feature,
-        default_enabled: false,
+        default_enabled: true,
     },
 ];
 
@@ -412,7 +417,11 @@ pub fn auto_analysis_console(since_ms: i64, db: State<'_, Db>) -> AppResult<Auto
     console_inner(&db, since_ms)
 }
 
-fn set_enabled_inner(db: &Db, job_id: &str, enabled: bool) -> AppResult<AutoAnalysisJobView> {
+pub(crate) fn set_enabled_inner(
+    db: &Db,
+    job_id: &str,
+    enabled: bool,
+) -> AppResult<AutoAnalysisJobView> {
     let job = job(job_id)?;
     {
         let conn = db

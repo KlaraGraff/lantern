@@ -10,10 +10,11 @@ name: E2E weave
 # and, base64, into the log.
 on:
   workflow_dispatch:
-  workflow_call:
-  # Product code changes are covered by the batch run (batch-verify.yml);
+  # Called by release-candidate.yml (one row of its table) and by
+  # batch-verify.yml. Product code changes are covered by the batch run;
   # a pull request runs this only when it changes the check itself or a
   # high-risk path listed here (docs/guide/verification.md).
+  workflow_call:
   pull_request:
     paths:
       - .github/workflows/e2e-weave.yml
@@ -26,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: e2e-weave-${{ github.ref }}
+  group: e2e-weave-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

@@ -3,7 +3,7 @@ import { initReactI18next } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { getSetting } from "../hooks/useSettings";
 
-const SUPPORTED_LANGUAGES = ["en", "zh"];
+export const SUPPORTED_LANGUAGES = ["en", "zh"];
 const CACHE_KEY = "lantern-language";
 
 /**

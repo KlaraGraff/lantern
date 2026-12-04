@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: perf-${{ github.ref }}-${{ inputs.ref }}
+  group: perf-${{ github.workflow }}-${{ github.ref }}-${{ inputs.ref }}
   cancel-in-progress: true
 
 env:

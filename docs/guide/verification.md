@@ -47,7 +47,7 @@ latency before/after, and the Linux perf probes on both ends of the batch.
   run at night. For timing on the Mac: on mains power, no other build running, lid open and
   screen unlocked, discard a round with an obvious outlier (such as a first load far above
   normal), alternate before/after, several rounds, take the median.
-- **Release:** the commit a release is tagged from must have a green full batch.
+- **Release:** the commit a release is tagged from must pass `release-candidate.yml`, which runs the same end-to-end rows plus the sync rows.
 
 ## When a batch fails
 
