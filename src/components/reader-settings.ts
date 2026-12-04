@@ -507,9 +507,10 @@ export function getThemeStyles(themeId: ReaderTheme, customTheme = DEFAULT_READE
 }
 
 /**
- * The reader's out-of-the-box theme: the soft eye-care green paper, regardless
- * of the system's light/dark mode.
+ * The reader's out-of-the-box theme: the warm paper that matches the app's own
+ * 纸灯 palette, regardless of the system's light/dark mode. Only a reader who
+ * never picked a theme sees it; a stored `reader_theme` always wins.
  */
 export function getDefaultReaderTheme(): ReaderTheme {
-  return "eye-care-green";
+  return "paper";
 }
