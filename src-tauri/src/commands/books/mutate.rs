@@ -221,7 +221,7 @@ pub(crate) fn do_delete_book_with_note_policy(
     preserve_book_notes: bool,
     db: &Db,
     sync: &SyncWriter,
-) -> AppResult<()> {
+) -> AppResult<Vec<String>> {
     crate::sync::validation::validate_entity_id(id)?;
     let (file_path, source_file_path, cover_path): (String, Option<String>, Option<String>) = {
         let conn = db.conn.lock().map_err(|e| AppError::Other(e.to_string()))?;
@@ -327,8 +327,8 @@ pub(crate) fn do_delete_book_with_note_policy(
     if cover_path != "none" {
         blobs.push(cover_path);
     }
-    for path in blobs {
-        match db.resolve_path(&path) {
+    for path in &blobs {
+        match db.resolve_path(path) {
             Ok(abs) => {
                 let _ = fs::remove_file(abs);
             }
@@ -336,7 +336,9 @@ pub(crate) fn do_delete_book_with_note_policy(
         }
     }
 
-    Ok(())
+    // The library-relative paths of the files removed, for a cloud-drive
+    // device to remove from the drive as well.
+    Ok(blobs)
 }
 
 #[tauri::command]
@@ -348,7 +350,8 @@ pub fn delete_book<R: tauri::Runtime>(
     local_dir: State<'_, LocalDir>,
     app: tauri::AppHandle<R>,
 ) -> AppResult<()> {
-    do_delete_book_with_note_policy(&id, preserve_notes.unwrap_or(false), &db, &sync)?;
+    let removed = do_delete_book_with_note_policy(&id, preserve_notes.unwrap_or(false), &db, &sync)?;
+    crate::commands::remote_sync::queue_deleted_blobs(&app, removed);
     let prepared_path = prepared_document_path(&local_dir.0, &id);
     let _ = fs::remove_file(&prepared_path);
     if let Ok(backup_path) = prepared_document_backup_path(&prepared_path) {

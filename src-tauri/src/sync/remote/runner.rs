@@ -83,6 +83,7 @@ enum Command {
     ConfirmDeletions,
     RemovePeer(uuid::Uuid, oneshot::Sender<RemoteResult<()>>),
     RetryFailed,
+    ForgetRemoved(Vec<String>),
     Fetch(String, oneshot::Sender<RemoteResult<bool>>),
 }
 
@@ -94,7 +95,40 @@ pub struct RemoteSyncHandle {
     task: tokio::task::JoinHandle<()>,
 }
 
+/// A cheap copy of the handle's command channel, for awaiting a reply
+/// without holding whatever lock guards the handle.
+#[derive(Clone)]
+pub struct RemoteSyncClient {
+    tx: mpsc::UnboundedSender<Command>,
+}
+
+impl RemoteSyncClient {
+    pub async fn queue_remote_delete(&self, rels: Vec<String>) -> RemoteResult<()> {
+        let (reply, answer) = oneshot::channel();
+        self.tx
+            .send(Command::QueueRemoteDelete(rels, reply))
+            .map_err(|_| RemoteError::Config("sync stopped".into()))?;
+        answer
+            .await
+            .map_err(|_| RemoteError::Config("sync stopped".into()))?
+    }
+
+    pub async fn remove_peer_remote(&self, device: uuid::Uuid) -> RemoteResult<()> {
+        let (reply, answer) = oneshot::channel();
+        self.tx
+            .send(Command::RemovePeer(device, reply))
+            .map_err(|_| RemoteError::Config("sync stopped".into()))?;
+        answer
+            .await
+            .map_err(|_| RemoteError::Config("sync stopped".into()))?
+    }
+}
+
 impl RemoteSyncHandle {
+    pub fn clone_sender(&self) -> RemoteSyncClient {
+        RemoteSyncClient { tx: self.tx.clone() }
+    }
+
     /// This device wrote to the sync folder.
     pub fn local_changed(&self) {
         let _ = self.tx.send(Command::LocalChanged);
@@ -146,6 +180,12 @@ impl RemoteSyncHandle {
         answer
             .await
             .map_err(|_| RemoteError::Config("sync stopped".into()))?
+    }
+
+    /// The listed local copies were removed (see
+    /// [`PassReport::removed_on_drive`]): drop their records.
+    pub fn forget_removed(&self, rels: Vec<String>) {
+        let _ = self.tx.send(Command::ForgetRemoved(rels));
     }
 
     /// The user asked to try the files marked "cannot sync" again.
@@ -250,6 +290,13 @@ async fn run<S: RemoteStore>(
                     }
                     Some(Command::RemovePeer(device, reply)) => {
                         let _ = reply.send(transfer.remove_peer_remote(&device).await);
+                    }
+                    Some(Command::ForgetRemoved(rels)) => {
+                        for rel in rels {
+                            if let Err(e) = transfer.forget_removed(&rel) {
+                                log::warn!("[sync/remote] could not drop the record of {rel}: {e}");
+                            }
+                        }
                     }
                     Some(Command::RetryFailed) => {
                         if let Err(e) = transfer.retry_failed() {

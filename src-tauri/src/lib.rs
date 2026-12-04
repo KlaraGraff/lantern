@@ -107,7 +107,7 @@ pub fn mcp_stdio_main() {
     // writable iCloud Drive folder; otherwise MCP stays on the local copy.
     let sync_enabled = sync::migration::is_sync_enabled(&local_dir);
     let shared_dir = sync_enabled
-        .then(|| sync::migration::recorded_usable_icloud_dir(&local_dir))
+        .then(|| sync::migration::recorded_usable_sync_dir(&local_dir))
         .flatten();
     let data_dir = shared_dir.clone().unwrap_or_else(|| local_dir.clone());
 
@@ -523,7 +523,7 @@ pub fn run() {
             // writable this launch.
             let sync_enabled = sync::migration::is_sync_enabled(&local_dir);
             let ubiquity_dir = sync_enabled
-                .then(|| sync::migration::recorded_usable_icloud_dir(&local_dir))
+                .then(|| sync::migration::recorded_usable_sync_dir(&local_dir))
                 .flatten();
 
             let device =
@@ -641,6 +641,7 @@ pub fn run() {
             app.manage(device);
             app.manage(sync_writer);
             app.manage(SyncState::new(None, None));
+            app.manage(commands::remote_sync::RemoteSyncState::default());
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             app.manage(ocr_manager);
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -703,6 +704,11 @@ pub fn run() {
                         ) {
                             Ok(()) => {
                                 log::info!("sync: engine booted (replay + watcher active)");
+                                if sync::migration::is_webdav(&bg_handle.state::<LocalDir>().0) {
+                                    if let Err(e) = commands::remote_sync::start(&bg_handle) {
+                                        log::error!("sync: cloud-drive transfer did not start: {e}");
+                                    }
+                                }
                                 let _ = bg_handle.emit("sync-status-changed", ());
                             }
                             Err(e) => {
@@ -1098,6 +1104,14 @@ pub fn run() {
             commands::sync::sync_cancel,
             commands::sync::sync_compact,
             commands::sync::sync_remove_peer,
+            commands::remote_sync::remote_sync_status,
+            commands::remote_sync::remote_sync_test,
+            commands::remote_sync::remote_sync_enable,
+            commands::remote_sync::remote_sync_disable,
+            commands::remote_sync::remote_sync_now,
+            commands::remote_sync::remote_sync_confirm_deletions,
+            commands::remote_sync::remote_sync_take_over,
+            commands::remote_sync::remote_sync_retry_failed,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

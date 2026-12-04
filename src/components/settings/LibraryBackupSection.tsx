@@ -231,7 +231,7 @@ export default function LibraryBackupSection() {
         </Button>
       </div>
       <div className="settings-divider h-px bg-border-light" />
-      <p className="text-caption text-text-muted leading-[1.5] mt-3">{t(platform.syncMethod === "icloud" ? "settings.libraryBackup.scopeNote" : "settings.libraryBackup.scopeNoteNoSync")}</p>
+      <p className="text-caption text-text-muted leading-[1.5] mt-3">{t(platform.syncMethod !== "none" ? "settings.libraryBackup.scopeNote" : "settings.libraryBackup.scopeNoteNoSync")}</p>
       {errorKey && (
         <div className="bg-danger-bg border border-danger-border rounded-lg px-3.5 py-2 mt-3">
           <span className="text-caption text-danger-text leading-[1.45]">{t(errorKey)}</span>

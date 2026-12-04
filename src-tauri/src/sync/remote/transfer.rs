@@ -166,6 +166,10 @@ pub struct PassReport {
     /// Other devices whose manifest went from the drive since the last pass
     /// ("remove device" on another device). Nothing was deleted here.
     pub peers_gone: Vec<Uuid>,
+    /// Shared files removed from the drive and untouched here since they
+    /// were in step. Kept here: the caller removes each one whose book is
+    /// gone from the library and then calls [`Transfer::forget_removed`].
+    pub removed_on_drive: Vec<String>,
     /// This device's own file that was changed on the drive by someone else.
     /// While set, own files are not uploaded.
     pub own_conflict: Option<String>,
@@ -396,6 +400,12 @@ impl<S: RemoteStore> Transfer<S> {
         Ok(())
     }
 
+    /// The caller removed a local copy listed in
+    /// [`PassReport::removed_on_drive`]: drop its record.
+    pub fn forget_removed(&mut self, rel: &str) -> std::io::Result<()> {
+        self.forget(rel)
+    }
+
     /// The user confirmed the queued deletions that were held back.
     pub fn confirm_deletions(&mut self) {
         self.deletions_confirmed = true;
@@ -541,6 +551,9 @@ impl<S: RemoteStore> Transfer<S> {
             };
             if class.kind.is_book_blob() && local.is_none() && remote_entry.is_some() && action.is_none() {
                 report.remote_only_books += 1;
+            }
+            if class.owner == Owner::Shared && local.is_some() && remote_entry.is_none() && synced.is_some() && action.is_none() {
+                report.removed_on_drive.push(rel.clone());
             }
             if let Some(action) = action {
                 plan.push(Planned { rel, class, local, remote: remote_entry, action });

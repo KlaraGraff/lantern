@@ -169,7 +169,7 @@ impl LanternMcpHandler {
                     &self.state.db,
                     sync,
                 ) {
-                    Ok(()) => {
+                    Ok(_) => {
                         deleted.push(book_id.clone());
                         results.push(BatchItemResult::new(
                             book_id.clone(),
