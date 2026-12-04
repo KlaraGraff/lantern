@@ -368,5 +368,17 @@ export function installAndroidShell(options: AndroidShellOptions): void {
       });
   };
 
+  // Tauri's own app plugin registers a back callback too (`AppPlugin.kt`),
+  // added after MainActivity's and so asked first: with no JS listener it
+  // runs the WebView's history back, which took the reader straight to the
+  // shelf with a word card open (the Android smoke run's back-press trace:
+  // a popstate and no Esc). With a listener it hands the press here instead,
+  // so whichever callback Android asks, the press lands in the same place.
+  void import("@tauri-apps/api/app")
+    .then(({ onBackButtonPress }) => onBackButtonPress(() => window.__lanternSystemBack?.()))
+    .catch(() => {
+      // An older shell without the event: MainActivity's callback still answers.
+    });
+
   installBarStyle(bridge);
 }

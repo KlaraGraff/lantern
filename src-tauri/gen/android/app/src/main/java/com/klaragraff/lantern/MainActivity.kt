@@ -27,7 +27,10 @@ import androidx.core.view.WindowInsetsCompat
  *   already handles on the iPhone.
  * - **Back.** The system back button or gesture asks the page first (close
  *   the topmost card or panel, then leave the page); only when the page has
- *   nothing left to close does the app go to the background.
+ *   nothing left to close does the app go to the background. Tauri's
+ *   AppPlugin registers its own back callback, which Android asks first; the
+ *   page listens for its "back-button" event (android-shell.ts), so that
+ *   callback lands in the same `__lanternSystemBack` as this one.
  * - **Status and navigation bar icons.** Dark or light to match whatever the
  *   page paints under each bar, which the page reports.
  */
