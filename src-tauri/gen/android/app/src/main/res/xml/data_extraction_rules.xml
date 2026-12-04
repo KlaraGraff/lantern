@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ (android:dataExtractionRules): the same exclusions for cloud
+     backup and for device-to-device transfer (switching phones).      device.json is this install's sync device id: a restored copy would make
+     two phones share one id. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="secrets.db" />
+        <exclude domain="root" path="secrets.db-journal" />
+        <exclude domain="root" path="secrets.db-wal" />
+        <exclude domain="root" path="secrets.db-shm" />
+        <exclude domain="root" path="device.json" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="secrets.db" />
+        <exclude domain="root" path="secrets.db-journal" />
+        <exclude domain="root" path="secrets.db-wal" />
+        <exclude domain="root" path="secrets.db-shm" />
+        <exclude domain="root" path="device.json" />
+    </device-transfer>
+</data-extraction-rules>

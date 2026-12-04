@@ -82,6 +82,8 @@ while [ -z "$STATUS" ]; do
   if crashed; then sleep 2; crashed && { STATUS=CRASHED; break; }; fi
   if [ -f "$LOG" ]; then
     TOTAL=$(wc -l <"$LOG" | tr -d ' ')
+    # The app rotates its log at 10 MB: a shorter file is a new one, read from its top.
+    [ "$TOTAL" -lt "$SEEN" ] && SEEN=0
     if [ "$TOTAL" -gt "$SEEN" ]; then
       while IFS= read -r line; do
         message=${line#*webview fallback \[e2e-ios\]: }

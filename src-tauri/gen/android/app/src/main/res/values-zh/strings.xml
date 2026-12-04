@@ -1,0 +1,6 @@
+<resources>
+    <string name="webview_old_title">请更新 Android System WebView</string>
+    <string name="webview_old_message">这台手机的系统 WebView 是 %1$d 版，Lantern 需要 %2$d 或更新的版本才能显示书籍，更新前界面可能一直空白。请在应用商店里更新“Android System WebView”，然后重新打开 Lantern。</string>
+    <string name="webview_old_update">去更新</string>
+    <string name="webview_old_dismiss">以后再说</string>
+</resources>
