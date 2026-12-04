@@ -8,10 +8,11 @@ import org.junit.Test
 
 class WebViewGuardTest {
   @Test fun parsesMajor() {
-    assertEquals(91, WebViewGuard.majorVersion("91.0.4472.88"))
-    assertEquals(124, WebViewGuard.majorVersion(" 124.0.6367.54 "))
-    assertNull(WebViewGuard.majorVersion(null))
-    assertNull(WebViewGuard.majorVersion("beta"))
+    val ua = "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/91.0.4472.88 Mobile Safari/537.36"
+    assertEquals(91, WebViewGuard.majorFromUserAgent(ua))
+    assertEquals(124, WebViewGuard.majorFromUserAgent("x Chrome/124.0.6367.54"))
+    assertNull(WebViewGuard.majorFromUserAgent(null))
+    assertNull(WebViewGuard.majorFromUserAgent("Mozilla/5.0 Firefox/120"))
   }
 
   @Test fun belowNinetyOneIsTooOld() {

@@ -27,6 +27,12 @@ for name in backup_rules data_extraction_rules; do
     if grep -qF "E: $tag" <<<"$out"; then rules=$out; break; fi
   done < <(unzip -Z1 "$apk" | grep '^res/.*\.xml$')
   [ -n "$rules" ] || { echo "no $name file in the APK"; exit 1; }
-  grep -qF 'secrets.db' <<<"$rules" || { echo "no secrets.db exclusion found ($name)"; exit 1; }
+  # Every section (cloud-backup, device-transfer, or the one full-backup list)
+  # must exclude secrets.db from the root domain.
+  n=$(grep -cE 'A: .*domain.*="root"' <<<"$rules" || true)
+  sec=$([ "$name" = backup_rules ] && echo 1 || echo 2)
+  hits=$(grep -c -F 'secrets.db"' <<<"$rules" || true)
+  [ "$hits" -ge "$sec" ] || { echo "$name: secrets.db excluded in $hits of $sec sections"; exit 1; }
+  [ "$n" -ge "$sec" ] || { echo "$name: exclusions are not in the root domain"; exit 1; }
 done
 echo "manifest check ok"

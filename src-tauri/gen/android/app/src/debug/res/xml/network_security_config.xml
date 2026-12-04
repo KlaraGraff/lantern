@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug only: the dev server and the CI WebDAV test server are plain HTTP on
-     the emulator host / loopback. Nothing else is allowed cleartext. -->
+<!-- Debug only: the dev server is plain HTTP on the emulator host / loopback
+     (a phone on the LAN needs its IP added here). Nothing else is allowed cleartext. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
