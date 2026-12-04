@@ -85,6 +85,33 @@
       .slice(0, 12);
   }
 
+  let layoutLogged = false;
+
+  /** Where the page's frame starts, and the chain above the first top-row control. */
+  function layoutDiagnostics() {
+    const top = (element) => (element ? r1(element.getBoundingClientRect().top) : null);
+    const first = [...document.querySelectorAll("button, a, input")].find((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.height > 0 && rect.top < rowCssPx();
+    });
+    const chain = [];
+    for (let element = first; element && chain.length < 8; element = element.parentElement) {
+      const style = getComputedStyle(element);
+      chain.push(`${element.tagName.toLowerCase()} top=${top(element)} h=${r1(element.getBoundingClientRect().height)} pos=${style.position} pt=${style.paddingTop} mt=${style.marginTop} tf=${style.transform === "none" ? "-" : style.transform} cls=${String(element.className).slice(0, 50)}`);
+    }
+    return {
+      html: top(document.documentElement),
+      body: top(document.body),
+      bodyMargin: getComputedStyle(document.body).marginTop,
+      innerHeight: window.innerHeight,
+      outerHeight: window.outerHeight,
+      viewportOffsetTop: window.visualViewport ? r1(window.visualViewport.offsetTop) : null,
+      viewportHeight: window.visualViewport ? r1(window.visualViewport.height) : null,
+      scrollY: window.scrollY,
+      chain,
+    };
+  }
+
   async function measure(name) {
     await sleep(900);
     const zoom = currentZoom();
@@ -118,6 +145,13 @@
       result.checks.spacing = gaps.length === 2 && gaps.every((gap, index) => Math.abs(gap - firstGaps[index]) <= 1);
     }
     result.checks.controlsInRow = result.controls.every((c) => c.top >= -0.5 && c.bottom <= rowCss + 0.5);
+    // Level with the lights, not just inside the row: each control's middle on
+    // the row's middle, the same 2 pt the lights get (in CSS px here).
+    result.checks.controlsLevel = result.controls.every((c) => Math.abs((c.top + c.bottom) / 2 - rowCss / 2) <= TOLERANCE / zoom);
+    if (!layoutLogged) {
+      layoutLogged = true;
+      await log(`RESULT ${JSON.stringify({ layout: layoutDiagnostics() })}`);
+    }
     result.checks.noFight = !lights.frameWatchOff;
     result.pass = Object.values(result.checks).every((value) => value !== false);
     await log(`STEP ${name}`);

@@ -111,13 +111,14 @@ mod mac {
         moves: Cell<(std::time::Instant, u32)>,
         /// Set by `note_move` when the frame watchers are fighting AppKit.
         frame_watch_off: Cell<bool>,
-        /// The buttons' height above the bottom of the title-bar view, as
-        /// AppKit first laid them out in a visible window (a hidden one may
-        /// not have been laid out yet). Read once and then held: a resize can
-        /// lay them out again at a different height inside the view (seen as
-        /// a steady 23 pt too high after a scripted resize), and moving only
-        /// the view would carry that error into every later zoom.
-        button_y: Cell<Option<f64>>,
+        /// The buttons' height above the bottom of the title-bar view and the
+        /// gap from one button's left edge to the next, as AppKit first laid
+        /// them out in a visible window (a hidden one may not have been laid
+        /// out yet). Read once and then held: a resize can lay them out again
+        /// at a different height inside the view (seen as a steady 23 pt too
+        /// high after a scripted resize), and moving only the view would
+        /// carry that error into every later zoom.
+        button_layout: Cell<Option<(f64, f64)>>,
     }
 
     thread_local! {
@@ -142,7 +143,7 @@ mod mac {
             observers: RefCell::new(Vec::new()),
             moves: Cell::new((std::time::Instant::now(), 0)),
             frame_watch_off: Cell::new(false),
-            button_y: Cell::new(None),
+            button_layout: Cell::new(None),
         });
         apply(window, &placement);
         observe(window, &placement);
@@ -194,16 +195,22 @@ mod mac {
                     moved = true;
                 }
 
-                let spacing = miniaturize.frame().origin.x - close_rect.origin.x;
-                let button_y = match placement.button_y.get() {
+                // The button height and the gap between buttons are AppKit's,
+                // read once and then held: AppKit lays the buttons out again
+                // one at a time (on resize, leaving full screen, key changes),
+                // so a reading taken in the middle of that sees one button
+                // moved and another not, and a gap measured then is wrong —
+                // the buttons came out bunched up 16 pt apart instead of 23.
+                let (button_y, spacing) = match placement.button_layout.get() {
                     Some(held) => held,
                     None => {
-                        // Until the window has been on screen, leave AppKit's
-                        // height alone rather than hold an unlaid-out one.
+                        let layout = (close_rect.origin.y, miniaturize.frame().origin.x - close_rect.origin.x);
+                        // Until the window has been on screen, use AppKit's
+                        // layout without holding one that is not laid out yet.
                         if window.isVisible() {
-                            placement.button_y.set(Some(close_rect.origin.y));
+                            placement.button_layout.set(Some(layout));
                         }
-                        close_rect.origin.y
+                        layout
                     }
                 };
                 for (index, button) in [close, miniaturize, zoom].into_iter().enumerate() {
