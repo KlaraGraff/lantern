@@ -30,8 +30,8 @@ try {
 }
 
 // The drawing has three weights: the full one, a bolder one for sizes where
-// the fine strokes start to break up, and a redrawn one (no table line, no
-// pool of light, strokes almost doubled) for 32 px and below.
+// the fine strokes start to break up, and a redrawn one (no halo round the
+// light, strokes almost doubled) for 40 px and below.
 const drawing = (px, theme = "light") => `icon-${px <= 40 ? "small-" : px <= 110 ? "medium-" : ""}${theme}`;
 
 const PAPER = "#F5F1E8";

@@ -30,8 +30,10 @@ jobs:
         run: |
           set -uo pipefail
           sw_vers; xcodebuild -version
-          ICTOOL="$(find /Applications/Xcode*.app -name ictool -type f 2>/dev/null | head -1)"
-          if [ -z "$ICTOOL" ]; then ICTOOL="$(find /Applications -maxdepth 6 -name 'ictool*' 2>/dev/null | head -1)"; fi
+          DEV="$(xcode-select -p)"
+          ls "$DEV/../Applications" || true
+          find "$DEV/../Applications" -maxdepth 4 -path '*Icon Composer.app/Contents/Executables/*' -o -maxdepth 4 -path '*Icon Composer.app/Contents/MacOS/*' | head -20
+          ICTOOL="$(find "$DEV/../Applications/Icon Composer.app/Contents/Executables" -type f \( -name ictool -o -name icontool \) 2>/dev/null | head -1)"
           echo "ictool: $ICTOOL"
           test -n "$ICTOOL"
           echo "ICTOOL=$ICTOOL" >> "$GITHUB_ENV"
