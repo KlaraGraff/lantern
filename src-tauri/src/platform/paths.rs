@@ -23,8 +23,7 @@ fn bundle_identifier_for_build() -> &'static str {
 /// `com.klaragraff.lantern-dev` directory, so `tauri dev` never touches real
 /// data. Not on Android: the app may only write inside its own package
 /// directory, and a sibling `-dev` directory is outside the sandbox, so
-/// creating it would fail the launch. Debug and release builds there are
-/// separate installs anyway.
+/// creating it would fail the launch.
 pub fn separate_dev_data_dir() -> bool {
     cfg!(debug_assertions) && !cfg!(target_os = "android")
 }
@@ -86,11 +85,14 @@ fn env_dir(key: &str) -> PathBuf {
 
 /// Android sets no `HOME`, so the desktop arm would land in `temp_dir()`
 /// (`/data/local/tmp`, not writable by apps). The app's private data dir is
-/// `/data/data/<package>`, the same directory `app.path().app_data_dir()`
-/// returns there; the package name comes from the process name, so a
-/// differently named build (a debug `.dev` package, say) stays in its own.
+/// `/data/user/<user>/<package>`, the same directory `app.path().app_data_dir()`
+/// returns there (`Context.getDataDir()`). The user is the Android user the
+/// process runs as (0 for the owner; a work profile, Secure Folder or second
+/// user has another), which is the process uid divided by 100000; the package
+/// name comes from the process name.
 #[cfg(target_os = "android")]
 fn android_data_dir() -> PathBuf {
+    use std::os::unix::fs::MetadataExt;
     let package = std::fs::read("/proc/self/cmdline")
         .ok()
         .and_then(|raw| {
@@ -100,7 +102,10 @@ fn android_data_dir() -> PathBuf {
             (!name.is_empty()).then_some(name)
         })
         .unwrap_or_else(|| "com.klaragraff.lantern".to_string());
-    PathBuf::from("/data/data").join(package)
+    let user = std::fs::metadata("/proc/self")
+        .map(|meta| meta.uid() / 100_000)
+        .unwrap_or(0);
+    PathBuf::from(format!("/data/user/{user}")).join(package)
 }
 
 #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
@@ -121,7 +126,7 @@ fn xdg_data_home() -> PathBuf {
 /// - macOS/iOS: `$HOME/Library/Application Support/<identifier>`
 /// - Windows:   `%APPDATA%\<identifier>` (Roaming)
 /// - Linux:     `$XDG_DATA_HOME/<identifier>` or `$HOME/.local/share/<identifier>`
-/// - Android:   `/data/data/<package>` (no `-dev` suffix; see `separate_dev_data_dir`)
+/// - Android:   `/data/user/<user>/<package>` (no `-dev` suffix; see `separate_dev_data_dir`)
 ///
 /// The Apple arm covers iOS deliberately, and matching `app_data_dir()` there is
 /// load-bearing rather than incidental: `dirs` (which Tauri's path resolver uses)
