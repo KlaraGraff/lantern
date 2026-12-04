@@ -12,9 +12,10 @@ name: Batch verify
 #   (so a red batch is retried every 3 commits, not on every push);
 # - nightly, if anything landed since the last green batch and that commit was
 #   not already tried;
-# - by hand (always runs), on main or on a pull request's branch for a
-#   high-risk change that has to pass before it merges. The baseline is then
-#   where the branch leaves main.
+# - by hand on main (always runs).
+# Only on main: dispatched on any other branch it stops at the first job. A
+# whole batch on a pull request's branch holds the macOS queue for everyone;
+# dispatch the single workflow that branch needs instead.
 #
 # "A batch" below means a run that went past the first job; runs that stopped
 # there count for nothing. A failed batch lists its commits in the run summary.
