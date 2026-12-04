@@ -84,8 +84,12 @@ Service `com.klaragraff.lantern.sync`, account = record id, data = record JSON,
 `kSecAttrSynchronizable = true`, data protection keychain, accessibility *after first unlock*.
 Deleting the item deletes it on every device. iPhone needs no new entitlement: the default access
 group is the application identifier, which is `TEAMID.com.klaragraff.lantern` on both iPhone and
-Mac. The Mac (Developer ID, no provisioning profile today) needs a Developer ID provisioning profile
-embedded as `Contents/embedded.provisionprofile` — PR 2.
+Mac. The Mac release embeds the Developer ID profile "Lantern Developer ID"
+(`src-tauri/macos/embedded.provisionprofile`, valid to 2044, tied to the Developer ID certificate
+CI signs with) and signs with `Entitlements.developer-id.plist`, which adds the application and
+team identifiers and the keychain access group. `release.yml` checks both are in the bundle and
+runs `lantern keychain-smoke` through the signed app: it writes, reads back and deletes one item.
+A new signing certificate needs a new profile.
 
 ### WebDAV store (PR 3, after #228/#249)
 

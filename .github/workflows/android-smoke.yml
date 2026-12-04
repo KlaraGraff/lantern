@@ -1,0 +1,186 @@
+name: Android smoke
+
+# The Android emulator smoke run (scripts/android-smoke.sh): a debug x86_64
+# APK on an API 35 emulator — install and cold start, import public-domain
+# books through the system picker and "Open with", turn pages by touch, tap a
+# word for its dictionary card and pronunciation, check that a setting, the
+# reading position and the library survive the app being killed, and read
+# aloud through the system engine (this workflow was android-speech.yml; the
+# speech check is now its last step).
+#
+# A debug build because only a debug build's WebView accepts DevTools, which
+# is how the checks read the page back; touches are real (adb input). The
+# emulator runs with audio on, so the speech engine really renders and plays.
+# The release APK's own launch check stays in android-build.yml.
+#
+# Runs when something it covers changes (pull requests and pushes to main),
+# nightly on main (the reader and the rest of the frontend change far more
+# often than these paths, and a full run per frontend PR is too slow), and by
+# hand.
+#
+# Caches (key = OS + lock file hash, restore-keys; saved only from main):
+#   - Rust deps + target for the debug x86_64 build: rust-cache, shared key
+#     `android-speech-debug` (kept from android-speech.yml so its cache carries
+#     over; debug artifacts cannot share android-build's);
+#   - Gradle (setup-gradle, OS + Gradle files), npm (setup-node, package-lock);
+#   - the test books: .github/actions/test-assets;
+#   - the emulator image and AVD: android-build.yml's cache, restored only.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "10 3 * * *"
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/android-smoke.yml
+      - scripts/android-smoke*
+      - scripts/android-launch-check.sh
+      - scripts/android-import-check.sh
+      - scripts/android-speech-check.*
+      - src/components/speech/**
+      - src/services/android-shell.ts
+      - src-tauri/src/platform/android/**
+      - src-tauri/src/platform/book_intake.rs
+      - src-tauri/gen/android/**
+      - src-tauri/capabilities/android.json
+      - src-tauri/build.rs
+  pull_request:
+    paths:
+      - .github/workflows/android-smoke.yml
+      - scripts/android-smoke*
+      - scripts/android-launch-check.sh
+      - scripts/android-import-check.sh
+      - scripts/android-speech-check.*
+      - src/components/speech/**
+      - src/services/android-shell.ts
+      - src-tauri/src/platform/android/**
+      - src-tauri/src/platform/book_intake.rs
+      - src-tauri/gen/android/**
+      - src-tauri/capabilities/android.json
+      - src-tauri/build.rs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-smoke-${{ github.ref }}
+  # main's runs are the ones that save caches; let them finish.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  SAVE_CACHE: ${{ github.ref == 'refs/heads/main' }}
+  EMULATOR_API: 35
+
+jobs:
+  smoke:
+    name: Smoke run on the emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ env.SAVE_CACHE != 'true' }}
+          add-job-summary: on-failure
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: android-speech-debug
+          save-if: ${{ env.SAVE_CACHE == 'true' }}
+      - run: npm ci
+      - uses: ./.github/actions/test-assets
+        id: assets
+
+      - name: Build the debug APK
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          start=$SECONDS
+          npx tauri android build --debug --apk --target x86_64 --ci
+          echo "Build step: $((SECONDS - start))s" >> "$GITHUB_STEP_SUMMARY"
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*debug*.apk' | head -1)
+          [ -n "$apk" ] || { find src-tauri/gen/android/app/build/outputs -name '*.apk'; exit 1; }
+          cp "$apk" "$RUNNER_TEMP/lantern-debug.apk"
+      # The build leaves Gradle and Kotlin daemons holding gigabytes; with them
+      # alive the emulator was killed mid-run (twice, on an app restart).
+      - name: Free the build's memory
+        run: |
+          (cd src-tauri/gen/android && ./gradlew --stop) || true
+          pkill -f KotlinCompileDaemon || true
+          pkill -f GradleDaemon || true
+          free -m
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator image and AVD cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+            /usr/local/lib/android/sdk/system-images/android-${{ env.EMULATOR_API }}/google_apis/x86_64
+          key: avd-${{ runner.os }}-${{ env.EMULATOR_API }}-google_apis-x86_64-pixel_6-v1
+      # GPU: swangle_indirect, not swiftshader_indirect. With the latter the
+      # emulator process crashed whenever the app was started again after a
+      # kill (three runs out of three on PR #268).
+      - name: Smoke run
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.EMULATOR_API }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swangle_indirect -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash scripts/android-smoke.sh "$RUNNER_TEMP/lantern-debug.apk" "${{ steps.assets.outputs.dir }}/perf/books" "$RUNNER_TEMP/smoke"
+      - name: Result
+        if: always()
+        run: |
+          free -m
+          sudo dmesg 2>/dev/null | grep -iE 'out of memory|killed process|oom-kill' | tail -5 || true
+          ls -la /tmp/android-runner/ 2>/dev/null | grep -i crash || true
+          status=$(cat "$RUNNER_TEMP/smoke/status" 2>/dev/null || echo "no result")
+          echo "smoke run: $status"
+          [ "$status" = pass ]
+      # Artifacts cannot always be downloaded where the result is read, so the
+      # screenshots also go into the log (base64 JPEG between markers).
+      - name: Screenshots into the log
+        if: always()
+        run: |
+          pip install --quiet pillow || true
+          for f in "$RUNNER_TEMP"/smoke/*.png; do
+            [ -f "$f" ] || continue
+            name=$(basename "$f" .png)
+            # The gallery is for people to look at: larger and sharper.
+            case "$name" in gallery-*) size="720 1600 82" ;; *) size="540 1200 75" ;; esac
+            python3 - "$f" $size <<'PY' || cp "$f" "$f.jpg"
+          import sys
+          from PIL import Image
+          w, h, q = map(int, sys.argv[2:5])
+          im = Image.open(sys.argv[1]); im.thumbnail((w, h)); im.convert("RGB").save(sys.argv[1] + ".jpg", quality=q)
+          PY
+            echo "ANDROID-SCREENSHOT-BEGIN $name"
+            base64 -w 4000 "$f.jpg"
+            echo "ANDROID-SCREENSHOT-END $name"
+          done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-smoke
+          path: ${{ runner.temp }}/smoke
+          retention-days: 14

@@ -39,7 +39,7 @@ use crate::sync::migration;
 use crate::sync::remote::relay;
 use crate::sync::remote::runner::{self, RemoteStatus, RemoteSyncHandle, RunnerConfig};
 use crate::sync::remote::store::{Expect, RemoteError, RemoteStore};
-use crate::sync::remote::transfer::{AlsoOwned, PassReport, RelayConfig, Transfer, TransferConfig};
+use crate::sync::remote::transfer::{PassReport, RelayConfig, Transfer, TransferConfig};
 use crate::sync::remote::webdav::{WebDavConfig, WebDavStore};
 use crate::sync::transfer;
 use crate::sync::writer::SyncWriter;
@@ -222,11 +222,9 @@ pub fn start(app: &AppHandle, take_over: bool) -> AppResult<()> {
         // Desktop: every book comes down. On-demand books are package 10.
         download_books: true,
         upload_books: true,
-        // Wiring convention (package 12): an export imported here is
-        // published as `logs/<derived id>.snapshot.json`, written only by
-        // this device, so it goes up like this device's own files. Read
-        // each time: an import made while the transfer runs counts at once.
-        also_owned: Some(imports_owned_by(&local_dir)),
+        // Wiring convention (package 12): this device's import snapshots
+        // go up like its own files.
+        also_owned: Some(transfer::imports_owned_by(&local_dir)),
         relay: (mode == DriveMode::AlongsideIcloud).then(|| RelayConfig {
             name: crate::sync::peers::device_name(),
             platform: crate::sync::peers::current_platform().to_string(),
@@ -264,15 +262,6 @@ pub fn start(app: &AppHandle, take_over: bool) -> AppResult<()> {
     })));
     log::info!("remote sync: transfer started ({mode:?})");
     Ok(())
-}
-
-/// The import snapshots this device published ([`transfer::owned_import_peers`]).
-fn imports_owned_by(local_dir: &Path) -> AlsoOwned {
-    let local_dir = local_dir.to_path_buf();
-    AlsoOwned(Arc::new(move |id: &Uuid| {
-        let id = id.to_string();
-        transfer::owned_import_peers(&local_dir).iter().any(|peer| peer.eq_ignore_ascii_case(&id))
-    }))
 }
 
 /// Stop the transfer, if running, and forget the publish hook.

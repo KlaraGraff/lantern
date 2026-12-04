@@ -64,6 +64,15 @@ impl Device {
     }
 
     fn sync(&self, store: &FakeStore) -> Outcome {
+        // Edits are dated when a pass first sees them, in milliseconds; two
+        // passes in the same millisecond would tie and fall to the device
+        // id, so the order the test wrote would not decide. Wait for the
+        // clock itself to move on: a fixed sleep is not enough where the
+        // clock is coarser than the sleep (Windows).
+        let start = chrono::Utc::now().timestamp_millis();
+        while chrono::Utc::now().timestamp_millis() <= start {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         reconcile(&self.db, &self.secrets, store, &self.id).unwrap()
     }
 
