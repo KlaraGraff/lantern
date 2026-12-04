@@ -11,7 +11,9 @@
 //! gets `errSecMissingEntitlement` and reports [`StoreError::Unavailable`].
 //! Elsewhere (Windows, Android, Linux) every call reports `Unavailable`.
 
-use crate::credential_sync::{RecordStore, StoreError};
+use crate::credential_sync::RecordStore;
+#[cfg(not(target_vendor = "apple"))]
+use crate::credential_sync::StoreError;
 
 #[cfg_attr(not(target_vendor = "apple"), allow(dead_code))]
 pub const SERVICE: &str = "com.klaragraff.lantern.sync";
@@ -99,15 +101,19 @@ mod apple {
         }
 
         fn list(&self) -> Result<Vec<(String, Vec<u8>)>, StoreError> {
-            let found = ItemSearchOptions::new()
+            let mut options = ItemSearchOptions::new();
+            options
                 .class(ItemClass::generic_password())
                 .service(SERVICE)
                 .cloud_sync(Some(true))
-                .ignore_legacy_keychains()
                 .load_attributes(true)
                 .load_data(true)
-                .limit(Limit::All)
-                .search();
+                .limit(Limit::All);
+            // Only macOS has legacy file keychains to skip; iOS has the data
+            // protection keychain alone, and no such option.
+            #[cfg(target_os = "macos")]
+            options.ignore_legacy_keychains();
+            let found = options.search();
             let results = match found {
                 Ok(results) => results,
                 Err(error) if error.code() == ERR_SEC_ITEM_NOT_FOUND => return Ok(Vec::new()),
