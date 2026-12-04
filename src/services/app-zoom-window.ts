@@ -43,7 +43,10 @@ export function applyAppZoom(percent: number): void {
     // opens at 100% — nearly all of them — costs startup no call at all.
     if (lights.x !== lightsSent.x || lights.y !== lightsSent.y) {
       lightsSent = lights;
-      invoke("set_traffic_light_position", lights).catch(() => {});
+      invoke("set_traffic_light_position", lights).catch(() => {
+        // Not there: forget it, so the next zoom change sends again.
+        if (lightsSent === lights) lightsSent = { x: Number.NaN, y: Number.NaN };
+      });
     }
   }
 }

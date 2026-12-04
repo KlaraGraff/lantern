@@ -144,14 +144,15 @@ pub async fn read_traffic_lights(window: tauri::WebviewWindow) -> Result<Option<
 /// The window check's hands: what a person does to a window, done natively so
 /// the check needs no accessibility permission and never touches anyone's
 /// screen but its own session's. Refused unless the app was started with
-/// `LANTERN_E2E_WINDOW=1`, so a shipped build cannot be driven by a page.
+/// `LANTERN_E2E_WINDOW=1`, and compiled out of release builds altogether (the
+/// check runs a debug build), so a shipped app cannot be driven by a page.
 ///
 /// `resize:<w>:<h>` keeps the top-left corner; `zoom` is a double-click on the
 /// title bar; `fullscreen` toggles full screen; `hide` / `show` take the app
 /// away and back, so the window loses and regains key.
 #[tauri::command]
 pub async fn e2e_window_action(window: tauri::WebviewWindow, action: String) -> Result<(), String> {
-    if std::env::var("LANTERN_E2E_WINDOW").as_deref() != Ok("1") {
+    if cfg!(not(debug_assertions)) || std::env::var("LANTERN_E2E_WINDOW").as_deref() != Ok("1") {
         return Err("window actions are for the window check only".into());
     }
     #[cfg(target_os = "macos")]
@@ -186,7 +187,7 @@ mod mac {
         NSWindowDidExitFullScreenNotification, NSWindowDidResignKeyNotification,
         NSWindowDidResizeNotification, NSWindowStyleMask, NSWindowWillCloseNotification,
     };
-    use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSObjectProtocol};
+    use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSObjectProtocol, NSOperationQueue};
 
     struct Placement {
         position: Cell<(f64, f64)>,
@@ -199,7 +200,8 @@ mod mac {
         /// Set by `note_move` when the frame watchers are fighting AppKit.
         frame_watch_off: Cell<bool>,
         /// The buttons' height above the bottom of the title-bar view, as
-        /// AppKit first laid them out. Read once and then held: a resize can
+        /// AppKit first laid them out in a visible window (a hidden one may
+        /// not have been laid out yet). Read once and then held: a resize can
         /// lay them out again at a different height inside the view (seen as
         /// a steady 23 pt too high after a scripted resize), and moving only
         /// the view would carry that error into every later zoom.
@@ -284,7 +286,11 @@ mod mac {
                 let button_y = match placement.button_y.get() {
                     Some(held) => held,
                     None => {
-                        placement.button_y.set(Some(close_rect.origin.y));
+                        // Until the window has been on screen, leave AppKit's
+                        // height alone rather than hold an unlaid-out one.
+                        if window.isVisible() {
+                            placement.button_y.set(Some(close_rect.origin.y));
+                        }
                         close_rect.origin.y
                     }
                 };
@@ -339,6 +345,9 @@ mod mac {
             ["resize", width, height] => {
                 let width: f64 = width.parse().map_err(|_| "bad width")?;
                 let height: f64 = height.parse().map_err(|_| "bad height")?;
+                if !(200.0..=10_000.0).contains(&width) || !(200.0..=10_000.0).contains(&height) {
+                    return Err(format!("window size out of range: {width}×{height}"));
+                }
                 let mut frame = window.frame();
                 // Keep the top edge where it is: AppKit's origin is the bottom.
                 frame.origin.y += frame.size.height - height;
@@ -404,6 +413,7 @@ mod mac {
         // turn out to be fighting AppKit (`note_move`).
         let reapply_on_frame = {
             let placement = Rc::clone(placement);
+            let weak_window = weak_window.clone();
             RcBlock::new(move |_: NonNull<NSNotification>| {
                 if placement.frame_watch_off.get() {
                     return;
@@ -414,38 +424,72 @@ mod mac {
             })
         };
 
-        let watch = |name: &NSNotificationName, object: &AnyObject, block: &RcBlock<dyn Fn(NonNull<NSNotification>)>| {
+        // A finished live resize is the one moment the fail-safe may have
+        // tripped for no bad reason (a fast drag on a 120 Hz screen), so it
+        // turns frame watching back on before re-applying.
+        let reapply_after_live_resize = {
+            let placement = Rc::clone(placement);
+            RcBlock::new(move |_: NonNull<NSNotification>| {
+                placement.frame_watch_off.set(false);
+                placement.moves.set((std::time::Instant::now(), 0));
+                if let Some(window) = weak_window.load() {
+                    apply(&window, &placement);
+                }
+            })
+        };
+
+        let main_queue = NSOperationQueue::mainQueue();
+        let watch_on = |name: &NSNotificationName,
+                        object: &AnyObject,
+                        queue: Option<&NSOperationQueue>,
+                        block: &RcBlock<dyn Fn(NonNull<NSNotification>)>| {
             // SAFETY: `queue: None` runs the block synchronously on the
-            // posting thread; AppKit posts these on the main thread, which is
-            // the only thread the captured state is touched from.
-            let token = unsafe {
-                center.addObserverForName_object_queue_usingBlock(Some(name), Some(object), None, block)
-            };
+            // posting thread, the main queue runs it on the main thread after
+            // the current pass; AppKit posts these on the main thread, which
+            // is the only thread the captured state is touched from.
+            let token = unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), Some(object), queue, block) };
             placement.observers.borrow_mut().push(token);
+        };
+        let watch = |name: &NSNotificationName, object: &AnyObject, block: &RcBlock<dyn Fn(NonNull<NSNotification>)>| {
+            watch_on(name, object, None, block);
         };
 
         // SAFETY: the notification names are AppKit's own statics.
         let window_events = unsafe {
             [
                 NSWindowDidResizeNotification,
-                NSWindowDidEndLiveResizeNotification,
                 NSWindowDidExitFullScreenNotification,
                 NSWindowDidBecomeKeyNotification,
                 NSWindowDidResignKeyNotification,
             ]
         };
+        // SAFETY: AppKit's own notification name.
+        let end_live_resize = unsafe { NSWindowDidEndLiveResizeNotification };
+        watch(end_live_resize, window.as_ref(), &reapply_after_live_resize);
+        watch_on(end_live_resize, window.as_ref(), Some(&main_queue), &reapply);
         for name in window_events {
             watch(name, window.as_ref(), &reapply);
+            // Once more after the current pass: a window notification can be
+            // posted before AppKit lays the title bar out for it (a scripted
+            // resize, a title-bar double-click), and that layout may move a
+            // button whose own frame change we would then hear only once.
+            watch_on(name, window.as_ref(), Some(&main_queue), &reapply);
         }
 
         // The frames themselves: AppKit's title-bar layout moves the buttons
         // and resizes their container without any window-level notification.
         // SAFETY: AppKit's own notification name.
         let frame_changed = unsafe { NSViewFrameDidChangeNotification };
+        // All three buttons: AppKit lays them out one after another, so a
+        // watcher on the first alone fires before the other two have moved.
+        for kind in [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton] {
+            if let Some(button) = window.standardWindowButton(kind) {
+                let view: &NSView = &button;
+                view.setPostsFrameChangedNotifications(true);
+                watch(frame_changed, view.as_ref(), &reapply_on_frame);
+            }
+        }
         if let Some(close) = window.standardWindowButton(NSWindowButton::CloseButton) {
-            let close_view: &NSView = &close;
-            close_view.setPostsFrameChangedNotifications(true);
-            watch(frame_changed, close_view.as_ref(), &reapply_on_frame);
             // SAFETY: view-hierarchy read on the main thread.
             if let Some(container) = unsafe { close.superview().and_then(|view| view.superview()) } {
                 container.setPostsFrameChangedNotifications(true);
@@ -457,12 +501,22 @@ mod mac {
         let placement_for_close = Rc::clone(placement);
         let window_key = key(window);
         let on_close = RcBlock::new(move |_: NonNull<NSNotification>| {
+            PLACEMENTS.with(|map| map.borrow_mut().remove(&window_key));
             let center = NSNotificationCenter::defaultCenter();
-            for token in placement_for_close.observers.borrow_mut().drain(..) {
+            let tokens = std::mem::take(&mut *placement_for_close.observers.borrow_mut());
+            for token in &tokens {
                 // SAFETY: each token came from `addObserverForName` above.
                 unsafe { center.removeObserver(token.as_ref()) };
             }
-            PLACEMENTS.with(|map| map.borrow_mut().remove(&window_key));
+            // One of these tokens holds the block that is running now, so
+            // they are released on the next pass of the main queue, not here.
+            let release = std::cell::RefCell::new(Some(tokens));
+            // SAFETY: the block runs on the main thread, where the tokens live.
+            unsafe {
+                NSOperationQueue::mainQueue().addOperationWithBlock(&RcBlock::new(move || {
+                    release.borrow_mut().take();
+                }));
+            }
         });
         // SAFETY: as above — synchronous, main thread.
         let token = unsafe {

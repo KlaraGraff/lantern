@@ -18,6 +18,8 @@ on:
       - .github/workflows/e2e-window-zoom.yml
       - scripts/e2e-window-zoom*
       - src-tauri/src/commands/traffic_lights.rs
+      - src-tauri/src/lib.rs
+      - src/index.css
       - src-tauri/tauri.conf.json
       - src/services/window-chrome.ts
       - src/services/app-zoom-window.ts

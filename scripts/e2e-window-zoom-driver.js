@@ -29,6 +29,8 @@
   const TOLERANCE = 2;
   /** The close button's left edge, from window-chrome.ts. */
   const LIGHTS_X = 16;
+  /** The gaps between the three buttons at the first reading. */
+  let firstGaps = null;
 
   async function waitFor(check, what, ms = 90_000) {
     const end = Date.now() + ms;
@@ -95,17 +97,25 @@
       return result;
     }
     const middles = lights.buttons.map((button) => button.top + button.height / 2);
-    const middle = middles.reduce((sum, value) => sum + value, 0) / (middles.length || 1);
-    result.lightsMiddle = r1(middle);
+    // Every button on its own, not their average: one button left behind (or
+    // two off in opposite directions) has to fail.
+    const worst = middles.reduce((max, value) => Math.max(max, Math.abs(value - rowScreen / 2)), 0);
+    result.lightsMiddles = middles.map(r1);
+    result.lightsWorstOff = r1(worst);
     result.rowMiddle = r1(rowScreen / 2);
     result.closeLeft = lights.buttons[0] ? r1(lights.buttons[0].left) : null;
+    // Gaps between the buttons, held against the first reading.
+    const gaps = lights.buttons.slice(1).map((button, index) => r1(button.left - lights.buttons[index].left));
+    if (!firstGaps) firstGaps = gaps;
+    result.gaps = gaps;
     result.controls = topRowControls(rowCss);
     if (lights.fullScreen) {
       // AppKit owns the buttons in full screen; only check the page.
       result.checks.fullScreen = true;
     } else {
-      result.checks.level = Math.abs(middle - rowScreen / 2) <= TOLERANCE;
+      result.checks.level = lights.buttons.length === 3 && worst <= TOLERANCE;
       result.checks.left = result.closeLeft !== null && Math.abs(result.closeLeft - LIGHTS_X) <= 1;
+      result.checks.spacing = gaps.length === 2 && gaps.every((gap, index) => Math.abs(gap - firstGaps[index]) <= 1);
     }
     result.checks.controlsInRow = result.controls.every((c) => c.top >= -0.5 && c.bottom <= rowCss + 0.5);
     result.checks.noFight = !lights.frameWatchOff;

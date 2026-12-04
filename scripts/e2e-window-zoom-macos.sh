@@ -75,7 +75,7 @@ for raw in open(sys.argv[1]):
         continue
     if "name" in row:
         mark = "ok  " if row.get("pass") else "FAIL"
-        print(f"e2e: {mark} {row['name']:<32} lights {row.get('lightsMiddle')} row {row.get('rowMiddle')} "
+        print(f"e2e: {mark} {row['name']:<32} lights {row.get('lightsMiddles')} worst {row.get('lightsWorstOff')} row {row.get('rowMiddle')} "
               f"left {row.get('closeLeft')} {json.dumps(row.get('checks'))}")
     else:
         print("e2e:", json.dumps(row))
