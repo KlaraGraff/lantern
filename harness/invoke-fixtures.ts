@@ -142,6 +142,19 @@ const LIBRARY: HarnessBook[] = emptyLibrary()
     : BOOKS;
 
 
+/** README「读中文书」样张：《西遊記》第四回开头几段里换成英文的词。生词本里的词（inVocab）不带中文提示。 */
+const PROMO_WEAVE = [
+  { quote: "御前", english: "throne", lemma: "throne", level: "B2", priority: 2, guess: 2, inVocab: false, glossOrdinal: 0, needsAnchor: false },
+  { quote: "聖旨", english: "decree", lemma: "decree", level: "C1", priority: 0, guess: 2, inVocab: true, glossOrdinal: null, needsAnchor: false },
+  { quote: "大驚失色", english: "aghast", lemma: "aghast", level: "C2", priority: 3, guess: 2, inVocab: false, glossOrdinal: 0, needsAnchor: false },
+  { quote: "恕罪", english: "pardon", lemma: "pardon", level: "B2", priority: 0, guess: 1, inVocab: true, glossOrdinal: null, needsAnchor: false },
+  { quote: "官職", english: "post", lemma: "post", level: "B1", priority: 2, guess: 1, inVocab: false, glossOrdinal: 0, needsAnchor: false },
+  { quote: "歡歡喜喜", english: "cheerfully", lemma: "cheerfully", level: "B1", priority: 3, guess: 1, inVocab: false, glossOrdinal: 0, needsAnchor: false },
+  { quote: "馬匹", english: "horses", lemma: "horse", level: "A1", priority: 2, guess: 1, inVocab: false, glossOrdinal: 0, needsAnchor: false },
+  { quote: "酒席", english: "banquet", lemma: "banquet", level: "B2", priority: 1, guess: 2, inVocab: false, glossOrdinal: 0, needsAnchor: false },
+  { quote: "官銜", english: "title", lemma: "title", level: "B1", priority: 2, guess: 2, inVocab: false, glossOrdinal: 0, needsAnchor: false },
+];
+
 const PROMO_PREGLOSS = [
   { quote: "waited on", lemma: "wait on", kind: "idiom", level: "C1", gloss: "登门拜访", key: true },
   { quote: "disclosed", lemma: "disclose", kind: "new_word", level: "B2", gloss: "透露", key: false },
@@ -1108,6 +1121,9 @@ export const FIXTURES: Record<string, Fixture> = {
    */
   pregloss_visible: () => (activeShotName() === "pregloss" ? PROMO_PREGLOSS : []),
   pregloss_section: null,
+  weave_visible: () => (activeShotName() === "weave" ? PROMO_WEAVE : []),
+  weave_section: null,
+  weave_claim_anchors: null,
   sentence_gloss_visible: () => (activeShotName() === "pregloss" ? PROMO_SENTENCE_GLOSS : []),
   sentence_gloss_section: () => (activeShotName() === "pregloss" ? PROMO_SENTENCE_GLOSS : []),
   profile_get: () => profileView(),
