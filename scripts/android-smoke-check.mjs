@@ -59,9 +59,19 @@ const check = (name, ok, detail = null) => {
 let socket = null;
 let nextId = 1;
 
-async function connect() {
-  if (socket) socket.close();
+/** Closes the DevTools connection and its port forward (before the app goes away). */
+function disconnect() {
+  socket?.close();
   socket = null;
+  try {
+    adb("forward", "--remove", `tcp:${PORT}`);
+  } catch {
+    // nothing forwarded
+  }
+}
+
+async function connect() {
+  disconnect();
   let name = "";
   for (let i = 0; i < 60 && !name; i += 1) {
     const pid = shell("pidof", PKG);
@@ -348,6 +358,7 @@ async function run() {
   const errorsBefore = await page(() => window.__smoke.errors);
 
   log("killing the app and starting it again");
+  disconnect();
   shell("am", "force-stop", PKG);
   await sleep(1500);
   shell("am", "start", "-W", "-n", `${PKG}/.MainActivity`);
@@ -408,6 +419,7 @@ async function clickLabel(names, within = "") {
 }
 
 async function relaunch() {
+  disconnect();
   shell("am", "force-stop", PKG);
   await sleep(1500);
   shell("am", "start", "-W", "-n", `${PKG}/.MainActivity`);
@@ -538,7 +550,7 @@ try {
   screenshot("smoke-stopped");
 }
 await gallery();
-socket?.close();
+disconnect();
 writeFileSync(join(OUT, "smoke.json"), JSON.stringify(report, null, 2));
 if (report.failures.length) {
   log(`FAIL\n- ${report.failures.join("\n- ")}`);
