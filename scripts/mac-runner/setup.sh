@@ -9,7 +9,7 @@
 #                                     # REPO: refresh scripts, self-check, routes untouched
 #   bash setup.sh stop    [REPO...]   # that repo's Mac jobs go back to GitHub's Macs
 #   bash setup.sh status
-#   bash setup.sh limits [slots=N] [cores=half|all|N] [busy=PCT|off] [typing=PCT|off]
+#   bash setup.sh limits [builds=N] [slots=N] [cores=half|all|N] [busy=PCT|off] [typing=PCT|off]
 #                                     # how much the Mac takes on; alone: show them
 #   bash setup.sh uninstall [REPO...] # unregister; with no REPO, can delete the account
 #
@@ -64,13 +64,27 @@ need_maple() {
 
 ci_uid() { id -u "$CI_USER" 2>/dev/null; }
 slug() { echo "$1" | tr '/' '_'; }                       # KlaraGraff/lantern -> KlaraGraff_lantern
-LANES="window build"
+# A repository has one window runner and BUILDS build runners (1 to 4, the
+# file $LIBEXEC/builds, `setup.sh limits builds=N`): two of its windowless
+# jobs can only run side by side on two runners. The second and later ones are
+# lanes `build2`, `build3`, ...: same labels, same guard rules as `build`.
+ALL_LANES="window build build2 build3 build4"
+BUILDS=$(cat "$LIBEXEC/builds" 2>/dev/null || echo 1)
+case "$BUILDS" in [1-4]) ;; *) BUILDS=1 ;; esac
+LANES=$(echo "$ALL_LANES" | cut -d' ' -f1-$((BUILDS + 1)))
+lane_kind() { case "$1" in build*) echo build ;; *) echo window ;; esac; }
+lane_n() { local n=${1#build}; echo "${n:-1}"; } # build -> 1, build2 -> 2
+lane_sfx() { case "${1:-window}" in build*) echo ".$1" ;; esac; }
 # The window lane keeps the directory, the runner name and the guard file each
 # repository had before lanes, so that runner is not registered again.
-dir_of() { echo "$RUNNERS/$(slug "$1")$([ "${2:-window}" = build ] && echo .build)"; }       # repo [lane]
-guard_of() { echo "$LIBEXEC/guard-$(slug "$1")$([ "${2:-window}" = build ] && echo .build).sh"; }
-runner_name() { echo "$(scutil --get LocalHostName)-$(label_of "$1")$([ "${2:-window}" = build ] && echo -build)"; }
-lane_word() { [ "$1" = build ] && echo 并行道 || echo 窗口道; }
+dir_of() { echo "$RUNNERS/$(slug "$1")$(lane_sfx "${2:-}")"; }       # repo [lane]
+guard_of() { echo "$LIBEXEC/guard-$(slug "$1")$(lane_sfx "${2:-}").sh"; }
+runner_name() { # build -> ...-build, build2 -> ...-build-2
+  local s=
+  case "${2:-window}" in build) s=-build ;; build*) s=-build-$(lane_n "$2") ;; esac
+  echo "$(scutil --get LocalHostName)-$(label_of "$1")$s"
+}
+lane_word() { case "$1" in build) echo 并行道 ;; build*) echo "并行道 $(lane_n "$1")" ;; *) echo 窗口道 ;; esac; }
 label_of() { echo "${1#*/}" | tr '[:upper:]' '[:lower:]' | tr '_' '-'; } # XL_Translator -> xl-translator
 installed_repos() { { sudo find "$RUNNERS" -mindepth 2 -maxdepth 2 -name .repo -exec cat {} \; 2>/dev/null || true; } | sort -u; }
 runner_count() { { sudo find "$RUNNERS" -mindepth 2 -maxdepth 2 -name .runner 2>/dev/null || true; } | wc -l | tr -d ' '; }
@@ -166,7 +180,7 @@ show_holders() { # one line per job that has a place on the Mac right now
     echo "  ✓ 正在跑（旧守门脚本下开始的）：$(lock_repo)"
   fi
   [ -n "$any" ] || echo "  ✓ Mac 现在空着，没有检查在跑"
-  echo "  ✓ 上限：slots=$(cat "$LIBEXEC/slots" 2>/dev/null || echo 2) cores=$(cat "$LIBEXEC/cores" 2>/dev/null || echo half) busy=$(cat "$LIBEXEC/busy" 2>/dev/null || echo 67) typing=$(cat "$LIBEXEC/busy-typing" 2>/dev/null || echo 33)（开窗口的始终最多 1 个；改：setup.sh limits）"
+  echo "  ✓ 上限：builds=$(cat "$LIBEXEC/builds" 2>/dev/null || echo 1) slots=$(cat "$LIBEXEC/slots" 2>/dev/null || echo 2) cores=$(cat "$LIBEXEC/cores" 2>/dev/null || echo half) busy=$(cat "$LIBEXEC/busy" 2>/dev/null || echo 67) typing=$(cat "$LIBEXEC/busy-typing" 2>/dev/null || echo 33)（开窗口的始终最多 1 个；改：setup.sh limits）"
 }
 
 # Checksums of what a running runner has already read. When the job
@@ -177,7 +191,7 @@ env_sum() {
   # Only runners that are up: one that is not running yet reads its files when
   # it starts, so adding it is no reason to restart the others.
   { for r in $(installed_repos); do
-      for l in $LANES; do
+      for l in $ALL_LANES; do
         [ -n "$(listener_of "$r" "$l")" ] || continue
         for f in .env .path; do sudo cat "$(dir_of "$r" "$l")/$f" 2>/dev/null || true; done
       done
@@ -268,7 +282,7 @@ install_guard() { # repo — root-owned hook files, one guard per lane; jobs rea
     dir=$(dir_of "$1" "$lane")
     sudo test -e "$dir/.runner" || continue
     guard=$(guard_of "$1" "$lane")
-    sed -e "s|__REPO__|$1|" -e "s|__LANE__|$lane|" "$HERE/guard.sh" | sudo tee "$guard.new" >/dev/null
+    sed -e "s|__REPO__|$1|" -e "s|__LANE__|$(lane_kind "$lane")|" "$HERE/guard.sh" | sudo tee "$guard.new" >/dev/null
     sudo chown root:wheel "$guard.new"
     sudo chmod 755 "$guard.new"
     sudo mv -f "$guard.new" "$guard"
@@ -371,7 +385,7 @@ register_runner() { # repo lane
   local repo=$1 lane=$2 dir name labels token
   dir=$(dir_of "$repo" "$lane")
   name=$(runner_name "$repo" "$lane")
-  if [ "$lane" = build ]; then
+  if [ "$(lane_kind "$lane")" = build ]; then
     labels="maple-mac-build,$(label_of "$repo")-mac-build"
   else
     labels="maple-mac,$(label_of "$repo")-mac,$(label_of "$repo")-mac-window"
@@ -662,7 +676,7 @@ start_runners() {
   before="$(env_sum) $(launcher_sum)"
   write_launcher
   for r in $(installed_repos); do
-    say "${r}：两条道各一个运行器"
+    say "${r}：1 个窗口道运行器，${BUILDS} 个并行道运行器"
     both_lanes "$r"
   done
   [ -z "$TGZ" ] || rm -rf "$(dirname "$TGZ")"
@@ -709,7 +723,7 @@ start_runners() {
     done
     sleep 5 # let them reach GitHub before the self-check asks it
     for r in $(installed_repos); do
-      for i in $LANES; do
+      for i in $ALL_LANES; do
         sudo test -e "$(dir_of "$r" "$i")/.runner" || continue
         [ -z "$(listener_of "$r" "$i")" ] || continue
         echo "  ✗ ${r} 的$(lane_word "$i")运行器没起来，它最后的输出："
@@ -728,18 +742,19 @@ start_runners() {
 # found. Window runners still start through the launcher: their jobs need to
 # be Terminal's children.
 start_build_runners() { # uid -> starts every build runner that is not up
-  local uid=$1 r dir n=0
-  for r in $(installed_repos); do
-    dir=$(dir_of "$r" build)
+  local uid=$1 r dir n=0 l
+  for r in $(installed_repos); do for l in $ALL_LANES; do
+    [ "$(lane_kind "$l")" = build ] || continue
+    dir=$(dir_of "$r" "$l")
     sudo test -e "$dir/.runner" || continue
-    [ -z "$(listener_of "$r" build)" ] || continue
+    [ -z "$(listener_of "$r" "$l")" ] || continue
     sudo -u "$CI_USER" mkdir -p "$dir/_diag"
     sudo launchctl asuser "$uid" sudo -u "$CI_USER" -H /bin/bash -c \
       "export LANG=en_US.UTF-8 PATH=\"\$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin\"
        cd '$dir' && (exec nohup nice -n 5 ./run.sh >>_diag/terminal.log 2>&1 </dev/null &)" ||
-      echo "  ✗ 没能启动 ${r} 的并行道运行器（原因见上一行）"
+      echo "  ✗ 没能启动 ${r} 的$(lane_word "$l")运行器（原因见上一行）"
     n=$((n + 1))
-  done
+  done; done
   [ "$n" = 0 ] || echo "  已直接启动 $n 个并行道运行器"
 }
 window_runners_down() { # is any window runner registered but not running?
@@ -773,7 +788,7 @@ uninstall_runners() {
   [ $# -gt 0 ] || all=1
   for r in $repos; do
     set_route "$r" hosted
-    for lane in $LANES; do
+    for lane in $ALL_LANES; do
       dir=$(dir_of "$r" "$lane")
       pid=$(listener_of "$r" "$lane")
       # Only this repository's runners stop; the others keep their jobs.
@@ -800,13 +815,15 @@ uninstall_runners() {
 # maple's limits, one small root-owned file each; guard.sh reads them when a
 # job starts, so a change applies from the next job on and restarts nothing.
 show_limits() {
-  local slots cores busy typing
+  local slots cores busy typing builds
+  builds=$(cat "$LIBEXEC/builds" 2>/dev/null || echo 1)
   slots=$(cat "$LIBEXEC/slots" 2>/dev/null || echo 2)
   cores=$(cat "$LIBEXEC/cores" 2>/dev/null || echo half)
   busy=$(cat "$LIBEXEC/busy" 2>/dev/null || echo 67)
   typing=$(cat "$LIBEXEC/busy-typing" 2>/dev/null || echo 33)
   echo "现在的上限（下一个检查开始时生效）："
   echo "  slots=$slots   整台 Mac 最多同时跑几个检查；其中开窗口的始终最多 1 个"
+  echo "  builds=$builds  每个仓库几个并行道运行器（它自己的不开窗口检查能同时跑几个；改后要跑一次 start）"
   case "$cores" in
     half) echo "  cores=half  每个检查编译时用一半的核" ;;
     all) echo "  cores=all   每个检查编译时不限核" ;;
@@ -826,11 +843,12 @@ set_limits() {
   for kv in "$@"; do
     k=${kv%%=*} v=${kv#*=}
     case "$k" in
+      builds) file=builds; case "$v" in [1-4]) ;; *) die "builds 要 1 到 4，例如 builds=2" ;; esac ;;
       slots) file=slots; case "$v" in [1-9]) ;; *) die "slots 要 1 到 9，例如 slots=3" ;; esac ;;
       cores) file=cores; case "$v" in half | all) ;; '' | *[!0-9]*) die "cores 要 half、all 或一个数字" ;; esac ;;
       busy) file=busy; case "$v" in off) ;; '' | *[!0-9]*) die "busy 要一个百分比（例如 67）或 off" ;; esac ;;
       typing) file=busy-typing; case "$v" in off) ;; '' | *[!0-9]*) die "typing 要一个百分比（例如 33）或 off" ;; esac ;;
-      *) die "不认识的上限「$kv」。可用：slots=N cores=half|all|N busy=百分比|off typing=百分比|off" ;;
+      *) die "不认识的上限「$kv」。可用：builds=N slots=N cores=half|all|N busy=百分比|off typing=百分比|off" ;;
     esac
     sudo mkdir -p "$LIBEXEC"
     echo "$v" | sudo tee "$LIBEXEC/$file.new" >/dev/null

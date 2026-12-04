@@ -164,9 +164,12 @@ rules live in the guard on the Mac, in one place for all repositories.
   (jobs at once, 2), `cores=half|all|N` (what one job compiles with),
   `busy=PCT|off` and `typing=PCT|off` (the load, as a percentage of the
   cores, from which one job at a time runs: 67, and 33 while he is at the
-  keyboard). They apply from the next job on. Each repository has one runner
-  per lane, so more than two slots only helps when several repositories have
-  build jobs at once. Heat always holds a second job back.
+  keyboard). They apply from the next job on. `builds=N` (1 to 4) is how many
+  build-lane runners each repository has, applied by the next `setup.sh
+  start`: two windowless jobs of one repository need two runners to run side
+  by side. Heat always holds a second job back. Since 2026-12-04 evening the
+  Mac (M5 Pro, 18 cores, 64 GB) runs `builds=2 slots=4 cores=6 busy=100
+  typing=67`.
 - The lane is the runner's, written into its guard when it was installed. A
   job declares nothing.
 - **Repositories take turns** within a lane: of the jobs waiting, the one
