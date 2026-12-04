@@ -424,6 +424,20 @@ async function clickLabel(names, within = "") {
   }, names, within);
 }
 
+/**
+ * The system back key (what a reader presses) until the reader or page under
+ * it is bare again: one press, then more while a dialog, menu or sheet is
+ * left. Gives up after three so it never backs out of the page itself.
+ */
+async function closeWithBack() {
+  const layered = () => page(() => Boolean(document.querySelector('[role="dialog"], [role="menu"], [data-sheet-detent]')));
+  for (let i = 0; i < 3 && (i === 0 || (await layered())); i += 1) {
+    shell("input", "keyevent", "KEYCODE_BACK");
+    await sleep(1000);
+  }
+  if (await layered()) throw new Error("a layer stayed open after three back presses");
+}
+
 async function relaunch() {
   disconnect();
   shell("am", "force-stop", PKG);
@@ -458,8 +472,7 @@ async function galleryPass(theme, pride) {
   await attempt("搜索", async () => {
     if (!(await clickLabel(labels("nav.search")))) throw new Error("no search button");
     await shoot(tag(n++, "搜索"));
-    await page(() => window.__smoke.escape());
-    await sleep(600);
+    await closeWithBack();
   });
 
   await page((id) => window.__smoke.navigate(`/reader/${id}`), pride.id);
@@ -470,8 +483,7 @@ async function galleryPass(theme, pride) {
     await sleep(800);
     if (!(await clickLabel(labels(key)))) throw new Error(`no ${key} button`);
     await shoot(tag(n++, name));
-    await page(() => window.__smoke.escape());
-    await sleep(800);
+    await closeWithBack();
   });
   await attempt("阅读页控件", async () => {
     if (!(await clickLabel(labels("reader.showControls")))) throw new Error("no show-controls button");
@@ -507,8 +519,7 @@ async function galleryPass(theme, pride) {
     tapCss(word.x, word.y);
     await sleep(3000);
     await shoot(tag(n++, "查词"));
-    await page(() => window.__smoke.escape());
-    await sleep(800);
+    await closeWithBack();
   });
 
   await page(() => window.__smoke.navigate("/"));
