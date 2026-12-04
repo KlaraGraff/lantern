@@ -680,7 +680,7 @@ async fn removing_a_device_deletes_its_files_from_the_drive_after_reading_them()
     a.write(&a.log_rel(), b"1\n2\n");
     a.transfer.run_pass().await.unwrap();
     let a_uuid = Uuid::parse_str(A).unwrap();
-    b.transfer.remove_peer_remote(&a_uuid).await.unwrap();
+    b.transfer.remove_peer_remote(&a_uuid, false).await.unwrap();
     assert_eq!(b.read(&a.log_rel()).unwrap(), b"1\n2\n", "read first");
     for rel in [a.log_rel(), format!("logs/{A}.snapshot.json"), format!("devices/{A}.json")] {
         assert!(server.file(&remote(&rel)).is_none(), "{rel}");
@@ -696,7 +696,7 @@ async fn removing_a_device_deletes_its_files_from_the_drive_after_reading_them()
     assert!(c.read(&a.log_rel()).is_some());
 
     // Never this device, nor another device's files through the queue.
-    assert!(b.transfer.remove_peer_remote(&Uuid::parse_str(B).unwrap()).await.is_err());
+    assert!(b.transfer.remove_peer_remote(&Uuid::parse_str(B).unwrap(), false).await.is_err());
     assert!(b.transfer.queue_remote_delete(&c.log_rel()).is_err());
 
     // A device still in use comes back when it writes again.
@@ -718,14 +718,18 @@ async fn removing_a_device_stops_when_its_files_cannot_be_read() {
 
     // Over the read cap: cannot be read, so it stays.
     server.put_file(&remote(&a.log_rel()), &vec![b'x'; MAX_LOG_FILE_BYTES as usize + 1]);
-    let error = b.transfer.remove_peer_remote(&a_uuid).await.unwrap_err();
+    let error = b.transfer.remove_peer_remote(&a_uuid, false).await.unwrap_err();
     assert!(matches!(error, RemoteError::PeerNotRead(_)), "{error:?}");
     assert!(server.file(&remote(&a.log_rel())).is_some());
+
+    // Confirmed by the user, told its content cannot reach this library.
+    b.transfer.remove_peer_remote(&a_uuid, true).await.unwrap();
+    assert!(server.file(&remote(&a.log_rel())).is_none());
 
     // Offline: nothing deleted.
     server.put_file(&remote(&a.log_rel()), b"1\n");
     server.set_offline(true);
-    assert!(b.transfer.remove_peer_remote(&a_uuid).await.is_err());
+    assert!(b.transfer.remove_peer_remote(&a_uuid, false).await.is_err());
     server.set_offline(false);
     assert!(server.file(&remote(&a.log_rel())).is_some());
 }
@@ -1292,4 +1296,17 @@ async fn remote_cut_off_direct_put_leaves_the_old_file() {
     let _ = root.delete(&format!("{folder}/books"), Expect::Any).await;
     let _ = root.delete(&folder, Expect::Any).await;
     assert_eq!(sink.0, vec![1u8; LEN], "a cut-off replacement left a different file behind");
+}
+
+/// A large upload that is cut off is not resent within the same request;
+/// the file backs off on its own instead of burning the drive's traffic.
+#[tokio::test]
+async fn a_large_upload_is_not_retried_within_one_request() {
+    let server = DavServer::start().await;
+    let mut a = Device::new(&server, A, true);
+    a.write("books/big_11111111.pdf", &vec![7u8; 9 * 1024 * 1024]);
+    server.cut_puts_after(1024 * 1024, 10);
+    let report = a.transfer.run_pass().await.unwrap_or_default();
+    let puts = server.requests().iter().filter(|r| r.method == "PUT").count();
+    assert_eq!(puts, 1, "{report:?}");
 }

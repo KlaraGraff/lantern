@@ -86,6 +86,8 @@ pub const MANIFEST_MIN_INTERVAL: Duration = Duration::from_secs(10 * 60);
 /// Backoff for a file that failed on its own: first wait, doubled per
 /// failure, capped.
 pub const FILE_RETRY_FIRST: Duration = Duration::from_secs(60);
+/// First wait for a file the server refused (an unexpected 4xx).
+pub const FILE_REFUSAL_RETRY_FIRST: Duration = Duration::from_secs(6 * 60 * 60);
 pub const FILE_RETRY_MAX: Duration = Duration::from_secs(24 * 60 * 60);
 /// Suffix of a download in progress. Hidden (leading dot) and with an
 /// extension the engine's watcher does not react to.
@@ -353,9 +355,14 @@ impl<S: RemoteStore> Transfer<S> {
     /// that wrote meanwhile is still in use, and the removal stops with
     /// [`RemoteError::Precondition`].
     ///
+    /// A file over its read cap can never be read; with
+    /// `delete_unreadable` (the user confirmed after being told its content
+    /// cannot reach this library) it is deleted anyway. Without it the
+    /// removal stops with [`RemoteError::PeerNotRead`].
+    ///
     /// The caller runs an engine tick between this and `peers::delete_peer`
     /// (the local copies), so the content is in the library first.
-    pub async fn remove_peer_remote(&mut self, device: &Uuid) -> RemoteResult<()> {
+    pub async fn remove_peer_remote(&mut self, device: &Uuid, delete_unreadable: bool) -> RemoteResult<()> {
         let rels = [
             format!("logs/{device}.jsonl"),
             format!("logs/{device}.snapshot.json"),
@@ -386,7 +393,9 @@ impl<S: RemoteStore> Transfer<S> {
                     action: Action::Download,
                 };
                 self.download(&item, &mut report).await?;
-                if self.state.state.synced.get(rel).map(|s| s.remote.as_str()) != Some(fingerprint.as_str()) {
+                let read_now = self.state.state.synced.get(rel).map(|s| s.remote.as_str()) == Some(fingerprint.as_str());
+                let over_cap = self.state.state.refused.get(rel) == Some(&fingerprint);
+                if !read_now && !(over_cap && delete_unreadable) {
                     return Err(RemoteError::PeerNotRead(rel.clone()));
                 }
             }
@@ -628,7 +637,8 @@ impl<S: RemoteStore> Transfer<S> {
                         // Part of it is kept: continue on the next pass.
                         Duration::ZERO
                     } else {
-                        FILE_RETRY_FIRST.saturating_mul(1 << (attempts - 1).min(16)).min(FILE_RETRY_MAX)
+                        let first = if error.is_refusal() { FILE_REFUSAL_RETRY_FIRST } else { FILE_RETRY_FIRST };
+                        first.saturating_mul(1 << (attempts - 1).min(16)).min(FILE_RETRY_MAX)
                     };
                     self.state.state.failed.insert(
                         rel.clone(),
@@ -1022,12 +1032,20 @@ impl<S: RemoteStore> Transfer<S> {
                 if self.state.state.partial.remove(rel).is_some() {
                     self.state.save()?;
                 }
-                if item.class.owner == Owner::Me && dest.exists() {
-                    // The engine wrote a new own file meanwhile; it wins.
+                if item.class.owner == Owner::Me {
+                    // Restoring a missing own file: never over one the
+                    // engine wrote meanwhile. A hard link fails if the name
+                    // exists, so there is no window between check and move.
+                    let placed = fs::hard_link(&temp, &dest);
                     let _ = fs::remove_file(&temp);
-                    return Ok(());
+                    match placed {
+                        Ok(()) => {}
+                        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Ok(()),
+                        Err(e) => return Err(e.into()),
+                    }
+                } else {
+                    fs::rename(&temp, &dest)?;
                 }
-                fs::rename(&temp, &dest)?;
                 let stamp = LocalStamp::of(&dest)?;
                 if got == remote.size || remote.size == 0 {
                     self.record(rel, fingerprint, stamp)?;
