@@ -472,7 +472,7 @@ export default function ReaderXrayPanel({
               <button type="button" className="rounded-lg border border-border px-3 py-2 text-caption font-medium text-text-secondary hover:bg-bg-input" onClick={() => setView("summary")}>
                 {t("readerXray.keepSafe")}
               </button>
-              <button type="button" className="rounded-lg bg-danger px-3 py-2 text-caption font-medium text-white" onClick={() => void load(true, true)}>
+              <button type="button" className="rounded-lg bg-danger px-3 py-2 text-caption font-medium text-on-danger" onClick={() => void load(true, true)}>
                 {t("readerXray.confirmWholeBook")}
               </button>
             </div>

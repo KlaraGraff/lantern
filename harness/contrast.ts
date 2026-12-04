@@ -20,10 +20,17 @@
  * Disabled controls are exempt, as WCAG exempts them; so is anything under
  * `[data-contrast-exempt]`, which must say why.
  *
- * `scripts/smoke-ci.mjs` runs it once per reading theme. The report has the
+ * With `&surface=app` it measures the rest of the app instead: every
+ * workspace on the nav rail, the library's command palette, every settings
+ * pane, a book's details and the flashcard review, light and then dark.
+ *
+ * `scripts/smoke-ci.mjs` runs the app pass and then the reader once per
+ * reading theme. The report has the
  * sweep's shape, so it gates and prints the same way.
  */
 import type { SmokeReport } from "./smoke";
+import { SETTINGS_HOMES } from "../src/components/settings/settings-sections";
+import { OPEN_PALETTE_EVENT } from "../src/components/library-actions";
 import { sleep } from "./task";
 
 const SETTLE_MS = 700;
@@ -66,9 +73,13 @@ function ratio(a: Rgba, b: Rgba): number {
 }
 
 /** The backdrop an element's text is drawn on: its own and its ancestors' fills, top down. */
-function backdrop(element: Element): Rgba {
+function backdrop(element: Element): Rgba | null {
   const layers: Rgba[] = [];
   for (let node: Element | null = element; node; node = node.parentElement) {
+    // Text on a picture has no single backdrop to measure. A gradient here is
+    // a hairline (a settings row's divider, a scroller's edge fade), so the
+    // fill underneath is still the backdrop.
+    if (getComputedStyle(node).backgroundImage.includes("url(")) return null;
     const fill = parseColor(getComputedStyle(node).backgroundColor);
     if (fill && fill[3] > 0) {
       layers.push(fill);
@@ -133,6 +144,7 @@ function measure(report: SmokeReport, where: string): number {
     const alpha = ink[3] * opacityOf(element);
     if (alpha < 0.05) continue; // mid-transition or deliberately invisible
     const ground = backdrop(element);
+    if (!ground) continue;
     const contrast = ratio(over([ink[0], ink[1], ink[2], alpha], ground), ground);
     const size = parseFloat(style.fontSize);
     const bold = Number(style.fontWeight) >= 700;
@@ -169,6 +181,97 @@ function setInputValue(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/** Wait out entrance animations, so a fading card is measured at rest. */
+async function settle() {
+  for (let i = 0; i < 40 && document.getAnimations().some((a) => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)); i += 1) {
+    await sleep(50);
+  }
+}
+
+function go(path: string) {
+  window.history.pushState({}, "", path);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+/**
+ * The rest of the app (`&surface=app`): every workspace on the nav rail, the
+ * library's command palette, every settings pane, a book's details and the
+ * flashcard review, each in the light and then the dark sheet.
+ */
+async function measureApp(report: SmokeReport) {
+  const root = document.documentElement;
+  const panes: { section: string; view?: string }[] = SETTINGS_HOMES.flatMap((home) =>
+    home.layout === "list" ? [{ section: "advanced" }, ...home.panes] : [...home.panes],
+  );
+  await sleep(2500);
+  let measured = 0;
+  const look = async (where: string) => {
+    await settle();
+    report.visited.push(where);
+    report.actions += 1;
+    measured += measure(report, where);
+  };
+  for (const dark of [false, true]) {
+    root.classList.toggle("dark", dark);
+    const sheet = dark ? "dark app" : "light app";
+
+    go("/");
+    await sleep(SETTLE_MS * 2);
+    const workspaces = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-nav-filter]"));
+    if (!workspaces.length) report.notes.push(`${sheet}: no nav rail (narrow layout?)`);
+    for (const workspace of workspaces) {
+      const name = workspace.dataset.navFilter ?? "?";
+      step(`${sheet}: ${name}`);
+      workspace.click();
+      await sleep(SETTLE_MS * 2);
+      await look(`${sheet}: ${name}`);
+    }
+
+    step(`${sheet}: command palette`);
+    window.dispatchEvent(new CustomEvent(OPEN_PALETTE_EVENT));
+    await sleep(SETTLE_MS);
+    const field = document.querySelector<HTMLInputElement>("[role=dialog] input");
+    if (field) {
+      setInputValue(field, "a");
+      await sleep(300);
+      await look(`${sheet}: command palette`);
+      press("Escape");
+      await sleep(SETTLE_MS);
+    } else {
+      report.notes.push(`${sheet}: the command palette did not open`);
+    }
+
+    for (const pane of panes) {
+      const name = `${sheet}: settings ${pane.section}${pane.view ? `/${pane.view}` : ""}`;
+      step(name);
+      window.dispatchEvent(new CustomEvent("open-settings", { detail: pane.view ? { section: pane.section, view: pane.view } : pane.section }));
+      await sleep(SETTLE_MS);
+      await look(name);
+    }
+    // A sub-pane's Escape steps back a level; keep going until the dialog is gone.
+    for (let i = 0; i < 4 && document.querySelector(".settings-pane"); i += 1) {
+      press("Escape");
+      await sleep(SETTLE_MS);
+    }
+    if (document.querySelector(".settings-pane")) {
+      report.errors.push({ route: `${sheet}: settings`, element: null, kind: "contrast-setup", message: "settings did not close; the pages after it would be measured under it", stack: null, stubsInFlight: [], fatal: false });
+      break;
+    }
+
+    for (const [name, path] of [["book details", "/book/book-epub-reading"], ["flashcards", "/flashcards"]]) {
+      step(`${sheet}: ${name}`);
+      go(path);
+      await sleep(SETTLE_MS * 3);
+      await look(`${sheet}: ${name}`);
+    }
+  }
+  go("/");
+  report.notes.push(`${measured} text runs measured across the app, light and dark`);
+  if (measured === 0) {
+    report.errors.push({ route: "/", element: null, kind: "contrast-setup", message: "no text was measured: the check is looking at nothing", stack: null, stubsInFlight: [], fatal: false });
+  }
+}
+
 export async function runContrast(): Promise<SmokeReport> {
   const startedAt = Date.now();
   const params = new URLSearchParams(location.search);
@@ -193,6 +296,15 @@ export async function runContrast(): Promise<SmokeReport> {
   };
   window.__SMOKE__ = report;
   window.__SMOKE_DONE__ = false;
+
+  if (params.get("surface") === "app") {
+    await measureApp(report);
+    report.ok = report.errors.length === 0;
+    report.done = true;
+    report.durationMs = Date.now() - startedAt;
+    window.__SMOKE_DONE__ = true;
+    return report;
+  }
 
   step("waiting for the reader");
   for (let i = 0; i < 60 && !document.querySelector("[data-reader-shell]"); i += 1) await sleep(250);

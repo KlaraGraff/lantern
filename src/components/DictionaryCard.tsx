@@ -251,7 +251,7 @@ export default function DictionaryCard({
           </span>
         ) : null}
         {!loading && entry?.source ? (
-          <span className="min-w-0 truncate text-caption text-text-placeholder">
+          <span className="min-w-0 truncate text-caption text-text-muted">
             {entry.source === "ECDICT" ? t("dictionary.sourceOffline") : entry.source}
           </span>
         ) : null}
