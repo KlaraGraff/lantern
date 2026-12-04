@@ -18,6 +18,7 @@ This directory contains implementation guides for the Lantern ebook reader. Comp
 
 ## Reference
 
+- [Verification cadence — per-PR checks and batches](verification.md)
 - [macOS distribution and signing](macos-distribution.md)
 - [iPhone builds on TestFlight](ios-testflight.md)
 - [Security notes — local credentials](security.md)

@@ -14,12 +14,21 @@ name: Perf probes
 # Google Chrome, so no browser download), Rust via rust-cache.
 on:
   workflow_dispatch:
+  # batch-verify.yml calls this twice, on the last verified commit and on the
+  # new one. Each side runs that commit's own probes; compare the probes both
+  # sides have.
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: perf-${{ github.ref }}
+  group: perf-${{ github.workflow }}-${{ github.ref }}-${{ inputs.ref }}
   cancel-in-progress: true
 
 env:
@@ -32,6 +41,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -71,6 +82,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
