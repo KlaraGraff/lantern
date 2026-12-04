@@ -197,7 +197,7 @@ jobs:
 
       - name: Build signed Tauri app
         id: build-signed
-        if: steps.certificate.outputs.identity != ''
+        if: steps.certificate.outputs.identity != '' && !inputs.sign_mac
         uses: tauri-apps/tauri-action@v0
         env:
           LANTERN_BUILD_COMMIT: ${{ github.sha }}
@@ -205,11 +205,36 @@ jobs:
           LANTERN_BUILD_CHANNEL: stable
           LANTERN_UPSTREAM_BASELINE: "1.2.10"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # A signing rehearsal (`sign_mac`) leaves these out, so the build
-          # is signed exactly as a release is but never sent to notarization.
-          APPLE_ID: ${{ !inputs.sign_mac && secrets.APPLE_ID || '' }}
-          APPLE_PASSWORD: ${{ !inputs.sign_mac && secrets.APPLE_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ !inputs.sign_mac && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ env.TAG }}
+          releaseName: "Lantern ${{ env.TAG }}"
+          releaseBody: ${{ needs.prepare.outputs.body }}
+          releaseDraft: true
+          prerelease: ${{ env.PRERELEASE }}
+          args: >-
+            --target aarch64-apple-darwin
+            --features ocr-pipeline
+            --config '{"bundle":{"macOS":{"signingIdentity":"${{ steps.certificate.outputs.identity }}","entitlements":"Entitlements.developer-id.plist","files":{"embedded.provisionprofile":"macos/embedded.provisionprofile"}}}}'
+
+      # A signing rehearsal (`sign_mac`): the same build without the Apple ID
+      # variables, so it is signed exactly as a release is but never sent to
+      # notarization. Tauri notarizes whenever APPLE_ID is set, even empty,
+      # which is why this is a step of its own.
+      - name: Build signed Tauri app (rehearsal, not notarized)
+        id: build-signed-rehearsal
+        if: steps.certificate.outputs.identity != '' && inputs.sign_mac
+        uses: tauri-apps/tauri-action@v0
+        env:
+          LANTERN_BUILD_COMMIT: ${{ github.sha }}
+          LANTERN_BUILD_DATE: ${{ github.event.head_commit.timestamp }}
+          LANTERN_BUILD_CHANNEL: stable
+          LANTERN_UPSTREAM_BASELINE: "1.2.10"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
@@ -246,7 +271,7 @@ jobs:
       - name: Verify macOS app signature
         if: >-
           success() &&
-          (steps.build-signed.outcome == 'success' || steps.build-adhoc.outcome == 'success')
+          (steps.build-signed.outcome == 'success' || steps.build-signed-rehearsal.outcome == 'success' || steps.build-adhoc.outcome == 'success')
         run: |
           APP_PATH="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Lantern.app"
           INFO_PLIST="$APP_PATH/Contents/Info.plist"
