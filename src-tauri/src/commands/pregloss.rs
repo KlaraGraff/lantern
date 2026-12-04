@@ -27,6 +27,7 @@ use crate::ai::grounding::chunk::estimate_tokens;
 use crate::ai::grounding::extract::{BlockText, SectionText};
 use crate::ai::grounding::source::{extract_source_text, resolve_readable_source, BookSource};
 use crate::commands::ai::ChatMessage;
+use crate::commands::pregloss_select::{visible_for, VisiblePregloss};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::secrets::Secrets;
@@ -382,9 +383,10 @@ pub fn chunks_in_window(
         .collect()
 }
 
-/// The superset of pregloss candidates for one section of a book, generating
-/// and caching whatever is missing. Refuses to spend anything unless the job
-/// is switched on.
+/// Generates and caches whatever pregloss candidates one section of a book is
+/// missing, then returns what to draw there (what `pregloss_visible` would
+/// return next), so the reader does not read the section again after asking
+/// for it. Refuses to spend anything unless the job is switched on.
 ///
 /// `from_char`/`to_char` narrow a long section to the chunks around where
 /// the reader is (plain-text books, where a book without headings is one
@@ -398,7 +400,7 @@ pub async fn pregloss_section<R: Runtime>(
     section_index: i64,
     from_char: Option<i64>,
     to_char: Option<i64>,
-) -> AppResult<Vec<PreglossChunkResult>> {
+) -> AppResult<Vec<VisiblePregloss>> {
     {
         let conn = db.reader();
         if !crate::commands::auto_analysis::is_enabled(&conn, JOB_ID) {
@@ -407,14 +409,14 @@ pub async fn pregloss_section<R: Runtime>(
     }
     let source = match resolve_readable_source(&db, &book_id)? {
         BookSource::Ready(source) => source,
-        _ => return Ok(Vec::new()),
+        _ => return visible_for(&db, &book_id, section_index),
     };
     let sections: Vec<SectionText> = extract_source_text(&db, &book_id, &source)?;
     let Some(section) = sections
         .iter()
         .find(|section| section.section_index == section_index)
     else {
-        return Ok(Vec::new());
+        return visible_for(&db, &book_id, section_index);
     };
     let chunks = chunks_in_window(
         chunk_section(&section.blocks, CHUNK_TOKEN_BUDGET),
@@ -424,7 +426,7 @@ pub async fn pregloss_section<R: Runtime>(
     // English books only for now; a Chinese chapter would spend tokens and
     // come back empty.
     if !mostly_latin(&chunks) {
-        return Ok(Vec::new());
+        return visible_for(&db, &book_id, section_index);
     }
     let db_ref: &Db = &db;
     let secrets_ref: &Secrets = &secrets;
@@ -452,7 +454,8 @@ pub async fn pregloss_section<R: Runtime>(
             .map(|completion| completion.text)
         }
     })
-    .await
+    .await?;
+    visible_for(db_ref, &book_id, section_index)
 }
 
 #[cfg(test)]
