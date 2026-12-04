@@ -6,6 +6,8 @@
 //! `scripts/check-platform-cfg.mjs`, unless its file is on that script's
 //! allowlist — the code that predates this module and has not moved yet.
 
+#[cfg(target_os = "android")]
+mod android;
 pub mod icloud;
 pub mod icloud_query;
 pub mod paths;
@@ -27,4 +29,11 @@ pub fn os_tag() -> &'static str {
     } else {
         "unknown"
     }
+}
+
+/// First thing in Tauri's `setup()`, before anything opens a file or the
+/// network. Android hands the JVM to the TLS verifier here; elsewhere nothing.
+pub fn on_setup() {
+    #[cfg(target_os = "android")]
+    android::tls::init();
 }

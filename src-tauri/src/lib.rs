@@ -458,12 +458,13 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            platform::on_setup();
             let local_dir = {
                 let base = app
                     .path()
                     .app_data_dir()
                     .expect("failed to resolve app data dir");
-                if cfg!(debug_assertions) {
+                if platform::paths::separate_dev_data_dir() {
                     base.with_file_name("com.klaragraff.lantern-dev")
                 } else {
                     base
