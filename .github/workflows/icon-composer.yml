@@ -76,7 +76,6 @@ jobs:
             --minimum-deployment-target 26.0 --platform macosx
           ls -l "$TMP/out"
           test -f "$TMP/out/Assets.car"
-          # Temporary: the compiled catalog, so it can be read back from the log.
           xcrun assetutil --info "$TMP/out/Assets.car" | grep -E '"(Name|AssetType|Appearance)"' | sort | uniq -c
           cat "$TMP/out/info.plist"
       - uses: actions/upload-artifact@v4
