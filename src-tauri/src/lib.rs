@@ -425,6 +425,7 @@ pub fn run() {
         .plugin(tauri_plugin_os::init());
 
     let builder = platform::update::register_plugins(builder);
+    let builder = platform::register_plugins(builder);
 
     // Phones only, like the dependency itself (Cargo.toml, capabilities/mobile.json).
     #[cfg(mobile)]
