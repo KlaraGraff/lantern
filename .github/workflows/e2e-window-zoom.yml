@@ -65,21 +65,24 @@ jobs:
           npx tauri build --debug --no-bundle --config "$RUNNER_TEMP/e2e.conf.json"
       - name: Step the zoom and move the window, reading where the lights are
         run: scripts/e2e-window-zoom-macos.sh src-tauri/target/debug/lantern "$RUNNER_TEMP/e2e-window-zoom"
+      # The report goes into the log as text, where it survives an artifact
+      # upload that stalls (the self-hosted runner's upload link is slow).
+      # Screenshots stay in the artifact only: printed as base64 they push the
+      # report out of the job log, which keeps only its tail.
       - name: Print the results into the log
         if: always()
         shell: bash
         run: |
-          node -e '
-            const fs = require("fs"), path = require("path");
-            const dir = process.argv[1];
-            for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
-              if (!/\.(png|jsonl|txt)$/.test(name)) continue;
-              const data = fs.readFileSync(path.join(dir, name)).toString("base64");
-              console.log(`E2E-FILE ${name}`);
-              for (let i = 0; i < data.length; i += 4000) console.log(data.slice(i, i + 4000));
-              console.log("E2E-END");
-            }' "$RUNNER_TEMP/e2e-window-zoom"
+          dir="$RUNNER_TEMP/e2e-window-zoom"
+          for name in os.txt zoom-report.jsonl lantern-log.txt; do
+            [ -f "$dir/$name" ] || continue
+            echo "E2E-FILE $name"
+            cat "$dir/$name"
+            echo "E2E-END"
+          done
       - if: always()
+        continue-on-error: true
+        timeout-minutes: 10
         uses: actions/upload-artifact@v4
         with:
           name: e2e-window-zoom-macos
