@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">"Lantern"</string>
+    <string name="main_activity_title">"Lantern"</string>
+    <string name="webview_old_title">Update Android System WebView</string>
+    <string name="webview_old_message">This phone\'s System WebView is version %1$d, but Lantern needs version %2$d or newer to show books. Until it is updated the screen may stay blank. Update “Android System WebView” in your app store, then reopen Lantern.</string>
+    <string name="webview_old_update">Update</string>
+    <string name="webview_old_dismiss">Not now</string>
+</resources>

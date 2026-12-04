@@ -108,7 +108,7 @@ export default function WordFormsManager() {
     <div className="mb-4 rounded-md border border-border-light bg-bg-muted p-3">
       <div className="flex items-center gap-2">
         <label className="relative min-w-0 flex-1">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-placeholder" />
+          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("settings.tools.wordForms.search")} autoCapitalize="off" autoCorrect="off" spellCheck={false} className="field-soft h-8 w-full rounded-md bg-bg-surface pl-8 pr-2 text-caption text-text-primary outline-none" />
         </label>
         {running ? <>

@@ -65,14 +65,12 @@ docs/
 - Sensitive data (API keys, OAuth tokens) goes in `secrets.db`, never `lantern.db`. `secrets.db`
   itself never enters the sync container — that container is browsable in Files.app
   (`NSUbiquitousContainerIsDocumentScopePublic`), so no credential belongs in it, encrypted or
-  not. **Credentials do not sync today — they are local-only on every platform.** The intended
-  future channel is a synchronizable Keychain item, which iCloud Keychain would replicate
-  end-to-end encrypted (Apple platforms only; Windows would keep its credentials local), but
-  that is design intent, not current behaviour: the `keyring` and `security-framework`
-  dependencies were removed in v2.6.0 and nothing in the codebase touches the OS credential
-  store. See `docs/guide/security.md` §Local Credentials for what actually happens now.
-  Either way, do not add a credential-bearing column, file, or sync event to `lantern.db` —
-  neither to work around the missing sync, nor in anticipation of it.
+  not. **Credentials sync only through an end-to-end encrypted record store**
+  (`src-tauri/src/credential_sync.rs`, `docs/impls/credential-sync.md`): today iCloud Keychain
+  synchronizable items on Apple platforms; the WebDAV store (planned) uploads only ciphertext
+  under a sync key that never leaves the user's devices. Locally they still live in `secrets.db`.
+  OAuth tokens never sync. Do not add a credential-bearing column, file, or sync event to
+  `lantern.db`, and never put a credential in the library sync folder in plaintext.
 - All user-facing strings must use i18n keys — never hardcode English text in components.
 - Font sizes come from the eight-step type scale only (`text-micro` 11, `text-caption` 12, `text-body` 13, `text-callout` 14, `text-subhead` 16, `text-title` 18, `text-headline` 22, `text-display` 26; defined in `src/index.css`). No `text-[Npx]` and no `text-xs`…`text-3xl`; a sentence is never smaller than `text-caption`. `scripts/check-type-scale.mjs` (in `npm run lint`) enforces it; a real exception carries a `type-scale-exempt: <why>` comment. See `docs/impls/type-scale.md`.
 - Settings rows are `SettingsRow` (`settings/SettingsRow.tsx`: title, hint, control; renders `SETTINGS_ROW` from `settings/types.ts`). Two layers: title and one control, then the hint spanning the row — 44px with a title alone, about 62 with a hint, 73px on a phone. In the desktop modal consecutive rows group into one rounded block (`.settings-pane .settings-row` in `index.css`); a custom row joins by carrying the `settings-row` class; don't hand-draw dividers (`settings-divider` is a phone-only rule). The rules, one line each (`docs/impls/settings-redesign.md`):
@@ -81,4 +79,5 @@ docs/
   - **S3 Three control widths, right-aligned:** switch, stepper, `ROW_CONTROL_WIDTH` (180) for selects and fields. Buttons take their text width. One control per row; one that does not fit stacks under the title (`SettingsRow stacked`).
   - **S4 Every row lives in a block:** `SettingsGroup` gives an optional small heading and a one-line footnote; ≤ 6 rows a block. Tinted strips (`SettingsNotice`) are for state and warnings only.
   - **S5 Over 12 rows, split the page into tabs.** No subtitle under a pane's title.
+- Light and dark are scopes, not just the root's `.dark`: a subtree can wear `scheme-light` / `scheme-dark` (the reader's shell does, after its paper). Any variable that differs in the dark sheet goes in `.dark, .scheme-dark` and, at its light value, in `.scheme-light`; component CSS uses `@variant dark`, not `.dark …`; a portal out of a scope carries it with `schemeScopeOf()`. Text is WCAG AA in both sheets: text on an accent/danger fill is `text-on-accent` / `text-on-danger`, accent text is `text-accent-text`, content never takes `text-text-placeholder`. `scripts/check-color-scheme.mjs` (lint) and the `contrast` smoke check (whole app + reader) enforce it. See `docs/impls/color-scheme-scope.md`.
 - AI streaming uses per-request event channels via Tauri event emitter.

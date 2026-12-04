@@ -112,6 +112,7 @@ import {
   installBookFinishedHint,
 } from "../../components/book-finished-hint";
 import { loadReaderNotes } from "./load-reader-notes";
+import { SectionAidCache } from "./section-aids";
 import {
   createMarkStore,
   type LookupOccurrenceMark,
@@ -410,11 +411,11 @@ interface UseFoliateAnnotationsOptions {
   supportsReflowSettings: boolean;
   readerSettings: ReaderSettingsState;
   passiveVocab: PassiveVocabSettings;
-  /** English-book pregloss (an auto-analysis job, default off). */
+  /** English-book pregloss (an auto-analysis job, default on). */
   preglossEnabled?: boolean;
-  /** English-book sentence translations (an auto-analysis job, default off). */
+  /** English-book sentence translations (an auto-analysis job, default on). */
   sentenceGlossEnabled?: boolean;
-  /** Chinese-book weave (an auto-analysis job, default off). */
+  /** Chinese-book weave (an auto-analysis job, default on). */
   weaveEnabled?: boolean;
   /** Weave's ceiling, in percent of a section's words. */
   weavePercent?: number;
@@ -482,24 +483,19 @@ export function useFoliateAnnotations({
     noteAnchors: NoteAnchorMark[];
   } | null>(null);
   const wordMarkWordsRef = useRef<string[]>([]);
-  // Pregloss candidates per section (spine index) for this book. Filled by
-  // `requestPregloss`; a section is only asked for once per open book.
-  const preglossRef = useRef(new Map<number, VisiblePregloss[]>());
-  const preglossRequestedRef = useRef(new Set<number>());
-  const preglossGenerationRef = useRef(0);
+  // Each AI reading aid's lists per section (spine index) for this book,
+  // loaded by `SectionAidCache.request` (section-aids.ts): cache, fill,
+  // prefetch; a list whose content did not change keeps its array, so the
+  // gloss layers are not rebuilt for it.
+  const preglossRef = useRef(new SectionAidCache<VisiblePregloss>());
+  const sentenceGlossRef = useRef(new SectionAidCache<VisibleSentenceGloss>());
+  const weaveRef = useRef(new SectionAidCache<VisibleWeave>());
+  // The weave hints this reader claimed, kept until a fetch reports them so
+  // the page does not move meanwhile.
+  const weaveClaimedRef = useRef(new Map<number, Map<string, number>>());
   const applyPassiveVocabRef = useRef<(() => void) | null>(null);
   const requestPreglossRef = useRef<((index: number) => void) | null>(null);
-  // Sentence translations per section, fetched the same way as pregloss.
-  const sentenceGlossRef = useRef(new Map<number, VisibleSentenceGloss[]>());
-  const sentenceGlossRequestedRef = useRef(new Set<number>());
-  const sentenceGlossGenerationRef = useRef(0);
   const requestSentenceGlossRef = useRef<((index: number) => void) | null>(null);
-  // Weave, per section, the same way; plus the hints this reader claimed,
-  // kept until a fetch reports them so the page does not move meanwhile.
-  const weaveRef = useRef(new Map<number, VisibleWeave[]>());
-  const weaveRequestedRef = useRef(new Set<number>());
-  const weaveClaimedRef = useRef(new Map<number, Map<string, number>>());
-  const weaveGenerationRef = useRef(0);
   const requestWeaveRef = useRef<((index: number) => void) | null>(null);
   const wordMarkExceptionsRef = useRef(new Set<string>());
   // `reader_incremental_decorations = "false"` sends every change down the
@@ -801,14 +797,24 @@ export function useFoliateAnnotations({
   // gloss layer has not placed yet before any layer writes, so the browser
   // answers from the layout it already has; the gloss layer then reads only
   // after its own writes. One forced layout per paint instead of two.
+  // Whether an AI reading aid has anything placed in this section. The three
+  // ship on (12-03), so "switched on" alone would send every saved-word change
+  // down the whole install even for a reader with no AI service, whose aids
+  // never return a single item. What decides is whether one is on the page.
+  const aiAidsIn = useCallback((index: number) => (
+    (preglossEnabled && (preglossRef.current.get(index)?.length ?? 0) > 0)
+    || (sentenceGlossEnabled && (sentenceGlossRef.current.get(index)?.length ?? 0) > 0)
+    || (weaveEnabled && (weaveRef.current.get(index)?.length ?? 0) > 0)
+  ), [preglossEnabled, sentenceGlossEnabled, weaveEnabled]);
+
   const measureNewPassiveWords = useCallback((vocab: DictionaryWord[]) => {
     const renderer = viewRef.current?.renderer;
     if (!renderer || !incrementalRef.current) return;
-    if (!passiveVocab.enabled || preglossEnabled || sentenceGlossEnabled || weaveEnabled) return;
+    if (!passiveVocab.enabled) return;
     const screenSize = Number(renderer.size) || 0;
     const alongBlockAxis = renderer.scrollProp === "scrollTop";
     for (const { doc, index } of (renderer.getContents?.() ?? []) as Array<{ doc?: Document; index?: number }>) {
-      if (!doc || typeof index !== "number") continue;
+      if (!doc || typeof index !== "number" || aiAidsIn(index)) continue;
       // Only a document whose glosses were installed keeps screens to add to.
       const screens = passiveScreensRef.current.get(doc);
       if (!screens) continue;
@@ -820,7 +826,7 @@ export function useFoliateAnnotations({
         screens.set(key, range ? screenOfRange(range, screenSize, alongBlockAxis) : null);
       }
     }
-  }, [passiveVocab.enabled, preglossEnabled, sectionIndexOf, sentenceGlossEnabled, viewRef, weaveEnabled, wordRangeIn]);
+  }, [aiAidsIn, passiveVocab.enabled, sectionIndexOf, viewRef, wordRangeIn]);
 
   const installPassiveVocabLayers = useCallback((loaded?: { doc: Document; index: number }, options?: { force?: boolean }) => {
     const view = viewRef.current;
@@ -1058,8 +1064,7 @@ export function useFoliateAnnotations({
       // measured it with no gloss on the page. Kept until the layout inputs
       // above move, which sends the document down the whole install again.
       const screens = passiveScreensRef.current.get(doc);
-      if (layoutUnchanged && screens && active && passiveVocab.enabled
-        && !preglossEnabled && !sentenceGlossEnabled && !weaveEnabled) {
+      if (layoutUnchanged && screens && active && passiveVocab.enabled && !aiAidsIn(index)) {
         // Only the saved words changed: place the words not seen before —
         // every one of them measured before anything is written — choose
         // again, and move only the glosses whose choice changed.
@@ -1121,7 +1126,7 @@ export function useFoliateAnnotations({
         measured.set(`${word.cfi}\0${word.word}`, screen);
         return [{ ...word, cfi: word.cfi, screen }];
       });
-      if (!preglossEnabled && !sentenceGlossEnabled && !weaveEnabled) passiveScreensRef.current.set(doc, measured);
+      if (!aiAidsIn(index)) passiveScreensRef.current.set(doc, measured);
       // Which of the three stages each saved word is in: the gloss itself, a
       // bare marker, or nothing at all. Mastery decides the stage; the limit
       // caps glosses per screen, which is why it is applied here — over the
@@ -1184,13 +1189,17 @@ export function useFoliateAnnotations({
         style: passiveVocab.style,
         narrowViewport: isNarrowPassiveVocabViewport(window.innerWidth),
         spread: Number(renderer?.getAttribute?.("max-column-count")) > 1,
-        uniformLineHeight: preglossEnabled
+        // Only when this section has pregloss to place: an empty one (no AI
+        // service, nothing cached) leaves the lines as they are, and keeps the
+        // install updatable in place on the next saved-word change.
+        uniformLineHeight: pregloss.length > 0
           ? (isAutoLineSpacing(settings.lineSpacing) ? AUTO_LINE_SPACING_LATIN : Number(settings.lineSpacing))
           : undefined,
       });
       installWeaveIn(doc, index);
     }
   }, [
+    aiAidsIn,
     anchorResolves,
     bookId,
     resolveLocation,
@@ -1234,44 +1243,23 @@ export function useFoliateAnnotations({
   // New book, or the switch turned off: forget what was fetched, so turning
   // it back on asks again (the backend answers from its cache).
   useEffect(() => {
-    preglossRef.current = new Map();
-    preglossRequestedRef.current = new Set();
-    preglossGenerationRef.current += 1;
+    preglossRef.current.reset();
   }, [bookId, preglossEnabled]);
 
+  const redrawGlosses = useCallback(() => applyPassiveVocabRef.current?.(), []);
+
   /**
-   * Fetch one section's pregloss: first whatever is already cached (instant,
-   * no AI), then let the backend fill any chunk it has not seen yet and read
-   * again. The next section is prepared in the background so turning the page
-   * into it does not wait. Every failure is silent — the chapter simply reads
-   * without pregloss, which is what it looked like before.
+   * Fetch one section's pregloss (see `SectionAidCache.request`): the cached
+   * list first, then the backend fills what it has not seen and answers with
+   * the final list; the next section is prepared in the background.
    */
   const requestPregloss = useCallback((index: number) => {
     if (!bookId || isTextBook || !preglossEnabled) return;
-    if (preglossRequestedRef.current.has(index)) return;
-    preglossRequestedRef.current.add(index);
-    const generation = preglossGenerationRef.current;
-    const store = (items: VisiblePregloss[]) => {
-      if (generation !== preglossGenerationRef.current) return;
-      const previous = preglossRef.current.get(index) ?? [];
-      preglossRef.current.set(index, items);
-      if (items.length > 0 || previous.length > 0) applyPassiveVocabRef.current?.();
-    };
-    const visible = () => invoke<VisiblePregloss[]>("pregloss_visible", { bookId, sectionIndex: index });
-    void (async () => {
-      const cached = await visible().catch(() => [] as VisiblePregloss[]);
-      store(cached);
-      try {
-        await invoke("pregloss_section", { bookId, sectionIndex: index });
-        store(await visible());
-      } catch {
-        return;
-      }
-      if (!preglossRequestedRef.current.has(index + 1)) {
-        void invoke("pregloss_section", { bookId, sectionIndex: index + 1 }).catch(() => {});
-      }
-    })();
-  }, [bookId, isTextBook, preglossEnabled]);
+    preglossRef.current.request(index, {
+      read: (section) => invoke<VisiblePregloss[]>("pregloss_visible", { bookId, sectionIndex: section }),
+      fill: (section) => invoke<VisiblePregloss[]>("pregloss_section", { bookId, sectionIndex: section }),
+    }, redrawGlosses);
+  }, [bookId, isTextBook, preglossEnabled, redrawGlosses]);
   useEffect(() => {
     requestPreglossRef.current = requestPregloss;
   }, [requestPregloss]);
@@ -1280,9 +1268,7 @@ export function useFoliateAnnotations({
   // this book's sections and ask again (cache only, no AI on a known chunk).
   useEffect(() => {
     const onChanged = () => {
-      preglossRef.current = new Map();
-      preglossRequestedRef.current = new Set();
-      preglossGenerationRef.current += 1;
+      preglossRef.current.reset();
       applyPassiveVocabRef.current?.();
     };
     window.addEventListener(PREGLOSS_CHANGED_EVENT, onChanged);
@@ -1290,36 +1276,17 @@ export function useFoliateAnnotations({
   }, []);
 
   useEffect(() => {
-    sentenceGlossRef.current = new Map();
-    sentenceGlossRequestedRef.current = new Set();
-    sentenceGlossGenerationRef.current += 1;
+    sentenceGlossRef.current.reset();
   }, [bookId, sentenceGlossEnabled]);
 
   /** `requestPregloss`, for sentence translations. */
   const requestSentenceGloss = useCallback((index: number) => {
     if (!bookId || isTextBook || !sentenceGlossEnabled) return;
-    if (sentenceGlossRequestedRef.current.has(index)) return;
-    sentenceGlossRequestedRef.current.add(index);
-    const generation = sentenceGlossGenerationRef.current;
-    const store = (items: VisibleSentenceGloss[]) => {
-      if (generation !== sentenceGlossGenerationRef.current) return;
-      const previous = sentenceGlossRef.current.get(index) ?? [];
-      sentenceGlossRef.current.set(index, items);
-      if (items.length > 0 || previous.length > 0) applyPassiveVocabRef.current?.();
-    };
-    void (async () => {
-      store(await invoke<VisibleSentenceGloss[]>("sentence_gloss_visible", { bookId, sectionIndex: index })
-        .catch(() => [] as VisibleSentenceGloss[]));
-      try {
-        store(await invoke<VisibleSentenceGloss[]>("sentence_gloss_section", { bookId, sectionIndex: index }));
-      } catch {
-        return;
-      }
-      if (!sentenceGlossRequestedRef.current.has(index + 1)) {
-        void invoke("sentence_gloss_section", { bookId, sectionIndex: index + 1 }).catch(() => {});
-      }
-    })();
-  }, [bookId, isTextBook, sentenceGlossEnabled]);
+    sentenceGlossRef.current.request(index, {
+      read: (section) => invoke<VisibleSentenceGloss[]>("sentence_gloss_visible", { bookId, sectionIndex: section }),
+      fill: (section) => invoke<VisibleSentenceGloss[]>("sentence_gloss_section", { bookId, sectionIndex: section }),
+    }, redrawGlosses);
+  }, [bookId, isTextBook, sentenceGlossEnabled, redrawGlosses]);
   useEffect(() => {
     requestSentenceGlossRef.current = requestSentenceGloss;
   }, [requestSentenceGloss]);
@@ -1327,9 +1294,7 @@ export function useFoliateAnnotations({
   // 这句我懂 and a hand translation change what the backend selects.
   useEffect(() => {
     const onChanged = () => {
-      sentenceGlossRef.current = new Map();
-      sentenceGlossRequestedRef.current = new Set();
-      sentenceGlossGenerationRef.current += 1;
+      sentenceGlossRef.current.reset();
       applyPassiveVocabRef.current?.();
     };
     window.addEventListener(SENTENCE_GLOSS_CHANGED_EVENT, onChanged);
@@ -1338,36 +1303,16 @@ export function useFoliateAnnotations({
 
   // Weave mirrors pregloss: a new book or the switch forgets everything.
   useEffect(() => {
-    weaveRef.current = new Map();
-    weaveRequestedRef.current = new Set();
+    weaveRef.current.reset();
     weaveClaimedRef.current = new Map();
-    weaveGenerationRef.current += 1;
   }, [bookId, weaveEnabled]);
   const requestWeave = useCallback((index: number) => {
     if (!bookId || isTextBook || !weaveEnabled) return;
-    if (weaveRequestedRef.current.has(index)) return;
-    weaveRequestedRef.current.add(index);
-    const generation = weaveGenerationRef.current;
-    const store = (items: VisibleWeave[]) => {
-      if (generation !== weaveGenerationRef.current) return;
-      const previous = weaveRef.current.get(index) ?? [];
-      weaveRef.current.set(index, items);
-      if (JSON.stringify(items) !== JSON.stringify(previous)) applyPassiveVocabRef.current?.();
-    };
-    const visible = () => invoke<VisibleWeave[]>("weave_visible", { bookId, sectionIndex: index });
-    void (async () => {
-      store(await visible().catch(() => [] as VisibleWeave[]));
-      try {
-        await invoke("weave_section", { bookId, sectionIndex: index });
-        store(await visible());
-      } catch {
-        return;
-      }
-      if (!weaveRequestedRef.current.has(index + 1)) {
-        void invoke("weave_section", { bookId, sectionIndex: index + 1 }).catch(() => {});
-      }
-    })();
-  }, [bookId, isTextBook, weaveEnabled]);
+    weaveRef.current.request(index, {
+      read: (section) => invoke<VisibleWeave[]>("weave_visible", { bookId, sectionIndex: section }),
+      fill: (section) => invoke<VisibleWeave[]>("weave_section", { bookId, sectionIndex: section }),
+    }, redrawGlosses);
+  }, [bookId, isTextBook, weaveEnabled, redrawGlosses]);
   useEffect(() => {
     requestWeaveRef.current = requestWeave;
   }, [requestWeave]);
@@ -1375,8 +1320,7 @@ export function useFoliateAnnotations({
   // page does not flash back to Chinese while the new selection loads.
   useEffect(() => {
     const onChanged = () => {
-      weaveRequestedRef.current = new Set();
-      weaveGenerationRef.current += 1;
+      weaveRef.current.reset({ keepDrawn: true });
       applyPassiveVocabRef.current?.();
     };
     window.addEventListener(WEAVE_CHANGED_EVENT, onChanged);

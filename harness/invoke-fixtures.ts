@@ -141,6 +141,35 @@ const LIBRARY: HarnessBook[] = emptyLibrary()
     ? PROMO_BOOKS
     : BOOKS;
 
+
+/** README「读中文书」样张：《西遊記》第四回开头几段里换成英文的词。生词本里的词（inVocab）不带中文提示。 */
+const PROMO_WEAVE = [
+  { quote: "御前", english: "throne", lemma: "throne", level: "B2", priority: 2, guess: 2, inVocab: false, glossOrdinal: 0, needsAnchor: false },
+  { quote: "聖旨", english: "decree", lemma: "decree", level: "C1", priority: 0, guess: 2, inVocab: true, glossOrdinal: null, needsAnchor: false },
+  { quote: "大驚失色", english: "aghast", lemma: "aghast", level: "C2", priority: 3, guess: 2, inVocab: false, glossOrdinal: 0, needsAnchor: false },
+  { quote: "恕罪", english: "pardon", lemma: "pardon", level: "B2", priority: 0, guess: 1, inVocab: true, glossOrdinal: null, needsAnchor: false },
+  { quote: "官職", english: "post", lemma: "post", level: "B1", priority: 2, guess: 1, inVocab: false, glossOrdinal: 0, needsAnchor: false },
+  { quote: "歡歡喜喜", english: "cheerfully", lemma: "cheerfully", level: "B1", priority: 3, guess: 1, inVocab: false, glossOrdinal: 0, needsAnchor: false },
+  { quote: "馬匹", english: "horses", lemma: "horse", level: "A1", priority: 2, guess: 1, inVocab: false, glossOrdinal: 0, needsAnchor: false },
+  { quote: "酒席", english: "banquet", lemma: "banquet", level: "B2", priority: 1, guess: 2, inVocab: false, glossOrdinal: 0, needsAnchor: false },
+  { quote: "官銜", english: "title", lemma: "title", level: "B1", priority: 2, guess: 2, inVocab: false, glossOrdinal: 0, needsAnchor: false },
+];
+
+const PROMO_PREGLOSS = [
+  { quote: "waited on", lemma: "wait on", kind: "idiom", level: "C1", gloss: "登门拜访", key: true },
+  { quote: "disclosed", lemma: "disclose", kind: "new_word", level: "B2", gloss: "透露", key: false },
+  { quote: "trimming", lemma: "trim", kind: "rare_sense", level: "B2", gloss: "装饰（帽子）", key: false },
+  { quote: "resentfully", lemma: "resentfully", kind: "new_word", level: "C1", gloss: "愤愤地", key: false },
+];
+const PROMO_SENTENCE_GLOSS = [
+  {
+    key: "pp-ch2-intended",
+    sentence: "He had always intended to visit him, though to the last always assuring his wife that he should not go; and till the evening after the visit was paid, she had no knowledge of it.",
+    translation: "他一直打算去拜访，却到最后都跟太太说自己不去；直到拜访完的那天晚上，她才知道这件事。",
+    level: "B2",
+    reason: "syntax",
+  },
+];
 const LIBRARY_COLLECTIONS = isShooting() ? PROMO_COLLECTIONS : COLLECTIONS;
 
 /**
@@ -423,6 +452,9 @@ export const FIXTURES: Record<string, Fixture> = {
     upstream_repository: "KlaraGraff/Lantern",
   },
   log_webview_warning: null,
+  set_traffic_light_position: null,
+  read_traffic_lights: null,
+  e2e_window_action: null,
 
   /* ---------------------------------------------------------------- *
    * Library
@@ -917,8 +949,11 @@ export const FIXTURES: Record<string, Fixture> = {
    * whose last test came back `invalid`. Without both fields the app decides
    * AI is unconfigured and the library grows a warning banner — which is a
    * fixture bug, not a finding.
+   *
+   * `?ai=none` takes the key away, for the screens that change without AI
+   * (阅读辅助's greyed rows, the first-run card).
    */
-  ai_list_credentials: (): AiCredential[] => [
+  ai_list_credentials: (): AiCredential[] => new URLSearchParams(location.search).get("ai") === "none" ? [] : [
     {
       id: "cred-1",
       profile_id: "profile-1",
@@ -1083,6 +1118,18 @@ export const FIXTURES: Record<string, Fixture> = {
    * whole profile page down to its error boundary during the sweep. See
    * `profileView` above for the shape and the `?profile=` variants.
    */
+  /**
+   * README 的「预标注」样张：难词预注和难句译文。只在 `?shot=pregloss` 时给数据，
+   * 其他时候和没开过一样是空的。引文必须是第二章正文里的原句，否则放不上去。
+   */
+  pregloss_visible: () => (activeShotName() === "pregloss" ? PROMO_PREGLOSS : []),
+  pregloss_section: () => (activeShotName() === "pregloss" ? PROMO_PREGLOSS : []),
+  weave_visible: () => (activeShotName() === "weave" ? PROMO_WEAVE : []),
+  // Answers with the section's list, as weave_section does after filling.
+  weave_section: () => (activeShotName() === "weave" ? PROMO_WEAVE : []),
+  weave_claim_anchors: null,
+  sentence_gloss_visible: () => (activeShotName() === "pregloss" ? PROMO_SENTENCE_GLOSS : []),
+  sentence_gloss_section: () => (activeShotName() === "pregloss" ? PROMO_SENTENCE_GLOSS : []),
   profile_get: () => profileView(),
   profile_card_evidence: (a: Args) => {
     const entry = (isShooting() ? PROMO_PROFILE_EVIDENCE : PROFILE_EVIDENCE)[String(a.slot)];
@@ -1224,7 +1271,8 @@ export const FIXTURES: Record<string, Fixture> = {
    * data row and, for the two paused states, the notice (package 11).
    */
   sync_status: () => {
-    const state = new URLSearchParams(location.search).get("sync");
+    const params = new URLSearchParams(location.search);
+    const state = params.get("sync") ?? (params.get("cloud") ? "ok" : null);
     const on = state === "ok" || state === "too_large" || state === "compaction_failed";
     const MB = 1024 * 1024;
     return {
@@ -1236,7 +1284,11 @@ export const FIXTURES: Record<string, Fixture> = {
       device_name: "Harness Mac",
       peers: on
         ? [{ device_uuid: "harness-phone", name: "iPhone", platform: "ios", app_version: "3.3.0",
-             max_event_schema: 1, last_seen: Date.now() - 120_000, pending_events: 0 }]
+             max_event_schema: 1, last_seen: Date.now() - 120_000, pending_events: 0 },
+           ...(params.get("cloud") === "issues"
+             ? [{ device_uuid: "0b5f2a8e-1c3d-4e5f-8a9b-0c1d2e3f4a5b", name: "Office PC", platform: "windows",
+                  app_version: "4.0.0", max_event_schema: 1, last_seen: Date.now() - 2 * 86_400_000, pending_events: 0 }]
+             : [])]
         : [],
       pending_events: state === "too_large" ? 37 : state === "compaction_failed" ? 5 : 0,
       last_replay_at: on ? Date.now() - 60_000 : null,
@@ -1245,6 +1297,44 @@ export const FIXTURES: Record<string, Fixture> = {
       sync_data_limit_bytes: 64 * MB,
     };
   },
+  /**
+   * 网盘同步（Windows，`?platform=windows`）。`?cloud=ok` 已连接且正常，
+   * `?cloud=issues` 已连接、每种要用户处理的情况各来一条；不带就是未登录。
+   */
+  remote_sync_status: () => {
+    const cloud = new URLSearchParams(location.search).get("cloud");
+    if (cloud !== "ok" && cloud !== "issues") {
+      return { signed_in: false, provider: null, server_url: null, username: null, running: false, status: null };
+    }
+    const issues = cloud === "issues";
+    return {
+      signed_in: true,
+      provider: "nutstore",
+      server_url: "https://dav.jianguoyun.com/dav/",
+      username: "reader@example.com",
+      running: true,
+      status: {
+        passes: 12,
+        last_success_ms: Date.now() - (issues ? 3 * 3_600_000 : 120_000),
+        last_error: issues ? "offline" : null,
+        failures_in_a_row: issues ? 2 : 0,
+        own_conflict: issues ? "logs/harness-device.jsonl" : null,
+        refused: issues ? [["logs/0b5f2a8e-1c3d-4e5f-8a9b-0c1d2e3f4a5b.snapshot.json", 99_000_000]] : [],
+        failed: issues ? [["books/big.epub", "too_large"], ["covers/a.img", "interrupted"]] : [],
+        held_deletions: issues ? Array.from({ length: 8 }, (_, i) => `books/old-${i}.epub`) : [],
+        remote_only_books: 0,
+        last_bytes_up: 0,
+        last_bytes_down: 0,
+      },
+    };
+  },
+  remote_sync_test: () => null,
+  remote_sync_enable: () => null,
+  remote_sync_disable: () => null,
+  remote_sync_now: () => null,
+  remote_sync_confirm_deletions: () => null,
+  remote_sync_take_over: () => null,
+  remote_sync_retry_failed: () => null,
   /**
    * MCP 那一节读的是 `McpIntegrationStatus`（`commands/mcp.rs`）：哪个客户端已经
    * 登记、写权限开没开、二进制在哪。三个开关都是「点完再问一次状态」，所以这里
@@ -1311,6 +1401,43 @@ export const FIXTURES: Record<string, Fixture> = {
     }),
   }),
   library_restore_apply: null,
+  // 导出到其他设备 / 从其他设备导入（`sync::transfer`）。导出：保存框选好后的结果；
+  // 导入：选好文件后的预览（来自一台 Windows，有 2 本重复书）。
+  transfer_export: () => ({
+    bytes: 87_400_000,
+    counts: { books: 128, highlights: 412, notes: 57, vocabWords: 936, chats: 12, collections: 4, bookFiles: 128 },
+    missingFiles: 0,
+  }),
+  transfer_choose_import: () => ({
+    fileName: "Lantern-DESKTOP-W11-2026-12-03.lantern",
+    preview: {
+      manifest: {
+        format: "lantern-transfer",
+        v: 12,
+        minReader: 12,
+        writerV: 12,
+        appVersion: "4.1.0",
+        device: "bbbbbbbb-0000-4000-8000-000000000001",
+        deviceName: "DESKTOP-W11",
+        platform: "windows",
+        exportedAt: Date.now() - 2 * 60 * 60 * 1000,
+        snapshotId: "01KXNWV7QDQKNLWS4O1LFS4X8G",
+        includesBooks: true,
+        counts: { books: 46, highlights: 203, notes: 31, vocabWords: 388, chats: 5, collections: 2, bookFiles: 46 },
+      },
+      block: null,
+      counts: { books: 46, highlights: 203, notes: 31, vocabWords: 388, chats: 5, collections: 2, bookFiles: 46 },
+      deletedHere: 1,
+      duplicateBooks: 2,
+      newBooks: 9,
+    },
+  }),
+  transfer_import: () => ({
+    counts: { books: 46, highlights: 203, notes: 31, vocabWords: 388, chats: 5, collections: 2, bookFiles: 46 },
+    filesCopied: 18,
+    shared: true,
+  }),
+  transfer_cancel_import: null,
   // 形状和 `mcp_config_snippet` 一样：serde 的 pretty JSON，两个空格。
   mcp_config_snippet: JSON.stringify(
     { mcpServers: { lantern: { command: MCP_BINARY_PATH, args: ["mcp"] } } },

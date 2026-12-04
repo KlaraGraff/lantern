@@ -1,11 +1,81 @@
 // Perf probe: real frontend (production build of the harness) + mocked backend.
-// usage: node open.cjs <dist-dir> <book.epub> [cfi|-] [turns]
+// usage: node open.cjs <dist-dir> <book.epub> [cfi|-] [turns] [aids]
+//
+// aids (which reading aids are on, scripts/perf/budgets.mjs counts each one's
+// commands apart from the base):
+//   default  the product defaults, nothing overridden (the harness's caches are
+//            empty, as on a first read)
+//   off      every reading aid switched off (OPEN_FEATURES' settings = "false")
+//   cached   the defaults, with the AI aids' caches already full: the cache read
+//            and the fill both answer with the same made-up glosses taken from
+//            the chapter's own text. Reports how often the chapter's gloss layers
+//            were installed; not a budget.
 const { chromium, serve, sleep, READING_BOOK, blockRecorderInit } = require("./lib.cjs");
 const { startAtInit } = require("./fixtures.cjs");
 
-const [dist, epub, cfiArg, turnsArg] = process.argv.slice(2);
+const [dist, epub, cfiArg, turnsArg, aidsArg] = process.argv.slice(2);
 const CFI = cfiArg && cfiArg !== "-" ? cfiArg : null;
 const TURNS = Number(turnsArg || 30);
+const AIDS = aidsArg || "default";
+// The never-opened book the first-open card shows for (harness fixture).
+const UNREAD_BOOK = "book-pdf-unread";
+// Settings that switch each reading aid off; keep in step with OPEN_FEATURES
+// in budgets.mjs.
+const AID_SETTINGS = ["auto_analysis_enabled_pregloss", "auto_analysis_enabled_sentence_gloss", "auto_analysis_enabled_weave", "book_open_card_enabled", "passive_vocab_enabled"];
+
+// Init script: switch the aids off by answering "false" for their settings.
+function aidsOffInit(keys) {
+  const off = (values) => ({ ...values, ...Object.fromEntries(keys.map((k) => [k, "false"])) });
+  globalThis.__PERF_OVERRIDES__ = Object.assign(globalThis.__PERF_OVERRIDES__ || {}, {
+    get_all_settings: (a, standard) => off(standard()),
+    get_setting: (a, standard) => (keys.includes(a.key) ? "false" : standard()),
+  });
+}
+
+// Init script: full caches for pregloss and sentence translations, made from the
+// loaded section's own text (so they can be placed), the same content on every
+// call; and a counter of gloss-layer installs in every section document.
+function cachedAidsInit() {
+  const made = new Map();
+  const docOf = (index) => {
+    const view = document.querySelector("foliate-view");
+    const content = (view?.renderer?.getContents?.() ?? []).find((c) => c.index === index);
+    return content?.doc ?? null;
+  };
+  const make = (index) => {
+    if (made.has(index)) return made.get(index);
+    const doc = docOf(index);
+    if (!doc) return { pregloss: [], sentences: [] };
+    const text = doc.body?.textContent ?? "";
+    const words = [...new Set(text.match(/\b[a-z]{9,}\b/g) ?? [])].slice(0, 8);
+    const pregloss = words.map((w) => ({ quote: w, lemma: w, kind: "new_word", level: "C1", gloss: "测试", key: false }));
+    const sentences = (text.match(/[A-Z][^.!?]{40,160}[.!?]/g) ?? []).slice(0, 3)
+      .map((sentence, i) => ({ key: `perf-${index}-${i}`, sentence, translation: "测试译文", level: "B2", reason: "syntax" }));
+    const value = { pregloss, sentences };
+    made.set(index, value);
+    return value;
+  };
+  globalThis.__PERF_OVERRIDES__ = Object.assign(globalThis.__PERF_OVERRIDES__ || {}, {
+    pregloss_visible: (a) => make(a.sectionIndex).pregloss.map((x) => ({ ...x })),
+    pregloss_section: (a) => make(a.sectionIndex).pregloss.map((x) => ({ ...x })),
+    sentence_gloss_visible: (a) => make(a.sectionIndex).sentences.map((x) => ({ ...x })),
+    sentence_gloss_section: (a) => make(a.sectionIndex).sentences.map((x) => ({ ...x })),
+  });
+  globalThis.__GLOSS_INSTALLS__ = { installs: 0, reinstalls: 0 };
+  const gloss = (n) => n.nodeType === 1 && ((n.className && String(n.className).startsWith("lantern-passive-vocab")) || n.hasAttribute?.("data-sentence-gloss"));
+  const watch = (doc) => new MutationObserver((records) => {
+    const added = records.some((r) => [...r.addedNodes].some(gloss));
+    const removed = records.some((r) => [...r.removedNodes].some(gloss));
+    if (added) globalThis.__GLOSS_INSTALLS__.installs += 1;
+    if (added && removed) globalThis.__GLOSS_INSTALLS__.reinstalls += 1;
+  }).observe(doc, { childList: true, subtree: true });
+  new MutationObserver(() => {
+    const view = document.querySelector("foliate-view");
+    if (!view || view.__perfWatched) return;
+    view.__perfWatched = true;
+    view.addEventListener("load", (e) => watch(e.detail.doc));
+  }).observe(document, { childList: true, subtree: true });
+}
 
 
 (async () => {
@@ -15,6 +85,9 @@ const TURNS = Number(turnsArg || 30);
   page.on("pageerror", (e) => console.error("pageerror:", e.message));
   await page.addInitScript(startAtInit, { bookId: READING_BOOK, cfi: CFI });
   await page.addInitScript(blockRecorderInit);
+  if (AIDS === "off") await page.addInitScript(aidsOffInit, AID_SETTINGS);
+  if (AIDS === "cached") await page.addInitScript(cachedAidsInit);
+  console.log(`aids: ${AIDS}`);
 
   const calls = async (from) => page.evaluate((from) => {
     const all = window.__HARNESS__.calls;
@@ -45,8 +118,24 @@ const TURNS = Number(turnsArg || 30);
   });
   console.log("nav timing:", JSON.stringify(nav));
 
-  // ---- B. open the book from the shelf
+  // ---- A2. the first-open card: a click on a never-opened book shows it instead
+  // of the reader (BookOpenGateProvider). Its commands are counted on their own;
+  // with the card off the click would open the reader, so it is not clicked.
   let n0 = await callCount();
+  if (AIDS !== "off") {
+    await page.click(`[data-book-cover="${UNREAD_BOOK}"]`);
+    await sleep(3000);
+    const card = (await calls(n0)).filter((c) => c.c !== "log_webview_warning");
+    const shown = await page.evaluate(() => !document.querySelector("foliate-view") && !location.pathname.includes("reader"));
+    console.log(`\n== FIRST-OPEN CARD: ${shown ? "shown" : "not shown"}, ${card.length} IPC calls until 3s after the click`);
+    console.log("card calls:", tally(card));
+    await page.goto(base + "/", { waitUntil: "load" });
+    await page.waitForSelector("[data-book-cover]", { timeout: 20000 });
+    await sleep(2500);
+  }
+
+  // ---- B. open the book from the shelf
+  n0 = await callCount();
   await page.evaluate(() => { globalThis.__LONG__.length = 0; globalThis.__T_CLICK__ = performance.now(); });
   const clickAt = Date.now();
   await page.click(`[data-book-cover="${READING_BOOK}"]`);
@@ -73,6 +162,16 @@ const TURNS = Number(turnsArg || 30);
     return { sections: v?.book?.sections?.length, toc: v?.book?.toc?.length, pages: v?.renderer?.pages, page: v?.renderer?.page };
   });
   console.log("book:", JSON.stringify(info));
+  if (AIDS === "cached") {
+    const g = await page.evaluate(() => ({ ...globalThis.__GLOSS_INSTALLS__,
+      placed: [...document.querySelector("foliate-view").renderer.getContents()].map((c) => `${c.doc.querySelectorAll("[class^=lantern-passive-vocab]").length} words + ${c.doc.querySelectorAll("[data-sentence-gloss]").length} sentences`) }));
+    console.log(`gloss layers: ${g.installs} installs, ${g.reinstalls} of them reinstalls (glosses on the page: ${g.placed})`);
+  }
+  if (TURNS === 0) {
+    await browser.close();
+    server.close();
+    return;
+  }
 
   // ---- C. page turns: time from keydown to the next painted frame after relocate
   await page.evaluate(() => {

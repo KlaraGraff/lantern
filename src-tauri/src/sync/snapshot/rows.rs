@@ -16,6 +16,27 @@ pub struct Snapshot {
     /// for migration snapshots, which are written before any log exists.
     pub truncated_before: Option<String>,
     pub state: SnapshotState,
+    /// Below this a reader must not apply the snapshot at all (`compat`).
+    /// Absent means equal to `v`. `v` itself is what a reader needs to
+    /// understand every section in it, not the writing build's version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_reader: Option<u32>,
+    /// Snapshot schema version of the build that wrote it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writer_v: Option<u32>,
+    /// The sections (and settings keys, tombstone entities) that ask more of a
+    /// reader than the baseline, so a reader that may skip them knows which
+    /// to leave out. Empty when everything is baseline.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sections: BTreeMap<String, SectionWire>,
+}
+
+/// One entry of `Snapshot::sections` on the wire.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SectionWire {
+    pub v: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_reader: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -89,6 +110,52 @@ pub struct SnapshotState {
     /// `entity` (the same string in `_tombstones.entity`) → list of ids.
     #[serde(default)]
     pub tombstones: BTreeMap<String, Vec<TombstoneRow>>,
+}
+
+impl SnapshotState {
+    /// Remove one entry of `Snapshot::sections` — a whole section, one
+    /// settings key (`settings.<key>`, `book_settings.<key>`) or one tombstone
+    /// entity (`tombstones.<entity>`) — so a reader that skips it applies none
+    /// of it. A name this build does not know was already dropped when the
+    /// snapshot was parsed; there is nothing to remove.
+    pub fn leave_out(&mut self, name: &str) {
+        if let Some(key) = name.strip_prefix("settings.") {
+            self.settings.retain(|_, row| row.key != key);
+            return;
+        }
+        if let Some(key) = name.strip_prefix("book_settings.") {
+            self.book_settings.retain(|_, row| row.key != key);
+            return;
+        }
+        if let Some(entity) = name.strip_prefix("tombstones.") {
+            self.tombstones.remove(entity);
+            return;
+        }
+        match name {
+            "books" => self.books.clear(),
+            "book_assets" => self.book_assets.clear(),
+            "highlights" => self.highlights.clear(),
+            "bookmarks" => self.bookmarks.clear(),
+            "vocab_words" => self.vocab_words.clear(),
+            "vocab_review_log" => self.vocab_review_log.clear(),
+            "notes" => self.notes.clear(),
+            "word_mark_rules" => self.word_mark_rules.clear(),
+            "word_mark_exceptions" => self.word_mark_exceptions.clear(),
+            "lookup_occurrence_marks" => self.lookup_occurrence_marks.clear(),
+            "auto_highlight_dismissals" => self.auto_highlight_dismissals.clear(),
+            "pregloss_feedback" => self.pregloss_feedback.clear(),
+            "book_summaries" => self.book_summaries.clear(),
+            "collections" => self.collections.clear(),
+            "collection_books" => self.collection_books.clear(),
+            "chats" => self.chats.clear(),
+            "chat_messages" => self.chat_messages.clear(),
+            "custom_fonts" => self.custom_fonts.clear(),
+            "settings" => self.settings.clear(),
+            "book_settings" => self.book_settings.clear(),
+            "tombstones" => self.tombstones.clear(),
+            _ => {}
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

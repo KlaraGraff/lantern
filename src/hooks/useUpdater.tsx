@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getSetting } from "./useSettings";
 import { listen } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { platform } from "../services/platform";
 import {
   DISMISSED_UPDATE_VERSION_KEY,
@@ -20,13 +21,18 @@ interface UpdateStatus {
   available: string | null;
   notes: string | null;
   staged: boolean;
+  /** Android: the release's APK (or its page), opened in the browser. */
+  downloadUrl: string | null;
 }
 
 export type UpdateState =
   | { kind: "idle" }
   | { kind: "checking" }
-  /** Offered, not yet downloaded. */
-  | { kind: "available"; version: string; notes: string | null }
+  /**
+   * Offered, not yet downloaded. `downloadUrl` is set where the app cannot
+   * install an update itself (Android): "update" opens it instead.
+   */
+  | { kind: "available"; version: string; notes: string | null; downloadUrl?: string | null }
   /** `progress` is null when the server sent no Content-Length. */
   | { kind: "downloading"; version: string; progress: number | null }
   /** Downloaded and verified; one click from being installed. */
@@ -117,11 +123,11 @@ export function UpdaterProvider({
           return;
         }
       }
-      setState({
-        kind: status.staged ? "ready" : "available",
-        version: status.available,
-        notes: status.notes,
-      });
+      setState(
+        status.staged
+          ? { kind: "ready", version: status.available, notes: status.notes }
+          : { kind: "available", version: status.available, notes: status.notes, downloadUrl: status.downloadUrl },
+      );
     } catch (error) {
       console.error("Update check failed:", error);
       if (manual) setState({ kind: "error" });
@@ -133,6 +139,20 @@ export function UpdaterProvider({
   const download = useCallback(async () => {
     const current = stateRef.current;
     if (current.kind !== "available") return;
+    // Android: the browser downloads the APK and the system installs it. The
+    // prompt steps aside without remembering a dismissal, so it comes back at
+    // the next launch until the new version is the one running.
+    if (!platform.hasInAppInstall) {
+      if (!current.downloadUrl) return;
+      try {
+        await openUrl(current.downloadUrl);
+        setState({ kind: "idle" });
+      } catch (error) {
+        console.error("Opening the download link failed:", error);
+        setState({ kind: "error" });
+      }
+      return;
+    }
     setState({ kind: "downloading", version: current.version, progress: 0 });
     try {
       const staged = await invoke<string>("update_download");

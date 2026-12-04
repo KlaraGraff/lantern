@@ -21,9 +21,12 @@ const BAR_GAP_PX = 12;
  * Where the bar's bottom edge sits. On a phone with a home indicator the bar
  * rides inside the indicator's band, the way the system's own floating tab bar
  * does, rather than stacking on top of it; on one without (or in a narrow
- * desktop window) it keeps a 12px margin from the edge.
+ * desktop window) it keeps a 12px margin from the edge. Android's three-button
+ * navigation bar is not a band to ride in — its buttons take taps — so the
+ * Android shell sets `--native-bottom-overlap` to 0 there and the bar sits
+ * above it (`services/android-shell.ts`).
  */
-const BAR_BOTTOM = "max(12px, calc(var(--spacing-safe-bottom) - 12px))";
+const BAR_BOTTOM = "max(12px, calc(var(--spacing-safe-bottom) - var(--native-bottom-overlap, 12px)))";
 const CLEARANCE = `calc(${BAR_BOTTOM} + ${BAR_HEIGHT_PX + BAR_GAP_PX}px)`;
 
 /**

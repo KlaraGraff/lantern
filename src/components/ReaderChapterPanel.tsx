@@ -284,7 +284,7 @@ function MarkButton({ row, bookmarkLabel, onNavigate }: { row: MarkRow; bookmark
   return (
     <button type="button" className={rowClass} onClick={() => row.location && onNavigate(row.location)}>
       {row.kind === "position" ? (
-        <Bookmark size={13} className="mt-1 shrink-0 text-accent" />
+        <Bookmark size={13} className="mt-1 shrink-0 text-accent-text" />
       ) : (
         <span
           aria-hidden

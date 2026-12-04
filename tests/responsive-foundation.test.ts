@@ -101,7 +101,9 @@ test("the safe-area insets survive with no consumer", async () => {
     assert.match(
       block[1],
       new RegExp(
-        `--spacing-safe-${edge}:\\s*env\\(safe-area-inset-${edge},\\s*0px\\)`,
+        // The Android shell's measured inset first (`--native-safe-*`,
+        // services/android-shell.ts), then the engine's, then 0px.
+        `--spacing-safe-${edge}:\\s*var\\(--native-safe-${edge},\\s*env\\(safe-area-inset-${edge},\\s*0px\\)\\)`,
       ),
       `--spacing-safe-${edge} must fall back to 0px`,
     );

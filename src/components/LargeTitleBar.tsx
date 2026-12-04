@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";
-import { LARGE_TITLE_ATTR, isTitleCollapsed } from "./large-title";
+import { findLargeTitle, isTitleCollapsed } from "./large-title";
 
 /**
  * The compact bar half of large-title collapse (see `large-title.ts`). Touch
@@ -19,7 +19,7 @@ export default function LargeTitleBar() {
     let observer: IntersectionObserver | null = null;
 
     const attach = () => {
-      const next = document.querySelector(`[${LARGE_TITLE_ATTR}]`);
+      const next = findLargeTitle(document);
       if (next === target) return;
       observer?.disconnect();
       target = next;
@@ -37,7 +37,9 @@ export default function LargeTitleBar() {
     attach();
     // Pages mount their heading late (data loads, tabs swap it), so keep looking.
     const mutations = new MutationObserver(attach);
-    mutations.observe(document.body, { childList: true, subtree: true });
+    // Attributes too: switching back to a workspace already visited only
+    // flips its container's display (React <Activity>), no node is added.
+    mutations.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "hidden"] });
     return () => { mutations.disconnect(); observer?.disconnect(); };
   }, [coarse, pathname]);
 

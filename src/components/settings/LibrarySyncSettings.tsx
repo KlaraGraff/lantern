@@ -19,6 +19,9 @@ interface PeerInfo {
   app_version: string;
   max_event_schema: number;
   newer_than_this?: boolean;
+  older_than_this?: boolean;
+  snapshot_problem?: "waiting" | "unreadable" | "too_large" | null;
+  snapshot_problem_since?: number | null;
   last_seen: number;
   pending_events: number;
 }
@@ -448,6 +451,26 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
                               {t("settings.librarySync.peerNewer", { version: p.app_version })}
                             </p>
                           )}
+                          {p.snapshot_problem === "waiting" && (
+                            <p className="text-caption text-text-muted">
+                              {t("settings.librarySync.peerSnapshotWaiting")}
+                            </p>
+                          )}
+                          {p.snapshot_problem === "unreadable" && (
+                            <p className="text-caption text-warning">
+                              {t("settings.librarySync.peerSnapshotUnreadable")}
+                            </p>
+                          )}
+                          {p.snapshot_problem === "too_large" && (
+                            <p className="text-caption text-warning">
+                              {t("settings.librarySync.peerSnapshotTooLarge")}
+                            </p>
+                          )}
+                          {p.older_than_this && (
+                            <p className="text-caption text-warning">
+                              {t("settings.librarySync.peerOlder", { version: p.app_version })}
+                            </p>
+                          )}
                         </div>
                         {p.pending_events > 0 && (
                           <span className="text-caption font-medium text-text-muted bg-white dark:bg-bg-surface rounded-full px-2 py-0.5">
@@ -514,13 +537,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
         )}
 
         {/* Notes — always visible. */}
-        <div className="settings-divider h-px bg-border-light mt-2" />
-        <p className="text-caption text-text-muted leading-[1.5] mt-3">
-          {t("settings.librarySync.keysNote")}
-        </p>
-        <p className="text-caption text-text-muted leading-[1.5] mt-1">
-          {t("settings.librarySync.simultaneityNote")}
-        </p>
+        <p className="settings-footnote">{t("settings.librarySync.footnote")}</p>
 
         {/* D-016 — the remembered cellular-download answer, and the only
             place to change it back once given. Gated on `hasCellularReachability`
@@ -595,7 +612,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
               <button
                 type="button"
                 onClick={onConfirmRemovePeer}
-                className="inline-flex items-center touch:min-h-11 bg-danger hover:bg-danger-hover text-white text-callout font-medium rounded-md px-4 py-2 cursor-pointer"
+                className="inline-flex items-center touch:min-h-11 bg-danger hover:bg-danger-hover text-on-danger text-callout font-medium rounded-md px-4 py-2 cursor-pointer"
               >
                 {t("settings.librarySync.remove")}
               </button>

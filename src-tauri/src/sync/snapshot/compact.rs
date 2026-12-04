@@ -18,6 +18,23 @@ use super::{
     MAX_SNAPSHOT_BYTES, SNAPSHOT_SCHEMA_VERSION,
 };
 
+/// Wire form of a snapshot as written; see `Snapshot::stamped`. Field order
+/// and names match `Snapshot`.
+#[derive(serde::Serialize)]
+pub(crate) struct StampedSnapshot<'a> {
+    v: u32,
+    device: &'a str,
+    id: &'a str,
+    generated_at: i64,
+    truncated_before: &'a Option<String>,
+    state: &'a super::rows::SnapshotState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    min_reader: Option<u32>,
+    writer_v: u32,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    sections: std::collections::BTreeMap<String, super::rows::SectionWire>,
+}
+
 impl Snapshot {
     /// Atomic write — temp file, fsync, rename, parent-dir fsync.
     /// Crash-safe: when this returns, the snapshot's contents AND its
@@ -46,11 +63,41 @@ impl Snapshot {
     }
 
     /// The serialised snapshot, or `Err(len)` when it is over `max_bytes`.
-    fn encode_capped(&self, max_bytes: u64) -> AppResult<Result<Vec<u8>, u64>> {
-        let bytes = serde_json::to_vec(self)
+    pub(crate) fn encode_capped(&self, max_bytes: u64) -> AppResult<Result<Vec<u8>, u64>> {
+        let bytes = serde_json::to_vec(&self.stamped())
             .map_err(|e| AppError::Other(format!("snapshot serialize: {e}")))?;
         let len = bytes.len() as u64;
         Ok(if len > max_bytes { Err(len) } else { Ok(bytes) })
+    }
+
+    /// The snapshot as this build writes it: `v`, `min_reader` and `sections`
+    /// come from what the state asks of a reader (`compat`), not from the
+    /// fields on `self`, and `writer_v` is this build's version. Borrowed, so
+    /// a large state is not copied.
+    pub(crate) fn stamped(&self) -> StampedSnapshot<'_> {
+        let req = crate::sync::compat::snapshot_requirement(&self.state);
+        StampedSnapshot {
+            v: req.v,
+            device: &self.device,
+            id: &self.id,
+            generated_at: self.generated_at,
+            truncated_before: &self.truncated_before,
+            state: &self.state,
+            min_reader: (req.min_reader != req.v).then_some(req.min_reader),
+            writer_v: SNAPSHOT_SCHEMA_VERSION,
+            sections: crate::sync::compat::snapshot_wire_sections(&self.state)
+                .into_iter()
+                .map(|(name, req)| {
+                    (
+                        name,
+                        super::rows::SectionWire {
+                            v: req.v,
+                            min_reader: (req.min_reader != req.v).then_some(req.min_reader),
+                        },
+                    )
+                })
+                .collect(),
+        }
     }
 
     pub fn read_from(path: &Path) -> AppResult<Self> {
@@ -165,7 +212,7 @@ fn read_snapshot_bytes(path: &Path) -> AppResult<Vec<u8>> {
     let metadata = fs::metadata(path)?;
     if metadata.len() > MAX_SNAPSHOT_BYTES {
         return Err(AppError::Other(format!(
-            "snapshot exceeds {MAX_SNAPSHOT_BYTES} byte limit: {}",
+            "SYNC_SNAPSHOT_TOO_LARGE: snapshot exceeds {MAX_SNAPSHOT_BYTES} byte limit: {}",
             path.display()
         )));
     }
@@ -174,7 +221,7 @@ fn read_snapshot_bytes(path: &Path) -> AppResult<Vec<u8>> {
     file.take(MAX_SNAPSHOT_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_SNAPSHOT_BYTES {
         return Err(AppError::Other(format!(
-            "snapshot exceeds {MAX_SNAPSHOT_BYTES} byte limit: {}",
+            "SYNC_SNAPSHOT_TOO_LARGE: snapshot exceeds {MAX_SNAPSHOT_BYTES} byte limit: {}",
             path.display()
         )));
     }
@@ -495,6 +542,9 @@ fn fold_log_into_snapshot(
             generated_at: chrono::Utc::now().timestamp_millis(),
             truncated_before: None,
             state: local_state,
+            min_reader: None,
+            writer_v: None,
+            sections: Default::default(),
         };
 
         let mut conn = Connection::open_in_memory()?;
@@ -537,6 +587,9 @@ fn fold_log_into_snapshot(
             generated_at: chrono::Utc::now().timestamp_millis(),
             truncated_before: new_truncated,
             state,
+            min_reader: None,
+            writer_v: None,
+            sections: Default::default(),
         };
         // Step 1: durably commit the new snapshot. `write_atomic`
         // includes a parent-dir fsync — when it returns, the snapshot's

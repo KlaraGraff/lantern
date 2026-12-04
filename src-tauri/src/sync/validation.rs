@@ -15,7 +15,9 @@ const BOOK_EXTENSIONS: &[&str] = &[
 ];
 const COVER_EXTENSIONS: &[&str] = &["img", "jpg", "jpeg", "png", "webp"];
 const FONT_EXTENSIONS: &[&str] = &["ttf", "otf", "woff", "woff2"];
-const MAX_FUTURE_CLOCK_SKEW_MS: i64 = 24 * 60 * 60 * 1_000;
+/// How far ahead of a reader's clock a timestamp may be before the reader
+/// refuses it. The writer stays well inside it (`writer::latest_stamp_allowed`).
+pub(crate) const MAX_FUTURE_CLOCK_SKEW_MS: i64 = 24 * 60 * 60 * 1_000;
 const MAX_NOTE_CONTENT_BYTES: usize = 100_000;
 const MAX_NOTE_SELECTED_TEXT_BYTES: usize = 100_000;
 const MAX_NOTE_LOCATION_BYTES: usize = 16 * 1024;
@@ -536,9 +538,23 @@ pub fn validate_event(event: &Event, expected_device: &str) -> AppResult<()> {
             // `vocab.list_status.set`, which carries the same column under the
             // same silence.
         }
+        EventBody::CustomFontUpsert(payload) => {
+            validate_custom_font(&payload.id, &payload.file_name)?;
+        }
+        EventBody::CustomFontDelete { id } => validate_entity_id(id)?,
         _ => {}
     }
     Ok(())
+}
+
+/// The one check for a custom font row, on every path that carries one: a
+/// peer's `custom_font.upsert`, a peer's snapshot, and the snapshot this
+/// device writes. Events and snapshots used to check different things (only
+/// the snapshot looked at the file name), so a font row an event let in made
+/// every later snapshot of the device that took it unreadable for its peers.
+pub fn validate_custom_font(id: &str, file_name: &str) -> AppResult<()> {
+    validate_entity_id(id)?;
+    validate_font_path(&format!("imported-fonts/{file_name}"))
 }
 
 pub(crate) fn validate_book_asset_payload(payload: &BookAssetPayload) -> AppResult<()> {

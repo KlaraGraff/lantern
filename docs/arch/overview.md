@@ -323,6 +323,18 @@ The watcher also handles:
 - **iCloud placeholders** — `.icloud` files that indicate the real file is evicted. The watcher calls `trigger_download_file` to request iCloud download and skips to the next tick.
 - **Peer discovery** — new `.jsonl` files in the logs directory mean a new device has joined.
 
+### 5.8 Export and import between devices
+
+`sync::transfer` (settings → 书库与同步 → 导出与导入) bridges devices that share no sync folder. An export is a `.lantern` zip holding `manifest.json` (with the `sync::compat` `v` / `min_reader`), a full `Snapshot` (`dump_state`), covers, imported fonts and, optionally, the book files. An import merges it through `Snapshot::apply_peer` under a peer id derived from (importer, source device); with sync on the snapshot is also written to `logs/<derived>.snapshot.json`, so every device in the group reads it as one more peer. The importer is that file's only writer (`owned_sync_files`); it stays in the folder until a newer import from the same source replaces it or this device leaves sync (`remove_owned_imports`). Deleting it earlier strands a member that has not read it yet — see `sync/snapshot/import_as_peer_tests.rs`. The one accepted cost: if this device turns sync off before every member has read the file, those members get the data only once this device syncs again (its next snapshot carries it).
+
+An import is refused unless this build understands the whole file (`sync::compat` Skip counts as Stop), and when this device's state merged with the file would not fit in one snapshot (64 MB): every device compacts from its whole local state, so the whole group would stop uploading.
+
+The confirm dialog measures that on a scratch copy of this device's synced tables (`ESTIMATE_TABLES`: no cover images, AI caches or vectors) with only the file applied; a copy left by a forced quit is removed at the next start, so this device's own rows are never put through a peer's checks; the import measures again on the real merge inside its transaction and rolls back, taking back the files it copied, when it does not fit. Near the cap (a 60 MB file into a 2 MB library) the check peaks at about 80 MB of heap and the import at about 160 MB (`merged_size_check_memory_near_the_cap`). If the commit fails after the snapshot is already in the sync folder, the record and files stay and this device's next sync pass merges the file like any peer's.
+
+### 5.9 Cloud-drive transport (WebDAV)
+
+For devices without iCloud (Windows, Android), `sync::remote` moves the sync folder's files to and from a WebDAV drive (坚果云 or another server) under a fixed `Lantern/` folder. `data_dir` is then an ordinary local folder with the iCloud layout, so the engine above is unchanged; the transport moves bytes, never parses a log, and applies the same read caps before fetching. Ownership is by file name: own files go up only and stop on a remote change made by another install, other devices' files come down only, shared content is compared three ways against a last-synced record kept in the local app folder. A file missing on one side is never taken for a deletion: remote deletions come only from an explicit queue (with a confirmation brake) and from "remove device", local ones only from the engine's tombstones. Uploads are atomic (temporary name, then `MOVE`), downloads land by rename and resume with `Range`. Details and the pacing constants: [`docs/impls/webdav-transport.md`](../impls/webdav-transport.md). Not yet started by the app (sign-in and wiring come with the settings screen).
+
 ## 6. Boot sequence
 
 ```
@@ -450,15 +462,21 @@ The reader normally lives in the main window as a route. A reader opened with "O
 | `ci.yaml` | Pull request, and every push to `main` (each `main` commit gets its own run; only PR runs cancel older ones) | `npm audit`, TypeScript checks, ESLint (incl. the type-scale check), unit tests, build + reader Safari 15 compatibility, browser smoke incl. the startup command budget, doc link check, `cargo audit`, `cargo clippy`, `cargo test --all-features`, the large sync-log tests |
 | `reader-marks-gate.yml` | PRs touching the reader, `passive-vocab`, `public/foliate-js/` or `scripts/perf/` | The `marks` probes and the decoration equivalence check; fails on the count limits in `scripts/perf/budgets.mjs` (no time limits) |
 | `perf.yml` | Manual | Both halves of `scripts/perf` on ubuntu + Chromium; summary table on the run page |
-| `release.yml` | `v*` tag push | Build macOS (Apple Silicon) + Windows, verify macOS ad-hoc signatures, create draft GitHub release; Developer ID signing and notarization activate when Apple credentials are configured |
+| `release.yml` | `v*` tag push; manual = rehearsal under a pre-release tag name | Check the tag against the version files, render the notes from `docs/releases/v<version>.md`, build macOS (Apple Silicon) + Windows into a draft GitHub release (Developer ID signing and notarization when Apple credentials are configured and the tag is stable), write the download section from the build results, check and label the six assets, and call `ios-testflight.yml` (upload on a stable tag, unsigned build only on a pre-release) |
+| `ios-testflight.yml` | Called by `release.yml`; manual for re-uploads; PRs touching the iPhone project (unsigned build) | Build, sign and upload the iPhone app, hand it to the public TestFlight group with "What to Test", submit for Beta App Review |
+| `release-candidate.yml` | Manual, before a release | Every real-window E2E workflow, the iPhone simulator smoke test and the sync tests against one commit, then one result table on the run page |
+| `sync-compat-fixtures.yml` | A stable release is published | Writes that version's sync log and snapshot with the released code and opens a PR adding them to `src-tauri/tests/fixtures/sync-compat/` |
 
 ### 10.2 Release process
 
-1. Bump version in `package.json`, `tauri.conf.json`, `Cargo.toml`.
-2. `cargo check` to sync `Cargo.lock`.
-3. Commit, tag `v{version}`, push.
-4. CI builds artifacts, verifies macOS app signatures, and uploads to a draft release. When Apple Developer ID credentials are configured, it additionally signs and notarizes macOS builds.
-5. Edit release notes, publish.
+The version lives in seven files and the notes in one; scripts write everything else from them. The `release` skill (`.agents/skills/release/SKILL.md`) has the full procedure.
+
+1. Write `docs/releases/v{version}.md` (format: `docs/releases/README.md`).
+2. `node scripts/bump-version.mjs {version}` — `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, and both version keys of the iOS `Info.plist` and of `project.yml`, its xcodegen source (an Android `versionCode` is derived from the same number when that project exists). `--check` verifies they agree; `ci.yaml` runs it.
+3. Commit to `main`; run `release-candidate.yml` and read its table.
+4. Tag `v{version}` and push it (maple's confirmation; from maple's Mac).
+5. `release.yml` builds macOS and Windows into a draft release whose body, `latest.json` notes and download section all come from the notes file and the build results, checks and labels the assets, and uploads the iPhone build to TestFlight with the same notes.
+6. Publish the draft. `sync-compat-fixtures.yml` then opens the PR with this version's sync samples.
 
 In-app updates use `tauri-plugin-updater` (pinned to 2.14.1) with `createUpdaterArtifacts: true`: `release.yml` builds signed updater artifacts for macOS and Windows and attaches them to the draft release. Installed apps see an update only after the release is **published**; a tag with `-` is a pre-release. (An earlier version of this document said there was no updater, and before that described one polling the *upstream* Quill releases; neither is current.)
 

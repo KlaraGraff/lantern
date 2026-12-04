@@ -14,19 +14,23 @@ name: E2E iOS Simulator
 #   - the test book: .github/actions/test-assets.
 on:
   workflow_dispatch:
+  # Called by release-candidate.yml (one row of its table) and by
+  # batch-verify.yml. Product code changes are covered by the batch run;
+  # a pull request runs this only when it changes the check itself or a
+  # high-risk path listed here (docs/guide/verification.md).
+  workflow_call:
   pull_request:
     paths:
       - .github/workflows/e2e-ios-sim.yml
       - scripts/e2e-ios-*
       - src-tauri/gen/apple/**
       - src-tauri/tauri.conf.json
-      - src-tauri/Cargo.toml
 
 permissions:
   contents: read
 
 concurrency:
-  group: e2e-ios-sim-${{ github.ref }}
+  group: e2e-ios-sim-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:

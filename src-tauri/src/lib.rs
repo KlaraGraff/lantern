@@ -3,18 +3,19 @@ mod background_jobs;
 mod backup;
 mod calibration;
 mod commands;
+mod credential_sync;
 // `pub` so `tests/mcp_binary.rs` can call `Db::init` to seed a DB at
 // the temp HOME path the binary will read from. Otherwise integration
 // tests would need to hand-roll the full migration suite.
 pub mod db;
 mod epub;
 mod error;
-mod icloud;
 mod lifecycle;
 mod mastery;
 mod mcp;
 mod panic_hook;
 mod pdfium;
+mod platform;
 mod reset;
 mod restore;
 mod secrets;
@@ -22,6 +23,10 @@ mod startup_failure;
 mod sync;
 mod tls;
 mod word_frequency;
+
+// Moved under `platform` with the rest of the per-OS code; the old path is
+// kept so the sync engine's call sites did not have to change with it.
+use platform::icloud;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -49,6 +54,28 @@ pub fn pdfium_smoke_test() -> Result<(), String> {
     pdfium::availability().map_err(str::to_owned)
 }
 
+/// Write, read back and delete one item in iCloud Keychain without starting
+/// Tauri. Release CI runs this through the signed Mac app: the keychain
+/// access group only works when the embedded Developer ID profile and the
+/// entitlements agree, and a mismatch shows up as `errSecMissingEntitlement`
+/// here instead of as "sync unavailable" on a reader's Mac. The id is not a
+/// record id, so a sync pass on the same account would skip it.
+pub fn keychain_smoke_test() -> Result<(), String> {
+    let store = platform::keychain::store();
+    let id = format!("smoke.{}", std::process::id());
+    let data = b"lantern keychain smoke".to_vec();
+    store.put(&id, &data).map_err(|error| format!("put: {error:?}"))?;
+    let found = store.list().map_err(|error| format!("list: {error:?}"));
+    let deleted = store.delete(&id).map_err(|error| format!("delete: {error:?}"));
+    let found = found?;
+    deleted?;
+    match found.iter().find(|(name, _)| *name == id) {
+        Some((_, read)) if *read == data => Ok(()),
+        Some(_) => Err("list: the item came back with other data".into()),
+        None => Err("list: the item just written was not found".into()),
+    }
+}
+
 /// Resolve the plugin's level filter, honoring `RUST_LOG` over the cfg
 /// default. Plain `LevelFilter` only — no `env_logger`-style
 /// `target=level` syntax. The spec asks devs be able to "crank it up
@@ -57,120 +84,19 @@ pub fn pdfium_smoke_test() -> Result<(), String> {
 ///
 /// Unparseable values (typos like `RUST_LOG=verbose`) fall back to the
 /// default rather than killing plugin init.
+/// Whether a record reaches the log file. Without `RUST_LOG`, other crates
+/// stop at Info: their debug output (the HTML parser logs every selector match
+/// while a chapter is read) filled the 10 MB file in seconds and rotated it
+/// under anything tailing the log. `RUST_LOG` still opens everything up.
+fn keep_log_record(target: &str, level: log::Level, rust_log_set: bool) -> bool {
+    rust_log_set || level <= log::Level::Info || target.starts_with("lantern")
+}
+
 fn resolve_log_level(default: log::LevelFilter) -> log::LevelFilter {
     std::env::var("RUST_LOG")
         .ok()
         .and_then(|s| s.trim().parse::<log::LevelFilter>().ok())
         .unwrap_or(default)
-}
-
-/// The bundle identifier this build should use for OS-scoped paths
-/// (logs, app_data). Adds the `-dev` suffix in debug builds so a
-/// `pnpm tauri dev` session doesn't pollute the production log dir or
-/// app-data dir the released app uses. Mirrors the dev-suffix logic
-/// already in the setup() callback for `app_data_dir`.
-fn bundle_identifier_for_build() -> &'static str {
-    if cfg!(debug_assertions) {
-        "com.klaragraff.lantern-dev"
-    } else {
-        "com.klaragraff.lantern"
-    }
-}
-
-/// Resolve the OS-conventional log directory for *this* build.
-///
-/// Single source of truth used by both plugin registration (the file
-/// target) and the `reveal_logs` Tauri command, so they can never drift
-/// apart. We construct the path from `HOME` / `LOCALAPPDATA` /
-/// `XDG_DATA_HOME` directly (not `app.path().app_log_dir()`) because
-/// `app_log_dir()` derives from `tauri.conf.json::identifier` with no
-/// dev/prod suffix, and the plugin builder runs before an `AppHandle`
-/// exists anyway.
-///
-/// Platform layout matches `tauri-plugin-log::TargetKind::LogDir`'s
-/// documented defaults, with the identifier dev-suffixed in debug.
-///
-/// The first arm is keyed on the vendor, not the OS. iOS is `target_os = "ios"`
-/// and would otherwise fall into the `unix` arm written for desktop Linux,
-/// producing a hidden `$HOME/.local/share/...` directory inside the app
-/// container — writable, so it fails silently rather than loudly. On iOS `$HOME`
-/// is the sandbox container root, so `$HOME/Library/Logs/<id>` is the correct
-/// container-relative path.
-pub(crate) fn resolve_log_dir() -> PathBuf {
-    let identifier = bundle_identifier_for_build();
-
-    #[cfg(target_vendor = "apple")]
-    {
-        env_dir("HOME").join("Library/Logs").join(identifier)
-    }
-    #[cfg(target_os = "windows")]
-    {
-        env_dir("LOCALAPPDATA").join(identifier).join("logs")
-    }
-    #[cfg(all(unix, not(target_vendor = "apple")))]
-    {
-        xdg_data_home().join(identifier).join("logs")
-    }
-}
-
-/// Read a directory path from the environment, falling back to a writable temp
-/// location instead of panicking.
-///
-/// These helpers run during plugin registration — before the log file target
-/// exists — so a panic here produces a launch crash with no window and no log
-/// entry explaining it. A wrong-but-writable directory is recoverable and
-/// visible (data does not persist across runs); an unexplained abort is not.
-#[cfg(any(target_vendor = "apple", target_os = "windows"))]
-fn env_dir(key: &str) -> PathBuf {
-    std::env::var_os(key)
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-}
-
-#[cfg(all(unix, not(target_vendor = "apple")))]
-fn xdg_data_home() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .unwrap_or_else(std::env::temp_dir)
-}
-
-/// Resolve the OS-conventional **app-data** directory for this build.
-/// Mirrors what `tauri::path::app_data_dir()` would return for the
-/// active bundle identifier (dev-suffixed in debug). Used by the
-/// `lantern mcp` stdio subcommand which runs outside the Tauri runtime
-/// and has no `AppHandle` to ask.
-///
-/// Platform layout:
-/// - macOS/iOS: `$HOME/Library/Application Support/<identifier>`
-/// - Windows:   `%APPDATA%\<identifier>` (Roaming)
-/// - Linux:     `$XDG_DATA_HOME/<identifier>` or `$HOME/.local/share/<identifier>`
-///
-/// The Apple arm covers iOS deliberately, and matching `app_data_dir()` there is
-/// load-bearing rather than incidental: `dirs` (which Tauri's path resolver uses)
-/// gates its `mac` module on `any(target_os = "macos", target_os = "ios")` and
-/// resolves `data_dir()` to `$HOME/Library/Application Support` on both. Since
-/// `$HOME` is the sandbox container root on iOS, this function and
-/// `app.path().app_data_dir()` agree by construction. Letting iOS fall into the
-/// `unix` arm instead would split app data across two roots — one of them outside
-/// the `$APPDATA/**` asset-protocol scope.
-pub(crate) fn resolve_app_data_dir() -> PathBuf {
-    let identifier = bundle_identifier_for_build();
-
-    #[cfg(target_vendor = "apple")]
-    {
-        env_dir("HOME")
-            .join("Library/Application Support")
-            .join(identifier)
-    }
-    #[cfg(target_os = "windows")]
-    {
-        env_dir("APPDATA").join(identifier)
-    }
-    #[cfg(all(unix, not(target_vendor = "apple")))]
-    {
-        xdg_data_home().join(identifier)
-    }
 }
 
 /// Entry point for the `lantern mcp` subcommand. Opens the SQLite
@@ -186,7 +112,7 @@ pub(crate) fn resolve_app_data_dir() -> PathBuf {
 /// doesn't pollute the MCP wire on stdout.
 pub fn mcp_stdio_main() {
     tls::install_crypto_provider();
-    let local_dir = resolve_app_data_dir();
+    let local_dir = platform::paths::resolve_app_data_dir();
     // Deliberately does not accept the pre-rename filename: the rename runs
     // in the app's own startup path, and a second process racing it on the
     // same directory is exactly what must not happen.
@@ -212,7 +138,7 @@ pub fn mcp_stdio_main() {
     // writable iCloud Drive folder; otherwise MCP stays on the local copy.
     let sync_enabled = sync::migration::is_sync_enabled(&local_dir);
     let shared_dir = sync_enabled
-        .then(|| sync::migration::recorded_usable_icloud_dir(&local_dir))
+        .then(|| sync::migration::recorded_usable_sync_dir(&local_dir))
         .flatten();
     let data_dir = shared_dir.clone().unwrap_or_else(|| local_dir.clone());
 
@@ -297,6 +223,7 @@ fn open_stores(
     let library_failed =
         |error: error::AppError| StartupFailure::new(FailedStore::Library, &error, local_dir, data_dir);
     let (db, needs_cover_backfill) = Db::init_split(local_dir, data_dir).map_err(library_failed)?;
+    sync::transfer::sweep_leftover_estimates(local_dir);
     ai::router::ensure_default_ai_profile(&db).map_err(library_failed)?;
     let secrets = Secrets::init(&local_dir.to_path_buf()).map_err(|error| {
         StartupFailure::new(FailedStore::Secrets, &error, local_dir, data_dir)
@@ -494,6 +421,7 @@ pub fn run() {
         log::LevelFilter::Info
     };
     let level = resolve_log_level(default_level);
+    let rust_log_set = std::env::var("RUST_LOG").is_ok();
 
     // Debug-only smoke trigger for the panic-hook pipeline. Reproduces
     // spec smoke #5: `LANTERN_PANIC_TEST=1 cargo run` arms a panicking
@@ -513,13 +441,14 @@ pub fn run() {
             tauri_plugin_log::Builder::new()
                 .targets([
                     tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Folder {
-                        path: resolve_log_dir(),
+                        path: platform::paths::resolve_log_dir(),
                         file_name: Some("lantern".into()),
                     }),
                     #[cfg(debug_assertions)]
                     tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
                 ])
                 .level(level)
+                .filter(move |meta| keep_log_record(meta.target(), meta.level(), rust_log_set))
                 .max_file_size(10 * 1024 * 1024)
                 .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(3))
                 .build(),
@@ -529,14 +458,8 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_os::init());
 
-    // The updater has no mobile implementation and `process` is only pulled in
-    // for the relaunch that follows a finished download, so both are compiled
-    // and registered for desktop targets only — see the matching `cfg` gate on
-    // the dependencies in Cargo.toml and `capabilities/desktop.json`.
-    #[cfg(desktop)]
-    let builder = builder
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init());
+    let builder = platform::update::register_plugins(builder);
+    let builder = platform::register_plugins(builder);
 
     // Phones only, like the dependency itself (Cargo.toml, capabilities/mobile.json).
     #[cfg(mobile)]
@@ -544,6 +467,10 @@ pub fn run() {
 
     let app = install_menu(builder)
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(true) = event {
+                // Another device may have changed an AI service meanwhile.
+                credential_sync::nudge();
+            }
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
                 commands::books::import_external_paths(paths.clone(), window.app_handle().clone());
             }
@@ -570,18 +497,29 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            platform::on_setup();
             let local_dir = {
                 let base = app
                     .path()
                     .app_data_dir()
                     .expect("failed to resolve app data dir");
-                if cfg!(debug_assertions) {
+                if platform::paths::separate_dev_data_dir() {
                     base.with_file_name("com.klaragraff.lantern-dev")
                 } else {
                     base
                 }
             };
             std::fs::create_dir_all(&local_dir).expect("failed to create app data dir");
+            // The library window's traffic lights. The config no longer places
+            // them (see commands/traffic_lights.rs), so this does, before the
+            // hidden window is first shown; the page moves them with the zoom.
+            if let Some(window) = app.get_webview_window(commands::traffic_lights::MAIN_WINDOW_LABEL) {
+                commands::traffic_lights::place(
+                    &window,
+                    commands::traffic_lights::DEFAULT_X,
+                    commands::traffic_lights::DEFAULT_Y,
+                );
+            }
             // 重置全部数据 finishes here, before anything below opens a file
             // in this directory. See `reset` for why it cannot run in-session.
             reset::apply_pending_at_launch(&local_dir);
@@ -635,7 +573,7 @@ pub fn run() {
             // writable this launch.
             let sync_enabled = sync::migration::is_sync_enabled(&local_dir);
             let ubiquity_dir = sync_enabled
-                .then(|| sync::migration::recorded_usable_icloud_dir(&local_dir))
+                .then(|| sync::migration::recorded_usable_sync_dir(&local_dir))
                 .flatten();
 
             let device =
@@ -753,6 +691,8 @@ pub fn run() {
             app.manage(device);
             app.manage(sync_writer);
             app.manage(SyncState::new(None, None));
+            app.manage(commands::transfer::PendingImport::default());
+            app.manage(commands::remote_sync::RemoteSyncState::default());
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             app.manage(ocr_manager);
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -775,6 +715,13 @@ pub fn run() {
             commands::books::resume_interrupted_book_conversions(app.handle().clone());
             commands::book_difficulty::resume_interrupted_book_difficulty(app.handle().clone());
 
+            // Books opened from other apps ("Open with", "Share") on Android.
+            // Started only now, with the library's state managed, so the book
+            // that launched the app is imported rather than dropped.
+            platform::book_intake::start_receiving(app.handle(), |app, received| {
+                commands::books::import_received_files(received, app);
+            });
+
             // Fill in book_difficulty_sections (migration 057) for books
             // analyzed before that table existed. Pure local recomputation
             // from the file already on disk, paced across launches — see
@@ -783,6 +730,7 @@ pub fn run() {
                 let db = app.state::<Db>().inner().clone();
                 commands::book_difficulty_backfill::spawn_on_start(db);
             }
+            credential_sync::spawn(app.handle().clone());
 
             // Boot the sync engine on a background thread. Everything
             // that touches iCloud paths (EventLog::open, watcher::spawn,
@@ -815,6 +763,11 @@ pub fn run() {
                         ) {
                             Ok(()) => {
                                 log::info!("sync: engine booted (replay + watcher active)");
+                                if sync::migration::is_webdav(&bg_handle.state::<LocalDir>().0) {
+                                    if let Err(e) = commands::remote_sync::start(&bg_handle) {
+                                        log::error!("sync: cloud-drive transfer did not start: {e}");
+                                    }
+                                }
                                 let _ = bg_handle.emit("sync-status-changed", ());
                             }
                             Err(e) => {
@@ -842,18 +795,18 @@ pub fn run() {
             commands::app::app_build_info,
             commands::app::read_pool_waits,
             commands::app::log_webview_warning,
+            commands::traffic_lights::set_traffic_light_position,
+            commands::traffic_lights::read_traffic_lights,
+            commands::traffic_lights::e2e_window_action,
             startup_failure::startup_failure,
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             commands::library_backup::startup_restore_choose,
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             commands::library_backup::startup_restore_apply,
-            // Self-update. Desktop-only for the same reason as the OCR block
-            // below — see the cfgs in `commands::app_update`.
-            #[cfg(not(any(target_os = "ios", target_os = "android")))]
+            // Self-update. Registered everywhere; on mobile they report
+            // UPDATE_UNSUPPORTED (`platform::update`).
             commands::app_update::update_check,
-            #[cfg(not(any(target_os = "ios", target_os = "android")))]
             commands::app_update::update_download,
-            #[cfg(not(any(target_os = "ios", target_os = "android")))]
             commands::app_update::update_install,
             // Books
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -992,6 +945,9 @@ pub fn run() {
             commands::settings::ai_set_credential_enabled,
             commands::settings::ai_reorder_credentials,
             commands::settings::ai_delete_credential,
+            credential_sync::ai_config_sync_status,
+            credential_sync::ai_config_sync_set_enabled,
+            credential_sync::ai_config_sync_now,
             commands::settings::ai_test_credential,
             commands::settings::get_setting,
             commands::settings::set_setting,
@@ -1204,6 +1160,10 @@ pub fn run() {
             commands::mcp::mcp_reject_action,
             // Sync
             commands::sync::sync_status,
+            commands::transfer::transfer_export,
+            commands::transfer::transfer_choose_import,
+            commands::transfer::transfer_import,
+            commands::transfer::transfer_cancel_import,
             commands::sync::sync_reveal_folder,
             commands::sync::sync_enable,
             commands::sync::sync_disable,
@@ -1213,6 +1173,14 @@ pub fn run() {
             commands::sync::sync_cancel,
             commands::sync::sync_compact,
             commands::sync::sync_remove_peer,
+            commands::remote_sync::remote_sync_status,
+            commands::remote_sync::remote_sync_test,
+            commands::remote_sync::remote_sync_enable,
+            commands::remote_sync::remote_sync_disable,
+            commands::remote_sync::remote_sync_now,
+            commands::remote_sync::remote_sync_confirm_deletions,
+            commands::remote_sync::remote_sync_take_over,
+            commands::remote_sync::remote_sync_retry_failed,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -1269,7 +1237,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{resolve_log_dir, resolve_log_level};
+    use super::{keep_log_record, resolve_log_level};
     use log::LevelFilter;
 
     /// E3 in the 2026-11-27 audit: a damaged `lantern.db` used to panic in
@@ -1317,6 +1285,15 @@ mod tests {
         );
     }
 
+    #[test]
+    fn other_crates_debug_stays_out_of_the_log_unless_rust_log_asks() {
+        use log::Level;
+        assert!(keep_log_record("lantern_lib::commands::pregloss", Level::Debug, false));
+        assert!(keep_log_record("selectors::matching", Level::Info, false));
+        assert!(!keep_log_record("selectors::matching", Level::Debug, false));
+        assert!(keep_log_record("selectors::matching", Level::Debug, true));
+    }
+
     /// `RUST_LOG` overrides win over the cfg-based default; unset or
     /// garbage falls back to the default. Single test that flips
     /// `RUST_LOG` between cases — env vars are process-global so we
@@ -1356,36 +1333,4 @@ mod tests {
         }
     }
 
-    /// `pnpm tauri dev` and a packaged release build must not write to
-    /// the same log file. The helper appends `-dev` to the bundle
-    /// identifier under `cfg(debug_assertions)` so the two layouts are
-    /// physically isolated. `cfg!(debug_assertions)` is fixed per-build,
-    /// so only one branch is meaningfully exercised per `cargo test`
-    /// invocation — but both branches compile, and the assertion picks
-    /// the right expected value for the build being tested.
-    #[test]
-    fn resolve_log_dir_uses_dev_suffix_in_debug() {
-        let dir = resolve_log_dir();
-        let expected_id = if cfg!(debug_assertions) {
-            "com.klaragraff.lantern-dev"
-        } else {
-            "com.klaragraff.lantern"
-        };
-        let dir_str = dir.to_string_lossy().to_string();
-        assert!(
-            dir_str.contains(expected_id),
-            "log dir {dir_str} should contain {expected_id} for this build",
-        );
-        // Guard against the dev path accidentally landing under the
-        // prod identifier (e.g. if someone changes the suffix logic).
-        // In debug builds, the prod-only id must not appear in the
-        // path UNLESS it's the substring of the dev id itself.
-        if cfg!(debug_assertions) {
-            let stripped = dir_str.replace("com.klaragraff.lantern-dev", "");
-            assert!(
-                !stripped.contains("com.klaragraff.lantern"),
-                "debug build log dir {dir_str} leaks the prod identifier outside the -dev suffix",
-            );
-        }
-    }
 }

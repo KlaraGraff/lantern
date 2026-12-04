@@ -397,14 +397,6 @@ async function scrollSettingsTo(heading: string): Promise<void> {
  * 设置 · 划词与卡片
  * ------------------------------------------------------------------ */
 
-/** 「划词与卡片」里的二级页签（划词行为 / 卡片设计 / 选区菜单 / 正文标记）。 */
-async function openToolsView(label: string): Promise<void> {
-  const tab = await waitFor(`页签「${label}」`, () =>
-    buttons().find((b) => b.getAttribute("role") === "tab" && b.textContent?.trim() === label) ?? null);
-  tab.click();
-  await settle();
-}
-
 /**
  * 展开模块列表里的某一行。
  *
@@ -683,15 +675,22 @@ const ACTIONS: Record<string, () => Promise<void>> = {
    * 从那三行开始，提示词就被切在下边框外 —— 而提示词正是这张图要证明的东西。
    */
   async cards() {
-    await openSettingsSection(text("settings.tools.title"));
-    await openToolsView(text("settings.tools.views.cards"));
+    // 12-03 设置改版：「卡片设计」挪进了「高级」那一页的列表里。
+    await openSettingsSection(text("settings.advanced.title"));
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]') ?? document.body;
+    (await waitFor("「卡片设计」", () => byText(text("settings.tools.views.cards"), dialog))).click();
+    await settle();
     await expandCardModule(PROMO_CUSTOM_MODULE_NAME);
     await generateRealPreview();
     await scrollSettingsTo(text("settings.tools.modulesTitle"));
   },
 
   async profile() {
-    await openSettingsSection(text("settings.personal.title"));
+    // 12-03 设置改版：用户画像成了「AI」页里的一个页签。
+    await openSettingsSection(text("settings.services.shortTitle"));
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]') ?? document.body;
+    (await waitFor("「用户画像」页签", () => byText(text("settings.personal.title"), dialog))).click();
+    await settle();
     await expandProfileEvidence(text("profile.slot.syntax_explain"));
     await scrollSettingsTo(text("profile.yourText.heading"));
   },
@@ -713,6 +712,27 @@ const ACTIONS: Record<string, () => Promise<void>> = {
   },
 
   async marksAfter() {
+    await waitForMarks();
+  },
+
+  async phone() {
+    await waitForBook();
+    // 手机上双击先出词典速览（字典卡），再点「解释」才是 AI 讲解卡。
+    await lookupWord(HERO_LOOKUP_WORD).catch(() => {});
+    const explain = await waitFor("速览卡上的「解释」", () =>
+      buttons().find((b) => b.textContent?.trim() === text("contextMenu.explain")) ?? null);
+    explain.click();
+    await waitFor("AI 讲解卡", () =>
+      buttons().find((b) => b.textContent?.trim() === text("reader.card.collect")) ?? null, 20_000);
+    await sleep(1500);
+    await settle();
+  },
+
+  async weave() {
+    await waitForMarks();
+  },
+
+  async pregloss() {
     await waitForMarks();
   },
 

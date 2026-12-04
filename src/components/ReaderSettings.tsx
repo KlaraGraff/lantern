@@ -549,7 +549,7 @@ function ReaderSettings({
         <button
           type="button"
           disabled={scopeBusy}
-          className="underline decoration-accent underline-offset-2 hover:text-accent disabled:opacity-50"
+          className="underline decoration-accent underline-offset-2 hover:text-accent-text disabled:opacity-50"
           onClick={() => void restoreOverrides(
             [perBookSettingKeys[key]],
             t("readerSettings.scope.restoredOne", { setting: settingLabel(key) }),
@@ -699,7 +699,7 @@ function ReaderSettings({
 
         {scopeView === "confirm" && (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
-            <div className="flex size-9 items-center justify-center rounded-full bg-accent-bg text-accent"><Check size={17} /></div>
+            <div className="flex size-9 items-center justify-center rounded-full bg-accent-bg text-accent-text"><Check size={17} /></div>
             <h3 className="mt-3 text-subhead font-medium text-text-primary">{t("readerSettings.scope.confirmHeading")}</h3>
             <p className="mt-1.5 text-caption leading-4 text-text-muted">{t("readerSettings.scope.confirmHint", { count: promotableKeys.length })}</p>
             <div className="mt-3 rounded-lg bg-bg-input px-3 py-2.5 text-caption leading-5 text-text-secondary">
@@ -725,7 +725,7 @@ function ReaderSettings({
             {scopeError && <p role="alert" className="mt-3 text-caption text-danger-text">{t("readerSettings.scope.actionFailed")}</p>}
             <div className="mt-4 flex gap-2">
               <button type="button" className="h-9 flex-1 rounded-full border border-border text-caption hover:bg-bg-input" onClick={() => setScopeView("manage")}>{t("common.back")}</button>
-              <button type="button" disabled={scopeBusy} className="h-9 flex-1 rounded-full bg-accent px-2 text-caption font-medium text-white disabled:opacity-50" onClick={() => void promoteOverrides()}>
+              <button type="button" disabled={scopeBusy} className="h-9 flex-1 rounded-full bg-accent px-2 text-caption font-medium text-on-accent disabled:opacity-50" onClick={() => void promoteOverrides()}>
                 {scopeBusy ? <Loader2 className="mx-auto animate-spin" size={15} /> : t("readerSettings.scope.confirmPromote")}
               </button>
             </div>
@@ -778,7 +778,7 @@ function ReaderSettings({
                     })}
                   >
                     <span className="min-w-0 flex-1"><strong className="block truncate text-caption font-medium text-text-primary">{conflict.title}</strong><span className="mt-1 block truncate text-caption text-text-muted">{conflict.author || t("common.unknownAuthor")} · {t("readerSettings.scope.keysWillUpdate", { count: conflict.conflicting_keys.length })}</span></span>
-                    <span className={`shrink-0 rounded-full px-2 py-1 text-micro ${selected ? "bg-accent text-white" : "bg-bg-input text-text-muted"}`}>{t(selected ? "readerSettings.scope.willUpdate" : "readerSettings.scope.keepOriginal")}</span>
+                    <span className={`shrink-0 rounded-full px-2 py-1 text-micro ${selected ? "bg-accent text-on-accent" : "bg-bg-input text-text-muted"}`}>{t(selected ? "readerSettings.scope.willUpdate" : "readerSettings.scope.keepOriginal")}</span>
                   </button>
                 );
               })}
@@ -786,7 +786,7 @@ function ReaderSettings({
             </div>
             <div className="shrink-0 border-t border-border bg-bg-surface px-4 pb-3 pt-2.5 shadow-[0_-8px_20px_rgba(60,45,20,0.04)]">
               <p className="mb-2 text-center text-caption text-text-muted">{selectedCount > 0 ? t("readerSettings.scope.selectionTotal", { selected: selectedCount, total: conflicts.length }) : t("readerSettings.scope.noneSelected")}</p>
-              <button type="button" className="h-9 w-full rounded-full bg-accent text-caption font-medium text-white" onClick={() => setScopeView("confirm")}>{t("readerSettings.scope.confirmSelection", { count: selectedCount })}</button>
+              <button type="button" className="h-9 w-full rounded-full bg-accent text-caption font-medium text-on-accent" onClick={() => setScopeView("confirm")}>{t("readerSettings.scope.confirmSelection", { count: selectedCount })}</button>
             </div>
           </>
         )}
@@ -852,7 +852,7 @@ function ReaderSettings({
               {settings.theme === theme.id && (
                 <Check
                   size={14}
-                  className={theme.id === "dark" || theme.id === "quiet" ? "text-white" : "text-accent"}
+                  className={theme.id === "dark" || theme.id === "quiet" ? "text-white" : "text-accent-text"}
                 />
               )}
             </div>

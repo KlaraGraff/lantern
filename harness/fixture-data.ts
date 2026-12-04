@@ -733,8 +733,14 @@ export function resolveSettings(): Record<string, string> {
     return settings;
   }
   if (params.get("onboarding") === "1") delete settings.onboarding_state;
+  // An upgrade from before the reading-aids card: none of its five switches written.
+  if (params.get("aids") === "untouched") {
+    for (const key of ["passive_vocab_enabled", "book_open_card_enabled", "auto_analysis_enabled_pregloss", "auto_analysis_enabled_sentence_gloss", "auto_analysis_enabled_weave"]) delete settings[key];
+  }
   if (params.get("zoneguide") === "1") delete settings.reader_zone_guide_shown;
   if (params.get("lang")) settings.language = String(params.get("lang"));
+  // The contrast check opens the reader under each reading theme in turn.
+  if (params.get("readertheme")) settings.reader_theme = String(params.get("readertheme"));
   return settings;
 }
 

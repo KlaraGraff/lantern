@@ -35,7 +35,7 @@ export default function InjectionPreviewBlock({ preview, enabled }: InjectionPre
   const text = preview.text;
 
   return (
-    <section className="mb-6 rounded-xl border border-soft-lilac bg-bg-muted p-3.5">
+    <section className="mb-6 rounded-xl bg-bg-muted p-3.5">
       <div className="flex flex-wrap items-center gap-2">
         <Sparkles size={14} className="shrink-0 text-text-secondary" />
         <h2 className="text-body font-semibold tracking-tight text-text-primary">
@@ -72,7 +72,7 @@ export default function InjectionPreviewBlock({ preview, enabled }: InjectionPre
               English on purpose — the model reads it, the reader normally
               never does. Saying so here keeps the block from looking like a
               language bug. */}
-          <p className="mt-1.5 text-caption leading-[1.6] text-text-placeholder">
+          <p className="mt-1.5 text-caption leading-[1.6] text-text-muted">
             {t("profile.injection.scaffoldingNote")}
           </p>
         </>

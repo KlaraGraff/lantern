@@ -721,7 +721,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
             title={streaming ? t("ai.stop") : t("ai.send")}
             aria-label={streaming ? t("ai.stop") : t("ai.send")}
             disabled={!streaming && (!input.trim() || initializing || contextRouting)}
-            className={`absolute bottom-2 right-2 flex size-8 items-center justify-center rounded-full bg-accent text-white shadow-sm cursor-pointer ${
+            className={`absolute bottom-2 right-2 flex size-8 items-center justify-center rounded-full bg-accent text-on-accent shadow-sm cursor-pointer ${
               !streaming && (!input.trim() || initializing || contextRouting) ? "opacity-50" : ""
             }`}
           >

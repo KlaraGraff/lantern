@@ -3,6 +3,7 @@ import { presencePortal } from "../presence";
 import { X } from "lucide-react";
 import { useModalKeys } from "../use-modal-keys";
 import { useTranslation } from "react-i18next";
+import Segmented from "../ui/Segmented";
 import { useIsNarrow } from "../../hooks/useIsNarrow";
 import type { LearningCardKind, LearningModuleId } from "../learning-card";
 
@@ -53,19 +54,16 @@ export default function DensityHelpDialog({ initialKind, onClose }: DensityHelpD
           </button>
         </header>
 
-        <div className="flex shrink-0 gap-1 border-b border-border-light px-5 pt-2" role="tablist">
-          {(["word", "phrase", "passage"] as LearningCardKind[]).map((item) => (
-            <button
-              key={item}
-              type="button"
-              role="tab"
-              aria-selected={kind === item}
-              onClick={() => setKind(item)}
-              className={`h-9 border-b-2 px-3 text-caption font-medium ${kind === item ? "border-accent text-accent-text" : "border-transparent text-text-muted"}`}
-            >
-              {t(`settings.tools.cardKind.${item}`)}
-            </button>
-          ))}
+        <div className="shrink-0 px-5 pt-3">
+          <Segmented
+            label={t("settings.tools.cardKindLabel")}
+            value={kind}
+            onChange={setKind}
+            options={(["word", "phrase", "passage"] as LearningCardKind[]).map((item) => ({
+              value: item,
+              label: t(`settings.tools.cardKind.${item}`),
+            }))}
+          />
         </div>
 
         {/* Four columns need 680px, so on a phone the table scrolls sideways —

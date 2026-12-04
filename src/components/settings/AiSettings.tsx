@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import Button from "../ui/Button";
 import Select from "../ui/Select";
 import Toggle from "../ui/Toggle";
+import DetailedHint from "../ui/DetailedHint";
+import Row, { SettingsGroup } from "./SettingsRow";
 import SortableList from "../ui/SortableList";
 import AiServiceCard, {
   type AiConnectionTestResult,
@@ -14,6 +16,7 @@ import AiServiceCard, {
   type AiProfile,
 } from "./AiServiceCard";
 import AiRequestCountsSection from "./AiRequestCountsSection";
+import AiConfigSyncSection from "./AiConfigSyncSection";
 import { COST_TIER_CLASSES, availablePresets, presetFor } from "./aiPresets";
 import { abandonedDraftIds, isProfileConfigComplete } from "./ai-draft-profiles";
 import MissingKeyNotice from "./MissingKeyNotice";
@@ -272,6 +275,16 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       setEffortRevision((value) => value + 1);
       // Refreshing would discard in-progress edits, so leave a dirty form alone;
       // the cleared value lands the next time settings are opened.
+      if (dirtyIdsRef.current.size === 0) void load();
+    });
+    return () => {
+      unlisten.then((stop) => stop()).catch(() => {});
+    };
+  }, [load]);
+
+  // Another device changed a service or key and the sync pass applied it here.
+  useEffect(() => {
+    const unlisten = listen("ai-config-changed", () => {
       if (dirtyIdsRef.current.size === 0) void load();
     });
     return () => {
@@ -901,6 +914,12 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     );
   }
 
+  // 与后端 pin_profile 的可路由判定对齐（enabled 且配置完整）：目录里刚添加还没
+  // 填模型的行不该能被钉住，钉了也只会报「不可用」还查无实据
+  const routableOptions = profiles
+    .filter((profile) => profile.enabled && isProfileConfigComplete(profile))
+    .map((profile) => ({ value: profile.id, label: profile.label }));
+
   return (
     <div className="pb-6 pt-2">
       {introduceAuto ? (
@@ -908,163 +927,82 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
           <AutoAnalysisIntro onDone={dismissAutoIntro} />
         </div>
       ) : null}
-      <div className="settings-row mb-4 space-y-4 border-y border-border py-4">
-        <div>
-          <h4 className="text-body font-medium text-text-primary">{t("settings.ai.readingProfile")}</h4>
-          <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.readingProfileHint")}</p>
-          <Select
-            className="mt-2"
-            value={settings.ai_reading_profile_id || ""}
-            onChange={(value) => void saveSetting("ai_reading_profile_id", value)}
-            options={withDanglingOption(
-              [
-                { value: "", label: t("settings.ai.readingProfileFollow") },
-                ...profiles.filter((profile) => profile.enabled && isProfileConfigComplete(profile))
-                  .map((profile) => ({ value: profile.id, label: profile.label })),
-              ],
-              settings.ai_reading_profile_id,
-              t("settings.ai.profileGone"),
-            )}
-          />
-        </div>
-        <div>
-          <h4 className="text-body font-medium text-text-primary">{t("settings.ai.backgroundProfile")}</h4>
-          <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.backgroundProfileHint")}</p>
-          <Select
-            className="mt-2"
-            value={settings.ai_background_profile_id || ""}
-            onChange={(value) => void saveSetting("ai_background_profile_id", value)}
-            options={withDanglingOption(
-              [
-                { value: "", label: t("settings.ai.backgroundProfileChoose") },
-                ...profiles.filter((profile) => profile.enabled && isProfileConfigComplete(profile))
-                  .map((profile) => ({ value: profile.id, label: profile.label })),
-              ],
-              settings.ai_background_profile_id,
-              t("settings.ai.profileGone"),
-            )}
-          />
-        </div>
-      </div>
-      <div className="mb-3">
-        <h4 className="text-body font-medium text-text-primary">{t("settings.ai.chatModels")}</h4>
-        <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.chatModelsHint")}</p>
-      </div>
-      <div className="settings-row mb-4 flex min-h-[73px] items-center justify-between gap-4 border-y border-border py-3">
-        <div className="min-w-0">
-          <h4 className="text-body font-medium text-text-primary">{t("settings.ai.grounding")}</h4>
-          <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.groundingHint")}</p>
-        </div>
-        <Toggle
-          checked={settings.ai_grounding_enabled !== "false"}
-          onChange={(enabled) => void saveSetting("ai_grounding_enabled", enabled ? "true" : "false")}
-          label={t("settings.ai.grounding")}
-        />
-      </div>
-      <div className="settings-row mb-4 flex min-h-[73px] items-center justify-between gap-4 border-b border-border py-3">
-        <div className="min-w-0">
-          <h4 className="text-body font-medium text-text-primary">{t("settings.ai.spoilerGuard")}</h4>
-          <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.spoilerGuardHint")}</p>
-        </div>
-        <Toggle
-          checked={settings.ai_spoiler_guard !== "false"}
-          onChange={(enabled) => void saveSetting("ai_spoiler_guard", enabled ? "true" : "false")}
-          label={t("settings.ai.spoilerGuard")}
-        />
-      </div>
-      <div className="settings-row mb-4 border-b border-border py-3">
-        <div className="flex min-h-[49px] items-center justify-between gap-4">
-          <div className="min-w-0">
-            <h4 className="text-body font-medium text-text-primary">{t("settings.ai.newPassageNewChat")}</h4>
-            <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.newPassageNewChatHint")}</p>
-          </div>
-          <Toggle
-            checked={settings.ai_new_passage_new_chat !== "false"}
-            onChange={(enabled) => void saveSetting("ai_new_passage_new_chat", enabled ? "true" : "false")}
-            label={t("settings.ai.newPassageNewChat")}
-          />
-        </div>
-        <details className="group mt-2 border-t border-border pt-2">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-caption font-medium text-text-muted hover:text-text-primary [&::-webkit-details-marker]:hidden">
-            <ChevronDown size={13} className="transition-transform group-open:rotate-180" />
-            {t("settings.ai.chatRoutingDetails")}
-          </summary>
-          <div className="ml-[19px] mt-2 divide-y divide-border rounded-lg bg-bg-input px-3">
-            <div className="flex min-h-[62px] items-center justify-between gap-4 py-2.5">
-              <div className="min-w-0">
-                <p className="text-caption font-medium text-text-primary">{t("settings.ai.newPassageWhileOpen")}</p>
-                <p className="mt-0.5 text-caption leading-[1.5] text-text-muted">{t("settings.ai.newPassageWhileOpenHint")}</p>
-              </div>
-              <Toggle
-                checked={settings.ai_new_passage_new_chat_while_open !== "false"}
-                disabled={settings.ai_new_passage_new_chat === "false"}
-                onChange={(enabled) => void saveSetting("ai_new_passage_new_chat_while_open", enabled ? "true" : "false")}
-                label={t("settings.ai.newPassageWhileOpen")}
-              />
-            </div>
-            <div className="flex min-h-[62px] items-center justify-between gap-4 py-2.5">
-              <div className="min-w-0">
-                <p className="text-caption font-medium text-text-primary">{t("settings.ai.resumeSamePassage")}</p>
-                <p className="mt-0.5 text-caption leading-[1.5] text-text-muted">{t("settings.ai.resumeSamePassageHint")}</p>
-              </div>
-              <Toggle
-                checked={settings.ai_resume_chat_at_same_passage !== "false"}
-                onChange={(enabled) => void saveSetting("ai_resume_chat_at_same_passage", enabled ? "true" : "false")}
-                label={t("settings.ai.resumeSamePassage")}
-              />
-            </div>
-          </div>
-        </details>
-      </div>
-      <div className="settings-row mb-4 border-b border-border py-3">
-        <h4 className="text-body font-medium text-text-primary">{t("settings.ai.summaryProfile")}</h4>
-        <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.summaryProfileHint")}</p>
-        <Select
-          className="mt-2"
-          value={settings.ai_summary_profile_id || ""}
-          onChange={(value) => void saveSetting("ai_summary_profile_id", value)}
-          options={withDanglingOption(
-            [
-              { value: "", label: t("settings.ai.summaryProfileFollow") },
-              // 与后端 pin_profile 的可路由判定对齐（enabled 且配置完整）：目录里
-              // 刚添加还没填模型的行不该能被钉住，钉了也只会报「不可用」还查无实据
-              ...profiles
-                .filter((profile) => profile.enabled && isProfileConfigComplete(profile))
-                .map((profile) => ({ value: profile.id, label: profile.label })),
-            ],
-            settings.ai_summary_profile_id,
-            t("settings.ai.profileGone"),
+      <SettingsGroup label={t("settings.ai.groupWhich")}>
+        <Row
+          stacked
+          title={t("settings.ai.readingProfile")}
+          hint={t("settings.ai.readingProfileHint")}
+          control={(
+            <Select
+              value={settings.ai_reading_profile_id || ""}
+              onChange={(value) => void saveSetting("ai_reading_profile_id", value)}
+              options={withDanglingOption(
+                [
+                  { value: "", label: t("settings.ai.readingProfileFollow") },
+                  ...routableOptions,
+                ],
+                settings.ai_reading_profile_id,
+                t("settings.ai.profileGone"),
+              )}
+            />
           )}
         />
-      </div>
-      <div className="settings-row mb-4 flex min-h-[73px] items-center justify-between gap-4 border-b border-border py-3">
-        <div className="min-w-0">
-          <h4 className="text-body font-medium text-text-primary">{t("settings.ai.summariesAuto")}</h4>
-          <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.summariesAutoHint")}</p>
-        </div>
-        <Toggle
-          checked={settings.ai_summaries_auto !== "false"}
-          onChange={(enabled) => void saveSetting("ai_summaries_auto", enabled ? "true" : "false")}
-          label={t("settings.ai.summariesAuto")}
+        <Row
+          stacked
+          title={t("settings.ai.backgroundProfile")}
+          hint={t("settings.ai.backgroundProfileHint")}
+          control={(
+            <Select
+              value={settings.ai_background_profile_id || ""}
+              onChange={(value) => void saveSetting("ai_background_profile_id", value)}
+              options={withDanglingOption(
+                [
+                  { value: "", label: t("settings.ai.backgroundProfileChoose") },
+                  ...routableOptions,
+                ],
+                settings.ai_background_profile_id,
+                t("settings.ai.profileGone"),
+              )}
+            />
+          )}
         />
-      </div>
-      <div className="mb-3 flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h4 className="text-body font-medium text-text-primary">{t("settings.ai.services")}</h4>
-          <p className="mt-0.5 text-caption leading-[1.55] text-text-muted">{t("settings.ai.servicesHint")}</p>
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => setCatalogOpen((open) => !open)}
-          disabled={busyId != null || saving}
-          aria-expanded={catalogOpen}
-        >
-          {busyId === "new" ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-          {t("settings.ai.addModel")}
-        </Button>
-      </div>
+        <Row
+          stacked
+          title={t("settings.ai.summaryProfile")}
+          hint={t("settings.ai.summaryProfileHint")}
+          control={(
+            <Select
+              value={settings.ai_summary_profile_id || ""}
+              onChange={(value) => void saveSetting("ai_summary_profile_id", value)}
+              options={withDanglingOption(
+                [
+                  { value: "", label: t("settings.ai.summaryProfileFollow") },
+                  ...routableOptions,
+                ],
+                settings.ai_summary_profile_id,
+                t("settings.ai.profileGone"),
+              )}
+            />
+          )}
+        />
+      </SettingsGroup>
 
+      <SettingsGroup
+        label={t("settings.ai.groupList")}
+        action={(
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setCatalogOpen((open) => !open)}
+            disabled={busyId != null || saving}
+            aria-expanded={catalogOpen}
+          >
+            {busyId === "new" ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+            {t("settings.ai.addModel")}
+          </Button>
+        )}
+        footnote={<DetailedHint hint={t("settings.ai.servicesShort")} detail={t("settings.ai.servicesHint")} />}
+      >
       {catalogOpen && (
         <div className="mb-3 rounded-lg border border-border p-1">
           <p className="px-2 pb-1 pt-1.5 text-caption leading-4 text-text-muted">{t("settings.ai.catalogHint")}</p>
@@ -1118,7 +1056,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
           getId={(profile) => profile.id}
           onReorder={applyProfileOrder}
           disabled={(profile) => expandedId === profile.id || saving || busyId != null}
-          className="space-y-2"
+          // The models are the rows of one block (S4), in calling order.
+          className="settings-row !px-1.5 !py-1 divide-y divide-border-light"
           renderItem={(profile, index, { handleProps }) => (
             <AiServiceCard
               dragHandle={handleProps}
@@ -1161,6 +1100,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
         />
       )}
 
+      </SettingsGroup>
+
       {/* Below the list rather than inside a card: the card says the model is
           not connected, and this says why the key it was configured with is not
           here. An expanded card already shows the key field, so the notice
@@ -1175,7 +1116,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
               missing: true,
               // The one platform pair where both channels exist, so the one
               // place where comparing them means anything (D-007, D-018).
-              pairedSync: platform.hasFolderSync,
+              pairedSync: platform.syncMethod === "icloud",
               peers,
               observedSince: firstSeenMissing[profile.id] ?? graceNow,
               now: graceNow,
@@ -1185,6 +1126,87 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
             onRecheck={() => void recheckCredentials(profile.id)}
           />
         ))}
+
+      <SettingsGroup label={t("settings.ai.groupAnswers")}>
+        <Row
+          title={t("settings.ai.grounding")}
+          hint={t("settings.ai.groundingHint")}
+          control={(
+            <Toggle
+              checked={settings.ai_grounding_enabled !== "false"}
+              onChange={(enabled) => void saveSetting("ai_grounding_enabled", enabled ? "true" : "false")}
+              label={t("settings.ai.grounding")}
+            />
+          )}
+        />
+        <Row
+          title={t("settings.ai.spoilerGuard")}
+          hint={t("settings.ai.spoilerGuardHint")}
+          control={(
+            <Toggle
+              checked={settings.ai_spoiler_guard !== "false"}
+              onChange={(enabled) => void saveSetting("ai_spoiler_guard", enabled ? "true" : "false")}
+              label={t("settings.ai.spoilerGuard")}
+            />
+          )}
+        />
+        <Row
+          title={t("settings.ai.newPassageNewChat")}
+          hint={t("settings.ai.newPassageNewChatHint")}
+          control={(
+            <Toggle
+              checked={settings.ai_new_passage_new_chat !== "false"}
+              onChange={(enabled) => void saveSetting("ai_new_passage_new_chat", enabled ? "true" : "false")}
+              label={t("settings.ai.newPassageNewChat")}
+            />
+          )}
+        >
+          <details className="settings-row-extra group pb-2">
+            <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-caption text-text-secondary hover:text-text-primary [&::-webkit-details-marker]:hidden">
+              <ChevronDown size={13} className="transition-transform group-open:rotate-180" />
+              {t("settings.ai.chatRoutingDetails")}
+            </summary>
+            <div className="mt-2 divide-y divide-border rounded-lg bg-bg-input px-3">
+              <div className="flex min-h-[54px] items-center justify-between gap-4 py-2">
+                <div className="min-w-0">
+                  <p className="text-body text-text-primary">{t("settings.ai.newPassageWhileOpen")}</p>
+                  <p className="mt-0.5 text-caption leading-[1.5] text-text-muted">{t("settings.ai.newPassageWhileOpenHint")}</p>
+                </div>
+                <Toggle
+                  checked={settings.ai_new_passage_new_chat_while_open !== "false"}
+                  disabled={settings.ai_new_passage_new_chat === "false"}
+                  onChange={(enabled) => void saveSetting("ai_new_passage_new_chat_while_open", enabled ? "true" : "false")}
+                  label={t("settings.ai.newPassageWhileOpen")}
+                />
+              </div>
+              <div className="flex min-h-[54px] items-center justify-between gap-4 py-2">
+                <div className="min-w-0">
+                  <p className="text-body text-text-primary">{t("settings.ai.resumeSamePassage")}</p>
+                  <p className="mt-0.5 text-caption leading-[1.5] text-text-muted">{t("settings.ai.resumeSamePassageHint")}</p>
+                </div>
+                <Toggle
+                  checked={settings.ai_resume_chat_at_same_passage !== "false"}
+                  onChange={(enabled) => void saveSetting("ai_resume_chat_at_same_passage", enabled ? "true" : "false")}
+                  label={t("settings.ai.resumeSamePassage")}
+                />
+              </div>
+            </div>
+          </details>
+        </Row>
+        <Row
+          title={t("settings.ai.summariesAuto")}
+          hint={t("settings.ai.summariesAutoHint")}
+          control={(
+            <Toggle
+              checked={settings.ai_summaries_auto !== "false"}
+              onChange={(enabled) => void saveSetting("ai_summaries_auto", enabled ? "true" : "false")}
+              label={t("settings.ai.summariesAuto")}
+            />
+          )}
+        />
+      </SettingsGroup>
+
+      <AiConfigSyncSection />
 
       <AiRequestCountsSection />
     </div>

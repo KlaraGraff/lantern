@@ -14,7 +14,7 @@ import TabBar from "../components/TabBar";
 import ShelfChips from "../components/ShelfChips";
 import HomeDashboard from "./home/HomeDashboard";
 import Toast from "../components/ui/Toast";
-import { isShelfFilter, listenForLibraryActions, workspaceOf } from "../components/library-actions";
+import { ACTIVE_FILTER_SESSION_KEY, isShelfFilter, listenForLibraryActions, workspaceOf } from "../components/library-actions";
 import BookGrid from "../components/BookGrid";
 import BookList from "../components/BookList";
 import { BookSortContext } from "../components/BookSort";
@@ -44,9 +44,10 @@ function importFailureMessage(failures: readonly ImportFailure[], t: TFunction):
   const summary = summarizeImportFailures(failures);
   if (summary.kind === "singleFailure") {
     const [failure] = failures;
-    return failure.error === "UNSUPPORTED_FORMAT"
-      ? t("import.unsupportedFile", { name: failure.file_name })
-      : summary.message;
+    if (failure.error === "UNSUPPORTED_FORMAT") return t("import.unsupportedFile", { name: failure.file_name });
+    // Android could not read the file another app or the picker handed over.
+    if (failure.error === "BOOK_IMPORT_READ_FAILED") return t("import.readFailed", { name: failure.file_name });
+    return summary.message;
   }
   if (summary.kind === "batchFailure") return t("import.batchFailedCount", { count: summary.failedCount });
   return null;
@@ -109,7 +110,6 @@ function readStoredViewMode(): ViewMode {
  * Session storage, not local: the section you were in is a fact about this
  * run of the app, and a cold launch should still open on the library.
  */
-const ACTIVE_FILTER_SESSION_KEY = "library-active-filter";
 
 function readStoredFilter(): string {
   return sessionStorage.getItem(ACTIVE_FILTER_SESSION_KEY) || "all";
@@ -590,7 +590,7 @@ export default function Home() {
       <button
         type="button"
         onClick={handleImport}
-        className="flex aspect-[3/4] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-text-muted/40 px-4 text-center text-caption font-medium text-text-muted transition-colors duration-[var(--motion-instant)] hover:border-accent hover:text-accent"
+        className="flex aspect-[3/4] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-text-muted/40 px-4 text-center text-caption font-medium text-text-muted transition-colors duration-[var(--motion-instant)] hover:border-accent hover:text-accent-text"
       >
         <Upload size={18} />
         {platform.hasDragDrop ? t("home.dropHint") : t("home.importHint")}
@@ -598,7 +598,7 @@ export default function Home() {
       <button
         type="button"
         onClick={() => openSettings("library")}
-        className="mt-2.5 cursor-pointer text-left text-caption text-text-muted transition-colors hover:text-accent"
+        className="mt-2.5 cursor-pointer text-left text-caption text-text-muted transition-colors hover:text-accent-text"
       >
         {t("home.findBooks")}
       </button>
@@ -652,7 +652,7 @@ export default function Home() {
     <div className="shrink-0 mx-page mb-page flex flex-col items-center gap-1.5">
       <button
         onClick={handleImport}
-        className="w-full rounded-lg border border-dashed border-text-muted/40 py-4 flex items-center justify-center gap-2 text-callout text-text-secondary hover:border-accent hover:text-accent transition-colors cursor-pointer"
+        className="w-full rounded-lg border border-dashed border-text-muted/40 py-4 flex items-center justify-center gap-2 text-callout text-text-secondary hover:border-accent hover:text-accent-text transition-colors cursor-pointer"
       >
         <Upload size={16} />
         {/* Same button either way — only the invitation to drop is a lie
@@ -664,7 +664,7 @@ export default function Home() {
           settings tab they have no reason to open. */}
       <button
         onClick={() => openSettings("library")}
-        className="text-caption text-text-muted hover:text-accent transition-colors"
+        className="text-caption text-text-muted hover:text-accent-text transition-colors"
       >
         {t("home.findBooks")}
       </button>
@@ -781,7 +781,7 @@ export default function Home() {
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm">
           <div className="flex flex-col items-center gap-4 rounded-xl border-2 border-dashed border-accent bg-bg-surface px-16 py-12 shadow-popover">
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-accent-bg">
-              <BookOpen size={28} className="text-accent" />
+              <BookOpen size={28} className="text-accent-text" />
             </div>
             <p className="text-title font-semibold text-text-primary">
               {t("home.dropOverlay")}
@@ -796,7 +796,7 @@ export default function Home() {
           whole window. On a desktop they share the bottom-right stack; a
           phone shows them at the top, clear of the tab bar. */}
       <Presence>{importing && (
-        <Toast icon={<Loader size={14} className="shrink-0 animate-spin text-accent" />}>
+        <Toast icon={<Loader size={14} className="shrink-0 animate-spin text-accent-text" />}>
           <span className="flex flex-col">
             <span className="text-text-primary">{t("home.importing")}</span>
             {importSlow && <span className="whitespace-normal text-caption text-text-muted">{t("home.importingSlow")}</span>}
@@ -805,7 +805,7 @@ export default function Home() {
       )}</Presence>
 
       <Presence>{syncProgress && (
-        <Toast icon={<RefreshCw size={14} className="shrink-0 animate-spin text-accent" />}>
+        <Toast icon={<RefreshCw size={14} className="shrink-0 animate-spin text-accent-text" />}>
           {syncProgress.total > 0
             ? t("shelf.syncingCount", { applied: syncProgress.applied, total: syncProgress.total })
             : t("shelf.syncing")}

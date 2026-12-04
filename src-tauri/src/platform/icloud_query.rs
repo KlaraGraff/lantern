@@ -1,5 +1,5 @@
 //! `NSMetadataQuery` over the app's ubiquity container, as a second wake-up
-//! source for [`super::watcher`] (P5 item 3).
+//! source for [`crate::sync::watcher`] (P5 item 3).
 //!
 //! **What this is for, measured rather than assumed.** The roadmap line that
 //! asked for this said kqueue cannot see iCloud-initiated downloads. iOS does

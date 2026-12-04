@@ -69,6 +69,26 @@ impl Secrets {
                  key TEXT PRIMARY KEY,
                  value TEXT NOT NULL,
                  created_at INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TABLE IF NOT EXISTS credential_sync_state (
+                 store TEXT NOT NULL,
+                 id TEXT NOT NULL,
+                 digest TEXT NOT NULL,
+                 PRIMARY KEY (store, id)
+             );
+             CREATE TABLE IF NOT EXISTS credential_sync_seen (
+                 id TEXT PRIMARY KEY,
+                 digest TEXT NOT NULL,
+                 seen_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS credential_sync_pending (
+                 store TEXT NOT NULL,
+                 id TEXT NOT NULL,
+                 PRIMARY KEY (store, id)
+             );
+             CREATE TABLE IF NOT EXISTS credential_sync_meta (
+                 key TEXT PRIMARY KEY,
+                 value TEXT NOT NULL
              );",
         )?;
         let journal_mode =
