@@ -461,6 +461,27 @@ async function closeWithBack(what = "") {
       .map((el) => `${el.getAttribute("role") ?? ""}${el.dataset.sheetDetent ? `@${el.dataset.sheetDetent}` : ""}${el.getClientRects().length ? "" : "(hidden)"}`),
   }));
   const before = await state();
+  // What the page hears of the press: every keydown (host and book frames)
+  // and whether the shell's back handler ran.
+  await page(() => {
+    const s = window.__smoke;
+    s.keys = [];
+    const note = (where) => (event) => s.keys.push(`${where}:${event.key}${event.defaultPrevented ? "(prevented)" : ""}@${event.target?.tagName ?? "?"}`);
+    if (!s.keyHooked) {
+      s.keyHooked = true;
+      addEventListener("keydown", note("window"), true);
+      const back = window.__lanternSystemBack;
+      if (back) window.__lanternSystemBack = (...args) => {
+        s.keys.push(`systemBack active=${document.activeElement?.tagName}`);
+        return back(...args);
+      };
+    }
+    for (const doc of s.frames()) {
+      if (doc.__smokeKeys) continue;
+      doc.__smokeKeys = true;
+      doc.addEventListener("keydown", note("frame"), true);
+    }
+  });
   const trace = [before];
   for (let i = 0; i < 2; i += 1) {
     shell("input", "keyevent", "KEYCODE_BACK");
@@ -468,6 +489,7 @@ async function closeWithBack(what = "") {
     // is not read as still open.
     await sleep(1800);
     const now = await state();
+    now.keys = await page(() => window.__smoke.keys.splice(0)).catch(() => null);
     trace.push(now);
     if (!now.layers.some((l) => !l.endsWith("(hidden)")) || now.path !== before.path) break;
   }
