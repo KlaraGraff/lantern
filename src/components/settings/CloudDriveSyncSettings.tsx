@@ -27,8 +27,8 @@ interface PeerInfo {
 
 interface SyncStatusLite {
   peers: PeerInfo[];
-  /** The channel sync runs through while on (Apple devices may use either). */
-  channel?: "icloud" | "webdav" | null;
+  /** The channels sync runs through: iCloud, the drive, or both. */
+  channels?: ("icloud" | "webdav")[];
 }
 
 interface Props {
@@ -47,8 +47,8 @@ const REFRESH_MS = 30_000;
  * 网盘同步 (Windows, and beside iCloud on macOS and iOS; Android later): sign
  * in to 坚果云 or another WebDAV server, and see and act on what the transfer
  * reports. On an Apple device it is a switch: turning it on opens the sign-in
- * rows, and signing in while iCloud is on moves this device from iCloud to the
- * drive (the one-channel-at-a-time step of docs/impls/sync-channel-switches.md). The transfer's rules
+ * rows, and signing in while iCloud is on keeps iCloud and relays between the
+ * two (docs/impls/sync-channel-switches.md). The transfer's rules
  * and what this screen owes them are in docs/impls/webdav-transport.md
  * ("Wiring conventions"): held deletions, own-file conflicts and files that
  * cannot sync are each shown with the one action that resolves them.
@@ -64,7 +64,7 @@ export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
   const [now, setNow] = useState(() => Date.now());
   /** The switch is on but this device has not signed in yet. */
   const [formOpen, setFormOpen] = useState(false);
-  const [channel, setChannel] = useState<"icloud" | "webdav" | null>(null);
+  const [icloudOn, setIcloudOn] = useState(false);
 
   const [provider, setProvider] = useState<CloudProvider>("nutstore");
   const [serverUrl, setServerUrl] = useState("");
@@ -78,7 +78,7 @@ export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
       if (next.signed_in || switchRow) {
         const status = await invoke<SyncStatusLite>("sync_status");
         setPeers(next.signed_in ? status.peers : []);
-        setChannel(status.channel ?? null);
+        setIcloudOn(status.channels?.includes("icloud") ?? false);
       } else {
         setPeers([]);
       }
@@ -116,12 +116,13 @@ export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
     }
   };
 
-  // Signing in while iCloud is on moves this device to the drive.
-  const leavesIcloud = switchRow && channel === "icloud";
+  // Signing in while iCloud is on keeps it: this device relays between the
+  // two.
+  const keepsIcloud = switchRow && icloudOn;
 
   const signIn = () =>
     run(async () => {
-      await invoke("remote_sync_enable", { provider, serverUrl, username, password, leaveIcloud: leavesIcloud });
+      await invoke("remote_sync_enable", { provider, serverUrl, username, password, keepIcloud: keepsIcloud });
       setPassword("");
       setFormOpen(false);
     });
@@ -191,9 +192,9 @@ export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
       {switchBlock}
       <SettingsGroup footnote={t("settings.cloudSync.signedOutFootnote")}>
         {errorNotice}
-        {leavesIcloud && (
-          <SettingsNotice tone="warn">
-            <p className="text-body">{t("settings.cloudSync.leavesIcloud")}</p>
+        {keepsIcloud && (
+          <SettingsNotice tone="neutral">
+            <p className="text-body">{t("settings.cloudSync.alongsideIcloud")}</p>
           </SettingsNotice>
         )}
         <SettingsRow
@@ -337,7 +338,9 @@ export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
         />
       </SettingsGroup>
 
-      <SettingsGroup label={t("settings.cloudSync.otherDevices")}>
+      {/* Alongside iCloud the devices are listed once, in the iCloud block:
+          the drive's devices are relayed into that folder. */}
+      {!view.alongside_icloud && <SettingsGroup label={t("settings.cloudSync.otherDevices")}>
         {peers.length === 0 ? (
           <SettingsRow title={t("settings.cloudSync.noPeers")} />
         ) : (
@@ -383,7 +386,7 @@ export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
             ),
           )
         )}
-      </SettingsGroup>
+      </SettingsGroup>}
     </>
   );
 }

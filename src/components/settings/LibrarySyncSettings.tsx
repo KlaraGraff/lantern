@@ -36,8 +36,8 @@ interface SyncStatus {
   upload_paused?: UploadPausedReason | null;
   sync_data_bytes?: number | null;
   sync_data_limit_bytes?: number;
-  /** The channel sync runs through while on: iCloud or the cloud drive. */
-  channel?: "icloud" | "webdav" | null;
+  /** The channels sync runs through: iCloud, the cloud drive, or both. */
+  channels?: ("icloud" | "webdav")[];
   /** Devices that left this iCloud folder for the cloud drive. */
   moved_peers?: MovedPeer[];
 }
@@ -180,9 +180,11 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
   }, [refresh]);
 
   // On iCloud, not merely on: an Apple device may sync through the cloud
-  // drive instead (docs/impls/sync-channel-switches.md).
-  const onDrive = status?.channel === "webdav";
-  const syncOn = (status?.sync_enabled ?? false) && !onDrive;
+  // drive alone, or through both (docs/impls/sync-channel-switches.md).
+  const channels = status?.channels ?? [];
+  const onDrive = channels.includes("webdav");
+  const onDriveAlone = onDrive && !channels.includes("icloud");
+  const syncOn = (status?.sync_enabled ?? false) && !onDriveAlone;
   const movedPeers = syncOn ? status?.moved_peers ?? [] : [];
 
   const onToggleClick = () => {
@@ -210,14 +212,13 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
       const minDelay = new Promise((r) => setTimeout(r, 1500));
       if (action === "disable") {
         setDisableProgress({ phase: "preparing", copied: 0, total: 0, current: null });
-        await Promise.all([invoke("sync_disable"), minDelay]);
-      } else if (onDrive) {
-        // Back from the cloud drive: leave it first (books come back to
-        // this device), then turn iCloud on, which moves them in.
+        // With the drive on too, this device keeps the drive alone.
+        await Promise.all([invoke(onDrive ? "remote_sync_leave_icloud" : "sync_disable"), minDelay]);
+      } else if (onDriveAlone) {
+        // Join iCloud and keep the drive: books come back from the drive
+        // folder and move into iCloud; this device then relays.
         setDisableProgress({ phase: "preparing", copied: 0, total: 0, current: null });
-        await Promise.all([invoke("remote_sync_disable"), minDelay]);
-        setDisableProgress(null);
-        await invoke("sync_enable");
+        await Promise.all([invoke("remote_sync_add_icloud"), minDelay]);
       } else {
         await Promise.all([invoke("sync_enable"), minDelay]);
       }
@@ -348,7 +349,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
             `/private/var/mobile/Containers/…` that would blow the row open
             to say nothing. So the whole row goes with the button, not just
             the button. Screen 19 of the mockup has no folder row at all. */}
-        {platform.hasFileReveal && !onDrive && (
+        {platform.hasFileReveal && !onDriveAlone && (
           <>
             <div className={SETTINGS_ROW}>
               <div className={SETTINGS_ROW_TEXT}>
@@ -396,7 +397,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
                     ? t("settings.librarySync.defaultFolderHint")
                     : syncOn && !engineRunning
                       ? t("settings.librarySync.paused")
-                      : onDrive
+                      : onDriveAlone
                       ? t("settings.librarySync.toggleSubOnDrive")
                       : t("settings.librarySync.toggleSub")}
                 </p>
@@ -702,13 +703,13 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
           <div className="bg-bg-surface rounded-xl shadow-lg w-[min(400px,100%)] max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
             <h3 className="text-title font-semibold text-text-primary mb-2">
               {confirm === "enable"
-                ? t(onDrive ? "settings.librarySync.confirmBackToIcloud" : "settings.librarySync.confirmEnable")
-                : t("settings.librarySync.confirmDisable")}
+                ? t(onDriveAlone ? "settings.librarySync.confirmAddIcloud" : "settings.librarySync.confirmEnable")
+                : t(onDrive ? "settings.librarySync.confirmLeaveIcloud" : "settings.librarySync.confirmDisable")}
             </h3>
             <p className="text-callout text-text-secondary leading-5 mb-6">
               {confirm === "enable"
-                ? t(onDrive ? "settings.librarySync.confirmBackToIcloudMsg" : "settings.librarySync.confirmEnableMsg")
-                : t("settings.librarySync.confirmDisableMsg")}
+                ? t(onDriveAlone ? "settings.librarySync.confirmAddIcloudMsg" : "settings.librarySync.confirmEnableMsg")
+                : t(onDrive ? "settings.librarySync.confirmLeaveIcloudMsg" : "settings.librarySync.confirmDisableMsg")}
             </p>
             <div className="flex justify-end gap-3">
               <Button variant="ghost" size="md" className="touch:h-11" onClick={() => setConfirm(null)}>

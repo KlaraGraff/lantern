@@ -26,7 +26,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
 use super::store::{RemoteError, RemoteResult, RemoteStore};
-use super::transfer::{PassReport, Transfer};
+use super::transfer::{PassReport, RelayRole, Transfer};
 
 #[derive(Debug, Clone)]
 pub struct RunnerConfig {
@@ -78,6 +78,16 @@ pub struct RemoteStatus {
     pub remote_only_books: usize,
     pub last_bytes_up: u64,
     pub last_bytes_down: u64,
+    /// Relaying between iCloud and the drive: whether this device carries
+    /// the changes, or which device does.
+    pub relay: Option<RelayStatus>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RelayStatus {
+    pub active: bool,
+    /// The device that relays, when it is another one.
+    pub by_name: Option<String>,
 }
 
 /// Called after every pass that finished: with its report, or `None` when it
@@ -342,6 +352,12 @@ async fn run<S: RemoteStore>(
                             s.remote_only_books = report.remote_only_books;
                             s.last_bytes_up = report.bytes_up;
                             s.last_bytes_down = report.bytes_down;
+                            s.relay = report.relay.as_ref().map(|role| match role {
+                                RelayRole::Active => RelayStatus { active: true, by_name: None },
+                                RelayRole::Standby { name, .. } => {
+                                    RelayStatus { active: false, by_name: Some(name.clone()) }
+                                }
+                            });
                         });
                         if let Some(callback) = &after_pass {
                             callback(Some(&report));

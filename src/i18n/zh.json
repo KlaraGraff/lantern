@@ -3347,11 +3347,16 @@
   "quizLookup.vocabSource": "词卷 · {{label}}",
   "quizLookup.vocabGroup": "词卷",
   "settings.librarySync.toggleIcloud": "iCloud 同步",
-  "settings.librarySync.toggleSubOnDrive": "这台设备正在用网盘同步，打开后改回 iCloud",
+  "settings.librarySync.toggleSubOnDrive": "打开后同时用 iCloud 同步，并在两边之间转送",
   "settings.librarySync.peerMovedToDrive": "「{{name}}」已改用网盘同步。要继续和它同步，请打开下面的「网盘同步」。",
-  "settings.librarySync.confirmBackToIcloud": "改回 iCloud 同步？",
-  "settings.librarySync.confirmBackToIcloudMsg": "这台设备会断开网盘，改用 iCloud 和你的其他苹果设备同步。网盘里的数据原样保留，但 Windows、安卓等设备将收不到这台设备之后的改动。",
   "settings.cloudSync.switchTitle": "网盘同步",
   "settings.cloudSync.switchHint": "坚果云或其他 WebDAV，也能和 Windows、安卓同步",
-  "settings.cloudSync.leavesIcloud": "连接后，这台设备会退出 iCloud 同步，改用网盘。书和阅读进度都会带过去；其他苹果设备想继续和它同步，也要打开网盘同步。"
+  "settings.librarySync.confirmAddIcloud": "同时打开 iCloud 同步？",
+  "settings.librarySync.confirmAddIcloudMsg": "这台设备会同时用 iCloud 和网盘同步，并在两边之间转送改动：你的其他苹果设备用 iCloud，Windows、安卓用网盘，都能互相同步。书会搬进 iCloud 文件夹。",
+  "settings.librarySync.confirmLeaveIcloud": "只用网盘同步？",
+  "settings.librarySync.confirmLeaveIcloudMsg": "这台设备退出 iCloud，只用网盘同步。书和阅读进度都会带过去。你的其他苹果设备如果只开 iCloud，就要有一台苹果设备同时开着两个开关，才能继续和它同步。",
+  "settings.cloudSync.alongsideIcloud": "连接后，这台设备同时用 iCloud 和网盘同步，并在两边之间转送改动：你的其他苹果设备、Windows 和安卓都能互相同步。",
+  "settings.cloudSync.status.relaying": "这台设备在 iCloud 和网盘之间转送改动",
+  "settings.cloudSync.status.relayedBy": "由「{{name}}」在 iCloud 和网盘之间转送改动，这台设备待命",
+  "settings.cloudSync.error.switchStale": "同步状态刚刚变了，请再试一次"
 }

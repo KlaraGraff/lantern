@@ -1293,9 +1293,12 @@ export const FIXTURES: Record<string, Fixture> = {
       sync_data_bytes: on ? (state === "too_large" ? 70.2 * MB : 17.8 * MB) : null,
       sync_data_limit_bytes: 64 * MB,
       // `?cloud=` means this device syncs through the drive (on a Mac or
-      // iPhone too, docs/impls/sync-channel-switches.md); `?moved=1` adds an
+      // iPhone too, docs/impls/sync-channel-switches.md), alone or, with
+      // `?both=1` (or `?both=standby`), alongside iCloud; `?moved=1` adds an
       // Apple device that left iCloud for the drive.
-      channel: params.get("cloud") ? "webdav" : on ? "icloud" : null,
+      channels: params.get("cloud")
+        ? params.get("both") ? ["icloud", "webdav"] : ["webdav"]
+        : on ? ["icloud"] : [],
       moved_peers: on && params.get("moved") === "1"
         ? [{ device_uuid: "3c9a1d2e-4b5f-4a6b-9c8d-7e6f5a4b3c2d", name: "maple 的 iPhone", platform: "ios",
              moved_to: "webdav", moved_at: Date.now() - 3_600_000 }]
@@ -1307,13 +1310,16 @@ export const FIXTURES: Record<string, Fixture> = {
    * `?cloud=issues` 已连接、每种要用户处理的情况各来一条；不带就是未登录。
    */
   remote_sync_status: () => {
-    const cloud = new URLSearchParams(location.search).get("cloud");
+    const params = new URLSearchParams(location.search);
+    const cloud = params.get("cloud");
     if (cloud !== "ok" && cloud !== "issues") {
       return { signed_in: false, provider: null, server_url: null, username: null, running: false, status: null };
     }
     const issues = cloud === "issues";
+    const both = params.get("both");
     return {
       signed_in: true,
+      alongside_icloud: Boolean(both),
       provider: "nutstore",
       server_url: "https://dav.jianguoyun.com/dav/",
       username: "reader@example.com",
@@ -1330,6 +1336,7 @@ export const FIXTURES: Record<string, Fixture> = {
         remote_only_books: 0,
         last_bytes_up: 0,
         last_bytes_down: 0,
+        relay: both ? { active: both !== "standby", by_name: both === "standby" ? "MacBook Air" : null } : null,
       },
     };
   },
@@ -1338,6 +1345,8 @@ export const FIXTURES: Record<string, Fixture> = {
   remote_sync_disable: () => null,
   remote_sync_now: () => null,
   remote_sync_set_foreground: () => null,
+  remote_sync_leave_icloud: () => null,
+  remote_sync_add_icloud: () => null,
   remote_sync_confirm_deletions: () => null,
   remote_sync_take_over: () => null,
   remote_sync_retry_failed: () => null,

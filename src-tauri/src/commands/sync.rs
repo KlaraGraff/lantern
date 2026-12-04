@@ -99,9 +99,9 @@ pub struct SyncStatus {
     /// paused for size, the size of the snapshot that was refused.
     pub sync_data_bytes: Option<u64>,
     pub sync_data_limit_bytes: u64,
-    /// The channel the recorded folder travels by while sync is on:
-    /// `"icloud"` or `"webdav"` (a cloud drive). `None` while sync is off.
-    pub channel: Option<&'static str>,
+    /// The channels this device syncs through: `"icloud"`, `"webdav"` (a
+    /// cloud drive), both (relaying between them), or none while sync is off.
+    pub channels: Vec<&'static str>,
     /// Devices that left this folder for another channel (their manifest
     /// says `moved_to`). Not in `peers`.
     pub moved_peers: Vec<MovedPeer>,
@@ -257,13 +257,18 @@ pub async fn sync_status(
         } else {
             (Vec::new(), Vec::new(), 0, None)
         };
-        let channel = sync_enabled.then(|| {
-            if sync::migration::is_webdav(&local_dir) {
-                sync::migration::METHOD_WEBDAV
-            } else {
-                "icloud"
+        let channels: Vec<&'static str> = if !sync_enabled {
+            Vec::new()
+        } else {
+            match super::remote_sync::drive_mode(&local_dir) {
+                Some(super::remote_sync::DriveMode::Alone) => vec![sync::migration::METHOD_WEBDAV],
+                Some(super::remote_sync::DriveMode::AlongsideIcloud) => {
+                    vec!["icloud", sync::migration::METHOD_WEBDAV]
+                }
+                None if sync::migration::is_webdav(&local_dir) => vec![sync::migration::METHOD_WEBDAV],
+                None => vec!["icloud"],
             }
-        });
+        };
 
         Ok(SyncStatus {
             enabled,
@@ -279,7 +284,7 @@ pub async fn sync_status(
             upload_paused,
             sync_data_bytes,
             sync_data_limit_bytes: snapshot::MAX_SNAPSHOT_BYTES,
-            channel,
+            channels,
             moved_peers,
         })
     })
@@ -533,6 +538,8 @@ pub(crate) fn enable_in_folder(
 
 #[tauri::command]
 pub async fn sync_disable(app: AppHandle) -> AppResult<()> {
+    // The drive relays from the iCloud folder; it cannot outlive it.
+    super::remote_sync::drop_alongside(&app);
     disable_current(&app, None).await
 }
 

@@ -100,3 +100,22 @@ test("command errors map to sentences", () => {
   assert.equal(remoteErrorKey("SYNC_ALREADY_ON"), "settings.cloudSync.error.alreadyOn");
   assert.equal(remoteErrorKey("something else"), "settings.cloudSync.error.generic");
 });
+
+test("a standby device names the relay and reports nothing else", () => {
+  const v = view(status({ relay: { active: false, by_name: "MacBook" }, last_error: "offline" }));
+  const notices = cloudSyncNotices(v, [], NOW);
+  assert.deepEqual(notices.map((n) => n.key), ["settings.cloudSync.status.relayedBy"]);
+  assert.deepEqual(notices[0].values, { name: "MacBook" });
+});
+
+test("the relay says so beside its usual status", () => {
+  assert.deepEqual(keys(view(status({ relay: { active: true, by_name: null } }))), [
+    "settings.cloudSync.status.ok",
+    "settings.cloudSync.status.relaying",
+  ]);
+});
+
+test("a switch that no longer matches the device's state has its own sentence", () => {
+  assert.equal(remoteErrorKey("REMOTE_NOT_ALONGSIDE"), "settings.cloudSync.error.switchStale");
+  assert.equal(remoteErrorKey("REMOTE_NOT_ALONE"), "settings.cloudSync.error.switchStale");
+});

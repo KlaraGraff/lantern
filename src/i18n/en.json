@@ -3347,11 +3347,16 @@
   "quizLookup.vocabSource": "Quiz · {{label}}",
   "quizLookup.vocabGroup": "Quiz",
   "settings.librarySync.toggleIcloud": "iCloud sync",
-  "settings.librarySync.toggleSubOnDrive": "This device syncs through a cloud drive; turn on to switch back",
+  "settings.librarySync.toggleSubOnDrive": "Turn on to sync through iCloud too and relay between both",
   "settings.librarySync.peerMovedToDrive": "{{name}} now syncs through a cloud drive. To keep syncing with it, turn on Cloud drive sync below.",
-  "settings.librarySync.confirmBackToIcloud": "Switch back to iCloud?",
-  "settings.librarySync.confirmBackToIcloudMsg": "This device disconnects from the cloud drive and syncs with your other Apple devices through iCloud. Everything on the drive stays, but Windows and Android devices will no longer receive this device's changes.",
   "settings.cloudSync.switchTitle": "Cloud drive sync",
   "settings.cloudSync.switchHint": "Nutstore or any WebDAV; also syncs with Windows and Android",
-  "settings.cloudSync.leavesIcloud": "Once connected, this device leaves iCloud sync and uses the cloud drive instead. Your books and reading progress come along; your other Apple devices need Cloud drive sync on to keep syncing with it."
+  "settings.librarySync.confirmAddIcloud": "Turn on iCloud sync too?",
+  "settings.librarySync.confirmAddIcloudMsg": "This device will sync through both iCloud and the cloud drive and relay changes between them, so your other Apple devices (on iCloud) and Windows or Android devices (on the drive) all stay in sync. Your books move into the iCloud folder.",
+  "settings.librarySync.confirmLeaveIcloud": "Sync through the cloud drive only?",
+  "settings.librarySync.confirmLeaveIcloudMsg": "This device leaves iCloud and syncs through the cloud drive only. Your books and reading progress come along. Apple devices that use iCloud alone keep syncing with it only while another Apple device has both switches on.",
+  "settings.cloudSync.alongsideIcloud": "Once connected, this device syncs through both iCloud and the cloud drive and relays changes between them, so your other Apple devices, Windows and Android all stay in sync.",
+  "settings.cloudSync.status.relaying": "This device relays changes between iCloud and the cloud drive.",
+  "settings.cloudSync.status.relayedBy": "{{name}} relays changes between iCloud and the cloud drive; this device stands by.",
+  "settings.cloudSync.error.switchStale": "Sync settings just changed. Please try again."
 }
