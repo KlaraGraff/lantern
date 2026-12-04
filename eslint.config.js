@@ -13,6 +13,14 @@ const PLATFORM_SNIFF_SELECTORS = [
     selector: "MemberExpression[object.name='navigator'][property.name=/^(userAgent|userAgentData|platform)$/]",
     message: "Read the platform from src/services/platform.ts instead of sniffing navigator.",
   },
+  {
+    selector: "MemberExpression[object.property.name='navigator'][property.name=/^(userAgent|userAgentData|platform)$/]",
+    message: "Read the platform from src/services/platform.ts instead of sniffing navigator.",
+  },
+  {
+    selector: "VariableDeclarator[init.name='navigator'] > ObjectPattern > Property[key.name=/^(userAgent|userAgentData|platform)$/]",
+    message: "Read the platform from src/services/platform.ts instead of sniffing navigator.",
+  },
 ];
 const PLATFORM_IMPORT_RULE = [
   "error",

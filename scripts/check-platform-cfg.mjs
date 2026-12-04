@@ -18,13 +18,14 @@
  */
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const srcDir = join(root, "src-tauri", "src");
 const allowlistPath = join(root, "scripts", "platform-cfg-allowlist.json");
 const fix = process.argv.includes("--fix");
 
-const PLATFORM = /\b(?:target_os|target_vendor|target_family|unix|windows|desktop|mobile)\b/;
+const PLATFORM = /\b(?:target_os|target_vendor|target_family|target_env|unix|windows|desktop|mobile)\b/;
 const OPENER = /\bcfg(?:_attr)?!?\s*\(/g;
 
 function* rustFiles(dir) {
@@ -46,6 +47,17 @@ function stripComments(text) {
     .join("\n");
 }
 
+/** `any(a, b), attr` → `any(a, b)`: the text before the first comma outside parentheses. */
+function beforeTopLevelComma(text) {
+  let depth = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === "(") depth += 1;
+    else if (text[i] === ")") depth -= 1;
+    else if (text[i] === "," && depth === 0) return text.slice(0, i);
+  }
+  return text;
+}
+
 /** The condition inside each cfg opener, across lines, by matching parentheses. */
 function platformCfgCount(text) {
   let count = 0;
@@ -60,7 +72,7 @@ function platformCfgCount(text) {
     }
     let condition = text.slice(start, i - 1);
     // `cfg_attr(cond, attr)`: only the condition counts, not the attribute.
-    if (match[0].startsWith("cfg_attr")) condition = condition.split(",")[0];
+    if (match[0].startsWith("cfg_attr")) condition = beforeTopLevelComma(condition);
     if (PLATFORM.test(condition)) count += 1;
   }
   return count;
