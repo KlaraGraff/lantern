@@ -49,7 +49,10 @@ slug() { echo "$1" | tr '/' '_'; }                       # KlaraGraff/lantern ->
 dir_of() { echo "$RUNNERS/$(slug "$1")"; }
 label_of() { echo "${1#*/}" | tr '[:upper:]' '[:lower:]' | tr '_' '-'; } # XL_Translator -> xl-translator
 installed_repos() { sudo find "$RUNNERS" -mindepth 2 -maxdepth 2 -name .repo -exec cat {} \; 2>/dev/null || true; }
-any_listener() { sudo pgrep -u "$CI_USER" -f Runner.Listener >/dev/null 2>&1; }
+# pgrep does not see processes in another user's login session; ps does.
+listener_pids() { ps -axo user=,pid=,command= | awk -v u="$CI_USER" '$1 == u && /Runner\.Listener/ { print $2 }'; }
+any_listener() { [ -n "$(listener_pids)" ]; }
+stop_listeners() { local p; p=$(listener_pids); [ -z "$p" ] || sudo kill -INT $p; }
 
 set_route() { # repo self|hosted
   gh variable set MAC_RUNNER --repo "$1" --body "$2" >/dev/null
@@ -179,7 +182,7 @@ export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 # ignore the hang-up it sends. The runners stay Terminal's children, so the
 # screen-recording grant still covers them.
 trap '' HUP
-if pgrep -u "$(id -u)" -f Runner.Listener >/dev/null; then
+if ps -axo user=,command= | awk -v u="$(id -un)" '$1 == u && /Runner\.Listener/' | grep -q .; then
   echo "运行器已经在跑了，这个窗口可以关掉。"
   exit 0
 fi
@@ -259,7 +262,7 @@ start_runners() {
   write_launcher
   for r in $(installed_repos); do write_path_file "$(dir_of "$r")"; done
   if any_listener; then # restart so the runners pick up the launcher and .path
-    sudo pkill -INT -u "$CI_USER" -f Runner.Listener || true
+    stop_listeners
     sleep 8
   fi
   if ! any_listener; then
@@ -276,7 +279,7 @@ stop_runners() {
   local repos=${*:-$(installed_repos)} r
   for r in $repos; do set_route "$r" hosted; done
   if [ $# -eq 0 ] && ci_uid >/dev/null && any_listener; then
-    sudo pkill -INT -u "$CI_USER" -f Runner.Listener || true
+    stop_listeners
     echo "运行器已全部停下。"
   fi
 }
@@ -284,7 +287,7 @@ stop_runners() {
 status_runners() {
   need_maple
   local r
-  echo "本机：$(any_listener && echo "在跑（$(pgrep -u "$CI_USER" -f Runner.Listener | wc -l | tr -d ' ') 个）" || echo 没在跑)"
+  echo "本机：$(any_listener && echo "在跑（$(listener_pids | wc -l | tr -d ' ') 个）" || echo 没在跑)"
   while read -r r; do
     [ -n "$r" ] || continue
     echo "${r}：GitHub 看到 $(gh api "repos/$r/actions/runners" --jq '[.runners[] | "\(.status) busy=\(.busy)"] | join(", ")' 2>/dev/null || echo '查不到')；Mac 检查走 $(gh variable get MAC_RUNNER --repo "$r" 2>/dev/null || echo '未设')"
@@ -306,7 +309,7 @@ uninstall_runners() {
     sudo rm -f "$LIBEXEC/guard-$(slug "$r").sh"
   done
   if [ -n "$all" ]; then
-    sudo pkill -INT -u "$CI_USER" -f Runner.Listener 2>/dev/null || true
+    stop_listeners 2>/dev/null || true
     sudo rm -f "$AGENT"
     sudo rm -rf "$LIBEXEC"
     read -r -p "连同 $CI_USER 账户和它的全部文件一起删掉？[y/N] " yn
