@@ -7,8 +7,8 @@
 # "Reached home" means: the process is alive and the WebView's accessibility
 # tree (uiautomator dump) shows the library page's own controls. A fresh
 # install opens the first-run guide over the library; the check screenshots
-# it (first-run.png), taps "Maybe later", and screenshots the library
-# (launch.png). Also writes ui.xml and logcat.txt to <out-dir>.
+# it (first-run.png), steps through it, and screenshots the library
+# (launch.png); home only counts once the guide is gone. Also writes ui.xml and logcat.txt to <out-dir>.
 # Fails when the app dies, or when home does not appear within 90 seconds.
 set -uo pipefail
 
@@ -54,14 +54,16 @@ for i in $(seq 1 30); do
     break
   fi
   dump
-  if grep -q 'text="Maybe later"' "$OUT/ui.xml"; then
-    adb exec-out screencap -p >"$OUT/first-run.png" </dev/null
-    say "first-run guide shown; tapping Maybe later"
-    tap_label "Maybe later" || say "could not find the Maybe later button"
-    sleep 3
-    dump
-  fi
-  if grep -q 'text="Maybe later"' "$OUT/ui.xml"; then
+  # The first-run guide (three steps). Escape walks it to the end the way
+  # OnboardingCard's key handler does; the guide's buttons can sit below
+  # the fold on a phone, so keys are steadier than taps here.
+  if grep -qE 'text="[^"]*Step [0-9] of [0-9]' "$OUT/ui.xml"; then
+    [ -f "$OUT/first-run.png" ] || {
+      adb exec-out screencap -p >"$OUT/first-run.png" </dev/null
+      say "first-run guide shown; stepping through it with Escape"
+    }
+    tap_label "Maybe later" || adb shell -n input keyevent KEYCODE_ESCAPE
+    sleep 2
     continue
   fi
   if grep -qE "(text|content-desc)=\"[^\"]*($HOME_RE)" "$OUT/ui.xml"; then
