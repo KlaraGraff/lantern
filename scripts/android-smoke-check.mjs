@@ -197,8 +197,28 @@ const tapCss = (x, y) => adb("shell", "input", "tap", ...toDevice(x, y).map(Stri
 const swipe = (fromX, toX, y) => adb("shell", "input", "swipe", String(Math.round(fromX)), String(Math.round(y)), String(Math.round(toX)), String(Math.round(y)), "250");
 
 const sameSpot = (a, b) => Boolean(a && b && a.cfi === b.cfi);
-async function waitMoved(from, ms = 8000) {
-  return waitFor(() => page(() => window.__smoke.where()).then((now) => (now && !sameSpot(now, from) ? now : null)), "the page to move", ms).catch(() => null);
+/**
+ * Where the reader comes to rest after a gesture: the first location that
+ * differs from `from` and then holds for 1.5 s (a page turn animates, and the
+ * location can be reported on the way).
+ */
+async function waitMoved(from, ms = 10_000) {
+  const end = Date.now() + ms;
+  let last = null;
+  let since = 0;
+  while (Date.now() < end) {
+    const now = await page(() => window.__smoke.where()).catch(() => null);
+    if (now && !sameSpot(now, from)) {
+      if (!sameSpot(now, last)) {
+        last = now;
+        since = Date.now();
+      } else if (Date.now() - since >= 1500) {
+        return now;
+      }
+    }
+    await sleep(250);
+  }
+  return last;
 }
 
 // --- The run -------------------------------------------------------------------
@@ -426,16 +446,18 @@ async function clickLabel(names, within = "") {
 
 /**
  * The system back key (what a reader presses) until the reader or page under
- * it is bare again: one press, then more while a dialog, menu or sheet is
- * left. Gives up after three so it never backs out of the page itself.
+ * it is bare again: one press, and a second only if a dialog, menu or sheet
+ * is still there.
  */
 async function closeWithBack() {
   const layered = () => page(() => Boolean(document.querySelector('[role="dialog"], [role="menu"], [data-sheet-detent]')));
-  for (let i = 0; i < 3 && (i === 0 || (await layered())); i += 1) {
+  for (let i = 0; i < 2 && (i === 0 || (await layered())); i += 1) {
     shell("input", "keyevent", "KEYCODE_BACK");
-    await sleep(1000);
+    // Long enough for a sheet's closing animation, so a sheet on its way out
+    // is not read as still open (a second press would leave the reader).
+    await sleep(1800);
   }
-  if (await layered()) throw new Error("a layer stayed open after three back presses");
+  if (await layered()) throw new Error("a layer stayed open after two back presses");
 }
 
 async function relaunch() {
@@ -478,7 +500,15 @@ async function galleryPass(theme, pride) {
   await page((id) => window.__smoke.navigate(`/reader/${id}`), pride.id);
   await waitFor(() => page(() => window.__smoke.pageText().length > 200), "the chapter text", 90_000);
   await shoot(tag(n++, "阅读页"));
+  const inReader = async () => {
+    if (await page(() => location.pathname.startsWith("/reader/"))) return;
+    report.notes.galleryMissed.push(`${theme}: back on the shelf before the next shot; reopening the book`);
+    await page((id) => window.__smoke.navigate(`/reader/${id}`), pride.id);
+    await waitFor(() => page(() => window.__smoke.pageText().length > 200), "the chapter text", 60_000);
+    await sleep(1500);
+  };
   const panel = async (name, key) => attempt(name, async () => {
+    await inReader();
     await clickLabel(labels("reader.showControls"));
     await sleep(800);
     if (!(await clickLabel(labels(key)))) throw new Error(`no ${key} button`);
@@ -495,6 +525,7 @@ async function galleryPass(theme, pride) {
   await panel("排版", "reader.chrome.typography");
   await panel("朗读", "reader.chrome.readAloud");
   await attempt("查词", async () => {
+    await inReader();
     const word = await page(() => {
       for (const doc of window.__smoke.frames()) {
         const frameRect = doc.defaultView.frameElement.getBoundingClientRect();
