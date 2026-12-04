@@ -6,9 +6,10 @@ name: Mac runner self-test
 # cleared, a cancelled waiter gone at once) are tested with stand-in workers
 # and a throwaway state directory, so the live queue is never touched. Then
 # each job looks at the place the installed guard gave it. Pull requests that
-# change those scripts run the window lane, whose label every installation
-# has; the build lane exists only once setup.sh has added the second runner,
-# so it runs on a manual dispatch. Does nothing while MAC_RUNNER is not `self`.
+# change those scripts run in the build lane: the window lane has one place
+# for three repositories, and on 2026-12-04 this job waited there behind
+# hour-long UI tests until its own timeout. The window lane is checked on a
+# manual dispatch. Does nothing while MAC_RUNNER is not `self`.
 on:
   workflow_dispatch:
   pull_request:
@@ -27,7 +28,7 @@ jobs:
   selftest:
     name: selftest
     if: vars.MAC_RUNNER == 'self' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: [self-hosted, macOS, ARM64, lantern-mac]
+    runs-on: [self-hosted, macOS, ARM64, lantern-mac-build]
     # The wait for the Mac's turn counts against this.
     timeout-minutes: 60
     steps:
@@ -35,14 +36,14 @@ jobs:
       - name: Queue rules, with stand-in workers
         run: bash scripts/mac-runner/test-guard.sh
       - name: This job's own place on the Mac
-        run: bash scripts/mac-runner/check-place.sh window
+        run: bash scripts/mac-runner/check-place.sh build
 
-  selftest-build:
-    name: selftest (build lane)
+  selftest-window:
+    name: selftest (window lane)
     if: vars.MAC_RUNNER == 'self' && github.event_name == 'workflow_dispatch'
-    runs-on: [self-hosted, macOS, ARM64, lantern-mac-build]
-    timeout-minutes: 60
+    runs-on: [self-hosted, macOS, ARM64, lantern-mac-window]
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: This job's own place on the Mac
-        run: bash scripts/mac-runner/check-place.sh build
+        run: bash scripts/mac-runner/check-place.sh window
