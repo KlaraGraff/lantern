@@ -3,7 +3,7 @@ import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { APP_ZOOM_STORAGE_KEY, DEFAULT_APP_ZOOM, parseAppZoom } from "./app-zoom";
 import { platform } from "./platform";
-import { mainWindowTrafficLights } from "./window-chrome";
+import { MAIN_WINDOW_TRAFFIC_LIGHTS, mainWindowTrafficLights } from "./window-chrome";
 
 /** One zoom for the whole app, so a change has to reach the other window. */
 const APP_ZOOM_CHANGED_EVENT = "app-zoom-changed";
@@ -38,9 +38,18 @@ export function applyAppZoom(percent: number): void {
     // This runs before React mounts, so a throw here would cost the whole app.
   }
   if (platform.hasTitleBarInset) {
-    invoke("set_traffic_light_position", mainWindowTrafficLights(factor)).catch(() => {});
+    const lights = mainWindowTrafficLights(factor);
+    // The backend places them at the 100% spot at launch, so a window that
+    // opens at 100% — nearly all of them — costs startup no call at all.
+    if (lights.x !== lightsSent.x || lights.y !== lightsSent.y) {
+      lightsSent = lights;
+      invoke("set_traffic_light_position", lights).catch(() => {});
+    }
   }
 }
+
+/** Where the lights were last sent; starts where the backend puts them. */
+let lightsSent: { x: number; y: number } = MAIN_WINDOW_TRAFFIC_LIGHTS;
 
 /** Apply it here, remember it, and tell the other windows. */
 export function persistAppZoom(percent: number): void {
