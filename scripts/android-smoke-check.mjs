@@ -493,6 +493,17 @@ async function galleryPass(theme, pride) {
     await attempt(label, async () => {
       await page((index) => document.querySelector("nav.glass-bar").querySelectorAll("button")[index].click(), i);
       await shoot(tag(n++, label));
+      // The pinned compact title (LargeTitleBar) may only ever show this
+      // page's own heading, and only once it has scrolled away.
+      const bar = await page(() => {
+        const span = document.querySelector('div[aria-hidden="true"].fixed.top-0 > span.truncate');
+        const shown = span && getComputedStyle(span.parentElement).opacity !== "0" ? span.textContent.trim() : "";
+        const own = [...document.querySelectorAll("[data-large-title]")].find((el) => el.getClientRects().length)?.textContent.trim() ?? "";
+        return { shown, own };
+      });
+      if (bar.shown && bar.shown !== bar.own) {
+        check(`${theme} ${label}: the top bar shows this page's title`, false, bar);
+      }
     });
   }
   await page(() => document.querySelector("nav.glass-bar")?.querySelectorAll("button")[0]?.click());
