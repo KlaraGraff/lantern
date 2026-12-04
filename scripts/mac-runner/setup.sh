@@ -288,8 +288,9 @@ allow_ui_tests() {
       echo "  ✗ 没能把 $CI_USER 加进 _developer 组" ;;
   esac
   case "$s" in *auto=off*)
-    sudo automationmodetool enable-automationmode-without-authentication >/dev/null 2>&1 ||
-      echo "  ✗ 没能打开「界面自动化免确认」（automationmodetool）" ;;
+    # Its own words are the only clue when it refuses, so they are shown.
+    sudo automationmodetool enable-automationmode-without-authentication 2>&1 | sed 's/^/    automationmodetool: /' ||
+      echo "  ✗ 没能打开「界面自动化免确认」（原因见上一行）" ;;
   esac
   echo "  界面测试免确认：$(ui_tests_state)"
 }
