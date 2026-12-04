@@ -718,7 +718,9 @@ fn compat_fingerprint_matches_the_wire_shape() {
     let tables = tables_digest();
     let current = format!("tables {tables}\n{shape}");
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(FINGERPRINT_PATH);
-    let recorded = fs::read_to_string(&path).unwrap_or_default();
+    let recorded = fs::read_to_string(&path)
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
     if recorded == current {
         return;
     }
