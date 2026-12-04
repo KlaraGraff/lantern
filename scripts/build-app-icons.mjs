@@ -8,14 +8,18 @@
 // `assets/icon-src/README.md` for which source feeds which size and why.
 
 import { createRequire } from "node:module";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync, inflateSync } from "node:zlib";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const src = (name) => readFileSync(join(root, "assets/icon-src", `${name}.svg`), "utf8");
+const written = {};
+const sha = (buf) => createHash("sha256").update(buf).digest("hex");
 const out = (rel, buf) => {
+  written[rel] = sha(Buffer.from(buf));
   const file = join(root, rel);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, buf);
@@ -30,8 +34,8 @@ try {
 }
 
 // The drawing has three weights: the full one, a bolder one for sizes where
-// the fine strokes start to break up, and a redrawn one (no table line, no
-// pool of light, strokes almost doubled) for 32 px and below.
+// the fine strokes start to break up, and a redrawn one (no halo round the
+// light, strokes almost doubled) for 40 px and below.
 const drawing = (px, theme = "light") => `icon-${px <= 40 ? "small-" : px <= 110 ? "medium-" : ""}${theme}`;
 
 const PAPER = "#F5F1E8";
@@ -183,9 +187,17 @@ out(`${I}/android/values/ic_launcher_background.xml`, `<?xml version="1.0" encod
 out(`${I}/android/mipmap-anydpi-v26/ic_launcher.xml`, `<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n  <background android:drawable="@color/ic_launcher_background"/>\n  <monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>\n</adaptive-icon>\n`);
 
 // --- in-app logo / favicon, README ---
-out("public/app-icon.png", await png("icon-medium-light", 256));
-out("public/app-icon-dark.png", await png("icon-medium-dark", 256));
+// The app shows its logo at about 28 px, so it takes the small drawing.
+out("public/app-icon.png", await png("icon-small-light", 256));
+out("public/app-icon-dark.png", await png("icon-small-dark", 256));
 out("assets/icon.png", await png("icon-light", 512, "tile"));
 
 await browser.close();
+
+// The manifest ties every generated file to the sources it was drawn from, so
+// scripts/check-app-icons.mjs can tell a stale or hand-edited icon apart.
+const sources = {};
+for (const f of readdirSync(join(root, "assets/icon-src")).filter((f) => f.endsWith(".svg")).sort()) sources[f] = sha(readFileSync(join(root, "assets/icon-src", f)));
+const sorted = Object.fromEntries(Object.entries(written).sort(([a], [b]) => a.localeCompare(b)));
+writeFileSync(join(root, "assets/icon-src/manifest.json"), JSON.stringify({ sources, outputs: sorted }, null, 2) + "\n");
 console.log("app icons rebuilt");
