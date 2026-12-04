@@ -170,15 +170,20 @@ fn is_awaiting_icloud_download(_path: &Path) -> bool {
 
 /// Returns the iCloud placeholder path for a given file.
 /// e.g. `/dir/foo.epub` → `/dir/.foo.epub.icloud`
-#[allow(dead_code)]
 pub fn icloud_placeholder_path(path: &Path) -> Option<PathBuf> {
     let parent = path.parent()?;
     let name = path.file_name()?.to_str()?;
     Some(parent.join(format!(".{}.icloud", name)))
 }
 
+/// The file is here, or iCloud holds it and left only its placeholder.
+/// Anything that must not write over a synced file asks this rather than
+/// `exists()`: writing at an evicted path makes iCloud keep both copies.
+pub fn exists_or_placeholder(path: &Path) -> bool {
+    path.exists() || has_icloud_placeholder(path)
+}
+
 /// Check if a file has an iCloud placeholder (evicted by iCloud).
-#[allow(dead_code)]
 pub fn has_icloud_placeholder(path: &Path) -> bool {
     icloud_placeholder_path(path).is_some_and(|p| p.exists())
 }

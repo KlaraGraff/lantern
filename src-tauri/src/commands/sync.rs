@@ -589,6 +589,11 @@ pub async fn sync_disable(
     if let Err(e) = peers::delete_own_manifest(&ubiquity_dir, &device.device_uuid) {
         log::warn!("sync_disable: failed to remove own peer manifest: {e}");
     }
+    // The import snapshots this device published are its files too, and no
+    // other device would ever remove them.
+    if let Err(e) = sync::transfer::remove_owned_imports(&local_dir, Some(&ubiquity_dir)) {
+        log::warn!("sync_disable: failed to remove published imports: {e}");
+    }
 
     // Keep the user-authorized folder after disabling. This lets a user
     // pause sync without repeating the macOS folder permission flow.
@@ -651,6 +656,13 @@ pub(crate) fn stop_for_reset(
     sync_writer.set_cover_tx(None);
     sync_writer.set_flush_tx(None);
     if sync::migration::is_sync_enabled(local_dir) {
+        // Everything else this device wrote to the sync folder stays (other
+        // devices still read it), but the imports it published go: the reset
+        // wipes the record of them, and nothing would remove them later.
+        let shared = sync::migration::recorded_usable_icloud_dir(local_dir);
+        if let Err(e) = sync::transfer::remove_owned_imports(local_dir, shared.as_deref()) {
+            log::warn!("reset: failed to remove published imports: {e}");
+        }
         sync::migration::set_sync_enabled(local_dir, false)?;
     }
     Ok(())
@@ -922,7 +934,7 @@ fn move_dir_contents(src: &Path, dst: &Path) -> AppResult<()> {
             // this unlikely).
             continue;
         }
-        if let Some(p) = icloud_placeholder_for(&target) {
+        if let Some(p) = crate::icloud::icloud_placeholder_path(&target) {
             if p.exists() {
                 // Evicted iCloud placeholder lives at `.<name>.icloud`;
                 // the real entry isn't present at the destination but
@@ -1152,14 +1164,6 @@ fn wait_for_icloud_file(path: &Path) -> AppResult<()> {
         started.elapsed().as_millis()
     );
     Ok(())
-}
-
-/// `<dir>/foo.epub` → `<dir>/.foo.epub.icloud`. None when the path
-/// has no parent or the filename isn't valid UTF-8.
-fn icloud_placeholder_for(real: &Path) -> Option<PathBuf> {
-    let parent = real.parent()?;
-    let name = real.file_name()?.to_str()?;
-    Some(parent.join(format!(".{name}.icloud")))
 }
 
 /// `<dir>/.foo.epub.icloud` → `<dir>/foo.epub`. None when the

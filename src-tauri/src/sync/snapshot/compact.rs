@@ -46,7 +46,7 @@ impl Snapshot {
     }
 
     /// The serialised snapshot, or `Err(len)` when it is over `max_bytes`.
-    fn encode_capped(&self, max_bytes: u64) -> AppResult<Result<Vec<u8>, u64>> {
+    pub(crate) fn encode_capped(&self, max_bytes: u64) -> AppResult<Result<Vec<u8>, u64>> {
         let bytes = serde_json::to_vec(self)
             .map_err(|e| AppError::Other(format!("snapshot serialize: {e}")))?;
         let len = bytes.len() as u64;

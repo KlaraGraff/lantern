@@ -50,6 +50,7 @@ pub mod sentence_gloss;
 pub mod settings;
 pub mod speech;
 pub mod sync;
+pub mod transfer;
 pub mod translation;
 #[cfg(test)]
 mod ui_latency_e2e;

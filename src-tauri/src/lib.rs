@@ -297,6 +297,7 @@ fn open_stores(
     let library_failed =
         |error: error::AppError| StartupFailure::new(FailedStore::Library, &error, local_dir, data_dir);
     let (db, needs_cover_backfill) = Db::init_split(local_dir, data_dir).map_err(library_failed)?;
+    sync::transfer::sweep_leftover_estimates(local_dir);
     ai::router::ensure_default_ai_profile(&db).map_err(library_failed)?;
     let secrets = Secrets::init(&local_dir.to_path_buf()).map_err(|error| {
         StartupFailure::new(FailedStore::Secrets, &error, local_dir, data_dir)
@@ -753,6 +754,7 @@ pub fn run() {
             app.manage(device);
             app.manage(sync_writer);
             app.manage(SyncState::new(None, None));
+            app.manage(commands::transfer::PendingImport::default());
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             app.manage(ocr_manager);
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -1204,6 +1206,10 @@ pub fn run() {
             commands::mcp::mcp_reject_action,
             // Sync
             commands::sync::sync_status,
+            commands::transfer::transfer_export,
+            commands::transfer::transfer_choose_import,
+            commands::transfer::transfer_import,
+            commands::transfer::transfer_cancel_import,
             commands::sync::sync_reveal_folder,
             commands::sync::sync_enable,
             commands::sync::sync_disable,

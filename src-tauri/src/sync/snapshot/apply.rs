@@ -1478,7 +1478,7 @@ fn upsert_replay_state(
 // Used by `Snapshot::from_events`.
 // ---------------------------------------------------------------------------
 
-pub(super) fn dump_state(conn: &Connection) -> AppResult<SnapshotState> {
+pub(crate) fn dump_state(conn: &Connection) -> AppResult<SnapshotState> {
     let mut state = SnapshotState::default();
 
     // books — cover_data excluded from snapshots; covers sync via .img files
