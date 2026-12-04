@@ -37,9 +37,41 @@ esac
 echo "maple-mac guard: ${GITHUB_EVENT_NAME} on ${GITHUB_REF:-?} allowed"
 
 [ "${MAPLE_MAC_NO_LOCK:-}" = 1 ] && exit 0
+
+# The lock names the Runner.Worker that holds it (this hook's ancestor, alive
+# for the whole job). A holder that is gone — its runner was restarted or
+# killed mid-job — can never run release.sh, so its lock is broken at once
+# instead of blocking every repository's jobs for hours.
+worker_pid() {
+  local p=$PPID i
+  for i in 1 2 3 4 5; do
+    case "$(ps -o command= -p "$p" 2>/dev/null)" in
+      *Runner.Worker*) echo "$p"; return ;;
+    esac
+    p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
+    [ -n "$p" ] && [ "$p" -gt 1 ] || return 0
+  done
+}
+lock_age() {
+  local m
+  m=$(stat -f %m "$1" 2>/dev/null)
+  case "$m" in '' | *[!0-9]*) echo 0 ;; *) echo $(($(date +%s) - m)) ;; esac
+}
+
 said=
 until mkdir "$LOCK" 2>/dev/null; do
-  if [ -f "$LOCK/owner" ] && [ $(($(date +%s) - $(stat -f %m "$LOCK/owner"))) -gt "$STALE_AFTER" ]; then
+  holder=$(cat "$LOCK/pid" 2>/dev/null)
+  if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
+    echo "maple-mac guard: the job that held the lock is gone ($(cat "$LOCK/owner" 2>/dev/null)); taking over"
+    rm -rf "$LOCK"
+    continue
+  fi
+  # No live holder on record: fall back to age (a lock just being written is young).
+  if [ -z "$holder" ] && [ "$(lock_age "$LOCK")" -gt 60 ] && [ ! -f "$LOCK/owner" ]; then
+    rm -rf "$LOCK"
+    continue
+  fi
+  if [ -f "$LOCK/owner" ] && [ "$(lock_age "$LOCK/owner")" -gt "$STALE_AFTER" ]; then
     rm -rf "$LOCK"
     continue
   fi
@@ -48,3 +80,5 @@ until mkdir "$LOCK" 2>/dev/null; do
   sleep 15
 done
 echo "${RUNNER_NAME:-?} $REPO run ${GITHUB_RUN_ID:-?}" >"$LOCK/owner"
+worker_pid >"$LOCK/pid"
+exit 0

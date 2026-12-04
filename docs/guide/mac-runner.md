@@ -61,3 +61,16 @@ run as maple (never with sudo); with no repository it acts on all installed
 ones (`install` defaults to lantern). `stop` points the checks back at
 GitHub's Macs; `uninstall` with no repository unregisters everything and can
 delete the account.
+
+`start` and `status` end with a self-check, one line per fact (✓ / ✗) and a
+verdict: the account is logged in, each runner has a process here and is
+online on GitHub, `rustc` and `cargo` run under the exact `PATH` a job gets
+(the one in the runner's `.env`), and the launcher's own probe could
+photograph the screen and drive windows from inside `macci`'s Terminal.
+`start` restarts the runners only when their configuration changed (a restart
+interrupts a job in progress) and reinstalls the guards every time. If the
+script ever stops early it prints the line it stopped at.
+
+The one-job lock records the `Runner.Worker` that holds it; a job that finds
+the holder gone (its runner was restarted mid-job) takes the lock over at
+once.
