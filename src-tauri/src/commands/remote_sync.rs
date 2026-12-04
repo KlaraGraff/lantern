@@ -117,7 +117,7 @@ pub struct RemoteSyncState {
     metered: std::sync::atomic::AtomicBool,
     /// How the last fetch of a file for the reader ended, when it did not
     /// bring the file: the next availability check reports it once.
-    fetch_failed: Mutex<std::collections::HashMap<String, FetchFailure>>,
+    fetch_failed: Mutex<std::collections::HashMap<String, (FetchFailure, std::time::Instant)>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -524,6 +524,10 @@ fn rel_under(dir: &Path, path: &Path) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("/"))
 }
 
+/// How long a failed fetch answers every availability check before the next
+/// one tries again: longer than the reader's 2-second poll.
+const FETCH_FAILURE_HOLD: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// What [`fetch_book_for_reader`] tells the availability check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DriveFetch {
@@ -541,8 +545,8 @@ pub enum DriveFetch {
 /// request id; it hears `downloading` now and `ready` or `failed` when the
 /// fetch ends, on the same `book-download-<id>` channel as an iCloud
 /// download, so the reader needs no second path. A fetch that ended without
-/// the file is reported to the next check once (and not started again by
-/// it); the check after that tries again.
+/// the file is reported to every check for [`FETCH_FAILURE_HOLD`] (and not
+/// started again by them); a check after that tries again.
 pub fn fetch_book_for_reader<R: tauri::Runtime>(
     app: &AppHandle<R>,
     book_id: &str,
@@ -553,9 +557,20 @@ pub fn fetch_book_for_reader<R: tauri::Runtime>(
     let Some(state) = app.try_state::<RemoteSyncState>() else { return DriveFetch::Failed };
     let in_flight = state.fetching.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&rel);
     if !in_flight {
-        match state.fetch_failed.lock().unwrap_or_else(|e| e.into_inner()).remove(&rel) {
-            Some(FetchFailure::NotOnDrive) => return DriveFetch::NotOnDrive,
-            Some(FetchFailure::Failed) => return DriveFetch::Failed,
+        // Every check within a few seconds of the failure hears it (the
+        // reader's poll and its failure probe both ask); a later one tries
+        // again.
+        let mut failed = state.fetch_failed.lock().unwrap_or_else(|e| e.into_inner());
+        match failed.get(&rel) {
+            Some((failure, at)) if at.elapsed() < FETCH_FAILURE_HOLD => {
+                return match failure {
+                    FetchFailure::NotOnDrive => DriveFetch::NotOnDrive,
+                    FetchFailure::Failed => DriveFetch::Failed,
+                };
+            }
+            Some(_) => {
+                failed.remove(&rel);
+            }
             None => {}
         }
     }
@@ -618,7 +633,11 @@ pub fn fetch_book_for_reader<R: tauri::Runtime>(
         });
         let state = app.state::<RemoteSyncState>();
         if let Some(failure) = failure {
-            state.fetch_failed.lock().unwrap_or_else(|e| e.into_inner()).insert(rel.clone(), failure);
+            state
+                .fetch_failed
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(rel.clone(), (failure, std::time::Instant::now()));
         }
         let waiting = state.fetching.lock().unwrap_or_else(|e| e.into_inner()).remove(&rel).unwrap_or_default();
         for request_id in waiting {
