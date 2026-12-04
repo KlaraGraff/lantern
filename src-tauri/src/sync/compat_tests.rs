@@ -658,7 +658,9 @@ fn wire_shape() -> String {
     ];
     let mut out = String::new();
     for (file, text) in sources {
-        let text = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or(text);
+        // A Windows checkout may have CRLF line endings; the shape is the same.
+        let text = text.replace("\r\n", "\n");
+        let text = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or(&text);
         let mut inside: Option<String> = None;
         for raw in text.lines() {
             let trimmed = raw.trim();
@@ -699,8 +701,8 @@ fn wire_shape() -> String {
 /// Digest of the requirement tables (`compat.rs` outside its tests).
 fn tables_digest() -> String {
     use sha2::{Digest, Sha256};
-    let text = include_str!("compat.rs");
-    let tables = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or(text);
+    let text = include_str!("compat.rs").replace("\r\n", "\n");
+    let tables = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or(&text);
     format!("{:x}", Sha256::digest(tables.as_bytes()))
 }
 

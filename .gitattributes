@@ -3,3 +3,6 @@ public/foliate-js/** -whitespace
 
 # PDF xref records contain significant fixed-width trailing spaces.
 tests/fixtures/reader-compat/*.pdf binary
+
+# Recorded sync samples are compared byte for byte; never convert line endings.
+src-tauri/tests/fixtures/sync-compat/** -text
