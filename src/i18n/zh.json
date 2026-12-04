@@ -1965,6 +1965,7 @@
   "import.batchFailedCount_one": "{{count}} 本书未能导入",
   "import.batchFailedCount_other": "{{count}} 本书未能导入",
   "import.unsupportedFile": "Lantern 打不开「{{name}}」这种文件。",
+  "import.readFailed": "读不到「{{name}}」。先把它存到这台设备上，再导入一次。",
   "indexManager.title": "AI 索引管理",
   "indexManager.titleWithBook": "AI 索引 · {{title}}",
   "indexManager.status": "状态",
