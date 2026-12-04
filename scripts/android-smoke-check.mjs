@@ -470,6 +470,17 @@ async function closeWithBack(what = "") {
     if (!s.keyHooked) {
       s.keyHooked = true;
       addEventListener("keydown", note("window"), true);
+      addEventListener("popstate", () => s.keys.push("popstate"));
+      for (const name of ["back", "go", "pushState", "replaceState"]) {
+        const original = history[name].bind(history);
+        history[name] = (...args) => {
+          s.keys.push(`history.${name}(${String(args[2] ?? args[0] ?? "").slice(0, 40)}) ${(new Error().stack ?? "").split("\n").slice(2, 5).map((l) => l.trim().slice(0, 80)).join(" < ")}`);
+          return original(...args);
+        };
+      }
+      for (const type of ["pointerdown", "touchstart", "click", "blur", "focusin"]) {
+        addEventListener(type, (event) => s.keys.push(`${type}@${event.target?.tagName ?? "?"}`), true);
+      }
       const back = window.__lanternSystemBack;
       if (back) window.__lanternSystemBack = (...args) => {
         s.keys.push(`systemBack active=${document.activeElement?.tagName}`);
@@ -482,6 +493,12 @@ async function closeWithBack(what = "") {
       doc.addEventListener("keydown", note("frame"), true);
     }
   });
+  try {
+    before.focus = (shell("dumpsys", "window").match(/mCurrentFocus=[^\n]*/) ?? [""])[0].slice(0, 160);
+  } catch {
+    // diagnostics only
+  }
+  before.selection = await page(() => window.__smoke.frames().map((d) => String(d.getSelection?.() ?? "")).join("|").slice(0, 60)).catch(() => null);
   const trace = [before];
   for (let i = 0; i < 2; i += 1) {
     shell("input", "keyevent", "KEYCODE_BACK");
