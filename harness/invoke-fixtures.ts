@@ -1107,7 +1107,7 @@ export const FIXTURES: Record<string, Fixture> = {
    * 其他时候和没开过一样是空的。引文必须是第二章正文里的原句，否则放不上去。
    */
   pregloss_visible: () => (activeShotName() === "pregloss" ? PROMO_PREGLOSS : []),
-  pregloss_section: null,
+  pregloss_section: () => (activeShotName() === "pregloss" ? PROMO_PREGLOSS : []),
   sentence_gloss_visible: () => (activeShotName() === "pregloss" ? PROMO_SENTENCE_GLOSS : []),
   sentence_gloss_section: () => (activeShotName() === "pregloss" ? PROMO_SENTENCE_GLOSS : []),
   profile_get: () => profileView(),
