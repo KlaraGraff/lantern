@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 拍 README 里的八张图。
+ * 拍 README 里的图。
  *
  * 图不是画的：这个脚本启动 `npm run smoke`（真实的 React 前端 + 真实的
  * foliate-js，只有 Tauri 那一侧是 mock），把界面驱动到指定状态，然后截图。
@@ -52,7 +52,6 @@ const SHOTS = [
   // 画像在设置模态框里，模态框宽度封顶 780、高度封顶 760，窗口再大也只是把两边
   // 的书库露得更多。收到 1000 是让内容占满画面，同时留一圈压暗的背景说明它开在哪儿。
   { name: "profile", scene: "profile", size: [1000, 980] },
-  { name: "context", scene: "context", size: [1020, 880] },
   { name: "citations", scene: "citations", size: [1280, 900] },
   // 摊开的那一条整个有 809px 高（词头 + 释义 + 原句 + 掌握度面板），页头又占掉
   // 250px —— 1100 刚好把这一整条从头到尾装进画面。矮一点，时间线和「我其实不
@@ -62,6 +61,12 @@ const SHOTS = [
   // 预览面板要到 xl（1280）才停在模态框旁边，窄一点它就翻上来盖住设置本身。
   // 这一页的意思正是「左边改、右边看」，所以窗口必须过那条线。
   { name: "modules", scene: "cards", size: [1360, 940] },
+  { name: "pregloss", scene: "pregloss", size: [1280, 900] },
+  { name: "review-board", scene: "reviewBoard", size: [1280, 900] },
+  { name: "flashcard", scene: "flashcard", size: [1280, 900] },
+  { name: "book-open", scene: "bookOpen", size: [1280, 900] },
+  // 手机图：iOS 平台、手机尺寸、3x，和 iPhone 截屏一样的像素。
+  { name: "phone", scene: "phone", size: [390, 844], query: "&platform=ios" },
 ];
 
 /** 不进 README，手动检查用。`node scripts/shoot-readme.mjs library` 拍得到。 */
@@ -186,11 +191,11 @@ async function capture(cdp, shot, outFile) {
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width,
     height,
-    deviceScaleFactor: 2,
-    mobile: false,
+    deviceScaleFactor: shot.query ? 3 : 2,
+    mobile: Boolean(shot.query),
   });
   await cdp.send("Page.enable");
-  await cdp.send("Page.navigate", { url: `${ORIGIN}/?shot=${encodeURIComponent(shot.scene)}` });
+  await cdp.send("Page.navigate", { url: `${ORIGIN}/?shot=${encodeURIComponent(shot.scene)}${shot.query ?? ""}` });
 
   // 等场景自己说就位。超时不算失败 —— 拍一张出来，比只留一条报错好定位。
   let ready = null;
