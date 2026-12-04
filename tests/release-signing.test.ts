@@ -29,11 +29,20 @@ test("macOS ad-hoc packages allow the bundled PDFium dylib", async () => {
 
 test("Developer ID releases restore library validation and execute the PDFium smoke test", async () => {
   const workflow = await readFile(repoFile(".github/workflows/release.yml"), "utf8");
+  const entitlements = await readFile(
+    repoFile("src-tauri/Entitlements.developer-id.plist"),
+    "utf8",
+  );
 
+  // Its own entitlements (iCloud Keychain), never the ad-hoc ones that turn
+  // library validation off.
   assert.match(
     workflow,
-    /"signingIdentity":"\$\{\{ steps\.certificate\.outputs\.identity \}\}","entitlements":null/,
+    /"signingIdentity":"\$\{\{ steps\.certificate\.outputs\.identity \}\}","entitlements":"Entitlements\.developer-id\.plist","files":\{"embedded\.provisionprofile":"macos\/embedded\.provisionprofile"\}/,
   );
+  assert.doesNotMatch(entitlements, /<key>com\.apple\.security\.cs\.disable-library-validation<\/key>/);
+  assert.match(entitlements, /J622D6994N\.com\.klaragraff\.lantern/);
+  assert.match(workflow, /"\$APP_EXECUTABLE" keychain-smoke/);
   assert.match(workflow, /bundle\/macos\/Lantern\.app/);
   assert.match(workflow, /CFBundleExecutable/);
   assert.match(workflow, /"\$APP_EXECUTABLE" pdfium-smoke/);

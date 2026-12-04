@@ -452,6 +452,9 @@ export const FIXTURES: Record<string, Fixture> = {
     upstream_repository: "KlaraGraff/Lantern",
   },
   log_webview_warning: null,
+  set_traffic_light_position: null,
+  read_traffic_lights: null,
+  e2e_window_action: null,
 
   /* ---------------------------------------------------------------- *
    * Library

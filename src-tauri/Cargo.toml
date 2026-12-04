@@ -215,3 +215,8 @@ strip = "debuginfo"
 # Temporary Xcode 27 link fix until swift-rs releases upstream PR #80.
 [patch.crates-io]
 swift-rs = { git = "https://github.com/alchaplinsky/swift-rs", rev = "aaf38d45ab3a4b10a5af3a3dbc64424e998fae8c" }
+
+# The library window's traffic lights (commands/traffic_lights.rs): Tauri can
+# place them only once, from config, and they have to follow the window zoom.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSWindow", "NSView", "NSButton", "NSControl", "NSResponder", "NSRunningApplication", "objc2-core-foundation"] }

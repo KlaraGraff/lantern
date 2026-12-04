@@ -54,6 +54,28 @@ pub fn pdfium_smoke_test() -> Result<(), String> {
     pdfium::availability().map_err(str::to_owned)
 }
 
+/// Write, read back and delete one item in iCloud Keychain without starting
+/// Tauri. Release CI runs this through the signed Mac app: the keychain
+/// access group only works when the embedded Developer ID profile and the
+/// entitlements agree, and a mismatch shows up as `errSecMissingEntitlement`
+/// here instead of as "sync unavailable" on a reader's Mac. The id is not a
+/// record id, so a sync pass on the same account would skip it.
+pub fn keychain_smoke_test() -> Result<(), String> {
+    let store = platform::keychain::store();
+    let id = format!("smoke.{}", std::process::id());
+    let data = b"lantern keychain smoke".to_vec();
+    store.put(&id, &data).map_err(|error| format!("put: {error:?}"))?;
+    let found = store.list().map_err(|error| format!("list: {error:?}"));
+    let deleted = store.delete(&id).map_err(|error| format!("delete: {error:?}"));
+    let found = found?;
+    deleted?;
+    match found.iter().find(|(name, _)| *name == id) {
+        Some((_, read)) if *read == data => Ok(()),
+        Some(_) => Err("list: the item came back with other data".into()),
+        None => Err("list: the item just written was not found".into()),
+    }
+}
+
 /// Resolve the plugin's level filter, honoring `RUST_LOG` over the cfg
 /// default. Plain `LevelFilter` only — no `env_logger`-style
 /// `target=level` syntax. The spec asks devs be able to "crank it up
@@ -488,6 +510,16 @@ pub fn run() {
                 }
             };
             std::fs::create_dir_all(&local_dir).expect("failed to create app data dir");
+            // The library window's traffic lights. The config no longer places
+            // them (see commands/traffic_lights.rs), so this does, before the
+            // hidden window is first shown; the page moves them with the zoom.
+            if let Some(window) = app.get_webview_window(commands::traffic_lights::MAIN_WINDOW_LABEL) {
+                commands::traffic_lights::place(
+                    &window,
+                    commands::traffic_lights::DEFAULT_X,
+                    commands::traffic_lights::DEFAULT_Y,
+                );
+            }
             // 重置全部数据 finishes here, before anything below opens a file
             // in this directory. See `reset` for why it cannot run in-session.
             reset::apply_pending_at_launch(&local_dir);
@@ -763,6 +795,9 @@ pub fn run() {
             commands::app::app_build_info,
             commands::app::read_pool_waits,
             commands::app::log_webview_warning,
+            commands::traffic_lights::set_traffic_light_position,
+            commands::traffic_lights::read_traffic_lights,
+            commands::traffic_lights::e2e_window_action,
             startup_failure::startup_failure,
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             commands::library_backup::startup_restore_choose,
