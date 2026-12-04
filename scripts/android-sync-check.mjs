@@ -301,6 +301,12 @@ async function run() {
   shell("svc", "data", "enable");
   const metered = await waitFor(async () => (await status())?.metered === true, "a metered connection", 45_000).catch(() => false);
   check("reports mobile data as metered", metered, { metered: (await status())?.metered });
+  if (!metered) {
+    // What the system told the app, for the report.
+    const lines = shell("logcat", "-d").split("\n").filter((line) => /network: /.test(line));
+    for (const line of lines.slice(-20)) log(`  ${line}`);
+    log(`  ${shell("dumpsys", "connectivity").split("\n").filter((line) => /NetworkAgentInfo|Active default network/.test(line)).slice(0, 6).join("\n  ")}`);
+  }
   // A book from another app ("Open with"), and a word.
   adb("push", otherEpub, "/sdcard/Download/Other_Book.epub");
   shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file:///sdcard/Download/Other_Book.epub");

@@ -37,6 +37,7 @@ class NetworkPlugin(private val activity: Activity) : Plugin(activity) {
   private var handler: Channel? = null
   private var callback: ConnectivityManager.NetworkCallback? = null
   private var last: Boolean? = null
+  private var current: Network? = null
 
   private val manager: ConnectivityManager?
     get() = activity.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -47,13 +48,25 @@ class NetworkPlugin(private val activity: Activity) : Plugin(activity) {
     synchronized(lock) { handler = args.handler }
     val connectivity = manager
     if (connectivity != null && callback == null) {
+      // The default network's own callbacks are the answer. A switch (Wi-Fi
+      // off, mobile data the new default) arrives as the new network's
+      // capabilities, and the old one's `onLost` may come after them: asking
+      // `activeNetwork` then can read null mid-switch and undo the answer.
+      // So a loss counts only for the network last reported as the default.
       val cb = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-          report(isMetered(caps))
+          val metered = isMetered(caps)
+          synchronized(lock) { current = network }
+          Logger.info("network: default $network metered=$metered")
+          report(metered)
         }
 
         override fun onLost(network: Network) {
-          report(currentlyMetered())
+          val wasDefault = synchronized(lock) {
+            (current == null || current == network).also { if (it) current = null }
+          }
+          Logger.info("network: lost $network (default: $wasDefault)")
+          if (wasDefault) report(false)
         }
       }
       try {
