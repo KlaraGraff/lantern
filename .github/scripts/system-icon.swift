@@ -1,13 +1,15 @@
-// Asks the system which icon it shows for an app bundle, and how far that is
-// from a plain .icns drawn at the same size.
+// Asks the system which icon it shows for each given path and how far apart
+// the pictures are. A path is an app bundle (the system's icon for it) or an
+// image file (drawn as it is).
 //
-//   swift system-icon.swift <App.app> <icon.icns> <out-dir>
+//   swift system-icon.swift <out-dir> <name>=<path> <name>=<path> ...
 //
-// Writes system-<px>.png and icns-<px>.png, and prints one line per size:
-//   DIFF <px> <mean absolute difference per channel, 0-255>
+// Writes <name>-512.png for each, and prints one line per pair:
+//   DIFF <a> <b> <mean absolute difference per channel at 512 px, 0-255>
 import AppKit
 
-func draw(_ image: NSImage, _ px: Int) -> NSBitmapImageRep {
+let px = 512
+func draw(_ image: NSImage) -> NSBitmapImageRep {
   let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
   NSGraphicsContext.saveGraphicsState()
   NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
@@ -17,14 +19,19 @@ func draw(_ image: NSImage, _ px: Int) -> NSBitmapImageRep {
 }
 
 let args = CommandLine.arguments
-let system = NSWorkspace.shared.icon(forFile: args[1])
-let icns = NSImage(contentsOfFile: args[2])!
-for px in [512, 128, 32] {
-  let a = draw(system, px), b = draw(icns, px)
-  try! a.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(args[3])/system-\(px).png"))
-  try! b.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(args[3])/icns-\(px).png"))
-  var sum = 0
-  let n = px * px * 4
-  for i in 0..<n { sum += abs(Int(a.bitmapData![i]) - Int(b.bitmapData![i])) }
-  print("DIFF \(px) \(String(format: "%.2f", Double(sum) / Double(n)))")
+var drawn: [(String, NSBitmapImageRep)] = []
+for arg in args.dropFirst(2) {
+  let parts = arg.split(separator: "=", maxSplits: 1).map(String.init)
+  let image = parts[1].hasSuffix(".app") ? NSWorkspace.shared.icon(forFile: parts[1]) : NSImage(contentsOfFile: parts[1])!
+  let rep = draw(image)
+  try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(args[1])/\(parts[0])-\(px).png"))
+  drawn.append((parts[0], rep))
+}
+let n = px * px * 4
+for i in 0..<drawn.count {
+  for j in (i + 1)..<drawn.count {
+    var sum = 0
+    for k in 0..<n { sum += abs(Int(drawn[i].1.bitmapData![k]) - Int(drawn[j].1.bitmapData![k])) }
+    print("DIFF \(drawn[i].0) \(drawn[j].0) \(String(format: "%.2f", Double(sum) / Double(n)))")
+  }
 }

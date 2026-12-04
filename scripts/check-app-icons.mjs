@@ -44,6 +44,7 @@ const document = Object.fromEntries(walk(icon).sort().map((f) => [f.slice(icon.l
 if (process.argv.includes("--record-car")) {
   writeFileSync(join(root, recordPath), JSON.stringify({ car: sha(car), document }, null, 2) + "\n");
   console.log(`recorded ${car} against ${Object.keys(document).length} document files`);
+  console.log("This only records what is on disk. Assets.car must be the catalog the workflow compiled from this document.");
 }
 const record = JSON.parse(readFileSync(join(root, recordPath), "utf8"));
 if (sha(car) !== record.car) problems.push(`${car} is not the file ${recordPath} records`);

@@ -7,7 +7,7 @@ name: Icon Composer render
 # It also guards src-tauri/icons/Assets.car, the compiled copy the macOS bundle
 # ships: `compiled` recompiles the document and compares, `bundle` puts the
 # catalog and the .icns in a bare .app and asks macOS 26 and macOS 15 what they
-# show (15 cannot read the catalog and must fall back to the .icns).
+# show, next to a bundle that has only the .icns.
 
 on:
   workflow_dispatch:
@@ -97,8 +97,13 @@ jobs:
           FRESH="$RUNNER_TEMP/actool/out/Assets.car"; MINE=src-tauri/icons/Assets.car
           # What is in a catalog, without the fields that record when and with
           # which tool build it was made (rendition names carry a random id).
-          shape() { xcrun assetutil --info "$1" | jq -S '[.[] | select(.AssetType != null) | {AssetType, Name, Appearance, Idiom, Scale, PixelWidth, PixelHeight, Encoding, Opaque, RenditionName: (.RenditionName // "" | sub("_[0-9A-F]{8}-[0-9A-F-]{27}-[0-9]+-[0-9A-F]+"; ""))}] | sort_by(.AssetType, .Name, .RenditionName, .Appearance, .Scale)'; }
+          # The vector layers and colours are the document's own content, so
+          # those are compared by digest; the prerendered bitmaps are not,
+          # actool does not draw them the same twice.
+          shape() { xcrun assetutil --info "$1" | jq -S '[.[] | select(.AssetType != null) | {AssetType, Name, Appearance, Idiom, Scale, PixelWidth, PixelHeight, Encoding, Opaque, Content: (if .AssetType == "Vector" or .AssetType == "Color" then {SHA1Digest, "Color components": .["Color components"], Colorspace} else null end), RenditionName: (.RenditionName // "" | sub("_[0-9A-F]{8}-[0-9A-F-]{27}-[0-9]+-[0-9A-F]+"; ""))}] | sort_by(.AssetType, .Name, .RenditionName, .Appearance, .Scale)'; }
           shape "$FRESH" > "$RUNNER_TEMP/fresh.json"; shape "$MINE" > "$RUNNER_TEMP/mine.json"
+          xcrun assetutil --info "$FRESH" | jq -c '.[] | select(.AssetType == "Vector" or .AssetType == "Color" or .AssetType == "Icon Image")' | head -30
+          test "$(jq '[.[] | select(.AssetType == "Vector") | .Content.SHA1Digest | select(. != null)] | length' "$RUNNER_TEMP/mine.json")" -gt 0
           echo "entries: fresh $(jq length "$RUNNER_TEMP/fresh.json"), committed $(jq length "$RUNNER_TEMP/mine.json")"
           test "$(jq length "$RUNNER_TEMP/mine.json")" -gt 0
           if cmp -s "$FRESH" "$MINE"; then echo "byte-identical to a fresh compile"; else echo "::notice::not byte-identical to a fresh compile (actool output varies); comparing contents"; fi
@@ -130,46 +135,62 @@ jobs:
         os: [macos-26, macos-15]
     steps:
       - uses: actions/checkout@v4
-      - name: A bare .app with the catalog and the .icns
+      - name: Two bare .apps, one with the catalog and one with only the .icns
         run: |
           set -euo pipefail
           sw_vers
-          APP="$RUNNER_TEMP/Probe $RANDOM.app"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-          cp src-tauri/icons/icon.icns src-tauri/icons/Assets.car "$APP/Contents/Resources/"
-          printf '#!/bin/sh\nexit 0\n' > "$APP/Contents/MacOS/probe"; chmod +x "$APP/Contents/MacOS/probe"
           NAME="$(xcrun assetutil --info src-tauri/icons/Assets.car | jq -r '[.[] | select(.AssetType == "Icon Image")][0].Name')"
           echo "icon name in the catalog: $NAME"; test -n "$NAME" && test "$NAME" != null
+          make() { # <dir> <extra Info.plist keys>
+            mkdir -p "$1/Contents/MacOS" "$1/Contents/Resources"
+            cp src-tauri/icons/icon.icns "$1/Contents/Resources/"
+            printf '#!/bin/sh\nexit 0\n' > "$1/Contents/MacOS/probe"; chmod +x "$1/Contents/MacOS/probe"
+            printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>' \
+              '<key>CFBundleExecutable</key><string>probe</string>' \
+              "<key>CFBundleIdentifier</key><string>app.lantern.iconprobe.r$RANDOM$RANDOM</string>" \
+              '<key>CFBundleName</key><string>Probe</string>' \
+              '<key>CFBundlePackageType</key><string>APPL</string>' \
+              '<key>CFBundleIconFile</key><string>icon.icns</string>' "$2" '</dict></plist>' > "$1/Contents/Info.plist"
+            plutil -lint "$1/Contents/Info.plist"
+          }
           # The keys tauri-bundler writes: CFBundleIconName for the catalog,
-          # CFBundleIconFile as the fallback.
-          cat > "$APP/Contents/Info.plist" <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-            <key>CFBundleExecutable</key><string>probe</string>
-            <key>CFBundleIdentifier</key><string>app.lantern.iconprobe.r$RANDOM</string>
-            <key>CFBundleName</key><string>Probe</string>
-            <key>CFBundlePackageType</key><string>APPL</string>
-            <key>CFBundleIconFile</key><string>icon.icns</string>
-            <key>CFBundleIconName</key><string>$NAME</string>
-          </dict></plist>
-          PLIST
-          plutil -lint "$APP/Contents/Info.plist"
-          echo "APP=$APP" >> "$GITHUB_ENV"
-      - name: Ask the system to draw it
+          # CFBundleIconFile beside it.
+          BOTH="$RUNNER_TEMP/Both $RANDOM.app"; ICNS="$RUNNER_TEMP/Icns $RANDOM.app"
+          make "$BOTH" "<key>CFBundleIconName</key><string>$NAME</string>"
+          cp src-tauri/icons/Assets.car "$BOTH/Contents/Resources/"
+          make "$ICNS" ""
+          echo "BOTH=$BOTH" >> "$GITHUB_ENV"; echo "ICNS=$ICNS" >> "$GITHUB_ENV"
+      - name: Ask the system to draw them
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/system-icon"; mkdir -p "$OUT"
-          swift .github/scripts/system-icon.swift "$APP" src-tauri/icons/icon.icns "$OUT" | tee "$OUT/diff.txt"
-          for px in 512 128; do
-            sips -Z 256 "$OUT/system-$px.png" --out "$OUT/small-$px.png" >/dev/null
-            echo "BEGIN-PNG ${{ matrix.os }}-system-$px.png"; base64 -b 120 -i "$OUT/small-$px.png"; echo "END-PNG ${{ matrix.os }}-system-$px.png"
+          SOURCES=("both=$BOTH" "icns=$ICNS")
+          if [ "${{ matrix.os }}" = macos-26 ]; then
+            # What Icon Composer itself draws for the document.
+            ICTOOL="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool"
+            "$ICTOOL" src-tauri/icons/AppIcon.icon --export-image --output-file "$OUT/ictool.png" --platform macOS --rendition Default --width 512 --height 512 --scale 1
+            SOURCES+=("ictool=$OUT/ictool.png")
+          fi
+          swift .github/scripts/system-icon.swift "$OUT" "${SOURCES[@]}" | tee "$OUT/diff.txt"
+          for n in both icns; do
+            sips -Z 256 "$OUT/$n-512.png" --out "$OUT/small-$n.png" >/dev/null
+            echo "BEGIN-PNG ${{ matrix.os }}-$n.png"; base64 -b 120 -i "$OUT/small-$n.png"; echo "END-PNG ${{ matrix.os }}-$n.png"
           done
-          D="$(awk '$2 == 512 { print $3 }' "$OUT/diff.txt")"
-          # The generic "application" icon is nowhere near ours; ours drawn by
-          # the system is ours, give or take the system's own mask and glass.
-          if [ "${{ matrix.os }}" = macos-15 ]; then LIMIT=6; else LIMIT=40; fi
-          echo "512 px differs from the .icns by $D (limit $LIMIT)"
-          awk -v d="$D" -v l="$LIMIT" 'BEGIN { exit !(d <= l) }' || { echo "::error::the system does not show our icon for this bundle"; exit 1; }
+          d() { awk -v a="$1" -v b="$2" '$2 == a && $3 == b { print $4 }' "$OUT/diff.txt"; }
+          le() { awk -v x="$1" -v y="$2" 'BEGIN { exit !(x <= y) }'; }
+          # Whatever the system picked, it is our drawing: a generic
+          # "application" icon is nowhere near the .icns one.
+          le "$(d both icns)" 20 || { echo "::error::the system does not show our icon for the bundle with the catalog"; exit 1; }
+          if [ "${{ matrix.os }}" = macos-26 ]; then
+            # macOS 26 must draw from the catalog, not the .icns: the two
+            # bundles look different, and the one with the catalog is the
+            # closer one to Icon Composer's own picture of the document.
+            le 1 "$(d both icns)" || { echo "::error::macOS 26 shows the same picture with and without the catalog: it is not using Assets.car"; exit 1; }
+            le "$(d both ictool)" "$(d icns ictool)" || { echo "::error::the bundle with the catalog is no closer to Icon Composer's render than the .icns one"; exit 1; }
+            echo "macOS 26 draws the icon from Assets.car"
+          else
+            echo "on this older system the bundle with the catalog differs from the .icns-only one by $(d both icns)"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
