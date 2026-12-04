@@ -61,7 +61,16 @@ jobs:
       # The driver goes into this CI-only build; a release build never has it.
       - name: Build debug app with the window-zoom driver
         run: |
-          echo '{"build":{"beforeBuildCommand":"npm run build && node scripts/e2e-window-zoom-inject.mjs"}}' > "$RUNNER_TEMP/e2e.conf.json"
+          # The Mac CI account runs in a login session nobody looks at, so the
+          # window is often not on screen, and WebKit then stops the page's
+          # timers until it is: the driver froze half-way through. This build
+          # turns that off (a shipped build keeps WebKit's default).
+          node -e '
+            const conf = require("./src-tauri/tauri.conf.json");
+            const windows = conf.app.windows.map((w) => ({ ...w, backgroundThrottling: "disabled" }));
+            const out = { build: { beforeBuildCommand: "npm run build && node scripts/e2e-window-zoom-inject.mjs" }, app: { windows } };
+            require("fs").writeFileSync(process.argv[1], JSON.stringify(out));
+          ' "$RUNNER_TEMP/e2e.conf.json"
           npx tauri build --debug --no-bundle --config "$RUNNER_TEMP/e2e.conf.json"
       - name: Step the zoom and move the window, reading where the lights are
         run: scripts/e2e-window-zoom-macos.sh src-tauri/target/debug/lantern "$RUNNER_TEMP/e2e-window-zoom"

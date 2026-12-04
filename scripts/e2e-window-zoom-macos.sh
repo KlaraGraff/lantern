@@ -30,6 +30,8 @@ trap cleanup EXIT
 sw_vers >"$OUT/os.txt"
 HOME="$HOME_DIR" LANTERN_E2E_WINDOW=1 "$APP_BIN" >"$WORK/app.out" 2>&1 &
 APP_PID=$!
+# No display or idle sleep while the app runs.
+caffeinate -di -w "$APP_PID" &
 for _ in $(seq 1 120); do
   [ -f "$LOG" ] && grep -q "lantern start" "$LOG" && break
   kill -0 "$APP_PID" 2>/dev/null || { cat "$WORK/app.out"; echo "e2e: the app exited"; exit 1; }
