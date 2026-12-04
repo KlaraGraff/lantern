@@ -317,11 +317,31 @@ pub fn set_ai_api_key(
     let profile = router::active_profile_view(&db)?;
     let existing = router::list_credentials(&db, Some(&profile.id))?;
     if let Some(credential) = existing.first() {
-        router::replace_credential(&db, &secrets, &credential.id, &value)
+        nudged(router::replace_credential(
+            &db,
+            &secrets,
+            &credential.id,
+            &value,
+        ))
     } else {
-        router::add_credential(&db, &secrets, profile.id, "Primary key".to_string(), value)
-            .map(|_| ())
+        nudged(router::add_credential(
+            &db,
+            &secrets,
+            profile.id,
+            "Primary key".to_string(),
+            value,
+        ))
+        .map(|_| ())
     }
+}
+
+/// A successful change to an AI service asks for a sync pass, so the other
+/// devices see it within seconds rather than at the next minute tick.
+fn nudged<T>(result: AppResult<T>) -> AppResult<T> {
+    if result.is_ok() {
+        crate::credential_sync::nudge();
+    }
+    result
 }
 
 #[tauri::command]
@@ -350,7 +370,7 @@ pub fn ai_create_profile(
     enabled: Option<bool>,
     db: State<'_, Db>,
 ) -> AppResult<AiProfileView> {
-    router::create_profile_with_api_mode(
+    nudged(router::create_profile_with_api_mode(
         &db,
         label,
         provider,
@@ -363,7 +383,7 @@ pub fn ai_create_profile(
         reasoning_effort_all_features.unwrap_or(false),
         keep_alive,
         enabled.unwrap_or(true),
-    )
+    ))
 }
 
 #[tauri::command]
@@ -372,7 +392,7 @@ pub fn ai_duplicate_profile(
     label: Option<String>,
     db: State<'_, Db>,
 ) -> AppResult<AiProfileView> {
-    router::duplicate_profile(&db, &id, label)
+    nudged(router::duplicate_profile(&db, &id, label))
 }
 
 #[tauri::command]
@@ -391,7 +411,7 @@ pub fn ai_save_profile(
     keep_alive: Option<String>,
     db: State<'_, Db>,
 ) -> AppResult<AiProfileView> {
-    router::save_profile_with_api_mode(
+    nudged(router::save_profile_with_api_mode(
         &db,
         id,
         label,
@@ -404,7 +424,7 @@ pub fn ai_save_profile(
         reasoning_effort,
         reasoning_effort_all_features.unwrap_or(false),
         keep_alive,
-    )
+    ))
 }
 
 #[tauri::command]
@@ -423,7 +443,7 @@ pub fn ai_update_profile(
     keep_alive: Option<String>,
     db: State<'_, Db>,
 ) -> AppResult<AiProfileView> {
-    router::save_profile_with_api_mode(
+    nudged(router::save_profile_with_api_mode(
         &db,
         id,
         label,
@@ -436,17 +456,17 @@ pub fn ai_update_profile(
         reasoning_effort,
         reasoning_effort_all_features.unwrap_or(false),
         keep_alive,
-    )
+    ))
 }
 
 #[tauri::command]
 pub fn ai_set_profile_enabled(id: String, enabled: bool, db: State<'_, Db>) -> AppResult<()> {
-    router::set_profile_enabled(&db, &id, enabled)
+    nudged(router::set_profile_enabled(&db, &id, enabled))
 }
 
 #[tauri::command]
 pub fn ai_reorder_profiles(ids: Vec<String>, db: State<'_, Db>) -> AppResult<()> {
-    router::reorder_profiles(&db, &ids)
+    nudged(router::reorder_profiles(&db, &ids))
 }
 
 #[tauri::command]
@@ -455,7 +475,7 @@ pub fn ai_delete_profile(
     db: State<'_, Db>,
     secrets: State<'_, Secrets>,
 ) -> AppResult<()> {
-    router::delete_profile(&db, &secrets, &id)
+    nudged(router::delete_profile(&db, &secrets, &id))
 }
 
 #[tauri::command]
@@ -541,7 +561,9 @@ pub fn ai_add_credential(
     db: State<'_, Db>,
     secrets: State<'_, Secrets>,
 ) -> AppResult<AiCredentialView> {
-    router::add_credential(&db, &secrets, profile_id, label, value)
+    nudged(router::add_credential(
+        &db, &secrets, profile_id, label, value,
+    ))
 }
 
 #[tauri::command]
@@ -551,17 +573,17 @@ pub fn ai_replace_credential(
     db: State<'_, Db>,
     secrets: State<'_, Secrets>,
 ) -> AppResult<()> {
-    router::replace_credential(&db, &secrets, &id, &value)
+    nudged(router::replace_credential(&db, &secrets, &id, &value))
 }
 
 #[tauri::command]
 pub fn ai_set_credential_enabled(id: String, enabled: bool, db: State<'_, Db>) -> AppResult<()> {
-    router::set_credential_enabled(&db, &id, enabled)
+    nudged(router::set_credential_enabled(&db, &id, enabled))
 }
 
 #[tauri::command]
 pub fn ai_reorder_credentials(ids: Vec<String>, db: State<'_, Db>) -> AppResult<()> {
-    router::reorder_credentials(&db, &ids)
+    nudged(router::reorder_credentials(&db, &ids))
 }
 
 #[tauri::command]
@@ -570,7 +592,7 @@ pub fn ai_delete_credential(
     db: State<'_, Db>,
     secrets: State<'_, Secrets>,
 ) -> AppResult<()> {
-    router::delete_credential(&db, &secrets, &id)
+    nudged(router::delete_credential(&db, &secrets, &id))
 }
 
 #[tauri::command]

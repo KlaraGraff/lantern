@@ -1,0 +1,1182 @@
+//! Syncs the AI services, with their API keys, across the reader's own
+//! devices. Design and decision table: `docs/impls/credential-sync.md`.
+//!
+//! Local storage is untouched: profiles and credentials stay in `lantern.db`,
+//! key values in `secrets.db`, and the router reads them as it always has.
+//! This module only reconciles those tables with a [`RecordStore`] — iCloud
+//! Keychain on Apple devices (`platform/keychain.rs`). Every record carries
+//! its keys inside it, so a store must be end-to-end encrypted; that is the
+//! contract an implementation signs up to.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+
+use rusqlite::{params, OptionalExtension};
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::ai::grounding::vector::EMBEDDING_SECRET_REF;
+use crate::ai::router;
+use crate::db::Db;
+use crate::error::{AppError, AppResult};
+use crate::secrets::Secrets;
+
+const RECORD_VERSION: u64 = 1;
+const PROFILE_PREFIX: &str = "ai.profile.";
+const AI_SETTINGS_ID: &str = "ai.settings";
+const TTS_ID: &str = "tts.custom";
+/// Always present in a store this device has written to. A store holding
+/// records but no marker cannot happen; a store with neither was reset
+/// (iCloud signed out, keychain wiped), which is told apart from "every
+/// record deleted" by this marker still being there.
+const META_ID: &str = "sync.meta";
+/// Rotated in `lantern.db` and in `secrets.db` together after every pass that
+/// changed something. A `lantern.db` put back from a backup carries an older
+/// token, which tells the next pass that its last-synced view no longer
+/// describes these tables.
+const GENERATION_SETTING: &str = "ai_config_sync_generation";
+/// Local-only switch; anything but "false" means on.
+pub const ENABLED_SETTING: &str = "ai_config_sync";
+pub const CHANGED_EVENT: &str = "ai-config-changed";
+const INTERVAL: Duration = Duration::from_secs(60);
+
+const PROFILE_COLUMNS: &[&str] = &[
+    "label",
+    "provider",
+    "auth_mode",
+    "base_url",
+    "api_mode",
+    "model",
+    "temperature",
+    "keep_alive",
+    "enabled",
+    "priority",
+    "reasoning_effort",
+    "reasoning_effort_all_features",
+];
+const AI_SETTING_KEYS: &[&str] = &[
+    "ai_reading_profile_id",
+    "ai_background_profile_id",
+    "ai_embedding_endpoint",
+    "ai_embedding_model",
+    "ai_embedding_dimensions",
+    "ai_embedding_configured",
+];
+const TTS_SETTING_KEYS: &[&str] = &[
+    "tts_base_url",
+    "tts_model",
+    "tts_voice_uk",
+    "tts_voice_us",
+    "tts_speed",
+];
+const TTS_SECRET: &str = "tts_api_key";
+
+/// Where records go. Implementations must encrypt end to end.
+pub trait RecordStore {
+    /// Stable name that keys this device's last-synced view of the store, so
+    /// two stores (iCloud Keychain and WebDAV on one Mac) keep separate views
+    /// and a change arriving through one is passed on through the other.
+    fn name(&self) -> &'static str;
+    fn list(&self) -> Result<Vec<(String, Vec<u8>)>, StoreError>;
+    fn put(&self, id: &str, data: &[u8]) -> Result<(), StoreError>;
+    fn delete(&self, id: &str) -> Result<(), StoreError>;
+}
+
+#[derive(Debug)]
+pub enum StoreError {
+    /// This build or device cannot use the store at all. Not an error to
+    /// retry; the status shows sync as unavailable.
+    Unavailable(String),
+    /// Try again later without saying anything: the device is locked.
+    Transient(String),
+    Other(String),
+}
+
+impl From<StoreError> for AppError {
+    fn from(error: StoreError) -> Self {
+        match error {
+            StoreError::Unavailable(message)
+            | StoreError::Transient(message)
+            | StoreError::Other(message) => AppError::Other(message),
+        }
+    }
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Outcome {
+    pub applied: usize,
+    pub uploaded: usize,
+    pub deleted_here: usize,
+    pub deleted_remote: usize,
+}
+
+impl Outcome {
+    fn changed_here(&self) -> bool {
+        self.applied + self.deleted_here > 0
+    }
+}
+
+fn digest(data: &Value) -> String {
+    let bytes = serde_json::to_vec(data).unwrap_or_default();
+    Sha256::digest(&bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// What a store holds for one record.
+#[derive(Debug, Clone)]
+struct Remote {
+    data: Value,
+    /// When the change was made, by the clock of the device that made it.
+    changed_at: i64,
+    device: String,
+}
+
+fn encode(data: &Value, changed_at: i64, device: &str) -> Vec<u8> {
+    serde_json::to_vec(&json!({
+        "v": RECORD_VERSION,
+        "changed_at": changed_at,
+        "device": device,
+        "data": data,
+    }))
+    .unwrap_or_default()
+}
+
+/// `None` for anything this version cannot read: a newer record format or
+/// a damaged item. Such a record is left alone on both sides.
+fn decode(bytes: &[u8]) -> Option<Remote> {
+    let envelope: Value = serde_json::from_slice(bytes).ok()?;
+    if envelope.get("v")?.as_u64()? != RECORD_VERSION {
+        return None;
+    }
+    let data = envelope.get("data")?;
+    data.is_object().then(|| Remote {
+        data: data.clone(),
+        changed_at: envelope
+            .get("changed_at")
+            .and_then(Value::as_i64)
+            .unwrap_or(0),
+        device: envelope
+            .get("device")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+    })
+}
+
+fn is_known_id(id: &str) -> bool {
+    id == META_ID || is_singleton(id) || id.starts_with(PROFILE_PREFIX)
+}
+
+/// One record per install rather than one per thing the reader created, so
+/// two devices that never synced each have their own version of it.
+fn is_singleton(id: &str) -> bool {
+    id == AI_SETTINGS_ID || id == TTS_ID
+}
+
+// ---------------------------------------------------------------------------
+// Reading the local state
+
+fn read_settings(db: &Db, keys: &[&str]) -> AppResult<Map<String, Value>> {
+    let conn = db.reader();
+    let mut values = Map::new();
+    for key in keys {
+        let value: Option<String> = conn
+            .query_row(
+                "SELECT value FROM settings WHERE key = ?1",
+                params![key],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(value) = value {
+            values.insert((*key).to_string(), Value::String(value));
+        }
+    }
+    Ok(values)
+}
+
+/// The default DeepSeek row every fresh install seeds and nobody gave a key.
+/// It says nothing worth syncing, and two devices would each carry their own
+/// copy under a different random id. The model is not compared: the default
+/// moves between versions, and a DeepSeek row with no key is useless either way.
+fn is_pristine_seed(profile: &Map<String, Value>, credentials: &[Value]) -> bool {
+    credentials.is_empty()
+        && profile.get("label") == Some(&json!("DeepSeek"))
+        && profile.get("provider") == Some(&json!("deepseek"))
+        && profile.get("auth_mode") == Some(&json!("api_key"))
+        && profile.get("base_url") == Some(&Value::Null)
+}
+
+enum LocalProfile {
+    Record(Value),
+    /// The untouched default; see [`is_pristine_seed`].
+    Pristine,
+    /// A credential row whose key is not in `secrets.db` (a delete that
+    /// stopped halfway, a restored `lantern.db`). Sending the profile without
+    /// that credential would delete the key on every other device, so it is
+    /// left out of the pass until the reader re-enters or removes the key.
+    Incomplete,
+}
+
+fn read_profiles(db: &Db, secrets: &Secrets) -> AppResult<BTreeMap<String, LocalProfile>> {
+    let rows: Vec<(String, Map<String, Value>)> = {
+        let conn = db.reader();
+        let mut statement = conn.prepare(&format!(
+            "SELECT id, {} FROM ai_profiles",
+            PROFILE_COLUMNS.join(", ")
+        ))?;
+        let rows = statement
+            .query_map([], |row| {
+                let mut config = Map::new();
+                for (index, column) in PROFILE_COLUMNS.iter().enumerate() {
+                    let value: rusqlite::types::Value = row.get(index + 1)?;
+                    config.insert((*column).to_string(), sql_to_json(value));
+                }
+                Ok((row.get::<_, String>(0)?, config))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows
+    };
+    let mut profiles = BTreeMap::new();
+    for (id, config) in rows {
+        let credential_rows: Vec<(String, String, i64, i64, String)> = {
+            let conn = db.reader();
+            let mut statement = conn.prepare(
+                "SELECT id, label, enabled, priority, secret_ref FROM ai_credentials
+                 WHERE profile_id = ?1 ORDER BY priority ASC, id ASC",
+            )?;
+            let rows = statement
+                .query_map(params![id], |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            rows
+        };
+        let mut credentials = Vec::new();
+        let mut incomplete = false;
+        for (credential_id, label, enabled, priority, secret_ref) in credential_rows {
+            let Some(value) = secrets.get(&secret_ref)? else {
+                incomplete = true;
+                break;
+            };
+            credentials.push(json!({
+                "id": credential_id,
+                "label": label,
+                "enabled": enabled,
+                "priority": priority,
+                "value": value,
+            }));
+        }
+        let profile = if incomplete {
+            LocalProfile::Incomplete
+        } else if is_pristine_seed(&config, &credentials) {
+            LocalProfile::Pristine
+        } else {
+            let mut data = config;
+            data.insert("credentials".to_string(), Value::Array(credentials));
+            LocalProfile::Record(Value::Object(data))
+        };
+        profiles.insert(format!("{PROFILE_PREFIX}{id}"), profile);
+    }
+    Ok(profiles)
+}
+
+fn sql_to_json(value: rusqlite::types::Value) -> Value {
+    use rusqlite::types::Value as Sql;
+    match value {
+        Sql::Null => Value::Null,
+        Sql::Integer(number) => json!(number),
+        Sql::Real(number) => json!(number),
+        Sql::Text(text) => Value::String(text),
+        Sql::Blob(_) => Value::Null,
+    }
+}
+
+fn json_to_sql(value: Option<&Value>) -> rusqlite::types::Value {
+    use rusqlite::types::Value as Sql;
+    match value {
+        None | Some(Value::Null) => Sql::Null,
+        Some(Value::Bool(flag)) => Sql::Integer(*flag as i64),
+        Some(Value::Number(number)) => number
+            .as_i64()
+            .map(Sql::Integer)
+            .or_else(|| number.as_f64().map(Sql::Real))
+            .unwrap_or(Sql::Null),
+        Some(Value::String(text)) => Sql::Text(text.clone()),
+        Some(other) => Sql::Text(other.to_string()),
+    }
+}
+
+fn settings_record(
+    db: &Db,
+    secrets: &Secrets,
+    keys: &[&str],
+    secret: &str,
+) -> AppResult<Option<Map<String, Value>>> {
+    let mut data = read_settings(db, keys)?;
+    if let Some(value) = secrets.get(secret)? {
+        data.insert("key".to_string(), Value::String(value));
+    }
+    Ok((!data.is_empty()).then_some(data))
+}
+
+/// Settings that name a profile by id.
+const PROFILE_CHOICE_KEYS: &[&str] = &["ai_reading_profile_id", "ai_background_profile_id"];
+
+struct Local {
+    records: BTreeMap<String, Value>,
+    pristine_profiles: Vec<String>,
+    /// Profiles whose key is missing here ([`LocalProfile::Incomplete`]).
+    /// Never sent from here; a copy in the store is applied over them.
+    incomplete: BTreeSet<String>,
+}
+
+fn read_local(db: &Db, secrets: &Secrets) -> AppResult<Local> {
+    let mut records = BTreeMap::new();
+    let mut pristine_profiles = Vec::new();
+    let mut incomplete = BTreeSet::new();
+    for (id, profile) in read_profiles(db, secrets)? {
+        match profile {
+            LocalProfile::Record(data) => {
+                records.insert(id, data);
+            }
+            LocalProfile::Pristine => pristine_profiles.push(id),
+            LocalProfile::Incomplete => {
+                log::warn!("credential sync: holding back a service whose key is missing here");
+                incomplete.insert(id);
+            }
+        }
+    }
+    if let Some(mut data) = settings_record(db, secrets, AI_SETTING_KEYS, EMBEDDING_SECRET_REF)? {
+        // A choice of a profile that does not travel would point at nothing
+        // on the other devices; leave it to each device. One held back here
+        // for a missing key still travels from the other devices, so the
+        // choice stays, or the two would rewrite it back and forth.
+        for key in PROFILE_CHOICE_KEYS {
+            let travels = data.get(*key).and_then(Value::as_str).is_some_and(|id| {
+                let id = format!("{PROFILE_PREFIX}{id}");
+                records.contains_key(&id) || incomplete.contains(&id)
+            });
+            if !travels {
+                data.remove(*key);
+            }
+        }
+        if !data.is_empty() {
+            records.insert(AI_SETTINGS_ID.to_string(), Value::Object(data));
+        }
+    }
+    if let Some(data) = settings_record(db, secrets, TTS_SETTING_KEYS, TTS_SECRET)? {
+        records.insert(TTS_ID.to_string(), Value::Object(data));
+    }
+    Ok(Local {
+        records,
+        pristine_profiles,
+        incomplete,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Writing remote records here
+
+fn apply_settings(
+    db: &Db,
+    secrets: &Secrets,
+    keys: &[&str],
+    secret: &str,
+    data: Option<&Value>,
+) -> AppResult<()> {
+    let key = data
+        .and_then(|data| data.get("key"))
+        .and_then(Value::as_str);
+    secrets.set_many(&[(secret, key)])?;
+    let conn = db.conn.lock().map_err(|e| AppError::Other(e.to_string()))?;
+    let tx = conn.unchecked_transaction()?;
+    for setting in keys {
+        match data
+            .and_then(|data| data.get(*setting))
+            .and_then(Value::as_str)
+        {
+            Some(value) => tx.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![setting, value],
+            )?,
+            // A profile choice another device left to itself (see
+            // `read_local`) is not a request to clear this device's.
+            None if PROFILE_CHOICE_KEYS.contains(setting) => 0,
+            None => tx.execute("DELETE FROM settings WHERE key = ?1", params![setting])?,
+        };
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+fn credential_refs(db: &Db, profile_id: &str) -> AppResult<HashMap<String, String>> {
+    let conn = db.reader();
+    let mut statement =
+        conn.prepare("SELECT id, secret_ref FROM ai_credentials WHERE profile_id = ?1")?;
+    let rows = statement
+        .query_map(params![profile_id], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<HashMap<_, _>, _>>()?;
+    Ok(rows)
+}
+
+fn apply_profile(db: &Db, secrets: &Secrets, profile_id: &str, data: &Value) -> AppResult<()> {
+    let existing = credential_refs(db, profile_id)?;
+    let incoming = data
+        .get("credentials")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut keep = BTreeSet::new();
+    let mut rows = Vec::new();
+    let mut secret_writes: Vec<(String, Option<String>)> = Vec::new();
+    for credential in &incoming {
+        let (Some(id), Some(value)) = (
+            credential.get("id").and_then(Value::as_str),
+            credential.get("value").and_then(Value::as_str),
+        ) else {
+            continue;
+        };
+        let secret_ref = existing
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| format!("ai_api_key/{id}"));
+        keep.insert(id.to_string());
+        secret_writes.push((secret_ref.clone(), Some(value.to_string())));
+        rows.push((
+            id.to_string(),
+            credential
+                .get("label")
+                .and_then(Value::as_str)
+                .unwrap_or("API key")
+                .to_string(),
+            secret_ref,
+            router::suffix(value),
+            credential
+                .get("enabled")
+                .and_then(Value::as_i64)
+                .unwrap_or(1),
+            credential
+                .get("priority")
+                .and_then(Value::as_i64)
+                .unwrap_or(0),
+        ));
+    }
+    for (id, secret_ref) in &existing {
+        if !keep.contains(id) {
+            secret_writes.push((secret_ref.clone(), None));
+        }
+    }
+    // Keys first, rows second, as `add_credential` does: a row never points
+    // at a key that is not there yet.
+    let writes: Vec<(&str, Option<&str>)> = secret_writes
+        .iter()
+        .filter(|(_, value)| value.is_some())
+        .map(|(key, value)| (key.as_str(), value.as_deref()))
+        .collect();
+    secrets.set_many(&writes)?;
+
+    let now = chrono::Utc::now().timestamp_millis();
+    {
+        let mut conn = db.conn.lock().map_err(|e| AppError::Other(e.to_string()))?;
+        let tx = conn.transaction()?;
+        let columns = PROFILE_COLUMNS.join(", ");
+        let placeholders = (0..PROFILE_COLUMNS.len())
+            .map(|index| format!("?{}", index + 3))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let updates = PROFILE_COLUMNS
+            .iter()
+            .map(|column| format!("{column} = excluded.{column}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut values: Vec<rusqlite::types::Value> = vec![
+            rusqlite::types::Value::Text(profile_id.to_string()),
+            rusqlite::types::Value::Integer(now),
+        ];
+        values.extend(
+            PROFILE_COLUMNS
+                .iter()
+                .map(|column| json_to_sql(data.get(*column))),
+        );
+        tx.execute(
+            &format!(
+                "INSERT INTO ai_profiles (id, created_at, updated_at, {columns})
+                 VALUES (?1, ?2, ?2, {placeholders})
+                 ON CONFLICT(id) DO UPDATE SET {updates}, updated_at = ?2"
+            ),
+            rusqlite::params_from_iter(values.iter()),
+        )?;
+        for id in existing.keys().filter(|id| !keep.contains(*id)) {
+            tx.execute("DELETE FROM ai_credentials WHERE id = ?1", params![id])?;
+        }
+        for (id, label, secret_ref, masked, enabled, priority) in &rows {
+            tx.execute(
+                "INSERT INTO ai_credentials (id, profile_id, label, secret_ref, masked_suffix, enabled, priority, state, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'active', ?8, ?8)
+                 ON CONFLICT(id) DO UPDATE SET profile_id = excluded.profile_id, label = excluded.label,
+                     secret_ref = excluded.secret_ref,
+                     masked_suffix = excluded.masked_suffix, enabled = excluded.enabled,
+                     priority = excluded.priority, updated_at = excluded.updated_at",
+                params![id, profile_id, label, secret_ref, masked, enabled, priority, now],
+            )?;
+        }
+        tx.commit()?;
+    }
+    let removals: Vec<(&str, Option<&str>)> = secret_writes
+        .iter()
+        .filter(|(_, value)| value.is_none())
+        .map(|(key, _)| (key.as_str(), None))
+        .collect();
+    secrets.set_many(&removals)?;
+    Ok(())
+}
+
+fn apply(db: &Db, secrets: &Secrets, id: &str, data: Option<&Value>) -> AppResult<()> {
+    if id == AI_SETTINGS_ID {
+        return apply_settings(db, secrets, AI_SETTING_KEYS, EMBEDDING_SECRET_REF, data);
+    }
+    if id == TTS_ID {
+        return apply_settings(db, secrets, TTS_SETTING_KEYS, TTS_SECRET, data);
+    }
+    let Some(profile_id) = id.strip_prefix(PROFILE_PREFIX) else {
+        return Ok(());
+    };
+    match data {
+        Some(data) => apply_profile(db, secrets, profile_id, data),
+        None => match router::delete_profile(db, secrets, profile_id) {
+            Err(AppError::Other(message)) if message == "AI_PROFILE_NOT_FOUND" => Ok(()),
+            other => other,
+        },
+    }
+}
+
+// ---------------------------------------------------------------------------
+// This device's bookkeeping, in `secrets.db` (it describes this device's
+// credentials and must never travel with a library backup)
+//
+// - `credential_sync_state`: digest of each record as of the last sync, per store
+// - `credential_sync_seen`: digest of each local record and when it was first
+//   seen in that form — the local side's "changed at"
+// - `credential_sync_pending`: a record being written here, so a pass that
+//   stopped halfway finishes the write instead of uploading the half
+// - `credential_sync_meta`: the generation token
+
+fn bookkeeping<T>(
+    secrets: &Secrets,
+    work: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<T>,
+) -> AppResult<T> {
+    let conn = secrets
+        .conn
+        .lock()
+        .map_err(|error| AppError::Other(error.to_string()))?;
+    Ok(work(&conn)?)
+}
+
+fn synced_view(secrets: &Secrets, store: &str) -> AppResult<HashMap<String, String>> {
+    bookkeeping(secrets, |conn| {
+        conn.prepare("SELECT id, digest FROM credential_sync_state WHERE store = ?1")?
+            .query_map(params![store], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect()
+    })
+}
+
+fn set_synced(secrets: &Secrets, store: &str, id: &str, digest: Option<&str>) -> AppResult<()> {
+    bookkeeping(secrets, |conn| match digest {
+        Some(digest) => conn.execute(
+            "INSERT INTO credential_sync_state (store, id, digest) VALUES (?1, ?2, ?3)
+             ON CONFLICT(store, id) DO UPDATE SET digest = excluded.digest",
+            params![store, id, digest],
+        ),
+        None => conn.execute(
+            "DELETE FROM credential_sync_state WHERE store = ?1 AND id = ?2",
+            params![store, id],
+        ),
+    })?;
+    Ok(())
+}
+
+/// `None` forgets every store's view.
+fn forget_synced(secrets: &Secrets, store: Option<&str>) -> AppResult<()> {
+    bookkeeping(secrets, |conn| {
+        conn.execute(
+            "DELETE FROM credential_sync_state WHERE ?1 IS NULL OR store = ?1",
+            params![store],
+        )?;
+        conn.execute(
+            "DELETE FROM credential_sync_pending WHERE ?1 IS NULL OR store = ?1",
+            params![store],
+        )
+    })?;
+    Ok(())
+}
+
+fn pending(secrets: &Secrets, store: &str) -> AppResult<BTreeSet<String>> {
+    bookkeeping(secrets, |conn| {
+        conn.prepare("SELECT id FROM credential_sync_pending WHERE store = ?1")?
+            .query_map(params![store], |row| row.get(0))?
+            .collect()
+    })
+}
+
+fn set_pending(secrets: &Secrets, store: &str, id: &str, on: bool) -> AppResult<()> {
+    bookkeeping(secrets, |conn| {
+        if on {
+            conn.execute(
+                "INSERT OR IGNORE INTO credential_sync_pending (store, id) VALUES (?1, ?2)",
+                params![store, id],
+            )
+        } else {
+            conn.execute(
+                "DELETE FROM credential_sync_pending WHERE store = ?1 AND id = ?2",
+                params![store, id],
+            )
+        }
+    })?;
+    Ok(())
+}
+
+/// Records which local records changed since the last pass, and when.
+/// Returns each local record's "changed at". A record first seen right after
+/// the bookkeeping was reset (a restored `lantern.db`) gets 0: its age is
+/// unknown, so any dated version elsewhere is newer.
+fn track_seen(
+    secrets: &Secrets,
+    records: &BTreeMap<String, Value>,
+    now: i64,
+    age_unknown: bool,
+) -> AppResult<HashMap<String, i64>> {
+    let seen: HashMap<String, (String, i64)> = bookkeeping(secrets, |conn| {
+        conn.prepare("SELECT id, digest, seen_at FROM credential_sync_seen")?
+            .query_map([], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))?
+            .collect()
+    })?;
+    let mut changed_at = HashMap::new();
+    for (id, data) in records {
+        let current = digest(data);
+        let at = match seen.get(id) {
+            Some((known, at)) if *known == current => *at,
+            Some(_) => now,
+            None if age_unknown => 0,
+            None => now,
+        };
+        if seen.get(id).map(|(known, _)| known) != Some(&current) {
+            note_seen(secrets, id, Some((&current, at)))?;
+        }
+        changed_at.insert(id.clone(), at);
+    }
+    for id in seen.keys().filter(|id| !records.contains_key(*id)) {
+        note_seen(secrets, id, None)?;
+    }
+    Ok(changed_at)
+}
+
+fn note_seen(secrets: &Secrets, id: &str, seen: Option<(&str, i64)>) -> AppResult<()> {
+    bookkeeping(secrets, |conn| match seen {
+        Some((digest, at)) => conn.execute(
+            "INSERT INTO credential_sync_seen (id, digest, seen_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(id) DO UPDATE SET digest = excluded.digest, seen_at = excluded.seen_at",
+            params![id, digest, at],
+        ),
+        None => conn.execute(
+            "DELETE FROM credential_sync_seen WHERE id = ?1",
+            params![id],
+        ),
+    })?;
+    Ok(())
+}
+
+fn library_generation(db: &Db) -> AppResult<Option<String>> {
+    Ok(db
+        .reader()
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            params![GENERATION_SETTING],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
+fn secrets_generation(secrets: &Secrets) -> AppResult<Option<String>> {
+    bookkeeping(secrets, |conn| {
+        conn.query_row(
+            "SELECT value FROM credential_sync_meta WHERE key = 'generation'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+    })
+}
+
+fn rotate_generation(db: &Db, secrets: &Secrets) -> AppResult<()> {
+    let token = uuid::Uuid::new_v4().to_string();
+    bookkeeping(secrets, |conn| {
+        conn.execute(
+            "INSERT INTO credential_sync_meta (key, value) VALUES ('generation', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![token],
+        )
+    })?;
+    db.conn
+        .lock()
+        .map_err(|e| AppError::Other(e.to_string()))?
+        .execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![GENERATION_SETTING, token],
+        )?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Reconcile
+
+#[derive(Debug)]
+enum Step {
+    MarkSynced(String),
+    Upload,
+    ApplyHere,
+    /// Both sides had their own version and no common past: the union of
+    /// fields, the newer side winning where both have one.
+    Merge(Value),
+    DeleteHere,
+    DeleteRemote,
+    Forget,
+}
+
+/// The decision table of `docs/impls/credential-sync.md`. Pure, so the table
+/// can be tested row by row. `local` carries this device's "changed at".
+fn decide(
+    id: &str,
+    local: Option<(&Value, i64)>,
+    remote: Option<&Remote>,
+    synced: Option<&str>,
+    device: &str,
+) -> Step {
+    let local_digest = local.map(|(data, _)| digest(data));
+    let remote_digest = remote.map(|remote| digest(&remote.data));
+    match (local, remote) {
+        (None, None) => Step::Forget,
+        (Some(_), None) => {
+            if synced.is_some() && synced == local_digest.as_deref() {
+                Step::DeleteHere
+            } else {
+                Step::Upload
+            }
+        }
+        (None, Some(_)) => {
+            if synced.is_some() && synced == remote_digest.as_deref() {
+                Step::DeleteRemote
+            } else {
+                Step::ApplyHere
+            }
+        }
+        (Some((local, local_at)), Some(remote)) => {
+            let local_digest = local_digest.unwrap_or_default();
+            let remote_digest = remote_digest.unwrap_or_default();
+            let local_is_newer = (local_at, device) > (remote.changed_at, remote.device.as_str());
+            if local_digest == remote_digest {
+                Step::MarkSynced(local_digest)
+            } else if synced == Some(local_digest.as_str()) {
+                Step::ApplyHere
+            } else if synced == Some(remote_digest.as_str()) {
+                Step::Upload
+            } else if synced.is_none() && is_singleton(id) {
+                let (older, newer) = if local_is_newer {
+                    (&remote.data, local)
+                } else {
+                    (local, &remote.data)
+                };
+                let mut merged = older.as_object().cloned().unwrap_or_default();
+                for (key, value) in newer.as_object().into_iter().flatten() {
+                    merged.insert(key.clone(), value.clone());
+                }
+                Step::Merge(Value::Object(merged))
+            } else if local_is_newer {
+                Step::Upload
+            } else {
+                Step::ApplyHere
+            }
+        }
+    }
+}
+
+fn note_local_changes(db: &Db, secrets: &Secrets) -> AppResult<()> {
+    if library_generation(db)? != secrets_generation(secrets)? {
+        return Ok(()); // The next enabled pass resets and dates everything.
+    }
+    let local = read_local(db, secrets)?;
+    track_seen(
+        secrets,
+        &local.records,
+        chrono::Utc::now().timestamp_millis(),
+        false,
+    )?;
+    Ok(())
+}
+
+/// One record's current local form, read again just before it is
+/// overwritten, so a save made while this pass ran is not lost under it.
+fn local_digest_now(db: &Db, secrets: &Secrets, id: &str) -> AppResult<Option<String>> {
+    Ok(read_local(db, secrets)?.records.get(id).map(digest))
+}
+
+pub fn reconcile(
+    db: &Db,
+    secrets: &Secrets,
+    store: &dyn RecordStore,
+    device: &str,
+) -> AppResult<Outcome> {
+    let store_name = store.name();
+    let now = chrono::Utc::now().timestamp_millis();
+
+    // A different generation means `lantern.db` was replaced (restore,
+    // import) since the last pass: the bookkeeping describes other tables.
+    // Start over as a device joining, which never deletes.
+    let restored = library_generation(db)? != secrets_generation(secrets)?;
+    if restored {
+        forget_synced(secrets, None)?;
+        bookkeeping(secrets, |conn| {
+            conn.execute("DELETE FROM credential_sync_seen", [])
+        })?;
+    }
+    let local = read_local(db, secrets)?;
+    // Before the store is asked anything, so an edit made while offline
+    // keeps the time it was made.
+    let local_at = track_seen(secrets, &local.records, now, restored)?;
+    if restored {
+        rotate_generation(db, secrets)?;
+    }
+
+    let mut remote = BTreeMap::new();
+    // Records in the store this pass cannot read: left alone both ways.
+    let mut held = BTreeSet::new();
+    let mut has_meta = false;
+    for (id, bytes) in store.list()? {
+        if id == META_ID {
+            has_meta = true;
+            continue;
+        }
+        match decode(&bytes).filter(|_| is_known_id(&id)) {
+            Some(record) => {
+                remote.insert(id, record);
+            }
+            None => {
+                held.insert(id);
+            }
+        }
+    }
+    let mut synced = synced_view(secrets, store_name)?;
+    // No marker: the store was reset since we last wrote to it. Join it
+    // afresh: upload what is here rather than delete it.
+    if !has_meta && !synced.is_empty() {
+        log::warn!("credential sync: store was reset; re-uploading");
+        forget_synced(secrets, Some(store_name))?;
+        synced.clear();
+    }
+    let unfinished = pending(secrets, store_name)?;
+
+    let ids: BTreeSet<String> = local
+        .records
+        .keys()
+        .chain(remote.keys())
+        .chain(synced.keys())
+        .chain(unfinished.iter())
+        .filter(|id| !held.contains(*id))
+        // A profile missing its key here waits for a copy from the store.
+        .filter(|id| !local.incomplete.contains(*id) || remote.contains_key(*id))
+        .cloned()
+        .collect();
+    let mut outcome = Outcome::default();
+    let mut applied_profile = false;
+    for id in ids {
+        let here = local.records.get(&id);
+        let there = remote.get(&id);
+        let step = if local.incomplete.contains(&id) {
+            // Never sent from here (it would delete the key everywhere); the
+            // store's copy, key included, repairs it.
+            Step::ApplyHere
+        } else if unfinished.contains(&id) {
+            // A write here stopped halfway: finish it rather than mistake the
+            // half for a local edit.
+            match (here, there) {
+                (_, Some(_)) => Step::ApplyHere,
+                (Some(_), None) => Step::DeleteHere,
+                (None, None) => Step::Forget,
+            }
+        } else {
+            decide(
+                &id,
+                here.map(|data| (data, local_at.get(&id).copied().unwrap_or(now))),
+                there,
+                synced.get(&id).map(String::as_str),
+                device,
+            )
+        };
+        let snapshot = here.map(digest);
+        let changed_meanwhile =
+            || -> AppResult<bool> { Ok(local_digest_now(db, secrets, &id)? != snapshot) };
+        match step {
+            Step::Forget => {
+                set_synced(secrets, store_name, &id, None)?;
+                set_pending(secrets, store_name, &id, false)?;
+            }
+            Step::MarkSynced(digest) => set_synced(secrets, store_name, &id, Some(&digest))?,
+            Step::Upload => {
+                let data = here.cloned().unwrap_or(Value::Null);
+                let at = local_at.get(&id).copied().unwrap_or(now);
+                store.put(&id, &encode(&data, at, device))?;
+                set_synced(secrets, store_name, &id, Some(&digest(&data)))?;
+                outcome.uploaded += 1;
+            }
+            Step::ApplyHere | Step::Merge(_) if changed_meanwhile()? => continue,
+            Step::DeleteHere if changed_meanwhile()? => continue,
+            Step::ApplyHere => {
+                let Some(remote) = there else { continue };
+                set_pending(secrets, store_name, &id, true)?;
+                apply(db, secrets, &id, Some(&remote.data))?;
+                let written = digest(&remote.data);
+                set_synced(secrets, store_name, &id, Some(&written))?;
+                // What was just written is the other device's change, not a
+                // local one: it keeps that device's time.
+                note_seen(secrets, &id, Some((&written, remote.changed_at)))?;
+                set_pending(secrets, store_name, &id, false)?;
+                applied_profile |= id.starts_with(PROFILE_PREFIX);
+                outcome.applied += 1;
+            }
+            Step::Merge(merged) => {
+                set_pending(secrets, store_name, &id, true)?;
+                apply(db, secrets, &id, Some(&merged))?;
+                let at = there
+                    .map_or(now, |remote| remote.changed_at)
+                    .max(local_at.get(&id).copied().unwrap_or(0));
+                store.put(&id, &encode(&merged, at, device))?;
+                let written = digest(&merged);
+                set_synced(secrets, store_name, &id, Some(&written))?;
+                note_seen(secrets, &id, Some((&written, at)))?;
+                set_pending(secrets, store_name, &id, false)?;
+                outcome.applied += 1;
+                outcome.uploaded += 1;
+            }
+            Step::DeleteHere => {
+                set_pending(secrets, store_name, &id, true)?;
+                apply(db, secrets, &id, None)?;
+                set_synced(secrets, store_name, &id, None)?;
+                note_seen(secrets, &id, None)?;
+                set_pending(secrets, store_name, &id, false)?;
+                outcome.deleted_here += 1;
+            }
+            Step::DeleteRemote => {
+                store.delete(&id)?;
+                set_synced(secrets, store_name, &id, None)?;
+                outcome.deleted_remote += 1;
+            }
+        }
+    }
+    if !has_meta {
+        store.put(META_ID, &encode(&json!({}), now, device))?;
+    }
+    // A service from another device just arrived, so the untouched seed is a
+    // duplicate the reader never asked for.
+    if applied_profile {
+        for id in &local.pristine_profiles {
+            if let Some(profile_id) = id.strip_prefix(PROFILE_PREFIX) {
+                router::delete_profile(db, secrets, profile_id)?;
+                outcome.deleted_here += 1;
+            }
+        }
+    }
+    if outcome != Outcome::default() {
+        rotate_generation(db, secrets)?;
+    }
+    Ok(outcome)
+}
+
+// ---------------------------------------------------------------------------
+// Running it
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncStatus {
+    pub enabled: bool,
+    /// `None` until the first attempt; `false` when this build cannot use
+    /// the store (no entitlement, or a platform without one yet).
+    pub available: Option<bool>,
+    pub last_synced_at: Option<i64>,
+    pub last_error: Option<String>,
+}
+
+static STATUS: Mutex<Option<SyncStatus>> = Mutex::new(None);
+static RUN_LOCK: Mutex<()> = Mutex::new(());
+static WAKE: OnceLock<Mutex<Sender<()>>> = OnceLock::new();
+
+fn is_enabled(db: &Db) -> bool {
+    db.reader()
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            params![ENABLED_SETTING],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()
+        .ok()
+        .flatten()
+        .is_none_or(|value| value != "false")
+}
+
+pub fn status(db: &Db) -> SyncStatus {
+    let mut status = STATUS
+        .lock()
+        .map(|guard| guard.clone().unwrap_or_default())
+        .unwrap_or_default();
+    status.enabled = is_enabled(db);
+    status
+}
+
+fn record_status(update: impl FnOnce(&mut SyncStatus)) {
+    if let Ok(mut guard) = STATUS.lock() {
+        update(guard.get_or_insert_with(SyncStatus::default));
+    }
+}
+
+/// One pass, if sync is on. Emits [`CHANGED_EVENT`] when it changed anything
+/// here, so open settings panes reload.
+pub fn run_once(app: &AppHandle) {
+    let db = app.state::<Db>();
+    let secrets = app.state::<Secrets>();
+    if !is_enabled(&db) {
+        // Keep noting when local edits happen, so switching sync back on
+        // later can tell a newer key here from an older one there.
+        if let Err(error) = note_local_changes(&db, &secrets) {
+            log::warn!("credential sync: could not note local changes: {error}");
+        }
+        return;
+    }
+    let device = app.state::<crate::sync::device::DeviceIdentity>();
+    let Ok(_guard) = RUN_LOCK.lock() else {
+        return;
+    };
+    let store = crate::platform::keychain::store();
+    let result = reconcile(&db, &secrets, store.as_ref(), &device.device_uuid);
+    match result {
+        Ok(outcome) => {
+            record_status(|status| {
+                status.available = Some(true);
+                status.last_synced_at = Some(chrono::Utc::now().timestamp_millis());
+                status.last_error = None;
+            });
+            if outcome != Outcome::default() {
+                log::info!(
+                    "credential sync: applied {}, uploaded {}, deleted here {}, deleted remote {}",
+                    outcome.applied,
+                    outcome.uploaded,
+                    outcome.deleted_here,
+                    outcome.deleted_remote
+                );
+            }
+            if outcome.changed_here() {
+                let _ = app.emit(CHANGED_EVENT, ());
+            }
+        }
+        Err(error) => {
+            let message = error.to_string();
+            if message.starts_with("KEYCHAIN_LOCKED") {
+                // The device is locked; the next pass after unlock will do.
+                return;
+            }
+            let unavailable = message.starts_with("KEYCHAIN_UNAVAILABLE")
+                || message.starts_with("KEYCHAIN_NOT_ON_PLATFORM");
+            if !unavailable {
+                log::warn!("credential sync failed: {message}");
+            }
+            record_status(|status| {
+                status.available = Some(!unavailable);
+                status.last_error = (!unavailable).then_some(message);
+            });
+        }
+    }
+}
+
+/// Start the background worker: a pass at launch, after every [`nudge`], and
+/// every [`INTERVAL`].
+pub fn spawn(app: AppHandle) {
+    if !crate::platform::keychain::on_this_platform() {
+        return;
+    }
+    let (sender, receiver): (Sender<()>, Receiver<()>) = mpsc::channel();
+    if WAKE.set(Mutex::new(sender)).is_err() {
+        return;
+    }
+    let _ = std::thread::Builder::new()
+        .name("credential-sync".into())
+        .spawn(move || loop {
+            run_once(&app);
+            match receiver.recv_timeout(INTERVAL) {
+                Ok(()) | Err(RecvTimeoutError::Timeout) => {
+                    // Several nudges in a burst (a save that touches profile
+                    // and key) make one pass.
+                    std::thread::sleep(Duration::from_millis(300));
+                    while receiver.try_recv().is_ok() {}
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        });
+}
+
+/// Ask for a pass soon: after a local AI-settings change, or when a window
+/// comes to the front (another device may have changed something).
+pub fn nudge() {
+    if let Some(sender) = WAKE.get().and_then(|sender| sender.lock().ok()) {
+        let _ = sender.send(());
+    }
+}
+
+#[tauri::command]
+pub fn ai_config_sync_status(db: tauri::State<'_, Db>) -> SyncStatus {
+    status(&db)
+}
+
+#[tauri::command]
+pub fn ai_config_sync_set_enabled(
+    enabled: bool,
+    db: tauri::State<'_, Db>,
+    secrets: tauri::State<'_, Secrets>,
+) -> AppResult<()> {
+    db.conn
+        .lock()
+        .map_err(|e| AppError::Other(e.to_string()))?
+        .execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![ENABLED_SETTING, if enabled { "true" } else { "false" }],
+        )?;
+    // Turning it back on later is then a fresh join: nothing is deleted,
+    // and where both sides have a version the later edit wins.
+    let _guard = RUN_LOCK
+        .lock()
+        .map_err(|e| AppError::Other(e.to_string()))?;
+    forget_synced(&secrets, None)?;
+    if enabled {
+        nudge();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn ai_config_sync_now() {
+    nudge();
+}
+
+#[cfg(test)]
+mod tests;

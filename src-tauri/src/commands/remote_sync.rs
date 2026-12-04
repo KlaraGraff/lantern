@@ -39,8 +39,9 @@ use crate::sync::migration;
 use crate::sync::remote::relay;
 use crate::sync::remote::runner::{self, RemoteStatus, RemoteSyncHandle, RunnerConfig};
 use crate::sync::remote::store::{Expect, RemoteError, RemoteStore};
-use crate::sync::remote::transfer::{PassReport, RelayConfig, Transfer, TransferConfig};
+use crate::sync::remote::transfer::{AlsoOwned, PassReport, RelayConfig, Transfer, TransferConfig};
 use crate::sync::remote::webdav::{WebDavConfig, WebDavStore};
+use crate::sync::transfer;
 use crate::sync::writer::SyncWriter;
 use crate::LocalDir;
 
@@ -221,7 +222,11 @@ pub fn start(app: &AppHandle, take_over: bool) -> AppResult<()> {
         // Desktop: every book comes down. On-demand books are package 10.
         download_books: true,
         upload_books: true,
-        also_owned: None,
+        // Wiring convention (package 12): an export imported here is
+        // published as `logs/<derived id>.snapshot.json`, written only by
+        // this device, so it goes up like this device's own files. Read
+        // each time: an import made while the transfer runs counts at once.
+        also_owned: Some(imports_owned_by(&local_dir)),
         relay: (mode == DriveMode::AlongsideIcloud).then(|| RelayConfig {
             name: crate::sync::peers::device_name(),
             platform: crate::sync::peers::current_platform().to_string(),
@@ -259,6 +264,15 @@ pub fn start(app: &AppHandle, take_over: bool) -> AppResult<()> {
     })));
     log::info!("remote sync: transfer started ({mode:?})");
     Ok(())
+}
+
+/// The import snapshots this device published ([`transfer::owned_import_peers`]).
+fn imports_owned_by(local_dir: &Path) -> AlsoOwned {
+    let local_dir = local_dir.to_path_buf();
+    AlsoOwned(Arc::new(move |id: &Uuid| {
+        let id = id.to_string();
+        transfer::owned_import_peers(&local_dir).iter().any(|peer| peer.eq_ignore_ascii_case(&id))
+    }))
 }
 
 /// Stop the transfer, if running, and forget the publish hook.
@@ -638,6 +652,18 @@ pub async fn remote_sync_disable(
             let manifest = format!("devices/{}.json", device.device_uuid);
             if let Err(e) = store.delete(&manifest, Expect::Any).await {
                 log::warn!("remote sync: could not remove this device from the drive: {}", e.code());
+            }
+            // The imports this device published go with it, as on iCloud
+            // (`sync_disable` removes the local copies): nobody else would
+            // ever clean them up.
+            for peer in transfer::owned_import_peers(&local.0) {
+                if crate::sync::validation::validate_peer_device(&peer).is_err() {
+                    continue;
+                }
+                let snapshot = format!("logs/{peer}.snapshot.json");
+                if let Err(e) = store.delete(&snapshot, Expect::Any).await {
+                    log::warn!("remote sync: could not remove an imported export from the drive: {}", e.code());
+                }
             }
         }
     }

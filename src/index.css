@@ -217,13 +217,20 @@
 }
 
 /* The library window moves its traffic lights down into the floating rail
-   (`trafficLightPosition` in tauri.conf.json; the numbers and why they are
-   shared live in services/window-chrome.ts). Its top row grows to match, and
-   the reader, when it runs in this window, keeps clear of the lower buttons.
-   A standalone reader window keeps the defaults above. */
+   (commands/traffic_lights.rs; the numbers and why they are shared live in
+   services/window-chrome.ts). Its top row grows to match, and the reader, when
+   it runs in this window, keeps clear of the lower buttons. A standalone
+   reader window keeps the defaults above.
+
+   Unlike the fixed reserve above, these two rows zoom: their buttons grow with
+   the page, and a row held at 52 screen px cut the top off a 36 px capsule from
+   125% up. `max()` keeps each at least its 100% height in screen px (the
+   lights need that much below 100%) and lets it grow with the page above; the
+   lights move down with the row's middle (`mainWindowTrafficLights`). The
+   left clearance only makes room for the lights, so it stays fixed. */
 :root[data-window="main"] {
-  --spacing-titlebar: calc(52px / var(--app-zoom, 1));
-  --spacing-titlebar-slim: calc(40px / var(--app-zoom, 1));
+  --spacing-titlebar: max(calc(52px / var(--app-zoom, 1)), 52px);
+  --spacing-titlebar-slim: max(calc(40px / var(--app-zoom, 1)), 40px);
   --spacing-lights-clear: calc(92px / var(--app-zoom, 1));
 }
 

@@ -8,8 +8,8 @@ The database uses SQLite `secure_delete=ON` with `journal_mode=DELETE`, avoiding
 
 ### The Retired v1.4 Vault
 
-Lantern no longer talks to the operating-system credential store at all — not at startup, not
-during AI use, and not through any user-visible action. Two inherited import paths were removed
+Lantern no longer reads credentials from the operating-system credential store at startup or
+during AI use; the only keychain traffic is the sync channel described below. Two inherited import paths were removed
 in v2.6.0: the v1.4 AES-GCM vault, whose master key lived in the Keychain under the pre-fork
 service id `com.ryoyamada.quill`, and a still older layout that kept one Keychain item per
 credential. With them went the `aes-gcm`, `zeroize`, `keyring`, and `security-framework`
@@ -22,7 +22,11 @@ is still there, and Lantern simply stops looking. If a very old install still ha
 credential, the fix is to re-enter the API key in AI settings, the same as setting one up for
 the first time.
 
-Credential sync is not implemented. In particular, credentials are not placed in the iCloud event log or snapshot. Encrypted credential sync would require a stable signed application identity and a formally provisioned iCloud Keychain access group. macOS release signing depends on the certificate and tag branch in the workflow; a successful Developer ID build alone does not provision credential sync, and ad-hoc builds do not provide that stable identity. Verify signing and notarization for the specific release using the [macOS distribution guide](macos-distribution.md), rather than assuming every version shares the same signing status.
+### Syncing Credentials Across Devices
+
+AI services, with their API keys, sync between a reader's own devices through iCloud Keychain on Apple platforms (`src-tauri/src/credential_sync.rs`; design in [credential-sync](../impls/credential-sync.md)). Each service is one synchronizable generic-password item in the data protection keychain, so Apple encrypts it end to end and no Lantern server exists to see it. Locally the keys stay in `secrets.db`; the keychain is the channel, not the store. OAuth tokens never sync, and nothing credential-bearing enters the iCloud event log, snapshots, library backups, or exports.
+
+Keychain sync needs a stable signed identity with a keychain access group. The iPhone build has one through its App Store provisioning profile. A Mac build needs an embedded Developer ID provisioning profile; ad-hoc and development builds get `errSecMissingEntitlement`, report sync as unavailable, and keep everything local. Verify signing for the specific release using the [macOS distribution guide](macos-distribution.md), rather than assuming every version shares the same signing status.
 
 ## MCP Data Access
 
