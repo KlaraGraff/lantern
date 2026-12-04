@@ -331,6 +331,9 @@ fn an_edit_here_beats_an_older_version_there() {
     phone.sync(&store);
 
     phone.set_setting("tts_model", "two");
+    // Later by the clock: two edits in the same millisecond tie, and a tie
+    // goes to the device id, which is random here (flaky one run in two).
+    std::thread::sleep(std::time::Duration::from_millis(5));
     mac.set_setting("tts_model", "three");
     phone.sync(&store);
     mac.sync(&store);
