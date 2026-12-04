@@ -76,7 +76,9 @@ fn release_page_url(version: &str) -> String {
 /// newer: a check that cannot tell stays quiet.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 fn is_newer(offered: &str, running: &str) -> bool {
-    fn parse(v: &str) -> Option<((u64, u64, u64), Option<&str>)> {
+    /// The numeric core and the pre-release suffix, if any.
+    type Parsed<'a> = ((u64, u64, u64), Option<&'a str>);
+    fn parse(v: &str) -> Option<Parsed<'_>> {
         let v = v.trim().trim_start_matches('v');
         let (core, pre) = match v.split_once('-') {
             Some((core, pre)) => (core, Some(pre)),
