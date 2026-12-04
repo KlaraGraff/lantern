@@ -196,10 +196,14 @@ install_guard() { # repo — root-owned hook files; jobs read them fresh each ti
   dir=$(dir_of "$1")
   guard="$LIBEXEC/guard-$(slug "$1").sh"
   sudo mkdir -p "$LIBEXEC"
-  sed "s|__REPO__|$1|" "$HERE/guard.sh" | sudo tee "$guard" >/dev/null
-  sudo install -m 755 -o root -g wheel "$HERE/release.sh" "$LIBEXEC/release.sh"
-  sudo chown root:wheel "$guard"
-  sudo chmod 755 "$guard"
+  # Replace by rename, never in place: bash reads a script as it runs, and
+  # guards from jobs that are waiting right now still have the old file open.
+  sed "s|__REPO__|$1|" "$HERE/guard.sh" | sudo tee "$guard.new" >/dev/null
+  sudo cp "$HERE/release.sh" "$LIBEXEC/release.sh.new"
+  sudo chown root:wheel "$guard.new" "$LIBEXEC/release.sh.new"
+  sudo chmod 755 "$guard.new" "$LIBEXEC/release.sh.new"
+  sudo mv -f "$guard.new" "$guard"
+  sudo mv -f "$LIBEXEC/release.sh.new" "$LIBEXEC/release.sh"
   sudo -u "$CI_USER" touch "$dir/.env"
   sudo -u "$CI_USER" sed -i '' '/^ACTIONS_RUNNER_HOOK_JOB_/d' "$dir/.env"
   printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=%s\nACTIONS_RUNNER_HOOK_JOB_COMPLETED=%s\n' "$guard" "$LIBEXEC/release.sh" |
