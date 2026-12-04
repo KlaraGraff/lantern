@@ -10,8 +10,6 @@ name: E2E window zoom
 # picture. Screenshots, the report and the log lines go up as the
 # `e2e-window-zoom-macos` artifact and, base64, into the log.
 #
-# It runs in its own login session on the runner, so on the self-hosted Mac it
-# never touches the screen of the person using that Mac.
 on:
   workflow_dispatch:
   workflow_call:
@@ -36,10 +34,11 @@ concurrency:
 
 jobs:
   macos:
-    # maple's Mac (self-hosted, label lantern-mac) when the repo variable
-    # MAC_RUNNER is `self`; fork PRs and MAC_RUNNER unset use macos-latest.
-    # See docs/guide/mac-runner.md.
-    runs-on: ${{ fromJSON(vars.MAC_RUNNER == 'self' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","macOS","ARM64","lantern-mac"]' || '"macos-latest"') }}
+    # GitHub's Mac, not the self-hosted one: that runner works in a background
+    # fast-user-switching session where WKWebView may not draw (the dock-morph
+    # check went blank and timed out there). Move it to the MAC_RUNNER switch
+    # once that is settled; see docs/guide/mac-runner.md.
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
