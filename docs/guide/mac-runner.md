@@ -5,19 +5,26 @@ so they no longer wait in the queue for GitHub's own Macs (p75 31 minutes,
 some never started). It is not shared: nothing outside this repository can
 send it work, and pull requests from forks never reach it.
 
-## Status: Lantern's checks run on GitHub's Mac (2026-12-04)
+## Status: build lane on the Mac, window checks on GitHub's (2026-12-04)
 
-All of this repository's macOS checks currently go to GitHub's `macos-latest`:
-every `route` job is given `want: hosted`. Lantern is public, so GitHub's Macs
-are free and run jobs side by side, while maple's Mac runs one exclusive job
-at a time for three repositories. On 2026-12-04 that left about thirty Lantern
-runs queued for most of a day, and jobs were cancelled after waiting past
-their own timeout. The Mac is left to the two private repositories, which
-would pay for GitHub's. Only `mac-runner-selftest` and the health probe still
-run on the Mac. What GitHub cannot do (L3 in the verification rules) goes to
-the Mac by hand, through `mac-ci-turn`. To send a workflow back to the Mac,
-give its `route` job `want: ${{ vars.MAC_RUNNER }}`; the rest of this page
-describes how that route behaves.
+Lantern's macOS checks are split by whether they open a window:
+
+- **No window** (`https-tls`, `cover-decode`, `icons-check`,
+  `e2e-backup-restore`): maple's Mac, build lane. Their `route` job passes
+  `want: ${{ vars.MAC_RUNNER }}` and `label: lantern-mac-build`, so they run
+  beside one window job of any repository, on half the cores.
+- **A window or the simulator** (the `e2e-*` window checks, `e2e-ios-sim`):
+  GitHub's `macos-latest`, with `want: hosted`. In the Mac CI account's
+  background session the window does not paint (see below), and the Mac's one
+  window place is left to the other repositories.
+
+History, same day: with one exclusive job at a time for three repositories
+about thirty Lantern runs queued on the Mac for most of a day, so at 14:30
+everything went to GitHub's Macs. Those take five macOS jobs at a time for the
+whole account, and by 18:55 pull requests had waited over two hours; the Mac
+had its two lanes by then, so the windowless checks came back. What GitHub
+cannot do (L3 in the verification rules) goes to the Mac by hand, through
+`mac-ci-turn`.
 
 ## How a job decides where to run
 

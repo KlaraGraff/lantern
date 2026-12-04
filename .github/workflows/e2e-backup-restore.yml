@@ -33,14 +33,16 @@ jobs:
   # Where the macOS job runs: maple's Mac when the switch below is `self` and
   # the Mac's last health probe passed, GitHub's macos-latest otherwise (always
   # for fork pull requests). See mac-route.yml and docs/guide/mac-runner.md.
-  # Lantern is a public repository, so GitHub's Mac costs nothing and runs jobs
-  # side by side; maple's Mac is left to the private repositories that share it
-  # (maple's call, 2026-12-04, after a day-long queue; docs/guide/mac-runner.md).
-  # To use the Mac again, pass `want: ${{ vars.MAC_RUNNER }}` here.
+  # This job opens no window, so it goes to the Mac's build lane
+  # (`lantern-mac-build`), which runs beside one window job: GitHub's Macs take
+  # five jobs at a time for the whole account and pull requests waited over two
+  # hours there (maple's call, 2026-12-04 18:55; docs/guide/mac-runner.md).
+  # `want: hosted` sends it back to GitHub's.
   route:
     uses: ./.github/workflows/mac-route.yml
     with:
-      want: hosted
+      want: ${{ vars.MAC_RUNNER }}
+      label: lantern-mac-build
 
   e2e:
     needs: route
