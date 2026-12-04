@@ -473,7 +473,8 @@ async function closeWithBack(what = "") {
   }
   (report.notes.backTrace ??= []).push({ what, trace });
   const last = trace.at(-1);
-  if (before.path.startsWith("/reader/") && trace.length === 2 && last.path !== before.path) {
+  const layerWasOpen = before.layers.some((l) => !l.endsWith("(hidden)"));
+  if (layerWasOpen && before.path.startsWith("/reader/") && trace.length === 2 && last.path !== before.path) {
     check(`one back press closes ${what} without leaving the reader`, false, trace);
   }
   if (last.layers.some((l) => !l.endsWith("(hidden)"))) throw new Error(`a layer stayed open after two back presses: ${JSON.stringify(trace)}`);
