@@ -784,13 +784,16 @@ pub fn sync_compact(
 pub async fn sync_remove_peer(
     app: AppHandle,
     device_uuid: String,
+    // Cloud drive only: the user confirmed removing a device whose data is
+    // too large to read here (it can never reach this library).
+    delete_unreadable: Option<bool>,
     local: State<'_, LocalDir>,
     device: State<'_, DeviceIdentity>,
 ) -> AppResult<()> {
     // On a cloud-drive device the files also go from the drive, in the
     // transfer's own order.
     if sync::migration::is_webdav(&local.0) {
-        return super::remote_sync::remove_peer(&app, &device_uuid).await;
+        return super::remote_sync::remove_peer(&app, &device_uuid, delete_unreadable.unwrap_or(false)).await;
     }
     let shared_dir = sync::migration::recorded_usable_sync_dir(&local.0)
         .ok_or_else(|| AppError::Other("SYNC_FOLDER_NOT_CONFIGURED".into()))?;
