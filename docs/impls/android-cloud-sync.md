@@ -36,7 +36,7 @@ the transfer (`sync/remote/`) and the sign-in screen are the shared ones
   (wiring convention: remove the local file only, never queue a remote delete); no button yet.
 - A `.lantern` file opened from another app ("Open with") is not received: it has no reliable MIME
   type, and an `application/octet-stream` filter would put Lantern on every unknown file.
-- TXT / Markdown / HTML books that arrive without their file are prepared when first opened; their
-  preparation waits for the download like the reader does.
+- Not yet checked: a TXT / Markdown / HTML book that arrives without its file (its preparation
+  reads the source). The emulator check uses EPUB.
 - Android may stop a backgrounded app before the pass on going to the back finishes on a slow
   connection; the next start sends what is left (the outbox and the log are durable).

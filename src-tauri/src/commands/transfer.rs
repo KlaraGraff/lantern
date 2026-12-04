@@ -224,7 +224,7 @@ pub fn transfer_import(
             device: &device.device_uuid,
             shared_dir: shared.as_deref(),
         },
-        &file,
+        file,
     )?;
     if let Some(engine) = sync_state.engine_snapshot()? {
         if let Err(e) = engine.tick(&db) {
