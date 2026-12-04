@@ -112,7 +112,9 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
       - name: Build the .app bundle
-        run: npx tauri build --debug --bundles app
+        # No updater archive: it needs the release signing key, and this check
+        # only looks at the .app.
+        run: npx tauri build --debug --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
       - name: The bundle holds our .icns
         run: |
           set -euo pipefail
