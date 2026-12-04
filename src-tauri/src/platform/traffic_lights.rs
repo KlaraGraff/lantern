@@ -99,7 +99,13 @@ mod mac {
         NSWindowDidExitFullScreenNotification, NSWindowDidResignKeyNotification,
         NSWindowDidResizeNotification, NSWindowStyleMask, NSWindowWillCloseNotification,
     };
-    use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSObjectProtocol, NSOperationQueue};
+    use objc2_foundation::{
+        NSNotification, NSNotificationCenter, NSNotificationName, NSObjectProtocol, NSOperationQueue, NSPoint, NSRect,
+    };
+
+    /// How far the title-bar view reaches below the lights' middle: half a
+    /// button and 2 pt, the depth tao gave it for the same spot.
+    const LIGHTS_BELOW_MIDDLE: f64 = 9.0;
 
     struct Placement {
         position: Cell<(f64, f64)>,
@@ -111,14 +117,16 @@ mod mac {
         moves: Cell<(std::time::Instant, u32)>,
         /// Set by `note_move` when the frame watchers are fighting AppKit.
         frame_watch_off: Cell<bool>,
-        /// The buttons' height above the bottom of the title-bar view and the
-        /// gap from one button's left edge to the next, as AppKit first laid
-        /// them out in a visible window (a hidden one may not have been laid
-        /// out yet). Read once and then held: a resize can lay them out again
-        /// at a different height inside the view (seen as a steady 23 pt too
-        /// high after a scripted resize), and moving only the view would
-        /// carry that error into every later zoom.
-        button_layout: Cell<Option<(f64, f64)>>,
+        /// Each button's left edge as AppKit last laid it out, in its own
+        /// superview, and where we last put it. A frame that is not where we
+        /// put it is AppKit's, so it is read as the new natural spot; the gaps
+        /// between buttons come from these and are never measured off a frame
+        /// we moved. AppKit lays the buttons out one at a time, and its first
+        /// layout of a just-shown window is provisional (16 pt apart instead
+        /// of 23 on macOS 26), so neither one reading held for good nor a
+        /// reading of whatever the frames say right now can be trusted.
+        natural_x: Cell<[f64; 3]>,
+        placed: Cell<[Option<NSPoint>; 3]>,
     }
 
     thread_local! {
@@ -143,18 +151,20 @@ mod mac {
             observers: RefCell::new(Vec::new()),
             moves: Cell::new((std::time::Instant::now(), 0)),
             frame_watch_off: Cell::new(false),
-            button_layout: Cell::new(None),
+            natural_x: Cell::new([0.0; 3]),
+            placed: Cell::new([None; 3]),
         });
         apply(window, &placement);
         observe(window, &placement);
         PLACEMENTS.with(|map| map.borrow_mut().insert(key(window), placement));
     }
 
-    /// The same layout tao uses for `trafficLightPosition`, so the launch
-    /// position is pixel-for-pixel what the config value used to give: the
-    /// title-bar view becomes `button height + y` tall and the buttons, which
-    /// sit at its bottom, come down with it; x is the close button's edge and
-    /// the other two keep AppKit's own spacing.
+    /// Put the lights' middle `y` points below the window's top edge and the
+    /// close button's left edge `x` points in, the other two at AppKit's own
+    /// gaps. Placed in window coordinates, so it does not depend on where
+    /// AppKit puts the title-bar views inside each other, which differs
+    /// between macOS versions (on macOS 26 the same view offsets that put the
+    /// lights level on macOS 27 left them 10 pt high).
     fn apply(window: &NSWindow, placement: &Placement) {
         // In full screen the buttons live in the menu-bar strip AppKit slides
         // down; they are its to place. Leaving full screen re-applies.
@@ -172,11 +182,15 @@ mod mac {
         ];
         let mut moved = false;
         if let [Some(close), Some(miniaturize), Some(zoom)] = &buttons {
+            let buttons = [close, miniaturize, zoom];
             // SAFETY: plain view-hierarchy reads on the main thread.
-            let container = unsafe { close.superview().and_then(|view| view.superview()) };
-            if let Some(container) = container {
-                let close_rect = close.frame();
-                let height = close_rect.size.height + y;
+            let holder = unsafe { close.superview() };
+            let container = holder.as_ref().and_then(|view| unsafe { view.superview() });
+            if let (Some(holder), Some(container)) = (holder, container) {
+                let button_height = close.frame().size.height;
+                // The title-bar view has to reach below the buttons or it
+                // clips them: as deep as tao made it for the same spot.
+                let height = y + button_height / 2.0 + LIGHTS_BELOW_MIDDLE;
                 let mut rect = container.frame();
                 // The view's own parent, not the window frame: the two agree
                 // in a normal window, and the parent is what `rect` is in.
@@ -195,34 +209,34 @@ mod mac {
                     moved = true;
                 }
 
-                // The button height and the gap between buttons are AppKit's,
-                // read once and then held: AppKit lays the buttons out again
-                // one at a time (on resize, leaving full screen, key changes),
-                // so a reading taken in the middle of that sees one button
-                // moved and another not, and a gap measured then is wrong —
-                // the buttons came out bunched up 16 pt apart instead of 23.
-                let (button_y, spacing) = match placement.button_layout.get() {
-                    Some(held) => held,
-                    None => {
-                        let layout = (close_rect.origin.y, miniaturize.frame().origin.x - close_rect.origin.x);
-                        // Until the window has been on screen, use AppKit's
-                        // layout without holding one that is not laid out yet.
-                        if window.isVisible() {
-                            placement.button_layout.set(Some(layout));
-                        }
-                        layout
-                    }
-                };
-                for (index, button) in [close, miniaturize, zoom].into_iter().enumerate() {
-                    let mut origin = button.frame().origin;
-                    let target_x = x + index as f64 * spacing;
-                    if !near(origin.x, target_x) || !near(origin.y, button_y) {
-                        origin.x = target_x;
-                        origin.y = button_y;
-                        button.setFrameOrigin(origin);
-                        moved = true;
+                let mut natural = placement.natural_x.get();
+                let mut placed = placement.placed.get();
+                for (index, button) in buttons.iter().enumerate() {
+                    let origin = button.frame().origin;
+                    let ours = placed[index].is_some_and(|spot| near(spot.x, origin.x) && near(spot.y, origin.y));
+                    if !ours {
+                        natural[index] = origin.x;
                     }
                 }
+                placement.natural_x.set(natural);
+
+                // The window's own coordinates run up from its bottom edge.
+                let window_height = window.frame().size.height;
+                for (index, button) in buttons.iter().enumerate() {
+                    let size = button.frame().size;
+                    let in_window = NSRect::new(
+                        NSPoint::new(x + natural[index] - natural[0], window_height - y - size.height / 2.0),
+                        size,
+                    );
+                    let target = holder.convertRect_fromView(in_window, None).origin;
+                    let origin = button.frame().origin;
+                    if !near(origin.x, target.x) || !near(origin.y, target.y) {
+                        button.setFrameOrigin(target);
+                        moved = true;
+                    }
+                    placed[index] = Some(target);
+                }
+                placement.placed.set(placed);
             }
         }
         if moved {

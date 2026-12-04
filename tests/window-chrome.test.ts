@@ -51,13 +51,13 @@ test("the top row's screen height follows the zoom above 100% and holds below it
 test("the lights stay level with the top row's middle at every zoom step", () => {
   assert.deepEqual(mainWindowTrafficLights(1), MAIN_WINDOW_TRAFFIC_LIGHTS);
   assert.deepEqual(mainWindowTrafficLights(0.8), MAIN_WINDOW_TRAFFIC_LIGHTS);
-  const offset = MAIN_WINDOW_TRAFFIC_LIGHTS.y - MAIN_WINDOW_TITLEBAR_PX / 2;
+  assert.equal(MAIN_WINDOW_TRAFFIC_LIGHTS.y, MAIN_WINDOW_TITLEBAR_PX / 2);
   for (const percent of [80, 90, 100, 110, 125, 150, 175, 200]) {
     const zoom = percent / 100;
     const lights = mainWindowTrafficLights(zoom);
     assert.equal(lights.x, MAIN_WINDOW_TRAFFIC_LIGHTS.x, `x moved at ${percent}%`);
     const middle = mainWindowTitlebarScreenPx(zoom) / 2;
-    assert.ok(Math.abs(lights.y - offset - middle) <= 0.5, `off the row's middle at ${percent}%`);
+    assert.ok(Math.abs(lights.y - middle) <= 0.5, `off the row's middle at ${percent}%`);
     assert.ok(lights.y <= 200, "beyond what the Rust command accepts");
   }
 });

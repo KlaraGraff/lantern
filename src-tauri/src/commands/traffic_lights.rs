@@ -21,10 +21,10 @@
 //! view that holds them, so the placement watches those frames and re-applies
 //! itself the moment one moves, before the window draws.
 
-/// Launch position, in window points: x is the close button's left edge,
-/// y the height of the strip the buttons sit at the bottom of.
+/// Launch position, in points from the window's top-left corner: x is the
+/// close button's left edge, y the buttons' middle.
 pub const DEFAULT_X: f64 = 16.0;
-pub const DEFAULT_Y: f64 = 28.0;
+pub const DEFAULT_Y: f64 = 26.0;
 
 /// The only window whose lights move. A standalone reader window keeps the
 /// system's own placement (see `window-chrome.ts`).

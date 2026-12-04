@@ -27,12 +27,13 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
  * only make room for the lights (the left clearance, the rail inset) divide
  * `--app-zoom` back out and stay the same number of screen pixels.
  */
-// Measured on the macOS 26 runner (e2e-window-chrome.yml): x is the close
-// button's left edge, and the buttons' centre lands about 1.5 px above y.
-// x 16 centres the 60 px group in the 76 px rail card that starts 8 px in;
-// y 28 puts the centre at ~26, the middle of the 52 px top row, level with
-// the page's top-row buttons.
-export const MAIN_WINDOW_TRAFFIC_LIGHTS = { x: 16, y: 28 } as const;
+// x is the close button's left edge and y the buttons' middle, both in points
+// from the window's top-left corner. x 16 centres the 60 px group in the 76 px
+// rail card that starts 8 px in; y 26 is the middle of the 52 px top row,
+// level with the page's top-row buttons. commands/traffic_lights.rs places
+// them in window coordinates, so the same numbers hold on every macOS version
+// (the window check reads them back: e2e-window-zoom.yml).
+export const MAIN_WINDOW_TRAFFIC_LIGHTS = { x: 16, y: 26 } as const;
 
 /**
  * How far a page that has no rail (the reader, a book's page, review) keeps
@@ -57,12 +58,10 @@ export function mainWindowTitlebarScreenPx(zoom: number): number {
 
 /**
  * Where the lights go at a zoom factor: x never moves (the left clearance is
- * fixed in screen px), and y keeps their middle on the row's middle — the row
- * grows downward, so the lights come down by half of what it gained.
+ * fixed in screen px), and their middle is the row's middle.
  */
 export function mainWindowTrafficLights(zoom: number): { x: number; y: number } {
-  const grown = mainWindowTitlebarScreenPx(zoom) - MAIN_WINDOW_TITLEBAR_PX;
-  return { x: MAIN_WINDOW_TRAFFIC_LIGHTS.x, y: MAIN_WINDOW_TRAFFIC_LIGHTS.y + Math.round(grown / 2) };
+  return { x: MAIN_WINDOW_TRAFFIC_LIGHTS.x, y: Math.round(mainWindowTitlebarScreenPx(zoom) / 2) };
 }
 
 /** Tag the root with this window's role so index.css can pick its chrome. */
