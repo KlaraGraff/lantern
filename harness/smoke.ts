@@ -121,7 +121,7 @@ export interface SmokeReport {
   durationMs: number;
   errorBoundary: string | null;
   readerRendered: boolean;
-  mode: "route-sweep" | "reader-visible" | "settings-hints";
+  mode: "route-sweep" | "reader-visible" | "settings-hints" | "contrast";
   coverageGaps: CoverageGap[];
   readerEvidence?: ReaderEvidence;
   notes: string[];
