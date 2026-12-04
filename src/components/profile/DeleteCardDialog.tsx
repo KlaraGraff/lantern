@@ -91,7 +91,7 @@ export default function DeleteCardDialog({ slotLabel, onCancel, onMoveInstead, o
             type="button"
             disabled={busy !== null}
             onClick={() => void runDelete()}
-            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-danger px-3 text-body font-medium text-white transition-colors hover:bg-danger-hover disabled:pointer-events-none disabled:opacity-50 touch:h-11 touch:px-3.5"
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-danger px-3 text-body font-medium text-on-danger transition-colors hover:bg-danger-hover disabled:pointer-events-none disabled:opacity-50 touch:h-11 touch:px-3.5"
           >
             {busy === "delete" && <Loader2 size={14} className="animate-spin" />}
             {t("common.delete")}

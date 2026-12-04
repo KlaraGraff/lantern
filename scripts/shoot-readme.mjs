@@ -62,6 +62,8 @@ const SHOTS = [
   // 这一页的意思正是「左边改、右边看」，所以窗口必须过那条线。
   { name: "modules", scene: "cards", size: [1360, 940] },
   { name: "pregloss", scene: "pregloss", size: [1280, 900] },
+  // 需要 harness/books/xi-you-ji.epub（Release test-assets-v1 的 zh-novel.epub）。
+  { name: "weave", scene: "weave", size: [1280, 900] },
   { name: "review-board", scene: "reviewBoard", size: [1280, 900] },
   { name: "flashcard", scene: "flashcard", size: [1280, 900] },
   { name: "book-open", scene: "bookOpen", size: [1280, 900] },

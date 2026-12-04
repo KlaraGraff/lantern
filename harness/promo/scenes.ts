@@ -728,6 +728,10 @@ const ACTIONS: Record<string, () => Promise<void>> = {
     await settle();
   },
 
+  async weave() {
+    await waitForMarks();
+  },
+
   async pregloss() {
     await waitForMarks();
   },

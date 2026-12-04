@@ -127,7 +127,7 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
             data-haptic="light"
             onClick={onImport}
             aria-label={t("home.import")}
-            className="flex size-10 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent text-body font-semibold text-white shadow-sm transition-colors duration-[var(--motion-instant)] hover:bg-accent-hover md:size-auto md:h-9 md:px-4"
+            className="flex size-10 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent text-body font-semibold text-on-accent shadow-sm transition-colors duration-[var(--motion-instant)] hover:bg-accent-hover md:size-auto md:h-9 md:px-4"
           >
             <Plus size={14} strokeWidth={2.4} className="size-[18px] md:size-[14px]" />
             <span className="hidden md:inline">{t("home.import")}</span>
@@ -277,7 +277,7 @@ function ContinueCard({ book, now }: { book: Book; now: Date }) {
           className="hidden w-[320px] shrink-0 flex-col gap-2 border-l border-border-light bg-bg-page px-5 py-5 md:flex"
         >
           <div className="flex items-center gap-1.5 text-caption font-semibold tracking-[0.06em] text-text-muted">
-            <Sparkles size={12} className="text-accent" />
+            <Sparkles size={12} className="text-accent-text" />
             {t("home.continue.chapterLabel")}
           </div>
           <p className="line-clamp-2 font-serif text-callout leading-snug text-text-primary">{chapterWords.chapter}</p>
