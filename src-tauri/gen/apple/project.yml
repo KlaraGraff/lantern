@@ -30,6 +30,12 @@ targets:
     sources:
       - path: Sources
       - path: Assets.xcassets
+      # The layered icon (Icon Composer). Xcode 26 uses it instead of the
+      # AppIcon set above, which stays for older Xcode; the names must match.
+      # The same document the Mac app ships compiled (src-tauri/icons).
+      - path: ../../icons/AppIcon.icon
+        type: file
+        buildPhase: resources
       # The Rust staticlib is linked via `dependencies: framework: libapp.a`
       # plus LIBRARY_SEARCH_PATHS below — it must never be a build-phase
       # member, or xcodegen lists whatever .a files exist at generation time
