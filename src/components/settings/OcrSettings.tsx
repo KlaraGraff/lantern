@@ -16,7 +16,6 @@ import { formatOcrBytes, type OcrAssetItem, type OcrPackageStatus } from "../../
 import { COPIED_FEEDBACK_MS } from "../../utils/clipboard";
 import Button from "../ui/Button";
 import ConfirmDialog from "./ConfirmDialog";
-import { ROW_CONTROL_WIDTH } from "./types";
 
 type Translate = ReturnType<typeof useTranslation>["t"];
 
@@ -75,14 +74,14 @@ export default function OcrSettings() {
     const status = packageState.status;
     if (packageState.loading || packageState.action) {
       return (
-        <div className={`${ROW_CONTROL_WIDTH} flex justify-end`}>
+        <div className="flex justify-end">
           <Loader2 size={16} className="animate-spin text-text-muted" aria-label={t("ocr.common.working")} />
         </div>
       );
     }
     if (!status || status.state === "not_installed" || status.state === "failed") {
       return (
-        <div className={`${ROW_CONTROL_WIDTH} flex justify-end`}>
+        <div className="flex justify-end">
           <Button
             ref={downloadButtonRef}
             size="sm"
@@ -96,7 +95,7 @@ export default function OcrSettings() {
     }
     if (status.state === "downloading") {
       return (
-        <div className={`${ROW_CONTROL_WIDTH} flex justify-end`}>
+        <div className="flex justify-end">
           <Button variant="secondary" size="sm" onClick={() => runPackageAction(packageState.cancel)}>
             {t("ocr.actions.cancelDownload")}
           </Button>
@@ -105,7 +104,7 @@ export default function OcrSettings() {
     }
     if (status.state === "installed") {
       return (
-        <div className={`${ROW_CONTROL_WIDTH} flex justify-end`}>
+        <div className="flex justify-end">
           <Button variant="secondary" size="sm" onClick={() => setConfirmUninstall(true)}>
             <Trash2 size={14} />
             {t("ocr.actions.uninstall")}
@@ -113,13 +112,13 @@ export default function OcrSettings() {
         </div>
       );
     }
-    return <div className={ROW_CONTROL_WIDTH} />;
+    return null;
   };
 
   return (
     <div className="mx-auto w-full max-w-[620px] pb-10">
       <section aria-labelledby="ocr-package-title">
-        <div className="settings-row flex min-h-[73px] items-center justify-between gap-4 border-b border-border-light py-2">
+        <div className="settings-row flex min-h-[62px] items-center justify-between gap-4 py-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               {packageState.status?.state === "installed" ? (
@@ -148,7 +147,7 @@ export default function OcrSettings() {
         </div>
 
         {packageState.status?.state === "downloading" && (
-          <div className="border-b border-border-light py-3">
+          <div className="py-3">
             <div className="h-1.5 overflow-hidden rounded-full bg-bg-muted">
               <div
                 className={`h-full bg-accent transition-[width] duration-200 ${progress === null ? "w-[18%] animate-pulse" : ""}`}
@@ -159,7 +158,7 @@ export default function OcrSettings() {
         )}
 
         {packageError && (
-          <div className="border-b border-border-light py-3">
+          <div className="py-3">
             <div className="flex items-start justify-between gap-3 rounded-md bg-danger-bg px-3 py-2.5">
               <div className="min-w-0">
                 <p className="text-caption font-medium text-danger-text">{t("ocr.package.errorTitle")}</p>
@@ -186,25 +185,20 @@ export default function OcrSettings() {
         )}
       </section>
 
-      <section aria-labelledby="ocr-storage-title" className="pt-5">
-        <div className="flex items-end justify-between gap-4 border-b border-border-light pb-2">
-          <div>
-            <h4 id="ocr-storage-title" className="text-body font-semibold text-text-primary">
-              {t("ocr.storage.title")}
-            </h4>
-            <p className="mt-0.5 text-caption leading-4 text-text-muted">{t("ocr.storage.hint")}</p>
-          </div>
+      <section aria-labelledby="ocr-storage-title" className="settings-group">
+        <div className="settings-group-label">
+          <h4 id="ocr-storage-title">{t("ocr.storage.title")}</h4>
           <span className="shrink-0 text-caption font-medium text-text-secondary">
             {assets.loading ? t("ocr.common.loading") : formatOcrBytes(assets.overview.totalBytes)}
           </span>
         </div>
 
         {!assets.loading && assets.overview.items.length === 0 && (
-          <p className="py-5 text-center text-caption text-text-muted">{t("ocr.storage.empty")}</p>
+          <p className="settings-row py-4 text-center text-caption text-text-muted">{t("ocr.storage.empty")}</p>
         )}
 
         {assets.overview.items.map((item) => (
-          <div key={item.assetId} className="settings-row flex min-h-[62px] items-center justify-between gap-3 border-b border-border-light py-2">
+          <div key={item.assetId} className="settings-row flex min-h-[62px] items-center justify-between gap-3 py-2">
             <div className="min-w-0 flex-1">
               <p className="truncate text-body font-medium text-text-primary">{item.title}</p>
               <p className="mt-0.5 text-caption text-text-muted">
@@ -241,6 +235,8 @@ export default function OcrSettings() {
             </div>
           </div>
         ))}
+
+        <p className="settings-footnote">{t("ocr.storage.hint")}</p>
 
         {assets.errorCode && (
           <p role="alert" className="mt-3 break-all text-caption leading-4 text-danger-text">

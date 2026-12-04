@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Presence } from "../presence";
 import { PanelRightOpen } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -18,6 +18,7 @@ import {
 import type { CustomImportSource, UnsavedEditorController } from "./CustomActionEditor";
 import Toggle from "../ui/Toggle";
 import Select from "../ui/Select";
+import Segmented from "../ui/Segmented";
 import CardDesignSettings from "./CardDesignSettings";
 import DensityHelpDialog from "./DensityHelpDialog";
 import SelectionMenuSettings from "./SelectionMenuSettings";
@@ -91,18 +92,6 @@ interface ToolsSettingsProps extends SettingsProps {
   view: ToolsView;
   onPreviewChange?: (preview: ToolsPreviewState | null) => void;
   onNavigationGuardChange?: (guard: ((action: () => void) => void) | null) => void;
-}
-
-function SettingsRow({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
-  return (
-    <div className="flex min-h-[52px] w-full items-center justify-between gap-4 px-1 py-1.5">
-      <div className="min-w-0 flex-1">
-        <p className="text-body font-medium text-text-primary">{title}</p>
-        <p className="break-words text-caption leading-[17px] text-text-placeholder">{subtitle}</p>
-      </div>
-      {children}
-    </div>
-  );
 }
 
 function setWordTranslationModule(config: CardDesignConfigV1, enabled: boolean): CardDesignConfigV1 {
@@ -596,7 +585,7 @@ export default function ToolsSettings({
       )}
 
       {view === "bindings" && (
-        <div className="mx-auto w-full max-w-[620px]">
+        <div>
           <ReaderBindingsSettings
             value={readerBindings}
             config={config}
@@ -617,21 +606,16 @@ export default function ToolsSettings({
 
       {view === "cards" && (
         <div>
-          <div className="mb-4 flex items-center justify-between gap-2 border-b border-border-light">
-            <div className="flex gap-1" role="tablist">
-              {(["word", "phrase", "passage"] as LearningCardKind[]).map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  role="tab"
-                  aria-selected={cardKind === kind}
-                  onClick={() => requestNavigation(() => setCardKind(kind))}
-                  className={`h-9 border-b-2 px-3 text-caption font-medium ${cardKind === kind ? "border-accent text-accent-text" : "border-transparent text-text-muted"}`}
-                >
-                  {t(`settings.tools.cardKind.${kind}`)}
-                </button>
-              ))}
-            </div>
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <Segmented
+              label={t("settings.tools.cardKindLabel")}
+              value={cardKind}
+              onChange={(kind) => requestNavigation(() => setCardKind(kind))}
+              options={(["word", "phrase", "passage"] as LearningCardKind[]).map((kind) => ({
+                value: kind,
+                label: t(`settings.tools.cardKind.${kind}`),
+              }))}
+            />
             {!previewOpen && (
               <button
                 type="button"
@@ -675,21 +659,16 @@ export default function ToolsSettings({
 
       {view === "menu" && (
         <div>
-          <div className="mb-4 flex items-center justify-between gap-2 border-b border-border-light">
-            <div className="flex gap-1" role="tablist">
-              {(["word", "phrase", "passage"] as SelectionMenuKind[]).map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  role="tab"
-                  aria-selected={menuKind === kind}
-                  onClick={() => requestNavigation(() => setMenuKind(kind))}
-                  className={`h-9 border-b-2 px-3 text-caption font-medium ${menuKind === kind ? "border-accent text-accent-text" : "border-transparent text-text-muted"}`}
-                >
-                  {t(`settings.tools.cardKind.${kind}`)}
-                </button>
-              ))}
-            </div>
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <Segmented
+              label={t("settings.tools.cardKindLabel")}
+              value={menuKind}
+              onChange={(kind) => requestNavigation(() => setMenuKind(kind))}
+              options={(["word", "phrase", "passage"] as SelectionMenuKind[]).map((kind) => ({
+                value: kind,
+                label: t(`settings.tools.cardKind.${kind}`),
+              }))}
+            />
             {!previewOpen && (
               <button
                 type="button"
@@ -744,21 +723,20 @@ export default function ToolsSettings({
               persistLegacy("lookup_markers_never_fade", String(enabled));
             }}
             lookupRow={(
-              <SettingsRow
-                title={t("settings.tools.autoHighlightLookupWords", { defaultValue: "查词后自动标记" })}
-                subtitle={t("settings.tools.autoHighlightLookupWordsHint", {
-                  defaultValue: "查词成功后创建单词标记；手动标记始终保持独立。",
-                })}
-              >
-                <Toggle
-                  label={t("settings.tools.autoHighlightLookupWords", { defaultValue: "查词后自动标记" })}
-                  checked={autoHighlightLookupWords}
-                  onChange={(enabled) => {
-                    setAutoHighlightLookupWords(enabled);
-                    persistLegacy("auto_highlight_lookup_words", String(enabled));
-                  }}
-                />
-              </SettingsRow>
+              <Row
+                title={t("settings.tools.autoHighlightLookupWords")}
+                hint={t("settings.tools.autoHighlightLookupWordsHint")}
+                control={(
+                  <Toggle
+                    label={t("settings.tools.autoHighlightLookupWords")}
+                    checked={autoHighlightLookupWords}
+                    onChange={(enabled) => {
+                      setAutoHighlightLookupWords(enabled);
+                      persistLegacy("auto_highlight_lookup_words", String(enabled));
+                    }}
+                  />
+                )}
+              />
             )}
           />
         </div>
