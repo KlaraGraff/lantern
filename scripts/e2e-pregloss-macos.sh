@@ -62,24 +62,12 @@ sleep 1
   LANTERN_E2E_AI_URL="http://127.0.0.1:$AI_PORT" \
   cargo test --lib -- --ignored --exact --nocapture "$(e2e_ai_phase commands::pregloss::tests::e2e_pregloss_phase)")
 
-# In the Mac CI account (a background login session) the web content process
-# sometimes dies as the app starts and the window stays white. The app says
-# so on its first line of output; start it again when it does.
-for attempt in 1 2 3; do
-  HOME="$HOME_DIR" "$APP_BIN" >"$WORK/app.out" 2>&1 &
-  APP_PID=$!
-  for _ in $(seq 1 120); do
-    [ -f "$LOG" ] && grep -q "lantern start" "$LOG" && break
-    kill -0 "$APP_PID" 2>/dev/null || { cat "$WORK/app.out"; echo "e2e: the app exited"; exit 1; }
-    sleep 1
-  done
-  sleep 2
-  grep -q "web content process terminated" "$WORK/app.out" || break
-  echo "e2e: the web content process died at launch (attempt $attempt of 3)"
-  [ "$attempt" = 3 ] && break
-  kill "$APP_PID" 2>/dev/null || true
-  wait "$APP_PID" 2>/dev/null || true
-  rm -f "$LOG" # so the wait above sees the new start line
+HOME="$HOME_DIR" "$APP_BIN" >"$WORK/app.out" 2>&1 &
+APP_PID=$!
+for _ in $(seq 1 120); do
+  [ -f "$LOG" ] && grep -q "lantern start" "$LOG" && break
+  kill -0 "$APP_PID" 2>/dev/null || { cat "$WORK/app.out"; echo "e2e: the app exited"; exit 1; }
+  sleep 1
 done
 sleep 3
 osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $APP_PID) to true" ||

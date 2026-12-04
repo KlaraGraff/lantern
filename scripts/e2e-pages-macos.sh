@@ -37,24 +37,12 @@ BOOK=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[3]["title
 
 sw_vers >"$OUT/os.txt"
 LOG="$HOME_DIR/Library/Logs/$IDENTIFIER/lantern.log"
-# In the Mac CI account (a background login session) the web content process
-# sometimes dies as the app starts and the window stays white. The app says
-# so on its first line of output; start it again when it does.
-for attempt in 1 2 3; do
-  HOME="$HOME_DIR" "$APP_BIN" >"$WORK/app.out" 2>&1 &
-  PID=$!
-  for _ in $(seq 1 120); do
-    [ -f "$LOG" ] && grep -q "lantern start" "$LOG" && break
-    kill -0 "$PID" 2>/dev/null || { cat "$WORK/app.out"; exit 1; }
-    sleep 1
-  done
-  sleep 2
-  grep -q "web content process terminated" "$WORK/app.out" || break
-  echo "e2e: the web content process died at launch (attempt $attempt of 3)"
-  [ "$attempt" = 3 ] && break
-  kill "$PID" 2>/dev/null || true
-  wait "$PID" 2>/dev/null || true
-  rm -f "$LOG" # so the wait above sees the new start line
+HOME="$HOME_DIR" "$APP_BIN" >"$WORK/app.out" 2>&1 &
+PID=$!
+for _ in $(seq 1 120); do
+  [ -f "$LOG" ] && grep -q "lantern start" "$LOG" && break
+  kill -0 "$PID" 2>/dev/null || { cat "$WORK/app.out"; exit 1; }
+  sleep 1
 done
 sleep 8
 osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $PID) to true" ||

@@ -27,12 +27,16 @@ With no probe on record yet, the variable alone decides.
 
 The checks that open a window (`e2e-pages`, `e2e-images`, `e2e-dock-morph`,
 `e2e-pregloss`, `e2e-weave`, `e2e-window-chrome`, `e2e-ios-sim`) read a second
-variable, `MAC_RUNNER_WINDOWS`, instead, and it is unset: on 2026-12-04 half of
-their runs in the Mac CI account failed (the web content process died at launch
-and the window stayed white; a driver timed out), so maple chose to keep them on
-GitHub's Mac until they are reliable there. Set `MAC_RUNNER_WINDOWS=self` to
-try them on the Mac again; the scripts already relaunch the app when the web
-content process dies and shrink retina screenshots before uploading.
+variable, `MAC_RUNNER_WINDOWS`, instead of `MAC_RUNNER`. They are not reliable
+on the Mac yet. In the Mac CI account, which is a background login session, the
+app's window often never paints: the page's scripts run (the test driver
+starts, the reader opens a book) but the window stays blank, white or dark, and
+anything that waits for a frame times out. Seen on 2026-12-04 in `e2e-pages`,
+`e2e-dock-morph` and `e2e-pregloss`; `e2e-weave` and the iOS simulator passed.
+The line `web content process terminated` at the top of the app's output is
+there in good runs too and is not the cause. Until that is understood, leave
+`MAC_RUNNER_WINDOWS` at anything but `self`. Retina screenshots are shrunk
+before upload either way (`scripts/mac-runner/shrink-shots.sh`).
 
 Release, TestFlight, notarisation, OCR-runtime and cache-warming workflows stay
 on GitHub's Macs: they sign or publish, and their results must not depend on

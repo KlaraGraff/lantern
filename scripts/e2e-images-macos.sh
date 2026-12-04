@@ -38,26 +38,12 @@ phase() {
 launch() {
   local home=$1 log="$1/Library/Logs/$IDENTIFIER/lantern.log" before=0
   [ -f "$log" ] && before=$(grep -c "lantern start" "$log" || true)
-  # In the Mac CI account (a background login session) the web content process
-  # sometimes dies as the app starts and the window stays white. The app says
-  # so in its output; start it again when it does.
-  local attempt died
-  for attempt in 1 2 3; do
-    died=$(grep -c "web content process terminated" "$WORK/app.out" 2>/dev/null || true)
-    HOME="$home" "$APP_BIN" >>"$WORK/app.out" 2>&1 &
-    PID=$!
-    for _ in $(seq 1 120); do
-      [ -f "$log" ] && [ "$(grep -c "lantern start" "$log" || true)" -gt "$before" ] && break
-      kill -0 "$PID" 2>/dev/null || { cat "$WORK/app.out"; return 1; }
-      sleep 1
-    done
-    sleep 2
-    [ "$(grep -c "web content process terminated" "$WORK/app.out" 2>/dev/null || true)" -gt "${died:-0}" ] || break
-    echo "e2e: the web content process died at launch (attempt $attempt of 3)"
-    [ "$attempt" = 3 ] && break
-    kill "$PID" 2>/dev/null || true
-    wait "$PID" 2>/dev/null || true
-    before=$(grep -c "lantern start" "$log" || true)
+  HOME="$home" "$APP_BIN" >>"$WORK/app.out" 2>&1 &
+  PID=$!
+  for _ in $(seq 1 120); do
+    [ -f "$log" ] && [ "$(grep -c "lantern start" "$log" || true)" -gt "$before" ] && break
+    kill -0 "$PID" 2>/dev/null || { cat "$WORK/app.out"; return 1; }
+    sleep 1
   done
   sleep 8
   # Bring the window forward so the screenshot and keystrokes reach it.
