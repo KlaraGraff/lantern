@@ -161,6 +161,9 @@ impl Dev {
             id: Ulid::new().to_string(),
             generated_at: chrono::Utc::now().timestamp_millis(),
             truncated_before: None,
+            min_reader: None,
+            writer_v: None,
+            sections: Default::default(),
             state,
         }
     }

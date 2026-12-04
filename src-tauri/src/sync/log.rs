@@ -26,6 +26,7 @@ use serde_json::{Map, Value};
 
 use crate::error::{AppError, AppResult};
 
+use super::compat::{self, Decision, Requirement};
 use super::events::{is_supported_event_schema_version, Event, EventBody, EVENT_SCHEMA_VERSION};
 
 pub const MAX_LOG_FILE_BYTES: u64 = 16 * 1024 * 1024;
@@ -195,14 +196,7 @@ impl EventLog {
         for (body, ts) in entries {
             let ulid = next_ulid(last_id, now)?;
             last_id = Some(ulid);
-            events.push(Event {
-                id: ulid.to_string(),
-                ts,
-                device: self.device.clone(),
-                v: EVENT_SCHEMA_VERSION,
-                body,
-                extra: Map::new(),
-            });
+            events.push(stamped_event(ulid.to_string(), ts, &self.device, body));
         }
 
         let mut buf = Vec::with_capacity(events.len() * 256);
@@ -237,14 +231,7 @@ impl EventLog {
     /// ULIDs are a fixed 26 characters — so the answer is exactly what the
     /// writer would compute, without consuming an ID from the sequence.
     pub fn line_len(&self, body: &EventBody, ts: i64) -> AppResult<usize> {
-        let probe = Event {
-            id: PROBE_ULID.to_string(),
-            ts,
-            device: self.device.clone(),
-            v: EVENT_SCHEMA_VERSION,
-            body: body.clone(),
-            extra: Map::new(),
-        };
+        let probe = stamped_event(PROBE_ULID.to_string(), ts, &self.device, body.clone());
         let mut buf = Vec::with_capacity(256);
         encode_event_line(&probe, &mut buf)
     }
@@ -279,7 +266,34 @@ const PROBE_ULID: &str = "00000000000000000000000000";
 ///
 /// Every log-line write goes through here so the length the cap check sees is
 /// the length that reaches the file.
-fn encode_event_line(event: &Event, buf: &mut Vec<u8>) -> AppResult<usize> {
+/// The event this build writes for `body`: `v` is what a reader needs to
+/// understand it (`compat::event_requirement`), not this build's version,
+/// which goes in `writer_v`. `min_reader` is written only when it differs
+/// from `v` — absent means equal.
+pub(super) fn stamped_event(id: String, ts: i64, device: &str, body: EventBody) -> Event {
+    let req = compat::event_requirement(&body);
+    let mut extra = Map::new();
+    if req.min_reader != req.v {
+        extra.insert(
+            compat::MIN_READER_KEY.to_string(),
+            Value::from(req.min_reader),
+        );
+    }
+    extra.insert(
+        compat::WRITER_V_KEY.to_string(),
+        Value::from(EVENT_SCHEMA_VERSION),
+    );
+    Event {
+        id,
+        ts,
+        device: device.to_string(),
+        v: req.v,
+        body,
+        extra,
+    }
+}
+
+pub(super) fn encode_event_line(event: &Event, buf: &mut Vec<u8>) -> AppResult<usize> {
     let start = buf.len();
     serde_json::to_writer(&mut *buf, event)
         .map_err(|e| AppError::Other(format!("event serialize: {e}")))?;
@@ -332,8 +346,9 @@ pub fn read_own_log_file(path: &Path) -> AppResult<Vec<Event>> {
     parse_log_bytes(&bytes, path, None)
 }
 
-/// Like `read_log_file` but skips iCloud-evicted files and applies a
-/// timeout to the read. Returns an empty vec when the file is evicted
+/// Like `read_log_file` but skips iCloud-evicted files, applies a timeout to
+/// the read, and reads as a reader at event version `reader` (see
+/// `parse_peer_log`). Returns an empty log when the file is evicted
 /// or the read exceeds `timeout`, so the tick skips the peer and
 /// retries next time.
 ///
@@ -355,7 +370,8 @@ pub fn read_log_file_with_timeout(
     on_stall: impl FnOnce(&Path),
     on_success: impl FnOnce(&Path),
     on_thread_done: impl FnOnce() + Send + 'static,
-) -> AppResult<Vec<Event>> {
+    reader: u32,
+) -> AppResult<PeerLog> {
     use crate::icloud;
     if !path.exists() {
         if icloud::has_icloud_placeholder(path) {
@@ -364,9 +380,9 @@ pub fn read_log_file_with_timeout(
                 path.display(),
             );
             icloud::trigger_download_file(path);
-            return Ok(Vec::new());
+            return Ok(PeerLog::default());
         }
-        return Ok(Vec::new());
+        return Ok(PeerLog::default());
     }
     let path_buf = path.to_path_buf();
     let (tx, rx) = std::sync::mpsc::channel();
@@ -378,9 +394,9 @@ pub fn read_log_file_with_timeout(
     match rx.recv_timeout(timeout) {
         Ok(Ok(bytes)) => {
             on_success(path);
-            parse_log_bytes(&bytes, path, Some(MAX_LOG_EVENTS))
+            parse_peer_log(&bytes, path, Some(MAX_LOG_EVENTS), reader)
         }
-        Ok(Err(e)) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Ok(Err(e)) if e.kind() == io::ErrorKind::NotFound => Ok(PeerLog::default()),
         Ok(Err(e)) => Err(AppError::Io(e)),
         Err(_) => {
             log::warn!(
@@ -389,14 +405,90 @@ pub fn read_log_file_with_timeout(
                 timeout.as_secs(),
             );
             on_stall(path);
-            Ok(Vec::new())
+            Ok(PeerLog::default())
         }
     }
 }
 
-/// `max_events` is the peer cap; `None` only for the device's own log.
-fn parse_log_bytes(bytes: &[u8], path: &Path, max_events: Option<usize>) -> AppResult<Vec<Event>> {
-    let mut out = Vec::new();
+/// One line of a peer log, after the reader decided what to do with it
+/// (`compat::decide`).
+// Nearly every item is an `Event`; boxing it would cost an allocation per line
+// to save space on the rare `Skipped`.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Clone, PartialEq)]
+pub enum LogItem {
+    /// Understood completely: apply it.
+    Event(Event),
+    /// Written for a newer reader and safe to leave out: not applied, but the
+    /// peer's watermark moves past it and the peer is marked for a re-read
+    /// after this device upgrades.
+    Skipped { id: String, ts: i64, device: String },
+}
+
+impl LogItem {
+    pub fn id(&self) -> &str {
+        match self {
+            LogItem::Event(ev) => &ev.id,
+            LogItem::Skipped { id, .. } => id,
+        }
+    }
+
+    pub fn ts(&self) -> i64 {
+        match self {
+            LogItem::Event(ev) => ev.ts,
+            LogItem::Skipped { ts, .. } => *ts,
+        }
+    }
+
+    pub fn device(&self) -> &str {
+        match self {
+            LogItem::Event(ev) => &ev.device,
+            LogItem::Skipped { device, .. } => device,
+        }
+    }
+}
+
+/// A peer log as a reader at one version sees it.
+#[derive(Debug, Default)]
+pub struct PeerLog {
+    /// The lines this reader applies or skips, in file order. When the log
+    /// has a line the reader must stop at, only the lines before it.
+    pub items: Vec<LogItem>,
+    /// Set when reading stopped at a line: the `v` it needs.
+    pub stopped_at: Option<u32>,
+}
+
+/// The envelope of a line, read without knowing its type: enough to decide
+/// whether the line can be skipped, and to move a watermark past it.
+fn envelope(line: &[u8]) -> Option<(String, i64, String, Requirement)> {
+    let Ok(Value::Object(object)) = serde_json::from_slice::<Value>(line) else {
+        return None;
+    };
+    if !object.contains_key("type") {
+        return None;
+    }
+    let id = object.get("id")?.as_str()?.to_string();
+    let device = object.get("device")?.as_str()?.to_string();
+    let ts = object.get("ts")?.as_i64()?;
+    let v = u32::try_from(object.get("v")?.as_u64()?).ok()?;
+    let min_reader = match object.get(compat::MIN_READER_KEY) {
+        None => None,
+        Some(value) => Some(u32::try_from(value.as_u64()?).ok()?),
+    };
+    Some((id, ts, device, Requirement::from_wire(v, min_reader)))
+}
+
+/// Read a peer log as a reader at event version `reader` would. Each line is
+/// applied, skipped, or stops the read (`compat::decide`); a line whose
+/// envelope cannot even be read stops it too. Truly malformed or torn JSON is
+/// still skipped with a warning, as before.
+pub fn parse_peer_log(
+    bytes: &[u8],
+    path: &Path,
+    max_events: Option<usize>,
+    reader: u32,
+) -> AppResult<PeerLog> {
+    let mut out = PeerLog::default();
     for (idx, line) in bytes.split(|&b| b == b'\n').enumerate() {
         if line.is_empty() {
             continue;
@@ -409,43 +501,94 @@ fn parse_log_bytes(bytes: &[u8], path: &Path, max_events: Option<usize>) -> AppR
             )));
         }
         if let Some(max_events) = max_events {
-            if out.len() >= max_events {
+            if out.items.len() >= max_events {
                 return Err(AppError::Other(format!(
                     "sync log exceeds {max_events} events in {}",
                     path.display()
                 )));
             }
         }
-        match serde_json::from_slice::<Event>(line) {
-            Ok(ev) => out.push(ev),
-            Err(e) => {
-                // A syntactically valid event envelope with an unsupported
-                // version/type must reject the log. Silently skipping it could
-                // let replay advance the peer watermark to a later event and
-                // lose this row permanently. Truly malformed/torn JSON keeps
-                // the legacy best-effort behavior below.
-                if let Ok(Value::Object(object)) = serde_json::from_slice::<Value>(line) {
-                    if object.contains_key("id")
-                        && object.contains_key("device")
-                        && object.contains_key("v")
-                        && object.contains_key("type")
-                    {
+        let parsed = serde_json::from_slice::<Event>(line);
+        let (decision, req) = match &parsed {
+            Ok(ev) => {
+                let req = Requirement::from_wire(ev.v, ev.min_reader());
+                (compat::decide(req, reader), req)
+            }
+            Err(e) => match envelope(line) {
+                // A valid envelope this build cannot parse: an unknown type,
+                // or a payload shape that changed. Never apply it partly;
+                // decide from what the writer declared.
+                Some((_, _, _, req)) => {
+                    let decision = compat::decide(req, reader);
+                    // A unit the writer says this reader understands, yet it
+                    // does not parse: refuse the log, as before G1.
+                    if decision == Decision::Apply {
                         return Err(AppError::Other(format!(
                             "sync log contains unsupported event at line {} in {}: {e}",
                             idx + 1,
                             path.display()
                         )));
                     }
+                    (decision, req)
                 }
-                log::warn!(
-                    "sync: skipping malformed log line {} in {}: {e}",
-                    idx + 1,
-                    path.display()
-                );
+                None => {
+                    log::warn!(
+                        "sync: skipping malformed log line {} in {}: {e}",
+                        idx + 1,
+                        path.display()
+                    );
+                    continue;
+                }
+            },
+        };
+        match decision {
+            Decision::Apply => {
+                out.items.push(LogItem::Event(
+                    parsed.expect("decided Apply on a parsed event"),
+                ));
+            }
+            Decision::Skip => {
+                let (id, ts, device) = match parsed {
+                    Ok(ev) => (ev.id, ev.ts, ev.device),
+                    Err(_) => {
+                        let (id, ts, device, _) =
+                            envelope(line).expect("decided Skip on a readable envelope");
+                        (id, ts, device)
+                    }
+                };
+                out.items.push(LogItem::Skipped { id, ts, device });
+            }
+            Decision::Stop => {
+                out.stopped_at = Some(req.v);
+                break;
             }
         }
     }
     Ok(out)
+}
+
+/// The device's own log, and peer logs in tests: every line must be one this
+/// build understands completely. A line it would skip or stop at is an error,
+/// which is what every unreadable line was before G1.
+fn parse_log_bytes(bytes: &[u8], path: &Path, max_events: Option<usize>) -> AppResult<Vec<Event>> {
+    let parsed = parse_peer_log(bytes, path, max_events, compat::READER_EVENT_VERSION)?;
+    if let Some(needed) = parsed.stopped_at {
+        return Err(AppError::Other(format!(
+            "sync log contains unsupported event (needs reader {needed}) in {}",
+            path.display()
+        )));
+    }
+    parsed
+        .items
+        .into_iter()
+        .map(|item| match item {
+            LogItem::Event(ev) => Ok(ev),
+            LogItem::Skipped { id, .. } => Err(AppError::Other(format!(
+                "sync log contains unsupported event {id} in {}",
+                path.display()
+            ))),
+        })
+        .collect()
 }
 
 #[cfg(test)]
