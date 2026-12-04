@@ -156,3 +156,31 @@ jobs:
       # timed watcher tests when both share a process, so they run here, alone.
       - name: Large sync log tests
         run: cargo test --all-features --lib large_log_ -- --ignored
+      # The WebDAV transport (sync/remote/) is tested against an in-process
+      # server in `cargo test` above. This runs the same store calls against a
+      # real one, dufs, so a quirk the in-process server does not have shows
+      # up here. The binary is a pinned release, cached by version.
+      - name: Cache dufs
+        id: dufs-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin/dufs
+          key: dufs-v0.43.0-x86_64-linux
+      - name: Install dufs
+        if: steps.dufs-cache.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL -o dufs.tgz https://github.com/sigoden/dufs/releases/download/v0.43.0/dufs-v0.43.0-x86_64-unknown-linux-musl.tar.gz
+          tar xzf dufs.tgz
+          mkdir -p ~/.local/bin
+          mv dufs ~/.local/bin/dufs
+      - name: WebDAV conformance against dufs
+        env:
+          LANTERN_WEBDAV_TEST_URL: http://127.0.0.1:5005/dav/
+          LANTERN_WEBDAV_TEST_USER: lantern
+          LANTERN_WEBDAV_TEST_PASSWORD: ci-only-password
+        run: |
+          mkdir -p "$RUNNER_TEMP/dav"
+          ~/.local/bin/dufs "$RUNNER_TEMP/dav" --bind 127.0.0.1 --port 5005 --path-prefix dav -A -a 'lantern:ci-only-password@/:rw' &
+          for i in $(seq 1 50); do curl -fs -o /dev/null -u lantern:ci-only-password http://127.0.0.1:5005/dav/ && break; sleep 0.2; done
+          cargo test --all-features --lib sync::remote::tests::remote_conformance -- --nocapture

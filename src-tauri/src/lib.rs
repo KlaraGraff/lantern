@@ -61,6 +61,14 @@ pub fn pdfium_smoke_test() -> Result<(), String> {
 ///
 /// Unparseable values (typos like `RUST_LOG=verbose`) fall back to the
 /// default rather than killing plugin init.
+/// Whether a record reaches the log file. Without `RUST_LOG`, other crates
+/// stop at Info: their debug output (the HTML parser logs every selector match
+/// while a chapter is read) filled the 10 MB file in seconds and rotated it
+/// under anything tailing the log. `RUST_LOG` still opens everything up.
+fn keep_log_record(target: &str, level: log::Level, rust_log_set: bool) -> bool {
+    rust_log_set || level <= log::Level::Info || target.starts_with("lantern")
+}
+
 fn resolve_log_level(default: log::LevelFilter) -> log::LevelFilter {
     std::env::var("RUST_LOG")
         .ok()
@@ -107,7 +115,7 @@ pub fn mcp_stdio_main() {
     // writable iCloud Drive folder; otherwise MCP stays on the local copy.
     let sync_enabled = sync::migration::is_sync_enabled(&local_dir);
     let shared_dir = sync_enabled
-        .then(|| sync::migration::recorded_usable_icloud_dir(&local_dir))
+        .then(|| sync::migration::recorded_usable_sync_dir(&local_dir))
         .flatten();
     let data_dir = shared_dir.clone().unwrap_or_else(|| local_dir.clone());
 
@@ -192,6 +200,7 @@ fn open_stores(
     let library_failed =
         |error: error::AppError| StartupFailure::new(FailedStore::Library, &error, local_dir, data_dir);
     let (db, needs_cover_backfill) = Db::init_split(local_dir, data_dir).map_err(library_failed)?;
+    sync::transfer::sweep_leftover_estimates(local_dir);
     ai::router::ensure_default_ai_profile(&db).map_err(library_failed)?;
     let secrets = Secrets::init(&local_dir.to_path_buf()).map_err(|error| {
         StartupFailure::new(FailedStore::Secrets, &error, local_dir, data_dir)
@@ -389,6 +398,7 @@ pub fn run() {
         log::LevelFilter::Info
     };
     let level = resolve_log_level(default_level);
+    let rust_log_set = std::env::var("RUST_LOG").is_ok();
 
     // Debug-only smoke trigger for the panic-hook pipeline. Reproduces
     // spec smoke #5: `LANTERN_PANIC_TEST=1 cargo run` arms a panicking
@@ -415,6 +425,7 @@ pub fn run() {
                     tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
                 ])
                 .level(level)
+                .filter(move |meta| keep_log_record(meta.target(), meta.level(), rust_log_set))
                 .max_file_size(10 * 1024 * 1024)
                 .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(3))
                 .build(),
@@ -525,7 +536,7 @@ pub fn run() {
             // writable this launch.
             let sync_enabled = sync::migration::is_sync_enabled(&local_dir);
             let ubiquity_dir = sync_enabled
-                .then(|| sync::migration::recorded_usable_icloud_dir(&local_dir))
+                .then(|| sync::migration::recorded_usable_sync_dir(&local_dir))
                 .flatten();
 
             let device =
@@ -643,6 +654,8 @@ pub fn run() {
             app.manage(device);
             app.manage(sync_writer);
             app.manage(SyncState::new(None, None));
+            app.manage(commands::transfer::PendingImport::default());
+            app.manage(commands::remote_sync::RemoteSyncState::default());
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             app.manage(ocr_manager);
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -664,6 +677,13 @@ pub fn run() {
             commands::offline_dictionary::resume_pending(app.handle());
             commands::books::resume_interrupted_book_conversions(app.handle().clone());
             commands::book_difficulty::resume_interrupted_book_difficulty(app.handle().clone());
+
+            // Books opened from other apps ("Open with", "Share") on Android.
+            // Started only now, with the library's state managed, so the book
+            // that launched the app is imported rather than dropped.
+            platform::book_intake::start_receiving(app.handle(), |app, received| {
+                commands::books::import_received_files(received, app);
+            });
 
             // Fill in book_difficulty_sections (migration 057) for books
             // analyzed before that table existed. Pure local recomputation
@@ -705,6 +725,11 @@ pub fn run() {
                         ) {
                             Ok(()) => {
                                 log::info!("sync: engine booted (replay + watcher active)");
+                                if sync::migration::is_webdav(&bg_handle.state::<LocalDir>().0) {
+                                    if let Err(e) = commands::remote_sync::start(&bg_handle) {
+                                        log::error!("sync: cloud-drive transfer did not start: {e}");
+                                    }
+                                }
                                 let _ = bg_handle.emit("sync-status-changed", ());
                             }
                             Err(e) => {
@@ -1091,6 +1116,10 @@ pub fn run() {
             commands::mcp::mcp_reject_action,
             // Sync
             commands::sync::sync_status,
+            commands::transfer::transfer_export,
+            commands::transfer::transfer_choose_import,
+            commands::transfer::transfer_import,
+            commands::transfer::transfer_cancel_import,
             commands::sync::sync_reveal_folder,
             commands::sync::sync_enable,
             commands::sync::sync_disable,
@@ -1100,6 +1129,14 @@ pub fn run() {
             commands::sync::sync_cancel,
             commands::sync::sync_compact,
             commands::sync::sync_remove_peer,
+            commands::remote_sync::remote_sync_status,
+            commands::remote_sync::remote_sync_test,
+            commands::remote_sync::remote_sync_enable,
+            commands::remote_sync::remote_sync_disable,
+            commands::remote_sync::remote_sync_now,
+            commands::remote_sync::remote_sync_confirm_deletions,
+            commands::remote_sync::remote_sync_take_over,
+            commands::remote_sync::remote_sync_retry_failed,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -1156,7 +1193,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::resolve_log_level;
+    use super::{keep_log_record, resolve_log_level};
     use log::LevelFilter;
 
     /// E3 in the 2026-11-27 audit: a damaged `lantern.db` used to panic in
@@ -1202,6 +1239,15 @@ mod tests {
             id, "com.klaragraff.lantern",
             "bundle identifier changed — update log path docs and migration",
         );
+    }
+
+    #[test]
+    fn other_crates_debug_stays_out_of_the_log_unless_rust_log_asks() {
+        use log::Level;
+        assert!(keep_log_record("lantern_lib::commands::pregloss", Level::Debug, false));
+        assert!(keep_log_record("selectors::matching", Level::Info, false));
+        assert!(!keep_log_record("selectors::matching", Level::Debug, false));
+        assert!(keep_log_record("selectors::matching", Level::Debug, true));
     }
 
     /// `RUST_LOG` overrides win over the cfg-based default; unset or

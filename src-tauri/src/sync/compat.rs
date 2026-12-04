@@ -51,6 +51,11 @@ pub const READER_EVENT_VERSION: u32 = EVENT_SCHEMA_VERSION;
 /// Snapshot reader version of this build.
 pub const READER_SNAPSHOT_VERSION: u32 = SNAPSHOT_SCHEMA_VERSION;
 
+/// Envelope key of `min_reader`, on event lines and snapshot headers.
+pub const MIN_READER_KEY: &str = "min_reader";
+/// Envelope key of the writing build's schema version.
+pub const WRITER_V_KEY: &str = "writer_v";
+
 /// Event version every unit that predates G1 is stamped with. Fixed: it does
 /// not follow `EVENT_SCHEMA_VERSION` when that is raised later.
 pub const EVENT_BASELINE: u32 = 16;
@@ -60,6 +65,21 @@ pub const SNAPSHOT_BASELINE: u32 = 12;
 // A build can never read below the baselines it stamps existing units with.
 const _: () = assert!(READER_EVENT_VERSION >= EVENT_BASELINE);
 const _: () = assert!(READER_SNAPSHOT_VERSION >= SNAPSHOT_BASELINE);
+
+/// The versions one reader reads at. Production always uses [`ReaderVersions::CURRENT`];
+/// tests lower it to stand in for an older build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReaderVersions {
+    pub event: u32,
+    pub snapshot: u32,
+}
+
+impl ReaderVersions {
+    pub const CURRENT: Self = Self {
+        event: READER_EVENT_VERSION,
+        snapshot: READER_SNAPSHOT_VERSION,
+    };
+}
 
 /// What a reader needs to handle one unit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -267,15 +287,63 @@ pub fn snapshot_sections(state: &SnapshotState) -> Vec<SectionRequirement> {
         .collect()
 }
 
+/// The entries a snapshot lists under `sections`: everything non-empty in
+/// `state` that asks more than the baseline — whole sections, single settings
+/// keys (`settings.<key>`, `book_settings.<key>`) and tombstone entities
+/// (`tombstones.<entity>`). A reader that may skip them uses the names to
+/// leave the right rows out.
+pub fn snapshot_wire_sections(state: &SnapshotState) -> Vec<(String, Requirement)> {
+    let base = Requirement::stop_below(SNAPSHOT_BASELINE);
+    let mut out: Vec<(String, Requirement)> = snapshot_sections(state)
+        .into_iter()
+        .filter(|section| section.req != base)
+        .map(|section| (section.name.to_string(), section.req))
+        .collect();
+    for row in state.settings.values() {
+        let req = snapshot_setting_requirement(false, &row.key);
+        if req != base {
+            out.push((format!("settings.{}", row.key), req));
+        }
+    }
+    for row in state.book_settings.values() {
+        let req = snapshot_setting_requirement(true, &row.key);
+        if req != base {
+            out.push((format!("book_settings.{}", row.key), req));
+        }
+    }
+    for (entity, list) in &state.tombstones {
+        let req = tombstone_requirement(entity);
+        if !list.is_empty() && req != base {
+            out.push((format!("tombstones.{entity}"), req));
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out.dedup_by(|a, b| a.0 == b.0);
+    out
+}
+
+/// What a settings row for this key asks of a snapshot reader. A key that
+/// becomes syncable later gets a skippable entry here and in
+/// [`setting_requirement`].
+pub fn snapshot_setting_requirement(_per_book: bool, _key: &str) -> Requirement {
+    Requirement::stop_below(SNAPSHOT_BASELINE)
+}
+
+/// What a tombstone list for this entity asks of a snapshot reader. A new
+/// entity type registers its tombstone name here with its section's entry.
+pub fn tombstone_requirement(_entity: &str) -> Requirement {
+    Requirement::stop_below(SNAPSHOT_BASELINE)
+}
+
 /// The snapshot header pair: the highest `v` and the highest `min_reader`
 /// over the non-empty sections. A snapshot with nothing in it asks for the
 /// baseline.
 pub fn snapshot_requirement(state: &SnapshotState) -> Requirement {
-    snapshot_sections(state).iter().fold(
+    snapshot_wire_sections(state).iter().fold(
         Requirement::stop_below(SNAPSHOT_BASELINE),
-        |acc, section| Requirement {
-            v: acc.v.max(section.req.v),
-            min_reader: acc.min_reader.max(section.req.min_reader),
+        |acc, (_, req)| Requirement {
+            v: acc.v.max(req.v),
+            min_reader: acc.min_reader.max(req.min_reader),
         },
     )
 }

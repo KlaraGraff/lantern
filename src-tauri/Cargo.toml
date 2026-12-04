@@ -53,7 +53,7 @@ thiserror = "2"
 # src/tls.rs. Same backend reqwest already uses, so no new code is linked.
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 reqwest = { version = "0.13", features = ["json", "stream", "form", "query"] }
-tokio = { version = "1", features = ["sync", "macros", "rt-multi-thread", "net", "io-util", "time"] }
+tokio = { version = "1", features = ["sync", "macros", "rt-multi-thread", "net", "io-util", "time", "fs"] }
 futures = "0.3"
 rmcp = { version = "3.1", features = ["server", "transport-io", "elicitation"] }
 schemars = "1"
@@ -66,6 +66,11 @@ base64 = "0.22"
 rand = "0.10"
 ulid = { version = "1", features = ["serde"] }
 notify = "6"
+# WebDAV sync transport (sync/remote/). Both are already in the tree through
+# other crates: `quick-xml` reads PROPFIND replies, `percent-encoding` builds
+# and reads the request paths (book file names carry titles, so non-ASCII).
+quick-xml = "0.41"
+percent-encoding = "2"
 gethostname = "0.5"
 pdfium-render = "0.9"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }

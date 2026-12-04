@@ -1,0 +1,121 @@
+name: Sync on macOS and Windows
+
+# The sync engine's tests on the two platforms Lantern ships, plus an
+# interoperability check: the sync sample (scripts/write-sync-compat-fixture.mjs)
+# written on macOS, on Windows and on Linux must be byte-for-byte the same, and
+# each platform replays the recorded samples of earlier releases
+# (src-tauri/tests/fixtures/sync-compat). Files one platform writes are what the
+# others read through iCloud or a WebDAV drive, so a difference in how a
+# platform encodes them is a sync break.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/sync-compat-os.yml
+      - scripts/write-sync-compat-fixture.mjs
+      - src-tauri/src/sync/**
+      - src-tauri/migrations/**
+      - src-tauri/tests/fixtures/sync-compat/**
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          # Shared with warm-caches.yml, which saves it on main for every PR.
+          shared-key: e2e-debug
+
+      # Windows: the lib's test binary needs the same manifest as in
+      # e2e-backup-restore.yml, or it dies on load. Build it once, embed the
+      # manifest, and run it directly on both platforms.
+      - name: Build the lib test binary
+        shell: pwsh
+        working-directory: src-tauri
+        run: |
+          $exe = cargo test --lib --no-run --message-format=json |
+            ForEach-Object { $_ | ConvertFrom-Json } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.executable -and $_.profile.test } |
+            Select-Object -Last 1 -ExpandProperty executable
+          if (-not $exe) { throw 'no lib test binary was built' }
+          if ($IsWindows) {
+            $mt = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" |
+              Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+            & $mt -nologo -manifest ..\.github\windows-test.manifest "-outputresource:$exe;#1"
+            if ($LASTEXITCODE -ne 0) { throw "mt.exe failed ($LASTEXITCODE)" }
+          }
+          "LANTERN_TEST_EXE=$exe" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Sync engine tests (includes every recorded release sample)
+        shell: bash
+        working-directory: src-tauri
+        run: '"$LANTERN_TEST_EXE" sync::'
+
+      - name: Write this platform's sync sample
+        shell: bash
+        working-directory: src-tauri
+        env:
+          SYNC_COMPAT_FIXTURE_VERSION: 0.0.0
+        run: |
+          export SYNC_COMPAT_FIXTURE_OUT="$RUNNER_TEMP/sample"
+          "$LANTERN_TEST_EXE" sync::compat_fixture::write_sync_compat_fixture --ignored --exact
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sync-sample-${{ matrix.os }}
+          path: ${{ runner.temp }}/sample
+
+  same-bytes:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      # Same cached package set as ci.yaml (it shares the cache key).
+      - name: Install system dependencies (cached)
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.0
+        timeout-minutes: 5
+        with:
+          packages: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+          version: 1.0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/platforms
+
+      - name: Linux sample, compared with macOS and Windows
+        run: |
+          node scripts/write-sync-compat-fixture.mjs 0.0.0 "$RUNNER_TEMP/linux"
+          for os in macos-latest windows-latest; do
+            echo "== $os"
+            diff -r "$RUNNER_TEMP/linux" "$RUNNER_TEMP/platforms/sync-sample-$os"
+          done
+          echo "macOS, Windows and Linux write the same sync files"
