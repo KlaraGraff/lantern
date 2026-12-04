@@ -34,6 +34,20 @@ jobs:
             --accent-color AccentColor --enable-on-demand-resources NO --development-region en --target-device mac \
             --minimum-deployment-target 26.0 --platform macosx >"$T/log.txt" 2>&1 </dev/null
           echo "EXPERIMENT N cold actool: exit $? car=$(test -f "$T/out/Assets.car" && echo yes || echo no) $(grep -m1 -o 'Exception.*' "$T/log.txt" | cut -c1-120)"
+          for round in 1 2 3; do
+            T="$(mktemp -d)"; cp -R src-tauri/icons/AppIcon.icon "$T/Icon.icon"; mkdir -p "$T/out"
+            actool --version --output-format=human-readable-text >/dev/null 2>&1
+            actool "$T/Icon.icon" --compile "$T/out" --output-format human-readable-text --notices --warnings \
+              --output-partial-info-plist "$T/out/assetcatalog_generated_info.plist" --app-icon Icon --include-all-app-icons \
+              --accent-color AccentColor --enable-on-demand-resources NO --development-region en --target-device mac \
+              --minimum-deployment-target 26.0 --platform macosx >"$T/log.txt" 2>&1 </dev/null
+            echo "EXPERIMENT P$round version-then-compile back to back: exit $? car=$(test -f "$T/out/Assets.car" && echo yes || echo no) $(grep -m1 -o 'Exception.*' "$T/log.txt" | cut -c1-120)"
+          done
+          T="$(mktemp -d)"; cp -R src-tauri/icons/AppIcon.icon "$T/Icon.icon"; mkdir -p "$T/out"
+          ( cd src-tauri && MACOSX_DEPLOYMENT_TARGET=12.0 actool --version --output-format=human-readable-text >/dev/null 2>&1 && MACOSX_DEPLOYMENT_TARGET=12.0 actool "$T/Icon.icon" --compile "$T/out" --output-format human-readable-text --notices --warnings \
+              --output-partial-info-plist "$T/out/assetcatalog_generated_info.plist" --app-icon Icon --include-all-app-icons \
+              --accent-color AccentColor --enable-on-demand-resources NO --development-region en --target-device mac \
+              --minimum-deployment-target 26.0 --platform macosx 2>&1 </dev/null | cat >"$T/log.txt"; echo "EXPERIMENT Q all bundler conditions at once (piped): exit ${PIPESTATUS[0]} car=$(test -f "$T/out/Assets.car" && echo yes || echo no) $(grep -m1 -o 'Exception.*' "$T/log.txt" | cut -c1-120)" )
       - name: Find the tools
         run: |
           set -uo pipefail
@@ -85,6 +99,9 @@ jobs:
             --minimum-deployment-target 26.0 --platform macosx
           ls -l "$TMP/out"
           test -f "$TMP/out/Assets.car"
+          # Temporary: the compiled catalog, so it can be read back from the log.
+          shasum -a 256 "$TMP/out/Assets.car"
+          echo "BEGIN-CAR"; gzip -9 -c "$TMP/out/Assets.car" | base64 -b 120; echo "END-CAR"
           xcrun assetutil --info "$TMP/out/Assets.car" | grep -E '"(Name|AssetType|Appearance)"' | sort | uniq -c
           cat "$TMP/out/info.plist"
       - uses: actions/upload-artifact@v4
@@ -96,53 +113,3 @@ jobs:
       - name: Fail if any render failed
         run: test "$RENDER_FAIL" = "0"
 
-  bundler-repro:
-    name: "Experiment (temporary): what tauri-bundler hands to actool"
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: true
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri -> target
-          shared-key: e2e-debug
-          save-if: false
-      - run: npm ci
-      - name: Put a logging shim in front of actool
-        run: |
-          mkdir -p "$RUNNER_TEMP/shim" "$RUNNER_TEMP/seen"
-          cat > "$RUNNER_TEMP/shim/actool" <<'SH'
-          #!/bin/bash
-          S="$SHIM_SEEN"
-          echo "SHIM args: $*" >> "$S/calls.txt"
-          echo "SHIM cwd: $PWD" >> "$S/calls.txt"
-          env | sort > "$S/env-$$.txt"
-          case "$1" in
-            *.icon)
-              echo "SHIM input listing:" >> "$S/calls.txt"; ls -laR "$1" >> "$S/calls.txt" 2>&1
-              rm -rf "$S/Icon.icon"; cp -R "$1" "$S/Icon.icon"
-              diff -r "$1" "$SHIM_SRC" >> "$S/calls.txt" 2>&1 && echo "SHIM input identical to the repo document" >> "$S/calls.txt"
-              ;;
-          esac
-          /usr/bin/actool "$@"; rc=$?
-          echo "SHIM exit: $rc" >> "$S/calls.txt"
-          exit $rc
-          SH
-          chmod +x "$RUNNER_TEMP/shim/actool"
-      - name: Build with the document listed
-        run: |
-          export SHIM_SEEN="$RUNNER_TEMP/seen" SHIM_SRC="$PWD/src-tauri/icons/AppIcon.icon" PATH="$RUNNER_TEMP/shim:$PATH"
-          npx tauri build --debug --bundles app --verbose \
-            --config '{"bundle":{"icon":["icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.icns","icons/icon.ico","icons/AppIcon.icon"]}}' \
-            || echo "::warning::tauri build failed with the document listed"
-          echo "EXPERIMENT shim log:"; sed 's/^/EXPERIMENT | /' "$RUNNER_TEMP/seen/calls.txt" || true
-          echo "EXPERIMENT env keys:"; cat "$RUNNER_TEMP"/seen/env-*.txt 2>/dev/null | cut -d= -f1 | sort -u | tr '\n' ' '
-          echo; cat "$RUNNER_TEMP"/seen/env-*.txt 2>/dev/null | grep -i -E "^(MACOSX|SDKROOT|DEVELOPER|TAURI|CARGO_CFG_TARGET_OS|TMPDIR|LANG|LC_|__CF|XPC)" | sort -u | sed 's/^/EXPERIMENT env | /'
-          ls -la src-tauri/target/debug/bundle/macos/*.app/Contents/Resources 2>/dev/null | sed 's/^/EXPERIMENT res | /' || true
