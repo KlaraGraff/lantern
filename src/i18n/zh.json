@@ -1801,7 +1801,7 @@
   "settings.readingAids.vocabHint": "给生词本里的词标释义，不用 AI",
   "settings.readingAids.openCardHint": "第一次打开一本书时介绍词汇和难点",
   "settings.readingAids.groupAi": "AI 预处理",
-  "settings.readingAids.aiFootnote": "这三项会用你的 AI 额度，每章处理一次并存在本机。用量在「高级 · 自动分析」看。",
+  "settings.readingAids.aiFootnote": "这三项每章用一次 AI 额度，结果存在本机",
   "settings.readingAids.aiMissing": "暂未配置 AI，不可用",
   "settings.readingAids.configureAi": "去配置 ›",
   "settings.reading.weave.limitTitle": "替换上限",
@@ -2705,7 +2705,7 @@
 
   "onboarding.skip": "以后再说",
   "onboarding.next": "下一步",
-  "onboarding.progress.stepOf": "第 {{step}} 步，共 3 步",
+  "onboarding.progress.stepOf": "第 {{step}} 步，共 4 步",
   "onboarding.progress.last": "最后一步",
   "onboarding.autoAnalysis.title": "接下来 Lantern 会自己做这几件事",
   "onboarding.autoAnalysis.why": "让它在你不操作的时候帮你整理。用的是你刚配好的那个额度。",
@@ -2713,6 +2713,10 @@
   "onboarding.autoAnalysis.chooseMyself": "我要自己挑",
   "onboarding.autoAnalysis.accept": "好",
   "onboarding.progress.done": "好了",
+  "onboarding.readingAids.title": "读书时要哪些辅助？",
+  "onboarding.readingAids.why": "默认全开，以后在「设置 › 阅读 › 阅读辅助」里随时能改",
+  "onboarding.readingAids.background": "回顾、整理等后台任务在「设置 › 高级 › 自动分析」里管理",
+  "onboarding.readingAids.start": "开始阅读",
 
   "onboarding.step1.title": "你的英语大概在哪一档？",
   "onboarding.step1.why": "Lantern 会按你的程度调整解释的用词难度——同一个词，给你和给别人的讲法不一样，但讲到的内容一样多。这是它和普通词典最大的区别。随时可以在设置里改。",
@@ -2769,13 +2773,6 @@
   "onboarding.step3.privacy": "Key 只保存在你这台设备上，不进同步、不进日志。所有 AI 请求都从你的设备直接发给服务商，Lantern 不经手。",
   "onboarding.step3.complete": "完成",
 
-  "onboarding.review.title": "可以开始读了",
-  "onboarding.review.why": "《{{title}}》已经在书库里。读的时候选中任何一个词试试——查过的词会自动记下来，以后再遇到有标记提示。",
-  "onboarding.review.whyFallback": "读的时候选中任何一个词试试——释义、例句、语境解释都会出现。查过的词会自动记下来。",
-  "onboarding.review.demoLabel": "示例",
-  "onboarding.review.aiConnectedHint": "水平 {{level}} · 解释会按这个程度来。想改就去「设置 → 学习」。",
-  "onboarding.review.aiNotConnectedHint": "还没有连 AI 服务，随时可以去「设置 → 服务」里配置。",
-  "onboarding.review.startReading": "开始阅读",
 
   "home.onboardingHint.aiNotConfigured": "还没连 AI 服务，查词和解释暂时用不了",
   "home.onboardingHint.levelNotSet": "还没设置你的英语水平，解释的深浅可能不太合适",

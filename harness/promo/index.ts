@@ -93,6 +93,10 @@ export const SCENES: Record<string, Scene> = {
   coverage: { settings: ZH, route: "/book/pride-and-prejudice" },
   /** 8 学习卡片的模块：内置的能排能关，不够用就自己写一个。 */
   cards: { settings: { ...ZH, learning_card_config: PROMO_CARD_CONFIG_CUSTOM } },
+  /** README 的 iPhone 图：手机尺寸的阅读页 + 查词卡（配 `&platform=ios`）。 */
+  phone: { settings: ZH, route: "/reader/pride-and-prejudice" },
+  /** README「预标注」：正文上方的难词中文和难句译文。 */
+  pregloss: { settings: ZH, route: "/reader/pride-and-prejudice" },
   /** 书库全景。不进 README，用来单独检查书架长什么样。 */
   library: { settings: ZH },
 
