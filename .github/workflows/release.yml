@@ -18,6 +18,10 @@ on:
         description: "Keep the rehearsal's draft release instead of deleting it"
         type: boolean
         default: false
+      sign_mac:
+        description: "Developer ID sign the macOS build (not notarized), to rehearse what a stable release signs"
+        type: boolean
+        default: false
   push:
     tags:
       - "v*"
@@ -126,6 +130,7 @@ jobs:
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          SIGN_REHEARSAL: ${{ inputs.sign_mac == true }}
         run: |
           # A pre-release tag -- anything carrying a hyphen, v2.9.0-rc.1 --
           # takes the ad-hoc path deliberately. Notarization is the slowest
@@ -138,7 +143,7 @@ jobs:
           # nothing at all.
           if [ -z "$APPLE_CERTIFICATE" ] || [ -z "$APPLE_CERTIFICATE_PASSWORD" ]; then
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-          elif [ "$PRERELEASE" = "true" ]; then
+          elif [ "$PRERELEASE" = "true" ] && [ "$SIGN_REHEARSAL" != "true" ]; then
             echo "pre-release tag: skipping Developer ID signing and notarization"
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           else
@@ -200,9 +205,11 @@ jobs:
           LANTERN_BUILD_CHANNEL: stable
           LANTERN_UPSTREAM_BASELINE: "1.2.10"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # A signing rehearsal (`sign_mac`) leaves these out, so the build
+          # is signed exactly as a release is but never sent to notarization.
+          APPLE_ID: ${{ !inputs.sign_mac && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ !inputs.sign_mac && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ !inputs.sign_mac && secrets.APPLE_TEAM_ID || '' }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
