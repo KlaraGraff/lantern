@@ -394,7 +394,7 @@ export default function ReaderXrayPanel({
           </div>
         ) : null}
         {!interaction ? (
-          <div role="status" aria-live="polite" className="flex h-full flex-col items-center justify-center gap-2.5 px-10 text-center">
+          <div role="status" aria-live="polite" className="empty-state gap-2.5 px-10">
             <div className="grid size-[46px] place-items-center rounded-full bg-accent-bg">
               <CircleHelp size={20} className="text-accent-text" />
             </div>
@@ -402,7 +402,7 @@ export default function ReaderXrayPanel({
             <p className="max-w-[270px] text-caption leading-relaxed text-text-muted">{t("readerXray.entryHint")}</p>
           </div>
         ) : loading ? (
-          <div role="status" aria-live="polite" className="flex h-full flex-col items-center justify-center gap-2.5 px-10 text-center">
+          <div role="status" aria-live="polite" className="empty-state gap-2.5 px-10">
             <div className="grid size-[46px] place-items-center rounded-full bg-accent-bg">
               <Loader2 size={20} className="animate-spin text-accent-text" />
             </div>
@@ -410,7 +410,7 @@ export default function ReaderXrayPanel({
             <p className="max-w-[270px] text-caption leading-relaxed text-text-muted">{t("readerXray.loadingHint")}</p>
           </div>
         ) : error && errorPresentation ? (
-          <div role="alert" aria-live="assertive" className="flex h-full flex-col items-center justify-center gap-2.5 px-10 text-center">
+          <div role="alert" aria-live="assertive" className="empty-state gap-2.5 px-10">
             <div className={`grid size-[46px] place-items-center rounded-full ${errorPresentation.kind === "indexBuilding" ? "bg-bg-input text-text-muted" : "bg-danger/10 text-danger-text"}`}>
               {errorPresentation.kind === "indexBuilding"
                 ? <Loader2 size={20} className="animate-spin" />
@@ -478,7 +478,7 @@ export default function ReaderXrayPanel({
             </div>
           </div>
         ) : empty || result?.kind === "unknown" ? (
-          <div role="status" aria-live="polite" className="flex h-full flex-col items-center justify-center gap-2.5 px-10 text-center">
+          <div role="status" aria-live="polite" className="empty-state gap-2.5 px-10">
             <div className="grid size-[46px] place-items-center rounded-full bg-bg-input">
               <CircleHelp size={20} className="text-text-muted" />
             </div>

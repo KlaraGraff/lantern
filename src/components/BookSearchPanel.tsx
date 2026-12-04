@@ -258,14 +258,14 @@ export default function BookSearchPanel({
 
       <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3">
         {!hasQuery ? (
-          <div className="flex flex-col items-center justify-center h-full px-4 text-center">
+          <div className="empty-state px-4">
             <div className="size-12 rounded-full bg-bg-input flex items-center justify-center mb-3">
               <Search size={20} className="text-text-muted" />
             </div>
             <p className="text-callout text-text-muted">{t("reader.search.empty")}</p>
           </div>
         ) : displayGroups.length === 0 && !isSearching ? (
-          <div className="flex flex-col items-center justify-center h-full px-4 text-center">
+          <div className="empty-state px-4">
             <div className="size-12 rounded-full bg-bg-input flex items-center justify-center mb-3">
               <SearchX size={20} className="text-text-muted" />
             </div>
