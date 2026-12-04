@@ -228,7 +228,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
           <button
             onClick={handleSend}
             disabled={!input.trim() || streaming || initializing}
-            className={`size-[60px] shrink-0 rounded-lg flex items-center justify-center cursor-pointer bg-accent text-white ${
+            className={`size-[60px] shrink-0 rounded-lg flex items-center justify-center cursor-pointer bg-accent text-on-accent ${
               !input.trim() || streaming || initializing ? "opacity-50" : ""
             }`}
           >
@@ -260,7 +260,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
               </Button>
               <button
                 onClick={handleDelete}
-                className="h-9 px-4 rounded-full bg-red-500 text-white text-callout font-medium cursor-pointer hover:bg-red-600 transition-colors"
+                className="h-9 px-4 rounded-full bg-danger text-on-danger text-callout font-medium cursor-pointer hover:bg-danger-hover transition-colors"
               >
                 {t("common.delete")}
               </button>

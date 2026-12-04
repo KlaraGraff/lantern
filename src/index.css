@@ -99,7 +99,7 @@
   --color-text-primary: #1f1b16;
   --color-text-body: #26211b;
   --color-text-secondary: #4a433a;
-  --color-text-muted: #7a7064;
+  --color-text-muted: #6c6358;
   --color-text-placeholder: #9a9084;
 
   /* Emphasis weights, named so the dark sheet can set each one a step
@@ -123,6 +123,9 @@
   --color-accent: #b4561f;
   --color-accent-bg: #f6e5d6;
   --color-accent-text: #a04c19;
+  /* Text and icons on an accent fill. White on the light sheet's amber; on the
+     dark sheet's brighter amber white falls to 2.6:1, so it takes the ink. */
+  --color-on-accent: #ffffff;
 
   /* The violet family is data, not brand: word-frequency bands, mastery
      tiers, quoted passages in cards. Desaturated a step from the old brand
@@ -144,6 +147,8 @@
   --color-danger-bg: #fbeeeb;
   --color-danger-border: #efc3bc;
   --color-danger-text: #a8362b;
+  /* Text on a danger fill: white on the light sheet's red, the ink on the dark sheet's. */
+  --color-on-danger: #ffffff;
 
   /* Amber-gold. For things the reader should read before they scroll past —
      what an unattended job sends off this device — where red would claim
@@ -860,7 +865,7 @@
   --color-text-primary: #f1ebe0;
   --color-text-body: #e6dfd2;
   --color-text-secondary: #cfc6b8;
-  --color-text-muted: #9a8f80;
+  --color-text-muted: #a79d8e;
   --color-text-placeholder: #857a6c;
 
   --color-border: #2e2823;
@@ -872,6 +877,7 @@
   --color-accent: #e08a4e;
   --color-accent-bg: #3a2718;
   --color-accent-text: #efa068;
+  --color-on-accent: #151311;
 
   --color-deep-purple: #8b6fd6;
   --color-purple: #a78bfa;
@@ -893,6 +899,7 @@
   --color-danger-bg: #3a1c19;
   --color-danger-border: #7a2e27;
   --color-danger-text: #f08a7c;
+  --color-on-danger: #151311;
 
   --color-warning: #e0a75a;
 
@@ -957,7 +964,7 @@
   --color-text-primary: #1f1b16;
   --color-text-body: #26211b;
   --color-text-secondary: #4a433a;
-  --color-text-muted: #7a7064;
+  --color-text-muted: #6c6358;
   --color-text-placeholder: #9a9084;
   --color-border: #e2dacb;
   --color-border-light: #efe8da;
@@ -966,6 +973,7 @@
   --color-accent: #b4561f;
   --color-accent-bg: #f6e5d6;
   --color-accent-text: #a04c19;
+  --color-on-accent: #ffffff;
   --color-deep-purple: #6d4fc2;
   --color-purple: #8b6fd6;
   --color-lavender: #b39fe6;
@@ -979,6 +987,8 @@
   --color-danger-bg: #fbeeeb;
   --color-danger-border: #efc3bc;
   --color-danger-text: #a8362b;
+  /* Text on a danger fill: white on the light sheet's red, the ink on the dark sheet's. */
+  --color-on-danger: #ffffff;
   --color-warning: #a2731c;
   --color-link: #1f5fa8;
   --color-link-light: #3b7bc7;

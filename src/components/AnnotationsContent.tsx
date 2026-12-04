@@ -489,7 +489,7 @@ export default function AnnotationsContent() {
                         // On a phone this line is also the 「写点什么」 button, so the
                         // action column keeps to two icons and the passage keeps
                         // the width it needs.
-                        <button type="button" onClick={() => startEditing(item)} className="mt-2 block text-left text-caption text-text-placeholder hover:text-accent-text max-md:-ml-2 max-md:mt-1 max-md:flex max-md:min-h-11 max-md:items-center max-md:gap-1.5 max-md:px-2 max-md:text-caption max-md:text-text-secondary">
+                        <button type="button" onClick={() => startEditing(item)} className="mt-2 block text-left text-caption text-text-muted hover:text-accent-text max-md:-ml-2 max-md:mt-1 max-md:flex max-md:min-h-11 max-md:items-center max-md:gap-1.5 max-md:px-2 max-md:text-caption max-md:text-text-secondary">
                           <span className="md:hidden contents"><Plus size={13} />{t("notes.writeSomething")}</span>
                           <span className="max-md:hidden">{t("annotations.noNote")}</span>
                         </button>
@@ -514,7 +514,7 @@ export default function AnnotationsContent() {
                             <button type="button" onClick={() => setConfirmingId(null)} className="h-7 rounded-full border border-danger-border bg-bg-surface px-2.5 text-caption text-danger-text">
                               {t("common.cancel")}
                             </button>
-                            <button type="button" onClick={() => void deleteItem(item)} className="h-7 rounded-full bg-danger px-2.5 text-caption text-white">
+                            <button type="button" onClick={() => void deleteItem(item)} className="h-7 rounded-full bg-danger px-2.5 text-caption text-on-danger">
                               {t("annotations.delete.confirm")}
                             </button>
                           </div>

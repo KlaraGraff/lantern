@@ -27,7 +27,8 @@ const chipTone = (active: boolean) =>
   active
     ? "border-transparent bg-accent-bg text-accent-text"
     : "border-border bg-bg-surface text-text-secondary hover:border-text-muted/40 hover:text-text-primary";
-const COUNT = "text-caption font-medium tabular-nums opacity-70";
+// The count takes the chip's own tone: a faded count fell under AA on the chosen chip.
+const COUNT = "text-caption font-medium tabular-nums";
 const CHIP_INPUT =
   "h-8 w-40 shrink-0 rounded-full border border-accent bg-bg-input px-3 text-body text-text-primary outline-none placeholder:text-text-placeholder";
 
@@ -246,7 +247,7 @@ export default function ShelfChips({ activeFilter, onFilterChange, bookCounts, c
           onClick={() => setCreating(true)}
           aria-label={t("shelf.newCollection")}
           title={t("shelf.newCollection")}
-          className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-dashed border-text-muted/40 text-text-muted transition-colors duration-[var(--motion-instant)] hover:border-accent hover:text-accent"
+          className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-dashed border-text-muted/40 text-text-muted transition-colors duration-[var(--motion-instant)] hover:border-accent hover:text-accent-text"
         >
           <Plus size={14} />
         </button>

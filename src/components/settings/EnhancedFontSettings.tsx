@@ -94,7 +94,7 @@ export default function EnhancedFontSettings() {
             <p className="text-caption text-text-muted">{t("settings.enhancedFonts.retained")}</p>
             {!confirmRemove ? <button type="button" className="mt-2 text-caption text-danger-text underline" onClick={() => setConfirmRemove(true)}>{t("settings.enhancedFonts.remove")}</button> : <div className="mt-2 flex items-center justify-end gap-2">
               <button type="button" className="text-caption text-text-muted" onClick={() => setConfirmRemove(false)}>{t("common.cancel")}</button>
-              <button type="button" className="rounded-md bg-danger px-2 py-1 text-caption text-white" onClick={() => { setBusy(true); void invoke<Availability>("enhanced_font_remove").then((next) => { setValue(next); installEnhancedFontFace(null); setConfirmRemove(false); }).catch(() => setFailed(true)).finally(() => setBusy(false)); }}>{t("settings.enhancedFonts.confirmRemove")}</button>
+              <button type="button" className="rounded-md bg-danger px-2 py-1 text-caption text-on-danger" onClick={() => { setBusy(true); void invoke<Availability>("enhanced_font_remove").then((next) => { setValue(next); installEnhancedFontFace(null); setConfirmRemove(false); }).catch(() => setFailed(true)).finally(() => setBusy(false)); }}>{t("settings.enhancedFonts.confirmRemove")}</button>
             </div>}
           </div>}
         </div>

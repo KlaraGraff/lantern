@@ -256,7 +256,7 @@ export default function CustomActionEditor({
             {optimizing ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
           </button>
         </span>
-        <span className="mt-1 block text-right text-micro text-text-placeholder">{draft.prompt.length}/{MAX_CUSTOM_PROMPT_LENGTH}</span>
+        <span className="mt-1 block text-right text-micro text-text-muted">{draft.prompt.length}/{MAX_CUSTOM_PROMPT_LENGTH}</span>
       </label>
       {history && (
         <div className="flex justify-end gap-1">

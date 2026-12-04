@@ -152,7 +152,7 @@ function useUpdateToastToast() {
     <button
       type="button"
       onClick={() => void (staged ? install() : download())}
-      className="h-7 shrink-0 rounded-full bg-accent px-2.5 text-caption font-medium text-white"
+      className="h-7 shrink-0 rounded-full bg-accent px-2.5 text-caption font-medium text-on-accent"
     >
       {staged ? t("update.toast.restartNow") : t("update.toast.update")}
     </button>

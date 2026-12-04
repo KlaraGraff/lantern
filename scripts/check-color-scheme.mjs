@@ -144,13 +144,61 @@ for (const [name, value] of light) {
   }
 }
 
+// Text tones against every surface they sit on, in both sheets, at WCAG AA.
+// The reader's themes are held to the same bar at runtime (readable-tones.ts);
+// the `contrast` smoke pass measures the rendered result.
+const TEXTS = ["--color-text-primary", "--color-text-body", "--color-text-secondary", "--color-text-muted", "--color-accent-text", "--color-danger-text", "--color-success-text", "--color-link"];
+const GROUNDS = ["--color-bg-page", "--color-bg-surface", "--color-bg-muted", "--color-bg-input", "--color-accent-bg"];
+const FILLS = [["--color-on-accent", "--color-accent"], ["--color-on-danger", "--color-danger"]];
+const hexRgb = (hex) => (/^#[0-9a-f]{6}$/i.test(hex) ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) : null);
+const lum = (c) => {
+  const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+for (const [sheet, value] of [["light", (n) => light.get(n)], ["dark", (n) => dark.get(n) ?? light.get(n)]]) {
+  const pairs = [...TEXTS.flatMap((t) => GROUNDS.map((g) => [t, g])), ...FILLS];
+  for (const [fg, bg] of pairs) {
+    const a = hexRgb(value(fg) ?? "");
+    const b = hexRgb(value(bg) ?? "");
+    if (!a || !b) { findings.push(`${sheet}: ${fg} on ${bg} is not a #rrggbb pair, so its contrast cannot be checked`); continue; }
+    const r = ratio(a, b);
+    if (r < 4.5) findings.push(`${sheet}: ${fg} ${value(fg)} on ${bg} ${value(bg)} is ${r.toFixed(2)}:1, under AA 4.5:1`);
+  }
+}
+
+// Class names that bypass those tones: the accent fill colour used as text
+// (`text-accent-text` is its readable tone), the placeholder tone used for
+// content (it is for `placeholder:` only), and white on a fill (the fill's
+// `text-on-…` token flips with the sheet).
+const BANNED = [
+  [/(?<![\w-])(?:[\w-]+:)*text-accent(?![\w-])/, "`text-accent` as text; use `text-accent-text`"],
+  [/(?<![\w:-])(?:(?!placeholder)[\w-]+:)*text-text-placeholder(?![\w-])/, "`text-text-placeholder` outside `placeholder:`; content takes `text-text-muted`"],
+];
+const FILL_WHITE = /(?<![\w-])bg-(accent|danger)(?![\w-])[^\n]*(?<![\w-])text-white(?![\w-])|(?<![\w-])text-white(?![\w-])[^\n]*(?<![\w-])bg-(accent|danger)(?![\w-])/;
+function* sourceFiles(dir) {
+  for (const entry of readdirSync(dir)) {
+    const url = new URL(entry, dir);
+    if (statSync(url).isDirectory()) yield* sourceFiles(new URL(`${entry}/`, dir));
+    else if (/\.tsx?$/.test(entry) && !/\.test\./.test(entry)) yield url;
+  }
+}
+for (const file of sourceFiles(new URL("../src/", import.meta.url))) {
+  const name = file.pathname.replace(/^.*\/src\//, "src/");
+  readFileSync(file, "utf8").split("\n").forEach((line, index) => {
+    if (/contrast-exempt:/.test(line)) return;
+    for (const [pattern, why] of BANNED) if (pattern.test(line)) findings.push(`${name}:${index + 1}  ${why}`);
+    if (FILL_WHITE.test(line)) findings.push(`${name}:${index + 1}  \`text-white\` on an accent or danger fill; use \`text-on-accent\` / \`text-on-danger\``);
+  });
+}
+
 if (process.argv.includes("--print")) {
   console.log(expected.join("\n"));
   process.exit(0);
 }
 
 if (findings.length) {
-  console.error(`color scheme: ${findings.length} problem(s) in src/ stylesheets (docs/impls/color-scheme-scope.md).`);
+  console.error(`color scheme: ${findings.length} problem(s) in src/ (docs/impls/color-scheme-scope.md).`);
   for (const finding of findings) console.error(`  ${finding}`);
 }
 process.exit(findings.length ? 1 : 0);

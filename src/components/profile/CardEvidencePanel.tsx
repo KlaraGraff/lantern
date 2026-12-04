@@ -84,7 +84,7 @@ export default function CardEvidencePanel({ slot, load }: CardEvidencePanelProps
       <p className="mb-2 text-caption leading-[1.6] text-text-muted">{t("profile.evidence.chain")}</p>
       <EvidenceBody kind={evidence.kind} payload={evidence.payload} />
       {evidence.capturedAt !== null && (
-        <p className="mt-2 border-t border-border-light pt-1.5 text-caption leading-[1.6] text-text-placeholder">
+        <p className="mt-2 border-t border-border-light pt-1.5 text-caption leading-[1.6] text-text-muted">
           {t("profile.evidence.capturedAt", { when: timeAgo(evidence.capturedAt) })}
         </p>
       )}
@@ -164,7 +164,7 @@ function LookupPatternBody({ payload }: { payload: LookupPatternEvidence }) {
                 {t("bookDifficulty.bandName", { band })}
               </span>
               <span className="h-1.5 min-w-[2px] rounded-full bg-lavender" style={{ width: `${(count / classified) * 60}%` }} />
-              <span className="text-caption tabular-nums text-text-placeholder">
+              <span className="text-caption tabular-nums text-text-muted">
                 {t("profile.evidence.lookup.bandCount", { count })}
               </span>
             </li>
@@ -203,7 +203,7 @@ function ExampleSourceBody({ payload }: { payload: ExampleSourceEvidence }) {
                 otherwise eat the whole row on a phone and leave the title,
                 which is what the row is about, truncated to nothing. */}
             <span className="max-w-[40%] shrink-0 truncate text-caption text-text-muted">{book.author}</span>
-            <span className="shrink-0 text-caption tabular-nums text-text-placeholder">
+            <span className="shrink-0 text-caption tabular-nums text-text-muted">
               {t("profile.evidence.exampleSource.share", { share: Math.round((book.share ?? 0) * 100) })}
             </span>
           </li>

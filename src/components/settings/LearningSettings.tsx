@@ -507,7 +507,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
               <button
                 type="submit"
                 disabled={savingAssessment || overallScore.trim() === ""}
-                className="h-8 rounded-full bg-accent px-3 text-caption font-medium text-white disabled:opacity-40 touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
+                className="h-8 rounded-full bg-accent px-3 text-caption font-medium text-on-accent disabled:opacity-40 touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
               >
                 {savingAssessment ? t("settings.learner.saving") : t("settings.learner.saveAndEstimate")}
               </button>
