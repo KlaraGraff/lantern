@@ -9,6 +9,7 @@ import {
   getReaderMeasure,
   getThemeStyles,
 } from "../../components/reader-settings";
+import { readableTones } from "./readable-tones.ts";
 import {
   AUTO_LINE_SPACING_CJK,
   AUTO_LINE_SPACING_LATIN,
@@ -82,21 +83,30 @@ export function getPdfOverlays(theme: string, customTheme?: ReaderCustomTheme): 
 }
 
 /**
- * The floating bars' glass (`.glass-bar`, index.css) follows the page it
- * floats over, not the app: a dark reading theme in a light app needs dark
- * glass, or the bar's light tint washes out the theme's light text.
+ * Light or dark, after the book's paper rather than the app: the reader's shell
+ * wears `scheme-light` / `scheme-dark` (index.css), so everything inside it —
+ * glass, menus, the chapter palette, shadows, status colours, emphasis weights,
+ * `dark:` utilities, native controls — takes the sheet its paper calls for. A
+ * light paper in a dark app is a light sheet, and the other way round.
+ * `undefined` for a theme with no colours of its own: the shell then simply
+ * inherits the app's sheet.
  */
-const LIGHT_GLASS = {
-  "--glass-tint": "rgba(253, 251, 247, 0.3)",
-  "--glass-edge": "rgba(255, 255, 255, 0.7)",
-  "--glass-rim": "rgba(60, 45, 20, 0.1)",
-  "--glass-shadow": "0px 8px 24px -10px rgba(60, 45, 20, 0.3)",
-};
-const DARK_GLASS = {
-  "--glass-tint": "rgba(29, 26, 23, 0.3)",
-  "--glass-edge": "rgba(255, 245, 230, 0.16)",
-  "--glass-rim": "rgba(0, 0, 0, 0.4)",
-  "--glass-shadow": "0px 8px 24px -10px rgba(0, 0, 0, 0.6)",
+export type ColorScheme = "light" | "dark";
+
+export function readerColorScheme(theme: string, customTheme?: ReaderCustomTheme): ColorScheme | undefined {
+  const vars = readerThemeColorVars(theme, customTheme);
+  if (!vars) return undefined;
+  return isDarkHex(vars["--color-bg-page"]) ? "dark" : "light";
+}
+
+/**
+ * The floating bars' glass (`.glass-bar`) over a page of text runs a thicker
+ * tint than the app's (30% rather than 18–22%): the book is busier under it
+ * than the library is. The rest of the glass comes from the scheme scope.
+ */
+const GLASS_TINT: Record<ColorScheme, string> = {
+  light: "rgba(253, 251, 247, 0.3)",
+  dark: "rgba(29, 26, 23, 0.3)",
 };
 
 function isDarkHex(hex: string): boolean {
@@ -108,12 +118,13 @@ function isDarkHex(hex: string): boolean {
 }
 
 export function getReaderThemeVars(theme: string, customTheme?: ReaderCustomTheme): Record<string, string> | undefined {
-  const vars = readerThemeColorVars(theme, customTheme);
-  if (!vars) return undefined;
+  const raw = readerThemeColorVars(theme, customTheme);
+  if (!raw) return undefined;
+  const vars = readableTones(raw);
   return {
     ...vars,
     ...progressVars(vars["--color-text-primary"]),
-    ...(isDarkHex(vars["--color-bg-page"]) ? DARK_GLASS : LIGHT_GLASS),
+    "--glass-tint": GLASS_TINT[isDarkHex(vars["--color-bg-page"]) ? "dark" : "light"],
   };
 }
 

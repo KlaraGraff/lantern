@@ -86,6 +86,7 @@ import {
 import {
   getPdfOverlays,
   getReaderThemeVars,
+  readerColorScheme,
 } from "./reader/reader-theme";
 import { ReadingProgressWriter } from "./reader/reading-progress-writer";
 import { flushBookProgress, retainReadingProgress } from "./reader/reader-exit";
@@ -3035,6 +3036,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   ];
 
   const themeColors = getThemeStyles(readerSettings.theme, readerSettings.customTheme);
+  const readerScheme = readerColorScheme(readerSettings.theme, readerSettings.customTheme);
   const backgroundPicture = readerSettings.background;
   // With a picture behind the page, every in-flow layer between it and the
   // text has to be see-through: the shell paints the theme color once, the
@@ -3064,7 +3066,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     <ReaderMarkStoreContext.Provider value={markSource}>
     <div
       data-reader-shell
-      className={`relative flex flex-col h-screen ${backgroundPicture ? "isolate" : "bg-bg-page"}`}
+      className={`relative flex flex-col h-screen ${backgroundPicture ? "isolate" : "bg-bg-page"}${readerScheme ? ` scheme-${readerScheme}` : ""}`}
       style={{
         ...getReaderThemeVars(readerSettings.theme, readerSettings.customTheme),
         ...(backgroundPicture ? { backgroundColor: themeColors.body } : null),
