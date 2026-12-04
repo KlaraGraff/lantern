@@ -160,6 +160,13 @@ rules live in the guard on the Mac, in one place for all repositories.
 - **Two jobs at most** run at once on the whole Mac (`setup.sh slots N`
   changes it), **one of them at most in the window lane**: there is one
   screen. A window job and a build job of the same repository run together.
+- maple sets how much the Mac takes on with `setup.sh limits`: `slots=N`
+  (jobs at once, 2), `cores=half|all|N` (what one job compiles with),
+  `busy=PCT|off` and `typing=PCT|off` (the load, as a percentage of the
+  cores, from which one job at a time runs: 67, and 33 while he is at the
+  keyboard). They apply from the next job on. Each repository has one runner
+  per lane, so more than two slots only helps when several repositories have
+  build jobs at once. Heat always holds a second job back.
 - The lane is the runner's, written into its guard when it was installed. A
   job declares nothing.
 - **Repositories take turns** within a lane: of the jobs waiting, the one

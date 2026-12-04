@@ -9,7 +9,8 @@
 #                                     # REPO: refresh scripts, self-check, routes untouched
 #   bash setup.sh stop    [REPO...]   # that repo's Mac jobs go back to GitHub's Macs
 #   bash setup.sh status
-#   bash setup.sh slots N             # how many jobs may run at once on the Mac (1-9; 2)
+#   bash setup.sh limits [slots=N] [cores=half|all|N] [busy=PCT|off] [typing=PCT|off]
+#                                     # how much the Mac takes on; alone: show them
 #   bash setup.sh uninstall [REPO...] # unregister; with no REPO, can delete the account
 #
 # What it sets up (lantern's docs/guide/mac-runner.md has the why):
@@ -165,7 +166,7 @@ show_holders() { # one line per job that has a place on the Mac right now
     echo "  ✓ 正在跑（旧守门脚本下开始的）：$(lock_repo)"
   fi
   [ -n "$any" ] || echo "  ✓ Mac 现在空着，没有检查在跑"
-  echo "  ✓ 整台 Mac 最多同时跑 $(cat "$LIBEXEC/slots" 2>/dev/null || echo 2) 个检查，其中开窗口的最多 1 个；机器负载高或发烫时降到 1 个（你在用电脑时更早算负载高）"
+  echo "  ✓ 上限：slots=$(cat "$LIBEXEC/slots" 2>/dev/null || echo 2) cores=$(cat "$LIBEXEC/cores" 2>/dev/null || echo half) busy=$(cat "$LIBEXEC/busy" 2>/dev/null || echo 67) typing=$(cat "$LIBEXEC/busy-typing" 2>/dev/null || echo 33)（开窗口的始终最多 1 个；改：setup.sh limits）"
 }
 
 # Checksums of what a running runner has already read. When the job
@@ -796,6 +797,49 @@ uninstall_runners() {
   echo "已卸载。"
 }
 
+# maple's limits, one small root-owned file each; guard.sh reads them when a
+# job starts, so a change applies from the next job on and restarts nothing.
+show_limits() {
+  local slots cores busy typing
+  slots=$(cat "$LIBEXEC/slots" 2>/dev/null || echo 2)
+  cores=$(cat "$LIBEXEC/cores" 2>/dev/null || echo half)
+  busy=$(cat "$LIBEXEC/busy" 2>/dev/null || echo 67)
+  typing=$(cat "$LIBEXEC/busy-typing" 2>/dev/null || echo 33)
+  echo "现在的上限（下一个检查开始时生效）："
+  echo "  slots=$slots   整台 Mac 最多同时跑几个检查；其中开窗口的始终最多 1 个"
+  case "$cores" in
+    half) echo "  cores=half  每个检查编译时用一半的核" ;;
+    all) echo "  cores=all   每个检查编译时不限核" ;;
+    *) echo "  cores=$cores    每个检查编译时最多用 $cores 个核" ;;
+  esac
+  case "$busy" in
+    off) echo "  busy=off    不看负载（机器发烫降速时仍会降到 1 个）" ;;
+    *) echo "  busy=$busy     负载超过核数的 ${busy}% 时降到一次 1 个" ;;
+  esac
+  case "$typing" in
+    off) echo "  typing=off  你在用电脑时不另外收紧" ;;
+    *) echo "  typing=$typing   你在用电脑时，负载超过核数的 ${typing}% 就降到一次 1 个" ;;
+  esac
+}
+set_limits() {
+  local kv k v file
+  for kv in "$@"; do
+    k=${kv%%=*} v=${kv#*=}
+    case "$k" in
+      slots) file=slots; case "$v" in [1-9]) ;; *) die "slots 要 1 到 9，例如 slots=3" ;; esac ;;
+      cores) file=cores; case "$v" in half | all) ;; '' | *[!0-9]*) die "cores 要 half、all 或一个数字" ;; esac ;;
+      busy) file=busy; case "$v" in off) ;; '' | *[!0-9]*) die "busy 要一个百分比（例如 67）或 off" ;; esac ;;
+      typing) file=busy-typing; case "$v" in off) ;; '' | *[!0-9]*) die "typing 要一个百分比（例如 33）或 off" ;; esac ;;
+      *) die "不认识的上限「$kv」。可用：slots=N cores=half|all|N busy=百分比|off typing=百分比|off" ;;
+    esac
+    sudo mkdir -p "$LIBEXEC"
+    echo "$v" | sudo tee "$LIBEXEC/$file.new" >/dev/null
+    sudo chmod 644 "$LIBEXEC/$file.new"
+    sudo mv -f "$LIBEXEC/$file.new" "$LIBEXEC/$file"
+  done
+  show_limits
+}
+
 cmd=${1:-}
 shift || true
 case "$cmd" in
@@ -803,13 +847,8 @@ case "$cmd" in
   start) start_runners "$@" ;;
   stop) stop_runners "$@" ;;
   status) status_runners ;;
-  slots)
-    case "${1:-}" in [1-9]) ;; *) die "用法：setup.sh slots 2（1 到 9）" ;; esac
-    sudo mkdir -p "$LIBEXEC"
-    echo "$1" | sudo tee "$LIBEXEC/slots.new" >/dev/null
-    sudo mv -f "$LIBEXEC/slots.new" "$LIBEXEC/slots"
-    echo "整台 Mac 现在最多同时跑 $1 个检查，其中开窗口的最多 1 个（下一个检查开始时生效）。"
-    ;;
+  slots) set_limits "slots=${1:-}" ;;
+  limits) set_limits "$@" ;;
   uninstall) uninstall_runners "$@" ;;
   *) sed -n '2,14p' "$HERE/$(basename "$0")"; exit 1 ;;
 esac

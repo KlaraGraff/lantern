@@ -170,6 +170,24 @@ echo "11. odds and ends"
 rm -f "$T/slots"; worker q 1 build r1; wait
 ran q && ok "ran with no slots file (default 2)" || bad "failed with no slots file"
 echo 2 >"$T/slots"; clean
+
+echo "12. maple's limits: cores, busy, busy-typing"
+echo all >"$T/cores"; worker a 1 build r1; wait
+grep -q "^CARGO_BUILD_JOBS=8$" "$T/a.env" && ok "cores=all: the job gets every core" || bad "cores=all: $(tr '\n' ' ' <"$T/a.env")"
+echo 3 >"$T/cores"; worker b 1 build r1; wait
+grep -q "^CARGO_BUILD_JOBS=3$" "$T/b.env" && ok "cores=3" || bad "cores=3: $(tr '\n' ' ' <"$T/b.env")"
+rm -f "$T/cores"; clean
+echo off >"$T/busy"; echo off >"$T/busy-typing"; echo 30 >"$T/fake/load"; echo 10 >"$T/fake/idle"
+worker a 4 window r1; sleep 1; worker b 2 build r1; wait
+overlap a b && ok "busy=off typing=off: two jobs at load 30 with maple typing" || bad "limits off, yet a job waited: $(tr '\n' ' ' <"$T/b.log")"
+clean
+echo 3 >"$T/slots"; echo 30 >"$T/fake/load"; echo 10 >"$T/fake/idle"
+worker a 4 window r1; sleep 1; worker b 4 build r1; sleep 1; worker c 2 build r2; wait
+overlap a b && overlap b c && overlap a c && ok "slots=3 with the load checks off: three at once" || bad "three did not run together"
+touch "$T/fake/hot"; worker d 3 build r1; sleep 8; worker e 1 build r2; sleep 1
+[ ! -e "$T/e.start" ] && ok "heat still holds a second job back with busy=off" || bad "second job started on a hot Mac"
+rm -f "$T/fake/hot"; wait
+rm -f "$T/busy" "$T/busy-typing"; echo 2 >"$T/slots"; clean
 worker a 5 window r1; sleep 1; worker h 1 window r1 mac-health; sleep 3
 ran h && [ "$(t h.end)" != refused ] && [ "$(t h.end)" -lt "$(($(t a.start) + 5))" ] && ok "the health probe takes no place and does not wait" || bad "probe waited or failed: $(cat "$T/h.log" 2>/dev/null | tr '\n' ' ')"
 wait; clean

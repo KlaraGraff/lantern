@@ -111,11 +111,35 @@ idle_secs() { # seconds since the last key or mouse input on the Mac
   echo "$s"
 }
 NCPU=$(ncpu)
-HALF=$((NCPU / 2)); [ "$HALF" -ge 1 ] || HALF=1
-# "Busy": a load of two thirds of the cores. One job compiling on its half
-# stays under that; the same job beside something maple started does not.
-BUSY_AT=$((NCPU * 2 / 3)); [ "$BUSY_AT" -ge 1 ] || BUSY_AT=1
-BUSY_AT_ACTIVE=$((NCPU / 3)); [ "$BUSY_AT_ACTIVE" -ge 1 ] || BUSY_AT_ACTIVE=1 # while maple is at the keyboard
+# maple's limits, one small file each beside the `slots` file, written by
+# `setup.sh limits`; a missing or unreadable one means the default.
+CONF=$(dirname "$CAP_FILE")
+limit() { cat "$CONF/$1" 2>/dev/null || true; }
+# cores: what one job may compile with. `half` (default), `all`, or a number.
+HALF=$(limit cores)
+case "$HALF" in
+  all) HALF=$NCPU ;;
+  '' | *[!0-9]*) HALF=$((NCPU / 2)) ;;
+esac
+[ "$HALF" -ge 1 ] && [ "$HALF" -le "$NCPU" ] || HALF=$((NCPU / 2))
+[ "$HALF" -ge 1 ] || HALF=1
+# "Busy": the load, as a percentage of the cores, from which one job at a time
+# runs. `busy` (67): one job compiling on its half stays under it, the same
+# job beside something maple started does not. `busy-typing` (33): the same
+# while maple is at the keyboard. `off` for either: that check is not made.
+pct() { # file default -> a load figure, or nothing for `off`
+  local p
+  p=$(limit "$1")
+  [ "$p" = off ] && return 0
+  case "$p" in '' | *[!0-9]*) p=$2 ;; esac
+  [ "$p" -ge 1 ] && [ "$p" -le 1000 ] || p=$2
+  p=$((NCPU * p / 100)); [ "$p" -ge 1 ] || p=1
+  echo "$p"
+}
+BUSY_AT=$(pct busy 67)
+BUSY_AT_ACTIVE=$(pct busy-typing 33)
+# Typing may only make the check stricter, never looser.
+if [ -n "$BUSY_AT" ] && { [ -z "$BUSY_AT_ACTIVE" ] || [ "$BUSY_AT_ACTIVE" -gt "$BUSY_AT" ]; }; then BUSY_AT_ACTIVE=$BUSY_AT; fi
 # Sets CAP_NOW and WHY for this moment.
 look() {
   local at=$BUSY_AT who=
@@ -126,7 +150,7 @@ look() {
   # he was typing. It makes the Mac count as busy sooner.
   if [ "$(idle_secs)" -lt "$ACTIVE_WITHIN" ]; then at=$BUSY_AT_ACTIVE who=", maple is using the Mac"; fi
   if hot; then BUSY="the Mac is throttling for heat"
-  elif [ "$(load1)" -ge "$at" ]; then BUSY="the Mac is busy (load $(load1) on $NCPU cores$who)"; fi
+  elif [ -n "$at" ] && [ "$(load1)" -ge "$at" ]; then BUSY="the Mac is busy (load $(load1) on $NCPU cores$who)"; fi
   if [ -n "$BUSY" ]; then CAP_NOW=1 WHY=$BUSY; fi
 }
 
