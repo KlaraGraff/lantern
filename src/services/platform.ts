@@ -101,15 +101,18 @@ export interface PlatformCapabilities {
    */
   readonly hasKeychainSync: boolean;
   /**
-   * The app may update itself. False on Apple's mobile platforms, which forbid
-   * it — and the updater plugin is not even compiled for them, so every piece
-   * of update UI (the toast, the auto-check toggle) has to be gated on this.
+   * The app tells the reader about new versions. False on Apple's mobile
+   * platforms, which update through the store — and the updater plugin is not
+   * even compiled for them, so every piece of update UI (the toast, the
+   * auto-check toggle) has to be gated on this. Android checks too, and hands
+   * over a download link (see `hasInAppInstall`).
    */
   readonly hasUpdater: boolean;
   /**
    * A downloaded update can be installed from inside the app. Desktop only:
-   * the planned Android build offers an update by linking to the download
-   * page instead, and Apple's mobile platforms update through the store.
+   * Android offers an update by opening the release's APK link in the
+   * browser (`platform/update/android.rs`), and Apple's mobile platforms
+   * update through the store.
    */
   readonly hasInAppInstall: boolean;
   /**
@@ -282,7 +285,7 @@ const BY_PLATFORM: Record<PlatformId, Capability> = {
   // proves it works there, not inherited from iOS on the assumption that it
   // does. `syncMethod` becomes `webdav` with the WebDAV channel.
   // The shell measures the system bars and answers back (android-shell.ts).
-  android: { ...MOBILE, hasSafeAreaInset: true, hasSystemBackGesture: true },
+  android: { ...MOBILE, hasSafeAreaInset: true, hasSystemBackGesture: true, hasUpdater: true },
   unknown: ABSENT,
 };
 

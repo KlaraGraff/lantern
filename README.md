@@ -6,7 +6,7 @@
 
 **带 AI 的英语原著阅读器**
 
-[![Platform](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-macOS%20%7C%20Windows%20%7C%20iOS-555?style=flat-square)](#下载)
+[![Platform](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-macOS%20%7C%20Windows%20%7C%20iOS%20%7C%20Android-555?style=flat-square)](#下载)
 [![Release](https://img.shields.io/github/v/release/KlaraGraff/lantern?style=flat-square&color=1f6feb&label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC)](https://github.com/KlaraGraff/lantern/releases/latest)
 [![License](https://img.shields.io/badge/License-MIT-555?style=flat-square)](LICENSE)
 
@@ -116,6 +116,9 @@ https://github.com/user-attachments/assets/b9c2a311-f394-4341-a3f7-2e71f5605f38
 | macOS | [GitHub Releases](https://github.com/KlaraGraff/lantern/releases/latest) | macOS 12+，Apple 芯片 |
 | Windows | [GitHub Releases](https://github.com/KlaraGraff/lantern/releases/latest) | Windows 11 x64 |
 | iPhone | [TestFlight 公开测试](https://testflight.apple.com/join/pKFwZ8Zh) | iOS 15+ |
+| Android | [GitHub Releases](https://github.com/KlaraGraff/lantern/releases/latest) 里的 APK，在手机上下载后点开安装 | Android 7.0+，64 位手机 |
+
+Android 版暂不上应用商店。第一次安装时，系统会请你允许浏览器「安装未知应用」；有新版本时，应用里会提示并给出下载链接。
 
 ## 快速开始
 

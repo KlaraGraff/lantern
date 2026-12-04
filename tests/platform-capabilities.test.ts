@@ -100,8 +100,10 @@ test("iCloud sync is the macOS ↔ iOS pair, and nothing else", () => {
 test("Android switches on only what its shell has proven", () => {
   // Each one is switched on as the Android build proves it there, rather than
   // inherited from iOS. `isMobile` is identity, not a capability. The safe
-  // area and the back button come from the shell (android-shell.ts).
-  const proven = new Set(["isMobile", "hasSafeAreaInset", "hasSystemBackGesture"]);
+  // area and the back button come from the shell (android-shell.ts); the
+  // update check reads latest.json and links to the APK
+  // (platform/update/android.rs).
+  const proven = new Set(["isMobile", "hasSafeAreaInset", "hasSystemBackGesture", "hasUpdater"]);
   for (const [key, value] of Object.entries(capabilitiesFor("android"))) {
     if (typeof value === "boolean") {
       assert.equal(value, proven.has(key), `${key} on android`);

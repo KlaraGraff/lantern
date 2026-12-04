@@ -25,15 +25,25 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * The six assets every release has carried since the updater landed, with the
- * smallest size that is still plausible for each kind and the label GitHub
- * shows instead of the file name.
+ * The phone APK release.yml attaches (arm64-v8a: every Android phone sold in
+ * years). The in-app update prompt on Android links to this exact name
+ * (`src-tauri/src/platform/update/mod.rs` → `apk_url`), so it never changes.
+ */
+export function androidApkName(version) {
+  return `Lantern_${version}_arm64.apk`;
+}
+
+/**
+ * The assets every release carries — the six since the updater landed, plus
+ * the Android APK — with the smallest size that is still plausible for each
+ * kind and the label GitHub shows instead of the file name.
  */
 export function expectedAssets(version) {
   const updater = "自动更新用，无需下载";
   return [
     { name: `Lantern_${version}_aarch64.dmg`, minBytes: 5_000_000, label: "macOS 安装包（Apple Silicon）" },
     { name: `Lantern_${version}_x64-setup.exe`, minBytes: 5_000_000, label: "Windows 安装包" },
+    { name: androidApkName(version), minBytes: 5_000_000, label: "Android 安装包" },
     { name: `Lantern_${version}_x64-setup.exe.sig`, minBytes: 100, label: updater },
     { name: "Lantern_aarch64.app.tar.gz", minBytes: 5_000_000, label: updater },
     { name: "Lantern_aarch64.app.tar.gz.sig", minBytes: 100, label: updater },

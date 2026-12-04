@@ -6,17 +6,22 @@ name: Android build
 # and imports public-domain books through the system picker and through
 # "Open with" (scripts/android-import-check.sh).
 #
-# Runs only when something Android-relevant changes, and on release tags. It
-# does not touch release.yml or the desktop artifacts and signing there.
+# Runs when something Android-relevant changes, nightly on main, and as
+# release.yml's `build-android` job (workflow_call), which attaches the arm64
+# APK to the release. The desktop builds and their signing never pass through
+# here.
 #
 # Signing: the release APK is signed through gen/android's
-# `keystore.properties` (see app/build.gradle.kts). On a v* tag with the
+# `keystore.properties` (see app/build.gradle.kts). Only release.yml, for a
+# pushed v* tag, asks for the real key (`release_key`), from the
 # ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS
-# secrets set, that is the real release key. Everywhere else (pull requests,
-# main, and tags until the key exists) each run generates a throwaway key,
-# so code nobody has reviewed is never signed with the real one, and the artifact is named `…-ci-key` so it is never mistaken
+# secrets. Everywhere else (pull requests, main, release rehearsals) each run
+# generates a throwaway key, so code nobody has reviewed is never signed with
+# the real one, and the artifact is named `…-ci-key` so it is never mistaken
 # for something to hand out: an APK signed with a throwaway key cannot be
-# updated by the real one later.
+# updated by the real one later. A rehearsal still opens the real keystore
+# (`check_release_key`) and prints its certificate, so a broken secret shows
+# up before the tag rather than on it.
 #
 # Caches (key = OS + lock file hash, with restore-keys; saved only from main):
 #   - Rust deps + target for both Android targets: rust-cache, shared key
@@ -30,12 +35,25 @@ name: Android build
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_key:
+        description: "Sign with the release key (release.yml, pushed v* tags only)"
+        type: boolean
+        default: false
+      check_release_key:
+        description: "Open the release keystore and print its certificate without signing with it"
+        type: boolean
+        default: false
+    outputs:
+      key_kind:
+        description: "release or ci-key: which key signed the APKs"
+        value: ${{ jobs.build.outputs.key_kind }}
   # Nightly on main: catches Android breakage from changes outside the paths
   # below (the frontend, the rest of the backend), and keeps main's caches warm.
   schedule:
     - cron: "40 2 * * *"
   push:
-    tags: ["v*"]
     branches: [main]
     paths:
       - .github/workflows/android-build.yml
@@ -71,7 +89,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-build-${{ github.ref }}
+  # `github.workflow` is the caller's name under workflow_call ("Release"), so
+  # a release run never queues behind, or cancels, this workflow's own runs.
+  group: android-build-${{ github.workflow }}-${{ github.ref }}
   # main's runs are the ones that save caches; let them finish.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
@@ -85,6 +105,8 @@ jobs:
     name: Build APKs
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      key_kind: ${{ steps.signing.outputs.key_kind }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -109,27 +131,50 @@ jobs:
           save-if: ${{ env.SAVE_CACHE == 'true' }}
       - run: npm ci
 
-      - name: Signing key
+      - name: Check the release keystore
+        if: inputs.check_release_key && !inputs.release_key
         env:
-          # The real key only on release tags; see the header.
-          KEYSTORE_BASE64: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
-          KEYSTORE_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
-          KEY_ALIAS: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEY_ALIAS || '' }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          [ -n "$KEYSTORE_BASE64" ] || { echo "::error::ANDROID_KEYSTORE_BASE64 is not set; a release would ship no Android APK"; exit 1; }
+          jks="$RUNNER_TEMP/release-check.jks"
+          trap 'rm -f "$jks"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$jks"
+          # Certificate only (public): proves the file, password and alias work.
+          keytool -list -v -keystore "$jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" \
+            | grep -E '^(Alias name|Valid from|\s*SHA256):' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Signing key
+        id: signing
+        env:
+          # The real key only when release.yml asks, for a pushed tag; see the header.
+          KEYSTORE_BASE64: ${{ inputs.release_key && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          KEYSTORE_PASSWORD: ${{ inputs.release_key && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ inputs.release_key && secrets.ANDROID_KEY_ALIAS || '' }}
+          RELEASE_KEY: ${{ inputs.release_key }}
         run: |
           jks="$RUNNER_TEMP/lantern-android.jks"
           props=src-tauri/gen/android/keystore.properties
+          if [ "$RELEASE_KEY" = "true" ] && [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::release signing asked for but ANDROID_KEYSTORE_BASE64 is not set"; exit 1
+          fi
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$jks"
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$jks"
             password="$KEYSTORE_PASSWORD"
             alias="$KEY_ALIAS"
             echo "KEY_KIND=release" >> "$GITHUB_ENV"
+            echo "key_kind=release" >> "$GITHUB_OUTPUT"
           else
             password=$(openssl rand -hex 16)
             alias=ci
             keytool -genkeypair -keystore "$jks" -storetype PKCS12 -storepass "$password" \
               -alias "$alias" -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Lantern CI throwaway" >/dev/null
             echo "KEY_KIND=ci-key" >> "$GITHUB_ENV"
-            echo "::notice::Signed with a throwaway key for this run only (the release key is used on v* tags once its secrets exist)."
+            echo "key_kind=ci-key" >> "$GITHUB_OUTPUT"
+            echo "::notice::Signed with a throwaway key for this run only (release.yml signs pushed v* tags with the release key)."
           fi
           echo "::add-mask::$password"
           # Java .properties: a backslash is an escape character.

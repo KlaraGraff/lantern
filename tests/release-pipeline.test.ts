@@ -19,7 +19,7 @@ import {
   TESTFLIGHT_LIMIT,
   validateNotes,
 } from "../scripts/release-notes.mjs";
-import { compareAssets, expectedAssets } from "../scripts/release-assets.mjs";
+import { androidApkName, compareAssets, expectedAssets } from "../scripts/release-assets.mjs";
 import { notesForUpdater } from "../scripts/update-notes.mjs";
 import { extractLocaleNotes } from "../src/services/updateNotes.ts";
 
@@ -206,6 +206,33 @@ test("the download section speaks only of what was built", () => {
   assert.match(adhoc, /没有 Windows 安装包/);
   assert.match(adhoc, /has no Windows installer/);
 
+  // The APK line follows the Android job; callers that pass no Android
+  // result (every release before it) get no line at all.
+  assert.doesNotMatch(signed, /\.apk/);
+  const withApk = renderReleaseBody(SOURCE, {
+    tag: "v4.1.0",
+    repo: "o/r",
+    build: { ...BUILD, android: { result: "success", key: "release" } },
+  });
+  assert.match(withApk, /\*\*Android\*\*（Android 7\.0 或更高版本）：`Lantern_4\.1\.0_arm64\.apk`/);
+  assert.match(withApk, /\*\*Android\*\* \(Android 7\.0 or later\): `Lantern_4\.1\.0_arm64\.apk`/);
+  assert.doesNotMatch(withApk, /临时密钥|throwaway/);
+  const rehearsalApk = renderReleaseBody(SOURCE, {
+    tag: "v4.1.0-rehearsal.1",
+    repo: "o/r",
+    build: { ...BUILD, android: { result: "success", key: "ci-key" } },
+  });
+  assert.match(rehearsalApk, /临时密钥签名/);
+  assert.match(rehearsalApk, /throwaway key/);
+  const noApk = renderReleaseBody(SOURCE, {
+    tag: "v4.1.0",
+    repo: "o/r",
+    build: { ...BUILD, android: { result: "failure" } },
+  });
+  assert.match(noApk, /没有 Android 安装包/);
+  assert.match(noApk, /has no Android installer/);
+  assert.doesNotMatch(noApk, /arm64\.apk/);
+
   // At build time nothing is known yet, so nothing is claimed.
   const buildTime = renderReleaseBody(SOURCE, { tag: "v4.1.0", repo: "o/r" });
   assert.doesNotMatch(buildTime, /### 下载|### Download|公证|notarized/);
@@ -278,13 +305,14 @@ test("Android's notes are the all-platform items plus [Android] ones", () => {
 // Asset list
 // ---------------------------------------------------------------------------
 
-test("the expected asset list is the six files releases carry today", () => {
+test("the expected asset list is the seven files releases carry today", () => {
   const assets = expectedAssets("3.3.0").map((a) => ({ name: a.name, size: a.minBytes * 2 }));
   assert.deepEqual(
     assets.map((a) => a.name),
     [
       "Lantern_3.3.0_aarch64.dmg",
       "Lantern_3.3.0_x64-setup.exe",
+      "Lantern_3.3.0_arm64.apk",
       "Lantern_3.3.0_x64-setup.exe.sig",
       "Lantern_aarch64.app.tar.gz",
       "Lantern_aarch64.app.tar.gz.sig",
@@ -302,6 +330,14 @@ test("the expected asset list is the six files releases carry today", () => {
 
   const extra = compareAssets([...assets, { name: "Lantern_3.3.0_x64_en-US.msi", size: 9e6 }], "3.3.0");
   assert.equal(extra.rows.at(-1)!.status, "unexpected");
+
+  // The Android update prompt links to this name (platform/update/mod.rs).
+  assert.equal(androidApkName("4.0.0"), "Lantern_4.0.0_arm64.apk");
+  assert.match(
+    repoFile("src-tauri/src/platform/update/mod.rs"),
+    /releases\/download\/v\{version\}\/Lantern_\{version\}_arm64\.apk/,
+  );
+  assert.equal(expectedAssets("4.0.0").find((a) => a.name.endsWith(".apk"))!.label, "Android 安装包");
 
   // A wrong version in a file name is a missing asset, not a pass.
   assert.equal(compareAssets(assets, "3.3.1").ok, false);
@@ -323,6 +359,26 @@ test("release.yml reads the notes file and no longer carries placeholder bodies"
   assert.match(workflow, /upload: \$\{\{ !contains\(inputs\.tag \|\| github\.ref_name, '-'\) \}\}/);
   // A rehearsal may never be a stable release.
   assert.match(workflow, /a rehearsal needs a pre-release tag name/);
+  // Android: the whole android-build.yml run, the release key only for a
+  // pushed tag, and the APK attached only when that run passed.
+  assert.match(workflow, /uses: \.\/\.github\/workflows\/android-build\.yml/);
+  assert.match(workflow, /release_key: \$\{\{ github\.event_name == 'push' \}\}/);
+  assert.match(workflow, /needs: \[prepare, build-macos, build-windows, build-android\]/);
+  assert.match(workflow, /if: needs\.build-android\.result == 'success'/);
+  assert.match(workflow, /--android-result "\$ANDROID_RESULT"/);
+});
+
+test("android-build.yml signs with the release key only when release.yml asks", () => {
+  const workflow = repoFile(".github/workflows/android-build.yml");
+  assert.match(workflow, /^  workflow_call:$/m);
+  // No tag trigger of its own: release.yml is the one place a tag builds an APK.
+  assert.doesNotMatch(workflow, /tags: \["v\*"\]/);
+  for (const secret of ["ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS"]) {
+    const uses = [...workflow.matchAll(new RegExp(`\\$\\{\\{ (.*)secrets\\.${secret}`, "g"))].map((m) => m[1]);
+    // Once in the keystore check (rehearsals), once behind inputs.release_key.
+    assert.deepEqual(uses, ["", "inputs.release_key && "], secret);
+  }
+  assert.match(workflow, /if: inputs\.check_release_key && !inputs\.release_key/);
 });
 
 test("ios-testflight.yml can be called and still has its manual button", () => {

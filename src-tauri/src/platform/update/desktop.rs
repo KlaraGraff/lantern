@@ -177,11 +177,7 @@ pub async fn check(app: &AppHandle) -> AppResult<UpdateStatus> {
     let Some(update) = fetch_update(app).await? else {
         // Up to date: whatever is staged can only be obsolete.
         prune(&dir, None);
-        return Ok(UpdateStatus {
-            available: None,
-            notes: None,
-            staged: false,
-        });
+        return Ok(UpdateStatus::up_to_date());
     };
 
     prune(&dir, Some(&update.version));
@@ -211,6 +207,7 @@ pub async fn check(app: &AppHandle) -> AppResult<UpdateStatus> {
         available: Some(update.version.clone()),
         notes: update.body.clone(),
         staged,
+        download_url: None,
     })
 }
 

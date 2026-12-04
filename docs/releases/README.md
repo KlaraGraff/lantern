@@ -5,10 +5,9 @@ that shows them is generated from that file by `scripts/release-notes.mjs`:
 
 | Where | How |
 |---|---|
-| GitHub release page | `release.yml` renders it at build time and again after both builds, adding the download section from what was actually built and signed |
-| In-app update prompt | `latest.json`'s `notes` = the release body minus the download section (`scripts/update-notes.mjs`); the app shows the reader's language and only the "all platforms" part plus its own platform (`src/services/updateNotes.ts`) |
+| GitHub release page | `release.yml` renders it at build time and again after every build, adding the download section from what was actually built and signed (the APK only once it is attached) |
+| In-app update prompt (desktop and Android) | `latest.json`'s `notes` = the release body minus the download section (`scripts/update-notes.mjs`); the app shows the reader's language and only the "all platforms" part plus its own platform (`src/services/updateNotes.ts`). Android reads the same file and links to the release's `Lantern_<v>_arm64.apk` |
 | TestFlight "What to Test" | the standing description plus the Chinese "all platforms" and `[iPhone]` items, as plain text (`release-notes.mjs testflight`) |
-| Android update prompt (later) | `release-notes.mjs platform <version> <zh\|en> android` |
 
 Start from [TEMPLATE.md](TEMPLATE.md). `node scripts/release-notes.mjs check` validates every file here;
 CI runs it.
@@ -49,6 +48,7 @@ CI runs it.
 ### 下载
 - **macOS**（macOS 12 或更高版本，Apple Silicon）：`Lantern_<v>_aarch64.dmg`。<signing>
 - **Windows**（Windows 11 或更高版本）：`Lantern_<v>_x64-setup.exe`
+- **Android**（Android 7.0 或更高版本）：`Lantern_<v>_arm64.apk`。在手机上下载后点开安装；…
 - 下载区其余文件供应用内自动更新使用，无需下载。
 
 <a id="english"></a>
