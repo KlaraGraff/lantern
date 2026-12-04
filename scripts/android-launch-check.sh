@@ -102,6 +102,47 @@ if [ -n "$found" ] && [ -z "$(adb shell -n pidof "$PKG" | tr -d '\r')" ]; then
   say "the app died after the library appeared"
   found=""
 fi
+# The shell's own checks (package 7), on the library page with nothing open.
+shell_fail=""
+if [ -n "$found" ]; then
+  # Safe area: nothing the page draws may sit under the status bar. Every
+  # labelled node's top edge has to clear 24dp (the status bar is at least that).
+  density=$(adb shell -n wm density | grep -oE '[0-9]+' | tail -1)
+  min_top_px=$(( ${density:-420} * 24 / 160 ))
+  top_node=$(grep -oE "(text|content-desc)=\"[^\"]+\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" "$OUT/ui.xml" |
+    grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | sed -E 's/bounds="\[[0-9]+,([0-9]+)\]\[[0-9]+,([0-9]+)\]"/\1 \2/' |
+    awk '$2 > $1 { print $1 }' | sort -n | head -1)
+  say "safe area: highest labelled node at y=${top_node:-none}px, status bar needs ${min_top_px}px"
+  if [ -n "$top_node" ] && [ "$top_node" -lt "$min_top_px" ]; then
+    say "FAIL: content drawn under the status bar"
+    shell_fail=1
+  fi
+  # Back on the bare shelf sends the app to the background (moveTaskToBack),
+  # alive, and a relaunch brings it straight back.
+  adb shell -n input keyevent KEYCODE_BACK
+  sleep 3
+  resumed=$(adb shell -n dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | tr -d '\r')
+  if echo "$resumed" | grep -q "$PKG"; then
+    say "FAIL: back on the shelf left the app in front ($resumed)"
+    shell_fail=1
+  elif [ -z "$(adb shell -n pidof "$PKG" | tr -d '\r')" ]; then
+    say "FAIL: back on the shelf killed the app"
+    shell_fail=1
+  else
+    say "back on the shelf: app in the background, still running"
+    adb shell -n am start -n "$ACT" >/dev/null 2>&1
+    sleep 3
+    adb exec-out screencap -p >"$OUT/after-back-relaunch.png" </dev/null
+    # Keyboard: open search and screenshot it with the keys up (evidence, not a gate).
+    if dump && { tap_label "Search" || tap_label "搜索"; }; then
+      sleep 3
+      say "keyboard: $(adb shell -n dumpsys input_method | grep -m1 -oE 'mInputShown=[a-z]+' | tr -d '\r')"
+      adb exec-out screencap -p >"$OUT/keyboard.png" </dev/null
+      adb shell -n input keyevent KEYCODE_BACK
+    fi
+  fi
+  [ -z "$shell_fail" ] || found=""
+fi
 if [ -n "$found" ]; then
   say "PASS: home screen reached ${found} s after launch"
   grep -oE "(text|content-desc)=\"[^\"]+\"" "$OUT/ui.xml" | sort -u | head -20

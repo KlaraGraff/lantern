@@ -232,7 +232,7 @@ jobs:
         if: always()
         run: |
           pip install --quiet pillow || true
-          for name in first-run launch; do
+          for name in first-run launch after-back-relaunch keyboard; do
             f="$RUNNER_TEMP/launch/$name.png"
             [ -f "$f" ] || { echo "no $name screenshot"; continue; }
             python3 - "$f" <<'PY' || cp "$f" "$f.jpg"
