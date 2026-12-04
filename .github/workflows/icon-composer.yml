@@ -90,18 +90,9 @@ jobs:
             echo "EXPERIMENT $1: exit $? car=$(test -f "$2/out/Assets.car" && echo yes || echo no) $(grep -m1 -o 'Exception.*' "$2/log.txt" | cut -c1-120)"
           }
           fresh() { d="$(mktemp -d)"; cp -R src-tauri/icons/AppIcon.icon "$d/Icon.icon"; echo "$d"; }
-          echo "TMPDIR=$TMPDIR"
-          try "A var-tmp, repo cwd" "$(fresh)" "$PWD"
-          try "B var-tmp, src-tauri cwd" "$(fresh)" "$PWD/src-tauri"
-          C="$(cd "$(mktemp -d)" && pwd -P)"; cp -R src-tauri/icons/AppIcon.icon "$C/Icon.icon"; try "C private-var-tmp" "$C" "$PWD"
-          D="$RUNNER_TEMP/exp-d"; mkdir -p "$D"; cp -R src-tauri/icons/AppIcon.icon "$D/Icon.icon"; try "D runner-temp, src-tauri cwd" "$D" "$PWD/src-tauri"
-          E="$(fresh)"; MACOSX_DEPLOYMENT_TARGET=12.0 try "E MACOSX_DEPLOYMENT_TARGET=12.0" "$E" "$PWD"
-          F="$(fresh)"; MACOSX_DEPLOYMENT_TARGET=10.15 try "F MACOSX_DEPLOYMENT_TARGET=10.15" "$F" "$PWD"
-          G="$(fresh)"; chmod -R a-w "$G/Icon.icon"; try "G read-only copy" "$G" "$PWD"; chmod -R u+w "$G"
-          H="$(fresh)"; env -i PATH="$PATH" HOME="$HOME" TMPDIR="$TMPDIR" bash -c "$(declare -f try); try 'H bare env' '$H' '$PWD'"
-          I="$(fresh)"; SDKROOT="$(xcrun --show-sdk-path)" try "I SDKROOT set" "$I" "$PWD"
-          J="$(fresh)"; (cd src-tauri && cargo --version >/dev/null 2>&1; env | grep -c . >/dev/null); CARGO=1 RUSTUP_TOOLCHAIN=stable try "J cargo-ish env" "$J" "$PWD"
-          env | grep -i -E "^(DEVELOPER_DIR|SDKROOT|XCODE|MACOSX_DEPLOYMENT|MD_APPLE)" || true
+          K="$TMPDIR/.tmpK1"; mkdir -p "$K"; cp -R src-tauri/icons/AppIcon.icon "$K/Icon.icon"; try "K hidden parent dir (.tmpK1)" "$K" "$PWD"
+          L="$TMPDIR/tmpL1"; mkdir -p "$L"; cp -R src-tauri/icons/AppIcon.icon "$L/Icon.icon"; try "L same place, visible parent" "$L" "$PWD"
+          M="$RUNNER_TEMP/.hiddenM"; mkdir -p "$M"; cp -R src-tauri/icons/AppIcon.icon "$M/Icon.icon"; try "M hidden parent under runner temp" "$M" "$PWD"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
