@@ -12,7 +12,8 @@ if ! grep -q '^LANE=' "$guard" 2>/dev/null; then
   exit 0
 fi
 bad=0
-mine=$(grep -l " run $GITHUB_RUN_ID\$" "$state"/hold.*/owner 2>/dev/null | head -1)
+# Two jobs of one run can be on the Mac at once: tell them apart by runner.
+mine=$(grep -lxF "${RUNNER_NAME:-?} $GITHUB_REPOSITORY run $GITHUB_RUN_ID" "$state"/hold.*/owner 2>/dev/null | head -1)
 if [ -z "$mine" ]; then
   echo "::error::no place recorded for run $GITHUB_RUN_ID"; ls -la "$state"; exit 1
 fi
