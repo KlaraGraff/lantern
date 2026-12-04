@@ -149,7 +149,10 @@ for (const [name, value] of light) {
 // the `contrast` smoke pass measures the rendered result.
 const TEXTS = ["--color-text-primary", "--color-text-body", "--color-text-secondary", "--color-text-muted", "--color-accent-text", "--color-danger-text", "--color-success-text", "--color-link"];
 const GROUNDS = ["--color-bg-page", "--color-bg-surface", "--color-bg-muted", "--color-bg-input", "--color-accent-bg"];
-const FILLS = [["--color-on-accent", "--color-accent"], ["--color-on-danger", "--color-danger"]];
+const FILLS = [["--color-on-accent", "--color-accent"], ["--color-on-danger", "--color-danger"], ["--color-on-danger", "--color-danger-hover"]];
+// Grounds a component sets for the dark sheet only (`@variant dark { --x: #… }`,
+// the settings blocks and the fields on them): the dark tones must read there too.
+const VARIANT_GROUNDS = [...css.matchAll(/@variant dark\s*\{\s*(--(?:settings-group-bg|color-bg-[\w-]+))\s*:\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2]]);
 const hexRgb = (hex) => (/^#[0-9a-f]{6}$/i.test(hex) ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) : null);
 const lum = (c) => {
   const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -157,13 +160,15 @@ const lum = (c) => {
 };
 const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
 for (const [sheet, value] of [["light", (n) => light.get(n)], ["dark", (n) => dark.get(n) ?? light.get(n)]]) {
-  const pairs = [...TEXTS.flatMap((t) => GROUNDS.map((g) => [t, g])), ...FILLS];
+  const extra = sheet === "dark" ? VARIANT_GROUNDS : [];
+  const pairs = [...TEXTS.flatMap((t) => [...GROUNDS, ...extra.map(([name]) => name)].map((g) => [t, g])), ...FILLS];
+  const resolve = (name) => extra.find(([n]) => n === name)?.[1] ?? value(name);
   for (const [fg, bg] of pairs) {
     const a = hexRgb(value(fg) ?? "");
-    const b = hexRgb(value(bg) ?? "");
+    const b = hexRgb(resolve(bg) ?? "");
     if (!a || !b) { findings.push(`${sheet}: ${fg} on ${bg} is not a #rrggbb pair, so its contrast cannot be checked`); continue; }
     const r = ratio(a, b);
-    if (r < 4.5) findings.push(`${sheet}: ${fg} ${value(fg)} on ${bg} ${value(bg)} is ${r.toFixed(2)}:1, under AA 4.5:1`);
+    if (r < 4.5) findings.push(`${sheet}: ${fg} ${value(fg)} on ${bg} ${resolve(bg)} is ${r.toFixed(2)}:1, under AA 4.5:1`);
   }
 }
 
@@ -185,8 +190,13 @@ function* sourceFiles(dir) {
 }
 for (const file of sourceFiles(new URL("../src/", import.meta.url))) {
   const name = file.pathname.replace(/^.*\/src\//, "src/");
-  readFileSync(file, "utf8").split("\n").forEach((line, index) => {
+  const lines = readFileSync(file, "utf8").split("\n");
+  lines.forEach((line, index) => {
     if (/contrast-exempt:/.test(line)) return;
+    // White on a fill set by the element a few lines up (an icon in a filled button).
+    if (/(?<![\w-])text-white(?![\w-])/.test(line) && lines.slice(Math.max(0, index - 4), index).some((above) => /(?<![\w-])bg-(accent|danger)(?![\w-])/.test(above))) {
+      findings.push(`${name}:${index + 1}  \`text-white\` inside an accent or danger fill; use \`text-on-accent\` / \`text-on-danger\``);
+    }
     for (const [pattern, why] of BANNED) if (pattern.test(line)) findings.push(`${name}:${index + 1}  ${why}`);
     if (FILL_WHITE.test(line)) findings.push(`${name}:${index + 1}  \`text-white\` on an accent or danger fill; use \`text-on-accent\` / \`text-on-danger\``);
   });

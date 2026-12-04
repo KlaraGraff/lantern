@@ -76,8 +76,10 @@ function ratio(a: Rgba, b: Rgba): number {
 function backdrop(element: Element): Rgba | null {
   const layers: Rgba[] = [];
   for (let node: Element | null = element; node; node = node.parentElement) {
-    // Text on a picture or a gradient has no single backdrop to measure.
-    if (getComputedStyle(node).backgroundImage !== "none") return null;
+    // Text on a picture has no single backdrop to measure. A gradient here is
+    // a hairline (a settings row's divider, a scroller's edge fade), so the
+    // fill underneath is still the backdrop.
+    if (getComputedStyle(node).backgroundImage.includes("url(")) return null;
     const fill = parseColor(getComputedStyle(node).backgroundColor);
     if (fill && fill[3] > 0) {
       layers.push(fill);
@@ -246,8 +248,15 @@ async function measureApp(report: SmokeReport) {
       await sleep(SETTLE_MS);
       await look(name);
     }
-    press("Escape");
-    await sleep(SETTLE_MS);
+    // A sub-pane's Escape steps back a level; keep going until the dialog is gone.
+    for (let i = 0; i < 4 && document.querySelector(".settings-pane"); i += 1) {
+      press("Escape");
+      await sleep(SETTLE_MS);
+    }
+    if (document.querySelector(".settings-pane")) {
+      report.errors.push({ route: `${sheet}: settings`, element: null, kind: "contrast-setup", message: "settings did not close; the pages after it would be measured under it", stack: null, stubsInFlight: [], fatal: false });
+      break;
+    }
 
     for (const [name, path] of [["book details", "/book/book-epub-reading"], ["flashcards", "/flashcards"]]) {
       step(`${sheet}: ${name}`);

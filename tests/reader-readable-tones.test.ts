@@ -48,3 +48,12 @@ test("custom themes' translucent tones are resolved over the paper and raised", 
   assert.match(out["--color-text-muted"], /^#[0-9A-F]{6}$/i);
   assert.ok(contrast(out["--color-text-muted"], body) >= 4.5);
 });
+
+test("text on the accent fill reads whatever the paper: a dark custom theme keeps white on its amber", () => {
+  const out = readableTones({ ...night, "--color-accent": "#b4561f" });
+  assert.equal(out["--color-on-accent"], "#FFFFFF");
+  assert.ok(contrast(out["--color-on-accent"], "#b4561f") >= 4.5);
+  const bright = readableTones({ ...night, "--color-accent": "#e08a4e" });
+  assert.equal(bright["--color-on-accent"], "#151311");
+  assert.ok(contrast(bright["--color-on-accent"], "#e08a4e") >= 4.5);
+});

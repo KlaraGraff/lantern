@@ -3132,7 +3132,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 aria-label={t("reader.returnToLibrary")}
                 className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-accent"
               >
-                <BookOpen size={18} className="text-white" />
+                <BookOpen size={18} className="text-on-accent" />
               </button>
             ) : (
               <button
@@ -3194,7 +3194,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               aria-label={t("reader.returnToLibrary")}
               className="hidden size-10 cursor-pointer items-center justify-center rounded-full bg-accent md:flex"
             >
-              <BookOpen size={18} className="text-white" />
+              <BookOpen size={18} className="text-on-accent" />
             </button>
           ) : (
             <>

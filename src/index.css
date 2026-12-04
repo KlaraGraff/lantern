@@ -895,7 +895,7 @@
   --color-success-text: #7cc892;
 
   --color-danger: #e25b4c;
-  --color-danger-hover: #c94a3c;
+  --color-danger-hover: #ec6e60; /* lighter, not darker: the ink on it needs AA */
   --color-danger-bg: #3a1c19;
   --color-danger-border: #7a2e27;
   --color-danger-text: #f08a7c;
