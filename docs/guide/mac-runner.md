@@ -88,7 +88,7 @@ jobs:
 | `runs-on` sends fork PRs to `macos-latest` | workflows | Fork PRs asking for the Mac through normal workflows |
 | Job-started guard (`scripts/mac-runner/guard.sh`, root-owned copy) | the Mac | Any job that is not a push, manual run, schedule, or same-repo PR, even if a PR edited the workflow |
 | Separate standard account `macci`; maple's home `chmod 700` | the Mac | Jobs reading maple's files; no admin, no sudo |
-| A place per job in the guard (`/tmp/maple-mac-ci.d`, given back by `release.sh`) | the Mac | A window test running beside any other job, from any of the repositories |
+| A place per job in the guard (`/tmp/maple-mac-ci.d`, given back by `release.sh`) | the Mac | Two window tests at once, or more jobs than the Mac can cool, from any of the repositories |
 
 The runner connects out to GitHub; it opens no port and nobody can log in to
 the Mac through it. The two test-only credentials (`.lantern-e2e-key`,
@@ -105,12 +105,26 @@ After a reboot the account must be logged in again once.
 
 ## Other repositories
 
-The same account serves maple's other projects: one runner per repository in
-`~macci/runners/<owner>_<name>`, each registered to its own repository
-only, labels `maple-mac` and `<name>-mac`, each with its own guard copy, all
-sharing the same queue (their jobs are exclusive until they mark the
-window-free jobs' ids `shared-…`). Their workflows opt in the same way (`MAC_RUNNER`
-variable, fork PRs to GitHub's Macs); their own sessions make that change.
+The same account serves maple's other projects. Every repository has two
+runners in `~macci/runners/`, each registered to that repository only and each
+with its own root-owned guard copy:
+
+| Lane | Directory | Labels | For |
+|---|---|---|---|
+| window | `<owner>_<name>` | `<name>-mac-window`, `<name>-mac`, `maple-mac` | real windows, UI tests, the simulator |
+| build | `<owner>_<name>.build` | `<name>-mac-build`, `maple-mac-build` | compiling, unit tests, anything with no window |
+
+A workflow picks the lane with its `runs-on` label and nothing else:
+
+```yaml
+runs-on: [self-hosted, moments-photo-memory-mac-build]    # no window
+runs-on: [self-hosted, moments-photo-memory-mac-window]   # opens a window
+```
+
+`<name>-mac`, the label from before lanes, stays on the window runner, so a
+workflow that was not changed behaves as it did. The repositories share
+nothing else: no file, no workflow, no data. Each one's own session changes
+its workflows, whenever it likes.
 
 ## Commands
 
@@ -125,39 +139,59 @@ verdict: the account is logged in, each runner has a process here and is
 online on GitHub, `rustc` and `cargo` run under the exact `PATH` a job gets
 (the one in the runner's `.env`), and the launcher's own probe could
 photograph the screen and drive windows from inside `macci`'s Terminal.
-`start` restarts the runners only when their configuration changed (a restart
-interrupts a job in progress) and reinstalls the guards every time. If the
+`start` adds whichever of a repository's two runners is missing, starts the
+runners that are not up without touching the ones that are, restarts them
+only when their configuration changed and no job is running, and reinstalls
+the guards every time. If the
 script ever stops early it prints the line it stopped at.
 
 ## Who runs when
 
-Every job asks the guard for a place on the Mac before its first step.
+Every job asks the guard for a place on the Mac before its first step. The
+rules live in the guard on the Mac, in one place for all repositories.
 
-- A job is **exclusive** unless it says otherwise: it runs alone on the whole
-  Mac. Window tests, simulator runs and anything that measures time need this.
-- A job whose id starts with `shared-` (`jobs: shared-build:`) may run beside
-  other shared jobs, up to `slots` at a time (2; `setup.sh slots 3` changes
-  it). Use it for plain builds and tests that open no window. Give the job a
-  `name:` to keep its check name. The id is the only channel: the runner does
-  not hand a job's `env` to the job-started hook.
-- An exclusive job that is waiting goes before shared jobs that arrive later.
-- Each runner still takes one job at a time, so jobs run together only across
-  repositories.
-
-- **Something run by hand** (a local verification, a timing) takes its turn
-  with `mac-ci-turn <command>`: an exclusive place, ahead of every job that is
-  still waiting, held until the command ends. `mac-ci-turn --wait 600 <command>`
-  gives up (exit 75) if the Mac is not free within ten minutes. Do not wait for
-  "no `Runner.Worker` process" instead: a job that is only queueing has one too.
+- **Two jobs at most** run at once on the whole Mac (`setup.sh slots N`
+  changes it), **one of them at most in the window lane**: there is one
+  screen. A window job and a build job of the same repository run together.
+- The lane is the runner's, written into its guard when it was installed. A
+  job declares nothing.
+- **Repositories take turns** within a lane: of the jobs waiting, the one
+  whose repository was served longest ago goes first. A repository has one
+  runner per lane, so one job per lane waits here and the rest of its queue
+  stays on GitHub; fifty queued jobs cannot keep another repository out.
+- A waiting window job keeps one place for itself, so builds that keep
+  coming cannot shut it out.
+- **One job only** while maple is at the keyboard (input in the last five
+  minutes) and while the Mac is busy (load over two thirds of the cores) or
+  throttling for heat; the lanes then take turns as well. A job that finds
+  the Mac busy with no job running waits up to ten minutes for it to calm
+  down, then runs anyway.
+- Each job is told to **compile on half the cores**: the guard writes
+  `CARGO_BUILD_JOBS`, `MAKEFLAGS`, `CMAKE_BUILD_PARALLEL_LEVEL`,
+  `RAYON_NUM_THREADS` and `MAPLE_MAC_CORES` to the job's environment. A tool
+  that reads none of them (`xcodebuild`: pass `-jobs "$MAPLE_MAC_CORES"`) is
+  not limited.
+- **Something heavy run by hand** (a local build, a simulator run, a test
+  script) goes through `mac-ci-turn <command>`: one place, counted as the
+  window one, ahead of every job still waiting, held until the command ends.
+  `mac-ci-turn --alone <command>` takes the whole Mac, for a timing that
+  nothing may disturb. `--wait 600` gives up (exit 75) if no place comes free
+  in ten minutes. Do not wait for "no `Runner.Worker` process" instead: a job
+  that is only queueing has one too. On 2026-12-04 a CI job, an `xcodebuild`
+  and two test scripts started by hand ran together and macOS put the
+  overheating Mac to sleep; the runner was offline for half an hour.
 - Xcode UI tests need no one to click "allow": `setup.sh start` turns on
   developer mode, adds `macci` to `_developer` and enables automation mode
   without a prompt.
+- `setup.sh start` also keeps the Mac from sleeping on mains power (a
+  LaunchAgent holding `caffeinate -s`). Closing the lid still sleeps it.
 
 A place records the job's `Runner.Worker`. Any waiting job clears a place whose
 worker is gone (cancelled, killed, runner restarted) within seconds; a place
 with no worker on record expires after 30 minutes. A job that is cancelled
 while it waits leaves at once. While it waits, a job logs once a minute whom
-it is waiting for, how long they have held the Mac, and how long it has waited.
+it is waiting for (and again whenever the reason changes), who is running,
+and how long it has waited.
 
 `scripts/mac-runner/test-guard.sh` runs these rules with stand-in workers in a
 throwaway directory; the `Mac runner self-test` workflow runs it on the Mac.

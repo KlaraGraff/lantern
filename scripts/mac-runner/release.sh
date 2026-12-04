@@ -8,7 +8,7 @@ p=$PPID
 for i in 1 2 3 4 5; do
   case "$(ps -o command= -p "$p" 2>/dev/null)" in
     *Runner.Worker*)
-      rm -rf "$STATE/hold.$p" "$STATE/want-excl.$p"
+      rm -rf "$STATE/hold.$p" "$STATE/want-excl.$p" "$STATE/want.build.$p" "$STATE/want.window.$p"
       [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$p" ] && rm -rf "$LOCK"
       break
       ;;

@@ -1,34 +1,50 @@
 #!/bin/bash
 # Job-started hook for the self-hosted runners on maple's Mac
-# (ACTIONS_RUNNER_HOOK_JOB_STARTED). setup.sh installs one root-owned copy per
-# repository, with __REPO__ replaced by that repository, under
-# /usr/local/libexec/maple-mac-ci/, where no workflow can edit it, so a pull
-# request cannot talk its way past it by changing a workflow file. A non-zero
-# exit fails the job before any of its steps run.
+# (ACTIONS_RUNNER_HOOK_JOB_STARTED). Each repository has two runners there, one
+# per lane, and setup.sh installs one root-owned copy of this file per runner,
+# with __REPO__ and __LANE__ filled in, under /usr/local/libexec/maple-mac-ci/,
+# where no workflow can edit it. A non-zero exit fails the job before any of
+# its steps run.
 #
 # 1. Allowed: the repository's own jobs, started by a push, a manual run, a
 #    schedule, or a pull request whose branch lives in that repository.
 #    Refused: everything else, above all pull requests from forks.
-# 2. A place on the Mac, across all repositories' runners. A job is exclusive
-#    unless its job id starts with `shared-` (the id is the one thing a job can
-#    tell this hook: the runner does not pass a job's `env` to it, 4 Dec 2026,
-#    runner 2.338.2): an exclusive job (window tests,
-#    timings) runs alone; up to SLOTS shared jobs (plain builds and tests) run
-#    together. release.sh (the job-completed hook) gives the place back, and
-#    so does any waiting job that finds the holder's Runner.Worker gone.
-#    `mac-ci-turn <command>` (turn.sh) takes an exclusive place for something
-#    maple or a local session runs by hand; it goes ahead of every waiting job.
-#    The job `mac-health` (the 15-minute download probe) takes no place at all.
+# 2. A place on the Mac, across every repository's runners:
+#      build lane    compiling, unit tests, anything that opens no window
+#      window lane   real windows, UI tests, the simulator: one screen, so one
+#                    at a time
+#    At most CAP jobs run at once (2), at most one of them a window job. The
+#    lane comes from the runner the job landed on (its `runs-on` label), never
+#    from the job itself, so there is nothing a job has to declare.
+#    - Within a lane, repositories take turns: of the jobs waiting, the one
+#      whose repository was served longest ago goes first. Each repository
+#      has one runner per lane, so it has at most one job waiting here; the
+#      rest of its queue stays on GitHub and cannot crowd the others out.
+#    - CAP drops to 1 while maple is at the keyboard (input in the last five
+#      minutes) and while the Mac is busy or throttling for heat. A job that
+#      finds the Mac busy with nothing of ours running waits up to ten
+#      minutes for it to calm down, then runs anyway.
+#    - `mac-ci-turn <command>` (turn.sh) takes a place for something run by
+#      hand and goes ahead of every waiting job; `--alone` takes the whole Mac.
+#    - Each job is told to compile on half the cores (CARGO_BUILD_JOBS and
+#      friends, through GITHUB_ENV), so two jobs together fill the Mac, not
+#      twice over.
+#    release.sh (the job-completed hook) gives the place back, and so does any
+#    waiting job that finds the holder's Runner.Worker gone.
 # The runner starts hooks as `bash -e -o pipefail <file>`. Under -e a probe
 # that is allowed to fail (a holder with no pid on record, a mutex already
 # gone) would end the script and fail the job, so errors are handled by hand.
 set +e +o pipefail
 set -u
 REPO=__REPO__
-STATE=/tmp/maple-mac-ci.d      # hold.<worker pid>/ and want-excl.<worker pid>
+LANE=__LANE__                  # build | window
+STATE=/tmp/maple-mac-ci.d      # hold.<id>/, want.<kind>.<id>, turn.<lane>.<repo>
 LOCK=/tmp/maple-mac-ci.lock    # the one lock of the first guard; still honoured
-SLOTS_FILE=/usr/local/libexec/maple-mac-ci/slots
+CAP_FILE=/usr/local/libexec/maple-mac-ci/slots
+FAKE=                          # tests only: a directory of stand-in probe results
 STALE_AFTER=1800 # a place whose holder cannot be identified expires after 30 min
+BUSY_WAIT=600    # how long a job waits for a busy Mac that runs nothing of ours
+ACTIVE_WITHIN=300 # maple counts as "at the keyboard" this long after any input
 
 deny() {
   echo "::error::maple-mac guard: $1. This Mac only runs $REPO's own jobs."
@@ -53,11 +69,62 @@ if [ "${GITHUB_JOB:-}" = mac-health ]; then
   echo "maple-mac guard: the health probe does not queue"
   exit 0
 fi
-MODE=exclusive
-case "${GITHUB_JOB:-}" in shared-* | shared_*) MODE=shared ;; esac
-SLOTS=$(cat "$SLOTS_FILE" 2>/dev/null)
-case "$SLOTS" in [1-9]) ;; *) SLOTS=2 ;; esac
+case "$LANE" in build | window) ;; *) LANE=window ;; esac
+CAP=$(cat "$CAP_FILE" 2>/dev/null)
+case "$CAP" in [1-9]) ;; *) CAP=2 ;; esac
+KEY=$(printf %s "$REPO" | tr -c 'A-Za-z0-9._-' '_')
 
+# ---- what the Mac is doing --------------------------------------------------
+ncpu() {
+  local n
+  n=$(cat "$FAKE/ncpu" 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null)
+  case "$n" in '' | *[!0-9]*) n=8 ;; esac
+  echo "$n"
+}
+load1() { # one-minute load average, whole number
+  local l
+  if [ -n "$FAKE" ]; then l=$(cat "$FAKE/load" 2>/dev/null); else l=$(sysctl -n vm.loadavg 2>/dev/null | awk '{ print $2 }'); fi
+  l=${l%%.*}
+  case "$l" in '' | *[!0-9]*) l=0 ;; esac
+  echo "$l"
+}
+# macOS is slowing the CPU down, or warns about heat. A cool Mac (macOS 27.3,
+# Apple silicon) prints only "No ... warning level has been recorded" notes;
+# what a hot one prints was never seen here, so this reads both forms pmset is
+# known to use, and the load check below is the one to rely on.
+hot() {
+  local t
+  if [ -n "$FAKE" ]; then [ -e "$FAKE/hot" ]; return; fi
+  t=$(pmset -g therm 2>/dev/null) || return 1
+  echo "$t" | awk -F= '
+    /CPU_Speed_Limit|CPU_Scheduler_Limit/ { if ($2 + 0 < 100) bad = 1 }
+    /[Ww]arning level/ && !/No / { if ($NF + 0 > 0) bad = 1 }
+    END { exit !bad }'
+}
+idle_secs() { # seconds since the last key or mouse input on the Mac
+  local s
+  if [ -n "$FAKE" ]; then s=$(cat "$FAKE/idle" 2>/dev/null); else
+    s=$(ioreg -c IOHIDSystem 2>/dev/null | awk '/HIDIdleTime/ { print int($NF / 1000000000); exit }')
+  fi
+  case "$s" in '' | *[!0-9]*) s=99999 ;; esac
+  echo "$s"
+}
+NCPU=$(ncpu)
+HALF=$((NCPU / 2)); [ "$HALF" -ge 1 ] || HALF=1
+# "Busy": a load of two thirds of the cores. One job compiling on its half
+# stays under that; the same job beside something maple started does not.
+BUSY_AT=$((NCPU * 2 / 3)); [ "$BUSY_AT" -ge 1 ] || BUSY_AT=1
+# Sets CAP_NOW and WHY for this moment.
+look() {
+  CAP_NOW=$CAP WHY=
+  BUSY=
+  if hot; then BUSY="the Mac is throttling for heat"
+  elif [ "$(load1)" -ge "$BUSY_AT" ]; then BUSY="the Mac is busy (load $(load1) on $NCPU cores)"; fi
+  if [ -n "$BUSY" ]; then CAP_NOW=1 WHY=$BUSY
+  elif [ "$(idle_secs)" -lt "$ACTIVE_WITHIN" ]; then CAP_NOW=1 WHY="maple is using the Mac"; fi
+}
+
+# ---- places -----------------------------------------------------------------
 # The Runner.Worker above this hook lives exactly as long as the job.
 worker_pid() {
   local p=$PPID i
@@ -82,6 +149,7 @@ alive() { # still a Runner.Worker, not another process that got the same number
 WORKER=$(worker_pid)
 ME=${WORKER:-u$$} # with no worker found, the place can only expire by age
 gone() { [ -n "$WORKER" ] && ! alive "$WORKER"; }
+WANT=$STATE/want.$LANE.$ME
 
 mkdir -p "$STATE" 2>/dev/null
 chmod 1777 "$STATE" 2>/dev/null # mac-ci-turn runs as another user
@@ -112,7 +180,7 @@ live() {
 # another user may not be removable; live() keeps it from counting anyway.
 reap() {
   local d id
-  for d in "$STATE"/hold.* "$STATE"/want-excl.*; do
+  for d in "$STATE"/hold.* "$STATE"/want.* "$STATE"/want-excl.*; do
     [ -e "$d" ] || continue
     live "$d" && continue
     id=${d##*.}
@@ -128,64 +196,131 @@ reap() {
   fi
 }
 count() { local n=0 f; for f in "$@"; do live "$f" && n=$((n + 1)); done; echo "$n"; }
-free_now() {
+# Sets N_BUILD, N_WINDOW, N_ALONE from the places taken right now. A place
+# written by the guard before this one says `shared` (now: build) or
+# `exclusive` (the whole Mac).
+tally() {
   local d
-  [ -d "$LOCK" ] && return 1
-  # Something run by hand on the Mac is waiting: it goes before any job.
-  [ "$(count "$STATE"/want-excl.L*)" = 0 ] || return 1
-  if [ "$MODE" = exclusive ]; then
-    [ "$(count "$STATE"/hold.*)" = 0 ]
-    return
-  fi
+  N_BUILD=0 N_WINDOW=0 N_ALONE=0
   for d in "$STATE"/hold.*; do
     live "$d" || continue
-    [ "$(cat "$d/mode" 2>/dev/null)" = exclusive ] && return 1
+    case "$(cat "$d/mode" 2>/dev/null)" in
+      build | shared) N_BUILD=$((N_BUILD + 1)) ;;
+      window) N_WINDOW=$((N_WINDOW + 1)) ;;
+      *) N_ALONE=$((N_ALONE + 1)) ;;
+    esac
   done
-  # An exclusive job that is waiting goes first, or shared jobs could starve it.
-  [ "$(count "$STATE"/want-excl.*)" = 0 ] && [ "$(count "$STATE"/hold.*)" -lt "$SLOTS" ]
+  [ -d "$LOCK" ] && N_ALONE=$((N_ALONE + 1))
+}
+num() { local v; v=$(cat "$1" 2>/dev/null); case "$v" in '' | *[!0-9]*) v=0 ;; esac; echo "$v"; }
+# Of the jobs waiting in this lane, is it this repository's turn? The one
+# served longest ago goes; a tie goes to the name that sorts first.
+my_turn() {
+  local f other mine theirs
+  mine=$(num "$STATE/turn.$LANE.$KEY")
+  for f in "$STATE"/want."$LANE".[0-9u]*; do
+    [ "$f" = "$WANT" ] && continue
+    live "$f" || continue
+    other=$(cat "$f" 2>/dev/null)
+    [ -n "$other" ] && [ "$other" != "$KEY" ] || continue
+    theirs=$(num "$STATE/turn.$LANE.$other")
+    [ "$theirs" -lt "$mine" ] && return 1
+    [ "$theirs" = "$mine" ] && [ "$other" \< "$KEY" ] && return 1
+  done
+  return 0
+}
+# May this job start now? Sets WAITING_FOR when it may not.
+free_now() {
+  local running window_waiting build_waiting last
+  tally
+  look
+  running=$((N_BUILD + N_WINDOW))
+  WAITING_FOR=
+  if [ "$N_ALONE" != 0 ]; then WAITING_FOR="a run that has the whole Mac"; return 1; fi
+  # Something run by hand goes before any job; so does a job still waiting
+  # under the guard before this one, which knows nothing of lanes.
+  if [ "$(count "$STATE"/want.alone.* "$STATE"/want-excl.*)" != 0 ]; then
+    WAITING_FOR="a run that needs the whole Mac, ahead in the queue"; return 1
+  fi
+  window_waiting=$(count "$STATE"/want.window.*)
+  build_waiting=$(count "$STATE"/want.build.*)
+  last=$(cat "$STATE/turn.lane" 2>/dev/null)
+  if [ "$LANE" = window ]; then
+    if [ "$(count "$STATE"/want.window.L*)" != 0 ]; then WAITING_FOR="a local run (mac-ci-turn) ahead in the queue"; return 1; fi
+    if [ "$N_WINDOW" != 0 ]; then WAITING_FOR="the window lane"; return 1; fi
+    if [ "$running" -ge "$CAP_NOW" ]; then WAITING_FOR="a free place (${WHY:-$CAP at a time})"; return 1; fi
+    # With one place for everything, the lanes take turns too.
+    if [ "$CAP_NOW" = 1 ] && [ "$build_waiting" != 0 ] && [ "$last" = window ]; then
+      WAITING_FOR="a build job whose turn it is (${WHY:-one at a time})"; return 1
+    fi
+  else
+    # A window job that could start as soon as a place is free keeps one
+    # place: two builds in a row would otherwise shut it out for good.
+    local keep=0
+    [ "$window_waiting" != 0 ] && [ "$N_WINDOW" = 0 ] && keep=1
+    [ "$CAP_NOW" = 1 ] && [ "$last" != build ] && [ "$(count "$STATE"/want.window.L*)" = 0 ] && keep=0
+    if [ $((running + keep)) -ge "$CAP_NOW" ]; then
+      if [ "$keep" = 1 ] && [ "$running" -lt "$CAP_NOW" ]; then WAITING_FOR="a window job ahead in the queue"
+      else WAITING_FOR="a free place (${WHY:-$CAP at a time})"; fi
+      return 1
+    fi
+  fi
+  if ! my_turn; then WAITING_FOR="another repository's turn in the $LANE lane"; return 1; fi
+  # Nothing of ours is running and the Mac is busy anyway: someone is working
+  # it by hand. Give it time, but not for ever.
+  [ -n "$BUSY" ] || busy_since=
+  if [ -n "$BUSY" ] && [ "$running" = 0 ]; then
+    [ -n "$busy_since" ] || busy_since=$(date +%s)
+    if [ $(($(date +%s) - busy_since)) -lt "$BUSY_WAIT" ]; then
+      WAITING_FOR="$BUSY; waiting up to $((BUSY_WAIT / 60)) min for it to calm down"; return 1
+    fi
+    echo "maple-mac guard: $BUSY, still so after $((BUSY_WAIT / 60)) min; starting anyway"
+  fi
+  return 0
 }
 holders() {
   local d out=
   for d in "$STATE"/hold.* "$LOCK"; do
     [ -d "$d" ] || continue
     [ "$d" = "$LOCK" ] || live "$d" || continue
-    out="$out$(cat "$d/owner" 2>/dev/null || echo '?') [$(cat "$d/mode" 2>/dev/null || echo exclusive), $(($(age "$d") / 60)) min]; "
+    out="$out$(cat "$d/owner" 2>/dev/null || echo '?') [$(cat "$d/mode" 2>/dev/null || echo alone), $(($(age "$d") / 60)) min]; "
   done
-  [ "$(count "$STATE"/want-excl.L*)" != 0 ] && out="${out}a local run (mac-ci-turn) ahead in the queue; "
-  [ "$MODE" = shared ] && [ "$(count "$STATE"/want-excl.[0-9u]*)" != 0 ] && out="${out}an exclusive job ahead in the queue; "
-  echo "${out:-nobody (taking the place)}"
+  echo "${out:-nothing}"
 }
-quit() { rm -f "$STATE/want-excl.$ME"; echo "maple-mac guard: $1"; exit 1; }
+quit() { rm -f "$WANT"; echo "maple-mac guard: $1"; exit 1; }
 
 # Cancelling the job signals this hook: leave at once so the worker can finish.
 # (bash runs a trap only between commands, hence the short, waited-on sleep.)
 trap 'quit "cancelled while waiting"' INT TERM HUP
 started=$(date +%s)
 said=
+said_why=
+busy_since=
 while :; do
   gone && quit "this job was cancelled while waiting; giving up"
   enter
   reap
+  [ -e "$WANT" ] || echo "$KEY" >"$WANT"
   if free_now; then
     mkdir "$STATE/hold.$ME"
-    echo "$MODE" >"$STATE/hold.$ME/mode"
+    echo "$LANE" >"$STATE/hold.$ME/mode"
     echo "${RUNNER_NAME:-?} $REPO run ${GITHUB_RUN_ID:-?}" >"$STATE/hold.$ME/owner"
-    rm -f "$STATE/want-excl.$ME"
-    # Jobs that were already waiting under the first guard only know its lock.
-    if [ "$MODE" = exclusive ] && mkdir "$LOCK" 2>/dev/null; then
-      cp "$STATE/hold.$ME/owner" "$LOCK/owner"
-      echo "$WORKER" >"$LOCK/pid"
-    fi
+    rm -f "$WANT"
+    seq=$(($(num "$STATE/seq") + 1))
+    echo "$seq" >"$STATE/seq"
+    echo "$seq" >"$STATE/turn.$LANE.$KEY"
+    echo "$LANE" >"$STATE/turn.lane"
+    chmod 666 "$STATE/seq" "$STATE/turn.lane" "$STATE/turn.$LANE.$KEY" 2>/dev/null
     leave
     break
   fi
-  [ "$MODE" = exclusive ] && : >"$STATE/want-excl.$ME"
   who=$(holders)
   leave
   now=$(date +%s)
-  if [ -z "$said" ] || [ $((now - said)) -ge 60 ]; then
-    echo "maple-mac guard: $MODE job waiting $(((now - started) / 60)) min for: $who"
-    said=$now
+  # Once a minute, and whenever the reason changes.
+  if [ -z "$said" ] || [ $((now - said)) -ge 60 ] || [ "$WAITING_FOR" != "$said_why" ]; then
+    echo "maple-mac guard: $LANE job waiting $(((now - started) / 60)) min for $WAITING_FOR. Running now: $who"
+    said=$now said_why=$WAITING_FOR
   fi
   sleep 3 &
   wait $!
@@ -193,8 +328,19 @@ done
 trap - INT TERM HUP
 if gone; then
   rm -rf "$STATE/hold.$ME"
-  [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$WORKER" ] && rm -rf "$LOCK"
   exit 1
 fi
-echo "maple-mac guard: running as $MODE (up to $SLOTS shared jobs at a time)"
+# Half the cores for whatever this job compiles. Hooks may write the job's
+# environment file; a build tool that reads none of these is simply unbounded.
+if [ -n "${GITHUB_ENV:-}" ] && [ -w "${GITHUB_ENV:-}" ]; then
+  {
+    echo "MAPLE_MAC_LANE=$LANE"
+    echo "MAPLE_MAC_CORES=$HALF"
+    echo "CARGO_BUILD_JOBS=$HALF"
+    echo "MAKEFLAGS=-j$HALF"
+    echo "CMAKE_BUILD_PARALLEL_LEVEL=$HALF"
+    echo "RAYON_NUM_THREADS=$HALF"
+  } >>"$GITHUB_ENV"
+fi
+echo "maple-mac guard: running in the $LANE lane, $HALF of $NCPU cores for compiling (at most $CAP jobs at a time, one of them with a window)"
 exit 0

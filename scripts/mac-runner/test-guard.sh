@@ -1,27 +1,37 @@
 #!/bin/bash
-# Exercises guard.sh and release.sh for real, with stand-in Runner.Worker
-# processes and a throwaway state directory: nothing here touches the Mac's
+# Exercises guard.sh, release.sh and turn.sh for real, with stand-in
+# Runner.Worker processes, stand-in readings of the Mac's load, heat and
+# keyboard, and a throwaway state directory: nothing here touches the Mac's
 # live queue. Runs on macOS (bash 3.2) and Linux.
 #   bash scripts/mac-runner/test-guard.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d "${TMPDIR:-/tmp}/guard-test.XXXXXX")
 trap 'pkill -f "$T/" 2>/dev/null; rm -rf "$T"' EXIT
-for f in guard release turn; do
-  sed -e 's|__REPO__|test/repo|' -e "s|^STATE=[^ ]*|STATE=$T/state|" -e "s|^LOCK=[^ ]*|LOCK=$T/lock|" \
-    -e "s|^SLOTS_FILE=.*|SLOTS_FILE=$T/slots|" "$HERE/$f.sh" >"$T/$f.sh"
+mkdir "$T/fake"
+quiet() { echo 8 >"$T/fake/ncpu"; echo 0 >"$T/fake/load"; echo 99999 >"$T/fake/idle"; rm -f "$T/fake/hot"; }
+quiet
+place() { # the scripts as setup.sh installs them, pointed at the throwaway state
+  sed -e "s|^STATE=[^ ]*|STATE=$T/state|" -e "s|^LOCK=[^ ]*|LOCK=$T/lock|" -e "s|^CAP_FILE=.*|CAP_FILE=$T/slots|" \
+    -e "s|^FAKE=[^ ]*|FAKE=$T/fake|" -e "s|^BUSY_WAIT=[0-9]*|BUSY_WAIT=6|" "$@"
+}
+for repo in r1 r2; do
+  for lane in build window; do
+    place -e "s|__REPO__|test/$repo|" -e "s|__LANE__|$lane|" "$HERE/guard.sh" >"$T/guard-$repo-$lane.sh"
+  done
 done
-mv "$T/turn.sh" "$T/mac-ci-turn" # the guards know a live turn by this name
+place "$HERE/release.sh" >"$T/release.sh"
+place "$HERE/turn.sh" >"$T/mac-ci-turn" # the guards know a live turn by this name
 echo 2 >"$T/slots"
 # A stand-in worker: runs the guard, "works" for $2 seconds, runs release.
 cat >"$T/Runner.Worker" <<W
 #!/bin/bash
-# usage: Runner.Worker name seconds [shared]
-export GITHUB_REPOSITORY=test/repo GITHUB_EVENT_NAME=push RUNNER_NAME=\$1 GITHUB_RUN_ID=\$1 GITHUB_JOB=build
-[ "\${3:-}" = shared ] && export GITHUB_JOB=shared-build
-[ "\${3:-}" = health ] && export GITHUB_JOB=mac-health
+# usage: Runner.Worker name seconds build|window [r1|r2] [job id]
+repo=\${4:-r1}
+export GITHUB_REPOSITORY=test/\$repo GITHUB_EVENT_NAME=push RUNNER_NAME=\$1 GITHUB_RUN_ID=\$1 GITHUB_JOB=\${5:-job}
+export GITHUB_ENV=$T/\$1.env; : >"\$GITHUB_ENV"
 # Started exactly as the runner starts a hook.
-/bin/bash --noprofile --norc -e -o pipefail "$T/guard.sh" >"$T/\$1.log" 2>&1 || { echo refused >"$T/\$1.end"; exit 1; }
+/bin/bash --noprofile --norc -e -o pipefail "$T/guard-\$repo-\$3.sh" >"$T/\$1.log" 2>&1 || { echo refused >"$T/\$1.end"; exit 1; }
 date +%s >"$T/\$1.start"
 sleep "\$2"
 date +%s >"$T/\$1.end"
@@ -32,84 +42,135 @@ fail=0
 ok() { echo "  ok    $1"; }
 bad() { echo "  FAIL  $1"; fail=1; }
 t() { cat "$T/$1" 2>/dev/null || echo 0; }
-clean() { wait; rm -rf "$T/state" "$T/lock" "$T"/*.log "$T"/*.start "$T"/*.end; }
+ran() { [ "$(t "$1.start")" != 0 ]; }
+overlap() { ran "$1" && ran "$2" && [ "$(t "$1.start")" -lt "$(t "$2.end")" ] && [ "$(t "$2.start")" -lt "$(t "$1.end")" ]; }
+after() { ran "$1" && ran "$2" && [ "$(t "$1.start")" -ge "$(t "$2.end")" ]; } # $1 started once $2 had ended
+clean() { wait; rm -rf "$T/state" "$T/lock" "$T"/*.log "$T"/*.start "$T"/*.end "$T"/*.env; quiet; }
 
-echo "1. two shared jobs run at the same time; a third waits for a slot"
-worker a 6 shared; worker b 6 shared; sleep 1; worker c 1 shared; wait
-[ "$(t b.start)" -lt "$(t a.end)" ] && [ "$(t a.start)" -lt "$(t b.end)" ] && ok "a and b overlapped" || bad "a and b did not overlap"
+echo "1. build lane: two at once, a third waits for a place"
+worker a 6 build r1; worker b 6 build r2; sleep 1; worker c 1 build r1; wait
+overlap a b && ok "a and b overlapped" || bad "a and b did not overlap"
 first=$(t a.end); [ "$(t b.end)" -lt "$first" ] && first=$(t b.end)
-[ "$(t c.start)" -ge "$first" ] && ok "c started only when a slot was free" || bad "c started with both slots taken"
+ran c && [ "$(t c.start)" -ge "$first" ] && ok "c started only when a place was free" || bad "c started with both places taken"
+grep -q "CARGO_BUILD_JOBS=4" "$T/a.env" && grep -q "MAPLE_MAC_LANE=build" "$T/a.env" && ok "job is told to compile on half the cores (4 of 8)" || bad "no core limit in the job's environment: $(tr '\n' ' ' <"$T/a.env")"
 clean
 
-echo "2. an exclusive job waits for shared jobs to finish, and goes ahead of later shared ones"
-worker a 6 shared; sleep 1; worker x 4; sleep 1; worker d 1 shared; wait
-[ "$(t x.start)" -ge "$(t a.end)" ] && ok "exclusive x waited for shared a" || bad "x ran beside a"
-[ "$(t d.start)" -ge "$(t x.end)" ] && ok "shared d, queued later, waited for x" || bad "d ran beside or before x"
-grep -q "waiting .* for: a test/repo run a \[shared" "$T/x.log" && ok "log names whom x waited for" || bad "log does not name the holder"
+echo "2. window lane: one at a time, beside one build; never three jobs"
+worker w1 6 window r1; sleep 1; worker b1 6 build r1; sleep 1; worker w2 2 window r2; worker b2 2 build r2; wait
+overlap w1 b1 && ok "a window job and a build of the same repository ran together" || bad "window and build did not overlap"
+after w2 w1 && ok "the second window job waited for the first" || bad "two window jobs ran together"
+first=$(t w1.end); [ "$(t b1.end)" -lt "$first" ] && first=$(t b1.end)
+ran b2 && [ "$(t b2.start)" -ge "$first" ] && ok "a third job waited for a place" || bad "three jobs ran at once"
+grep -q "waiting .* for the window lane. Running now: w1 test/r1 run w1 \[window" "$T/w2.log" && ok "log says what w2 waited for and who was running" || bad "log does not explain the wait: $(tr '\n' ' ' <"$T/w2.log")"
 clean
 
-echo "3. a place whose job died is cleared and the next job runs within a minute"
-worker dead 300; sleep 2
+echo "3. a waiting window job is not shut out by builds that keep coming"
+worker a 5 build r1; worker b 9 build r2; sleep 1; worker x 3 window r1; sleep 1; worker c 1 build r1; wait
+after x a && [ "$(t x.start)" -lt "$(t b.end)" ] && ok "window x took the first free place" || bad "x did not start when a place came free"
+ran c && [ "$(t c.start)" -ge "$(t x.start)" ] && ok "build c, queued later, did not jump ahead of x" || bad "c took the place x was waiting for"
+clean
+
+echo "4. repositories take turns within a lane"
+worker w0 4 window r1; sleep 1; worker w1 2 window r1; sleep 1; worker w2 2 window r2; wait
+after w2 w0 && after w1 w2 && ok "r2 went before r1's second job: r1 had just been served" || bad "r1 ran twice in a row while r2 waited (w1 $(t w1.start), w2 $(t w2.start))"
+grep -q "another repository's turn" "$T/w1.log" && ok "log says it is another repository's turn" || bad "w1's log does not say whose turn it was"
+clean
+
+echo "5. a place whose job died is cleared and the next job runs within a minute"
+worker dead 300 window r1; sleep 2
 pkill -KILL -f "$T/Runner.Worker dead" # the worker dies; release.sh never runs
-[ -d "$T/lock" ] && ok "dead job left its lock behind" || bad "expected a leftover lock"
-s=$(date +%s); worker next 1; wait
+s=$(date +%s); worker next 1 window r2; wait
 took=$(($(t next.start) - s))
-[ "$(t next.start)" != 0 ] && [ "$took" -lt 60 ] && ok "next job started after ${took}s" || bad "next job did not start within 60s"
+ran next && [ "$took" -lt 60 ] && ok "next job started after ${took}s" || bad "next job did not start within 60s"
 grep -q "gone without giving its place back" "$T/next.log" && ok "log says the leftover was cleared" || bad "no log line about the leftover"
 clean
 
-echo "4. a job cancelled while waiting leaves at once and takes nothing"
-worker a 8; sleep 1; worker w 1; sleep 2
-g=$(pgrep -f "$T/guard.sh" | tail -1); s=$(date +%s); kill -TERM "$g"
+echo "6. a job cancelled while waiting leaves at once and takes nothing"
+worker a 8 window r1; sleep 1; worker w 1 window r2; sleep 2
+g=$(pgrep -f "$T/guard-r2-window.sh" | tail -1); s=$(date +%s); kill -TERM "$g"
 for i in 1 2 3 4 5 6 7 8 9 10; do [ -e "$T/w.end" ] && break; sleep 0.5; done
 [ "$(cat "$T/w.end" 2>/dev/null)" = refused ] && [ $(($(date +%s) - s)) -le 5 ] && ok "waiting guard left within 5s" || bad "waiting guard did not leave"
-[ "$(ls "$T/state" | grep -c want-excl)" = 0 ] && ok "its queue marker is gone" || bad "queue marker left behind"
+[ "$(ls "$T/state" | grep -c '^want')" = 0 ] && ok "its queue marker is gone" || bad "queue marker left behind: $(ls "$T/state" | tr '\n' ' ')"
 clean
 
-echo "5. the first guard's single lock: a dead pid goes at once; no pid is waited for, not fatal"
+echo "7. places left by the guards before this one are honoured"
 mkdir "$T/lock"; echo "old run" >"$T/lock/owner"; echo 999999 >"$T/lock/pid"
-s=$(date +%s); worker n 1; wait
-[ $(($(t n.start) - s)) -lt 10 ] && ok "old lock with a dead pid cleared" || bad "old lock with a dead pid blocked the job"
+s=$(date +%s); worker n 1 build r1; wait
+ran n && [ $(($(t n.start) - s)) -lt 10 ] && ok "the first guard's lock with a dead pid is cleared" || bad "old lock with a dead pid blocked the job"
 clean
 mkdir "$T/lock"; echo "older run" >"$T/lock/owner" # no pid file: what the first guard wrote
-worker p 1; sleep 5
-[ ! -e "$T/p.end" ] && grep -q "waiting .* for: older run" "$T/p.log" && ok "job waits for a lock with no pid instead of failing" || bad "job did not wait: $(cat "$T/p.end" "$T/p.log" 2>/dev/null | tr '\n' ' ')"
+worker p 1 build r1; sleep 5
+[ ! -e "$T/p.end" ] && grep -q "the whole Mac.*older run" "$T/p.log" && ok "a job waits for a lock with no pid instead of failing" || bad "job did not wait: $(cat "$T/p.end" "$T/p.log" 2>/dev/null | tr '\n' ' ')"
 rm -rf "$T/lock"; wait
-[ "$(t p.start)" != 0 ] && ok "and runs once that lock is released" || bad "job never ran after the lock was released"
+ran p && ok "and runs once that lock is released" || bad "job never ran after the lock was released"
+clean
+mkdir -p "$T/state/hold.u1"; echo exclusive >"$T/state/hold.u1/mode"; echo "job from before" >"$T/state/hold.u1/owner"
+worker q 1 build r1; sleep 4
+[ ! -e "$T/q.start" ] && ok "a build waits for an 'exclusive' place of the second guard" || bad "build ran beside an exclusive place"
+rm -rf "$T/state/hold.u1"; wait; ran q && ok "and runs when it is given back" || bad "never ran"
 clean
 
-echo "6. missing slots file and a mutex removed under the guard do not fail the job"
-rm -f "$T/slots"; worker q 1 shared; wait
-[ "$(t q.start)" != 0 ] && ok "ran with no slots file (default 2)" || bad "failed with no slots file"
-echo 2 >"$T/slots"
+echo "8. maple at the keyboard: one job at a time, and the lanes take turns"
+echo 10 >"$T/fake/idle"
+worker a 4 build r1; sleep 1; worker b 3 build r2; sleep 1; worker x 3 window r1; wait
+after b a || after x a && ok "nothing ran beside a" || bad "a second job ran while maple was using the Mac"
+! overlap b x && ok "b and x did not overlap either" || bad "b and x overlapped"
+after x a && [ "$(t x.start)" -le "$(t b.start)" ] && ok "after a build, the window job went next" || bad "the build lane went twice in a row (b $(t b.start), x $(t x.start))"
+grep -q "maple is using the Mac" "$T/b.log" && ok "log gives the reason" || bad "log does not say why: $(tr '\n' ' ' <"$T/b.log")"
 clean
 
-echo "7. mac-ci-turn: waits for the running job, goes before a waiting job, gives the place back"
+echo "9. a busy or hot Mac: nothing is added on top; with nothing of ours running, wait, then go"
+touch "$T/fake/hot"
+worker a 5 build r1; sleep 8; worker b 1 build r2; sleep 2
+ran a && ok "with nothing running, the job started after the wait ($(($(t a.start) - $(stat -c %Y "$T/a.log" 2>/dev/null || stat -f %B "$T/a.log")))s)" || bad "job never started on a hot Mac"
+grep -q "throttling for heat.*waiting up to" "$T/a.log" && grep -q "starting anyway" "$T/a.log" && ok "log shows the wait and the decision" || bad "log: $(tr '\n' ' ' <"$T/a.log")"
+[ ! -e "$T/b.start" ] && ok "a second job was not added to a hot Mac" || bad "second job started beside the first on a hot Mac"
+rm -f "$T/fake/hot"; wait
+overlap a b || ran b && ok "and ran once the Mac had cooled" || bad "b never ran"
+clean
+echo 7 >"$T/fake/load"
+worker c 1 build r1; sleep 3
+[ ! -e "$T/c.start" ] && grep -q "the Mac is busy (load 7 on 8 cores)" "$T/c.log" && ok "load 7 of 8 counts as busy" || bad "busy Mac not noticed: $(tr '\n' ' ' <"$T/c.log")"
+echo 2 >"$T/fake/load"; wait; ran c && ok "and the job runs when the load drops" || bad "c never ran"
+clean
+
+echo "10. mac-ci-turn: one place, ahead of waiting jobs; --alone takes the whole Mac"
 turn() { bash "$T/mac-ci-turn" "$@" >"$T/turn.log" 2>&1 & }
-worker a 5; sleep 1
+worker w 5 window r1; worker b 9 build r2; sleep 1
 turn sh -c "date +%s >$T/l.start; sleep 3; date +%s >$T/l.end"
-sleep 1; worker z 1; wait
-[ "$(t l.start)" -ge "$(t a.end)" ] && ok "local run waited for job a" || bad "local run ran beside a"
-[ "$(t z.start)" -ge "$(t l.end)" ] && ok "job z, queued later, waited for the local run" || bad "z ran beside or before the local run"
-grep -q "local run (mac-ci-turn) ahead\|for: local .* mac-ci-turn" "$T/z.log" && ok "log names the local run" || bad "z's log does not name the local run: $(tr '\n' ' ' <"$T/z.log")"
+sleep 1; worker z 1 window r2; wait
+after l w && [ "$(t l.start)" -lt "$(t b.end)" ] && ok "local run waited for the window job and ran beside the build" || bad "local run: start $(t l.start), w end $(t w.end), b end $(t b.end)"
+after z l && ok "window job z, queued later, waited for the local run" || bad "z ran beside or before the local run"
+grep -q "local run (mac-ci-turn) ahead\|Running now:.*mac-ci-turn" "$T/z.log" && ok "log names the local run" || bad "z's log does not name the local run: $(tr '\n' ' ' <"$T/z.log")"
 [ "$(ls "$T/state" | grep -c 'L[0-9]')" = 0 ] && ok "nothing of the local run is left" || bad "local run left a marker: $(ls "$T/state")"
 clean
-worker a 6; sleep 1
+worker b 5 build r1; sleep 1
+turn --alone sh -c "date +%s >$T/l.start; sleep 3; date +%s >$T/l.end"
+sleep 1; worker c 1 build r2; wait
+after l b && ok "--alone waited for the build to finish" || bad "--alone ran beside a build"
+after c l && ok "and a build queued later waited for it" || bad "a build ran beside or before the --alone run"
+clean
+worker a 6 window r1; sleep 1
 bash "$T/mac-ci-turn" --wait 2 true >"$T/turn.log" 2>&1; rc=$?
 [ "$rc" = 75 ] && [ "$(ls "$T/state" | grep -c 'L[0-9]')" = 0 ] && ok "--wait gives up with 75 and leaves nothing" || bad "--wait: exit $rc, state $(ls "$T/state" | tr '\n' ' ')"
 wait; clean
 turn sleep 300; sleep 2
 pkill -KILL -f "$T/mac-ci-turn sleep 300"; pkill -f "sleep 300"
-s=$(date +%s); worker next 1; wait
-[ "$(t next.start)" != 0 ] && [ $(($(t next.start) - s)) -lt 30 ] && ok "a killed local run does not hold up the next job" || bad "killed local run blocked the next job"
+s=$(date +%s); worker next 1 window r1; wait
+ran next && [ $(($(t next.start) - s)) -lt 30 ] && ok "a killed local run does not hold up the next job" || bad "killed local run blocked the next job"
 clean
 bash "$T/mac-ci-turn" sh -c 'exit 7' >/dev/null 2>&1; [ $? = 7 ] && ok "passes the command's exit status on" || bad "exit status lost"
 clean
 
-echo "8. the health probe takes no place and does not wait"
-worker a 5; sleep 1; s=$(date +%s); worker h 1 health; sleep 3
-[ "$(t h.end)" != 0 ] && [ "$(t h.end)" != refused ] && [ "$(t h.end)" -lt "$(($(t a.start) + 5))" ] && ok "probe ran beside an exclusive job" || bad "probe waited or failed: $(cat "$T/h.log" 2>/dev/null | tr '\n' ' ')"
+echo "11. odds and ends"
+rm -f "$T/slots"; worker q 1 build r1; wait
+ran q && ok "ran with no slots file (default 2)" || bad "failed with no slots file"
+echo 2 >"$T/slots"; clean
+worker a 5 window r1; sleep 1; worker h 1 window r1 mac-health; sleep 3
+ran h && [ "$(t h.end)" != refused ] && [ "$(t h.end)" -lt "$(($(t a.start) + 5))" ] && ok "the health probe takes no place and does not wait" || bad "probe waited or failed: $(cat "$T/h.log" 2>/dev/null | tr '\n' ' ')"
 wait; clean
+GITHUB_REPOSITORY=someone/else GITHUB_EVENT_NAME=push /bin/bash --noprofile --norc -e -o pipefail "$T/guard-r1-build.sh" >"$T/deny.log" 2>&1
+[ $? != 0 ] && grep -q "only runs test/r1's own jobs" "$T/deny.log" && ok "another repository's job is refused" || bad "foreign job was not refused"
 
 [ "$fail" = 0 ] && echo "ALL PASSED" || echo "SOME FAILED"
 exit "$fail"
