@@ -1,0 +1,73 @@
+#!/bin/bash
+# Exercises guard.sh and release.sh for real, with stand-in Runner.Worker
+# processes and a throwaway state directory: nothing here touches the Mac's
+# live queue. Runs on macOS (bash 3.2) and Linux.
+#   bash scripts/mac-runner/test-guard.sh
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+T=$(mktemp -d "${TMPDIR:-/tmp}/guard-test.XXXXXX")
+trap 'pkill -f "$T/" 2>/dev/null; rm -rf "$T"' EXIT
+for f in guard release; do
+  sed -e 's|__REPO__|test/repo|' -e "s|^STATE=[^ ]*|STATE=$T/state|" -e "s|^LOCK=[^ ]*|LOCK=$T/lock|" \
+    -e "s|^SLOTS_FILE=.*|SLOTS_FILE=$T/slots|" "$HERE/$f.sh" >"$T/$f.sh"
+done
+echo 2 >"$T/slots"
+# A stand-in worker: runs the guard, "works" for $2 seconds, runs release.
+cat >"$T/Runner.Worker" <<W
+#!/bin/bash
+# usage: Runner.Worker name seconds [shared]
+export GITHUB_REPOSITORY=test/repo GITHUB_EVENT_NAME=push RUNNER_NAME=\$1 GITHUB_RUN_ID=\$1
+[ "\${3:-}" = shared ] && export MAPLE_MAC=shared
+bash "$T/guard.sh" >"$T/\$1.log" 2>&1 || { echo refused >"$T/\$1.end"; exit 1; }
+date +%s >"$T/\$1.start"
+sleep "\$2"
+date +%s >"$T/\$1.end"
+bash "$T/release.sh"
+W
+worker() { bash "$T/Runner.Worker" "$@" & }
+fail=0
+ok() { echo "  ok    $1"; }
+bad() { echo "  FAIL  $1"; fail=1; }
+t() { cat "$T/$1" 2>/dev/null || echo 0; }
+clean() { wait; rm -rf "$T/state" "$T/lock" "$T"/*.log "$T"/*.start "$T"/*.end; }
+
+echo "1. two shared jobs run at the same time; a third waits for a slot"
+worker a 6 shared; worker b 6 shared; sleep 1; worker c 1 shared; wait
+[ "$(t b.start)" -lt "$(t a.end)" ] && [ "$(t a.start)" -lt "$(t b.end)" ] && ok "a and b overlapped" || bad "a and b did not overlap"
+first=$(t a.end); [ "$(t b.end)" -lt "$first" ] && first=$(t b.end)
+[ "$(t c.start)" -ge "$first" ] && ok "c started only when a slot was free" || bad "c started with both slots taken"
+clean
+
+echo "2. an exclusive job waits for shared jobs to finish, and goes ahead of later shared ones"
+worker a 6 shared; sleep 1; worker x 4; sleep 1; worker d 1 shared; wait
+[ "$(t x.start)" -ge "$(t a.end)" ] && ok "exclusive x waited for shared a" || bad "x ran beside a"
+[ "$(t d.start)" -ge "$(t x.end)" ] && ok "shared d, queued later, waited for x" || bad "d ran beside or before x"
+grep -q "waiting .* for: a test/repo run a \[shared" "$T/x.log" && ok "log names whom x waited for" || bad "log does not name the holder"
+clean
+
+echo "3. a place whose job died is cleared and the next job runs within a minute"
+worker dead 300; sleep 2
+pkill -KILL -f "$T/Runner.Worker dead" # the worker dies; release.sh never runs
+[ -d "$T/lock" ] && ok "dead job left its lock behind" || bad "expected a leftover lock"
+s=$(date +%s); worker next 1; wait
+took=$(($(t next.start) - s))
+[ "$(t next.start)" != 0 ] && [ "$took" -lt 60 ] && ok "next job started after ${took}s" || bad "next job did not start within 60s"
+grep -q "gone without giving its place back" "$T/next.log" && ok "log says the leftover was cleared" || bad "no log line about the leftover"
+clean
+
+echo "4. a job cancelled while waiting leaves at once and takes nothing"
+worker a 8; sleep 1; worker w 1; sleep 2
+g=$(pgrep -f "$T/guard.sh" | tail -1); s=$(date +%s); kill -TERM "$g"
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -e "$T/w.end" ] && break; sleep 0.5; done
+[ "$(cat "$T/w.end" 2>/dev/null)" = refused ] && [ $(($(date +%s) - s)) -le 5 ] && ok "waiting guard left within 5s" || bad "waiting guard did not leave"
+[ "$(ls "$T/state" | grep -c want-excl)" = 0 ] && ok "its queue marker is gone" || bad "queue marker left behind"
+clean
+
+echo "5. a lock left by the first guard (no pid) expires; one with a dead pid goes at once"
+mkdir "$T/lock"; echo "old run" >"$T/lock/owner"; echo 999999 >"$T/lock/pid"
+s=$(date +%s); worker n 1; wait
+[ $(($(t n.start) - s)) -lt 10 ] && ok "old lock with a dead pid cleared" || bad "old lock with a dead pid blocked the job"
+clean
+
+[ "$fail" = 0 ] && echo "ALL PASSED" || echo "SOME FAILED"
+exit "$fail"

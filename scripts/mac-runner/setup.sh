@@ -5,9 +5,11 @@
 # Run as maple (an admin), never with sudo. REPO is owner/name; with none given
 # the command acts on every repository already installed (install: lantern).
 #   bash setup.sh install [REPO...]   # asks for your Mac password once
-#   bash setup.sh start   [REPO...]   # that repo's Mac jobs come to this Mac
+#   bash setup.sh start   [REPO...]   # that repo's Mac jobs come to this Mac; with no
+#                                     # REPO: refresh scripts, self-check, routes untouched
 #   bash setup.sh stop    [REPO...]   # that repo's Mac jobs go back to GitHub's Macs
 #   bash setup.sh status
+#   bash setup.sh slots N             # how many shared jobs may run together (1-9)
 #   bash setup.sh uninstall [REPO...] # unregister; with no REPO, can delete the account
 #
 # What it sets up (lantern's docs/guide/mac-runner.md has the why):
@@ -17,7 +19,8 @@
 #   `maple-mac` and `<name>-mac`;
 # - for each repository, a root-owned guard (guard.sh) that fails any job that
 #   is not that repository's own (fork pull requests above all) before its
-#   first step, and lets only one job run on the whole Mac at a time;
+#   first step, and gives each job its place on the Mac: exclusive jobs run
+#   alone, jobs marked `MAPLE_MAC: shared` run up to `slots` at a time;
 # - for each public repository, the setting that holds fork pull requests'
 #   workflows until maple approves them;
 # - the repository variable MAC_RUNNER (`self` / `hosted`), which the
@@ -86,20 +89,23 @@ stop_listeners() {
   [ -z "${p// /}" ] || sudo kill -KILL $p 2>/dev/null || true
   sleep 1
 }
-# The lock's owner line is "<runner name> <owner/repo> run <id>". If that
-# repository's runner has no worker, the job is over and the lock is a leftover.
+# guard.sh keeps a place per running job in STATE (hold.<worker pid>) and
+# clears dead ones itself. LOCK is the one lock of the first guard, which jobs
+# that started under it may still hold.
+STATE=/tmp/maple-mac-ci.d
 LOCK=/tmp/maple-mac-ci.lock
+is_worker() { case "$(ps -o command= -p "$1" 2>/dev/null)" in *Runner.Worker*) return 0 ;; esac; return 1; }
 lock_repo() { sudo cat "$LOCK/owner" 2>/dev/null | awk '{ print $2 }'; }
 lock_is_dead() {
   local repo pid w
   sudo test -d "$LOCK" || return 1
   pid=$(sudo cat "$LOCK/pid" 2>/dev/null || true)
   if [ -n "$pid" ]; then
-    if ps -p "$pid" >/dev/null 2>&1; then return 1; else return 0; fi
+    if is_worker "$pid"; then return 1; else return 0; fi
   fi
   repo=$(lock_repo)
   [ -n "$repo" ] || return 1
-  # No pid on record (an older guard wrote it): the lock is live only if that
+  # No pid on record (the first guard wrote it): the lock is live only if that
   # repository has a worker that is past its guard, i.e. actually running a job.
   for w in $(ci_ps | grep -F "$(dir_of "$repo")/bin/Runner.Worker" | awk '{ print $2 }'); do
     ps -axo ppid=,command= | awk -v w="$w" '$1 == w && /maple-mac-ci\/guard-/ { found = 1 } END { exit !found }' || return 1
@@ -107,9 +113,30 @@ lock_is_dead() {
   return 0
 }
 clear_dead_lock() {
-  lock_is_dead || return 0
-  echo "  「一次只跑一个」的锁被已经结束的检查占着（$(lock_repo)），已清掉"
-  sudo rm -rf "$LOCK"
+  local d
+  if lock_is_dead; then
+    echo "  旧的那把锁被已经结束的检查占着（$(lock_repo)），已清掉"
+    sudo rm -rf "$LOCK"
+  fi
+  for d in $(sudo sh -c "ls -d $STATE/hold.* $STATE/want-excl.* 2>/dev/null" || true); do
+    case "${d##*.}" in u*) continue ;; esac
+    is_worker "${d##*.}" && continue
+    echo "  清掉一个已经结束的检查留下的名额（$(sudo cat "$d/owner" 2>/dev/null || echo "${d##*.}")）"
+    sudo rm -rf "$d"
+  done
+}
+show_holders() { # one line per job that has a place on the Mac right now
+  local d any=
+  for d in $(sudo sh -c "ls -d $STATE/hold.* 2>/dev/null" || true); do
+    any=1
+    echo "  ✓ 正在跑：$(sudo cat "$d/owner" 2>/dev/null | awk '{ print $2 }')（$([ "$(sudo cat "$d/mode" 2>/dev/null)" = shared ] && echo 可并行 || echo 独占)）"
+  done
+  if sudo test -d "$LOCK" && ! sudo test -e "$LOCK/pid"; then
+    any=1
+    echo "  ✓ 正在跑（旧守门脚本下开始的）：$(lock_repo)"
+  fi
+  [ -n "$any" ] || echo "  ✓ Mac 现在空着，没有检查在跑"
+  echo "  ✓ 可并行的检查最多同时跑 $(cat "$LIBEXEC/slots" 2>/dev/null || echo 2) 个；独占的检查单独跑"
 }
 
 # Checksums of what a running runner has already read. When the job
@@ -204,6 +231,8 @@ install_guard() { # repo — root-owned hook files; jobs read them fresh each ti
   sudo chmod 755 "$guard.new" "$LIBEXEC/release.sh.new"
   sudo mv -f "$guard.new" "$guard"
   sudo mv -f "$LIBEXEC/release.sh.new" "$LIBEXEC/release.sh"
+  # How many shared jobs may run together (exclusive ones always run alone).
+  sudo test -s "$LIBEXEC/slots" || echo 2 | sudo tee "$LIBEXEC/slots" >/dev/null
   sudo -u "$CI_USER" touch "$dir/.env"
   sudo -u "$CI_USER" sed -i '' '/^ACTIONS_RUNNER_HOOK_JOB_/d' "$dir/.env"
   printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=%s\nACTIONS_RUNNER_HOOK_JOB_COMPLETED=%s\n' "$guard" "$LIBEXEC/release.sh" |
@@ -287,7 +316,7 @@ if ps -axo user=,command= | awk -v u="$(id -un)" '$1 == u && /Runner\.Listener/'
   echo "运行器已经在跑了，这个窗口可以关掉。"
   exit 0
 fi
-rm -rf /tmp/maple-mac-ci.lock # nothing runs yet, so any lock is left from before
+rm -rf /tmp/maple-mac-ci.lock /tmp/maple-mac-ci.d # nothing runs yet, so any place is left from before
 for dir in "$HOME"/runners/*/; do
   [ -f "$dir/.runner" ] || continue
   echo "启动 $(cat "$dir/.repo" 2>/dev/null || basename "$dir")"
@@ -397,15 +426,10 @@ self_check() {
       fi
     done
   done
-  if sudo test -d "$LOCK"; then
-    if lock_is_dead; then
-      echo "  ✗ 锁被已经结束的检查占着（$(lock_repo)）：运行 start 会清掉"; bad=$((bad + 1))
-    else
-      echo "  ✓ Mac 现在在跑 $(lock_repo) 的检查，其他检查排队等它"
-    fi
-  else
-    echo "  ✓ Mac 现在空着，没有检查在跑"
+  if lock_is_dead; then
+    echo "  ✗ 旧的那把锁被已经结束的检查占着（$(lock_repo)）：运行 start 会清掉"; bad=$((bad + 1))
   fi
+  show_holders
   # Written by the launcher from inside macci's own Terminal at each start.
   probe=$(sudo cat "$CI_HOME/mac-ci-probe.txt" 2>/dev/null || true)
   if [ -z "$probe" ]; then
@@ -437,7 +461,9 @@ self_check() {
 
 start_runners() {
   need_maple
-  local uid repos=${*:-$(installed_repos)} r before after want i restart
+  # Only the repositories named are pointed at this Mac. With none named,
+  # start refreshes the scripts and checks, and leaves every route as it is.
+  local uid repos=${*:-} r before after want i restart
   uid=$(ci_uid) || die "还没安装，先运行 install。"
   sudo -v
   sudo launchctl print "gui/$uid" >/dev/null 2>&1 ||
@@ -527,6 +553,13 @@ case "$cmd" in
   start) start_runners "$@" ;;
   stop) stop_runners "$@" ;;
   status) status_runners ;;
+  slots)
+    case "${1:-}" in [1-9]) ;; *) die "用法：setup.sh slots 2（1 到 9）" ;; esac
+    sudo mkdir -p "$LIBEXEC"
+    echo "$1" | sudo tee "$LIBEXEC/slots.new" >/dev/null
+    sudo mv -f "$LIBEXEC/slots.new" "$LIBEXEC/slots"
+    echo "可并行的检查现在最多同时跑 $1 个（下一个检查开始时生效）。"
+    ;;
   uninstall) uninstall_runners "$@" ;;
-  *) sed -n '2,12p' "$0"; exit 1 ;;
+  *) sed -n '2,14p' "$HERE/$(basename "$0")"; exit 1 ;;
 esac

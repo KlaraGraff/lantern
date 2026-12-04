@@ -9,13 +9,17 @@
 # 1. Allowed: the repository's own jobs, started by a push, a manual run, a
 #    schedule, or a pull request whose branch lives in that repository.
 #    Refused: everything else, above all pull requests from forks.
-# 2. One job at a time on the whole Mac, across all repositories' runners, so
-#    window tests never photograph each other: wait for the lock that
-#    release.sh (the job-completed hook) frees.
+# 2. A place on the Mac, across all repositories' runners. A job is exclusive
+#    unless it says `env: MAPLE_MAC: shared`: an exclusive job (window tests,
+#    timings) runs alone; up to SLOTS shared jobs (plain builds and tests) run
+#    together. release.sh (the job-completed hook) gives the place back, and
+#    so does any waiting job that finds the holder's Runner.Worker gone.
 set -u
 REPO=__REPO__
-LOCK=/tmp/maple-mac-ci.lock
-STALE_AFTER=10800 # a lock older than 3 h belongs to a runner that died mid-job
+STATE=/tmp/maple-mac-ci.d      # hold.<worker pid>/ and want-excl.<worker pid>
+LOCK=/tmp/maple-mac-ci.lock    # the one lock of the first guard; still honoured
+SLOTS_FILE=/usr/local/libexec/maple-mac-ci/slots
+STALE_AFTER=1800 # a place whose holder cannot be identified expires after 30 min
 
 deny() {
   echo "::error::maple-mac guard: $1. This Mac only runs $REPO's own jobs."
@@ -38,56 +42,123 @@ echo "maple-mac guard: ${GITHUB_EVENT_NAME} on ${GITHUB_REF:-?} allowed"
 
 [ "${MAPLE_MAC_NO_LOCK:-}" = 1 ] && exit 0
 
-# The lock names the Runner.Worker that holds it (this hook's ancestor, alive
-# for the whole job). A holder that is gone — its runner was restarted or
-# killed mid-job — can never run release.sh, so its lock is broken at once
-# instead of blocking every repository's jobs for hours.
+MODE=exclusive
+[ "${MAPLE_MAC:-}" = shared ] && MODE=shared
+SLOTS=$(cat "$SLOTS_FILE" 2>/dev/null)
+case "$SLOTS" in [1-9]) ;; *) SLOTS=2 ;; esac
+
+# The Runner.Worker above this hook lives exactly as long as the job.
 worker_pid() {
   local p=$PPID i
   for i in 1 2 3 4 5; do
     case "$(ps -o command= -p "$p" 2>/dev/null)" in
-      *Runner.Worker*) echo "$p"; return ;;
+      *Runner.Worker*) echo "$p"; return 0 ;;
     esac
     p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
     [ -n "$p" ] && [ "$p" -gt 1 ] || return 0
   done
 }
-lock_age() {
+age() { # seconds since a path was last modified
   local m
-  m=$(stat -f %m "$1" 2>/dev/null)
+  m=$(stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null)
   case "$m" in '' | *[!0-9]*) echo 0 ;; *) echo $(($(date +%s) - m)) ;; esac
 }
+alive() { # still a Runner.Worker, not another process that got the same number
+  case "$(ps -o command= -p "$1" 2>/dev/null)" in *Runner.Worker*) return 0 ;; esac
+  return 1
+}
 
-# A cancelled job's hook can outlive its worker. It must not go on to take a
-# lock that nothing would ever release.
 WORKER=$(worker_pid)
-gone() { [ -n "$WORKER" ] && ! kill -0 "$WORKER" 2>/dev/null; }
+ME=${WORKER:-u$$} # with no worker found, the place can only expire by age
+gone() { [ -n "$WORKER" ] && ! alive "$WORKER"; }
+
+mkdir -p "$STATE" 2>/dev/null
+MUTEX=$STATE/mutex
+enter() { # a short critical section; a guard killed inside it leaves a stale one
+  local n=0
+  until mkdir "$MUTEX" 2>/dev/null; do
+    n=$((n + 1))
+    if [ "$n" -gt 50 ] || [ "$(age "$MUTEX")" -gt 20 ]; then rmdir "$MUTEX" 2>/dev/null; n=0; fi
+    sleep 0.2
+  done
+}
+leave() { rmdir "$MUTEX" 2>/dev/null; }
+
+# Drop every place and every queue marker whose job is over.
+reap() {
+  local d id
+  for d in "$STATE"/hold.* "$STATE"/want-excl.*; do
+    [ -e "$d" ] || continue
+    id=${d##*.}
+    case "$id" in
+      u*) [ "$(age "$d")" -gt "$STALE_AFTER" ] || continue ;;
+      *) alive "$id" && continue ;;
+    esac
+    [ -d "$d" ] && echo "maple-mac guard: $(cat "$d/owner" 2>/dev/null || echo "$id") is gone without giving its place back; cleared"
+    rm -rf "$d"
+  done
+  if [ -d "$LOCK" ]; then
+    id=$(cat "$LOCK/pid" 2>/dev/null)
+    if { [ -n "$id" ] && ! alive "$id"; } || { [ -z "$id" ] && [ "$(age "$LOCK")" -gt "$STALE_AFTER" ]; }; then
+      echo "maple-mac guard: old lock of $(cat "$LOCK/owner" 2>/dev/null || echo '?') is abandoned; cleared"
+      rm -rf "$LOCK"
+    fi
+  fi
+}
+count() { local n=0 f; for f in "$@"; do [ -e "$f" ] && n=$((n + 1)); done; echo "$n"; }
+free_now() {
+  local d
+  [ -d "$LOCK" ] && return 1
+  if [ "$MODE" = exclusive ]; then
+    [ "$(count "$STATE"/hold.*)" = 0 ]
+    return
+  fi
+  for d in "$STATE"/hold.*; do
+    [ -e "$d" ] || continue
+    [ "$(cat "$d/mode" 2>/dev/null)" = exclusive ] && return 1
+  done
+  # An exclusive job that is waiting goes first, or shared jobs could starve it.
+  [ "$(count "$STATE"/want-excl.*)" = 0 ] && [ "$(count "$STATE"/hold.*)" -lt "$SLOTS" ]
+}
+holders() {
+  local d out=
+  for d in "$STATE"/hold.* "$LOCK"; do
+    [ -d "$d" ] || continue
+    out="$out$(cat "$d/owner" 2>/dev/null || echo '?') [$(cat "$d/mode" 2>/dev/null || echo exclusive), $(($(age "$d") / 60)) min]; "
+  done
+  [ "$MODE" = shared ] && [ "$(count "$STATE"/want-excl.*)" != 0 ] && out="${out}an exclusive job ahead in the queue; "
+  echo "${out:-nobody (taking the place)}"
+}
+quit() { rm -f "$STATE/want-excl.$ME"; echo "maple-mac guard: $1"; exit 1; }
 
 # Cancelling the job signals this hook: leave at once so the worker can finish.
 # (bash runs a trap only between commands, hence the short, waited-on sleep.)
-trap 'echo "maple-mac guard: cancelled while waiting"; exit 1' INT TERM HUP
+trap 'quit "cancelled while waiting"' INT TERM HUP
 started=$(date +%s)
 said=
-until mkdir "$LOCK" 2>/dev/null; do
-  gone && { echo "maple-mac guard: this job was cancelled while waiting; giving up"; exit 1; }
-  holder=$(cat "$LOCK/pid" 2>/dev/null)
-  if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
-    echo "maple-mac guard: the job that held the lock is gone ($(cat "$LOCK/owner" 2>/dev/null)); taking over"
-    rm -rf "$LOCK"
-    continue
+while :; do
+  gone && quit "this job was cancelled while waiting; giving up"
+  enter
+  reap
+  if free_now; then
+    mkdir "$STATE/hold.$ME"
+    echo "$MODE" >"$STATE/hold.$ME/mode"
+    echo "${RUNNER_NAME:-?} $REPO run ${GITHUB_RUN_ID:-?}" >"$STATE/hold.$ME/owner"
+    rm -f "$STATE/want-excl.$ME"
+    # Jobs that were already waiting under the first guard only know its lock.
+    if [ "$MODE" = exclusive ] && mkdir "$LOCK" 2>/dev/null; then
+      cp "$STATE/hold.$ME/owner" "$LOCK/owner"
+      echo "$WORKER" >"$LOCK/pid"
+    fi
+    leave
+    break
   fi
-  # No live holder on record: fall back to age (a lock just being written is young).
-  if [ -z "$holder" ] && [ "$(lock_age "$LOCK")" -gt 60 ] && [ ! -f "$LOCK/owner" ]; then
-    rm -rf "$LOCK"
-    continue
-  fi
-  if [ -f "$LOCK/owner" ] && [ "$(lock_age "$LOCK/owner")" -gt "$STALE_AFTER" ]; then
-    rm -rf "$LOCK"
-    continue
-  fi
+  [ "$MODE" = exclusive ] && : >"$STATE/want-excl.$ME"
+  who=$(holders)
+  leave
   now=$(date +%s)
   if [ -z "$said" ] || [ $((now - said)) -ge 60 ]; then
-    echo "maple-mac guard: waiting for $(cat "$LOCK/owner" 2>/dev/null || echo '?'), which has held this Mac for $(($(lock_age "$LOCK") / 60)) min; waited $(((now - started) / 60)) min"
+    echo "maple-mac guard: $MODE job waiting $(((now - started) / 60)) min for: $who"
     said=$now
   fi
   sleep 3 &
@@ -95,9 +166,9 @@ until mkdir "$LOCK" 2>/dev/null; do
 done
 trap - INT TERM HUP
 if gone; then
-  rm -rf "$LOCK"
+  rm -rf "$STATE/hold.$ME"
+  [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$WORKER" ] && rm -rf "$LOCK"
   exit 1
 fi
-echo "${RUNNER_NAME:-?} $REPO run ${GITHUB_RUN_ID:-?}" >"$LOCK/owner"
-echo "$WORKER" >"$LOCK/pid"
+echo "maple-mac guard: running as $MODE (up to $SLOTS shared jobs at a time)"
 exit 0

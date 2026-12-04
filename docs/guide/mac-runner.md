@@ -31,7 +31,7 @@ notices sets `MAC_RUNNER=hosted` (`setup.sh stop`, or
 | `runs-on` sends fork PRs to `macos-latest` | workflows | Fork PRs asking for the Mac through normal workflows |
 | Job-started guard (`scripts/mac-runner/guard.sh`, root-owned copy) | the Mac | Any job that is not a push, manual run, schedule, or same-repo PR, even if a PR edited the workflow |
 | Separate standard account `macci`; maple's home `chmod 700` | the Mac | Jobs reading maple's files; no admin, no sudo |
-| One Mac-wide job lock in the guard (`/tmp/maple-mac-ci.lock`, freed by `release.sh`) | the Mac | Two jobs at once, from any of the repositories, photographing each other |
+| A place per job in the guard (`/tmp/maple-mac-ci.d`, given back by `release.sh`) | the Mac | A window test running beside any other job, from any of the repositories |
 
 The runner connects out to GitHub; it opens no port and nobody can log in to
 the Mac through it. The two test-only credentials (`.lantern-e2e-key`,
@@ -51,7 +51,8 @@ After a reboot the account must be logged in again once.
 The same account serves maple's other projects: one runner per repository in
 `~macci/runners/<owner>_<name>`, each registered to its own repository
 only, labels `maple-mac` and `<name>-mac`, each with its own guard copy, all
-sharing the one-job lock. Their workflows opt in the same way (`MAC_RUNNER`
+sharing the same queue (their jobs are exclusive until they mark the
+window-free ones `MAPLE_MAC: shared`). Their workflows opt in the same way (`MAC_RUNNER`
 variable, fork PRs to GitHub's Macs); their own sessions make that change.
 
 ## Commands
@@ -71,6 +72,24 @@ photograph the screen and drive windows from inside `macci`'s Terminal.
 interrupts a job in progress) and reinstalls the guards every time. If the
 script ever stops early it prints the line it stopped at.
 
-The one-job lock records the `Runner.Worker` that holds it; a job that finds
-the holder gone (its runner was restarted mid-job) takes the lock over at
-once.
+## Who runs when
+
+Every job asks the guard for a place on the Mac before its first step.
+
+- A job is **exclusive** unless it says otherwise: it runs alone on the whole
+  Mac. Window tests, simulator runs and anything that measures time need this.
+- A job that sets `env: MAPLE_MAC: shared` at job level may run beside other
+  shared jobs, up to `slots` at a time (2; `setup.sh slots 3` changes it).
+  Use it for plain builds and tests that open no window.
+- An exclusive job that is waiting goes before shared jobs that arrive later.
+- Each runner still takes one job at a time, so jobs run together only across
+  repositories.
+
+A place records the job's `Runner.Worker`. Any waiting job clears a place whose
+worker is gone (cancelled, killed, runner restarted) within seconds; a place
+with no worker on record expires after 30 minutes. A job that is cancelled
+while it waits leaves at once. While it waits, a job logs once a minute whom
+it is waiting for, how long they have held the Mac, and how long it has waited.
+
+`scripts/mac-runner/test-guard.sh` runs these rules with stand-in workers in a
+throwaway directory; the `Mac runner self-test` workflow runs it on the Mac.
