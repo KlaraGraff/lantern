@@ -1,9 +1,6 @@
 pub mod ai;
 pub mod annotations;
 pub mod app;
-// Desktop-only, like the updater plugin it drives: there is no self-update on
-// Apple's mobile platforms and the plugin is not compiled for them.
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod app_update;
 pub mod auto_analysis;
 pub mod auto_highlights;
@@ -49,8 +46,13 @@ pub mod ocr;
 pub mod sentence_gloss;
 pub mod settings;
 pub mod speech;
+pub mod remote_sync;
 pub mod sync;
+pub mod traffic_lights;
+pub mod transfer;
 pub mod translation;
+#[cfg(test)]
+pub(crate) mod e2e_seed;
 #[cfg(test)]
 mod ui_latency_e2e;
 pub mod vocab;

@@ -233,8 +233,8 @@ export default function IndexManagerModal({
               const step = position + 1;
               return (
                 <span key={phase} className="flex items-center gap-1.5">
-                  {position > 0 && <span aria-hidden className="text-text-placeholder">·</span>}
-                  <span className={step === progress.step ? "font-medium text-text-primary" : step < progress.step ? "text-text-muted" : "text-text-placeholder"}>
+                  {position > 0 && <span aria-hidden className="text-text-muted">·</span>}
+                  <span className={step === progress.step ? "font-medium text-text-primary" : "text-text-muted"}>
                     {step < progress.step ? "✓ " : ""}{t(`indexManager.phase.${phase}`)}
                   </span>
                 </span>
@@ -378,7 +378,7 @@ export default function IndexManagerModal({
                               setConfirmRechunk(false);
                               void run("rechunk", () => invoke("ai_reindex_book", { bookId }));
                             }}
-                            className="h-8 rounded-full bg-danger px-2.5 text-body font-medium text-white disabled:opacity-50"
+                            className="h-8 rounded-full bg-danger px-2.5 text-body font-medium text-on-danger disabled:opacity-50"
                           >
                             {t("indexManager.rechunk.title")}
                           </button>
@@ -432,7 +432,7 @@ export default function IndexManagerModal({
                                 overwriteEdited: true,
                               }));
                             }}
-                            className="h-8 rounded-full bg-danger px-2.5 text-body font-medium text-white disabled:opacity-50"
+                            className="h-8 rounded-full bg-danger px-2.5 text-body font-medium text-on-danger disabled:opacity-50"
                           >
                             {t("indexManager.overwriteEditedAction")}
                           </button>

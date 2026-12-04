@@ -1,6 +1,7 @@
 import { Keyboard, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SettingsGroup } from "./SettingsRow";
 import {
   bindingFromKeyboardEvent,
   formatReaderBinding,
@@ -121,12 +122,9 @@ export default function ReaderBindingsSettings({
     && !value.some((binding) => binding.trigger === trigger));
 
   return (
-    <div className="mt-4 border-t border-border-light pt-4">
-      <p className="text-caption font-medium text-text-primary">{t("settings.tools.bindings.title")}</p>
-      <p className="mt-1 text-caption leading-[18px] text-text-muted">{t("settings.tools.bindings.hint")}</p>
-      <div className="mt-3 space-y-2">
+    <SettingsGroup label={t("settings.tools.bindings.title")} footnote={t("settings.tools.bindings.hint")}>
         {value.map((binding, index) => (
-          <div key={`${binding.actionId}:${index}`} className="rounded-md border border-border-light px-3 py-2">
+          <div key={`${binding.actionId}:${index}`} className="settings-row px-3 py-2">
             <div className="flex items-center gap-2">
               <Select
                 className="min-w-0 flex-1"
@@ -137,7 +135,7 @@ export default function ReaderBindingsSettings({
               <button
                 type="button"
                 onClick={() => setRecording(recording === index ? null : index)}
-                className={`flex h-8 min-w-[120px] items-center justify-center gap-1.5 rounded-full border px-2 text-caption touch:h-11 ${recording === index ? "border-accent bg-accent-bg text-accent-text" : "border-border text-text-secondary"}`}
+                className={`flex h-8 min-w-[120px] items-center justify-center gap-1.5 rounded-full border px-2 text-caption touch:h-11 ${recording === index ? "border-transparent bg-accent-bg text-accent-text" : "border-border text-text-secondary"}`}
               >
                 <Keyboard size={13} />
                 {recording === index ? t("settings.tools.bindings.recording") : formatReaderBinding(binding.trigger, i18n.language)}
@@ -160,8 +158,7 @@ export default function ReaderBindingsSettings({
             {errors[index] && <p className="mt-1 text-caption text-danger-text">{errors[index]}</p>}
           </div>
         ))}
-      </div>
-      <div className="mt-3 flex items-center gap-2">
+      <div className="settings-row flex items-center gap-2 px-3 py-2">
         <Select className="min-w-0 flex-1" value={draftAction} onChange={(value) => setDraftAction(value as ReaderActionId)} options={actions} />
         <Button
           variant="secondary"
@@ -172,6 +169,6 @@ export default function ReaderBindingsSettings({
           }}
         ><Plus size={13} />{t("settings.tools.bindings.add")}</Button>
       </div>
-    </div>
+    </SettingsGroup>
   );
 }

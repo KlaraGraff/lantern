@@ -115,9 +115,18 @@ pub struct PeerInfo {
     /// watermark). Approximate — counts the line bytes, not
     /// individual events. Good enough for the UI's "N pending" pill.
     pub pending_events: i64,
-    /// The peer writes event types this build cannot read (its schema is
-    /// newer), so its changes are skipped here until this app is updated.
+    /// The peer reads a newer sync format than this build, so some of its
+    /// changes wait here until this app is updated.
     pub newer_than_this: bool,
+    /// The peer reads an older sync format than this build, so some changes
+    /// made here wait on it until it is updated.
+    pub older_than_this: bool,
+    /// Why this peer's snapshot could not be read on the last tick:
+    /// `"waiting"` (not downloaded yet) or `"unreadable"`. `None` when fine.
+    /// While it is set, the peer's changes wait.
+    pub snapshot_problem: Option<String>,
+    /// When the current `snapshot_problem` started (unix millis).
+    pub snapshot_problem_since: Option<i64>,
 }
 
 /// JSON-friendly mirror of `ReplayReport`. We keep it explicit (rather
@@ -185,7 +194,7 @@ pub async fn sync_status(
     tokio::task::spawn_blocking(move || {
         let sync_enabled = sync::migration::is_sync_enabled(&local_dir);
         let shared_dir = sync::migration::recorded_data_dir(&local_dir);
-        let usable_shared_dir = sync::migration::recorded_usable_icloud_dir(&local_dir);
+        let usable_shared_dir = sync::migration::recorded_usable_sync_dir(&local_dir);
         let available = usable_shared_dir.is_some();
 
         // Peer list + outbox count when the user has sync enabled (even
@@ -209,14 +218,24 @@ pub async fn sync_status(
                 }),
                 None => Vec::new(),
             };
+            let problems = read_snapshot_problems(&db).unwrap_or_default();
             let infos: Vec<PeerInfo> = peers
                 .into_iter()
                 .map(|p| PeerInfo {
+                    snapshot_problem: problems.get(&p.device_uuid).map(|(w, _)| w.clone()),
+                    snapshot_problem_since: problems.get(&p.device_uuid).map(|(_, t)| *t),
                     device_uuid: p.device_uuid,
                     name: p.name,
                     platform: p.platform,
                     app_version: p.app_version,
-                    newer_than_this: p.max_event_schema > crate::sync::events::EVENT_SCHEMA_VERSION,
+                    newer_than_this: p.max_event_schema
+                        > crate::sync::compat::READER_EVENT_VERSION
+                        || p.max_snapshot_schema
+                            .is_some_and(|v| v > crate::sync::compat::READER_SNAPSHOT_VERSION),
+                    older_than_this: p.max_event_schema
+                        < crate::sync::compat::READER_EVENT_VERSION
+                        || p.max_snapshot_schema
+                            .is_some_and(|v| v < crate::sync::compat::READER_SNAPSHOT_VERSION),
                     max_event_schema: p.max_event_schema,
                     last_seen: p.last_seen,
                     pending_events: 0,
@@ -307,6 +326,41 @@ pub fn sync_enable(
         Some(dir) if sync::migration::is_usable_icloud_dir(&dir) => (dir, false),
         _ => (sync::migration::create_default_icloud_dir()?, true),
     };
+    let local_dir = local.0.clone();
+    enable_in_folder(
+        &app,
+        &local.0,
+        &db,
+        &device,
+        &sync_writer,
+        &sync_state,
+        icloud_dir,
+        move |dir| {
+            if record_default_dir {
+                sync::migration::set_shared_dir(&local_dir, dir)?;
+            }
+            Ok(())
+        },
+    )?;
+    Ok(())
+}
+
+/// The part of turning sync on that does not depend on how the folder
+/// reaches other devices: lay the folder out, open the log, start the engine
+/// and watcher, publish this device, move the local blobs in, and start the
+/// first tick. `record` writes the channel-specific marker before sync is
+/// marked on. The caller holds the transition lock. Returns the engine.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn enable_in_folder(
+    app: &AppHandle,
+    local_dir: &Path,
+    db: &Db,
+    device: &DeviceIdentity,
+    sync_writer: &SyncWriter,
+    sync_state: &SyncState,
+    icloud_dir: PathBuf,
+    record: impl FnOnce(&Path) -> AppResult<()>,
+) -> AppResult<Arc<ReplayEngine>> {
     app.asset_protocol_scope()
         .allow_directory(&icloud_dir, true)
         .map_err(|error| AppError::Other(format!("SYNC_FOLDER_ASSET_ACCESS_FAILED: {error}")))?;
@@ -343,7 +397,7 @@ pub fn sync_enable(
     // any durable write. If it fails, we abort cleanly; the log file
     // creation above is orphaned but harmless.
     let watcher_handle =
-        watcher::spawn(icloud_dir.clone(), db.inner().clone(), Arc::clone(&engine))?;
+        watcher::spawn(icloud_dir.clone(), db.clone(), Arc::clone(&engine))?;
 
     // ---- Phase 2: durable-state commit ----
     // Order is load-bearing: small idempotent files first, then the
@@ -364,7 +418,7 @@ pub fn sync_enable(
     // every iCloud-side write between the move and the data_dir
     // update was a potential data-loss path.
 
-    publish_bootstrap_snapshot(&db, &icloud_dir, &device.device_uuid)?;
+    publish_bootstrap_snapshot(db, &icloud_dir, &device.device_uuid)?;
 
     peers::write_own_manifest(
         &icloud_dir,
@@ -375,10 +429,8 @@ pub fn sync_enable(
         chrono::Utc::now().timestamp_millis(),
     )?;
 
-    if record_default_dir {
-        sync::migration::set_shared_dir(&local.0, &icloud_dir)?;
-    }
-    sync::migration::set_sync_enabled(&local.0, true)?;
+    record(&icloud_dir)?;
+    sync::migration::set_sync_enabled(local_dir, true)?;
 
     {
         let mut data_dir = db
@@ -410,11 +462,11 @@ pub fn sync_enable(
     // Launch-time `reconcile_local_blobs_to_ubiquity` still backstops
     // restart recovery; this fix gives the user a working in-session
     // retry too. PR #190's seventh review pass.
-    move_dir_contents(&local.0.join("books"), &icloud_dir.join("books"))?;
-    move_dir_contents(&local.0.join("covers"), &icloud_dir.join("covers"))?;
-    move_dir_contents(&local.0.join("sources"), &icloud_dir.join("sources"))?;
+    move_dir_contents(&local_dir.join("books"), &icloud_dir.join("books"))?;
+    move_dir_contents(&local_dir.join("covers"), &icloud_dir.join("covers"))?;
+    move_dir_contents(&local_dir.join("sources"), &icloud_dir.join("sources"))?;
     move_dir_contents(
-        &local.0.join("imported-fonts"),
+        &local_dir.join("imported-fonts"),
         &icloud_dir.join("imported-fonts"),
     )?;
 
@@ -423,8 +475,8 @@ pub fn sync_enable(
     // of the app sees sync as on.
     sync_writer.set_log(Some(Arc::clone(&log)));
     sync_writer.spawn_cover_writer();
-    sync_writer.spawn_flush_worker(db.inner().clone(), Arc::clone(&log));
-    sync_writer.backfill_cover_files(&db);
+    sync_writer.spawn_flush_worker(db.clone(), Arc::clone(&log));
+    sync_writer.backfill_cover_files(db);
     {
         let mut g = sync_state
             .engine
@@ -443,7 +495,8 @@ pub fn sync_enable(
     // Fire the initial tick on a background thread so sync_enable
     // returns immediately — the UI stays responsive while the tick
     // applies peer snapshots and events. Same pattern as startup boot.
-    let bg_db = db.inner().clone();
+    let returned = Arc::clone(&engine);
+    let bg_db = db.clone();
     let bg_handle = app.clone();
     std::thread::Builder::new()
         .name("sync-enable-tick".into())
@@ -456,7 +509,7 @@ pub fn sync_enable(
         })
         .ok();
 
-    Ok(())
+    Ok(returned)
 }
 
 #[tauri::command]
@@ -476,7 +529,7 @@ pub async fn sync_disable(
     // Validate before touching the running engine. A temporarily unavailable
     // selected folder must leave this session in its existing queue-only or
     // active state, so the user can retry after iCloud is reachable again.
-    let ubiquity_dir = sync::migration::recorded_usable_icloud_dir(&local_dir)
+    let ubiquity_dir = sync::migration::recorded_usable_sync_dir(&local_dir)
         .ok_or_else(|| AppError::Other("SYNC_FOLDER_NOT_WRITABLE".to_string()))?;
 
     // Stop new watcher ticks first, then cancel any tick already in
@@ -589,6 +642,11 @@ pub async fn sync_disable(
     if let Err(e) = peers::delete_own_manifest(&ubiquity_dir, &device.device_uuid) {
         log::warn!("sync_disable: failed to remove own peer manifest: {e}");
     }
+    // The import snapshots this device published are its files too, and no
+    // other device would ever remove them.
+    if let Err(e) = sync::transfer::remove_owned_imports(&local_dir, Some(&ubiquity_dir)) {
+        log::warn!("sync_disable: failed to remove published imports: {e}");
+    }
 
     // Keep the user-authorized folder after disabling. This lets a user
     // pause sync without repeating the macOS folder permission flow.
@@ -651,6 +709,15 @@ pub(crate) fn stop_for_reset(
     sync_writer.set_cover_tx(None);
     sync_writer.set_flush_tx(None);
     if sync::migration::is_sync_enabled(local_dir) {
+        // Everything else this device wrote to the sync folder stays (other
+        // devices still read it), but the imports it published go: the reset
+        // wipes the record of them, and nothing would remove them later. On
+        // a cloud drive this removes the local copies only; the drive keeps
+        // its copies (harmless: they hold rows the group already has).
+        let shared = sync::migration::recorded_usable_sync_dir(local_dir);
+        if let Err(e) = sync::transfer::remove_owned_imports(local_dir, shared.as_deref()) {
+            log::warn!("reset: failed to remove published imports: {e}");
+        }
         sync::migration::set_sync_enabled(local_dir, false)?;
     }
     Ok(())
@@ -716,12 +783,21 @@ pub fn sync_compact(
 /// process. Returns an error only when no shared dir can be resolved
 /// (iCloud unavailable AND no recorded marker).
 #[tauri::command]
-pub fn sync_remove_peer(
+pub async fn sync_remove_peer(
+    app: AppHandle,
     device_uuid: String,
+    // Cloud drive only: the user confirmed removing a device whose data is
+    // too large to read here (it can never reach this library).
+    delete_unreadable: Option<bool>,
     local: State<'_, LocalDir>,
     device: State<'_, DeviceIdentity>,
 ) -> AppResult<()> {
-    let shared_dir = sync::migration::recorded_usable_icloud_dir(&local.0)
+    // On a cloud-drive device the files also go from the drive, in the
+    // transfer's own order.
+    if sync::migration::is_webdav(&local.0) {
+        return super::remote_sync::remove_peer(&app, &device_uuid, delete_unreadable.unwrap_or(false)).await;
+    }
+    let shared_dir = sync::migration::recorded_usable_sync_dir(&local.0)
         .ok_or_else(|| AppError::Other("SYNC_FOLDER_NOT_CONFIGURED".into()))?;
     peers::delete_peer(&shared_dir, &device_uuid, &device.device_uuid)
 }
@@ -796,6 +872,24 @@ fn count_local_outbox(db: &Db) -> AppResult<i64> {
         .query_row("SELECT COUNT(*) FROM _pending_publish", [], |r| r.get(0))
         .unwrap_or(0);
     Ok(n)
+}
+
+/// Peers whose snapshot could not be read on the last tick: reason and since.
+fn read_snapshot_problems(
+    db: &Db,
+) -> AppResult<std::collections::HashMap<String, (String, i64)>> {
+    let conn = db.reader();
+    let mut stmt = conn.prepare(
+        "SELECT peer_device, snapshot_problem, snapshot_problem_since
+         FROM _replay_state WHERE snapshot_problem IS NOT NULL",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            (r.get::<_, String>(1)?, r.get::<_, Option<i64>>(2)?.unwrap_or(0)),
+        ))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 fn read_last_replay_at(db: &Db) -> AppResult<Option<i64>> {
@@ -922,7 +1016,7 @@ fn move_dir_contents(src: &Path, dst: &Path) -> AppResult<()> {
             // this unlikely).
             continue;
         }
-        if let Some(p) = icloud_placeholder_for(&target) {
+        if let Some(p) = crate::icloud::icloud_placeholder_path(&target) {
             if p.exists() {
                 // Evicted iCloud placeholder lives at `.<name>.icloud`;
                 // the real entry isn't present at the destination but
@@ -1152,14 +1246,6 @@ fn wait_for_icloud_file(path: &Path) -> AppResult<()> {
         started.elapsed().as_millis()
     );
     Ok(())
-}
-
-/// `<dir>/foo.epub` → `<dir>/.foo.epub.icloud`. None when the path
-/// has no parent or the filename isn't valid UTF-8.
-fn icloud_placeholder_for(real: &Path) -> Option<PathBuf> {
-    let parent = real.parent()?;
-    let name = real.file_name()?.to_str()?;
-    Some(parent.join(format!(".{name}.icloud")))
 }
 
 /// `<dir>/.foo.epub.icloud` → `<dir>/foo.epub`. None when the

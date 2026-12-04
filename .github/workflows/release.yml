@@ -1,7 +1,27 @@
 name: Release
 
+# A pushed `v*` tag is a release. Pushing a stable tag stays maple's call, made
+# from maple's Mac (cloud sessions cannot push tags).
+#
+# `workflow_dispatch` is the rehearsal: it runs this whole workflow from any
+# branch under a pre-release tag name (v4.0.1-rc.1) without pushing a tag. The
+# draft release it creates is checked against the expected asset list and
+# deleted at the end, unless `keep_draft` is set. A draft never creates the
+# git tag, so nothing is left behind.
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Rehearsal tag name, must be a pre-release (contain a hyphen), e.g. v4.0.1-rc.1"
+        required: true
+      keep_draft:
+        description: "Keep the rehearsal's draft release instead of deleting it"
+        type: boolean
+        default: false
+      sign_mac:
+        description: "Developer ID sign the macOS build (not notarized), to rehearse what a stable release signs"
+        type: boolean
+        default: false
   push:
     tags:
       - "v*"
@@ -9,8 +29,69 @@ on:
 permissions:
   contents: write
 
+env:
+  # The release this run builds. A pushed tag names itself; a rehearsal names
+  # one in its input.
+  TAG: ${{ inputs.tag || github.ref_name }}
+  PRERELEASE: ${{ contains(inputs.tag || github.ref_name, '-') }}
+
 jobs:
+  # Everything the builds need decided once: is this run allowed, what does
+  # the release say. The notes come from docs/releases/v<version>.md
+  # (scripts/release-notes.mjs); a tag without that file gets the neutral
+  # "installers are ready" body every release had before it existed.
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      body: ${{ steps.notes.outputs.body }}
+      what_to_test: ${{ steps.notes.outputs.what_to_test }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag against the version files
+        id: version
+        env:
+          REHEARSAL: ${{ github.event_name == 'workflow_dispatch' }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          node scripts/bump-version.mjs --check
+          version=$(node -p 'require("./package.json").version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$REHEARSAL" = "true" ]; then
+            case "$TAG" in
+              v*-*) ;;
+              *) echo "::error::a rehearsal needs a pre-release tag name (with a hyphen); stable releases come only from a pushed tag"; exit 1 ;;
+            esac
+            if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+              echo "::error::$TAG already exists as a git tag; pick an unused rehearsal name"; exit 1
+            fi
+            echo "rehearsal $TAG on $GITHUB_REF_NAME, bundles will carry $version"
+          elif [ "v$version" != "$TAG" ]; then
+            # The bundle file names come from tauri.conf.json, not the tag, so
+            # a tag the files do not agree with ships v4.0.1 as Lantern_4.0.0_*.
+            echo "::error::tag $TAG but the version files say $version (node scripts/bump-version.mjs)"; exit 1
+          fi
+
+      - name: Render the release notes
+        id: notes
+        run: |
+          set -euo pipefail
+          node scripts/release-notes.mjs check "$TAG" || echo "::warning::docs/releases/$TAG.md is missing or malformed; the release gets the neutral body"
+          {
+            echo "body<<LANTERN_NOTES_EOF"
+            node scripts/release-notes.mjs body "$TAG"
+            echo "LANTERN_NOTES_EOF"
+            echo "what_to_test<<LANTERN_NOTES_EOF"
+            node scripts/release-notes.mjs testflight "$TAG"
+            echo "LANTERN_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+          node scripts/release-notes.mjs body "$TAG" >> "$GITHUB_STEP_SUMMARY"
+
   build-macos:
+    needs: prepare
     runs-on: macos-latest
 
     # Not `steps.signing.outputs.enabled` -- that is only the intent to sign,
@@ -49,7 +130,7 @@ jobs:
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          PRERELEASE: ${{ contains(github.ref_name, '-') }}
+          SIGN_REHEARSAL: ${{ inputs.sign_mac == true }}
         run: |
           # A pre-release tag -- anything carrying a hyphen, v2.9.0-rc.1 --
           # takes the ad-hoc path deliberately. Notarization is the slowest
@@ -62,7 +143,7 @@ jobs:
           # nothing at all.
           if [ -z "$APPLE_CERTIFICATE" ] || [ -z "$APPLE_CERTIFICATE_PASSWORD" ]; then
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-          elif [ "$PRERELEASE" = "true" ]; then
+          elif [ "$PRERELEASE" = "true" ] && [ "$SIGN_REHEARSAL" != "true" ]; then
             echo "pre-release tag: skipping Developer ID signing and notarization"
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           else
@@ -116,7 +197,7 @@ jobs:
 
       - name: Build signed Tauri app
         id: build-signed
-        if: steps.certificate.outputs.identity != ''
+        if: steps.certificate.outputs.identity != '' && !inputs.sign_mac
         uses: tauri-apps/tauri-action@v0
         env:
           LANTERN_BUILD_COMMIT: ${{ github.sha }}
@@ -130,36 +211,42 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Lantern ${{ github.ref_name }}"
-          releaseBody: |
-            [简体中文](#chinese) · [English](#english)
-
-            <a id="chinese"></a>
-            ## 中文
-
-            Lantern ${{ github.ref_name }} 的安装包已准备完成。
-
-            - macOS：仅支持 Apple Silicon（M 系列）Mac，要求 macOS 12 Monterey 或更高版本。
-            - Windows：提供 Windows 11 x64 安装包。
-
-            [查看此版本的提交记录](https://github.com/${{ github.repository }}/commits/${{ github.ref_name }})
-
-            <a id="english"></a>
-            ## English
-
-            The Lantern ${{ github.ref_name }} installers are ready.
-
-            - macOS: Apple Silicon (M-series) Macs only, running macOS 12 Monterey or later.
-            - Windows: Windows 11 x64 installer available.
-
-            [View commits in this release](https://github.com/${{ github.repository }}/commits/${{ github.ref_name }})
+          tagName: ${{ env.TAG }}
+          releaseName: "Lantern ${{ env.TAG }}"
+          releaseBody: ${{ needs.prepare.outputs.body }}
           releaseDraft: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ env.PRERELEASE }}
           args: >-
             --target aarch64-apple-darwin
             --features ocr-pipeline
-            --config '{"bundle":{"macOS":{"signingIdentity":"${{ steps.certificate.outputs.identity }}","entitlements":null}}}'
+            --config '{"bundle":{"macOS":{"signingIdentity":"${{ steps.certificate.outputs.identity }}","entitlements":"Entitlements.developer-id.plist","files":{"embedded.provisionprofile":"macos/embedded.provisionprofile"}}}}'
+
+      # A signing rehearsal (`sign_mac`): the same build without the Apple ID
+      # variables, so it is signed exactly as a release is but never sent to
+      # notarization. Tauri notarizes whenever APPLE_ID is set, even empty,
+      # which is why this is a step of its own.
+      - name: Build signed Tauri app (rehearsal, not notarized)
+        id: build-signed-rehearsal
+        if: steps.certificate.outputs.identity != '' && inputs.sign_mac
+        uses: tauri-apps/tauri-action@v0
+        env:
+          LANTERN_BUILD_COMMIT: ${{ github.sha }}
+          LANTERN_BUILD_DATE: ${{ github.event.head_commit.timestamp }}
+          LANTERN_BUILD_CHANNEL: stable
+          LANTERN_UPSTREAM_BASELINE: "1.2.10"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ env.TAG }}
+          releaseName: "Lantern ${{ env.TAG }}"
+          releaseBody: ${{ needs.prepare.outputs.body }}
+          releaseDraft: true
+          prerelease: ${{ env.PRERELEASE }}
+          args: >-
+            --target aarch64-apple-darwin
+            --features ocr-pipeline
+            --config '{"bundle":{"macOS":{"signingIdentity":"${{ steps.certificate.outputs.identity }}","entitlements":"Entitlements.developer-id.plist","files":{"embedded.provisionprofile":"macos/embedded.provisionprofile"}}}}'
 
       - name: Build ad-hoc signed Tauri app
         id: build-adhoc
@@ -174,38 +261,17 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Lantern ${{ github.ref_name }}"
-          releaseBody: |
-            [简体中文](#chinese) · [English](#english)
-
-            <a id="chinese"></a>
-            ## 中文
-
-            Lantern ${{ github.ref_name }} 的安装包已准备完成。
-
-            - macOS：仅支持 Apple Silicon（M 系列）Mac，要求 macOS 12 Monterey 或更高版本。
-            - Windows：提供 Windows 11 x64 安装包。
-
-            [查看此版本的提交记录](https://github.com/${{ github.repository }}/commits/${{ github.ref_name }})
-
-            <a id="english"></a>
-            ## English
-
-            The Lantern ${{ github.ref_name }} installers are ready.
-
-            - macOS: Apple Silicon (M-series) Macs only, running macOS 12 Monterey or later.
-            - Windows: Windows 11 x64 installer available.
-
-            [View commits in this release](https://github.com/${{ github.repository }}/commits/${{ github.ref_name }})
+          tagName: ${{ env.TAG }}
+          releaseName: "Lantern ${{ env.TAG }}"
+          releaseBody: ${{ needs.prepare.outputs.body }}
           releaseDraft: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ env.PRERELEASE }}
           args: --target aarch64-apple-darwin --features ocr-pipeline
 
       - name: Verify macOS app signature
         if: >-
           success() &&
-          (steps.build-signed.outcome == 'success' || steps.build-adhoc.outcome == 'success')
+          (steps.build-signed.outcome == 'success' || steps.build-signed-rehearsal.outcome == 'success' || steps.build-adhoc.outcome == 'success')
         run: |
           APP_PATH="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Lantern.app"
           INFO_PLIST="$APP_PATH/Contents/Info.plist"
@@ -231,6 +297,20 @@ jobs:
               echo "Developer ID build must keep library validation enabled" >&2
               exit 1
             fi
+            # iCloud Keychain sync of AI services and keys (credential_sync.rs)
+            # needs the application identifier the iPhone build has. It is a
+            # restricted entitlement: without the embedded Developer ID
+            # profile macOS refuses to start the app, which pdfium-smoke
+            # below would catch; check both are in place.
+            test "$(/usr/libexec/PlistBuddy -c "Print :com.apple.application-identifier" "$ENTITLEMENTS")" = "J622D6994N.com.klaragraff.lantern"
+            PROFILE="$APP_PATH/Contents/embedded.provisionprofile"
+            test -f "$PROFILE"
+            security cms -D -i "$PROFILE" > "$RUNNER_TEMP/profile.plist"
+            test "$(/usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.application-identifier" "$RUNNER_TEMP/profile.plist")" = "J622D6994N.com.klaragraff.lantern"
+            # The signed app writes, reads back and deletes one iCloud
+            # Keychain item: a profile or access group that does not match
+            # fails here with errSecMissingEntitlement (-34018).
+            "$APP_EXECUTABLE" keychain-smoke
           else
             test "$(/usr/libexec/PlistBuddy -c "Print :com.apple.security.cs.disable-library-validation" "$ENTITLEMENTS")" = "true"
           fi
@@ -238,6 +318,7 @@ jobs:
           "$APP_EXECUTABLE" pdfium-smoke
 
   build-windows:
+    needs: prepare
     runs-on: windows-latest
 
     steps:
@@ -273,136 +354,105 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Lantern ${{ github.ref_name }}"
-          releaseBody: |
-            [简体中文](#chinese) · [English](#english)
-
-            <a id="chinese"></a>
-            ## 中文
-
-            Lantern ${{ github.ref_name }} 的安装包已准备完成。
-
-            - macOS：仅支持 Apple Silicon（M 系列）Mac，要求 macOS 12 Monterey 或更高版本。
-            - Windows：提供 Windows 11 x64 安装包。
-
-            [查看此版本的提交记录](https://github.com/${{ github.repository }}/commits/${{ github.ref_name }})
-
-            <a id="english"></a>
-            ## English
-
-            The Lantern ${{ github.ref_name }} installers are ready.
-
-            - macOS: Apple Silicon (M-series) Macs only, running macOS 12 Monterey or later.
-            - Windows: Windows 11 x64 installer available.
-
-            [View commits in this release](https://github.com/${{ github.repository }}/commits/${{ github.ref_name }})
+          tagName: ${{ env.TAG }}
+          releaseName: "Lantern ${{ env.TAG }}"
+          releaseBody: ${{ needs.prepare.outputs.body }}
           releaseDraft: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ env.PRERELEASE }}
           args: --features ocr-pipeline
+
+  # The Android APKs: android-build.yml as-is (build, Kotlin tests, manifest
+  # check, then install and launch on an emulator), so a release APK has
+  # passed the same checks a pull request's does. A pushed tag signs with the
+  # release key; a rehearsal signs with a throwaway key but still opens the
+  # release keystore, so a broken secret fails here, before any tag.
+  # The APK is attached to the release by `release-notes` below, after the
+  # desktop jobs have created the draft; nothing here touches their signing.
+  build-android:
+    needs: prepare
+    uses: ./.github/workflows/android-build.yml
+    with:
+      release_key: ${{ github.event_name == 'push' }}
+      check_release_key: true
+    secrets: inherit
 
   # Both build jobs write release notes into the same release, so whichever
   # finishes last wins -- and the Windows job cannot know how macOS was
   # signed. That is how the v2.9.0 draft ended up claiming "signed with a
   # Developer ID certificate and notarized by Apple" while carrying no macOS
   # asset at all, because the macOS job had failed. The bodies above are now
-  # deliberately silent about signing, and this job is the only thing that
-  # speaks about it -- after both builds have reported what actually happened.
+  # deliberately silent about signing (no download section), and this job is
+  # the only thing that speaks about it -- after both builds have reported
+  # what actually happened.
   #
   # It runs even when a build failed, because an incomplete release still
   # needs notes that say so. If this job itself fails, the release keeps the
-  # neutral body: less information, never a false claim.
+  # build-time body: less information, never a false claim.
   release-notes:
-    needs: [build-macos, build-windows]
-    if: always() && github.event_name == 'push'
+    needs: [prepare, build-macos, build-windows, build-android]
+    if: always() && needs.prepare.result == 'success'
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
 
+      # Only an APK whose whole android-build.yml run passed (emulator launch
+      # included) is attached; anything less and the notes say the release
+      # has no Android installer. The file name is fixed: the Android update
+      # prompt links to it (platform/update/mod.rs → apk_url).
+      - uses: actions/download-artifact@v4
+        if: needs.build-android.result == 'success'
+        with:
+          pattern: lantern-android-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/apk
+      - name: Attach the Android APK
+        id: android
+        if: needs.build-android.result == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          name=$(node -e 'import("./scripts/release-assets.mjs").then(m => console.log(m.androidApkName(process.argv[1])))' "$VERSION")
+          cp "$RUNNER_TEMP/apk/lantern-arm64.apk" "$RUNNER_TEMP/$name"
+          gh release upload "$TAG" "$RUNNER_TEMP/$name" --clobber
+          echo "attached $name ($(du -h "$RUNNER_TEMP/$name" | cut -f1))"
+
       - name: Write the signing and completeness notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
           MACOS_RESULT: ${{ needs.build-macos.result }}
           MACOS_SIGNED: ${{ needs.build-macos.outputs.signed }}
           WINDOWS_RESULT: ${{ needs.build-windows.result }}
-          PRERELEASE: ${{ contains(github.ref_name, '-') }}
+          # The APK counts as built only once it is on the release.
+          ANDROID_RESULT: ${{ steps.android.outcome == 'success' && 'success' || 'failure' }}
+          ANDROID_KEY: ${{ needs.build-android.outputs.key_kind || 'release' }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-
-          zh_mac=""
-          en_mac=""
-          if [ "$MACOS_RESULT" != "success" ]; then
-            zh_mac="- 这个版本没有 macOS 安装包：macOS 构建未成功。"
-            en_mac="- This release has no macOS installer: the macOS build did not succeed."
-          elif [ "$MACOS_SIGNED" = "true" ]; then
-            zh_mac="- macOS 安装包已使用 Developer ID 证书签名并通过 Apple 公证，下载后可直接打开。"
-            en_mac="- The macOS installer is signed with a Developer ID certificate and notarized by Apple, so it opens without a Gatekeeper prompt."
-          else
-            zh_mac="- 这个 macOS 安装包只有临时签名、未经 Apple 公证，首次打开时 Gatekeeper 会要求确认。"
-            en_mac="- This macOS installer carries an ad-hoc signature and was not notarized, so Gatekeeper will ask for confirmation on first launch."
-          fi
-
-          zh_win=""
-          en_win=""
-          if [ "$WINDOWS_RESULT" != "success" ]; then
-            zh_win="- 这个版本没有 Windows 安装包：Windows 构建未成功。"
-            en_win="- This release has no Windows installer: the Windows build did not succeed."
-          fi
-
-          zh_pre=""
-          en_pre=""
-          if [ "$PRERELEASE" = "true" ]; then
-            zh_pre="这是一个预发布版本，只供测试。应用内的更新提示不会推送它——更新检查只读取正式发布。"
-            en_pre="This is a pre-release, published for testing only. The in-app updater will not offer it: update checks read the latest stable release."
-          fi
-
-          {
-            printf '[简体中文](#chinese) · [English](#english)\n\n'
-            printf '<a id="chinese"></a>\n## 中文\n\n'
-            if [ -n "$zh_pre" ]; then printf '%s\n\n' "$zh_pre"; fi
-            printf 'Lantern %s 的安装包已准备完成。\n\n' "$TAG"
-            if [ "$MACOS_RESULT" = "success" ]; then
-              printf -- '- macOS：仅支持 Apple Silicon（M 系列）Mac，要求 macOS 12 Monterey 或更高版本。\n'
-            fi
-            if [ "$WINDOWS_RESULT" = "success" ]; then
-              printf -- '- Windows：提供 Windows 11 x64 安装包。\n'
-            fi
-            printf '%s\n' "$zh_mac"
-            if [ -n "$zh_win" ]; then printf '%s\n' "$zh_win"; fi
-            printf '\n[查看此版本的提交记录](https://github.com/%s/commits/%s)\n\n' "$GH_REPO" "$TAG"
-            printf '<a id="english"></a>\n## English\n\n'
-            if [ -n "$en_pre" ]; then printf '%s\n\n' "$en_pre"; fi
-            printf 'The Lantern %s installers are ready.\n\n' "$TAG"
-            if [ "$MACOS_RESULT" = "success" ]; then
-              printf -- '- macOS: Apple Silicon (M-series) Macs only, running macOS 12 Monterey or later.\n'
-            fi
-            if [ "$WINDOWS_RESULT" = "success" ]; then
-              printf -- '- Windows: Windows 11 x64 installer available.\n'
-            fi
-            printf '%s\n' "$en_mac"
-            if [ -n "$en_win" ]; then printf '%s\n' "$en_win"; fi
-            printf '\n[View commits in this release](https://github.com/%s/commits/%s)\n' "$GH_REPO" "$TAG"
-          } > notes.md
-
+          node scripts/release-notes.mjs body "$TAG" --version "$VERSION" \
+            --macos-result "$MACOS_RESULT" --macos-signed "${MACOS_SIGNED:-false}" \
+            --windows-result "$WINDOWS_RESULT" \
+            --android-result "$ANDROID_RESULT" --android-key "$ANDROID_KEY" > notes.md
           cat notes.md
           gh release edit "$TAG" --notes-file notes.md
 
       # `tauri-action` wrote `latest.json` during the build, filling its `notes`
-      # field with the placeholder `releaseBody` above -- the only text that
-      # existed at build time. The updater reads that field, not the release
-      # body, so every edit made after the build (the step above; the changelog
-      # a human publishes later) reached the release page and never reached the
-      # reader being offered the update. Through v2.15.2 the in-app prompt said
-      # only "the installers are ready".
+      # field with the build-time `releaseBody`. The updater reads that field,
+      # not the release body, so an edit made after the build (a correction
+      # published by hand) would reach the release page and never the reader
+      # being offered the update. Through v2.15.2 the in-app prompt said only
+      # "the installers are ready".
       #
       # Re-upload the asset with `notes` taken from the body as it now stands.
-      # This run can only carry the neutral notes above -- the changelog does
-      # not exist yet -- so `/release` runs the same script again after
-      # publishing it, which is the run that puts the real thing in front of
-      # readers. The script is idempotent and rewrites nothing but `notes`.
+      # With docs/releases/v<version>.md in place this already carries the
+      # real changelog; `/release` runs the script again only if the notes are
+      # edited after this point. The script is idempotent and rewrites nothing
+      # but `notes`.
       #
       # Non-fatal: a release with stale `notes` is the status quo, and failing
       # here would fail a release whose installers are already built and good.
@@ -411,4 +461,36 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: node scripts/update-notes.mjs "${{ github.ref_name }}"
+        run: node scripts/update-notes.mjs "$TAG"
+
+      # The asset list a release must carry, checked by name and size only
+      # (never downloaded), and the display names GitHub shows in place of the
+      # file names: "macOS 安装包（Apple Silicon）", "Windows 安装包",
+      # "Android 安装包", and
+      # "自动更新用，无需下载" for the updater's files. File names never change.
+      # A rehearsal deletes its draft here unless asked to keep it.
+      - name: Check the assets and label them
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          CLEANUP: ${{ github.event_name == 'workflow_dispatch' && !inputs.keep_draft }}
+        run: |
+          args=("$TAG" --version "$VERSION" --label --summary "$GITHUB_STEP_SUMMARY")
+          if [ "$CLEANUP" = "true" ]; then args+=(--delete-draft); fi
+          node scripts/release-assets.mjs "${args[@]}"
+
+  # The iPhone build goes to TestFlight from the same tag, with "What to Test"
+  # taken from the same notes. Its own job, so a failure here never cancels or
+  # fails the desktop builds, and theirs never stop it. A pre-release (and so
+  # every rehearsal) runs the unsigned release build only: TestFlight has no
+  # pre-release channel, and an upload is a submission to Beta App Review.
+  # ios-testflight.yml keeps its manual button for re-uploads.
+  testflight:
+    needs: prepare
+    uses: ./.github/workflows/ios-testflight.yml
+    with:
+      upload: ${{ !contains(inputs.tag || github.ref_name, '-') }}
+      what_to_test: ${{ needs.prepare.outputs.what_to_test }}
+      submit_for_review: true
+    secrets: inherit

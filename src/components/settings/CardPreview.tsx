@@ -447,7 +447,7 @@ export default function CardPreview({
           <p className="text-micro font-semibold uppercase tracking-[0.3px] text-text-muted">
             {t("settings.tools.preview")}
           </p>
-          <p className="text-caption text-text-placeholder">
+          <p className="text-caption text-text-muted">
             {realResult
               ? t("settings.tools.realPreviewActive")
               : t("settings.tools.localPreviewHint")}

@@ -202,7 +202,7 @@ export default function ClearVocabProfileDialog({
             type="button"
             disabled={busy || preview === null}
             onClick={() => void start()}
-            className="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-full bg-danger px-3 text-callout font-medium text-white transition-colors hover:bg-danger-hover disabled:pointer-events-none disabled:opacity-60"
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-full bg-danger px-3 text-callout font-medium text-on-danger transition-colors hover:bg-danger-hover disabled:pointer-events-none disabled:opacity-60"
           >
             {busy ? t("vocabProfileClear.busyConfirm") : t("vocabProfileClear.confirm")}
           </button>

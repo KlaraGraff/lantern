@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import type { CitedSource } from "../hooks/useAiChat";
 import { aiErrorMessageKey, isAiRetryableError } from "../utils/aiError";
 import { createUuid } from "../utils/randomUuid";
-import { isAiConfigured, type AiCredentialLike, type AiProfileLike } from "./onboarding/onboarding-state";
+import { fetchAiConfigured } from "./onboarding/ai-configured";
 import { platform } from "../services/platform";
 import type { ReaderInteraction } from "./reader-interaction";
 import {
@@ -122,17 +122,7 @@ export default function ReaderXrayPanel({
    * the check itself fails, so callers fail open into the normal request
    * flow instead of blocking on a guess.
    */
-  const checkAiConfigured = useCallback(async (): Promise<boolean | null> => {
-    try {
-      const profiles = await invoke<AiProfileLike[]>("ai_list_profiles");
-      const credentialLists = await Promise.all(
-        profiles.map((profile) => invoke<AiCredentialLike[]>("ai_list_credentials", { profileId: profile.id })),
-      );
-      return isAiConfigured(profiles, credentialLists.flat());
-    } catch {
-      return null;
-    }
-  }, []);
+  const checkAiConfigured = useCallback(() => fetchAiConfigured(), []);
 
   const load = useCallback(async (wholeBook: boolean, ignoreCache = false) => {
     const generation = loadGenerationRef.current + 1;
@@ -482,7 +472,7 @@ export default function ReaderXrayPanel({
               <button type="button" className="rounded-lg border border-border px-3 py-2 text-caption font-medium text-text-secondary hover:bg-bg-input" onClick={() => setView("summary")}>
                 {t("readerXray.keepSafe")}
               </button>
-              <button type="button" className="rounded-lg bg-danger px-3 py-2 text-caption font-medium text-white" onClick={() => void load(true, true)}>
+              <button type="button" className="rounded-lg bg-danger px-3 py-2 text-caption font-medium text-on-danger" onClick={() => void load(true, true)}>
                 {t("readerXray.confirmWholeBook")}
               </button>
             </div>

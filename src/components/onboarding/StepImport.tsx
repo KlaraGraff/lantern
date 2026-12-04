@@ -93,10 +93,10 @@ export default function StepImport({
           type="button"
           disabled={importing}
           onClick={() => void handleChoose()}
-          className="mt-5 flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-text-muted/40 py-8 text-center transition-colors hover:border-accent hover:text-accent disabled:opacity-60"
+          className="mt-5 flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-text-muted/40 py-8 text-center transition-colors hover:border-accent hover:text-accent-text disabled:opacity-60"
         >
           {importing ? (
-            <Loader2 size={22} className="animate-spin text-accent" />
+            <Loader2 size={22} className="animate-spin text-accent-text" />
           ) : (
             <Upload size={22} className="text-text-secondary" />
           )}

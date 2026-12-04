@@ -2,8 +2,8 @@ import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 interface DetailedHintProps {
-  /** The one-line version. Always visible, and written to stand on its own. */
-  hint: string;
+  /** The one-line version. Always visible, and written to stand on its own. Left out, only the disclosure shows. */
+  hint?: string;
   /** The precise version: what the short line had to leave out. */
   detail: string;
   className?: string;
@@ -27,8 +27,8 @@ export default function DetailedHint({ hint, detail, className = "" }: DetailedH
 
   return (
     <div className={className}>
-      <p className="text-caption leading-[1.55] text-text-muted">{hint}</p>
-      <details className="group mt-1">
+      {hint && <p className="text-caption leading-[1.55] text-text-muted">{hint}</p>}
+      <details className={`group ${hint ? "mt-1" : ""}`}>
         <summary className="inline-flex cursor-pointer list-none items-center gap-0.5 text-caption text-text-secondary [&::-webkit-details-marker]:hidden">
           <ChevronRight
             size={11}

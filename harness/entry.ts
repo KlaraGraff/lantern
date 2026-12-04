@@ -54,6 +54,16 @@ if (params.get("smoke") === "settings") {
   });
 }
 
+if (params.get("smoke") === "contrast") {
+  // The reader under one reading theme (`&readertheme=`), both app sheets:
+  // is every visible piece of text readable on what it is drawn on?
+  window.addEventListener("load", () => {
+    void import("./contrast")
+      .then(({ runContrast }) => runContrast())
+      .catch((error: unknown) => console.error("[harness] contrast check crashed", error));
+  });
+}
+
 // Convenience for a human driving the harness by hand from devtools.
 Object.defineProperty(window, "__harnessCalls", {
   get: () => harness.calls.map((c) => c.command),

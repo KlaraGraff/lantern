@@ -1,0 +1,70 @@
+name: Transfer memory (iOS Simulator)
+
+# Measures the memory and time of 从其他设备导入's merged-size check near the
+# 64 MB snapshot cap, on an iPhone Simulator: the lib test binary is built for
+# aarch64-apple-ios-sim and run inside a booted Simulator with `simctl spawn`,
+# where it prints one MEASURE line per case, heap peak and time (see
+# merged_size_check_memory_near_the_cap in src-tauri/src/sync/transfer/tests.rs).
+#
+# Caches: rust-cache with the shared key `e2e-ios` (warm-caches.yml), keyed by
+# Cargo.lock and rustc.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/transfer-memory-ios-sim.yml
+      - src-tauri/src/sync/transfer.rs
+      - src-tauri/src/sync/transfer/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: transfer-memory-ios-sim-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: e2e-ios
+          cache-on-failure: true
+      - name: Build the lib test binary for the Simulator
+        working-directory: src-tauri
+        run: |
+          start=$SECONDS
+          bin=$(cargo test --release --lib --no-run --target aarch64-apple-ios-sim --message-format=json \
+            | jq -r 'select(.reason == "compiler-artifact" and .profile.test == true and .executable != null and (.target.kind | index("rlib") or index("lib"))) | .executable' \
+            | grep -v null | tail -1)
+          echo "build took $((SECONDS - start))s: $bin"
+          [ -x "$bin" ] || { echo "no test binary"; exit 1; }
+          echo "BIN=$bin" >> "$GITHUB_ENV"
+      - name: Boot an iPhone Simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone"))][0].udid')
+          echo "simulator $udid"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+      - name: Measure
+        run: |
+          mkdir -p "$RUNNER_TEMP/sim-tmp"
+          # One case per process: MB of this device's snapshot, MB of the file's.
+          for case in 2,60 30,30 60,2; do
+            SIMCTL_CHILD_TMPDIR="$RUNNER_TEMP/sim-tmp" SIMCTL_CHILD_TRANSFER_MEASURE="$case" \
+              xcrun simctl spawn "$UDID" "$BIN" merged_size_check_memory --ignored --nocapture --test-threads=1 \
+              | tee "$RUNNER_TEMP/measure-$case.txt"
+            grep -q "test result: ok" "$RUNNER_TEMP/measure-$case.txt"
+            grep MEASURE "$RUNNER_TEMP/measure-$case.txt" >> "$GITHUB_STEP_SUMMARY"
+          done

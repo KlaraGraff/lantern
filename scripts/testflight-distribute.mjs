@@ -2,6 +2,12 @@
 // After an upload, hand the build to the public TestFlight group.
 //
 //   node scripts/testflight-distribute.mjs <build-number>
+//   node scripts/testflight-distribute.mjs --next-build-number
+//
+// The second form prints one more than the highest build number App Store
+// Connect has for the app, and exits — ios-testflight.yml uploads under it,
+// so builds stay unique whichever workflow (its own button, or release.yml)
+// started the upload.
 //
 // Env: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH (the .p8), and optionally
 // BUNDLE_ID (default com.klaragraff.lantern), TESTFLIGHT_GROUP (default
@@ -28,7 +34,8 @@ const env = (name, fallback) => {
 };
 
 const buildNumber = process.argv[2];
-if (!buildNumber) throw new Error("usage: testflight-distribute.mjs <build-number>");
+if (!buildNumber) throw new Error("usage: testflight-distribute.mjs <build-number> | --next-build-number");
+const printNextBuildNumber = buildNumber === "--next-build-number";
 const keyId = env("ASC_KEY_ID");
 const issuer = env("ASC_ISSUER_ID");
 const key = createPrivateKey(readFileSync(env("ASC_KEY_PATH")));
@@ -64,7 +71,8 @@ async function api(method, path, body) {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const log = (...a) => console.log("testflight:", ...a);
+// With --next-build-number stdout carries the number alone, so progress goes to stderr.
+const log = (...a) => (printNextBuildNumber ? console.error : console.log)("testflight:", ...a);
 
 const apps = await api("GET", `/apps?filter[bundleId]=${encodeURIComponent(bundleId)}&fields[apps]=name,primaryLocale`);
 const app = apps.data.find((a) => a) ?? null;
@@ -72,6 +80,20 @@ if (!app) {
   throw new Error(`No App Store Connect app for ${bundleId}. Create it once under Apps → + → New App.`);
 }
 log(`app ${app.attributes.name} (${app.id}), primary locale ${app.attributes.primaryLocale}`);
+
+if (printNextBuildNumber) {
+  // Newest first; 200 is the API's page limit and far more builds than will
+  // ever be live at once. Expired builds are still listed, which is what we
+  // want — App Store Connect refuses to reuse their numbers too.
+  const recent = await api("GET", `/builds?filter[app]=${app.id}&sort=-uploadedDate&limit=200&fields[builds]=version`);
+  const highest = recent.data
+    .map((b) => Number.parseInt(b.attributes.version, 10))
+    .filter(Number.isFinite)
+    .reduce((a, b) => Math.max(a, b), 0);
+  console.error(`testflight: highest build number so far ${highest}`);
+  console.log(String(highest + 1));
+  process.exit(0);
+}
 
 // 1. Processing usually takes 5–20 minutes; the build is not even listed at first.
 let build;

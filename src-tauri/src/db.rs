@@ -214,6 +214,14 @@ const MIGRATIONS: &[(i64, &str)] = &[
         88,
         include_str!("../migrations/088_reader_mark_versions_upkeep.sql"),
     ),
+    (
+        89,
+        include_str!("../migrations/089_replay_snapshot_problem.sql"),
+    ),
+    (
+        90,
+        include_str!("../migrations/090_replay_skipped_marks.sql"),
+    ),
 ];
 
 fn register_sqlite_vec() {

@@ -55,7 +55,8 @@ export default function BookOpenGateProvider({ children }: { children: ReactNode
   const [undoVisible, setUndoVisible] = useState(false);
   const undoTimerRef = useRef<number | undefined>(undefined);
 
-  const enabled = settings[BOOK_OPEN_CARD_ENABLED_KEY] === "true";
+  // On unless switched off (2026-12-03: the reading aids ship on).
+  const enabled = settings[BOOK_OPEN_CARD_ENABLED_KEY] !== "false";
 
   // Deliberately synchronous, with no `await` anywhere on this path: opening a
   // book is the app's most-pressed button, and every millisecond between the

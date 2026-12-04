@@ -8,6 +8,15 @@ export const WEAVE_ENABLED_SETTING_KEY = "auto_analysis_enabled_weave";
 /** The most of a Chinese section weave may swap, in percent of its words. */
 export const WEAVE_MAX_PERCENT_SETTING_KEY = "weave_max_percent";
 
+/**
+ * The AI reading aids (pregloss, sentence gloss, weave) ship on (2026-12-03,
+ * matching `default_enabled` in auto_analysis.rs `JOBS`): a key nobody has
+ * written reads as on, only an explicit "false" is off.
+ */
+export function readingAidEnabled(value: string | undefined): boolean {
+  return value !== "false";
+}
+
 export const READING_ASSISTANCE_SETTINGS_CHANGED = "reading-assistance-settings-changed";
 
 export interface ReadingAssistanceSettingsChangedPayload {
