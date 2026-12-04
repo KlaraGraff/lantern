@@ -287,9 +287,13 @@ jobs:
           arch: x86_64
           profile: pixel_6
           force-avd-creation: false
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # swangle_indirect: with swiftshader_indirect the emulator process
+          # crashed under the app now and then (android-smoke.yml, PR #268), and
+          # the checks then waited on adb until the job timed out; each check
+          # also runs under a time limit now.
+          emulator-options: -no-snapshot-save -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: bash scripts/android-launch-check.sh "$RUNNER_TEMP/apk/lantern-x86_64.apk" "$RUNNER_TEMP/launch" && bash scripts/android-import-check.sh "${{ steps.assets.outputs.dir }}/perf/books" "$RUNNER_TEMP/launch"
+          script: timeout --kill-after=30 10m bash scripts/android-launch-check.sh "$RUNNER_TEMP/apk/lantern-x86_64.apk" "$RUNNER_TEMP/launch" && timeout --kill-after=30 10m bash scripts/android-import-check.sh "${{ steps.assets.outputs.dir }}/perf/books" "$RUNNER_TEMP/launch"
       # Artifacts cannot always be downloaded where the result is read, so the
       # screenshots also go into the log (base64 JPEG between markers).
       - name: Screenshots into the log

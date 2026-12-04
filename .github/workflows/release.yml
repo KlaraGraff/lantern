@@ -18,6 +18,10 @@ on:
         description: "Keep the rehearsal's draft release instead of deleting it"
         type: boolean
         default: false
+      sign_mac:
+        description: "Developer ID sign the macOS build (not notarized), to rehearse what a stable release signs"
+        type: boolean
+        default: false
   push:
     tags:
       - "v*"
@@ -126,6 +130,7 @@ jobs:
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          SIGN_REHEARSAL: ${{ inputs.sign_mac == true }}
         run: |
           # A pre-release tag -- anything carrying a hyphen, v2.9.0-rc.1 --
           # takes the ad-hoc path deliberately. Notarization is the slowest
@@ -138,7 +143,7 @@ jobs:
           # nothing at all.
           if [ -z "$APPLE_CERTIFICATE" ] || [ -z "$APPLE_CERTIFICATE_PASSWORD" ]; then
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-          elif [ "$PRERELEASE" = "true" ]; then
+          elif [ "$PRERELEASE" = "true" ] && [ "$SIGN_REHEARSAL" != "true" ]; then
             echo "pre-release tag: skipping Developer ID signing and notarization"
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           else
@@ -192,7 +197,7 @@ jobs:
 
       - name: Build signed Tauri app
         id: build-signed
-        if: steps.certificate.outputs.identity != ''
+        if: steps.certificate.outputs.identity != '' && !inputs.sign_mac
         uses: tauri-apps/tauri-action@v0
         env:
           LANTERN_BUILD_COMMIT: ${{ github.sha }}
@@ -214,7 +219,34 @@ jobs:
           args: >-
             --target aarch64-apple-darwin
             --features ocr-pipeline
-            --config '{"bundle":{"macOS":{"signingIdentity":"${{ steps.certificate.outputs.identity }}","entitlements":null}}}'
+            --config '{"bundle":{"macOS":{"signingIdentity":"${{ steps.certificate.outputs.identity }}","entitlements":"Entitlements.developer-id.plist","files":{"embedded.provisionprofile":"macos/embedded.provisionprofile"}}}}'
+
+      # A signing rehearsal (`sign_mac`): the same build without the Apple ID
+      # variables, so it is signed exactly as a release is but never sent to
+      # notarization. Tauri notarizes whenever APPLE_ID is set, even empty,
+      # which is why this is a step of its own.
+      - name: Build signed Tauri app (rehearsal, not notarized)
+        id: build-signed-rehearsal
+        if: steps.certificate.outputs.identity != '' && inputs.sign_mac
+        uses: tauri-apps/tauri-action@v0
+        env:
+          LANTERN_BUILD_COMMIT: ${{ github.sha }}
+          LANTERN_BUILD_DATE: ${{ github.event.head_commit.timestamp }}
+          LANTERN_BUILD_CHANNEL: stable
+          LANTERN_UPSTREAM_BASELINE: "1.2.10"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ env.TAG }}
+          releaseName: "Lantern ${{ env.TAG }}"
+          releaseBody: ${{ needs.prepare.outputs.body }}
+          releaseDraft: true
+          prerelease: ${{ env.PRERELEASE }}
+          args: >-
+            --target aarch64-apple-darwin
+            --features ocr-pipeline
+            --config '{"bundle":{"macOS":{"signingIdentity":"${{ steps.certificate.outputs.identity }}","entitlements":"Entitlements.developer-id.plist","files":{"embedded.provisionprofile":"macos/embedded.provisionprofile"}}}}'
 
       - name: Build ad-hoc signed Tauri app
         id: build-adhoc
@@ -239,7 +271,7 @@ jobs:
       - name: Verify macOS app signature
         if: >-
           success() &&
-          (steps.build-signed.outcome == 'success' || steps.build-adhoc.outcome == 'success')
+          (steps.build-signed.outcome == 'success' || steps.build-signed-rehearsal.outcome == 'success' || steps.build-adhoc.outcome == 'success')
         run: |
           APP_PATH="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Lantern.app"
           INFO_PLIST="$APP_PATH/Contents/Info.plist"
@@ -265,6 +297,20 @@ jobs:
               echo "Developer ID build must keep library validation enabled" >&2
               exit 1
             fi
+            # iCloud Keychain sync of AI services and keys (credential_sync.rs)
+            # needs the application identifier the iPhone build has. It is a
+            # restricted entitlement: without the embedded Developer ID
+            # profile macOS refuses to start the app, which pdfium-smoke
+            # below would catch; check both are in place.
+            test "$(/usr/libexec/PlistBuddy -c "Print :com.apple.application-identifier" "$ENTITLEMENTS")" = "J622D6994N.com.klaragraff.lantern"
+            PROFILE="$APP_PATH/Contents/embedded.provisionprofile"
+            test -f "$PROFILE"
+            security cms -D -i "$PROFILE" > "$RUNNER_TEMP/profile.plist"
+            test "$(/usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.application-identifier" "$RUNNER_TEMP/profile.plist")" = "J622D6994N.com.klaragraff.lantern"
+            # The signed app writes, reads back and deletes one iCloud
+            # Keychain item: a profile or access group that does not match
+            # fails here with errSecMissingEntitlement (-34018).
+            "$APP_EXECUTABLE" keychain-smoke
           else
             test "$(/usr/libexec/PlistBuddy -c "Print :com.apple.security.cs.disable-library-validation" "$ENTITLEMENTS")" = "true"
           fi

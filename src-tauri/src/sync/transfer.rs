@@ -33,6 +33,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -40,6 +41,7 @@ use sha2::{Digest, Sha256};
 use ulid::Ulid;
 
 use super::compat::{self, Decision, Requirement};
+use super::remote::transfer::AlsoOwned;
 use super::snapshot::{
     self, Snapshot, SnapshotState, MAX_SNAPSHOT_BYTES, MIN_SUPPORTED_SNAPSHOT_SCHEMA_VERSION,
     SNAPSHOT_SCHEMA_VERSION,
@@ -1177,6 +1179,82 @@ fn import_snapshot_path(shared_dir: &Path, peer: &str) -> PathBuf {
     shared_dir
         .join("logs")
         .join(format!("{peer}.snapshot.json"))
+}
+
+/// Peer ids of the import snapshots this device has written, telling an
+/// unreadable record (a sharing violation mid-rename on Windows, a scanner
+/// holding the file, a damaged file) apart from no record at all.
+fn try_owned_import_peers(local_dir: &Path) -> std::io::Result<Vec<String>> {
+    let bytes = match fs::read(imports_path(local_dir)) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    let records: Vec<ImportRecord> = serde_json::from_slice(&bytes)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    Ok(records.into_iter().map(|r| r.peer).collect())
+}
+
+/// The cloud-drive transfer's claim on this device's import snapshots
+/// (`TransferConfig::also_owned`): an import is published as
+/// `logs/<derived id>.snapshot.json`, written only by this device, so it goes
+/// up like this device's own files. The record is read on every check, so an
+/// import made while the transfer runs counts at once. While the record
+/// cannot be read, the last list read stands, and no other device's snapshot
+/// that exists here is downloaded over: treating this device's import as
+/// another device's file would download the drive's older import over a newer
+/// one that has not gone up yet, and that import would then never reach the
+/// group. Other devices' logs keep coming down meanwhile.
+pub fn imports_owned_by(local_dir: &Path) -> AlsoOwned {
+    struct Claim {
+        /// The last list read.
+        peers: Vec<String>,
+        /// Whether the latest read worked. Until one does, nothing says
+        /// which snapshots here are this device's.
+        readable: bool,
+    }
+    let local_dir = local_dir.to_path_buf();
+    let read = move |claim: &mut Claim| match try_owned_import_peers(&local_dir) {
+        Ok(peers) => {
+            if !claim.readable {
+                log::info!("transfer: import record readable");
+            }
+            claim.peers = peers;
+            claim.readable = true;
+        }
+        Err(e) => {
+            // Once per change of state, not on every file of every pass.
+            if claim.readable {
+                log::warn!("transfer: import record unreadable, keeping the last one read: {e}");
+            }
+            claim.readable = false;
+        }
+    };
+    let claim = Arc::new(Mutex::new(Claim {
+        peers: Vec::new(),
+        readable: true,
+    }));
+    read(&mut claim.lock().unwrap_or_else(|e| e.into_inner()));
+    let read = Arc::new(read);
+    let (owns_claim, owns_read) = (claim.clone(), read.clone());
+    let owns = move |id: &uuid::Uuid| {
+        let mut claim = owns_claim.lock().unwrap_or_else(|e| e.into_inner());
+        owns_read(&mut claim);
+        let id = id.to_string();
+        claim
+            .peers
+            .iter()
+            .any(|peer| peer.eq_ignore_ascii_case(&id))
+    };
+    // While the record cannot be read, a snapshot here may be this device's
+    // own newer import that is in no list read so far (unreadable since the
+    // transfer started, or imported since the last good read).
+    let uncertain = move || {
+        let mut claim = claim.lock().unwrap_or_else(|e| e.into_inner());
+        read(&mut claim);
+        !claim.readable
+    };
+    AlsoOwned(Arc::new(owns), Some(Arc::new(uncertain)))
 }
 
 /// Peer ids of the import snapshots this device has written.

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Developer ID builds only (release workflow). These are restricted
+       entitlements: macOS starts the app only because
+       macos/embedded.provisionprofile (Developer ID, App ID
+       com.klaragraff.lantern) grants them. They give the app the same
+       application identifier as the iPhone build, which is the default
+       keychain access group, so the iCloud Keychain items that carry AI
+       services and keys (credential_sync.rs) are shared between the two.
+       No disable-library-validation here: the release workflow checks it
+       stays off. -->
+  <key>com.apple.application-identifier</key>
+  <string>J622D6994N.com.klaragraff.lantern</string>
+  <key>com.apple.developer.team-identifier</key>
+  <string>J622D6994N</string>
+  <key>keychain-access-groups</key>
+  <array>
+    <string>J622D6994N.com.klaragraff.lantern</string>
+  </array>
+</dict>
+</plist>

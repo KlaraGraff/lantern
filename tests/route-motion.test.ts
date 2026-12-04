@@ -40,4 +40,7 @@ describe("isTitleCollapsed", () => {
     assert.equal(isTitleCollapsed({ isIntersecting: false, top: 900, bottom: 940 }), false);
     assert.equal(isTitleCollapsed({ isIntersecting: true, top: 20, bottom: 50 }), false);
   });
+  it("never collapses a heading that is not rendered (a hidden workspace's, 0×0)", () => {
+    assert.equal(isTitleCollapsed({ isIntersecting: false, top: 0, bottom: 0 }), false);
+  });
 });
