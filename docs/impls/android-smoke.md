@@ -22,7 +22,21 @@ Reading the result: the job summary has a table per step and per reading check; 
 is in the log between `ANDROID-SCREENSHOT-BEGIN <name>` / `END` markers (base64 JPEG) and in the
 `android-smoke` artifact.
 
-Bugs it found on its first runs, fixed in the same PR: foliate's paginator laid out a section
-whose iframe document had no body yet (an uncaught TypeError on a resize during load), and a
-quick swipe turned two pages (the fling velocity was added on top of a drag that had already
-carried the view most of a page; a swipe is now held to one page either way).
+Bugs it found on its first runs, fixed in the same PR (#268):
+
+1. foliate's paginator laid out a section whose iframe document had no body yet: an uncaught
+   TypeError on a resize during load.
+2. A quick swipe turned two pages: the fling velocity was added on top of a drag that had already
+   carried the view most of a page. A swipe is now held to one page either way.
+3. Phone: the pinned compact title showed the home greeting over 生词本 / 笔记 / 问 AI / 阅读记录.
+   Every visited workspace stays mounted behind `<Activity mode="hidden">`, and `LargeTitleBar`
+   took the hidden home heading (0×0, read as "scrolled off").
+4. Phone reader: back with 目录 (or any of the reader's own sheets) open left the book. The
+   reader's Esc handler bailed on any modal dialog, including its own sheets, which wait on it.
+5. Android back: Tauri's `AppPlugin` adds a back callback after `MainActivity`'s, so Android asks
+   it first, and with no JS listener it runs WebView history back (a word card open → the shelf).
+   The page now listens for its `back-button` event too (`android-shell.ts`).
+
+Also in the run, not the app: every step runs under a time limit, a lost emulator skips the rest,
+the job gates on a status file, and each gallery back press is traced (`keys`, history calls,
+focus) into `smoke.json`.
