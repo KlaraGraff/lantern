@@ -331,6 +331,10 @@ An import is refused unless this build understands the whole file (`sync::compat
 
 The confirm dialog measures that on a scratch copy of this device's synced tables (`ESTIMATE_TABLES`: no cover images, AI caches or vectors) with only the file applied; a copy left by a forced quit is removed at the next start, so this device's own rows are never put through a peer's checks; the import measures again on the real merge inside its transaction and rolls back, taking back the files it copied, when it does not fit. Near the cap (a 60 MB file into a 2 MB library) the check peaks at about 80 MB of heap and the import at about 160 MB (`merged_size_check_memory_near_the_cap`). If the commit fails after the snapshot is already in the sync folder, the record and files stay and this device's next sync pass merges the file like any peer's.
 
+### 5.9 Cloud-drive transport (WebDAV)
+
+For devices without iCloud (Windows, Android), `sync::remote` moves the sync folder's files to and from a WebDAV drive (坚果云 or another server) under a fixed `Lantern/` folder. `data_dir` is then an ordinary local folder with the iCloud layout, so the engine above is unchanged; the transport moves bytes, never parses a log, and applies the same read caps before fetching. Ownership is by file name: own files go up only and stop on a remote change made by another install, other devices' files come down only, shared content is compared three ways against a last-synced record kept in the local app folder. A file missing on one side is never taken for a deletion: remote deletions come only from an explicit queue (with a confirmation brake) and from "remove device", local ones only from the engine's tombstones. Uploads are atomic (temporary name, then `MOVE`), downloads land by rename and resume with `Range`. Details and the pacing constants: [`docs/impls/webdav-transport.md`](../impls/webdav-transport.md). Not yet started by the app (sign-in and wiring come with the settings screen).
+
 ## 6. Boot sequence
 
 ```
