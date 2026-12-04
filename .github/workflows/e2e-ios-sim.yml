@@ -34,12 +34,18 @@ env:
   LC_ALL: en_US.UTF-8
 
 jobs:
+  # Where the macOS job runs: maple's Mac when the switch below is `self` and
+  # the Mac's last health probe passed, GitHub's macos-latest otherwise (always
+  # for fork pull requests). See mac-route.yml and docs/guide/mac-runner.md.
+  # A check that opens a window has its own switch, MAC_RUNNER_WINDOWS.
+  route:
+    uses: ./.github/workflows/mac-route.yml
+    with:
+      want: ${{ vars.MAC_RUNNER_WINDOWS }}
+
   simulator:
-    # A check that opens a window: it stays on GitHub's macos-latest until the
-    # repo variable MAC_RUNNER_WINDOWS is `self` (window checks were not yet
-    # reliable in the Mac CI account on 2026-12-04). Fork PRs always stay on
-    # GitHub's. See docs/guide/mac-runner.md.
-    runs-on: ${{ fromJSON(vars.MAC_RUNNER_WINDOWS == 'self' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","macOS","ARM64","lantern-mac"]' || '"macos-latest"') }}
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4

@@ -1,0 +1,77 @@
+# Picks where a macOS job runs: maple's Mac or GitHub's macos-latest.
+#
+# Called by every workflow with a macOS check, in this repository and in the
+# others that share the Mac (moments-photo-memory, XL_Translator):
+#
+#   jobs:
+#     route:
+#       uses: KlaraGraff/lantern/.github/workflows/mac-route.yml@main   # here: ./.github/workflows/mac-route.yml
+#       with:
+#         want: ${{ vars.MAC_RUNNER }}
+#         label: moments-photo-memory-mac
+#     macos:
+#       needs: route
+#       runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
+#
+# The Mac is chosen when all of these hold, GitHub's otherwise:
+# - `want` is `self` (the caller's switch: its repository variable);
+# - the run is not a pull request from a fork;
+# - the Mac's last health probe (mac-health.yml in this repository, every
+#   15 minutes: a download from GitHub at a usable speed) passed, and no more
+#   than an hour ago. On 2026-12-04 the Mac's link to GitHub dropped to about
+#   10 KB/s for an hour and every job sent to it failed in "Set up job".
+# With no probe on record at all, or GitHub's API unreachable, `want` decides.
+# See docs/guide/mac-runner.md.
+name: Mac route
+
+on:
+  workflow_call:
+    inputs:
+      want:
+        description: "`self` to use maple's Mac when it is healthy; anything else: GitHub's"
+        type: string
+        required: false
+        default: ""
+      label:
+        description: "The repository's runner label on the Mac"
+        type: string
+        required: false
+        default: lantern-mac
+    outputs:
+      runs-on:
+        description: "JSON for `runs-on`, to pass through fromJSON()"
+        value: ${{ jobs.pick.outputs.runs-on }}
+
+jobs:
+  pick:
+    name: pick
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      runs-on: ${{ steps.pick.outputs.runs-on }}
+    steps:
+      - id: pick
+        shell: bash
+        env:
+          WANT: ${{ inputs.want }}
+          LABEL: ${{ inputs.label }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          MAX_AGE: 3600
+        run: |
+          hosted='"macos-latest"'
+          self="[\"self-hosted\",\"macOS\",\"ARM64\",\"$LABEL\"]"
+          pick() { echo "runs-on=$1" >>"$GITHUB_OUTPUT"; echo "$2"; echo "$2" >>"$GITHUB_STEP_SUMMARY"; exit 0; }
+          [ "$WANT" = self ] || pick "$hosted" "GitHub's Mac: the switch is '${WANT:-unset}', not 'self'."
+          [ "$FORK" = true ] && pick "$hosted" "GitHub's Mac: pull request from a fork."
+          url="https://api.github.com/repos/KlaraGraff/lantern/actions/workflows/mac-health.yml/runs?branch=main&status=completed&per_page=1"
+          runs=$(curl -fsS -m 20 -H "Authorization: Bearer $GH_TOKEN" "$url" 2>/dev/null) ||
+            runs=$(curl -fsS -m 20 "$url" 2>/dev/null) ||
+            pick "$self" "maple's Mac: could not read the health probe, so the switch decides."
+          conclusion=$(echo "$runs" | jq -r '.workflow_runs[0].conclusion // empty')
+          at=$(echo "$runs" | jq -r '.workflow_runs[0].updated_at // empty')
+          [ -n "$conclusion" ] || pick "$self" "maple's Mac: no health probe on record yet, so the switch decides."
+          age=$(($(date +%s) - $(date -d "$at" +%s)))
+          [ "$conclusion" = success ] || pick "$hosted" "GitHub's Mac: the Mac's last health probe ($at) ended '$conclusion'."
+          [ "$age" -le "$MAX_AGE" ] || pick "$hosted" "GitHub's Mac: the Mac's last good health probe is $((age / 60)) min old (busy, asleep or offline)."
+          pick "$self" "maple's Mac: health probe passed $((age / 60)) min ago."

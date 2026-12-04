@@ -7,10 +7,11 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d "${TMPDIR:-/tmp}/guard-test.XXXXXX")
 trap 'pkill -f "$T/" 2>/dev/null; rm -rf "$T"' EXIT
-for f in guard release; do
+for f in guard release turn; do
   sed -e 's|__REPO__|test/repo|' -e "s|^STATE=[^ ]*|STATE=$T/state|" -e "s|^LOCK=[^ ]*|LOCK=$T/lock|" \
     -e "s|^SLOTS_FILE=.*|SLOTS_FILE=$T/slots|" "$HERE/$f.sh" >"$T/$f.sh"
 done
+mv "$T/turn.sh" "$T/mac-ci-turn" # the guards know a live turn by this name
 echo 2 >"$T/slots"
 # A stand-in worker: runs the guard, "works" for $2 seconds, runs release.
 cat >"$T/Runner.Worker" <<W
@@ -18,6 +19,7 @@ cat >"$T/Runner.Worker" <<W
 # usage: Runner.Worker name seconds [shared]
 export GITHUB_REPOSITORY=test/repo GITHUB_EVENT_NAME=push RUNNER_NAME=\$1 GITHUB_RUN_ID=\$1 GITHUB_JOB=build
 [ "\${3:-}" = shared ] && export GITHUB_JOB=shared-build
+[ "\${3:-}" = health ] && export GITHUB_JOB=mac-health
 # Started exactly as the runner starts a hook.
 /bin/bash --noprofile --norc -e -o pipefail "$T/guard.sh" >"$T/\$1.log" 2>&1 || { echo refused >"$T/\$1.end"; exit 1; }
 date +%s >"$T/\$1.start"
@@ -81,6 +83,33 @@ rm -f "$T/slots"; worker q 1 shared; wait
 [ "$(t q.start)" != 0 ] && ok "ran with no slots file (default 2)" || bad "failed with no slots file"
 echo 2 >"$T/slots"
 clean
+
+echo "7. mac-ci-turn: waits for the running job, goes before a waiting job, gives the place back"
+turn() { bash "$T/mac-ci-turn" "$@" >"$T/turn.log" 2>&1 & }
+worker a 5; sleep 1
+turn sh -c "date +%s >$T/l.start; sleep 3; date +%s >$T/l.end"
+sleep 1; worker z 1; wait
+[ "$(t l.start)" -ge "$(t a.end)" ] && ok "local run waited for job a" || bad "local run ran beside a"
+[ "$(t z.start)" -ge "$(t l.end)" ] && ok "job z, queued later, waited for the local run" || bad "z ran beside or before the local run"
+grep -q "local run (mac-ci-turn) ahead\|for: local .* mac-ci-turn" "$T/z.log" && ok "log names the local run" || bad "z's log does not name the local run: $(tr '\n' ' ' <"$T/z.log")"
+[ "$(ls "$T/state" | grep -c 'L[0-9]')" = 0 ] && ok "nothing of the local run is left" || bad "local run left a marker: $(ls "$T/state")"
+clean
+worker a 6; sleep 1
+bash "$T/mac-ci-turn" --wait 2 true >"$T/turn.log" 2>&1; rc=$?
+[ "$rc" = 75 ] && [ "$(ls "$T/state" | grep -c 'L[0-9]')" = 0 ] && ok "--wait gives up with 75 and leaves nothing" || bad "--wait: exit $rc, state $(ls "$T/state" | tr '\n' ' ')"
+wait; clean
+turn sleep 300; sleep 2
+pkill -KILL -f "$T/mac-ci-turn sleep 300"; pkill -f "sleep 300"
+s=$(date +%s); worker next 1; wait
+[ "$(t next.start)" != 0 ] && [ $(($(t next.start) - s)) -lt 30 ] && ok "a killed local run does not hold up the next job" || bad "killed local run blocked the next job"
+clean
+bash "$T/mac-ci-turn" sh -c 'exit 7' >/dev/null 2>&1; [ $? = 7 ] && ok "passes the command's exit status on" || bad "exit status lost"
+clean
+
+echo "8. the health probe takes no place and does not wait"
+worker a 5; sleep 1; s=$(date +%s); worker h 1 health; sleep 3
+[ "$(t h.end)" != 0 ] && [ "$(t h.end)" != refused ] && [ "$(t h.end)" -lt "$(($(t a.start) + 5))" ] && ok "probe ran beside an exclusive job" || bad "probe waited or failed: $(cat "$T/h.log" 2>/dev/null | tr '\n' ' ')"
+wait; clean
 
 [ "$fail" = 0 ] && echo "ALL PASSED" || echo "SOME FAILED"
 exit "$fail"

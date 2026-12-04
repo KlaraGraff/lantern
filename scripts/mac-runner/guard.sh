@@ -16,6 +16,9 @@
 #    timings) runs alone; up to SLOTS shared jobs (plain builds and tests) run
 #    together. release.sh (the job-completed hook) gives the place back, and
 #    so does any waiting job that finds the holder's Runner.Worker gone.
+#    `mac-ci-turn <command>` (turn.sh) takes an exclusive place for something
+#    maple or a local session runs by hand; it goes ahead of every waiting job.
+#    The job `mac-health` (the 15-minute download probe) takes no place at all.
 # The runner starts hooks as `bash -e -o pipefail <file>`. Under -e a probe
 # that is allowed to fail (a holder with no pid on record, a mutex already
 # gone) would end the script and fail the job, so errors are handled by hand.
@@ -46,6 +49,10 @@ case "${GITHUB_EVENT_NAME:-}" in
 esac
 echo "maple-mac guard: ${GITHUB_EVENT_NAME} on ${GITHUB_REF:-?} allowed"
 
+if [ "${GITHUB_JOB:-}" = mac-health ]; then
+  echo "maple-mac guard: the health probe does not queue"
+  exit 0
+fi
 MODE=exclusive
 case "${GITHUB_JOB:-}" in shared-* | shared_*) MODE=shared ;; esac
 SLOTS=$(cat "$SLOTS_FILE" 2>/dev/null)
@@ -77,6 +84,7 @@ ME=${WORKER:-u$$} # with no worker found, the place can only expire by age
 gone() { [ -n "$WORKER" ] && ! alive "$WORKER"; }
 
 mkdir -p "$STATE" 2>/dev/null
+chmod 1777 "$STATE" 2>/dev/null # mac-ci-turn runs as another user
 MUTEX=$STATE/mutex
 enter() { # a short critical section; a guard killed inside it leaves a stale one
   local n=0
@@ -88,18 +96,28 @@ enter() { # a short critical section; a guard killed inside it leaves a stale on
 }
 leave() { rmdir "$MUTEX" 2>/dev/null; }
 
-# Drop every place and every queue marker whose job is over.
+# Is the job (or local turn) behind a place or a queue marker still there?
+#   <pid>   a Runner.Worker        u<pid>  unknown worker: expires by age
+#   L<pid>  a mac-ci-turn process
+live() {
+  local id=${1##*.}
+  [ -e "$1" ] || return 1
+  case "$id" in
+    u*) [ "$(age "$1")" -le "$STALE_AFTER" ] ;;
+    L*) case "$(ps -o command= -p "${id#L}" 2>/dev/null)" in *mac-ci-turn*) return 0 ;; esac; return 1 ;;
+    *) alive "$id" ;;
+  esac
+}
+# Drop every place and every queue marker whose job is over. One left by
+# another user may not be removable; live() keeps it from counting anyway.
 reap() {
   local d id
   for d in "$STATE"/hold.* "$STATE"/want-excl.*; do
     [ -e "$d" ] || continue
+    live "$d" && continue
     id=${d##*.}
-    case "$id" in
-      u*) [ "$(age "$d")" -gt "$STALE_AFTER" ] || continue ;;
-      *) alive "$id" && continue ;;
-    esac
     [ -d "$d" ] && echo "maple-mac guard: $(cat "$d/owner" 2>/dev/null || echo "$id") is gone without giving its place back; cleared"
-    rm -rf "$d"
+    rm -rf "$d" 2>/dev/null
   done
   if [ -d "$LOCK" ]; then
     id=$(cat "$LOCK/pid" 2>/dev/null)
@@ -109,16 +127,18 @@ reap() {
     fi
   fi
 }
-count() { local n=0 f; for f in "$@"; do [ -e "$f" ] && n=$((n + 1)); done; echo "$n"; }
+count() { local n=0 f; for f in "$@"; do live "$f" && n=$((n + 1)); done; echo "$n"; }
 free_now() {
   local d
   [ -d "$LOCK" ] && return 1
+  # Something run by hand on the Mac is waiting: it goes before any job.
+  [ "$(count "$STATE"/want-excl.L*)" = 0 ] || return 1
   if [ "$MODE" = exclusive ]; then
     [ "$(count "$STATE"/hold.*)" = 0 ]
     return
   fi
   for d in "$STATE"/hold.*; do
-    [ -e "$d" ] || continue
+    live "$d" || continue
     [ "$(cat "$d/mode" 2>/dev/null)" = exclusive ] && return 1
   done
   # An exclusive job that is waiting goes first, or shared jobs could starve it.
@@ -128,9 +148,11 @@ holders() {
   local d out=
   for d in "$STATE"/hold.* "$LOCK"; do
     [ -d "$d" ] || continue
+    [ "$d" = "$LOCK" ] || live "$d" || continue
     out="$out$(cat "$d/owner" 2>/dev/null || echo '?') [$(cat "$d/mode" 2>/dev/null || echo exclusive), $(($(age "$d") / 60)) min]; "
   done
-  [ "$MODE" = shared ] && [ "$(count "$STATE"/want-excl.*)" != 0 ] && out="${out}an exclusive job ahead in the queue; "
+  [ "$(count "$STATE"/want-excl.L*)" != 0 ] && out="${out}a local run (mac-ci-turn) ahead in the queue; "
+  [ "$MODE" = shared ] && [ "$(count "$STATE"/want-excl.[0-9u]*)" != 0 ] && out="${out}an exclusive job ahead in the queue; "
   echo "${out:-nobody (taking the place)}"
 }
 quit() { rm -f "$STATE/want-excl.$ME"; echo "maple-mac guard: $1"; exit 1; }

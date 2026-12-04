@@ -7,12 +7,23 @@ send it work, and pull requests from forks never reach it.
 
 ## How a job decides where to run
 
-Every macOS job in the check workflows (`e2e-*`, `cover-decode`, `https-tls`,
-`icons-check`) carries the same `runs-on`:
+Every workflow with a macOS check (`e2e-*`, `cover-decode`, `https-tls`,
+`icons-check`) starts with a `route` job (`mac-route.yml`, a few seconds on
+Ubuntu) and its macOS job takes `runs-on` from it. The route picks maple's Mac,
+`[self-hosted, macOS, ARM64, lantern-mac]`, when all of these hold, and
+GitHub's `macos-latest` otherwise:
 
-- repository variable `MAC_RUNNER` = `self` **and** the run is not a fork pull
-  request → `[self-hosted, macOS, ARM64, lantern-mac]` (maple's Mac);
-- anything else → `macos-latest` (GitHub's Mac).
+- the repository variable `MAC_RUNNER` is `self` (the manual switch);
+- the run is not a pull request from a fork;
+- the Mac's last **health probe** passed, no more than an hour ago.
+
+The health probe is `mac-health.yml`: every 15 minutes, on the Mac, it downloads
+an action archive from GitHub and passes if it arrives at a usable speed. It
+takes no place in the queue, so it runs beside whatever has the Mac. A bad link
+(2026-12-04: about 10 KB/s for an hour, every job failing in "Set up job"), a
+Mac that is asleep, or a runner busy for over an hour all send the next jobs to
+GitHub; the first good probe brings them back. Nobody has to flip a variable.
+With no probe on record yet, the variable alone decides.
 
 The checks that open a window (`e2e-pages`, `e2e-images`, `e2e-dock-morph`,
 `e2e-pregloss`, `e2e-weave`, `e2e-window-chrome`, `e2e-ios-sim`) read a second
@@ -27,9 +38,24 @@ Release, TestFlight, notarisation, OCR-runtime and cache-warming workflows stay
 on GitHub's Macs: they sign or publish, and their results must not depend on
 this machine.
 
-When the Mac is off, asleep or logged out, a job sent to it waits. Whoever
-notices sets `MAC_RUNNER=hosted` (`setup.sh stop`, or
-`gh variable set MAC_RUNNER --body hosted`) and the next run goes to GitHub.
+`MAC_RUNNER=hosted` (`setup.sh stop`, or `gh variable set MAC_RUNNER --body
+hosted`) still forces everything to GitHub, for a day the Mac is needed for
+something else.
+
+The other repositories that share the Mac call the same route, so all three
+read one health result:
+
+```yaml
+jobs:
+  route:
+    uses: KlaraGraff/lantern/.github/workflows/mac-route.yml@main
+    with:
+      want: ${{ vars.MAC_RUNNER }}
+      label: moments-photo-memory-mac
+  macos:
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
+```
 
 ## What keeps the Mac private
 
@@ -95,6 +121,15 @@ Every job asks the guard for a place on the Mac before its first step.
 - An exclusive job that is waiting goes before shared jobs that arrive later.
 - Each runner still takes one job at a time, so jobs run together only across
   repositories.
+
+- **Something run by hand** (a local verification, a timing) takes its turn
+  with `mac-ci-turn <command>`: an exclusive place, ahead of every job that is
+  still waiting, held until the command ends. `mac-ci-turn --wait 600 <command>`
+  gives up (exit 75) if the Mac is not free within ten minutes. Do not wait for
+  "no `Runner.Worker` process" instead: a job that is only queueing has one too.
+- Xcode UI tests need no one to click "allow": `setup.sh start` turns on
+  developer mode, adds `macci` to `_developer` and enables automation mode
+  without a prompt.
 
 A place records the job's `Runner.Worker`. Any waiting job clears a place whose
 worker is gone (cancelled, killed, runner restarted) within seconds; a place

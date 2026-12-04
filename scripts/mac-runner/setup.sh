@@ -26,7 +26,11 @@
 # - the repository variable MAC_RUNNER (`self` / `hosted`), which the
 #   workflows read to pick this Mac or GitHub's;
 # - the runners start inside Terminal in macci's own login session, so
-#   test windows open there and never on maple's screen.
+#   test windows open there and never on maple's screen;
+# - Xcode UI tests can start there with nobody to click "allow": developer
+#   mode on, macci in the `_developer` group, automation mode without a prompt;
+# - /usr/local/bin/mac-ci-turn (turn.sh): run something by hand with the Mac
+#   to itself, ahead of the jobs that are waiting.
 set -Eeuo pipefail
 # Never stop without saying where: a command that fails outside an `if`/`||`
 # ends the script, and without this it would end it silently.
@@ -119,8 +123,11 @@ clear_dead_lock() {
     sudo rm -rf "$LOCK"
   fi
   for d in $(sudo sh -c "ls -d $STATE/hold.* $STATE/want-excl.* 2>/dev/null" || true); do
-    case "${d##*.}" in u*) continue ;; esac
-    is_worker "${d##*.}" && continue
+    case "${d##*.}" in
+      u*) continue ;;
+      L*) case "$(ps -o command= -p "${d##*.L}" 2>/dev/null)" in *mac-ci-turn*) continue ;; esac ;;
+      *) is_worker "${d##*.}" && continue ;;
+    esac
     echo "  清掉一个已经结束的检查留下的名额（$(sudo cat "$d/owner" 2>/dev/null || echo "${d##*.}")）"
     sudo rm -rf "$d"
   done
@@ -129,7 +136,7 @@ show_holders() { # one line per job that has a place on the Mac right now
   local d any=
   for d in $(sudo sh -c "ls -d $STATE/hold.* 2>/dev/null" || true); do
     any=1
-    echo "  ✓ 正在跑：$(sudo cat "$d/owner" 2>/dev/null | awk '{ print $2 }')（$([ "$(sudo cat "$d/mode" 2>/dev/null)" = shared ] && echo 可并行 || echo 独占)）"
+    echo "  ✓ 正在跑：$(sudo cat "$d/owner" 2>/dev/null | awk '{ print ($1 == "local") ? "本机手动运行（mac-ci-turn）" : $2 }')（$([ "$(sudo cat "$d/mode" 2>/dev/null)" = shared ] && echo 可并行 || echo 独占)）"
   done
   if sudo test -d "$LOCK" && ! sudo test -e "$LOCK/pid"; then
     any=1
@@ -238,6 +245,49 @@ install_guard() { # repo — root-owned hook files; jobs read them fresh each ti
   printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=%s\nACTIONS_RUNNER_HOOK_JOB_COMPLETED=%s\n' "$guard" "$LIBEXEC/release.sh" |
     sudo -u "$CI_USER" tee -a "$dir/.env" >/dev/null
   echo "  守门脚本：$guard"
+}
+
+install_turn() { # mac-ci-turn: a place in the same queue for something run by hand
+  sudo mkdir -p /usr/local/bin
+  sudo cp "$HERE/turn.sh" /usr/local/bin/mac-ci-turn.new
+  sudo chown root:wheel /usr/local/bin/mac-ci-turn.new
+  sudo chmod 755 /usr/local/bin/mac-ci-turn.new
+  sudo mv -f /usr/local/bin/mac-ci-turn.new /usr/local/bin/mac-ci-turn
+  echo "  本机插队命令：/usr/local/bin/mac-ci-turn"
+}
+
+# Xcode UI tests (XCUITest) ask a person to allow debugging and UI automation.
+# In the Mac CI account nobody is there to answer, and the test run gives up
+# (exit 65 after about 90 s). These three settings are the ones Apple gives CI
+# machines; each is checked first and left alone when already on. They let
+# macci debug and drive the programs of its own session without being asked.
+ui_tests_state() { # prints one word per setting: dev=on|off group=on|off auto=on|off|none
+  local dev=off group=off auto=off out
+  /usr/sbin/DevToolsSecurity -status 2>/dev/null | grep -qi 'enabled' && dev=on
+  /usr/sbin/dseditgroup -o checkmember -m "$CI_USER" _developer 2>/dev/null | grep -q '^yes' && group=on
+  if command -v automationmodetool >/dev/null 2>&1; then
+    out=$(automationmodetool 2>&1 || true)
+    echo "$out" | grep -qi 'DOES NOT REQUIRE' && auto=on
+  else
+    auto=none
+  fi
+  echo "dev=$dev group=$group auto=$auto"
+}
+allow_ui_tests() {
+  local s
+  s=$(ui_tests_state)
+  case "$s" in *dev=off*)
+    sudo /usr/sbin/DevToolsSecurity -enable >/dev/null 2>&1 || echo "  ✗ 没能打开开发者模式（DevToolsSecurity）" ;;
+  esac
+  case "$s" in *group=off*)
+    sudo /usr/sbin/dseditgroup -o edit -a "$CI_USER" -t user _developer ||
+      echo "  ✗ 没能把 $CI_USER 加进 _developer 组" ;;
+  esac
+  case "$s" in *auto=off*)
+    sudo automationmodetool enable-automationmode-without-authentication >/dev/null 2>&1 ||
+      echo "  ✗ 没能打开「界面自动化免确认」（automationmodetool）" ;;
+  esac
+  echo "  界面测试免确认：$(ui_tests_state)"
 }
 
 add_repo() { # repo tarball
@@ -451,6 +501,16 @@ self_check() {
       *) echo "  ✗ 在 Mac CI 里控制不了窗口：$(echo "$probe" | sed -n 's/^system_events=fail //p')"; bad=$((bad + 1)) ;;
     esac
   fi
+  case "$(ui_tests_state)" in
+    "dev=on group=on auto=on") echo "  ✓ 界面测试（XCUITest）不用人点确认就能启动" ;;
+    *auto=none*) echo "  - 没装 Xcode 的 automationmodetool，界面测试免确认没法设置" ;;
+    *) echo "  ✗ 界面测试还会等人点确认（$(ui_tests_state)）：运行 start 会设置"; bad=$((bad + 1)) ;;
+  esac
+  if [ -x /usr/local/bin/mac-ci-turn ]; then
+    echo "  ✓ 本机验证用 mac-ci-turn <命令> 排进同一个队（优先于等待中的检查）"
+  else
+    echo "  ✗ 还没装 mac-ci-turn：运行 start 会装"; bad=$((bad + 1))
+  fi
   if [ "$bad" = 0 ]; then
     printf '\n结果：全部正常。\n'
   else
@@ -474,6 +534,8 @@ start_runners() {
     install_guard "$r" # first, so .env keeps its order (hooks, then PATH) when nothing changed
     write_path_file "$(dir_of "$r")"
   done
+  install_turn
+  allow_ui_tests
   after="$(env_sum) $(launcher_sum)"
   want=$(count_words $(installed_repos))
   restart=yes
