@@ -123,6 +123,11 @@ jobs:
           npx tauri build --debug --no-bundle --config "$RUNNER_TEMP/e2e.conf.json"
       - name: Dock an answer card in the real app
         run: scripts/e2e-dock-morph-macos.sh src-tauri/target/debug/lantern tests/fixtures/reader-compat/minimal-deflated.epub "$RUNNER_TEMP/e2e-dock-morph"
+      # Retina screenshots from maple's Mac are several MB each; shrink them
+      # before they go into the log and the artifact (scripts/mac-runner/shrink-shots.sh).
+      - name: Shrink retina screenshots
+        if: always() && runner.environment == 'self-hosted'
+        run: scripts/mac-runner/shrink-shots.sh "$RUNNER_TEMP/e2e-dock-morph"
       - name: Print the results into the log
         if: always()
         shell: bash

@@ -121,6 +121,11 @@ jobs:
         run: npx tauri build --debug --no-bundle
       - name: Screenshot the real app
         run: scripts/e2e-images-macos.sh src-tauri/target/debug/lantern tests/fixtures/reader-compat/minimal-deflated.epub "$RUNNER_TEMP/e2e-images"
+      # Retina screenshots from maple's Mac are several MB each; shrink them
+      # before they go into the log and the artifact (scripts/mac-runner/shrink-shots.sh).
+      - name: Shrink retina screenshots
+        if: always() && runner.environment == 'self-hosted'
+        run: scripts/mac-runner/shrink-shots.sh "$RUNNER_TEMP/e2e-images"
       # Artifacts can't always be fetched where the results are read, so the
       # screenshots and report also go into the log, base64 between markers.
       - name: Print the results into the log

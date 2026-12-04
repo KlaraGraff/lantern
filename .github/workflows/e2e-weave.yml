@@ -119,6 +119,11 @@ jobs:
           npx tauri build --debug --no-bundle --config "$RUNNER_TEMP/e2e.conf.json"
       - name: Check weave in the real app
         run: scripts/e2e-weave-macos.sh src-tauri/target/debug/lantern tests/fixtures/e2e/weave-lamp.epub tests/fixtures/e2e/weave-lamp.txt "$RUNNER_TEMP/e2e-weave"
+      # Retina screenshots from maple's Mac are several MB each; shrink them
+      # before they go into the log and the artifact (scripts/mac-runner/shrink-shots.sh).
+      - name: Shrink retina screenshots
+        if: always() && runner.environment == 'self-hosted'
+        run: scripts/mac-runner/shrink-shots.sh "$RUNNER_TEMP/e2e-weave"
       - name: Print the results into the log
         if: always()
         run: node scripts/e2e-pregloss-print.mjs "$RUNNER_TEMP/e2e-weave"

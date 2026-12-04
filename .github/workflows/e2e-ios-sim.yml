@@ -87,6 +87,11 @@ jobs:
           echo "e2e: dark and tinted app icons present"
       - name: Run the app on an iPhone Simulator
         run: scripts/e2e-ios-smoke.sh "$APP" "${{ steps.assets.outputs.dir }}/pride.epub" "$RUNNER_TEMP/e2e-ios"
+      # Retina screenshots from maple's Mac are several MB each; shrink them
+      # before they go into the log and the artifact (scripts/mac-runner/shrink-shots.sh).
+      - name: Shrink retina screenshots
+        if: always() && runner.environment == 'self-hosted'
+        run: scripts/mac-runner/shrink-shots.sh "$RUNNER_TEMP/e2e-ios"
       - name: Print the results into the log
         if: always()
         shell: bash

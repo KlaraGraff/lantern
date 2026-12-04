@@ -66,6 +66,11 @@ jobs:
           sleep 4
           screencapture -x "$OUT/macos-window-dark.png"
           kill "$APP_PID" || true
+      # Retina screenshots from maple's Mac are several MB each; shrink them
+      # before they go into the log and the artifact (scripts/mac-runner/shrink-shots.sh).
+      - name: Shrink retina screenshots
+        if: always() && runner.environment == 'self-hosted'
+        run: scripts/mac-runner/shrink-shots.sh "$RUNNER_TEMP/e2e-window-chrome"
       - name: Print the results into the log
         if: always()
         shell: bash
