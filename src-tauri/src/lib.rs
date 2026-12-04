@@ -3,6 +3,7 @@ mod background_jobs;
 mod backup;
 mod calibration;
 mod commands;
+mod credential_sync;
 // `pub` so `tests/mcp_binary.rs` can call `Db::init` to seed a DB at
 // the temp HOME path the binary will read from. Otherwise integration
 // tests would need to hand-roll the full migration suite.
@@ -444,6 +445,10 @@ pub fn run() {
 
     let app = install_menu(builder)
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(true) = event {
+                // Another device may have changed an AI service meanwhile.
+                credential_sync::nudge();
+            }
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
                 commands::books::import_external_paths(paths.clone(), window.app_handle().clone());
             }
@@ -483,6 +488,16 @@ pub fn run() {
                 }
             };
             std::fs::create_dir_all(&local_dir).expect("failed to create app data dir");
+            // The library window's traffic lights. The config no longer places
+            // them (see commands/traffic_lights.rs), so this does, before the
+            // hidden window is first shown; the page moves them with the zoom.
+            if let Some(window) = app.get_webview_window(commands::traffic_lights::MAIN_WINDOW_LABEL) {
+                commands::traffic_lights::place(
+                    &window,
+                    commands::traffic_lights::DEFAULT_X,
+                    commands::traffic_lights::DEFAULT_Y,
+                );
+            }
             // 重置全部数据 finishes here, before anything below opens a file
             // in this directory. See `reset` for why it cannot run in-session.
             reset::apply_pending_at_launch(&local_dir);
@@ -693,6 +708,7 @@ pub fn run() {
                 let db = app.state::<Db>().inner().clone();
                 commands::book_difficulty_backfill::spawn_on_start(db);
             }
+            credential_sync::spawn(app.handle().clone());
 
             // Boot the sync engine on a background thread. Everything
             // that touches iCloud paths (EventLog::open, watcher::spawn,
@@ -757,6 +773,9 @@ pub fn run() {
             commands::app::app_build_info,
             commands::app::read_pool_waits,
             commands::app::log_webview_warning,
+            commands::traffic_lights::set_traffic_light_position,
+            commands::traffic_lights::read_traffic_lights,
+            commands::traffic_lights::e2e_window_action,
             startup_failure::startup_failure,
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             commands::library_backup::startup_restore_choose,
@@ -904,6 +923,9 @@ pub fn run() {
             commands::settings::ai_set_credential_enabled,
             commands::settings::ai_reorder_credentials,
             commands::settings::ai_delete_credential,
+            credential_sync::ai_config_sync_status,
+            credential_sync::ai_config_sync_set_enabled,
+            credential_sync::ai_config_sync_now,
             commands::settings::ai_test_credential,
             commands::settings::get_setting,
             commands::settings::set_setting,

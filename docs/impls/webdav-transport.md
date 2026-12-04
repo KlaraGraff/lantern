@@ -122,7 +122,9 @@ and the planner's general rules that followed. Each has a test in `tests.rs`.
 - "Remove device": `remove_peer_remote` first, then an engine tick (so the device's events
   are in the library and travel on in this device's snapshot), then `peers::delete_peer` for
   the local copies. `peers_gone` marks the device as removed in the UI on other devices.
-- Package 12: imports are owned through `also_owned`; clearing an import queues its files.
+- Package 12: imports are owned through `also_owned` (`remote_sync::imports_owned_by`), and an
+  import on a cloud-drive device goes into its sync folder (`commands::transfer::shared_dir_for`).
+  Signing out removes this device's import snapshots from the drive with its manifest.
 
 ## Cost and pacing (placeholders until the 坚果云 measurements)
 

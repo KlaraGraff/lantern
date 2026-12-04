@@ -11,7 +11,9 @@ mod android;
 pub mod book_intake;
 pub mod icloud;
 pub mod icloud_query;
+pub mod keychain;
 pub mod paths;
+pub mod traffic_lights;
 pub mod update;
 
 /// This build's OS as the frontend's `PlatformId` spells it. Written into the

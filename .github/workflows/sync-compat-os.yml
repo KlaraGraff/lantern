@@ -20,6 +20,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch replaces the run that is still waiting for a
+# runner.
+concurrency:
+  group: sync-compat-os-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     strategy:

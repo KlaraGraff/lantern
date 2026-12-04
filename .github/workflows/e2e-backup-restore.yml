@@ -28,6 +28,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch replaces the run that is still waiting for a
+# Mac. github.workflow keeps the callers (batch-verify, release-candidate) apart.
+concurrency:
+  group: e2e-backup-restore-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   e2e:
     runs-on: macos-latest

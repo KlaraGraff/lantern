@@ -33,6 +33,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch replaces the run that is still waiting for a
+# runner. github.workflow keeps the callers (batch-verify, release-candidate) apart.
+concurrency:
+  group: e2e-updater-windows-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   OLD_VERSION: 0.9.1
   NEW_VERSION: 0.9.2
