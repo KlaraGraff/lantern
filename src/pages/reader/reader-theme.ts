@@ -223,6 +223,17 @@ function readerThemeColorVars(theme: string, customTheme?: ReaderCustomTheme): R
   }
 }
 
+/**
+ * A chapter document's `color-scheme`, matched to the shell's. An iframe
+ * whose element and document disagree on the scheme is painted with an opaque
+ * canvas, which would cover a background picture under the transparent
+ * chapter; matching them keeps the iframe see-through.
+ */
+function chapterColorScheme(settings: ReaderSettingsState): string {
+  const scheme = readerColorScheme(settings.theme, settings.customTheme);
+  return scheme ? `:root { color-scheme: ${scheme}; }` : "";
+}
+
 // `fontSize` is passed separately because the rendered size can be smaller than
 // the stored one on a narrow viewport (see getReaderMeasure). Callers that know
 // the viewport pass the resolved size; the rest fall back to the stored one.
@@ -287,6 +298,7 @@ export function getReaderCSS(
   ` : "";
   return `
     ${READER_STYLESHEET_MARKER}
+    ${chapterColorScheme(settings)}
     ${backgroundPictureCss}
     body {
       background-color: ${settings.background ? "transparent" : themeColors.body} !important;
@@ -364,6 +376,7 @@ export function getFootnoteCSS(settings: ReaderSettingsState): string {
   const themeColors = getThemeStyles(settings.theme, settings.customTheme);
   const fontFamily = getFontFamily(settings.font, settings.cjkFont);
   return `
+    ${chapterColorScheme(settings)}
     html, body {
       margin: 0 !important;
       padding: 0 !important;

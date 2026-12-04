@@ -22,10 +22,19 @@
  *   node scripts/check-color-scheme.mjs           # check
  *   node scripts/check-color-scheme.mjs --print   # print the .scheme-light body it expects
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 
 const path = new URL("../src/index.css", import.meta.url);
-const css = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
+const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
+const css = stripComments(readFileSync(path, "utf8"));
+
+function* cssFiles(dir) {
+  for (const entry of readdirSync(dir)) {
+    const url = new URL(entry, dir);
+    if (statSync(url).isDirectory()) yield* cssFiles(new URL(`${entry}/`, dir));
+    else if (entry.endsWith(".css")) yield url;
+  }
+}
 
 /** Top-level rule blocks only (selector → declarations), in source order. */
 function blocks(source) {
@@ -86,11 +95,28 @@ for (const b of all.filter(isLightScope)) for (const [k, v] of declarations(b.bo
 
 const findings = [];
 
-// A `.dark` block that is not also `.scheme-dark` is a value a subtree cannot opt into.
-for (const b of all) {
-  const parts = selectorsOf(b.selector);
-  if (parts.includes(".dark") && !parts.includes(".scheme-dark")) {
-    findings.push(`index.css:${b.line}  \`${b.selector}\` sets the dark sheet without \`.scheme-dark\`; write \`.dark,\n.scheme-dark\``);
+// A `.dark` block that is not also `.scheme-dark` is a value a subtree cannot
+// opt into, and `.dark` inside a selector (`.dark .card`) answers to the root
+// rather than the nearest scope: component CSS writes `@variant dark { … }`.
+// Every stylesheet under src/ is held to this, not only index.css.
+const DARK_TOKEN = /\.dark(?![\w-])/;
+for (const file of cssFiles(new URL("../src/", import.meta.url))) {
+  const source = file.href === path.href ? css : stripComments(readFileSync(file, "utf8"));
+  const name = file.pathname.replace(/^.*\/src\//, "src/");
+  const rules = (text, offset = 0) => blocks(text).flatMap((b) => {
+    const line = b.line + offset;
+    // Into @layer / @media / @supports; a rule's own nested rules are `&`-relative.
+    return b.selector.startsWith("@") ? rules(b.body, line - 1) : [{ ...b, line }];
+  });
+  for (const b of rules(source)) {
+    const parts = selectorsOf(b.selector);
+    for (const part of parts) {
+      if (!DARK_TOKEN.test(part)) continue;
+      if (part === ".dark" && parts.includes(".scheme-dark")) continue;
+      findings.push(part === ".dark"
+        ? `${name}:${b.line}  \`${b.selector}\` sets the dark sheet without \`.scheme-dark\`; write \`.dark,\n.scheme-dark\``
+        : `${name}:${b.line}  \`${part}\` keys off the root's \`.dark\`; use \`@variant dark { … }\` so it follows the nearest scope`);
+    }
   }
 }
 
@@ -124,7 +150,7 @@ if (process.argv.includes("--print")) {
 }
 
 if (findings.length) {
-  console.error(`color scheme: ${findings.length} problem(s) in src/index.css (docs/impls/color-scheme-scope.md).`);
+  console.error(`color scheme: ${findings.length} problem(s) in src/ stylesheets (docs/impls/color-scheme-scope.md).`);
   for (const finding of findings) console.error(`  ${finding}`);
 }
 process.exit(findings.length ? 1 : 0);

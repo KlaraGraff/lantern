@@ -30,14 +30,23 @@ A colour scheme is a scope, not a root class.
 - Any subtree can choose its sheet with `scheme-light` / `scheme-dark`. The
   reader's shell does, from the lightness of its paper
   (`readerColorScheme()` in `src/pages/reader/reader-theme.ts`).
-- `dark:` resolves to the nearest scope (`@custom-variant dark` in index.css).
+- `dark:` resolves to the scope it sits in (`@custom-variant dark` in
+  index.css). Scopes do not nest opposite ways: a `scheme-dark` inside a
+  `scheme-light` would get dark variables but light `dark:` utilities. Nothing
+  does that today; a change that needs it rewrites the variant first.
   Component CSS that differs in the dark sheet uses `@variant dark { … }`
   rather than a `.dark …` descendant selector.
 - A value computed from another variable (`--glass-solid`) is re-declared in
   both scopes; a `var()` in `:root` is resolved at the root.
 - A layer portaled to `<body>` from inside a scope takes the scope with it:
   `schemeScopeOf(anchor)` (`src/components/color-scheme-scope.ts`) returns the
-  scope's class and the custom properties it sets inline, together.
+  scope's class and the trigger's colours, together. `OptionMenu` does.
+  `BottomSheet` (a phone's picker and panels) is the exception: it portals to
+  `<body>` with the app's whole sheet, which is consistent and readable, and
+  the reader's own sheets render `inline` inside the shell instead.
+- The chapter documents (foliate iframes) declare the shell's `color-scheme`
+  too (`getReaderCSS`): an iframe whose element and document disagree is
+  painted with an opaque canvas, which would hide a background picture.
 
 ## Reading themes keep their small text readable
 
@@ -62,8 +71,8 @@ hand-written `font-weight` values in index.css now read the variables.
 
 - `scripts/check-color-scheme.mjs` (in `npm run lint`): every variable a dark
   scope sets has a light value and appears in `.scheme-light` at that value;
-  no `.dark` block without `.scheme-dark`; derived variables are re-declared
-  in both scopes. `--print` writes the `.scheme-light` body it expects.
+  no `.dark` block without `.scheme-dark`, and no `.dark …` selector in any
+  stylesheet under `src/`; derived variables are re-declared in both scopes. `--print` writes the `.scheme-light` body it expects.
 - `?smoke=contrast` (`harness/contrast.ts`, run by `npm run smoke:ci` once per
   built-in reading theme): opens the reader, and in the light and then the
   dark app opens the chapter palette and every panel on the reader toolbar,

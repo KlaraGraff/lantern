@@ -10,7 +10,8 @@
  * piece of text against the colour actually behind it — the element's own
  * background and its ancestors', alpha-composited down to the first opaque
  * one. Below WCAG AA (4.5:1, or 3:1 for large text) is an error of kind
- * `low-contrast`.
+ * `low-contrast`; a check that could not look (the reader never opened, a
+ * tool led out of it) is an error of kind `contrast-setup`.
  *
  * What it does not model: a backdrop blur (the glass is measured as its tint
  * over its DOM ancestors, which is what the tint is chosen against), images
@@ -74,9 +75,20 @@ function backdrop(element: Element): Rgba {
       if (fill[3] >= 1) break;
     }
   }
-  let colour: Rgba = layers.length && layers[layers.length - 1][3] >= 1 ? layers.pop()! : [255, 255, 255, 1];
+  // Nothing opaque up the tree (a layer portaled to a bare <body>): the
+  // window's canvas is the sheet's page colour.
+  let colour: Rgba = layers.length && layers[layers.length - 1][3] >= 1 ? layers.pop()! : canvas();
   while (layers.length) colour = over(layers.pop()!, colour);
   return colour;
+}
+
+function canvas(): Rgba {
+  const probe = document.createElement("div");
+  probe.style.backgroundColor = "var(--color-bg-page)";
+  document.body.appendChild(probe);
+  const colour = parseColor(getComputedStyle(probe).backgroundColor) ?? [255, 255, 255, 1];
+  probe.remove();
+  return [colour[0], colour[1], colour[2], 1];
 }
 
 function opacityOf(element: Element): number {
@@ -187,13 +199,13 @@ export async function runContrast(): Promise<SmokeReport> {
   await sleep(2500);
   const shell = document.querySelector<HTMLElement>("[data-reader-shell]");
   if (!shell) {
-    report.errors.push({ route: location.pathname, element: null, kind: "low-contrast", message: "the reader never opened, nothing was measured", stack: null, stubsInFlight: [], fatal: false });
+    report.errors.push({ route: location.pathname, element: null, kind: "contrast-setup", message: "the reader never opened, nothing was measured", stack: null, stubsInFlight: [], fatal: false });
   }
 
   let measured = 0;
   const root = document.documentElement;
-  for (const dark of [false, true]) {
-    if (!shell) break;
+  sheets: for (const dark of [false, true]) {
+    if (!shell?.isConnected) break;
     root.classList.toggle("dark", dark);
     const sheet = `${theme} theme, ${dark ? "dark" : "light"} app`;
     await sleep(SETTLE_MS);
@@ -222,7 +234,7 @@ export async function runContrast(): Promise<SmokeReport> {
     // Every panel the reader's toolbar opens, one at a time.
     const tools = Array.from(shell.querySelectorAll<HTMLButtonElement>(".toolbar-group.shrink-0 > button"));
     for (const tool of tools) {
-      const label = tool.getAttribute("aria-label") ?? tool.title ?? "?";
+      const label = tool.getAttribute("aria-label") || tool.title || "?";
       step(`${sheet}: ${label}`);
       tool.click();
       await sleep(SETTLE_MS);
@@ -234,15 +246,15 @@ export async function runContrast(): Promise<SmokeReport> {
       if (tool.isConnected) tool.click();
       await sleep(SETTLE_MS);
       if (!location.pathname.startsWith("/reader")) {
-        report.errors.push({ route: `${sheet}: ${label}`, element: label, kind: "low-contrast", message: `closing "${label}" left the reader; the rest of this sheet was not measured`, stack: null, stubsInFlight: [], fatal: false });
-        break;
+        report.errors.push({ route: `${sheet}: ${label}`, element: label, kind: "contrast-setup", message: `closing "${label}" left the reader; the rest of this sheet was not measured`, stack: null, stubsInFlight: [], fatal: false });
+        break sheets;
       }
     }
   }
 
   report.notes.push(`${measured} text runs measured under the ${theme} reading theme, light and dark app`);
   if (shell && measured === 0) {
-    report.errors.push({ route: location.pathname, element: null, kind: "low-contrast", message: "no text was measured: the check is looking at nothing", stack: null, stubsInFlight: [], fatal: false });
+    report.errors.push({ route: location.pathname, element: null, kind: "contrast-setup", message: "no text was measured: the check is looking at nothing", stack: null, stubsInFlight: [], fatal: false });
   }
   report.readerRendered = Boolean(shell);
   report.ok = report.errors.length === 0;

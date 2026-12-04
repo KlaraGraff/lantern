@@ -1,7 +1,7 @@
 // Unlike report.ok (errors.length === 0), handled backend errors and warnings
 // remain diagnostic. A caught render still broke UI and must fail the build.
 const FAILING_KINDS = new Set([
-  "error", "unhandledrejection", "click-threw", "resource", "render-boundary", "label-clipped", "hint-overflow", "low-contrast",
+  "error", "unhandledrejection", "click-threw", "resource", "render-boundary", "label-clipped", "hint-overflow", "low-contrast", "contrast-setup",
 ]);
 
 export function gate(report) {
