@@ -96,8 +96,8 @@ jobs:
           set -euo pipefail
           FRESH="$RUNNER_TEMP/actool/out/Assets.car"; MINE=src-tauri/icons/Assets.car
           # What is in a catalog, without the fields that record when and with
-          # which tool build it was made.
-          shape() { xcrun assetutil --info "$1" | jq -S '[.[] | select(.AssetType != null) | {AssetType, Name, RenditionName, Appearance, Idiom, Scale, PixelWidth, PixelHeight, Encoding, Opaque}] | sort_by(.AssetType, .Name, .RenditionName, .Appearance, .Scale)'; }
+          # which tool build it was made (rendition names carry a random id).
+          shape() { xcrun assetutil --info "$1" | jq -S '[.[] | select(.AssetType != null) | {AssetType, Name, Appearance, Idiom, Scale, PixelWidth, PixelHeight, Encoding, Opaque, RenditionName: (.RenditionName // "" | sub("_[0-9A-F]{8}-[0-9A-F-]{27}-[0-9]+-[0-9A-F]+"; ""))}] | sort_by(.AssetType, .Name, .RenditionName, .Appearance, .Scale)'; }
           shape "$FRESH" > "$RUNNER_TEMP/fresh.json"; shape "$MINE" > "$RUNNER_TEMP/mine.json"
           echo "entries: fresh $(jq length "$RUNNER_TEMP/fresh.json"), committed $(jq length "$RUNNER_TEMP/mine.json")"
           test "$(jq length "$RUNNER_TEMP/mine.json")" -gt 0
