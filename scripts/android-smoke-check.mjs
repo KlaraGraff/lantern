@@ -454,15 +454,29 @@ async function clickLabel(names, within = "") {
  * it is bare again: one press, and a second only if a dialog, menu or sheet
  * is still there.
  */
-async function closeWithBack() {
-  const layered = () => page(() => Boolean(document.querySelector('[role="dialog"], [role="menu"], [data-sheet-detent]')));
-  for (let i = 0; i < 2 && (i === 0 || (await layered())); i += 1) {
+async function closeWithBack(what = "") {
+  const state = () => page(() => ({
+    path: location.pathname,
+    layers: [...document.querySelectorAll('[role="dialog"], [role="menu"], [data-sheet-detent]')]
+      .map((el) => `${el.getAttribute("role") ?? ""}${el.dataset.sheetDetent ? `@${el.dataset.sheetDetent}` : ""}${el.getClientRects().length ? "" : "(hidden)"}`),
+  }));
+  const before = await state();
+  const trace = [before];
+  for (let i = 0; i < 2; i += 1) {
     shell("input", "keyevent", "KEYCODE_BACK");
     // Long enough for a sheet's closing animation, so a sheet on its way out
-    // is not read as still open (a second press would leave the reader).
+    // is not read as still open.
     await sleep(1800);
+    const now = await state();
+    trace.push(now);
+    if (!now.layers.some((l) => !l.endsWith("(hidden)")) || now.path !== before.path) break;
   }
-  if (await layered()) throw new Error("a layer stayed open after two back presses");
+  (report.notes.backTrace ??= []).push({ what, trace });
+  const last = trace.at(-1);
+  if (before.path.startsWith("/reader/") && trace.length === 2 && last.path !== before.path) {
+    check(`one back press closes ${what} without leaving the reader`, false, trace);
+  }
+  if (last.layers.some((l) => !l.endsWith("(hidden)"))) throw new Error(`a layer stayed open after two back presses: ${JSON.stringify(trace)}`);
 }
 
 async function relaunch() {
@@ -510,7 +524,7 @@ async function galleryPass(theme, pride) {
   await attempt("搜索", async () => {
     if (!(await clickLabel(labels("nav.search")))) throw new Error("no search button");
     await shoot(tag(n++, "搜索"));
-    await closeWithBack();
+    await closeWithBack("搜索");
   });
 
   await page((id) => window.__smoke.navigate(`/reader/${id}`), pride.id);
@@ -529,7 +543,7 @@ async function galleryPass(theme, pride) {
     await sleep(800);
     if (!(await clickLabel(labels(key)))) throw new Error(`no ${key} button`);
     await shoot(tag(n++, name));
-    await closeWithBack();
+    await closeWithBack(name);
   });
   await attempt("阅读页控件", async () => {
     if (!(await clickLabel(labels("reader.showControls")))) throw new Error("no show-controls button");
@@ -566,7 +580,7 @@ async function galleryPass(theme, pride) {
     tapCss(word.x, word.y);
     await sleep(3000);
     await shoot(tag(n++, "查词"));
-    await closeWithBack();
+    await closeWithBack("查词");
   });
 
   await page(() => window.__smoke.navigate("/"));
@@ -604,6 +618,7 @@ async function gallery() {
     }
   }
   log(`gallery: ${report.notes.gallery.length} screenshots; missed: ${JSON.stringify(report.notes.galleryMissed)}`);
+  log(`back presses: ${JSON.stringify(report.notes.backTrace ?? [])}`);
 }
 
 try {
