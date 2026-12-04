@@ -1,41 +1,62 @@
-name: Android read aloud
+name: Android smoke
 
-# Read aloud on Android, end to end (scripts/android-speech-check.sh): a debug
-# x86_64 APK on an API 35 emulator, driven through its WebView's DevTools —
-# voices listed, a sentence spoken to the end, pause and resume, cancel.
+# The Android emulator smoke run (scripts/android-smoke.sh): a debug x86_64
+# APK on an API 35 emulator — install and cold start, import public-domain
+# books through the system picker and "Open with", turn pages by touch, tap a
+# word for its dictionary card and pronunciation, check that a setting, the
+# reading position and the library survive the app being killed, and read
+# aloud through the system engine (this workflow was android-speech.yml; the
+# speech check is now its last step).
 #
-# A debug build because only a debug build's WebView accepts DevTools; the
-# speech code is the same in both. The emulator runs with audio on (unlike
-# android-build.yml's launch check), so the engine really renders and plays.
+# A debug build because only a debug build's WebView accepts DevTools, which
+# is how the checks read the page back; touches are real (adb input). The
+# emulator runs with audio on, so the speech engine really renders and plays.
+# The release APK's own launch check stays in android-build.yml.
 #
-# Runs when the speech bridge changes (pull requests and pushes to main), and
-# by hand.
+# Runs when something it covers changes (pull requests and pushes to main),
+# nightly on main (the reader and the rest of the frontend change far more
+# often than these paths, and a full run per frontend PR is too slow), and by
+# hand.
 #
 # Caches (key = OS + lock file hash, restore-keys; saved only from main):
 #   - Rust deps + target for the debug x86_64 build: rust-cache, shared key
-#     `android-speech-debug` (debug artifacts cannot share android-build's);
-#   - Gradle, npm: as in android-build.yml;
+#     `android-speech-debug` (kept from android-speech.yml so its cache carries
+#     over; debug artifacts cannot share android-build's);
+#   - Gradle (setup-gradle, OS + Gradle files), npm (setup-node, package-lock);
+#   - the test books: .github/actions/test-assets;
 #   - the emulator image and AVD: android-build.yml's cache, restored only.
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "10 3 * * *"
   push:
     branches: [main]
     paths:
-      - .github/workflows/android-speech.yml
+      - .github/workflows/android-smoke.yml
+      - scripts/android-smoke*
+      - scripts/android-launch-check.sh
+      - scripts/android-import-check.sh
       - scripts/android-speech-check.*
       - src/components/speech/**
+      - src/services/android-shell.ts
       - src-tauri/src/platform/android/**
-      - src-tauri/gen/android/app/src/main/**
+      - src-tauri/src/platform/book_intake.rs
+      - src-tauri/gen/android/**
       - src-tauri/capabilities/android.json
       - src-tauri/build.rs
   pull_request:
     paths:
-      - .github/workflows/android-speech.yml
+      - .github/workflows/android-smoke.yml
+      - scripts/android-smoke*
+      - scripts/android-launch-check.sh
+      - scripts/android-import-check.sh
       - scripts/android-speech-check.*
       - src/components/speech/**
+      - src/services/android-shell.ts
       - src-tauri/src/platform/android/**
-      - src-tauri/gen/android/app/src/main/**
+      - src-tauri/src/platform/book_intake.rs
+      - src-tauri/gen/android/**
       - src-tauri/capabilities/android.json
       - src-tauri/build.rs
 
@@ -43,7 +64,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-speech-${{ github.ref }}
+  group: android-smoke-${{ github.ref }}
+  # main's runs are the ones that save caches; let them finish.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -51,8 +73,8 @@ env:
   EMULATOR_API: 35
 
 jobs:
-  speech:
-    name: Speak on the emulator
+  smoke:
+    name: Smoke run on the emulator
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -78,6 +100,8 @@ jobs:
           shared-key: android-speech-debug
           save-if: ${{ env.SAVE_CACHE == 'true' }}
       - run: npm ci
+      - uses: ./.github/actions/test-assets
+        id: assets
 
       - name: Build the debug APK
         run: |
@@ -102,7 +126,7 @@ jobs:
             ~/.android/adb*
             /usr/local/lib/android/sdk/system-images/android-${{ env.EMULATOR_API }}/google_apis/x86_64
           key: avd-${{ runner.os }}-${{ env.EMULATOR_API }}-google_apis-x86_64-pixel_6-v1
-      - name: Speak
+      - name: Smoke run
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ env.EMULATOR_API }}
@@ -112,10 +136,28 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none
           disable-animations: true
-          script: bash scripts/android-speech-check.sh "$RUNNER_TEMP/lantern-debug.apk" "$RUNNER_TEMP/speech"
+          script: bash scripts/android-smoke.sh "$RUNNER_TEMP/lantern-debug.apk" "${{ steps.assets.outputs.dir }}/perf/books" "$RUNNER_TEMP/smoke"
+      # Artifacts cannot always be downloaded where the result is read, so the
+      # screenshots also go into the log (base64 JPEG between markers).
+      - name: Screenshots into the log
+        if: always()
+        run: |
+          pip install --quiet pillow || true
+          for f in "$RUNNER_TEMP"/smoke/*.png; do
+            [ -f "$f" ] || continue
+            name=$(basename "$f" .png)
+            python3 - "$f" <<'PY' || cp "$f" "$f.jpg"
+          import sys
+          from PIL import Image
+          im = Image.open(sys.argv[1]); im.thumbnail((540, 1200)); im.convert("RGB").save(sys.argv[1] + ".jpg", quality=75)
+          PY
+            echo "ANDROID-SCREENSHOT-BEGIN $name"
+            base64 -w 4000 "$f.jpg"
+            echo "ANDROID-SCREENSHOT-END $name"
+          done
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-speech
-          path: ${{ runner.temp }}/speech
+          name: android-smoke
+          path: ${{ runner.temp }}/smoke
           retention-days: 14
