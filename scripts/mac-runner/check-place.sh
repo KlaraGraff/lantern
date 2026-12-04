@@ -22,8 +22,15 @@ echo "place: $(cat "$mine") ($mode)"
 # The guard writes these to the job's environment file.
 echo "from the guard: MAPLE_MAC_LANE=${MAPLE_MAC_LANE:-} MAPLE_MAC_CORES=${MAPLE_MAC_CORES:-} CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-} MAKEFLAGS=${MAKEFLAGS:-}"
 [ "${MAPLE_MAC_LANE:-}" = "$want" ] || { echo "::error::the guard's environment did not reach the job (MAPLE_MAC_LANE='${MAPLE_MAC_LANE:-}')"; bad=1; }
-half=$(($(sysctl -n hw.ncpu) / 2))
-[ "${CARGO_BUILD_JOBS:-}" = "$half" ] || { echo "::error::CARGO_BUILD_JOBS is '${CARGO_BUILD_JOBS:-}', expected $half (half of $(sysctl -n hw.ncpu) cores)"; bad=1; }
+# maple's `cores` limit (setup.sh limits): half the cores unless he set it.
+ncpu=$(sysctl -n hw.ncpu)
+cores=$(cat /usr/local/libexec/maple-mac-ci/cores 2>/dev/null || true)
+case "$cores" in
+  all) cores=$ncpu ;;
+  '' | *[!0-9]*) cores=$((ncpu / 2)) ;;
+esac
+[ "$cores" -ge 1 ] && [ "$cores" -le "$ncpu" ] || cores=$((ncpu / 2))
+[ "${CARGO_BUILD_JOBS:-}" = "$cores" ] || { echo "::error::CARGO_BUILD_JOBS is '${CARGO_BUILD_JOBS:-}', expected $cores (the cores limit, of $ncpu cores)"; bad=1; }
 # What the guard can see of the Mac from this account's background session.
 echo "load: $(sysctl -n vm.loadavg)"
 echo "seconds since the last key or mouse input: $(ioreg -c IOHIDSystem | awk '/HIDIdleTime/ { print int($NF / 1000000000); exit }')"
