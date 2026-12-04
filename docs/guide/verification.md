@@ -38,8 +38,11 @@ latency before/after, and the Linux perf probes on both ends of the batch.
 - **Who:** nobody has to. `batch-verify.yml` runs on every push to `main` and goes past
   its first job once 3 commits have landed since the last green batch and since the last
   batch attempt, so a red batch is retried every 3 commits rather than on every push. The
-  nightly run (01:30 UTC) takes anything smaller. A manual dispatch always runs. Baselines
-  come from the run history; no tag is involved.
+  nightly run (01:30 UTC) takes anything smaller. A manual dispatch on `main` always runs.
+  Baselines come from the run history; no tag is involved.
+- **Only on `main`.** Dispatched on any other branch, `batch-verify.yml` stops at its first
+  job: a whole batch on a pull request's branch holds the macOS queue for every other pull
+  request (2026-12-04). On a branch, dispatch the single workflow you need.
 - **Performance:** compare the two perf runs probe by probe. Count metrics (calls, Ranges,
   rows) must not grow. For times, a regression is slower by more than 5% and more than the
   baseline's own spread, confirmed by a second round (same standard as 2026-12-02). Measure
@@ -67,8 +70,10 @@ latency before/after, and the Linux perf probes on both ends of the batch.
 
 ## High-risk changes: verify before merging
 
-Dispatch `batch-verify.yml` on the pull request's branch (baseline: where it leaves `main`)
-and get an independent review before merging.
+Get an independent review, and before merging have the end-to-end workflows that cover the
+change pass on the pull request's branch. Most start on their own: their `paths:` lists
+include the high-risk paths. Where none does, dispatch the one or two workflows that cover
+the change on the branch, not `batch-verify.yml`, which runs on `main` only.
 
 | Change | Why it cannot wait for a batch |
 | --- | --- |
