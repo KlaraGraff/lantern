@@ -63,6 +63,10 @@ lock_age() {
 WORKER=$(worker_pid)
 gone() { [ -n "$WORKER" ] && ! kill -0 "$WORKER" 2>/dev/null; }
 
+# Cancelling the job signals this hook: leave at once so the worker can finish.
+# (bash runs a trap only between commands, hence the short, waited-on sleep.)
+trap 'echo "maple-mac guard: cancelled while waiting"; exit 1' INT TERM HUP
+started=$(date +%s)
 said=
 until mkdir "$LOCK" 2>/dev/null; do
   gone && { echo "maple-mac guard: this job was cancelled while waiting; giving up"; exit 1; }
@@ -81,10 +85,15 @@ until mkdir "$LOCK" 2>/dev/null; do
     rm -rf "$LOCK"
     continue
   fi
-  [ -n "$said" ] || echo "maple-mac guard: another job is running on this Mac ($(cat "$LOCK/owner" 2>/dev/null)); waiting"
-  said=1
-  sleep 15
+  now=$(date +%s)
+  if [ -z "$said" ] || [ $((now - said)) -ge 60 ]; then
+    echo "maple-mac guard: waiting for $(cat "$LOCK/owner" 2>/dev/null || echo '?'), which has held this Mac for $(($(lock_age "$LOCK") / 60)) min; waited $(((now - started) / 60)) min"
+    said=$now
+  fi
+  sleep 3 &
+  wait $!
 done
+trap - INT TERM HUP
 if gone; then
   rm -rf "$LOCK"
   exit 1
