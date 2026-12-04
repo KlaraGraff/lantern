@@ -227,12 +227,17 @@
  * style, a `calc()` composed at runtime, the CSS the reader injects into the
  * book's iframe. A spacing variable that exists only when someone happened to
  * write the matching utility is a trap, and four declarations is a cheap
- * premium against it. */
+ * premium against it.
+ *
+ * `--native-safe-*` comes first when the shell sets it. Android's WebView
+ * draws edge to edge but reports every `env(safe-area-inset-*)` as 0, so the
+ * Android shell measures the system bars itself and writes them onto the root
+ * (`services/android-shell.ts`). Unset everywhere else, where `env()` answers. */
 @theme static {
-  --spacing-safe-top: env(safe-area-inset-top, 0px);
-  --spacing-safe-right: env(safe-area-inset-right, 0px);
-  --spacing-safe-bottom: env(safe-area-inset-bottom, 0px);
-  --spacing-safe-left: env(safe-area-inset-left, 0px);
+  --spacing-safe-top: var(--native-safe-top, env(safe-area-inset-top, 0px));
+  --spacing-safe-right: var(--native-safe-right, env(safe-area-inset-right, 0px));
+  --spacing-safe-bottom: var(--native-safe-bottom, env(safe-area-inset-bottom, 0px));
+  --spacing-safe-left: var(--native-safe-left, env(safe-area-inset-left, 0px));
 
   /* Word-frequency bands, common to rare, plus the sixth bucket for words the
      table does not list at all. One ramp of the brand purple rather than six
@@ -400,6 +405,18 @@
       backdrop-filter: none;
     }
   }
+}
+
+/* Phones too slow for the blur (Android's low tier, `services/android-shell.ts`)
+ * get what reduced transparency gets: opaque paper, no backdrop filter. One
+ * root switch rather than a copy of every glass rule; the page colour is read
+ * where each surface sits, so a dark reader scope stays dark. */
+:root[data-glass="solid"] :is(.glass-bar, .toolbar-group, .toolbar-search, .surface-menu, .surface-palette) {
+  background-color: var(--color-bg-surface);
+}
+:root[data-glass="solid"] * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* ══════════════════════════════════════════════════════════════════════

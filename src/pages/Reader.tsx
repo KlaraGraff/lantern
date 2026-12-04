@@ -146,6 +146,7 @@ import ReaderBookmarkEar from "./reader/ReaderBookmarkEar";
 import { canFoldWithPage, foldedEar, isAnchorOffPage } from "./reader/answer-fold";
 import { placeOnPage } from "./reader/foliate-continuous-source";
 import { confirmsLeave, escapeStep } from "./reader/reader-escape";
+import { isSystemBack } from "../services/android-shell";
 import { useChromeFade } from "./reader/useChromeFade";
 import { closesOnNavigate, narrowPanel, type ReaderPanelId } from "./reader/narrow-panels";
 import type { TapZone } from "./reader/tap-zones";
@@ -1065,7 +1066,8 @@ function ReaderSession({ bookId }: { bookId?: string }) {
       dismissFloating(step);
     } else if (step === "leave" && !isStandaloneWindow) {
       const now = Date.now();
-      if (confirmsLeave(leaveArmedAtRef.current, now)) {
+      // The back button already means "leave"; only a key needs the second press.
+      if (isSystemBack() || confirmsLeave(leaveArmedAtRef.current, now)) {
         leaveArmedAtRef.current = null;
         setReaderToast(null);
         leaveReader();

@@ -23,6 +23,8 @@ import LargeTitleBar from "./components/LargeTitleBar";
 import { routeCommitted, routeKeyframes, routeMotion, routeTransitionRunning } from "./components/route-motion";
 import { motionDuration, motionEasing, prefersReducedMotion } from "./components/motion";
 import { createTransitionHistory } from "./utils/route-history";
+import { installAndroidShell } from "./services/android-shell";
+import { onShelfWorkspace, requestLibraryAction } from "./components/library-actions";
 import { useCoarsePointer } from "./hooks/useCoarsePointer";
 import { BOOK_TRANSITION_TARGET } from "./utils/book-transition";
 import { getAllSettings } from "./hooks/useSettings";
@@ -38,6 +40,15 @@ const isMainWindow = getCurrentWebviewWindow().label === "main";
 // Every navigation passes through this history, which plays it as a page
 // transition (`utils/route-history.ts`).
 const history = createTransitionHistory({ standalone: getCurrentWebviewWindow().label.startsWith("reader-") });
+
+// Android's safe area, back button, keyboard and bar icons; inert elsewhere.
+installAndroidShell({
+  historyIndex: () => (window.history.state as { idx?: number } | null)?.idx ?? 0,
+  goBack: () => history.go(-1),
+  goHome: () => history.replace("/"),
+  onShelf: onShelfWorkspace,
+  showShelf: () => requestLibraryAction({ type: "filter", filter: "all" }),
+});
 
 // Home is the first paint and stays eager. Reader is only reached by
 // navigating there, so it ships as its own chunk — opening the shelf no
