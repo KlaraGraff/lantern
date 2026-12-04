@@ -1292,6 +1292,14 @@ export const FIXTURES: Record<string, Fixture> = {
       upload_paused: state === "too_large" || state === "compaction_failed" ? state : null,
       sync_data_bytes: on ? (state === "too_large" ? 70.2 * MB : 17.8 * MB) : null,
       sync_data_limit_bytes: 64 * MB,
+      // `?cloud=` means this device syncs through the drive (on a Mac or
+      // iPhone too, docs/impls/sync-channel-switches.md); `?moved=1` adds an
+      // Apple device that left iCloud for the drive.
+      channel: params.get("cloud") ? "webdav" : on ? "icloud" : null,
+      moved_peers: on && params.get("moved") === "1"
+        ? [{ device_uuid: "3c9a1d2e-4b5f-4a6b-9c8d-7e6f5a4b3c2d", name: "maple 的 iPhone", platform: "ios",
+             moved_to: "webdav", moved_at: Date.now() - 3_600_000 }]
+        : [],
     };
   },
   /**
@@ -1329,6 +1337,7 @@ export const FIXTURES: Record<string, Fixture> = {
   remote_sync_enable: () => null,
   remote_sync_disable: () => null,
   remote_sync_now: () => null,
+  remote_sync_set_foreground: () => null,
   remote_sync_confirm_deletions: () => null,
   remote_sync_take_over: () => null,
   remote_sync_retry_failed: () => null,

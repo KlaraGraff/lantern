@@ -1117,6 +1117,7 @@ pub fn run() {
             commands::remote_sync::remote_sync_enable,
             commands::remote_sync::remote_sync_disable,
             commands::remote_sync::remote_sync_now,
+            commands::remote_sync::remote_sync_set_foreground,
             commands::remote_sync::remote_sync_confirm_deletions,
             commands::remote_sync::remote_sync_take_over,
             commands::remote_sync::remote_sync_retry_failed,

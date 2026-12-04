@@ -3345,5 +3345,13 @@
 
   "flashcards.title": "Flashcards",
   "quizLookup.vocabSource": "Quiz · {{label}}",
-  "quizLookup.vocabGroup": "Quiz"
+  "quizLookup.vocabGroup": "Quiz",
+  "settings.librarySync.toggleIcloud": "iCloud sync",
+  "settings.librarySync.toggleSubOnDrive": "This device syncs through a cloud drive; turn on to switch back",
+  "settings.librarySync.peerMovedToDrive": "{{name}} now syncs through a cloud drive. To keep syncing with it, turn on Cloud drive sync below.",
+  "settings.librarySync.confirmBackToIcloud": "Switch back to iCloud?",
+  "settings.librarySync.confirmBackToIcloudMsg": "This device disconnects from the cloud drive and syncs with your other Apple devices through iCloud. Everything on the drive stays, but Windows and Android devices will no longer receive this device's changes.",
+  "settings.cloudSync.switchTitle": "Cloud drive sync",
+  "settings.cloudSync.switchHint": "Nutstore or any WebDAV; also syncs with Windows and Android",
+  "settings.cloudSync.leavesIcloud": "Once connected, this device leaves iCloud sync and uses the cloud drive instead. Your books and reading progress come along; your other Apple devices need Cloud drive sync on to keep syncing with it."
 }

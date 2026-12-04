@@ -56,6 +56,12 @@ pub struct Peer {
     pub max_event_schema: u32,
     /// Unix millis when the peer last successfully ran a sync tick.
     pub last_seen: i64,
+    /// Set when the device left this folder for another channel (`"webdav"`:
+    /// it now syncs through a cloud drive). Its manifest stays as a note so
+    /// the devices still here can say where it went; it is not a peer of
+    /// this folder any more. Older versions ignore the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved_to: Option<String>,
 }
 
 /// Compile-time platform tag. Matches the strings iOS ships in its
@@ -101,6 +107,34 @@ pub fn write_own_manifest(
     app_version: &str,
     now_ms: i64,
 ) -> AppResult<()> {
+    write_manifest(shared_dir, device_uuid, name, platform, app_version, now_ms, None)
+}
+
+/// Replace this device's manifest with a note that it left this folder for
+/// `moved_to` (a channel name, `"webdav"`). Written instead of deleting the
+/// manifest when the device switches channel, so the devices left behind can
+/// tell the user where it went (`docs/impls/sync-channel-switches.md`).
+pub fn write_moved_manifest(
+    shared_dir: &Path,
+    device_uuid: &str,
+    name: &str,
+    platform: &str,
+    app_version: &str,
+    now_ms: i64,
+    moved_to: &str,
+) -> AppResult<()> {
+    write_manifest(shared_dir, device_uuid, name, platform, app_version, now_ms, Some(moved_to))
+}
+
+fn write_manifest(
+    shared_dir: &Path,
+    device_uuid: &str,
+    name: &str,
+    platform: &str,
+    app_version: &str,
+    now_ms: i64,
+    moved_to: Option<&str>,
+) -> AppResult<()> {
     let dir = shared_dir.join(DEVICES_SUBDIR);
     fs::create_dir_all(&dir)?;
 
@@ -111,6 +145,7 @@ pub fn write_own_manifest(
         app_version: app_version.to_string(),
         max_event_schema: EVENT_SCHEMA_VERSION,
         last_seen: now_ms,
+        moved_to: moved_to.map(str::to_string),
     };
 
     let path = dir.join(format!("{device_uuid}.json"));
@@ -441,6 +476,7 @@ mod tests {
             app_version: "0.10.0".into(),
             max_event_schema: EVENT_SCHEMA_VERSION,
             last_seen: 1_000,
+            moved_to: None,
         };
         let dir = shared.join(DEVICES_SUBDIR);
         fs::create_dir_all(&dir).unwrap();
@@ -475,6 +511,7 @@ mod tests {
             app_version: "0.10.0".into(),
             max_event_schema: EVENT_SCHEMA_VERSION,
             last_seen: 1_000,
+            moved_to: None,
         };
         fs::write(
             dir.join("not-a-uuid.json"),
@@ -611,6 +648,7 @@ mod tests {
             app_version: "1.0.0".into(),
             max_event_schema: EVENT_SCHEMA_VERSION,
             last_seen: 1_000,
+            moved_to: None,
         };
         fs::write(&upper_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
         // Plus one real peer so we know discovery still works.
@@ -733,5 +771,24 @@ mod tests {
 
         let peers = list_peers(shared, SELF_UUID).unwrap();
         assert_eq!(peers.len(), 1);
+    }
+
+    #[test]
+    fn moved_manifest_round_trips_and_old_manifests_read_as_not_moved() {
+        let tmp = TempDir::new().unwrap();
+        let shared = tmp.path();
+        write_own_manifest(shared, PEER_A_UUID, "Mac A", "macos", "4.1.0", 1_000).unwrap();
+        write_moved_manifest(shared, PEER_B_UUID, "iPhone", "ios", "4.1.0", 2_000, "webdav").unwrap();
+
+        let peers = list_peers(shared, SELF_UUID).unwrap();
+        let a = peers.iter().find(|p| p.device_uuid == PEER_A_UUID).unwrap();
+        let b = peers.iter().find(|p| p.device_uuid == PEER_B_UUID).unwrap();
+        assert_eq!(a.moved_to, None);
+        assert_eq!(b.moved_to.as_deref(), Some("webdav"));
+
+        // A manifest without the field (any version before it) is not moved,
+        // and a plain manifest does not carry the key at all.
+        let plain = fs::read_to_string(manifest_path(shared, PEER_A_UUID)).unwrap();
+        assert!(!plain.contains("moved_to"));
     }
 }

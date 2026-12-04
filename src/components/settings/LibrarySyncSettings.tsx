@@ -36,6 +36,18 @@ interface SyncStatus {
   upload_paused?: UploadPausedReason | null;
   sync_data_bytes?: number | null;
   sync_data_limit_bytes?: number;
+  /** The channel sync runs through while on: iCloud or the cloud drive. */
+  channel?: "icloud" | "webdav" | null;
+  /** Devices that left this iCloud folder for the cloud drive. */
+  moved_peers?: MovedPeer[];
+}
+
+interface MovedPeer {
+  device_uuid: string;
+  name: string;
+  platform: string;
+  moved_to: string;
+  moved_at: number;
 }
 
 interface SyncNowResult {
@@ -146,6 +158,8 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
       refresh();
     });
     const unStatusChanged = listen("sync-status-changed", () => refresh());
+    // The cloud-drive block below can move this device off iCloud.
+    const unRemoteStatus = listen("remote-sync-status", () => refresh());
     const unDisableProgress = listen<SyncDisableProgress>("sync-disable-progress", (e) => {
       setDisableProgress(e.payload);
     });
@@ -153,6 +167,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
       unProgress.then((fn) => fn());
       unDone.then((fn) => fn());
       unStatusChanged.then((fn) => fn());
+      unRemoteStatus.then((fn) => fn());
       unDisableProgress.then((fn) => fn());
     };
   }, [refresh]);
@@ -164,13 +179,19 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
     return () => clearInterval(interval);
   }, [refresh]);
 
+  // On iCloud, not merely on: an Apple device may sync through the cloud
+  // drive instead (docs/impls/sync-channel-switches.md).
+  const onDrive = status?.channel === "webdav";
+  const syncOn = (status?.sync_enabled ?? false) && !onDrive;
+  const movedPeers = syncOn ? status?.moved_peers ?? [] : [];
+
   const onToggleClick = () => {
     if (!status) return;
     // Action mirrors the rendered toggle, which reflects persisted
     // intent (`sync_enabled`) not runtime state (`enabled`).
     // Using `enabled` here meant a queue-only/offline session showed
     // the toggle as on but opened the Enable flow on click.
-    setConfirm(status.sync_enabled ? "disable" : "enable");
+    setConfirm(syncOn ? "disable" : "enable");
   };
 
   const revealSharedDirectory = async () => {
@@ -190,6 +211,13 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
       if (action === "disable") {
         setDisableProgress({ phase: "preparing", copied: 0, total: 0, current: null });
         await Promise.all([invoke("sync_disable"), minDelay]);
+      } else if (onDrive) {
+        // Back from the cloud drive: leave it first (books come back to
+        // this device), then turn iCloud on, which moves them in.
+        setDisableProgress({ phase: "preparing", copied: 0, total: 0, current: null });
+        await Promise.all([invoke("remote_sync_disable"), minDelay]);
+        setDisableProgress(null);
+        await invoke("sync_enable");
       } else {
         await Promise.all([invoke("sync_enable"), minDelay]);
       }
@@ -288,7 +316,6 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
   // Splitting the two keeps a user with sync on but iCloud temporarily
   // offline from seeing the toggle flip itself off — and from being
   // re-offered `sync_enable` as if they never turned it on.
-  const syncOn = status?.sync_enabled ?? false;
   const engineRunning = status?.enabled ?? false;
   const available = status?.available ?? false;
   const peers = status?.peers ?? [];
@@ -321,7 +348,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
             `/private/var/mobile/Containers/…` that would blow the row open
             to say nothing. So the whole row goes with the button, not just
             the button. Screen 19 of the mockup has no folder row at all. */}
-        {platform.hasFileReveal && (
+        {platform.hasFileReveal && !onDrive && (
           <>
             <div className={SETTINGS_ROW}>
               <div className={SETTINGS_ROW_TEXT}>
@@ -362,18 +389,20 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
                   Toggle than let the text wrap. */}
               <div className="min-w-0 flex-1">
                 <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">
-                  {t("settings.librarySync.toggle")}
+                  {t("settings.librarySync.toggleIcloud")}
                 </p>
                 <p className="text-caption text-text-muted mt-0.5 leading-[1.45]">
                   {!available
                     ? t("settings.librarySync.defaultFolderHint")
                     : syncOn && !engineRunning
                       ? t("settings.librarySync.paused")
+                      : onDrive
+                      ? t("settings.librarySync.toggleSubOnDrive")
                       : t("settings.librarySync.toggleSub")}
                 </p>
               </div>
               <Toggle
-                label={t("settings.librarySync.toggle")}
+                label={t("settings.librarySync.toggleIcloud")}
                 checked={syncOn}
                 onChange={onToggleClick}
                 disabled={busy || initialStatusLoading}
@@ -381,6 +410,34 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
             </>
           )}
         </div>
+
+        {/* Apple devices that moved to the cloud drive: say where they went,
+            since they no longer show as devices here. */}
+        {movedPeers.map((peer) => (
+          <div key={peer.device_uuid} role="status" className="my-3 flex items-start gap-3 rounded-md bg-bg-muted px-3 py-2.5">
+            <p className="min-w-0 flex-1 text-body leading-[1.6] text-text-secondary">
+              {t("settings.librarySync.peerMovedToDrive", { name: peer.name })}
+            </p>
+            <button
+              type="button"
+              onClick={() => setPendingRemoval({
+                device_uuid: peer.device_uuid,
+                name: peer.name,
+                platform: peer.platform,
+                app_version: "",
+                max_event_schema: 0,
+                last_seen: peer.moved_at,
+                pending_events: 0,
+              })}
+              disabled={busy}
+              aria-label={t("settings.librarySync.removeDevice")}
+              title={t("settings.librarySync.removeDevice")}
+              className="shrink-0 flex items-center justify-center rounded-lg p-1 -m-1 touch:m-0 touch:size-11 touch:p-0 text-text-muted hover:text-danger-text disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
+        ))}
 
         {/* This device's sync data: its size against the snapshot limit, and
             why uploads are held back when they are. Only here — no banner,
@@ -645,12 +702,12 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
           <div className="bg-bg-surface rounded-xl shadow-lg w-[min(400px,100%)] max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
             <h3 className="text-title font-semibold text-text-primary mb-2">
               {confirm === "enable"
-                ? t("settings.librarySync.confirmEnable")
+                ? t(onDrive ? "settings.librarySync.confirmBackToIcloud" : "settings.librarySync.confirmEnable")
                 : t("settings.librarySync.confirmDisable")}
             </h3>
             <p className="text-callout text-text-secondary leading-5 mb-6">
               {confirm === "enable"
-                ? t("settings.librarySync.confirmEnableMsg")
+                ? t(onDrive ? "settings.librarySync.confirmBackToIcloudMsg" : "settings.librarySync.confirmEnableMsg")
                 : t("settings.librarySync.confirmDisableMsg")}
             </p>
             <div className="flex justify-end gap-3">

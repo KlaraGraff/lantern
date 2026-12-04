@@ -48,7 +48,11 @@ impl Default for RunnerConfig {
 /// What the settings screen shows. No secrets, no server address.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct RemoteStatus {
+    /// Passes finished (successful or not).
     pub passes: u64,
+    /// Passes started, including one running now. A pass that finishes with
+    /// `passes` past a value read from here began after that read.
+    pub passes_started: u64,
     /// Unix millis of the last pass that finished without error.
     pub last_success_ms: Option<i64>,
     /// [`RemoteError::code`] of the last failure, cleared by a success.
@@ -312,6 +316,7 @@ async fn run<S: RemoteStore>(
             }
             _ = sleep_until(wake), if wake.is_some() => {
                 due = None;
+                update(&mut |s| s.passes_started += 1);
                 let result = transfer.run_pass().await;
                 let now = Instant::now();
                 match result {

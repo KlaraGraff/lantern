@@ -63,6 +63,9 @@ pub struct RemoteAccount {
 #[derive(Default)]
 pub struct RemoteSyncState {
     handle: Mutex<Option<RemoteSyncHandle>>,
+    /// Held while a pass started on going to the back finishes (iOS), with
+    /// the number of finished passes that means it has.
+    background_task: Mutex<Option<(crate::platform::background_task::BackgroundTask, u64)>>,
 }
 
 impl RemoteSyncState {
@@ -219,6 +222,7 @@ fn after_pass(app: &AppHandle, report: &PassReport) {
         }
     }
     let _ = app.emit(STATUS_EVENT, ());
+    end_background_task_if_done(app);
 }
 
 /// Whether a book, its source or its cover still points at `rel`. Fonts are
@@ -311,6 +315,14 @@ pub async fn remote_sync_test(
 }
 
 /// Sign in and turn sync on through the drive.
+///
+/// `leave_icloud`: an Apple device that syncs through iCloud moves to the
+/// drive (the cloud-drive switch turned on while iCloud is on;
+/// `docs/impls/sync-channel-switches.md`). The account is checked first, so a
+/// wrong password changes nothing; then iCloud is turned off as by its own
+/// switch (books copied back to the local library), leaving a note in this
+/// device's iCloud manifest that it moved, and the drive is turned on. Without
+/// it, any sync already on refuses with `SYNC_ALREADY_ON`.
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn remote_sync_enable(
@@ -319,6 +331,7 @@ pub async fn remote_sync_enable(
     server_url: String,
     username: String,
     password: String,
+    leave_icloud: Option<bool>,
     local: State<'_, LocalDir>,
     db: State<'_, Db>,
     device: State<'_, DeviceIdentity>,
@@ -326,9 +339,12 @@ pub async fn remote_sync_enable(
     sync_writer: State<'_, SyncWriter>,
     sync_state: State<'_, SyncState>,
 ) -> AppResult<()> {
-    if sync_state.engine_snapshot()?.is_some() || migration::is_sync_enabled(&local.0) {
-        return Err(AppError::Other("SYNC_ALREADY_ON".into()));
-    }
+    let leave_icloud = enable_leaves_icloud(
+        migration::is_sync_enabled(&local.0),
+        migration::is_webdav(&local.0),
+        sync_state.engine_snapshot()?.is_some(),
+        leave_icloud.unwrap_or(false),
+    )?;
     let account = RemoteAccount {
         server_url: server_url_for(&provider, &server_url)?,
         provider,
@@ -338,6 +354,15 @@ pub async fn remote_sync_enable(
     let config = webdav_config(&account, &password, &device.device_uuid);
     let account = RemoteAccount { move_overwrite_refused: config.move_overwrite_refused, ..account };
     check_account(config).await?;
+
+    if leave_icloud {
+        // Books come back to the local library and the engine stops, exactly
+        // as turning iCloud off; the enable below moves them into the
+        // cloud-drive folder. If the enable then fails, this device is left
+        // with sync off (not half on either channel) and says so.
+        super::sync::disable_current(&app, Some(migration::METHOD_WEBDAV)).await?;
+        log::info!("remote sync: left iCloud for the cloud drive");
+    }
 
     // A record from an earlier account or session describes another state
     // of the drive: start from none (wiring convention: before data_dir).
@@ -369,17 +394,27 @@ pub async fn remote_sync_enable(
     Ok(())
 }
 
+/// Whether turning the drive on first leaves iCloud, or is refused because
+/// sync already runs: only an iCloud device that asked to move may go on.
+fn enable_leaves_icloud(sync_on: bool, on_webdav: bool, engine_running: bool, asked: bool) -> AppResult<bool> {
+    let on_icloud = sync_on && !on_webdav;
+    if on_icloud && asked {
+        return Ok(true);
+    }
+    if sync_on || engine_running {
+        return Err(AppError::Other("SYNC_ALREADY_ON".into()));
+    }
+    Ok(false)
+}
+
 /// Sign out: stop the transfer, take this device off the drive's device
 /// list, copy the books back to the local library, and forget the account.
 #[tauri::command]
 pub async fn remote_sync_disable(
     app: AppHandle,
     local: State<'_, LocalDir>,
-    db: State<'_, Db>,
     device: State<'_, DeviceIdentity>,
     secrets: State<'_, Secrets>,
-    sync_writer: State<'_, SyncWriter>,
-    sync_state: State<'_, SyncState>,
 ) -> AppResult<()> {
     // Wiring convention: stop the runner first, then drop the record, and
     // only then touch data_dir.
@@ -394,7 +429,7 @@ pub async fn remote_sync_disable(
         }
     }
     let _ = fs::remove_file(state_path(&local.0));
-    super::sync::sync_disable(app.clone(), local.clone(), db, device, sync_writer, sync_state).await?;
+    super::sync::disable_current(&app, None).await?;
     secrets.delete(PASSWORD_KEY)?;
     let _ = fs::remove_file(account_path(&local.0));
     let _ = app.emit(STATUS_EVENT, ());
@@ -407,6 +442,67 @@ fn running<'a>(state: &'a State<'_, RemoteSyncState>) -> AppResult<std::sync::Mu
         return Err(AppError::Other("REMOTE_NOT_RUNNING".into()));
     }
     Ok(guard)
+}
+
+/// The app came to the front or went to the back (the page's
+/// `visibilitychange`). Going to the back runs a pass at once; on iOS it is
+/// held open with a background task until that pass reports, or for at most
+/// [`BACKGROUND_GRACE`], so the last edits leave the phone before it is
+/// suspended. Nothing to do when the drive is not in use.
+#[tauri::command]
+pub fn remote_sync_set_foreground(app: AppHandle, foreground: bool) {
+    let state = app.state::<RemoteSyncState>();
+    // The pass this asks for is the first to start after now: one already
+    // running may have missed the last edits.
+    let Some(started) = state.with(|h| h.status().passes_started) else {
+        return;
+    };
+    let previous = if foreground {
+        state.background_task.lock().unwrap_or_else(|e| e.into_inner()).take()
+    } else {
+        let task = crate::platform::background_task::begin("Lantern cloud-drive sync");
+        let previous = state
+            .background_task
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .replace((task, started + 1));
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(BACKGROUND_GRACE).await;
+            end_background_task(&app);
+        });
+        previous
+    };
+    state.with(|h| h.set_foreground(foreground));
+    if let Some((task, _)) = previous {
+        task.end();
+    }
+}
+
+/// How long a pass on going to the back may hold the app awake. iOS grants
+/// about 30 seconds; ending first keeps the app from being killed.
+const BACKGROUND_GRACE: std::time::Duration = std::time::Duration::from_secs(25);
+
+fn end_background_task(app: &AppHandle) {
+    let task = app.state::<RemoteSyncState>().background_task.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some((task, _)) = task {
+        task.end();
+    }
+}
+
+/// After a pass: end the background task once the pass it was waiting for
+/// (the first to start after going to the back) has finished.
+fn end_background_task_if_done(app: &AppHandle) {
+    let state = app.state::<RemoteSyncState>();
+    let Some(finished) = state.with(|h| h.status().passes) else {
+        return;
+    };
+    let mut slot = state.background_task.lock().unwrap_or_else(|e| e.into_inner());
+    if slot.as_ref().is_some_and(|(_, needed)| finished >= *needed) {
+        if let Some((task, _)) = slot.take() {
+            task.end();
+        }
+    }
 }
 
 #[tauri::command]
@@ -523,6 +619,20 @@ mod tests {
         let config = webdav_config(&account, "secret", "dev-123");
         assert_eq!(config.temp_tag, "dev-123");
         assert!(config.move_overwrite_refused);
+    }
+
+    #[test]
+    fn only_an_icloud_device_that_asked_leaves_icloud() {
+        // Sync off: a plain sign-in.
+        assert!(!enable_leaves_icloud(false, false, false, false).unwrap());
+        assert!(!enable_leaves_icloud(false, false, false, true).unwrap());
+        // On iCloud: refused unless the user chose to move this device.
+        assert_eq!(enable_leaves_icloud(true, false, true, false).unwrap_err().to_string(), "SYNC_ALREADY_ON");
+        assert!(enable_leaves_icloud(true, false, true, true).unwrap());
+        // Already on the drive: refused either way (sign out first).
+        assert_eq!(enable_leaves_icloud(true, true, true, true).unwrap_err().to_string(), "SYNC_ALREADY_ON");
+        // An engine still running with the marker off (a turn-off in flight).
+        assert_eq!(enable_leaves_icloud(false, false, true, false).unwrap_err().to_string(), "SYNC_ALREADY_ON");
     }
 
     #[test]
