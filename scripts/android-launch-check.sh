@@ -67,6 +67,13 @@ for i in $(seq 1 30); do
     break
   fi
   dump || continue
+  # A freshly booted emulator can show a system "isn't responding" dialog
+  # (often the launcher's) over the app; wait it out.
+  if grep -q "isn&apos;t responding\|isn't responding" "$OUT/ui.xml"; then
+    say "system dialog: $(grep -oE 'text="[^"]*responding"' "$OUT/ui.xml" | head -1); pressing Wait"
+    tap_label "Wait" || adb shell -n input keyevent KEYCODE_BACK
+    continue
+  fi
   # The first-run guide. Its buttons sit at the end of a scrolling card, below
   # the fold on a phone: press "Maybe later" (or the step's own button) when
   # it is on screen, otherwise scroll the card down.
