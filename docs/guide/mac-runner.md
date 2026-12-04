@@ -47,13 +47,16 @@ this machine.
 hosted`) still forces everything to GitHub, for a day the Mac is needed for
 something else.
 
-The other repositories that share the Mac call the same route, so all three
-read one health result:
+The other repositories that share the Mac each keep their own copy of
+`mac-route.yml` (a cross-repository `uses: …@main` would make their pull
+requests wait on this repository's merges). Only the health result is shared;
+every copy reads it over GitHub's public API. `mac-health.yml` runs here only.
+When the route changes, this project tells the others and they update their copy:
 
 ```yaml
 jobs:
   route:
-    uses: KlaraGraff/lantern/.github/workflows/mac-route.yml@main
+    uses: ./.github/workflows/mac-route.yml
     with:
       want: ${{ vars.MAC_RUNNER }}
       label: moments-photo-memory-mac

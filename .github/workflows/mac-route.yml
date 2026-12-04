@@ -1,11 +1,13 @@
 # Picks where a macOS job runs: maple's Mac or GitHub's macos-latest.
 #
-# Called by every workflow with a macOS check, in this repository and in the
-# others that share the Mac (moments-photo-memory, XL_Translator):
+# Called by every workflow with a macOS check. Each repository that shares the
+# Mac (lantern, moments-photo-memory, XL_Translator) keeps its own copy of this
+# file, so none of them waits on another's merges; only the health result below
+# is shared, and it is read over GitHub's public API.
 #
 #   jobs:
 #     route:
-#       uses: KlaraGraff/lantern/.github/workflows/mac-route.yml@main   # here: ./.github/workflows/mac-route.yml
+#       uses: ./.github/workflows/mac-route.yml
 #       with:
 #         want: ${{ vars.MAC_RUNNER }}
 #         label: moments-photo-memory-mac
