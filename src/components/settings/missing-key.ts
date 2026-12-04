@@ -2,17 +2,13 @@
  * "The model is here, its key is not" — which state this device is in, and
  * how long it has been there.
  *
- * Two independent channels carry a model to a second device today: its name,
- * provider and endpoint ride the iCloud Documents container along with the
- * library, and that one arrives. Its credential does not ride anything —
- * Lantern keeps every API key and OAuth token in one local `secrets.db` that
- * never leaves the device it was entered on (see `src-tauri/src/secrets.rs`'s
- * module comment: "one table, one file, no operating-system credential
- * store"). There is no synchronizable Keychain item: the `keyring` crate was
- * removed from `Cargo.toml` in v2.6.0, and nothing in this codebase calls
- * `SecItemAdd`/`SecItemCopyMatching`. So a key "not arriving" is not a fault
- * to diagnose on any platform — it was never going to arrive. The copy says
- * exactly that and sends the reader to type it in again, here.
+ * Since `credential_sync.rs`, an AI service and its keys travel together
+ * (iCloud Keychain on Apple devices), so a service that arrives without its
+ * key is no longer the normal case. It still happens: on a device or build
+ * where that sync is off or unavailable, or a key entered before sync was
+ * switched on and not yet uploaded. The copy says what is true in every one
+ * of those cases — the key is not on this device — and sends the reader to
+ * type it in again, here.
  *
  * The state machine below — `waiting` / `inferred` / `alone`, the grace
  * window, reading `sync_status` for a named peer — predates that correction.

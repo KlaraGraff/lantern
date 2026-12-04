@@ -3,6 +3,7 @@ mod background_jobs;
 mod backup;
 mod calibration;
 mod commands;
+mod credential_sync;
 // `pub` so `tests/mcp_binary.rs` can call `Db::init` to seed a DB at
 // the temp HOME path the binary will read from. Otherwise integration
 // tests would need to hand-roll the full migration suite.
@@ -444,6 +445,10 @@ pub fn run() {
 
     let app = install_menu(builder)
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(true) = event {
+                // Another device may have changed an AI service meanwhile.
+                credential_sync::nudge();
+            }
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
                 commands::books::import_external_paths(paths.clone(), window.app_handle().clone());
             }
@@ -693,6 +698,7 @@ pub fn run() {
                 let db = app.state::<Db>().inner().clone();
                 commands::book_difficulty_backfill::spawn_on_start(db);
             }
+            credential_sync::spawn(app.handle().clone());
 
             // Boot the sync engine on a background thread. Everything
             // that touches iCloud paths (EventLog::open, watcher::spawn,
@@ -904,6 +910,9 @@ pub fn run() {
             commands::settings::ai_set_credential_enabled,
             commands::settings::ai_reorder_credentials,
             commands::settings::ai_delete_credential,
+            credential_sync::ai_config_sync_status,
+            credential_sync::ai_config_sync_set_enabled,
+            credential_sync::ai_config_sync_now,
             commands::settings::ai_test_credential,
             commands::settings::get_setting,
             commands::settings::set_setting,

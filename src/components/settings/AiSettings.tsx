@@ -16,6 +16,7 @@ import AiServiceCard, {
   type AiProfile,
 } from "./AiServiceCard";
 import AiRequestCountsSection from "./AiRequestCountsSection";
+import AiConfigSyncSection from "./AiConfigSyncSection";
 import { COST_TIER_CLASSES, availablePresets, presetFor } from "./aiPresets";
 import { abandonedDraftIds, isProfileConfigComplete } from "./ai-draft-profiles";
 import MissingKeyNotice from "./MissingKeyNotice";
@@ -274,6 +275,16 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       setEffortRevision((value) => value + 1);
       // Refreshing would discard in-progress edits, so leave a dirty form alone;
       // the cleared value lands the next time settings are opened.
+      if (dirtyIdsRef.current.size === 0) void load();
+    });
+    return () => {
+      unlisten.then((stop) => stop()).catch(() => {});
+    };
+  }, [load]);
+
+  // Another device changed a service or key and the sync pass applied it here.
+  useEffect(() => {
+    const unlisten = listen("ai-config-changed", () => {
       if (dirtyIdsRef.current.size === 0) void load();
     });
     return () => {
@@ -1194,6 +1205,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
           )}
         />
       </SettingsGroup>
+
+      <AiConfigSyncSection />
 
       <AiRequestCountsSection />
     </div>
