@@ -5,8 +5,10 @@
 #   scripts/android-launch-check.sh <app.apk> <out-dir>
 #
 # "Reached home" means: the process is alive and the WebView's accessibility
-# tree (uiautomator dump) shows the library page's own controls. Writes
-# launch.png (what the screen showed), ui.xml and logcat.txt to <out-dir>.
+# tree (uiautomator dump) shows the library page's own controls. A fresh
+# install opens the first-run guide over the library; the check screenshots
+# it (first-run.png), taps "Maybe later", and screenshots the library
+# (launch.png). Also writes ui.xml and logcat.txt to <out-dir>.
 # Fails when the app dies, or when home does not appear within 90 seconds.
 set -uo pipefail
 
@@ -20,6 +22,19 @@ ACT=$PKG/.MainActivity
 HOME_RE='Import|Search|导入|搜索|书架|Library'
 
 say() { echo "android-launch: $*"; }
+dump() {
+  adb shell -n uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 </dev/null
+  adb shell -n cat /sdcard/ui.xml >"$OUT/ui.xml" 2>/dev/null </dev/null
+}
+# Tap the centre of the first node whose text or description is exactly $1.
+tap_label() {
+  local bounds
+  bounds=$(grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" "$OUT/ui.xml" |
+    head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | sed 's/\]\[/,/; s/[][]//g' | tr ',' ' ')
+  [ -n "$bounds" ] || return 1
+  set -- $bounds
+  adb shell -n input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+}
 
 adb wait-for-device
 say "device API $(adb shell -n getprop ro.build.version.sdk | tr -d '\r'), $(adb shell -n dumpsys webviewupdate 2>/dev/null | grep -m1 -i 'current webview package' | tr -d '\r')"
@@ -38,8 +53,17 @@ for i in $(seq 1 30); do
     say "the app is not running ($((i * 3)) s after launch)"
     break
   fi
-  adb shell -n uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 </dev/null
-  adb shell -n cat /sdcard/ui.xml >"$OUT/ui.xml" 2>/dev/null </dev/null
+  dump
+  if grep -q 'text="Maybe later"' "$OUT/ui.xml"; then
+    adb exec-out screencap -p >"$OUT/first-run.png" </dev/null
+    say "first-run guide shown; tapping Maybe later"
+    tap_label "Maybe later" || say "could not find the Maybe later button"
+    sleep 3
+    dump
+  fi
+  if grep -q 'text="Maybe later"' "$OUT/ui.xml"; then
+    continue
+  fi
   if grep -qE "(text|content-desc)=\"[^\"]*($HOME_RE)" "$OUT/ui.xml"; then
     found="$((i * 3))"
     break

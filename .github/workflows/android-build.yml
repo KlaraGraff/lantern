@@ -175,7 +175,7 @@ jobs:
             ~/.android/avd/*
             ~/.android/adb*
             /usr/local/lib/android/sdk/system-images/android-${{ env.EMULATOR_API }}/google_apis/x86_64
-          key: avd-${{ runner.os }}-${{ env.EMULATOR_API }}-google_apis-x86_64-v1
+          key: avd-${{ runner.os }}-${{ env.EMULATOR_API }}-google_apis-x86_64-pixel_6-v1
       - name: Create the AVD snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
         uses: reactivecircus/android-emulator-runner@v2
@@ -183,6 +183,7 @@ jobs:
           api-level: ${{ env.EMULATOR_API }}
           target: google_apis
           arch: x86_64
+          profile: pixel_6
           force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
@@ -193,25 +194,29 @@ jobs:
           api-level: ${{ env.EMULATOR_API }}
           target: google_apis
           arch: x86_64
+          profile: pixel_6
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash scripts/android-launch-check.sh "$RUNNER_TEMP/apk/lantern-x86_64.apk" "$RUNNER_TEMP/launch"
       # Artifacts cannot always be downloaded where the result is read, so the
-      # screenshot also goes into the log (base64 JPEG between markers).
-      - name: Screenshot into the log
+      # screenshots also go into the log (base64 JPEG between markers).
+      - name: Screenshots into the log
         if: always()
         run: |
-          f="$RUNNER_TEMP/launch/launch.png"
-          [ -f "$f" ] || { echo "no screenshot"; exit 0; }
-          python3 - "$f" <<'PY' || cp "$f" "$f.jpg"
+          pip install --quiet pillow || true
+          for name in first-run launch; do
+            f="$RUNNER_TEMP/launch/$name.png"
+            [ -f "$f" ] || { echo "no $name screenshot"; continue; }
+            python3 - "$f" <<'PY' || cp "$f" "$f.jpg"
           import sys
           from PIL import Image
           im = Image.open(sys.argv[1]); im.thumbnail((540, 1200)); im.convert("RGB").save(sys.argv[1] + ".jpg", quality=75)
           PY
-          echo "ANDROID-SCREENSHOT-BEGIN"
-          base64 -w 4000 "$f.jpg"
-          echo "ANDROID-SCREENSHOT-END"
+            echo "ANDROID-SCREENSHOT-BEGIN $name"
+            base64 -w 4000 "$f.jpg"
+            echo "ANDROID-SCREENSHOT-END $name"
+          done
       - if: always()
         uses: actions/upload-artifact@v4
         with:
