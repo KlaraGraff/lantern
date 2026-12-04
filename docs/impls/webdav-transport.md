@@ -124,7 +124,13 @@ and the planner's general rules that followed. Each has a test in `tests.rs`.
   the local copies. `peers_gone` marks the device as removed in the UI on other devices.
 - Package 12: imports are owned through `also_owned` (`remote_sync::imports_owned_by`), and an
   import on a cloud-drive device goes into its sync folder (`commands::transfer::shared_dir_for`).
-  Signing out removes this device's import snapshots from the drive with its manifest.
+  Signing out removes this device's import snapshots from the drive with its manifest: like
+  the manifest, a direct delete rather than the queue, since the transfer has stopped by then.
+  A future "clear this import" while signed in goes through `queue_remote_delete`. While the
+  import record cannot be read, the claim keeps the last list read
+  (`sync::transfer::imports_owned_by`). A claimed file met on the drive with no record of
+  uploading it (a sign-out that could not delete it) is replaced, not reported as
+  `own_conflict`: only this device can write a derived id.
 
 ## Cost and pacing (placeholders until the 坚果云 measurements)
 
