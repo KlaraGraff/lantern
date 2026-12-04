@@ -12,8 +12,8 @@
   },
   "outputs": {
     "assets/icon.png": "efcad26f17236004966a124d6a3c318cdfd90690dda5b264606148d6e56041d5",
-    "public/app-icon-dark.png": "6b24ea42efbe3a29040baa2b16399d8bb761b6dbc0d33ba0fa4e1b5681fa32a8",
-    "public/app-icon.png": "faa6f55934eafddeb73a7577c3fb986011a1d079c55c3e0f0a446ce21a81b80d",
+    "public/app-icon-dark.png": "b5680b2c586e73ea8b0b99781264b9f58e890b946d2a5a870a6d8a8121f0020c",
+    "public/app-icon.png": "7310bd0deb07b9850c727f6facc3842a9fb01870ecc5a8796a7506a821ad2495",
     "src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/AppIcon-1024-dark.png": "ef533bdcbb2e3fdd1a58bde23149df5e98bc83528f875f9a5ae409c407d456be",
     "src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/AppIcon-1024-tinted.png": "14a69980ddf771c89f4a14ff8e8683655b68a6b6b49d70b169164797b5f5c099",
     "src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png": "468f79ceb81eb6138761edae5e98d478a57b27a29fdc79665dadc33f5ea0dd36",

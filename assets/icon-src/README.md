@@ -11,8 +11,8 @@ NODE_PATH="$(npm root -g)" node scripts/build-app-icons.mjs
 | `icon-light.svg` | The full drawing on paper `#F5F1E8`. Sizes above 110 px, the iOS light icon, the README. |
 | `icon-dark.svg` | The same on warm black `#1D1A17`. The iOS dark icon. |
 | `icon-tinted.svg` | Greyscale master for the iOS tinted appearance; the system adds the colour. |
-| `icon-medium-*.svg` | Strokes 40% heavier, for 41–110 px and the in-app logo (`public/app-icon*.png`). |
-| `icon-small-*.svg` | Redrawn for 40 px and below: no halo around the light, strokes nearly doubled, the light enlarged. A plain downscale of the full drawing turns to grey mush at 16 px. |
+| `icon-medium-*.svg` | Strokes 40% heavier, for 41–110 px. |
+| `icon-small-*.svg` | Redrawn for 40 px and below, and for the in-app logo (`public/app-icon*.png`, shown at about 28 px): no halo around the light, strokes nearly doubled, the light enlarged. A plain downscale of the full drawing turns to grey mush at 16 px. |
 | `android-foreground.svg` | Adaptive-icon foreground, drawing inside the middle 66 of 108 dp. The background layer is the paper colour. |
 | `android-monochrome.svg` | Single-colour layer for Android themed icons. |
 

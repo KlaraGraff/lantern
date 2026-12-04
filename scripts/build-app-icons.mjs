@@ -187,8 +187,9 @@ out(`${I}/android/values/ic_launcher_background.xml`, `<?xml version="1.0" encod
 out(`${I}/android/mipmap-anydpi-v26/ic_launcher.xml`, `<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n  <background android:drawable="@color/ic_launcher_background"/>\n  <monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>\n</adaptive-icon>\n`);
 
 // --- in-app logo / favicon, README ---
-out("public/app-icon.png", await png("icon-medium-light", 256));
-out("public/app-icon-dark.png", await png("icon-medium-dark", 256));
+// The app shows its logo at about 28 px, so it takes the small drawing.
+out("public/app-icon.png", await png("icon-small-light", 256));
+out("public/app-icon-dark.png", await png("icon-small-dark", 256));
 out("assets/icon.png", await png("icon-light", 512, "tile"));
 
 await browser.close();
