@@ -25,35 +25,37 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
 declare -A result
+# step <name> <minutes> <command...>: a step that hangs is killed and fails.
 step() {
-  local name=$1
-  shift
+  local name=$1 minutes=$2
+  shift 2
   echo "::group::$name"
   local start=$SECONDS
-  "$@"
+  timeout --kill-after=30 "${minutes}m" "$@"
   local status=$?
+  [ $status = 124 ] && echo "android-smoke: $name timed out after ${minutes} min"
   echo "::endgroup::"
   result[$name]="$([ $status = 0 ] && echo pass || echo FAIL) ($((SECONDS - start)) s)"
   echo "android-smoke: $name ${result[$name]}"
   return $status
 }
 
-step install bash scripts/android-launch-check.sh "$APK" "$OUT"
+step install 10 bash scripts/android-launch-check.sh "$APK" "$OUT"
 installed=$?
 if [ $installed = 0 ]; then
-  step import bash scripts/android-import-check.sh "$BOOKS" "$OUT"
+  step import 10 bash scripts/android-import-check.sh "$BOOKS" "$OUT"
   imported=$?
 else
   result[import]="skipped (install failed)"
   imported=1
 fi
 if [ $imported = 0 ]; then
-  step reading node scripts/android-smoke-check.mjs "$OUT"
+  step reading 30 node scripts/android-smoke-check.mjs "$OUT"
 else
   result[reading]="skipped (no imported book)"
 fi
 # Read aloud needs only the app; it reinstalls (keeping data) and starts it.
-step speech bash scripts/android-speech-check.sh "$APK" "$OUT"
+step speech 10 bash scripts/android-speech-check.sh "$APK" "$OUT"
 
 failed=0
 {

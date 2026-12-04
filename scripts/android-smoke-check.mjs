@@ -19,7 +19,8 @@
  *   6. a settings stepper, the reading position and the library survive the
  *      app being killed and started again.
  * Writes smoke.json and a screenshot per step to <out-dir>; exits non-zero
- * with the failed checks listed.
+ * with the failed checks listed. Then, not as a check, screenshots every main
+ * page in Chinese, light and dark (gallery-*.png).
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -75,7 +76,7 @@ async function connect() {
   let target = null;
   for (let i = 0; i < 30 && !target; i += 1) {
     try {
-      const targets = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
+      const targets = await (await fetch(`http://127.0.0.1:${PORT}/json`, { signal: AbortSignal.timeout(5000) })).json();
       target = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
     } catch {
       // not forwarded yet
@@ -87,6 +88,7 @@ async function connect() {
   await new Promise((resolve, reject) => {
     socket.addEventListener("open", resolve, { once: true });
     socket.addEventListener("error", reject, { once: true });
+    setTimeout(() => reject(new Error("DevTools socket did not open in 15 s")), 15_000);
   });
   await waitFor(() => page(() => Boolean(window.__TAURI_INTERNALS__ && document.body?.innerText.trim())), "the app's page", 60_000);
   await page(HELPERS);
@@ -382,6 +384,152 @@ async function run() {
   check("no uncaught page errors", errors.length === 0, errors);
 }
 
+// --- The gallery ---------------------------------------------------------------
+//
+// Not a check: a screenshot of every main page in Chinese, light and dark
+// (Android's own night mode, the app on 跟随系统), named gallery-<theme>-NN-<page>.
+// Anything it cannot reach is noted in smoke.json and skipped.
+
+async function shoot(name) {
+  await sleep(1500);
+  screenshot(name);
+  report.notes.gallery.push(name);
+}
+
+async function clickLabel(names, within = "") {
+  return page((n, scope) => {
+    const root = scope ? document.querySelector(scope) : document;
+    const el = [...(root?.querySelectorAll("button, [role='button'], [role='tab'], a") ?? [])]
+      .find((b) => n.includes(b.getAttribute("aria-label")) || n.includes(b.textContent.trim()));
+    if (!el) return false;
+    el.click();
+    return true;
+  }, names, within);
+}
+
+async function relaunch() {
+  shell("am", "force-stop", PKG);
+  await sleep(1500);
+  shell("am", "start", "-W", "-n", `${PKG}/.MainActivity`);
+  await connect();
+  await sleep(2500);
+}
+
+async function galleryPass(theme, pride) {
+  shell("cmd", "uimode", "night", theme === "dark" ? "yes" : "no");
+  await relaunch();
+  const tag = (n, name) => `gallery-${theme}-${String(n).padStart(2, "0")}-${name}`;
+  let n = 1;
+  const attempt = async (name, fn) => {
+    try {
+      await fn();
+    } catch (error) {
+      report.notes.galleryMissed.push(`${theme} ${name}: ${error.message.slice(0, 200)}`);
+    }
+  };
+  await page(() => window.__smoke.navigate("/"));
+  // The five workspaces, by the tab bar.
+  const tabs = await page(() => [...(document.querySelector("nav.glass-bar")?.querySelectorAll("button") ?? [])].map((b) => b.textContent.trim()));
+  for (const [i, label] of tabs.entries()) {
+    await attempt(label, async () => {
+      await page((index) => document.querySelector("nav.glass-bar").querySelectorAll("button")[index].click(), i);
+      await shoot(tag(n++, label));
+    });
+  }
+  await page(() => document.querySelector("nav.glass-bar")?.querySelectorAll("button")[0]?.click());
+  await attempt("搜索", async () => {
+    if (!(await clickLabel(labels("nav.search")))) throw new Error("no search button");
+    await shoot(tag(n++, "搜索"));
+    await page(() => window.__smoke.escape());
+    await sleep(600);
+  });
+
+  await page((id) => window.__smoke.navigate(`/reader/${id}`), pride.id);
+  await waitFor(() => page(() => window.__smoke.pageText().length > 200), "the chapter text", 90_000);
+  await shoot(tag(n++, "阅读页"));
+  const panel = async (name, key) => attempt(name, async () => {
+    await clickLabel(labels("reader.showControls"));
+    await sleep(800);
+    if (!(await clickLabel(labels(key)))) throw new Error(`no ${key} button`);
+    await shoot(tag(n++, name));
+    await page(() => window.__smoke.escape());
+    await sleep(800);
+  });
+  await attempt("阅读页控件", async () => {
+    if (!(await clickLabel(labels("reader.showControls")))) throw new Error("no show-controls button");
+    await shoot(tag(n++, "阅读页控件"));
+    await page(() => window.__smoke.escape());
+    await sleep(800);
+  });
+  await panel("目录", "reader.chrome.contents");
+  await panel("排版", "reader.chrome.typography");
+  await panel("朗读", "reader.chrome.readAloud");
+  await attempt("查词", async () => {
+    const word = await page(() => {
+      for (const doc of window.__smoke.frames()) {
+        const frameRect = doc.defaultView.frameElement.getBoundingClientRect();
+        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const re = /\b[a-z]{6,}\b/g;
+          for (let m = re.exec(node.data); m; m = re.exec(node.data)) {
+            const range = doc.createRange();
+            range.setStart(node, m.index);
+            range.setEnd(node, m.index + m[0].length);
+            const rect = range.getClientRects()[0];
+            if (!rect || rect.width === 0) continue;
+            const x = frameRect.left + rect.left + rect.width / 2;
+            const y = frameRect.top + rect.top + rect.height / 2;
+            if (x > innerWidth * 0.2 && x < innerWidth * 0.8 && y > innerHeight * 0.3 && y < innerHeight * 0.6) return { x, y };
+          }
+        }
+      }
+      return null;
+    });
+    if (!word) throw new Error("no word on the page");
+    tapCss(word.x, word.y);
+    await sleep(3000);
+    await shoot(tag(n++, "查词"));
+    await page(() => window.__smoke.escape());
+    await sleep(800);
+  });
+
+  await page(() => window.__smoke.navigate("/"));
+  await sleep(1000);
+  for (const [name, destination] of [["设置", "root"], ["设置-通用", "general"], ["设置-阅读", "reading"]]) {
+    await attempt(name, async () => {
+      await page((d) => window.dispatchEvent(new CustomEvent("open-settings", { detail: d })), destination);
+      await waitFor(() => page(() => Boolean(document.querySelector('[role="dialog"]'))), "the settings", 10_000);
+      await shoot(tag(n++, name));
+      await page(() => window.__smoke.escape());
+      await sleep(400);
+      await page(() => window.__smoke.escape());
+      await sleep(600);
+    });
+  }
+}
+
+async function gallery() {
+  report.notes.gallery = [];
+  report.notes.galleryMissed = [];
+  try {
+    await connect();
+    const books = await page(() => window.__smoke.invoke("list_books", { limit: 50 }).then((list) => list.books));
+    const pride = books.find((b) => /pride/i.test(b.title));
+    if (!pride) throw new Error("no book to open");
+    await page(() => window.__smoke.invoke("set_setting", { key: "language", value: "zh" }).then(() => localStorage.setItem("lantern-language", "zh")));
+    for (const theme of ["light", "dark"]) await galleryPass(theme, pride);
+  } catch (error) {
+    report.notes.galleryMissed.push(`stopped: ${error.message.slice(0, 300)}`);
+  } finally {
+    try {
+      shell("cmd", "uimode", "night", "no");
+    } catch {
+      // the emulator is going away anyway
+    }
+  }
+  log(`gallery: ${report.notes.gallery.length} screenshots; missed: ${JSON.stringify(report.notes.galleryMissed)}`);
+}
+
 try {
   await run();
 } catch (error) {
@@ -389,6 +537,7 @@ try {
   log(`stopped: ${error.stack ?? error}`);
   screenshot("smoke-stopped");
 }
+await gallery();
 socket?.close();
 writeFileSync(join(OUT, "smoke.json"), JSON.stringify(report, null, 2));
 if (report.failures.length) {

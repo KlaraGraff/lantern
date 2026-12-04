@@ -146,10 +146,13 @@ jobs:
           for f in "$RUNNER_TEMP"/smoke/*.png; do
             [ -f "$f" ] || continue
             name=$(basename "$f" .png)
-            python3 - "$f" <<'PY' || cp "$f" "$f.jpg"
+            # The gallery is for people to look at: larger and sharper.
+            case "$name" in gallery-*) size="720 1600 82" ;; *) size="540 1200 75" ;; esac
+            python3 - "$f" $size <<'PY' || cp "$f" "$f.jpg"
           import sys
           from PIL import Image
-          im = Image.open(sys.argv[1]); im.thumbnail((540, 1200)); im.convert("RGB").save(sys.argv[1] + ".jpg", quality=75)
+          w, h, q = map(int, sys.argv[2:5])
+          im = Image.open(sys.argv[1]); im.thumbnail((w, h)); im.convert("RGB").save(sys.argv[1] + ".jpg", quality=q)
           PY
             echo "ANDROID-SCREENSHOT-BEGIN $name"
             base64 -w 4000 "$f.jpg"
