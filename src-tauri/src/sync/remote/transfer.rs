@@ -357,6 +357,18 @@ pub struct Transfer<S: RemoteStore> {
     /// Kept here so that the content folders need not be listed again for
     /// them (the library may still use a file when it is first reported).
     removed_here_pending: BTreeSet<String>,
+    /// Relay mode: the device named in each imported export's header
+    /// ([`Self::importer_of`]), by the version of the file it was read from.
+    importers: BTreeMap<String, (String, Option<Uuid>)>,
+}
+
+/// What a device's heartbeat and manifests say of its home.
+enum ManifestHome {
+    Home(Home),
+    /// A manifest is there but cannot be read now, or two disagree.
+    Unknown,
+    /// No heartbeat and no manifest anywhere: not a device (an import).
+    NoManifest,
 }
 
 impl<S: RemoteStore> Transfer<S> {
@@ -377,6 +389,7 @@ impl<S: RemoteStore> Transfer<S> {
             heartbeat_at: None,
             election: relay::Election::default(),
             removed_here_pending: BTreeSet::new(),
+            importers: BTreeMap::new(),
         }
     }
 
@@ -423,12 +436,14 @@ impl<S: RemoteStore> Transfer<S> {
     /// A heartbeat in the iCloud folder means iCloud; otherwise its manifests
     /// say: the one here, and the one on the drive when there is none here or
     /// the drive's changed since they were in step (a device that just joined
-    /// iCloud sends its new manifest up before iCloud brings it here). A
+    /// iCloud sends its new manifest up before iCloud brings it here). An
+    /// imported export (a derived id with no manifest anywhere) lives where
+    /// the device that imported it does, named in its snapshot's header. A
     /// device whose home cannot be told (a manifest evicted or unreadable,
     /// none anywhere, or the two disagreeing) is left out, and its files are
     /// left alone this pass.
     async fn homes(
-        &self,
+        &mut self,
         paths: &BTreeSet<String>,
         with_heartbeat: &BTreeSet<String>,
         local: &BTreeMap<String, (Classified, LocalStamp)>,
@@ -444,56 +459,132 @@ impl<S: RemoteStore> Transfer<S> {
             .collect();
         let mut homes = BTreeMap::new();
         for id in peers {
-            if with_heartbeat.contains(&id.to_string()) {
-                homes.insert(id, Home::Icloud);
-                continue;
-            }
-            let manifest = format!("devices/{id}.json");
-            if evicted.contains(&manifest) {
-                continue;
-            }
-            let here = match local.contains_key(&manifest) {
-                true => match read_device_file(&self.config.data_dir.join(&manifest), FileKind::Manifest)?
-                    .and_then(|(bytes, _)| relay::home_from_manifest(&bytes))
-                {
-                    Some(home) => Some(home),
-                    None => continue,
-                },
-                false => None,
-            };
-            let drive_changed = remote.get(&manifest).filter(|(_, entry)| {
-                here.is_none()
-                    || self.state.state.synced.get(&manifest).map(|s| s.remote.as_str()) != Some(entry.fingerprint().as_str())
-            });
-            let there = match drive_changed {
-                Some((_, entry)) => {
-                    let mut sink = MemorySink::default();
-                    let fingerprint = entry.fingerprint();
-                    match self
-                        .store
-                        .get(&manifest, 0, Some(&fingerprint), FileKind::Manifest.max_bytes(), &mut sink)
-                        .await
-                    {
-                        Ok(_) => match relay::home_from_manifest(&sink.bytes) {
-                            Some(home) => Some(home),
-                            None => continue,
-                        },
-                        Err(RemoteError::NotFound | RemoteError::Precondition(_) | RemoteError::TooLarge { .. }) => continue,
-                        Err(error) => return Err(error),
+            let home = match self.manifest_home(id, with_heartbeat, local, evicted, remote).await? {
+                ManifestHome::Home(home) => Some(home),
+                ManifestHome::Unknown => None,
+                ManifestHome::NoManifest => match self.importer_of(id, local, evicted, remote).await? {
+                    // An import this device made is its own file
+                    // (`also_owned`); one it no longer claims is left alone.
+                    Some(importer) if importer != self.config.device_uuid => {
+                        match self.manifest_home(importer, with_heartbeat, local, evicted, remote).await? {
+                            ManifestHome::Home(home) => Some(home),
+                            ManifestHome::Unknown | ManifestHome::NoManifest => None,
+                        }
                     }
-                }
-                None => None,
-            };
-            let home = match (here, there) {
-                (Some(a), Some(b)) if a != b => None,
-                (Some(home), _) | (None, Some(home)) => Some(home),
-                (None, None) => None,
+                    _ => None,
+                },
             };
             if let Some(home) = home {
                 homes.insert(id, home);
             }
         }
         Ok(homes)
+    }
+
+    /// The home of device `id` by its heartbeat or manifests ([`Self::homes`]).
+    async fn manifest_home(
+        &self,
+        id: Uuid,
+        with_heartbeat: &BTreeSet<String>,
+        local: &BTreeMap<String, (Classified, LocalStamp)>,
+        evicted: &BTreeSet<String>,
+        remote: &BTreeMap<String, (Classified, RemoteEntry)>,
+    ) -> RemoteResult<ManifestHome> {
+        if with_heartbeat.contains(&id.to_string()) {
+            return Ok(ManifestHome::Home(Home::Icloud));
+        }
+        let manifest = format!("devices/{id}.json");
+        if evicted.contains(&manifest) {
+            return Ok(ManifestHome::Unknown);
+        }
+        let here = match local.contains_key(&manifest) {
+            true => match read_device_file(&self.config.data_dir.join(&manifest), FileKind::Manifest)?
+                .and_then(|(bytes, _)| relay::home_from_manifest(&bytes))
+            {
+                Some(home) => Some(home),
+                None => return Ok(ManifestHome::Unknown),
+            },
+            false => None,
+        };
+        let drive_changed = remote.get(&manifest).filter(|(_, entry)| {
+            here.is_none()
+                || self.state.state.synced.get(&manifest).map(|s| s.remote.as_str()) != Some(entry.fingerprint().as_str())
+        });
+        let there = match drive_changed {
+            Some((_, entry)) => {
+                let mut sink = MemorySink::default();
+                let fingerprint = entry.fingerprint();
+                match self
+                    .store
+                    .get(&manifest, 0, Some(&fingerprint), FileKind::Manifest.max_bytes(), &mut sink)
+                    .await
+                {
+                    Ok(_) => match relay::home_from_manifest(&sink.bytes) {
+                        Some(home) => Some(home),
+                        None => return Ok(ManifestHome::Unknown),
+                    },
+                    Err(RemoteError::NotFound | RemoteError::Precondition(_) | RemoteError::TooLarge { .. }) => {
+                        return Ok(ManifestHome::Unknown)
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            None => None,
+        };
+        Ok(match (here, there) {
+            (Some(a), Some(b)) if a != b => ManifestHome::Unknown,
+            (Some(home), _) | (None, Some(home)) => ManifestHome::Home(home),
+            (None, None) if local.contains_key(&manifest) || remote.contains_key(&manifest) => ManifestHome::Unknown,
+            (None, None) => ManifestHome::NoManifest,
+        })
+    }
+
+    /// The device that imported the export published under `id`, from the
+    /// header of `logs/<id>.snapshot.json` (`sync::transfer::import`): the
+    /// copy here, else the drive's. Read once per version of the file.
+    async fn importer_of(
+        &mut self,
+        id: Uuid,
+        local: &BTreeMap<String, (Classified, LocalStamp)>,
+        evicted: &BTreeSet<String>,
+        remote: &BTreeMap<String, (Classified, RemoteEntry)>,
+    ) -> RemoteResult<Option<Uuid>> {
+        let rel = format!("logs/{id}.snapshot.json");
+        if evicted.contains(&rel) {
+            return Ok(None);
+        }
+        let version = match (local.get(&rel), remote.get(&rel)) {
+            (Some((_, stamp)), _) => format!("local:{}:{}", stamp.size, stamp.mtime_ns),
+            (None, Some((_, entry))) => format!("remote:{}", entry.fingerprint()),
+            (None, None) => return Ok(None),
+        };
+        if let Some((seen, importer)) = self.importers.get(&rel) {
+            if *seen == version {
+                return Ok(*importer);
+            }
+        }
+        let bytes = match (local.contains_key(&rel), remote.get(&rel)) {
+            (true, _) => read_device_file(&self.config.data_dir.join(&rel), FileKind::Snapshot)?.map(|(bytes, _)| bytes),
+            (false, Some((_, entry))) => {
+                let mut sink = MemorySink::default();
+                let fingerprint = entry.fingerprint();
+                match self
+                    .store
+                    .get(&rel, 0, Some(&fingerprint), FileKind::Snapshot.max_bytes(), &mut sink)
+                    .await
+                {
+                    Ok(_) => Some(sink.bytes),
+                    // Changed or gone since the listing: asked again next pass.
+                    Err(RemoteError::NotFound | RemoteError::Precondition(_)) => return Ok(None),
+                    Err(RemoteError::TooLarge { .. }) => None,
+                    Err(error) => return Err(error),
+                }
+            }
+            (false, None) => None,
+        };
+        let importer = bytes.as_deref().and_then(relay::importer_from_snapshot);
+        self.importers.insert(rel, (version, importer));
+        Ok(importer)
     }
 
     pub fn config(&self) -> &TransferConfig {

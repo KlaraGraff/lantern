@@ -1893,3 +1893,84 @@ async fn review271_a_record_unreadable_at_launch_does_not_overwrite_the_newest_i
         "the drive's older import was downloaded over the newer one"
     );
 }
+
+/// An export imported as a peer has no manifest, only a derived id: the
+/// relay carries it the way the device that imported it syncs, named in its
+/// header (review of #269).
+fn import_snapshot(importer: Option<&str>, id: &str) -> String {
+    let by = importer.map(|i| format!(r#","imported_by":"{i}""#)).unwrap_or_default();
+    format!(r#"{{"v":1,"device":"{IMPORTED}","id":"{id}","generated_at":5{by},"state":{{}}}}"#)
+}
+
+const IMPORTED: &str = "eeeeeeee-0000-4000-8000-00000000000e";
+
+#[tokio::test]
+async fn an_import_made_on_an_icloud_device_goes_up() {
+    let server = DavServer::start().await;
+    let mut mac = Device::relay(&server, MAC, "macos");
+    let rel = format!("logs/{IMPORTED}.snapshot.json");
+    mac.write(&format!("devices/{PHONE}.json"), manifest_json("ios", "icloud", 5).as_bytes());
+    mac.write(&rel, import_snapshot(Some(PHONE), "01A").as_bytes());
+    let report = mac.transfer.run_pass().await.unwrap();
+    assert_eq!(server.file(&remote(&rel)).unwrap(), import_snapshot(Some(PHONE), "01A").as_bytes(), "{report:?}");
+
+    // A newer import from the same source replaces it; the drive's copy
+    // never comes down over the importer's.
+    mac.write(&rel, import_snapshot(Some(PHONE), "01B").as_bytes());
+    mac.transfer.run_pass().await.unwrap();
+    assert_eq!(server.file(&remote(&rel)).unwrap(), import_snapshot(Some(PHONE), "01B").as_bytes());
+    server.put_file(&remote(&rel), import_snapshot(Some(PHONE), "01C").as_bytes());
+    mac.transfer.run_pass().await.unwrap();
+    assert_eq!(mac.read(&rel).unwrap(), import_snapshot(Some(PHONE), "01B").as_bytes());
+}
+
+#[tokio::test]
+async fn an_import_made_on_a_drive_device_comes_down() {
+    let server = DavServer::start().await;
+    let mut mac = Device::relay(&server, MAC, "macos");
+    let rel = format!("logs/{IMPORTED}.snapshot.json");
+    server.put_file(&remote(&format!("devices/{PHONE}.json")), manifest_json("windows", "webdav", 5).as_bytes());
+    server.put_file(&remote(&rel), import_snapshot(Some(PHONE), "01A").as_bytes());
+    let report = mac.transfer.run_pass().await.unwrap();
+    assert_eq!(mac.read(&rel).unwrap(), import_snapshot(Some(PHONE), "01A").as_bytes(), "{report:?}");
+
+    server.put_file(&remote(&rel), import_snapshot(Some(PHONE), "01B").as_bytes());
+    mac.transfer.run_pass().await.unwrap();
+    assert_eq!(mac.read(&rel).unwrap(), import_snapshot(Some(PHONE), "01B").as_bytes());
+    // Never up from the iCloud folder.
+    mac.write(&rel, import_snapshot(Some(PHONE), "01C").as_bytes());
+    mac.transfer.run_pass().await.unwrap();
+    assert_eq!(server.file(&remote(&rel)).unwrap(), import_snapshot(Some(PHONE), "01B").as_bytes());
+}
+
+#[tokio::test]
+async fn an_import_made_on_a_standby_relay_goes_up() {
+    let server = DavServer::start().await;
+    let mut mac = Device::relay(&server, MAC, "macos");
+    let now = chrono::Utc::now().timestamp_millis();
+    relay::write_heartbeat(
+        &mac.data,
+        &relay::RelayCandidate { device_uuid: PHONE.into(), name: "iPhone".into(), platform: "ios".into(), last_seen: now, active: false },
+    )
+    .unwrap();
+    let rel = format!("logs/{IMPORTED}.snapshot.json");
+    mac.write(&rel, import_snapshot(Some(PHONE), "01A").as_bytes());
+    let report = mac.transfer.run_pass().await.unwrap();
+    assert_eq!(server.file(&remote(&rel)).unwrap(), import_snapshot(Some(PHONE), "01A").as_bytes(), "{report:?}");
+}
+
+/// No header (an older build), or an importer nobody can place: left alone
+/// on both sides.
+#[tokio::test]
+async fn an_import_whose_importer_is_unknown_is_left_alone() {
+    let server = DavServer::start().await;
+    let mut mac = Device::relay(&server, MAC, "macos");
+    let here = format!("logs/{IMPORTED}.snapshot.json");
+    mac.write(&here, import_snapshot(None, "01A").as_bytes());
+    let other = "ffffffff-0000-4000-8000-00000000000f";
+    let there = format!("logs/{other}.snapshot.json");
+    server.put_file(&remote(&there), import_snapshot(Some(B), "01A").as_bytes());
+    let report = mac.transfer.run_pass().await.unwrap();
+    assert!(server.file(&remote(&here)).is_none(), "{report:?}");
+    assert!(mac.read(&there).is_none(), "{report:?}");
+}

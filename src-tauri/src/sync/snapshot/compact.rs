@@ -26,6 +26,12 @@ pub(crate) struct StampedSnapshot<'a> {
     device: &'a str,
     id: &'a str,
     generated_at: i64,
+    /// Set only on an export imported as a peer ([`Snapshot::write_import_atomic`]).
+    /// Information for a relay, never read by the merge. This struct is not in
+    /// `compat_fingerprint` (only `snapshot/rows.rs` is): a header field that
+    /// older readers must not skip needs a `sync::compat` entry by hand.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    imported_by: Option<&'a str>,
     truncated_before: &'a Option<String>,
     state: &'a super::rows::SnapshotState,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -62,6 +68,23 @@ impl Snapshot {
         }
     }
 
+    /// [`Self::write_atomic`] for an export imported as a peer
+    /// (`sync::transfer`): the header also says which device imported it
+    /// (`imported_by`). A device relaying between iCloud and a cloud drive
+    /// goes by it to tell which side the file lives on, as the derived id has
+    /// no manifest. Header only: nothing in the merge reads it, and readers
+    /// ignore keys they do not know.
+    pub fn write_import_atomic(&self, path: &Path, importer: &str) -> AppResult<()> {
+        let mut stamped = self.stamped();
+        stamped.imported_by = Some(importer);
+        let bytes = serde_json::to_vec(&stamped)
+            .map_err(|e| AppError::Other(format!("snapshot serialize: {e}")))?;
+        if bytes.len() as u64 > MAX_SNAPSHOT_BYTES {
+            return Err(snapshot_too_large(bytes.len() as u64, MAX_SNAPSHOT_BYTES));
+        }
+        write_bytes_atomic(path, &bytes)
+    }
+
     /// The serialised snapshot, or `Err(len)` when it is over `max_bytes`.
     pub(crate) fn encode_capped(&self, max_bytes: u64) -> AppResult<Result<Vec<u8>, u64>> {
         let bytes = serde_json::to_vec(&self.stamped())
@@ -81,6 +104,7 @@ impl Snapshot {
             device: &self.device,
             id: &self.id,
             generated_at: self.generated_at,
+            imported_by: None,
             truncated_before: &self.truncated_before,
             state: &self.state,
             min_reader: (req.min_reader != req.v).then_some(req.min_reader),
