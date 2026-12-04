@@ -55,7 +55,14 @@ Backend
   Going to the back runs a pass at once (the runner already does that on
   `set_foreground(false)`); on iOS it is wrapped in a UIKit background task
   (`beginBackgroundTaskWithName:expirationHandler:`), ended when the pass reports or after
-  25 s, so the last edits leave the phone before it is suspended.
+  25 s, so the last edits leave the phone before it is suspended. On iOS the backend starts
+  it from UIKit's `UIApplicationDidEnterBackgroundNotification` (the page may already be
+  frozen when `visibilitychange` would fire); each task carries a generation so a stale
+  25 s timer cannot end a later one; a failed pass ends it too. A hidden desktop window
+  keeps polling every 5 minutes.
+- If the drive fails to turn on after the device left iCloud, iCloud is turned back on.
+- A device whose iCloud manifest says it moved is not "the same sync" for import
+  (`peers::is_active_peer`), so its export can be imported on the devices it left.
 
 Frontend
 - `platform.syncChannels`: `["icloud", "webdav"]` on macOS and iOS, `["webdav"]` on

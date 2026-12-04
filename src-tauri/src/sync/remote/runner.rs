@@ -6,7 +6,9 @@
 //!   ([`RemoteSyncHandle::local_changed`], called by the outbox flush), so a
 //!   burst of writes goes up as one pass;
 //! - at once when the app comes to the front, when it is about to go to the
-//!   back (a last flush), and when the user presses "sync now".
+//!   back (a last flush), and when the user presses "sync now";
+//! - in the back, every [`RunnerConfig::background_poll`] when set (desktop,
+//!   where a hidden window keeps running; a phone is suspended anyway).
 //!
 //! After a failure it waits [`RunnerConfig::failure_backoff`] doubled per
 //! failure in a row, up to [`RunnerConfig::failure_backoff_max`], or longer
@@ -29,6 +31,9 @@ use super::transfer::{PassReport, Transfer};
 #[derive(Debug, Clone)]
 pub struct RunnerConfig {
     pub foreground_poll: Duration,
+    /// Poll while in the back too, this often. `None`: only on local
+    /// changes.
+    pub background_poll: Option<Duration>,
     pub local_debounce: Duration,
     pub failure_backoff: Duration,
     pub failure_backoff_max: Duration,
@@ -38,6 +43,7 @@ impl Default for RunnerConfig {
     fn default() -> Self {
         RunnerConfig {
             foreground_poll: Duration::from_secs(60),
+            background_poll: None,
             local_debounce: Duration::from_secs(8),
             failure_backoff: Duration::from_secs(15),
             failure_backoff_max: Duration::from_secs(10 * 60),
@@ -74,8 +80,9 @@ pub struct RemoteStatus {
     pub last_bytes_down: u64,
 }
 
-/// Called after every pass that finished.
-pub type AfterPass = Arc<dyn Fn(&PassReport) + Send + Sync>;
+/// Called after every pass that finished: with its report, or `None` when it
+/// failed.
+pub type AfterPass = Arc<dyn Fn(Option<&PassReport>) + Send + Sync>;
 
 enum Command {
     LocalChanged,
@@ -337,10 +344,12 @@ async fn run<S: RemoteStore>(
                             s.last_bytes_down = report.bytes_down;
                         });
                         if let Some(callback) = &after_pass {
-                            callback(&report);
+                            callback(Some(&report));
                         }
                         if foreground {
                             due = Some(now + config.foreground_poll);
+                        } else if let Some(poll) = config.background_poll {
+                            due = Some(now + poll);
                         }
                     }
                     Err(error) => {
@@ -363,6 +372,9 @@ async fn run<S: RemoteStore>(
                         });
                         not_before = Some(now + wait);
                         due = not_before;
+                        if let Some(callback) = &after_pass {
+                            callback(None);
+                        }
                     }
                 }
             }

@@ -7,8 +7,12 @@
 //! for the usual ~30 seconds to finish the pass the runner starts on going to
 //! the back (`docs/impls/sync-channel-switches.md`).
 //!
+//! The task starts from UIKit's own "entered the background" notification
+//! ([`on_enter_background`]): the web page's `visibilitychange` may come too
+//! late, once the page is already frozen.
+//!
 //! Elsewhere the app keeps running in the background, so [`begin`] hands back
-//! a task that does nothing.
+//! a task that does nothing and [`on_enter_background`] never calls back.
 
 /// A background task to end once the work is done. Ending twice, or after the
 /// system ended it, is harmless.
@@ -35,6 +39,16 @@ pub fn begin(name: &str) -> BackgroundTask {
         let _ = name;
         BackgroundTask {}
     }
+}
+
+/// Call `callback` on the main thread each time the app enters the
+/// background (`UIApplicationDidEnterBackgroundNotification`), for as long as
+/// the app runs. iOS only; elsewhere it is never called.
+pub fn on_enter_background(callback: impl Fn() + 'static) {
+    #[cfg(target_os = "ios")]
+    ios::observe("UIApplicationDidEnterBackgroundNotification", callback);
+    #[cfg(not(target_os = "ios"))]
+    let _ = callback;
 }
 
 #[cfg(target_os = "ios")]
@@ -74,6 +88,32 @@ mod ios {
         }
     }
 
+    /// `-[NSNotificationCenter addObserverForName:object:queue:usingBlock:]`
+    /// on the default center, any sender, delivered on the posting thread
+    /// (UIKit posts this one on the main thread).
+    pub(super) fn observe(name: &str, callback: impl Fn() + 'static) {
+        let Some(class) = AnyClass::get(c"NSNotificationCenter") else {
+            return;
+        };
+        // SAFETY: `+defaultCenter` takes no arguments and returns the
+        // process-wide center, which is never deallocated.
+        let center: *mut AnyObject = unsafe { msg_send![class, defaultCenter] };
+        // SAFETY: non-null checked; the singleton lives as long as the app.
+        let Some(center) = (unsafe { center.as_ref() }) else {
+            return;
+        };
+        let block: RcBlock<dyn Fn(*mut AnyObject)> = RcBlock::new(move |_note: *mut AnyObject| callback());
+        let name = NSString::from_str(name);
+        let nobody: *mut AnyObject = std::ptr::null_mut();
+        // SAFETY: a name string, nil object and queue, and a block taking
+        // the NSNotification, as the method expects. The center copies the
+        // block and keeps the registration (and the observer it returns)
+        // until it is removed, which it never is.
+        let _observer: *mut AnyObject = unsafe {
+            msg_send![center, addObserverForName: &*name, object: nobody, queue: nobody, usingBlock: &*block]
+        };
+    }
+
     pub(super) fn begin(name: &str) -> Arc<AtomicUsize> {
         let id = Arc::new(AtomicUsize::new(INVALID));
         let Some(app) = shared_application() else {
@@ -90,11 +130,8 @@ mod ios {
         let task: usize = unsafe {
             msg_send![app, beginBackgroundTaskWithName: &*name, expirationHandler: &*handler]
         };
-        // The expiry handler may in principle already have run (it found
-        // INVALID and did nothing); then this task would never end. Storing
-        // first and checking after is not possible because the id comes from
-        // this call, so accept the tiny window: UIKit gives at least several
-        // seconds before expiry.
+        // The expiry handler runs on the main thread, as does this (from the
+        // notification), so it cannot run before the id is stored.
         id.store(task, Ordering::SeqCst);
         id
     }
@@ -106,5 +143,6 @@ mod tests {
     fn ending_a_task_off_ios_is_a_no_op() {
         let task = super::begin("test");
         task.end();
+        super::on_enter_background(|| panic!("never called off iOS"));
     }
 }

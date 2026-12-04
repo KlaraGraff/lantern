@@ -128,7 +128,7 @@ function applyTheme(theme: string) {
 export default function App() {
   useAppZoom();
   // Only the main window: one report per app, not one per open window.
-  useRemoteSyncLifecycle(isMainWindow && platform.syncChannels.includes("webdav"));
+  useRemoteSyncLifecycle(isMainWindow && platform.syncChannels.includes("webdav"), platform.isIOS);
 
   useEffect(() => {
     // The main window starts hidden. Reveal it before any potentially slow

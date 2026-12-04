@@ -8,15 +8,21 @@ import { invoke } from "@tauri-apps/api/core";
  * until that pass is done (docs/impls/sync-channel-switches.md). Coming back
  * runs a pass too, to pick up what other devices did meanwhile.
  *
+ * `nativeBackground`: the backend hears about going to the back from the OS
+ * itself (iOS, where the page may already be frozen by the time this event
+ * would fire), so only coming back is sent from here.
+ *
  * Harmless where the drive is not in use: the command does nothing then.
  */
-export function useRemoteSyncLifecycle(enabled: boolean) {
+export function useRemoteSyncLifecycle(enabled: boolean, nativeBackground: boolean) {
   useEffect(() => {
     if (!enabled || typeof document === "undefined") return;
     const onChange = () => {
-      invoke("remote_sync_set_foreground", { foreground: document.visibilityState === "visible" }).catch(() => {});
+      const foreground = document.visibilityState === "visible";
+      if (!foreground && nativeBackground) return;
+      invoke("remote_sync_set_foreground", { foreground }).catch(() => {});
     };
     document.addEventListener("visibilitychange", onChange);
     return () => document.removeEventListener("visibilitychange", onChange);
-  }, [enabled]);
+  }, [enabled, nativeBackground]);
 }

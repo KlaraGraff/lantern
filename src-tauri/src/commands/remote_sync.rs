@@ -63,9 +63,17 @@ pub struct RemoteAccount {
 #[derive(Default)]
 pub struct RemoteSyncState {
     handle: Mutex<Option<RemoteSyncHandle>>,
-    /// Held while a pass started on going to the back finishes (iOS), with
-    /// the number of finished passes that means it has.
-    background_task: Mutex<Option<(crate::platform::background_task::BackgroundTask, u64)>>,
+    /// Held while a pass started on going to the back finishes (iOS).
+    background_task: Mutex<Option<HeldTask>>,
+    /// Numbers each background task, so that a timer ends only its own.
+    background_generation: std::sync::atomic::AtomicU64,
+}
+
+struct HeldTask {
+    task: crate::platform::background_task::BackgroundTask,
+    /// Finished passes that mean the pass it waits for has run.
+    needed: u64,
+    generation: u64,
 }
 
 impl RemoteSyncState {
@@ -170,12 +178,19 @@ pub fn start(app: &AppHandle) -> AppResult<()> {
     let transfer = Transfer::new(store, config);
     let after_pass = {
         let app = app.clone();
-        Arc::new(move |report: &PassReport| after_pass(&app, report)) as runner::AfterPass
+        Arc::new(move |report: Option<&PassReport>| after_pass(&app, report)) as runner::AfterPass
+    };
+    let runner_config = RunnerConfig {
+        // A hidden desktop window keeps running: keep fetching other
+        // devices' changes, less often. A phone is suspended in the back.
+        background_poll: (!matches!(crate::sync::peers::current_platform(), "ios" | "android"))
+            .then_some(std::time::Duration::from_secs(5 * 60)),
+        ..RunnerConfig::default()
     };
     let handle = runner::spawn(
         tauri::async_runtime::handle().inner(),
         transfer,
-        RunnerConfig::default(),
+        runner_config,
         Some(after_pass),
     );
     let state = app.state::<RemoteSyncState>();
@@ -199,7 +214,13 @@ fn stop(app: &AppHandle) {
     }
 }
 
-fn after_pass(app: &AppHandle, report: &PassReport) {
+fn after_pass(app: &AppHandle, report: Option<&PassReport>) {
+    let Some(report) = report else {
+        // A failed pass still ends a background task waiting for it.
+        let _ = app.emit(STATUS_EVENT, ());
+        end_background_task_if_done(app);
+        return;
+    };
     // Files removed from the drive: a local copy goes only once nothing in
     // the library uses it (the book's deletion has replayed here). Until then
     // it stays, as the transfer never deletes a local file.
@@ -333,10 +354,7 @@ pub async fn remote_sync_enable(
     password: String,
     leave_icloud: Option<bool>,
     local: State<'_, LocalDir>,
-    db: State<'_, Db>,
     device: State<'_, DeviceIdentity>,
-    secrets: State<'_, Secrets>,
-    sync_writer: State<'_, SyncWriter>,
     sync_state: State<'_, SyncState>,
 ) -> AppResult<()> {
     let leave_icloud = enable_leaves_icloud(
@@ -364,34 +382,61 @@ pub async fn remote_sync_enable(
         log::info!("remote sync: left iCloud for the cloud drive");
     }
 
-    // A record from an earlier account or session describes another state
-    // of the drive: start from none (wiring convention: before data_dir).
-    let _ = fs::remove_file(state_path(&local.0));
-    secrets.set(PASSWORD_KEY, &password)?;
-    write_account(&local.0, &account)?;
-    let local_dir = local.0.clone();
-    let enabled = {
-        let _transition = sync_writer.begin_transition()?;
-        let dir = migration::set_webdav_dir(&local_dir)?;
-        super::sync::enable_in_folder(
-            &app,
-            &local_dir,
-            &db,
-            &device,
-            &sync_writer,
-            &sync_state,
-            dir,
-            |_| Ok(()),
-        )
-    };
-    if let Err(e) = enabled {
-        let _ = secrets.delete(PASSWORD_KEY);
-        let _ = fs::remove_file(account_path(&local_dir));
+    if let Err(e) = enable_drive_only(&app, &account, &password) {
+        if leave_icloud {
+            // This device left iCloud a moment ago: put it back rather than
+            // leave it syncing nowhere (with a note in iCloud saying it moved).
+            // Turning iCloud on rewrites its manifest without the note.
+            match super::sync::sync_enable(
+                app.clone(),
+                app.state(),
+                app.state(),
+                app.state(),
+                app.state(),
+                app.state(),
+            ) {
+                Ok(()) => log::warn!("remote sync: the drive did not turn on; back on iCloud: {e}"),
+                Err(back) => log::error!("remote sync: the drive did not turn on ({e}), nor iCloud again ({back})"),
+            }
+        }
         return Err(e);
     }
     start(&app)?;
     let _ = app.emit(STATUS_EVENT, ());
     Ok(())
+}
+
+/// Save the account and turn sync on in the cloud-drive folder. On failure
+/// the account is forgotten again and sync stays off.
+fn enable_drive_only(app: &AppHandle, account: &RemoteAccount, password: &str) -> AppResult<()> {
+    let local_dir = app.state::<LocalDir>().0.clone();
+    let secrets = app.state::<Secrets>();
+    let sync_writer = app.state::<SyncWriter>();
+    // A record from an earlier account or session describes another state
+    // of the drive: start from none (wiring convention: before data_dir).
+    let _ = fs::remove_file(state_path(&local_dir));
+    let enabled = (|| {
+        secrets.set(PASSWORD_KEY, password)?;
+        write_account(&local_dir, account)?;
+        let _transition = sync_writer.begin_transition()?;
+        let dir = migration::set_webdav_dir(&local_dir)?;
+        super::sync::enable_in_folder(
+            app,
+            &local_dir,
+            &app.state::<Db>(),
+            &app.state::<DeviceIdentity>(),
+            &sync_writer,
+            &app.state::<SyncState>(),
+            dir,
+            |_| Ok(()),
+        )
+        .map(|_| ())
+    })();
+    if enabled.is_err() {
+        let _ = secrets.delete(PASSWORD_KEY);
+        let _ = fs::remove_file(account_path(&local_dir));
+    }
+    enabled
 }
 
 /// Whether turning the drive on first leaves iCloud, or is refused because
@@ -461,21 +506,25 @@ pub fn remote_sync_set_foreground(app: AppHandle, foreground: bool) {
         state.background_task.lock().unwrap_or_else(|e| e.into_inner()).take()
     } else {
         let task = crate::platform::background_task::begin("Lantern cloud-drive sync");
+        let generation = state
+            .background_generation
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1;
         let previous = state
             .background_task
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .replace((task, started + 1));
+            .replace(HeldTask { task, needed: started + 1, generation });
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(BACKGROUND_GRACE).await;
-            end_background_task(&app);
+            end_background_task(&app, generation);
         });
         previous
     };
     state.with(|h| h.set_foreground(foreground));
-    if let Some((task, _)) = previous {
-        task.end();
+    if let Some(held) = previous {
+        held.task.end();
     }
 }
 
@@ -483,10 +532,15 @@ pub fn remote_sync_set_foreground(app: AppHandle, foreground: bool) {
 /// about 30 seconds; ending first keeps the app from being killed.
 const BACKGROUND_GRACE: std::time::Duration = std::time::Duration::from_secs(25);
 
-fn end_background_task(app: &AppHandle) {
-    let task = app.state::<RemoteSyncState>().background_task.lock().unwrap_or_else(|e| e.into_inner()).take();
-    if let Some((task, _)) = task {
-        task.end();
+/// The grace period of background task `generation` ran out. A later task
+/// (the app came back and went to the back again) keeps its own time.
+fn end_background_task(app: &AppHandle, generation: u64) {
+    let state = app.state::<RemoteSyncState>();
+    let mut slot = state.background_task.lock().unwrap_or_else(|e| e.into_inner());
+    if slot.as_ref().is_some_and(|held| held.generation == generation) {
+        if let Some(held) = slot.take() {
+            held.task.end();
+        }
     }
 }
 
@@ -498,9 +552,9 @@ fn end_background_task_if_done(app: &AppHandle) {
         return;
     };
     let mut slot = state.background_task.lock().unwrap_or_else(|e| e.into_inner());
-    if slot.as_ref().is_some_and(|(_, needed)| finished >= *needed) {
-        if let Some((task, _)) = slot.take() {
-            task.end();
+    if slot.as_ref().is_some_and(|held| finished >= held.needed) {
+        if let Some(held) = slot.take() {
+            held.task.end();
         }
     }
 }

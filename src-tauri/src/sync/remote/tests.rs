@@ -985,11 +985,16 @@ async fn the_runner_paces_passes_and_backs_off_after_failures() {
         a.transfer,
         RunnerConfig {
             foreground_poll: Duration::from_secs(3600),
+            background_poll: None,
             local_debounce: Duration::from_millis(50),
             failure_backoff: Duration::from_millis(100),
             failure_backoff_max: Duration::from_millis(400),
         },
-        Some(Arc::new(move |_| *counter.lock().unwrap() += 1)),
+        Some(Arc::new(move |report: Option<&_>| {
+            if report.is_some() {
+                *counter.lock().unwrap() += 1;
+            }
+        })),
     );
     let wait_for = |want: usize| {
         let passes = passes.clone();

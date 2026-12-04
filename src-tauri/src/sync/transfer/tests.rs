@@ -1229,3 +1229,20 @@ fn merged_size_check_memory_near_the_cap() {
         );
     }
 }
+
+/// Review of #263: a device that moved from iCloud to the cloud drive leaves
+/// its manifest behind as a `moved_to` note. It no longer syncs with the
+/// devices still on iCloud, so its export file is exactly how they catch up
+/// in phase 1, and must not be refused as "same sync group".
+#[test]
+fn review_263_export_from_a_device_that_moved_to_the_drive_is_importable() {
+    let w = world();
+    let icloud = w.dir("icloud");
+    let mac = synced(A, &icloud, w.dir("mac"));
+    let iphone = synced(A2, &icloud, w.dir("iphone"));
+    iphone.write(1_000, book("p1", None));
+    let export = iphone.export_to(&w.dir("out"), true);
+    // The iPhone leaves iCloud for the drive (`disable_current(.., Some("webdav"))`).
+    peers::write_moved_manifest(&icloud, A2, "iPhone", "ios", "4.1.0", 2_000, "webdav").unwrap();
+    assert_eq!(inspect(&mac.target(), &export).unwrap().block, None);
+}

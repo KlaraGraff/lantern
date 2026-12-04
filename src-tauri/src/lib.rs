@@ -646,6 +646,14 @@ pub fn run() {
             app.manage(SyncState::new(None, None));
             app.manage(commands::transfer::PendingImport::default());
             app.manage(commands::remote_sync::RemoteSyncState::default());
+            // iOS: the last cloud-drive pass starts from UIKit's own notice
+            // that the app went to the back, before the page is frozen.
+            {
+                let handle = app.handle().clone();
+                platform::background_task::on_enter_background(move || {
+                    commands::remote_sync::remote_sync_set_foreground(handle.clone(), false);
+                });
+            }
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             app.manage(ocr_manager);
             #[cfg(not(any(target_os = "ios", target_os = "android")))]

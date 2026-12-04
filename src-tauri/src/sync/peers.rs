@@ -157,6 +157,22 @@ fn write_manifest(
     Ok(())
 }
 
+/// Whether `device_uuid` is a member of this sync folder: its manifest is
+/// here (or evicted by iCloud, which counts) and is not a note that the
+/// device moved to another channel. A moved device no longer syncs with this
+/// folder, so its export file is how the devices left here catch up.
+pub fn is_active_peer(shared_dir: &Path, device_uuid: &str) -> bool {
+    let path = manifest_path(shared_dir, device_uuid);
+    if !crate::icloud::exists_or_placeholder(&path) {
+        return false;
+    }
+    match fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice::<Peer>(&bytes).map_or(true, |peer| peer.moved_to.is_none()),
+        // Evicted or unreadable: assume it is still here.
+        Err(_) => true,
+    }
+}
+
 /// Delete this device's manifest from `<shared>/devices/`. Safe no-op
 /// when the file is already gone. Used by `sync_revert_to_legacy` so
 /// other peers stop seeing this device after a clean revert.
