@@ -81,6 +81,8 @@ while [ -z "$STATUS" ]; do
   kill -0 "$APP_PID" 2>/dev/null || { STATUS=EXITED; break; }
   if [ -f "$LOG" ]; then
     TOTAL=$(wc -l <"$LOG" | tr -d ' ')
+    # The app rotates its log at 10 MB: a shorter file is a new one, read from its top.
+    [ "$TOTAL" -lt "$SEEN" ] && SEEN=0
     if [ "$TOTAL" -gt "$SEEN" ]; then
       while IFS= read -r line; do
         message=${line#*webview fallback \[e2e-weave\]: }
