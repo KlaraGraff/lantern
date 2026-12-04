@@ -26,16 +26,17 @@ GitHub; the first good probe brings them back. Nobody has to flip a variable.
 With no probe on record yet, the variable alone decides.
 
 The checks that open a window (`e2e-pages`, `e2e-images`, `e2e-dock-morph`,
-`e2e-pregloss`, `e2e-weave`, `e2e-window-chrome`, `e2e-ios-sim`) read a second
-variable, `MAC_RUNNER_WINDOWS`, instead of `MAC_RUNNER`. They are not reliable
-on the Mac yet. In the Mac CI account, which is a background login session, the
+`e2e-pregloss`, `e2e-weave`, `e2e-window-chrome`, `e2e-ios-sim`) always go to
+GitHub's Mac for now: their `route` job is given `want: hosted`. They are not
+reliable on the Mac yet. In the Mac CI account, which is a background login session, the
 app's window often never paints: the page's scripts run (the test driver
 starts, the reader opens a book) but the window stays blank, white or dark, and
 anything that waits for a frame times out. Seen on 2026-12-04 in `e2e-pages`,
 `e2e-dock-morph` and `e2e-pregloss`; `e2e-weave` and the iOS simulator passed.
 The line `web content process terminated` at the top of the app's output is
-there in good runs too and is not the cause. Until that is understood, leave
-`MAC_RUNNER_WINDOWS` at anything but `self`. Retina screenshots are shrunk
+there in good runs too and is not the cause. To try one on the Mac again, give
+its `route` job `want: ${{ vars.MAC_RUNNER_WINDOWS }}` and set that variable
+to `self`. Retina screenshots are shrunk
 before upload either way (`scripts/mac-runner/shrink-shots.sh`).
 
 Release, TestFlight, notarisation, OCR-runtime and cache-warming workflows stay
