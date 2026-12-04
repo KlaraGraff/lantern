@@ -59,7 +59,19 @@ const PEER_TITLE = "Lantern Peer Book";
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const log = (message) => console.log(`android-sync: ${message}`);
 const adb = (...args) => execFileSync("adb", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 });
-const shell = (...args) => adb("shell", ...args).replace(/\r/g, "").trim();
+/**
+ * A shell command on the device. A non-zero exit is not an error here (`pidof`
+ * exits 1 while the app is not running yet): its output is returned as is.
+ */
+const shell = (...args) => {
+  let out;
+  try {
+    out = adb("shell", ...args);
+  } catch (error) {
+    out = String(error.stdout ?? "");
+  }
+  return out.replace(/\r/g, "").trim();
+};
 const screenshot = (name) => {
   try {
     writeFileSync(join(OUT, `${name}.png`), execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 64 << 20, timeout: 30_000 }));
