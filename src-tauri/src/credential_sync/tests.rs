@@ -47,6 +47,7 @@ struct Device {
     _dir: tempfile::TempDir,
     db: Db,
     secrets: Secrets,
+    id: String,
 }
 
 impl Device {
@@ -58,11 +59,12 @@ impl Device {
             _dir: dir,
             db,
             secrets: Secrets::init_in_memory().unwrap(),
+            id: uuid::Uuid::new_v4().to_string(),
         }
     }
 
     fn sync(&self, store: &FakeStore) -> Outcome {
-        reconcile(&self.db, &self.secrets, store).unwrap()
+        reconcile(&self.db, &self.secrets, store, &self.id).unwrap()
     }
 
     fn add_profile(&self, label: &str, key: &str) -> (String, String) {
@@ -89,6 +91,17 @@ impl Device {
         )
         .unwrap();
         (profile.id, credential.id)
+    }
+
+    fn profile_id_of(&self, credential: &str) -> String {
+        self.db
+            .reader()
+            .query_row(
+                "SELECT profile_id FROM ai_credentials WHERE id = ?1",
+                params![credential],
+                |row| row.get(0),
+            )
+            .unwrap()
     }
 
     fn labels(&self) -> Vec<String> {
@@ -220,6 +233,8 @@ fn a_record_this_version_cannot_read_is_left_alone() {
     let store = FakeStore::default();
     let mac = Device::new();
     let future = br#"{"v":2,"data":{"label":"From a newer Lantern"}}"#.to_vec();
+    let damaged = b"not json".to_vec();
+    store.put("ai.profile.damaged", &damaged).unwrap();
     store.put("ai.profile.future", &future).unwrap();
     store.put("something.else", b"{}").unwrap();
 
@@ -228,6 +243,7 @@ fn a_record_this_version_cannot_read_is_left_alone() {
     assert_eq!(mac.labels(), vec!["DeepSeek".to_string()]);
     let items = store.items.lock().unwrap();
     assert_eq!(items.get("ai.profile.future"), Some(&future));
+    assert_eq!(items.get("ai.profile.damaged"), Some(&damaged));
     assert!(items.contains_key("something.else"));
 }
 
@@ -300,7 +316,9 @@ fn a_joining_device_adopts_the_shared_settings_and_keeps_its_own_services() {
     let both = vec!["Mac service".to_string(), "Phone service".to_string()];
     assert_eq!(mac.labels(), both);
     assert_eq!(phone.labels(), both);
-    assert_eq!(phone.setting("tts_model").as_deref(), Some("voice-mac"));
+    // Both chose a voice; the later choice is the one both keep.
+    assert_eq!(phone.setting("tts_model").as_deref(), Some("voice-phone"));
+    assert_eq!(mac.setting("tts_model").as_deref(), Some("voice-phone"));
 }
 
 #[test]
@@ -320,51 +338,6 @@ fn an_edit_here_beats_an_older_version_there() {
 
     assert_eq!(mac.setting("tts_model").as_deref(), Some("three"));
     assert_eq!(phone.setting("tts_model").as_deref(), Some("three"));
-}
-
-#[test]
-fn decision_table() {
-    let a = json!({"x": 1});
-    let b = json!({"x": 2});
-    let da = digest(&a);
-    let db = digest(&b);
-    assert!(matches!(decide(None, None, Some(&da)), Step::Forget));
-    assert!(matches!(decide(Some(&a), None, None), Step::Upload(_)));
-    assert!(matches!(
-        decide(Some(&a), None, Some(&da)),
-        Step::DeleteHere
-    ));
-    assert!(matches!(decide(Some(&a), None, Some(&db)), Step::Upload(_)));
-    assert!(matches!(decide(None, Some(&a), None), Step::ApplyHere(_)));
-    assert!(matches!(
-        decide(None, Some(&a), Some(&da)),
-        Step::DeleteRemote
-    ));
-    assert!(matches!(
-        decide(None, Some(&a), Some(&db)),
-        Step::ApplyHere(_)
-    ));
-    assert!(matches!(
-        decide(Some(&a), Some(&a), None),
-        Step::MarkSynced(_)
-    ));
-    assert!(matches!(
-        decide(Some(&a), Some(&b), None),
-        Step::ApplyHere(_)
-    ));
-    assert!(matches!(
-        decide(Some(&a), Some(&b), Some(&da)),
-        Step::ApplyHere(_)
-    ));
-    assert!(matches!(
-        decide(Some(&a), Some(&b), Some(&db)),
-        Step::Upload(_)
-    ));
-    let c = json!({"x": 3});
-    assert!(matches!(
-        decide(Some(&a), Some(&b), Some(&digest(&c))),
-        Step::Upload(_)
-    ));
 }
 
 #[test]
@@ -394,4 +367,235 @@ fn a_device_on_two_stores_passes_changes_between_them() {
     mac.sync(&keychain);
     phone.sync(&keychain);
     assert_eq!(phone.key_of(&credential).as_deref(), Some("sk-test-2222"));
+}
+
+fn record(data: Value, changed_at: i64, device: &str) -> Remote {
+    Remote {
+        data,
+        changed_at,
+        device: device.to_string(),
+    }
+}
+
+#[test]
+fn decision_table() {
+    let a = json!({"x": 1});
+    let b = json!({"x": 2});
+    let c = json!({"x": 3});
+    let (da, db) = (digest(&a), digest(&b));
+    let id = "ai.profile.p";
+    let remote = |data: &Value, at: i64| record(data.clone(), at, "there");
+    let step = |local: Option<(&Value, i64)>, remote: Option<&Remote>, synced: Option<&str>| {
+        decide(id, local, remote, synced, "here")
+    };
+    assert!(matches!(step(None, None, Some(&da)), Step::Forget));
+    assert!(matches!(step(Some((&a, 5)), None, None), Step::Upload));
+    assert!(matches!(
+        step(Some((&a, 5)), None, Some(&da)),
+        Step::DeleteHere
+    ));
+    assert!(
+        matches!(step(Some((&a, 5)), None, Some(&db)), Step::Upload),
+        "edit beats delete"
+    );
+    assert!(matches!(
+        step(None, Some(&remote(&a, 5)), None),
+        Step::ApplyHere
+    ));
+    assert!(matches!(
+        step(None, Some(&remote(&a, 5)), Some(&da)),
+        Step::DeleteRemote
+    ));
+    assert!(
+        matches!(step(None, Some(&remote(&a, 5)), Some(&db)), Step::ApplyHere),
+        "edit beats delete"
+    );
+    assert!(matches!(
+        step(Some((&a, 5)), Some(&remote(&a, 9)), None),
+        Step::MarkSynced(_)
+    ));
+    assert!(matches!(
+        step(Some((&a, 5)), Some(&remote(&b, 1)), Some(&da)),
+        Step::ApplyHere
+    ));
+    assert!(matches!(
+        step(Some((&a, 5)), Some(&remote(&b, 9)), Some(&db)),
+        Step::Upload
+    ));
+    // Both changed: the later edit wins, whichever side made it.
+    assert!(matches!(
+        step(Some((&a, 5)), Some(&remote(&b, 9)), Some(&digest(&c))),
+        Step::ApplyHere
+    ));
+    assert!(matches!(
+        step(Some((&a, 9)), Some(&remote(&b, 5)), Some(&digest(&c))),
+        Step::Upload
+    ));
+    assert!(matches!(
+        step(Some((&a, 9)), Some(&remote(&b, 5)), None),
+        Step::Upload
+    ));
+    // A singleton with no common past merges field by field.
+    assert!(matches!(
+        decide(TTS_ID, Some((&a, 1)), Some(&remote(&b, 2)), None, "here"),
+        Step::Merge(_)
+    ));
+}
+
+#[test]
+fn a_key_missing_on_one_device_is_not_deleted_everywhere() {
+    let store = FakeStore::default();
+    let mac = Device::new();
+    let phone = Device::new();
+    let (_, credential) = mac.add_profile("Gateway", "sk-test-1111");
+    mac.sync(&store);
+    phone.sync(&store);
+    // The key is gone on the Mac only: a delete that stopped halfway.
+    mac.secrets
+        .set_many(&[(format!("ai_api_key/{credential}").as_str(), None)])
+        .unwrap();
+    mac.sync(&store);
+    phone.sync(&store);
+    assert_eq!(phone.key_of(&credential).as_deref(), Some("sk-test-1111"));
+}
+
+#[test]
+fn joining_keeps_a_local_read_aloud_key_the_store_does_not_have() {
+    let store = FakeStore::default();
+    let mac = Device::new();
+    let phone = Device::new();
+    mac.set_setting("tts_speed", "1.0");
+    mac.sync(&store);
+    phone.set_setting("tts_speed", "1.0");
+    phone.set_setting("tts_base_url", "https://tts.example");
+    phone.secrets.set(TTS_SECRET, "sk-tts-phone").unwrap();
+    phone.sync(&store);
+    mac.sync(&store);
+    assert_eq!(
+        phone.secrets.get(TTS_SECRET).unwrap().as_deref(),
+        Some("sk-tts-phone")
+    );
+    assert_eq!(
+        mac.secrets.get(TTS_SECRET).unwrap().as_deref(),
+        Some("sk-tts-phone")
+    );
+    assert_eq!(
+        mac.setting("tts_base_url").as_deref(),
+        Some("https://tts.example")
+    );
+}
+
+#[test]
+fn restoring_an_older_library_deletes_nothing_elsewhere() {
+    let store = FakeStore::default();
+    let mac = Device::new();
+    let phone = Device::new();
+    mac.add_profile("Old", "sk-test-1111");
+    mac.sync(&store);
+    let backup_generation = mac.setting(GENERATION_SETTING);
+    let (newer, _) = mac.add_profile("Newer", "sk-test-2222");
+    mac.sync(&store);
+    phone.sync(&store);
+    // 从备份恢复: lantern.db goes back to before "Newer", generation token
+    // included; secrets.db and its bookkeeping stay.
+    {
+        let conn = mac.db.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM ai_credentials WHERE profile_id = ?1",
+            params![newer],
+        )
+        .unwrap();
+        conn.execute("DELETE FROM ai_profiles WHERE id = ?1", params![newer])
+            .unwrap();
+        conn.execute(
+            "UPDATE settings SET value = ?1 WHERE key = ?2",
+            params![backup_generation, GENERATION_SETTING],
+        )
+        .unwrap();
+    }
+    mac.sync(&store);
+    phone.sync(&store);
+    assert!(phone.labels().contains(&"Newer".to_string()));
+    assert!(
+        mac.labels().contains(&"Newer".to_string()),
+        "it comes back to the Mac"
+    );
+}
+
+#[test]
+fn deleting_the_last_service_reaches_the_other_device() {
+    let store = FakeStore::default();
+    let mac = Device::new();
+    let phone = Device::new();
+    let (profile, _) = mac.add_profile("Only", "sk-test-1111");
+    mac.sync(&store);
+    phone.sync(&store);
+
+    router::delete_profile(&mac.db, &mac.secrets, &profile).unwrap();
+    mac.sync(&store);
+    phone.sync(&store);
+    mac.sync(&store);
+    assert!(!phone.labels().contains(&"Only".to_string()));
+    assert!(!mac.labels().contains(&"Only".to_string()));
+}
+
+#[test]
+fn a_write_that_stopped_halfway_is_finished_not_uploaded() {
+    let store = FakeStore::default();
+    let mac = Device::new();
+    let phone = Device::new();
+    let (_, credential) = mac.add_profile("Gateway", "sk-test-1111");
+    mac.sync(&store);
+    phone.sync(&store);
+    router::replace_credential(&mac.db, &mac.secrets, &credential, "sk-test-2222").unwrap();
+    mac.sync(&store);
+    // The phone was killed after marking the write, before finishing it.
+    set_pending(
+        &phone.secrets,
+        "fake",
+        &format!("{PROFILE_PREFIX}{}", phone.profile_id_of(&credential)),
+        true,
+    )
+    .unwrap();
+    phone.sync(&store);
+    assert_eq!(phone.key_of(&credential).as_deref(), Some("sk-test-2222"));
+    assert!(pending(&phone.secrets, "fake").unwrap().is_empty());
+}
+
+#[test]
+fn a_key_changed_while_sync_was_off_wins_when_it_comes_back_on() {
+    let store = FakeStore::default();
+    let mac = Device::new();
+    let phone = Device::new();
+    let (_, credential) = mac.add_profile("Gateway", "sk-test-1111");
+    mac.sync(&store);
+    phone.sync(&store);
+
+    forget_synced(&mac.secrets, None).unwrap(); // switched off
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    router::replace_credential(&mac.db, &mac.secrets, &credential, "sk-test-new").unwrap();
+    note_local_changes(&mac.db, &mac.secrets).unwrap(); // the minute tick while off
+    mac.sync(&store); // switched back on
+    phone.sync(&store);
+    assert_eq!(phone.key_of(&credential).as_deref(), Some("sk-test-new"));
+}
+
+#[test]
+fn the_later_of_two_concurrent_edits_wins_on_both_devices() {
+    let store = FakeStore::default();
+    let mac = Device::new();
+    let phone = Device::new();
+    let (_, credential) = mac.add_profile("Gateway", "sk-test-1111");
+    mac.sync(&store);
+    phone.sync(&store);
+
+    router::replace_credential(&mac.db, &mac.secrets, &credential, "sk-mac-earlier").unwrap();
+    note_local_changes(&mac.db, &mac.secrets).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    router::replace_credential(&phone.db, &phone.secrets, &credential, "sk-phone-later").unwrap();
+    phone.sync(&store);
+    mac.sync(&store); // the Mac comes online with its older edit
+    phone.sync(&store);
+    assert_eq!(mac.key_of(&credential).as_deref(), Some("sk-phone-later"));
+    assert_eq!(phone.key_of(&credential).as_deref(), Some("sk-phone-later"));
 }

@@ -75,6 +75,20 @@ impl Secrets {
                  id TEXT NOT NULL,
                  digest TEXT NOT NULL,
                  PRIMARY KEY (store, id)
+             );
+             CREATE TABLE IF NOT EXISTS credential_sync_seen (
+                 id TEXT PRIMARY KEY,
+                 digest TEXT NOT NULL,
+                 seen_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS credential_sync_pending (
+                 store TEXT NOT NULL,
+                 id TEXT NOT NULL,
+                 PRIMARY KEY (store, id)
+             );
+             CREATE TABLE IF NOT EXISTS credential_sync_meta (
+                 key TEXT PRIMARY KEY,
+                 value TEXT NOT NULL
              );",
         )?;
         let journal_mode =
@@ -329,54 +343,6 @@ impl Secrets {
         )
         .unwrap_or(0)
             != 0
-    }
-
-    /// Digest of each synced record as of the last successful sync
-    /// (`credential_sync.rs`). Lives here, not in `lantern.db`, because it
-    /// describes this device's view of its credentials and must never travel
-    /// with a library backup.
-    pub fn sync_state(&self, store: &str) -> AppResult<std::collections::HashMap<String, String>> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|error| AppError::Other(error.to_string()))?;
-        let mut statement =
-            conn.prepare("SELECT id, digest FROM credential_sync_state WHERE store = ?1")?;
-        let rows = statement
-            .query_map(params![store], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect::<Result<_, _>>()?;
-        Ok(rows)
-    }
-
-    /// `None` forgets every store's view.
-    pub fn clear_sync_state(&self, store: Option<&str>) -> AppResult<()> {
-        self.conn
-            .lock()
-            .map_err(|error| AppError::Other(error.to_string()))?
-            .execute(
-                "DELETE FROM credential_sync_state WHERE ?1 IS NULL OR store = ?1",
-                params![store],
-            )?;
-        Ok(())
-    }
-
-    pub fn set_sync_state(&self, store: &str, id: &str, digest: Option<&str>) -> AppResult<()> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|error| AppError::Other(error.to_string()))?;
-        match digest {
-            Some(digest) => conn.execute(
-                "INSERT INTO credential_sync_state (store, id, digest) VALUES (?1, ?2, ?3)
-                 ON CONFLICT(store, id) DO UPDATE SET digest = excluded.digest",
-                params![store, id, digest],
-            )?,
-            None => conn.execute(
-                "DELETE FROM credential_sync_state WHERE store = ?1 AND id = ?2",
-                params![store, id],
-            )?,
-        };
-        Ok(())
     }
 
     pub fn is_sensitive_key(key: &str) -> bool {

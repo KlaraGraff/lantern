@@ -16,6 +16,12 @@ use crate::credential_sync::{RecordStore, StoreError};
 #[cfg_attr(not(target_vendor = "apple"), allow(dead_code))]
 pub const SERVICE: &str = "com.klaragraff.lantern.sync";
 
+/// Whether this platform has iCloud Keychain at all. Elsewhere the sync
+/// worker is not started.
+pub fn on_this_platform() -> bool {
+    cfg!(target_vendor = "apple")
+}
+
 /// The store this build has, if any.
 pub fn store() -> Box<dyn RecordStore + Send + Sync> {
     Box::new(Keychain)
@@ -27,31 +33,64 @@ pub struct Keychain;
 mod apple {
     use super::{Keychain, SERVICE};
     use crate::credential_sync::{RecordStore, StoreError};
-    use security_framework::base::Error;
+    use core_foundation::base::{CFType, TCFType};
+    use core_foundation::boolean::CFBoolean;
+    use core_foundation::data::CFData;
+    use core_foundation::dictionary::CFDictionary;
+    use core_foundation::string::{CFString, CFStringRef};
     use security_framework::item::{ItemClass, ItemSearchOptions, Limit};
-    use security_framework::passwords::{
-        delete_generic_password_options, set_generic_password_options, PasswordOptions,
+    use security_framework::passwords::{delete_generic_password_options, PasswordOptions};
+    use security_framework_sys::access_control::kSecAttrAccessibleAfterFirstUnlock;
+    use security_framework_sys::item::{
+        kSecAttrAccount, kSecAttrService, kSecAttrSynchronizable, kSecClass,
+        kSecClassGenericPassword, kSecUseDataProtectionKeychain, kSecValueData,
     };
+    use security_framework_sys::keychain_item::{SecItemAdd, SecItemUpdate};
+
+    extern "C" {
+        static kSecAttrAccessible: CFStringRef;
+    }
 
     const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
     const ERR_SEC_MISSING_ENTITLEMENT: i32 = -34018;
     const ERR_SEC_NO_SUCH_KEYCHAIN: i32 = -25294;
     const ERR_SEC_NOT_AVAILABLE: i32 = -25291;
+    const ERR_SEC_INTERACTION_NOT_ALLOWED: i32 = -25308;
 
-    fn map(error: Error) -> StoreError {
-        match error.code() {
+    fn map(code: i32) -> StoreError {
+        match code {
             ERR_SEC_MISSING_ENTITLEMENT | ERR_SEC_NO_SUCH_KEYCHAIN | ERR_SEC_NOT_AVAILABLE => {
-                StoreError::Unavailable(format!("KEYCHAIN_UNAVAILABLE:{}", error.code()))
+                StoreError::Unavailable(format!("KEYCHAIN_UNAVAILABLE:{code}"))
+            }
+            ERR_SEC_INTERACTION_NOT_ALLOWED => {
+                StoreError::Transient(format!("KEYCHAIN_LOCKED:{code}"))
             }
             code => StoreError::Other(format!("KEYCHAIN_ERROR:{code}")),
         }
     }
 
-    fn options(id: &str) -> PasswordOptions {
-        let mut options = PasswordOptions::new_generic_password(SERVICE, id);
-        options.set_access_synchronized(Some(true));
-        options.use_protected_keychain();
-        options
+    fn key(name: CFStringRef) -> CFString {
+        unsafe { CFString::wrap_under_get_rule(name) }
+    }
+
+    /// The one item `id` names: synchronizable, in the data protection
+    /// keychain.
+    fn item(id: &str) -> Vec<(CFString, CFType)> {
+        unsafe {
+            vec![
+                (key(kSecClass), key(kSecClassGenericPassword).into_CFType()),
+                (key(kSecAttrService), CFString::new(SERVICE).into_CFType()),
+                (key(kSecAttrAccount), CFString::new(id).into_CFType()),
+                (
+                    key(kSecAttrSynchronizable),
+                    CFBoolean::true_value().into_CFType(),
+                ),
+                (
+                    key(kSecUseDataProtectionKeychain),
+                    CFBoolean::true_value().into_CFType(),
+                ),
+            ]
+        }
     }
 
     impl RecordStore for Keychain {
@@ -64,6 +103,7 @@ mod apple {
                 .class(ItemClass::generic_password())
                 .service(SERVICE)
                 .cloud_sync(Some(true))
+                .ignore_legacy_keychains()
                 .load_attributes(true)
                 .load_data(true)
                 .limit(Limit::All)
@@ -71,28 +111,63 @@ mod apple {
             let results = match found {
                 Ok(results) => results,
                 Err(error) if error.code() == ERR_SEC_ITEM_NOT_FOUND => return Ok(Vec::new()),
-                Err(error) => return Err(map(error)),
+                Err(error) => return Err(map(error.code())),
             };
+            // An item whose data cannot be read is still reported, empty, so
+            // the reconcile holds it rather than taking it for absent.
             Ok(results
                 .iter()
                 .filter_map(|result| {
                     let fields = result.simplify_dict()?;
                     let id = fields.get("acct")?.clone();
-                    let data = fields.get("v_Data")?.clone().into_bytes();
+                    let data = fields
+                        .get("v_Data")
+                        .map(|data| data.clone().into_bytes())
+                        .unwrap_or_default();
                     Some((id, data))
                 })
                 .collect())
         }
 
+        /// Readable after the first unlock since boot, so the minute timer
+        /// does not fail while the screen is locked.
         fn put(&self, id: &str, data: &[u8]) -> Result<(), StoreError> {
-            set_generic_password_options(data, options(id)).map_err(map)
+            let query = CFDictionary::from_CFType_pairs(&item(id));
+            let update = unsafe {
+                vec![
+                    (key(kSecValueData), CFData::from_buffer(data).into_CFType()),
+                    (
+                        key(kSecAttrAccessible),
+                        key(kSecAttrAccessibleAfterFirstUnlock).into_CFType(),
+                    ),
+                ]
+            };
+            let changes = CFDictionary::from_CFType_pairs(&update);
+            let status = unsafe {
+                SecItemUpdate(query.as_concrete_TypeRef(), changes.as_concrete_TypeRef())
+            };
+            let status = if status == ERR_SEC_ITEM_NOT_FOUND {
+                let mut all = item(id);
+                all.extend(update);
+                let attributes = CFDictionary::from_CFType_pairs(&all);
+                unsafe { SecItemAdd(attributes.as_concrete_TypeRef(), std::ptr::null_mut()) }
+            } else {
+                status
+            };
+            match status {
+                0 => Ok(()),
+                code => Err(map(code)),
+            }
         }
 
         fn delete(&self, id: &str) -> Result<(), StoreError> {
-            match delete_generic_password_options(options(id)) {
+            let mut options = PasswordOptions::new_generic_password(SERVICE, id);
+            options.set_access_synchronized(Some(true));
+            options.use_protected_keychain();
+            match delete_generic_password_options(options) {
                 Ok(()) => Ok(()),
                 Err(error) if error.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(()),
-                Err(error) => Err(map(error)),
+                Err(error) => Err(map(error.code())),
             }
         }
     }

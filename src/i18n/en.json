@@ -1549,7 +1549,7 @@
   "settings.ai.groupAnswers": "Answers",
   "settings.ai.syncGroup": "Across devices",
   "settings.ai.sync": "Sync AI services across my devices",
-  "settings.ai.syncHint": "API keys included, end-to-end encrypted by iCloud Keychain",
+  "settings.ai.syncHint": "API keys included; needs iCloud Keychain on, end-to-end encrypted",
   "settings.ai.syncUnavailable": "Not available in this build; services and keys stay on this device",
   "settings.ai.syncFailed": "The last sync didn't go through; it will retry",
   "settings.ai.readingProfileHint": "Chat, lookup, explanations and character maps",

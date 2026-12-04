@@ -30,9 +30,15 @@ Local storage does not change: profiles and credentials stay in `lantern.db`, ke
 - `ai.settings` — reading/background profile choice, embedding endpoint/model/dimensions and key
 - `tts.custom` — custom read-aloud endpoint, model, voices, speed and key
 
-A record's data is canonical JSON; its digest (SHA-256) is what is compared. Each device keeps, in
-`secrets.db`, the digest of every record as of the last successful sync (`credential_sync_state`).
-That three-way view decides everything without trusting clocks:
+Each record in a store is wrapped as `{"v":1,"changed_at":<ms>,"device":<id>,"data":{…}}`; the
+digest (SHA-256 of the canonical `data`) is what is compared. Each device keeps, in `secrets.db`:
+
+- `credential_sync_state` — per store, the digest of every record as of the last successful sync
+- `credential_sync_seen` — when this device first saw each local record in its current form (kept
+  even while sync is off, so a change made then still carries its real time)
+- `credential_sync_pending` — a record being written here; a pass that finds one left over
+  finishes the write from the store instead of uploading a half-written record
+- `credential_sync_meta` — a generation token, mirrored in `lantern.db`'s `settings`
 
 | Local | Remote | Last synced | Action |
 | --- | --- | --- | --- |
@@ -41,17 +47,31 @@ That three-way view decides everything without trusting clocks:
 | present | missing | = local | deleted elsewhere → delete here |
 | missing | present | missing, or ≠ remote | apply here |
 | missing | present | = remote | deleted here → delete remote |
-| present | present, ≠ local | missing (joining, or sync just switched back on) | apply remote |
 | present | present, ≠ local | = local | apply remote |
 | present | present, ≠ local | = remote | upload local |
-| present | present, ≠ local | neither | both edited → this device wins (it is the one being edited; reconcile runs right after every edit) |
+| present | present, ≠ local | neither, or missing | the later edit wins (`changed_at`, then device id); a settings record with no common past merges field by field, later fields winning |
 
-An edit beats a concurrent delete. A store that comes back completely empty after a sync is
-treated as reset (iCloud signed out, keychain wiped) and re-filled, never as "delete everything
-here". The last-synced view is kept per store, so a Mac on both iCloud and WebDAV passes a change
-from one to the other; switching sync off forgets it, so switching back on is a fresh join. A fresh install's untouched default DeepSeek profile (no key,
-unchanged config) is never uploaded, and is removed when a synced profile arrives, so a second
-device does not end up with two DeepSeek entries.
+Guards (from the independent review):
+
+- An edit beats a concurrent delete.
+- A profile whose key is missing in `secrets.db` (a half-done delete) is held back, never sent
+  without that key, so it cannot delete the key on other devices.
+- A record this pass cannot read (damaged, or written by a newer Lantern) is left alone both ways.
+- Every store carries a `sync.meta` marker. A store without it was reset (iCloud signed out,
+  keychain wiped) and is re-filled from local data, never read as "delete everything here". With
+  the marker present, deleting the last service propagates normally.
+- Restore detection: the generation token in `lantern.db` and `secrets.db` must match. A restored
+  or imported `lantern.db` carries an older token, so the pass forgets its last-synced view and
+  joins fresh: nothing newer elsewhere is deleted, and the newer services come back here.
+- Before applying a remote record the pass re-reads the local one; if the reader saved meanwhile
+  it skips the record and the next pass sees the edit.
+- A locked keychain is a quiet retry, not an error.
+
+The last-synced view is kept per store, so a Mac on both iCloud and WebDAV passes a change from
+one to the other; switching sync off forgets it, so switching back on is a fresh join. Sync is on
+by default after the upgrade (maple, 12-04). A fresh install's untouched default DeepSeek profile
+(no key, unchanged config) is never uploaded, and is removed when a synced profile arrives, so a
+second device does not end up with two DeepSeek entries.
 
 Reconcile runs at startup, when a window gains focus, right after an AI-settings command, and
 every 60 s while the app runs. When it applies remote changes it emits `ai-config-changed` so the

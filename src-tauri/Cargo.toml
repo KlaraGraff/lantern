@@ -153,6 +153,8 @@ block2 = "0.6"
 # the tree through rustls-platform-verifier; `OSX_10_15` exposes the data
 # protection keychain flag.
 security-framework = { version = "3.7", features = ["OSX_10_15"] }
+security-framework-sys = { version = "2.17", features = ["OSX_10_15"] }
+core-foundation = "0.10"
 # HEIC covers (commands/books/mutate.rs) decode through ImageIO, which every
 # macOS and iOS version Lantern runs on ships with its HEVC licence.
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFData", "CFDictionary", "CFString", "CFNumber"] }
