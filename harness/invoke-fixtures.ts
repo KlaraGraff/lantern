@@ -1268,7 +1268,8 @@ export const FIXTURES: Record<string, Fixture> = {
    * data row and, for the two paused states, the notice (package 11).
    */
   sync_status: () => {
-    const state = new URLSearchParams(location.search).get("sync");
+    const params = new URLSearchParams(location.search);
+    const state = params.get("sync") ?? (params.get("cloud") ? "ok" : null);
     const on = state === "ok" || state === "too_large" || state === "compaction_failed";
     const MB = 1024 * 1024;
     return {
@@ -1280,7 +1281,11 @@ export const FIXTURES: Record<string, Fixture> = {
       device_name: "Harness Mac",
       peers: on
         ? [{ device_uuid: "harness-phone", name: "iPhone", platform: "ios", app_version: "3.3.0",
-             max_event_schema: 1, last_seen: Date.now() - 120_000, pending_events: 0 }]
+             max_event_schema: 1, last_seen: Date.now() - 120_000, pending_events: 0 },
+           ...(params.get("cloud") === "issues"
+             ? [{ device_uuid: "0b5f2a8e-1c3d-4e5f-8a9b-0c1d2e3f4a5b", name: "Office PC", platform: "windows",
+                  app_version: "4.0.0", max_event_schema: 1, last_seen: Date.now() - 2 * 86_400_000, pending_events: 0 }]
+             : [])]
         : [],
       pending_events: state === "too_large" ? 37 : state === "compaction_failed" ? 5 : 0,
       last_replay_at: on ? Date.now() - 60_000 : null,
@@ -1289,6 +1294,44 @@ export const FIXTURES: Record<string, Fixture> = {
       sync_data_limit_bytes: 64 * MB,
     };
   },
+  /**
+   * 网盘同步（Windows，`?platform=windows`）。`?cloud=ok` 已连接且正常，
+   * `?cloud=issues` 已连接、每种要用户处理的情况各来一条；不带就是未登录。
+   */
+  remote_sync_status: () => {
+    const cloud = new URLSearchParams(location.search).get("cloud");
+    if (cloud !== "ok" && cloud !== "issues") {
+      return { signed_in: false, provider: null, server_url: null, username: null, running: false, status: null };
+    }
+    const issues = cloud === "issues";
+    return {
+      signed_in: true,
+      provider: "nutstore",
+      server_url: "https://dav.jianguoyun.com/dav/",
+      username: "reader@example.com",
+      running: true,
+      status: {
+        passes: 12,
+        last_success_ms: Date.now() - (issues ? 3 * 3_600_000 : 120_000),
+        last_error: issues ? "offline" : null,
+        failures_in_a_row: issues ? 2 : 0,
+        own_conflict: issues ? "logs/harness-device.jsonl" : null,
+        refused: issues ? [["logs/0b5f2a8e-1c3d-4e5f-8a9b-0c1d2e3f4a5b.snapshot.json", 99_000_000]] : [],
+        failed: issues ? [["books/big.epub", "too_large"], ["covers/a.img", "interrupted"]] : [],
+        held_deletions: issues ? Array.from({ length: 8 }, (_, i) => `books/old-${i}.epub`) : [],
+        remote_only_books: 0,
+        last_bytes_up: 0,
+        last_bytes_down: 0,
+      },
+    };
+  },
+  remote_sync_test: () => null,
+  remote_sync_enable: () => null,
+  remote_sync_disable: () => null,
+  remote_sync_now: () => null,
+  remote_sync_confirm_deletions: () => null,
+  remote_sync_take_over: () => null,
+  remote_sync_retry_failed: () => null,
   /**
    * MCP 那一节读的是 `McpIntegrationStatus`（`commands/mcp.rs`）：哪个客户端已经
    * 登记、写权限开没开、二进制在哪。三个开关都是「点完再问一次状态」，所以这里
