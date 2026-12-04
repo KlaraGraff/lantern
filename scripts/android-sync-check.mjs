@@ -60,13 +60,20 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const log = (message) => console.log(`android-sync: ${message}`);
 const adb = (...args) => execFileSync("adb", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 });
 /**
- * A shell command on the device. A non-zero exit is not an error here (`pidof`
- * exits 1 while the app is not running yet): its output is returned as is.
+ * One argument as the device's shell reads it: `adb shell` joins its arguments
+ * into one command line, so `'`, spaces and `||` would otherwise be the
+ * device shell's, not the argument's.
+ */
+const quote = (arg) => (/^[\w./:=@%+,-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`);
+/**
+ * A shell command on the device, each argument passed as is. A non-zero exit is
+ * not an error here (`pidof` exits 1 while the app is not running yet): its
+ * output is returned as is.
  */
 const shell = (...args) => {
   let out;
   try {
-    out = adb("shell", ...args);
+    out = adb("shell", ...args.map(quote));
   } catch (error) {
     out = String(error.stdout ?? "");
   }
