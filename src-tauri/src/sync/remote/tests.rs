@@ -1755,3 +1755,124 @@ async fn a_large_upload_asked_to_wait_is_tried_once_more() {
     assert!(puts <= 2, "{puts}");
     server.throttle_next(0, None);
 }
+
+/// The other device in the Android emulator check (scripts/android-sync-check.mjs,
+/// `.github/workflows/android-sync.yml`): a cloud-drive device run on the
+/// runner, through the same transfer code, against the same WebDAV server as
+/// the app in the emulator. Its folder (`$LANTERN_E2E_DIR`) outlives a phase.
+///
+/// - `seed`: a book (`$LANTERN_E2E_EPUB`, titled "Lantern Peer Book") and the
+///   word `$LANTERN_E2E_WORD` in this device's log, its manifest, one pass up;
+/// - `expect`: one pass down, the logs replayed into a fresh database; every
+///   word in `$LANTERN_E2E_WORDS` (comma-separated) must be there. With
+///   `$LANTERN_E2E_OTHER_BOOKS` = `absent` (or `present`), the other device's
+///   book files must not (must) be on the drive: it was on mobile data (Wi-Fi).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "run by scripts/android-sync-check.mjs"]
+async fn e2e_android_drive_peer() {
+    const PEER: &str = "eeeeeeee-0000-4000-8000-0000000000e2";
+    let env = |key: &str| std::env::var(key).unwrap_or_else(|_| panic!("{key}"));
+    let root = PathBuf::from(env("LANTERN_E2E_DIR"));
+    let data = root.join(crate::sync::migration::WEBDAV_DIR_NAME);
+    fs::create_dir_all(&data).unwrap();
+    let mut config = WebDavConfig::new(&env("LANTERN_E2E_DAV_URL"), &env("LANTERN_E2E_DAV_USER"), &env("LANTERN_E2E_DAV_PASSWORD"));
+    config.temp_tag = PEER.to_string();
+    let account = config.account_key();
+    let store = WebDavStore::new(config.clone()).unwrap();
+    let mut transfer = Transfer::new(
+        WebDavStore::new(config).unwrap(),
+        TransferConfig {
+            device_uuid: Uuid::parse_str(PEER).unwrap(),
+            data_dir: data.clone(),
+            state_path: root.join("remote-sync-state.json"),
+            account,
+            download_books: true,
+            upload_books: true,
+            also_owned: None,
+            relay: None,
+        },
+    );
+    let log_path = data.join(format!("logs/{PEER}.jsonl"));
+    fs::create_dir_all(log_path.parent().unwrap()).unwrap();
+    let log = Arc::new(EventLog::open(&log_path, PEER, false).unwrap());
+    let now = chrono::Utc::now().timestamp_millis();
+    match env("LANTERN_E2E_PHASE").as_str() {
+        "seed" => {
+            let book_rel = "books/lantern-peer-book_e2e00001.epub";
+            let book_path = data.join(book_rel);
+            fs::create_dir_all(book_path.parent().unwrap()).unwrap();
+            fs::copy(env("LANTERN_E2E_EPUB"), &book_path).unwrap();
+            let mut book = match import("e2e-peer-book", book_rel) {
+                EventBody::BookImport(payload) => payload,
+                _ => unreachable!(),
+            };
+            book.title = "Lantern Peer Book".into();
+            book.author = "Peer".into();
+            let word = env("LANTERN_E2E_WORD");
+            let vocab: crate::sync::events::VocabPayload = serde_json::from_value(serde_json::json!({
+                "id": "e2e-peer-word",
+                "book_id": "e2e-peer-book",
+                "word": word,
+                "definition": "written on the peer device",
+                "context_sentence": format!("The {word} came from the other device."),
+                "cfi": null,
+                "mastery": "new",
+                "review_count": 0,
+                "next_review_at": null,
+            }))
+            .unwrap();
+            log.append(EventBody::BookImport(book), now).unwrap();
+            log.append(EventBody::VocabAdd(vocab), now + 1).unwrap();
+            crate::sync::peers::write_own_manifest(&data, PEER, "Lantern e2e peer", "linux", env!("CARGO_PKG_VERSION"), 1)
+                .unwrap();
+            let report = transfer.run_pass().await.unwrap();
+            println!("e2e peer: seeded '{word}', uploaded {:?}", report.uploaded);
+            assert!(report.uploaded.iter().any(|rel| rel == book_rel), "{report:?}");
+        }
+        "expect" => {
+            let report = transfer.run_pass().await.unwrap();
+            println!("e2e peer: downloaded {:?}", report.downloaded);
+            let db = test_db(&data);
+            ReplayEngine::new(data.clone(), PEER.to_string(), log).tick(&db).unwrap();
+            let words: Vec<String> = {
+                let conn = db.conn.lock().unwrap();
+                let mut stmt = conn.prepare("SELECT word FROM vocab_words ORDER BY word").unwrap();
+                let rows = stmt.query_map([], |row| row.get::<_, String>(0)).unwrap();
+                rows.map(Result::unwrap).collect()
+            };
+            println!("e2e peer: words {words:?}");
+            for word in env("LANTERN_E2E_WORDS").split(',').filter(|w| !w.is_empty()) {
+                assert!(words.iter().any(|w| w == word), "'{word}' did not arrive: {words:?}");
+            }
+            if let Ok(expected) = std::env::var("LANTERN_E2E_OTHER_BOOKS") {
+                let files: Vec<String> = {
+                    let conn = db.conn.lock().unwrap();
+                    let mut stmt = conn.prepare("SELECT file_path FROM books").unwrap();
+                    let rows = stmt.query_map([], |row| row.get::<_, String>(0)).unwrap();
+                    rows.map(Result::unwrap).collect()
+                };
+                let listed: Vec<String> = store
+                    .list("books")
+                    .await
+                    .unwrap()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|e| e.name)
+                    .collect();
+                println!("e2e peer: books on the drive {listed:?}; in the library {files:?}");
+                let theirs: Vec<&String> = files.iter().filter(|f| !f.contains("e2e00001")).collect();
+                assert!(!theirs.is_empty(), "no book from the other device in the library");
+                for file in theirs {
+                    let name = file.rsplit('/').next().unwrap();
+                    let there = listed.iter().any(|l| l == name);
+                    match expected.as_str() {
+                        "absent" => assert!(!there, "{name} went up on mobile data"),
+                        "present" => assert!(there, "{name} is not on the drive"),
+                        other => panic!("LANTERN_E2E_OTHER_BOOKS={other}"),
+                    }
+                }
+            }
+        }
+        other => panic!("unknown phase {other}"),
+    }
+}
