@@ -405,6 +405,12 @@ async fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()
         }
     };
     if throttled {
+        // Take the body first, like a real drive behind a proxy: answering
+        // before it is read makes some systems (Windows) reset the
+        // connection, and the client would see that instead of the 429.
+        if request.method == "PUT" {
+            let _ = read_body(&mut stream, rest.clone(), &request.headers, None).await;
+        }
         shared.record(&request.method, &request.path, range, false, 429);
         let headers: Vec<(&str, String)> =
             retry_after.map(|s| ("Retry-After", s.to_string())).into_iter().collect();
