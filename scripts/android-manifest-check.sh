@@ -12,15 +12,21 @@ extra=$(echo "$perms" | grep -v -x -F "$allowed" | grep -v -E '^[a-z.]+\.DYNAMIC
 [ -z "$extra" ] || { echo "unexpected permissions:"; echo "$extra"; exit 1; }
 manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
 for attr in fullBackupContent dataExtractionRules networkSecurityConfig; do
-  echo "$manifest" | grep -q "$attr" || { echo "manifest lacks $attr"; exit 1; }
+  grep -q "$attr" <<<"$manifest" || { echo "manifest lacks $attr"; exit 1; }
 done
-echo "$manifest" | grep -q 'usesCleartextTraffic.*=true' && { echo "cleartext allowed in release"; exit 1; }
+grep -q 'usesCleartextTraffic.*=true' <<<"$manifest" && { echo "cleartext allowed in release"; exit 1; }
 for name in backup_rules data_extraction_rules; do
-  rules=$("$aapt2" dump xmltree --file "res/xml/$name.xml" "$apk" 2>/dev/null || true)
-  if [ -z "$rules" ]; then
-    # resource names are shortened in release builds; find by content
-    rules=$(unzip -Z1 "$apk" | grep '^res/.*\.xml$' | while read -r f; do "$aapt2" dump xmltree --file "$f" "$apk" 2>/dev/null; done)
-  fi
-  echo "$rules" | grep -q 'secrets.db' || { echo "no secrets.db exclusion found ($name)"; exit 1; }
+  # Release builds rename res/xml/*.xml; find the file by its root element.
+  rules=""
+  while read -r f; do
+    out=$("$aapt2" dump xmltree --file "$f" "$apk" 2>/dev/null || true)
+    case "$name" in
+      backup_rules) tag="full-backup-content" ;;
+      *) tag="data-extraction-rules" ;;
+    esac
+    if grep -qF "E: $tag" <<<"$out"; then rules=$out; break; fi
+  done < <(unzip -Z1 "$apk" | grep '^res/.*\.xml$')
+  [ -n "$rules" ] || { echo "no $name file in the APK"; exit 1; }
+  grep -qF 'secrets.db' <<<"$rules" || { echo "no secrets.db exclusion found ($name)"; exit 1; }
 done
 echo "manifest check ok"
