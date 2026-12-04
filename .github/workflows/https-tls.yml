@@ -34,10 +34,14 @@ jobs:
   # Where the macOS job runs: maple's Mac when the switch below is `self` and
   # the Mac's last health probe passed, GitHub's macos-latest otherwise (always
   # for fork pull requests). See mac-route.yml and docs/guide/mac-runner.md.
+  # Lantern is a public repository, so GitHub's Mac costs nothing and runs jobs
+  # side by side; maple's Mac is left to the private repositories that share it
+  # (maple's call, 2026-12-04, after a day-long queue; docs/guide/mac-runner.md).
+  # To use the Mac again, pass `want: ${{ vars.MAC_RUNNER }}` here.
   route:
     uses: ./.github/workflows/mac-route.yml
     with:
-      want: ${{ vars.MAC_RUNNER }}
+      want: hosted
 
   # The `shared-` in the job id tells the guard on maple's Mac that this job opens
   # no window and times nothing, so it may run beside other shared jobs
