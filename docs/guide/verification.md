@@ -35,10 +35,11 @@ latency before/after, and the Linux perf probes on both ends of the batch.
   The nightly schedule (01:30 UTC) catches anything smaller. Do not let more than **5**
   unverified commits pile up: at 5, hold further merges until the batch result is in.
   Commits pushed straight to `main` count the same as merged pull requests.
-- **Who:** the coordinator dispatches it at 3 (`gh api -X POST
-  repos/KlaraGraff/lantern/actions/workflows/batch-verify.yml/dispatches -f ref=main`); the
-  schedule covers the rest. The baseline is the commit of the last green batch, read from the
-  run history; no tag is involved.
+- **Who:** nobody has to. `batch-verify.yml` runs on every push to `main` and goes past
+  its first job once 3 commits have landed since the last green batch and since the last
+  batch attempt, so a red batch is retried every 3 commits rather than on every push. The
+  nightly run (01:30 UTC) takes anything smaller. A manual dispatch always runs. Baselines
+  come from the run history; no tag is involved.
 - **Performance:** compare the two perf runs probe by probe. Count metrics (calls, Ranges,
   rows) must not grow. For times, a regression is slower by more than 5% and more than the
   baseline's own spread, confirmed by a second round (same standard as 2026-12-02). Measure
