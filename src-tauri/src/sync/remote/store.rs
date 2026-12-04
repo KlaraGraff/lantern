@@ -159,12 +159,17 @@ impl RemoteError {
         )
     }
 
-    /// Will not succeed by trying the same file again.
+    /// Will not succeed by trying the same file again: too large for the
+    /// drive or its readers. Other refusals (an odd 4xx, a redirect) are
+    /// retried after a long wait instead, in case they were passing.
     pub fn is_permanent(&self) -> bool {
-        matches!(
-            self,
-            RemoteError::TooLarge { .. } | RemoteError::Protocol(_) | RemoteError::Config(_)
-        )
+        matches!(self, RemoteError::TooLarge { .. })
+    }
+
+    /// A refusal that is not about the connection but may still pass:
+    /// retried on a long backoff.
+    pub fn is_refusal(&self) -> bool {
+        matches!(self, RemoteError::Protocol(_) | RemoteError::Config(_) | RemoteError::PeerNotRead(_))
     }
 
     /// A short, stable code for status and logs. Never carries a secret.

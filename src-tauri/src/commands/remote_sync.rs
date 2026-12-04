@@ -795,8 +795,9 @@ pub fn remote_sync_retry_failed(state: State<'_, RemoteSyncState>) -> AppResult<
 /// "Remove device" on a cloud-drive device: read that device's files, delete
 /// them from the drive, run a tick so its events are in the library, then
 /// remove the local copies (wiring convention: remove_peer_remote → tick →
-/// delete_peer).
-pub async fn remove_peer(app: &AppHandle, device_uuid: &str) -> AppResult<()> {
+/// delete_peer). `delete_unreadable`: the user confirmed removing a device
+/// whose data is over the read cap, so it can never reach this library.
+pub async fn remove_peer(app: &AppHandle, device_uuid: &str, delete_unreadable: bool) -> AppResult<()> {
     let target = Uuid::parse_str(device_uuid).map_err(|_| AppError::Other("REMOTE_BAD_DEVICE".into()))?;
     let handle = app
         .state::<RemoteSyncState>()
@@ -806,7 +807,7 @@ pub async fn remove_peer(app: &AppHandle, device_uuid: &str) -> AppResult<()> {
         .as_ref()
         .map(RemoteSyncHandle::clone_sender)
         .ok_or_else(|| AppError::Other("REMOTE_NOT_RUNNING".into()))?;
-    handle.remove_peer_remote(target).await.map_err(|e| error_code(&e))?;
+    handle.remove_peer_remote(target, delete_unreadable).await.map_err(|e| error_code(&e))?;
     if let Some(engine) = app.state::<SyncState>().engine_snapshot()? {
         let db = app.state::<Db>().inner().clone();
         tauri::async_runtime::spawn_blocking(move || engine.tick(&db))

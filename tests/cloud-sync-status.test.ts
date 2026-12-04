@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   cloudSyncNotices,
   remoteErrorKey,
+  unreadablePeers,
   type RemoteStatus,
   type RemoteSyncView,
 } from "../src/components/settings/cloud-sync-status.ts";
@@ -71,7 +72,7 @@ test("each state that needs the user carries the action that resolves it", () =>
 
 test("files that will retry on their own are counted apart from ones that cannot sync", () => {
   const notices = cloudSyncNotices(
-    view(status({ failed: [["books/a.epub", "interrupted"], ["covers/b.img", "config"], ["books/c.epub", "offline"]] })),
+    view(status({ failed: [["books/a.epub", "interrupted"], ["covers/b.img", "too_large"], ["books/c.epub", "offline"]] })),
     [],
     NOW,
   );
@@ -118,4 +119,10 @@ test("the relay says so beside its usual status", () => {
 test("a switch that no longer matches the device's state has its own sentence", () => {
   assert.equal(remoteErrorKey("REMOTE_NOT_ALONGSIDE"), "settings.cloudSync.error.switchStale");
   assert.equal(remoteErrorKey("REMOTE_NOT_ALONE"), "settings.cloudSync.error.switchStale");
+});
+
+test("only devices whose own snapshot or log is over the cap count as unreadable", () => {
+  const ids = unreadablePeers(status({ refused: [[`logs/${PEER}.jsonl`, 1], ["books/x.epub", 1], ["logs/not-a-uuid.jsonl", 1]] }));
+  assert.deepEqual([...ids], [PEER]);
+  assert.equal(unreadablePeers(null).size, 0);
 });

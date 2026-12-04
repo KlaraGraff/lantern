@@ -1435,6 +1435,7 @@
   "settings.cloudSync.removeDevice": "移除设备",
   "settings.cloudSync.removeDeviceConfirm": "移除",
   "settings.cloudSync.removeDeviceHint": "删除它在网盘上的同步记录，书不受影响",
+  "settings.cloudSync.removeDeviceUnreadableHint": "将从网盘删除它的同步记录；它的数据太大读不了，不会进这里的书库",
   "settings.cloudSync.removeDeviceTitle": "移除「{{name}}」？",
   "settings.cloudSync.retry": "重试",
   "settings.cloudSync.server": "服务器地址",

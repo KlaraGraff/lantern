@@ -12,6 +12,7 @@ import { ROW_CONTROL_WIDTH } from "./types";
 import {
   cloudSyncNotices,
   remoteErrorKey,
+  unreadablePeers,
   type CloudProvider,
   type RemoteSyncView,
 } from "./cloud-sync-status";
@@ -138,7 +139,8 @@ export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
     const peer = pendingRemoval;
     setPendingRemoval(null);
     if (!peer) return;
-    return run(() => invoke("sync_remove_peer", { deviceUuid: peer.device_uuid }));
+    const deleteUnreadable = unreadablePeers(view?.status ?? null).has(peer.device_uuid);
+    return run(() => invoke("sync_remove_peer", { deviceUuid: peer.device_uuid, deleteUnreadable }));
   };
 
   const errorNotice = error && (
@@ -351,7 +353,11 @@ export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
               <SettingsRow
                 key={peer.device_uuid}
                 title={t("settings.cloudSync.removeDeviceTitle", { name: peer.name })}
-                hint={t("settings.cloudSync.removeDeviceHint")}
+                hint={t(
+                  unreadablePeers(status).has(peer.device_uuid)
+                    ? "settings.cloudSync.removeDeviceUnreadableHint"
+                    : "settings.cloudSync.removeDeviceHint",
+                )}
                 control={
                   <div className="flex shrink-0 gap-2">
                     <Button variant="ghost" size="sm" onClick={() => setPendingRemoval(null)}>
