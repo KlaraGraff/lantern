@@ -149,6 +149,10 @@ tauri-plugin-haptics = "=2.4.2"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSFileCoordinator", "NSString", "NSURL", "NSError", "NSNotification", "NSOperation", "NSValue", "NSArray", "NSMetadata", "NSPredicate", "block2"] }
 block2 = "0.6"
+# iCloud Keychain items for AI-service sync (platform/keychain.rs). Already in
+# the tree through rustls-platform-verifier; `OSX_10_15` exposes the data
+# protection keychain flag.
+security-framework = { version = "3.7", features = ["OSX_10_15"] }
 # HEIC covers (commands/books/mutate.rs) decode through ImageIO, which every
 # macOS and iOS version Lantern runs on ships with its HEVC licence.
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFData", "CFDictionary", "CFString", "CFNumber"] }

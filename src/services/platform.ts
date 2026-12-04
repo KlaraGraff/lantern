@@ -94,6 +94,13 @@ export interface PlatformCapabilities {
    */
   readonly syncMethod: SyncMethod;
   /**
+   * AI services and their keys can sync through iCloud Keychain
+   * (`src-tauri/src/credential_sync.rs`). Apple platforms only; whether this
+   * particular build has the entitlement is a runtime answer from
+   * `ai_config_sync_status`.
+   */
+  readonly hasKeychainSync: boolean;
+  /**
    * The app may update itself. False on Apple's mobile platforms, which forbid
    * it — and the updater plugin is not even compiled for them, so every piece
    * of update UI (the toast, the auto-check toggle) has to be gated on this.
@@ -215,6 +222,7 @@ const ABSENT: Capability = {
   hasMcpIntegration: false,
   hasFormatConvert: false,
   syncMethod: "none",
+  hasKeychainSync: false,
   hasUpdater: false,
   hasInAppInstall: false,
   hasSystemBackGesture: false,
@@ -253,7 +261,7 @@ const MOBILE: Capability = {
 
 const BY_PLATFORM: Record<PlatformId, Capability> = {
   // Traffic lights overlap the content; iCloud Drive backs folder sync (D-006).
-  macos: { ...DESKTOP, hasTitleBarInset: true, syncMethod: "icloud" },
+  macos: { ...DESKTOP, hasTitleBarInset: true, syncMethod: "icloud", hasKeychainSync: true },
   // iCloud sync is macOS ↔ iOS only (D-007). Windows moves to `webdav` when
   // that channel ships.
   windows: DESKTOP,
@@ -267,6 +275,7 @@ const BY_PLATFORM: Record<PlatformId, Capability> = {
     hasSafeAreaInset: true,
     hasHaptics: true,
     syncMethod: "icloud",
+    hasKeychainSync: true,
     hasCellularReachability: true,
   },
   // Starts with nothing: each capability is switched on as the Android build

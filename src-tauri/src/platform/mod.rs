@@ -10,6 +10,7 @@
 mod android;
 pub mod icloud;
 pub mod icloud_query;
+pub mod keychain;
 pub mod paths;
 pub mod update;
 
