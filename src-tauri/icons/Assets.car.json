@@ -1,0 +1,15 @@
+{
+  "car": "f3b736aec2d0af06899961de31b6b3dc7a7064c0a3eee2a705ac009ce5e20e92",
+  "document": {
+    "Assets/cat-dark.svg": "46d2fee193a8fca6db330e37b891dc99d569660e2815f41aeec818d6bc01b720",
+    "Assets/cat-light.svg": "04dbc3c53eaf37602ecc4a5089c110b1c437f2abad663dd2719efa4cbf67d8f2",
+    "Assets/cat-mono.svg": "46011f9f94b99ed9765fb62f0708e48d9b0567a07a478ef4115f67513593c1bd",
+    "Assets/glow-dark.svg": "79eb3bec99475bd8608275bdb6430cada267118f95a79aaa96c7f0d3c7e55401",
+    "Assets/glow-light.svg": "d7193200ac0c8ee25eaa9c60cbf7c619de47764a04886118273b344c39d25339",
+    "Assets/glow-mono.svg": "b027f245bf425e27eda8bb7b1d0bd41f7683ac12ec56204852005b663189850c",
+    "Assets/lamp-dark.svg": "42bf2bd3eb63f05c8e81451b4180c21af9986566e7ccd43ccc67a5a6c80aae68",
+    "Assets/lamp-light.svg": "c377c6f92a24e4b039d356ac1047f7f8b2652c4850cd5dcf0e348cbda36e67ec",
+    "Assets/lamp-mono.svg": "7f5cfc07106c00b01a7c606bd84cbc47c9093d7ab511f299d794365b64adb523",
+    "icon.json": "bda6d68af43764db030e2ce4c5a3fdcfdf8443f4bd6b705f82beec0cb0787110"
+  }
+}
