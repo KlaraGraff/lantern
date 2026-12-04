@@ -599,3 +599,51 @@ fn the_later_of_two_concurrent_edits_wins_on_both_devices() {
     assert_eq!(mac.key_of(&credential).as_deref(), Some("sk-phone-later"));
     assert_eq!(phone.key_of(&credential).as_deref(), Some("sk-phone-later"));
 }
+
+#[test]
+fn a_service_missing_its_key_on_one_device_does_not_set_off_endless_rewrites() {
+    let store = FakeStore::default();
+    let mac = Device::new();
+    let phone = Device::new();
+    let (profile, credential) = mac.add_profile("Gateway", "sk-test-1111");
+    mac.set_setting("ai_reading_profile_id", &profile);
+    mac.sync(&store);
+    phone.sync(&store);
+    phone
+        .secrets
+        .set_many(&[(format!("ai_api_key/{credential}").as_str(), None)])
+        .unwrap();
+    let mut last = (Outcome::default(), Outcome::default());
+    for _ in 0..4 {
+        last = (phone.sync(&store), mac.sync(&store));
+    }
+    assert_eq!(
+        last,
+        (Outcome::default(), Outcome::default()),
+        "still churning after 4 rounds"
+    );
+}
+
+#[test]
+fn a_service_missing_its_key_is_repaired_from_the_other_device() {
+    let store = FakeStore::default();
+    let mac = Device::new();
+    let phone = Device::new();
+    let (_, credential) = mac.add_profile("Gateway", "sk-test-1111");
+    mac.sync(&store);
+    phone.sync(&store);
+    phone
+        .secrets
+        .set_many(&[(format!("ai_api_key/{credential}").as_str(), None)])
+        .unwrap();
+    router::replace_credential(&mac.db, &mac.secrets, &credential, "sk-test-2222").unwrap();
+    for _ in 0..3 {
+        mac.sync(&store);
+        phone.sync(&store);
+    }
+    assert_eq!(
+        phone.key_of(&credential).as_deref(),
+        Some("sk-test-2222"),
+        "phone never got the key back"
+    );
+}

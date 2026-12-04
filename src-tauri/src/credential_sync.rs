@@ -337,14 +337,15 @@ const PROFILE_CHOICE_KEYS: &[&str] = &["ai_reading_profile_id", "ai_background_p
 struct Local {
     records: BTreeMap<String, Value>,
     pristine_profiles: Vec<String>,
-    /// Ids this pass must not touch in either direction.
-    held: BTreeSet<String>,
+    /// Profiles whose key is missing here ([`LocalProfile::Incomplete`]).
+    /// Never sent from here; a copy in the store is applied over them.
+    incomplete: BTreeSet<String>,
 }
 
 fn read_local(db: &Db, secrets: &Secrets) -> AppResult<Local> {
     let mut records = BTreeMap::new();
     let mut pristine_profiles = Vec::new();
-    let mut held = BTreeSet::new();
+    let mut incomplete = BTreeSet::new();
     for (id, profile) in read_profiles(db, secrets)? {
         match profile {
             LocalProfile::Record(data) => {
@@ -353,18 +354,20 @@ fn read_local(db: &Db, secrets: &Secrets) -> AppResult<Local> {
             LocalProfile::Pristine => pristine_profiles.push(id),
             LocalProfile::Incomplete => {
                 log::warn!("credential sync: holding back a service whose key is missing here");
-                held.insert(id);
+                incomplete.insert(id);
             }
         }
     }
     if let Some(mut data) = settings_record(db, secrets, AI_SETTING_KEYS, EMBEDDING_SECRET_REF)? {
         // A choice of a profile that does not travel would point at nothing
-        // on the other devices; leave it to each device.
+        // on the other devices; leave it to each device. One held back here
+        // for a missing key still travels from the other devices, so the
+        // choice stays, or the two would rewrite it back and forth.
         for key in PROFILE_CHOICE_KEYS {
-            let travels = data
-                .get(*key)
-                .and_then(Value::as_str)
-                .is_some_and(|id| records.contains_key(&format!("{PROFILE_PREFIX}{id}")));
+            let travels = data.get(*key).and_then(Value::as_str).is_some_and(|id| {
+                let id = format!("{PROFILE_PREFIX}{id}");
+                records.contains_key(&id) || incomplete.contains(&id)
+            });
             if !travels {
                 data.remove(*key);
             }
@@ -379,7 +382,7 @@ fn read_local(db: &Db, secrets: &Secrets) -> AppResult<Local> {
     Ok(Local {
         records,
         pristine_profiles,
-        held,
+        incomplete,
     })
 }
 
@@ -858,7 +861,8 @@ pub fn reconcile(
     }
 
     let mut remote = BTreeMap::new();
-    let mut held = local.held.clone();
+    // Records in the store this pass cannot read: left alone both ways.
+    let mut held = BTreeSet::new();
     let mut has_meta = false;
     for (id, bytes) in store.list()? {
         if id == META_ID {
@@ -891,6 +895,8 @@ pub fn reconcile(
         .chain(synced.keys())
         .chain(unfinished.iter())
         .filter(|id| !held.contains(*id))
+        // A profile missing its key here waits for a copy from the store.
+        .filter(|id| !local.incomplete.contains(*id) || remote.contains_key(*id))
         .cloned()
         .collect();
     let mut outcome = Outcome::default();
@@ -898,7 +904,11 @@ pub fn reconcile(
     for id in ids {
         let here = local.records.get(&id);
         let there = remote.get(&id);
-        let step = if unfinished.contains(&id) {
+        let step = if local.incomplete.contains(&id) {
+            // Never sent from here (it would delete the key everywhere); the
+            // store's copy, key included, repairs it.
+            Step::ApplyHere
+        } else if unfinished.contains(&id) {
             // A write here stopped halfway: finish it rather than mistake the
             // half for a local edit.
             match (here, there) {

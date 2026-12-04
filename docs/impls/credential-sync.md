@@ -54,8 +54,9 @@ digest (SHA-256 of the canonical `data`) is what is compared. Each device keeps,
 Guards (from the independent review):
 
 - An edit beats a concurrent delete.
-- A profile whose key is missing in `secrets.db` (a half-done delete) is held back, never sent
-  without that key, so it cannot delete the key on other devices.
+- A profile whose key is missing in `secrets.db` (a half-done delete) is never sent from this
+  device, so it cannot delete the key on other devices. A copy in the store, key included, is
+  applied over it, which repairs it; a choice of that profile as reading/background model stays.
 - A record this pass cannot read (damaged, or written by a newer Lantern) is left alone both ways.
 - Every store carries a `sync.meta` marker. A store without it was reset (iCloud signed out,
   keychain wiped) and is re-filled from local data, never read as "delete everything here". With
