@@ -547,7 +547,10 @@ impl<S: RemoteStore> Transfer<S> {
             let remote_entry = remote.get(&rel).map(|(_, entry)| entry.clone());
             let synced = self.state.state.synced.get(&rel);
             let action = match &class.owner {
-                Owner::Me => self.decide_own(&class, local, remote_entry.as_ref(), synced),
+                Owner::Me => {
+                    let claimed = !rel.contains(&self.config.device_uuid.hyphenated().to_string());
+                    self.decide_own(&class, claimed, local, remote_entry.as_ref(), synced)
+                }
                 Owner::Peer(id) => {
                     let action = decide_peer(local, remote_entry.as_ref(), synced);
                     if class.kind == FileKind::Manifest && matches!(action, Some(PeerAction::Forget)) {
@@ -678,9 +681,12 @@ impl<S: RemoteStore> Transfer<S> {
     }
 
     /// The decision for one of this device's own files.
+    /// `claimed`: a file [`TransferConfig::also_owned`] gives this device
+    /// (an import snapshot), not one named after its own id.
     fn decide_own(
         &self,
         class: &Classified,
+        claimed: bool,
         local: Option<LocalStamp>,
         remote: Option<&RemoteEntry>,
         synced: Option<&Synced>,
@@ -719,6 +725,13 @@ impl<S: RemoteStore> Transfer<S> {
             // Changed on the drive since our upload, or there with no record
             // of our writing it.
             (Some(r), _) if self.take_over_pending => Some(Action::Upload(Expect::Fingerprint(r.fingerprint()))),
+            // A claimed file's derived id is (this device, source device):
+            // no other install writes it, so a copy there this device has no
+            // record of is its own from an earlier session (left by a
+            // sign-out that could not delete it). Replace it; holding back
+            // every own upload over it would stop sync for nothing. One that
+            // changed since this device's recorded upload still stops it.
+            (Some(r), None) if claimed => Some(Action::Upload(Expect::Fingerprint(r.fingerprint()))),
             (Some(r), _) => Some(Action::VerifyOwn(r.fingerprint())),
         }
     }

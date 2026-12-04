@@ -1336,3 +1336,86 @@ async fn a_large_upload_asked_to_wait_is_tried_once_more() {
     assert!(puts <= 2, "{puts}");
     server.throttle_next(0, None);
 }
+
+// ---- Review of PR #269 (imports on a cloud-drive device) -------------------
+
+/// The ownership oracle `commands::remote_sync::start` wires in.
+fn owned_by_records(local_dir: &std::path::Path) -> AlsoOwned {
+    crate::sync::transfer::imports_owned_by(local_dir)
+}
+
+fn write_import_record(local_dir: &std::path::Path, peer: &str) {
+    fs::create_dir_all(local_dir).unwrap();
+    fs::write(
+        local_dir.join("transfer-imports.json"),
+        format!(
+            r#"[{{"peer":"{peer}","source":"dddddddd-0000-4000-8000-00000000000d","source_name":"Mac","snapshot_id":"01J00000000000000000000000","imported_at":0}}]"#
+        ),
+    )
+    .unwrap();
+}
+
+/// PR #269 review, M1: the records are read fail-open. While they cannot be
+/// read (a Windows sharing violation during `write_imports`' rename, a scanner
+/// holding the file, a corrupt file), this device's own import snapshot is
+/// classified as another device's, and `decide_peer` downloads the drive's
+/// older copy over the newer import that has not gone up yet. The newer
+/// import then never reaches the group, and re-importing the same file is
+/// refused as not newer.
+#[tokio::test]
+async fn review269_unreadable_import_records_do_not_overwrite_the_newest_import() {
+    const IMPORTED: &str = "cccccccc-0000-4000-8000-00000000000c";
+    let server = DavServer::start().await;
+    let app = TempDir::new().unwrap();
+    write_import_record(app.path(), IMPORTED);
+    let mut a = Device::with_options(config(&server), A, true, Some(owned_by_records(app.path())));
+    let rel = format!("logs/{IMPORTED}.snapshot.json");
+
+    a.write(&rel, b"{\"id\":\"old import\"}");
+    a.transfer.run_pass().await.unwrap();
+    assert_eq!(server.file(&remote(&rel)).unwrap(), b"{\"id\":\"old import\"}");
+
+    // A newer export from the same source is imported here; at the moment
+    // the next pass classifies, the records cannot be read.
+    a.write(&rel, b"{\"id\":\"new import\"}");
+    fs::write(app.path().join("transfer-imports.json"), b"[{\"peer\":").unwrap();
+    let _ = a.transfer.run_pass().await;
+
+    assert_eq!(
+        a.read(&rel).unwrap(),
+        b"{\"id\":\"new import\"}",
+        "the drive's older import was downloaded over the newer one"
+    );
+}
+
+/// PR #269 review, M2: signing out deletes the import snapshots from the
+/// drive best effort and forgets the records either way. When that delete did
+/// not go through (offline at sign-out), the next sign-in starts with no
+/// transfer record; a newer import from the same source has the same derived
+/// id, meets the stale copy on the drive as "own file changed elsewhere", and
+/// `own_conflict` then holds back every own upload, the device's log
+/// included. Nobody but this device can ever write that file.
+#[tokio::test]
+async fn review269_a_stale_import_left_on_the_drive_does_not_block_the_own_log() {
+    const IMPORTED: &str = "cccccccc-0000-4000-8000-00000000000c";
+    let server = DavServer::start().await;
+    let rel = format!("logs/{IMPORTED}.snapshot.json");
+    // Left on the drive by an earlier session whose sign-out could not
+    // delete it.
+    server.put_file(&remote(&rel), b"{\"id\":\"import before sign-out\"}");
+
+    // Signed in again (fresh transfer record), imported a newer export from
+    // the same source, and wrote to its own log.
+    let claimed = Uuid::parse_str(IMPORTED).unwrap();
+    let owns = AlsoOwned(Arc::new(move |id: &Uuid| *id == claimed));
+    let mut a = Device::with_options(config(&server), A, true, Some(owns));
+    a.write(&rel, b"{\"id\":\"import after sign-in\"}");
+    a.write(&a.log_rel(), b"{\"event\":1}\n");
+    let report = a.transfer.run_pass().await.unwrap();
+
+    assert!(
+        server.file(&remote(&a.log_rel())).is_some(),
+        "own log held back by {:?}",
+        report.own_conflict
+    );
+}

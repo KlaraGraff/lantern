@@ -33,6 +33,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -40,6 +41,7 @@ use sha2::{Digest, Sha256};
 use ulid::Ulid;
 
 use super::compat::{self, Decision, Requirement};
+use super::remote::transfer::AlsoOwned;
 use super::snapshot::{
     self, Snapshot, SnapshotState, MAX_SNAPSHOT_BYTES, MIN_SUPPORTED_SNAPSHOT_SCHEMA_VERSION,
     SNAPSHOT_SCHEMA_VERSION,
@@ -1177,6 +1179,44 @@ fn import_snapshot_path(shared_dir: &Path, peer: &str) -> PathBuf {
     shared_dir
         .join("logs")
         .join(format!("{peer}.snapshot.json"))
+}
+
+/// Peer ids of the import snapshots this device has written, telling an
+/// unreadable record (a sharing violation mid-rename on Windows, a scanner
+/// holding the file, a damaged file) apart from no record at all.
+fn try_owned_import_peers(local_dir: &Path) -> std::io::Result<Vec<String>> {
+    let bytes = match fs::read(imports_path(local_dir)) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    let records: Vec<ImportRecord> = serde_json::from_slice(&bytes)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    Ok(records.into_iter().map(|r| r.peer).collect())
+}
+
+/// The cloud-drive transfer's claim on this device's import snapshots
+/// (`TransferConfig::also_owned`): an import is published as
+/// `logs/<derived id>.snapshot.json`, written only by this device, so it goes
+/// up like this device's own files. The record is read on every check, so an
+/// import made while the transfer runs counts at once. While the record
+/// cannot be read, the last list read stands: treating the file as another
+/// device's would download the drive's older import over a newer one that has
+/// not gone up yet, and that import would then never reach the group.
+pub fn imports_owned_by(local_dir: &Path) -> AlsoOwned {
+    let local_dir = local_dir.to_path_buf();
+    let last = Mutex::new(try_owned_import_peers(&local_dir).unwrap_or_default());
+    AlsoOwned(Arc::new(move |id: &uuid::Uuid| {
+        let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
+        match try_owned_import_peers(&local_dir) {
+            Ok(peers) => *last = peers,
+            Err(e) => {
+                log::warn!("transfer: import record unreadable, keeping the last one read: {e}")
+            }
+        }
+        let id = id.to_string();
+        last.iter().any(|peer| peer.eq_ignore_ascii_case(&id))
+    }))
 }
 
 /// Peer ids of the import snapshots this device has written.

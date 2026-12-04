@@ -193,6 +193,11 @@ pub fn transfer_import(
             log::warn!("transfer_import: follow-up sync failed (the watcher retries): {e}");
         }
     }
+    // On a cloud-drive device the import snapshot goes up after the
+    // transfer's short debounce rather than at the next poll: the import
+    // writes files directly, so the writer's publish hook never fires.
+    app.state::<crate::commands::remote_sync::RemoteSyncState>()
+        .local_changed();
     log::info!(
         "transfer_import: merged books={} files_copied={} shared={}",
         report.counts.books,

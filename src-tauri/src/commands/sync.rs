@@ -711,7 +711,9 @@ pub(crate) fn stop_for_reset(
     if sync::migration::is_sync_enabled(local_dir) {
         // Everything else this device wrote to the sync folder stays (other
         // devices still read it), but the imports it published go: the reset
-        // wipes the record of them, and nothing would remove them later.
+        // wipes the record of them, and nothing would remove them later. On
+        // a cloud drive this removes the local copies only; the drive keeps
+        // its copies (harmless: they hold rows the group already has).
         let shared = sync::migration::recorded_usable_sync_dir(local_dir);
         if let Err(e) = sync::transfer::remove_owned_imports(local_dir, shared.as_deref()) {
             log::warn!("reset: failed to remove published imports: {e}");
