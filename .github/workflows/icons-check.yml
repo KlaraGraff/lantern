@@ -111,7 +111,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
       - name: Build the .app bundle
-        run: npx tauri build --debug --bundles app
+        run: npx tauri build --debug --bundles app --verbose
       - name: The bundle holds our .icns and the compiled Icon Composer icon
         run: |
           set -euo pipefail
