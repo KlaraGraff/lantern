@@ -41,8 +41,11 @@ def out(base, run, why):
 
 
 if ref != "refs/heads/main":
-    sh("git", "fetch", "--no-tags", "origin", "main")
-    out(sh("git", "merge-base", "origin/main", "HEAD"), True, "Branch run: baseline is where it leaves main.")
+    # Batches run on main only: a whole batch on a branch held the macOS queue
+    # for every other pull request (2026-12-04). Dispatch a single workflow on
+    # the branch instead.
+    out(sh("git", "rev-parse", "HEAD"), False,
+        "Batch verify runs on main only. On a branch, dispatch the one workflow you need instead.")
     raise SystemExit
 
 # Earlier runs on main that went past the first job, newest first.

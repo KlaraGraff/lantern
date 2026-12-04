@@ -41,7 +41,9 @@ and the planner's general rules that followed. Each has a test in `tests.rs`.
     the user decides (`take_over_own_files`). An own log that did not only grow (checked
     against a hash of the bytes last sent) and came with no new snapshot is compared the same
     way, so a reset local folder cannot replace the history on the drive. An own file missing
-    here is restored from the drive.
+    here is restored from the drive, never over one the engine wrote meanwhile (a hard link
+    where the system allows one; Android forbids them to apps, so there it checks, then
+    renames: `transfer::place_new`).
   - *Another device's* log, snapshot and manifest come down only (`decide_peer` has no upload
     or delete to return). A local copy that changed in any way is replaced by the owner's
     version; one removed from the drive is left here for the engine.
@@ -62,12 +64,17 @@ and the planner's general rules that followed. Each has a test in `tests.rs`.
   `PeerNotRead` if it cannot), then deletes each from the drive only if still unchanged
   (a device that wrote meanwhile stops it with a precondition error). Not this device, nor
   an id `also_owned` claims. Other devices see the files gone: they delete nothing and
-  report the device in `PassReport::peers_gone`. A device still in use comes back when it
+  report the device in `PassReport::peers_gone`. A file over its read cap can never be read;
+  the settings then tell the user its content cannot reach this library and, on
+  confirmation, call `remove_peer_remote(device, true)` to delete it anyway. A device still in use comes back when it
   next uploads, as on iCloud.
 - **A file that fails on its own** is recorded with its version and the pass goes on.
-  Permanent failures (413 or over `MAX_UPLOAD_BYTES`, other 4xx) are not retried until the
-  file changes and show as "cannot sync" (`PassReport::failed`); others back off per file
-  (1 min doubling, at most a day; a kept partial download resumes at once). Only connection
+  Permanent failures (413, over `MAX_UPLOAD_BYTES` or a read cap) are not retried until the
+  file changes and show as "cannot sync" (`PassReport::failed`); an unexpected refusal (other
+  4xx, a redirect) is retried after 6 hours, doubling; others back off per file (1 min
+  doubling, at most a day; a kept partial download resumes at once). Uploads over 8 MB are
+  not resent inside the request after a timeout or a cut connection (a 429/503, which
+  took no body, gets one more try); the next pass sends them again. Only connection
   and account failures (offline, throttled, sign-in, drive full, held deletions) stop the
   pass; a book upload that times out is also backed off on its own. Files already sent are
   never sent again within a pass.

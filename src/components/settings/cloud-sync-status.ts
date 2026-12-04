@@ -45,7 +45,7 @@ export interface CloudNotice {
 
 /** Failure codes that will not pass by trying the same file again. */
 /** Mirrors `RemoteError::is_permanent` (src-tauri/src/sync/remote/store.rs). */
-const PERMANENT_CODES = new Set(["too_large", "protocol", "config"]);
+const PERMANENT_CODES = new Set(["too_large"]);
 
 /** Codes of a failed pass, by what the user can do about them. */
 const PASS_ERRORS: Record<string, string> = {
@@ -96,11 +96,7 @@ export function cloudSyncNotices(view: RemoteSyncView, peers: PeerLite[], now: n
 
   // Another device's snapshot or log over the read cap: its data cannot
   // reach this device.
-  const unreadable = new Set(
-    status.refused
-      .map(([path]) => /^logs\/([0-9a-f-]{36})\.(?:snapshot\.json|jsonl)$/.exec(path)?.[1])
-      .filter((id): id is string => Boolean(id)),
-  );
+  const unreadable = unreadablePeers(status);
   for (const peer of peers) {
     if (unreadable.has(peer.device_uuid)) {
       notices.push({ key: "settings.cloudSync.status.peerUnreadable", values: { name: peer.name }, tone: "warn" });
@@ -116,6 +112,18 @@ export function cloudSyncNotices(view: RemoteSyncView, peers: PeerLite[], now: n
     notices.push({ key: recent ? "settings.cloudSync.status.ok" : "settings.cloudSync.status.waiting", tone: recent ? "ok" : "neutral" });
   }
   return notices;
+}
+
+/**
+ * Devices whose snapshot or log is over the read cap: their data cannot reach
+ * this device, so removing one needs the user's say-so (`deleteUnreadable`).
+ */
+export function unreadablePeers(status: RemoteStatus | null): Set<string> {
+  return new Set(
+    (status?.refused ?? [])
+      .map(([path]) => /^logs\/([0-9a-f-]{36})\.(?:snapshot\.json|jsonl)$/.exec(path)?.[1])
+      .filter((id): id is string => Boolean(id)),
+  );
 }
 
 /** The sentence for an error a command returned (`REMOTE_*` codes). */
