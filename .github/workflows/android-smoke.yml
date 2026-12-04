@@ -112,6 +112,14 @@ jobs:
           apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*debug*.apk' | head -1)
           [ -n "$apk" ] || { find src-tauri/gen/android/app/build/outputs -name '*.apk'; exit 1; }
           cp "$apk" "$RUNNER_TEMP/lantern-debug.apk"
+      # The build leaves Gradle and Kotlin daemons holding gigabytes; with them
+      # alive the emulator was killed mid-run (twice, on an app restart).
+      - name: Free the build's memory
+        run: |
+          (cd src-tauri/gen/android && ./gradlew --stop) || true
+          pkill -f KotlinCompileDaemon || true
+          pkill -f GradleDaemon || true
+          free -m
 
       - name: Enable KVM
         run: |
@@ -137,6 +145,14 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none
           disable-animations: true
           script: bash scripts/android-smoke.sh "$RUNNER_TEMP/lantern-debug.apk" "${{ steps.assets.outputs.dir }}/perf/books" "$RUNNER_TEMP/smoke"
+      - name: Result
+        if: always()
+        run: |
+          free -m
+          sudo dmesg 2>/dev/null | grep -iE 'out of memory|killed process|oom-kill' | tail -5 || true
+          status=$(cat "$RUNNER_TEMP/smoke/status" 2>/dev/null || echo "no result")
+          echo "smoke run: $status"
+          [ "$status" = pass ]
       # Artifacts cannot always be downloaded where the result is read, so the
       # screenshots also go into the log (base64 JPEG between markers).
       - name: Screenshots into the log

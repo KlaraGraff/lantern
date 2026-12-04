@@ -25,6 +25,9 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
 declare -A result
+# The emulator itself can die under a step (seen twice before the build's
+# Gradle daemons were stopped); every later step would only wait on adb.
+alive() { timeout 20 adb get-state >/dev/null 2>&1; }
 # step <name> <minutes> <command...>: a step that hangs is killed and fails.
 step() {
   local name=$1 minutes=$2
@@ -36,6 +39,7 @@ step() {
   [ $status = 124 ] && echo "android-smoke: $name timed out after ${minutes} min"
   echo "::endgroup::"
   result[$name]="$([ $status = 0 ] && echo pass || echo FAIL) ($((SECONDS - start)) s)"
+  alive || result[$name]="${result[$name]}, emulator gone afterwards"
   echo "android-smoke: $name ${result[$name]}"
   return $status
 }
@@ -55,9 +59,16 @@ else
   result[reading]="skipped (no imported book)"
 fi
 # Read aloud needs only the app; it reinstalls (keeping data) and starts it.
-step speech 10 bash scripts/android-speech-check.sh "$APK" "$OUT"
+if alive; then
+  step speech 10 bash scripts/android-speech-check.sh "$APK" "$OUT"
+else
+  result[speech]="skipped (the emulator is gone)"
+fi
 
 failed=0
+for name in install import reading speech; do
+  case "${result[$name]:-}" in pass*) ;; *) failed=1 ;; esac
+done
 {
   echo "### Android emulator smoke"
   echo
@@ -65,7 +76,6 @@ failed=0
   echo "|---|---|"
   for name in install import reading speech; do
     echo "| $name | ${result[$name]:-not run} |"
-    case "${result[$name]:-}" in pass*) ;; *) failed=1 ;; esac
   done
   if [ -f "$OUT/smoke.json" ]; then
     echo
@@ -78,4 +88,7 @@ failed=0
     ' "$OUT/smoke.json"
   fi
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+# The workflow also gates on this file: the emulator action's own exit status
+# is not something to lean on when the emulator died under the script.
+[ "$failed" = 0 ] && echo pass >"$OUT/status" || echo fail >"$OUT/status"
 exit $failed
