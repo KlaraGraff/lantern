@@ -37,3 +37,12 @@ pub fn on_setup() {
     #[cfg(target_os = "android")]
     android::tls::init();
 }
+
+/// Plugins that only one platform needs. Android: the system text-to-speech
+/// bridge, because its WebView has no `speechSynthesis`
+/// (`android/speech.rs`). Elsewhere nothing.
+pub fn register_plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(android::speech::plugin());
+    builder
+}
