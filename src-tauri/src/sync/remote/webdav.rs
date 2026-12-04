@@ -307,24 +307,23 @@ impl WebDavStore {
     where
         F: Fn() -> RemoteResult<RequestBuilder> + Send + Sync,
     {
-        self.send_tries(build, self.retry.attempts).await
+        self.send_tries(build, false).await
     }
 
-    /// An upload's tries: a large body is sent once per pass (a timeout
-    /// would otherwise resend it several times in a row); the transfer's
-    /// per-file backoff decides when it goes again.
-    fn upload_tries(&self, body: &UploadBody) -> u32 {
-        if body.len() > NO_RETRY_BODY_BYTES {
-            1
-        } else {
-            self.retry.attempts
-        }
+    /// Whether `body` is a large upload: one cut off by a timeout or a
+    /// dropped connection is not resent within the request (that would send
+    /// it several times in a row); the next pass sends it again. A drive
+    /// that asks to wait (429/503) has not taken the body, so that still
+    /// gets one more try.
+    fn is_large(body: &UploadBody) -> bool {
+        body.len() > NO_RETRY_BODY_BYTES
     }
 
-    async fn send_tries<F>(&self, build: F, attempts: u32) -> RemoteResult<Response>
+    async fn send_tries<F>(&self, build: F, large_body: bool) -> RemoteResult<Response>
     where
         F: Fn() -> RemoteResult<RequestBuilder> + Send + Sync,
     {
+        let attempts = if large_body { self.retry.attempts.min(2) } else { self.retry.attempts };
         let mut attempt = 0u32;
         loop {
             attempt += 1;
@@ -348,7 +347,11 @@ impl WebDavStore {
             };
             match outcome {
                 Ok(response) => return Ok(response),
-                Err(error) if error.is_transient() && attempt < attempts => {
+                Err(error)
+                    if error.is_transient()
+                        && attempt < attempts
+                        && (!large_body || matches!(error, RemoteError::Throttled { .. })) =>
+                {
                     let backoff = self
                         .retry
                         .base_delay
@@ -492,7 +495,7 @@ impl WebDavStore {
                     }
                     Ok(builder)
                 },
-                self.upload_tries(body),
+                Self::is_large(body),
             )
             .await
             .map_err(upload_error)?;
@@ -521,7 +524,7 @@ impl WebDavStore {
         let temp = format!("{dir}.{name}.up-{}-{:016x}", self.temp_tag, rand::random::<u64>());
         let temp_url = self.url(&temp, false);
         let response = self
-            .send_tries(|| self.upload_request(Method::PUT, &temp_url, body), self.upload_tries(body))
+            .send_tries(|| self.upload_request(Method::PUT, &temp_url, body), Self::is_large(body))
             .await
             .map_err(upload_error);
         let response = match response {

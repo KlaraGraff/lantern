@@ -1034,14 +1034,9 @@ impl<S: RemoteStore> Transfer<S> {
                 }
                 if item.class.owner == Owner::Me {
                     // Restoring a missing own file: never over one the
-                    // engine wrote meanwhile. A hard link fails if the name
-                    // exists, so there is no window between check and move.
-                    let placed = fs::hard_link(&temp, &dest);
-                    let _ = fs::remove_file(&temp);
-                    match placed {
-                        Ok(()) => {}
-                        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Ok(()),
-                        Err(e) => return Err(e.into()),
+                    // engine wrote meanwhile.
+                    if !place_new(&temp, &dest)? {
+                        return Ok(());
                     }
                 } else {
                     fs::rename(&temp, &dest)?;
@@ -1271,5 +1266,76 @@ impl ChunkSink for MemorySink {
     fn restart(&mut self) -> std::io::Result<()> {
         self.bytes.clear();
         Ok(())
+    }
+}
+
+/// Move `temp` to `dest` only when `dest` does not exist yet; `false` (and
+/// `temp` removed) when it does. A hard link fails on an existing name, so
+/// where links work there is no window between the check and the move.
+/// Android forbids hard links to apps (SELinux `neverallow ... link`) and
+/// some file systems have none: there it falls back to check, then rename,
+/// whose window is only the engine writing that same own file in between.
+pub(crate) fn place_new(temp: &Path, dest: &Path) -> std::io::Result<bool> {
+    place_new_with(temp, dest, |from, to| fs::hard_link(from, to))
+}
+
+fn place_new_with(
+    temp: &Path,
+    dest: &Path,
+    link: impl Fn(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<bool> {
+    match link(temp, dest) {
+        Ok(()) => {
+            let _ = fs::remove_file(temp);
+            Ok(true)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            let _ = fs::remove_file(temp);
+            Ok(false)
+        }
+        Err(_) => {
+            if dest.exists() {
+                let _ = fs::remove_file(temp);
+                return Ok(false);
+            }
+            fs::rename(temp, dest)?;
+            Ok(true)
+        }
+    }
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::*;
+
+    fn denied(_: &Path, _: &Path) -> std::io::Result<()> {
+        Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+    }
+
+    #[test]
+    fn places_a_missing_file_with_or_without_hard_links() {
+        for with_links in [true, false] {
+            let dir = tempfile::TempDir::new().unwrap();
+            let (temp, dest) = (dir.path().join("t"), dir.path().join("d"));
+            fs::write(&temp, b"restored").unwrap();
+            let placed = if with_links { place_new(&temp, &dest) } else { place_new_with(&temp, &dest, denied) };
+            assert!(placed.unwrap());
+            assert_eq!(fs::read(&dest).unwrap(), b"restored");
+            assert!(!temp.exists());
+        }
+    }
+
+    #[test]
+    fn never_replaces_a_file_written_meanwhile() {
+        for with_links in [true, false] {
+            let dir = tempfile::TempDir::new().unwrap();
+            let (temp, dest) = (dir.path().join("t"), dir.path().join("d"));
+            fs::write(&temp, b"old").unwrap();
+            fs::write(&dest, b"new").unwrap();
+            let placed = if with_links { place_new(&temp, &dest) } else { place_new_with(&temp, &dest, denied) };
+            assert!(!placed.unwrap());
+            assert_eq!(fs::read(&dest).unwrap(), b"new");
+            assert!(!temp.exists());
+        }
     }
 }

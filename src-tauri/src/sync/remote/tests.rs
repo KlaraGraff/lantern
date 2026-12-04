@@ -1310,3 +1310,29 @@ async fn a_large_upload_is_not_retried_within_one_request() {
     let puts = server.requests().iter().filter(|r| r.method == "PUT").count();
     assert_eq!(puts, 1, "{report:?}");
 }
+
+/// A drive that asks a large upload to wait (429/503) has not taken the
+/// body, so it gets one more try within the request.
+#[tokio::test]
+async fn a_large_upload_asked_to_wait_is_tried_once_more() {
+    let server = DavServer::start().await;
+    let store = WebDavStore::new(config(&server)).unwrap();
+    store.ensure_dir("").await.unwrap();
+    store.ensure_dir("books").await.unwrap();
+    server.clear_requests();
+    server.throttle_next(1, Some(0));
+    let body = vec![5u8; 9 * 1024 * 1024];
+    store.put("books/big.bin", UploadBody::Bytes(body.clone()), Expect::Any).await.unwrap();
+    let puts: Vec<u16> = server.requests().iter().filter(|r| r.method == "PUT").map(|r| r.status).collect();
+    assert_eq!(puts.first(), Some(&429), "{puts:?}");
+    assert_eq!(server.file("Lantern/books/big.bin").map(|f| f.len()), Some(body.len()));
+
+    // Asked to wait again on the second try: it gives up, no third send.
+    server.clear_requests();
+    server.throttle_next(5, Some(0));
+    let error = store.put("books/big.bin", UploadBody::Bytes(body), Expect::Any).await.unwrap_err();
+    assert!(matches!(error, RemoteError::Throttled { .. }), "{error:?}");
+    let puts = server.requests().iter().filter(|r| r.method == "PUT").count();
+    assert!(puts <= 2, "{puts}");
+    server.throttle_next(0, None);
+}
