@@ -1,0 +1,80 @@
+# Verification cadence
+
+Adopted 2026-12-03. Every pull request runs the cheap checks and merges when they pass. The
+expensive checks (real-OS end-to-end runs, performance comparisons, checks on the
+maintainer's Mac) run once per batch of 3 to 5 merges. High-risk changes still pass the
+expensive checks before they merge.
+
+Why: across 11-30 to 12-03, `ci.yaml` took a median 5 minutes, but waiting for every check on
+a pull request took a median 11 minutes and 36 to 63 minutes for the slowest quarter, almost
+all of it macOS runner queueing (31 min at p75, 131 min max). 74 macOS jobs never got a runner
+at all and failed. Most end-to-end failures were asset downloads or missing runners; few were
+product bugs.
+
+## Every pull request
+
+Merge when these are green:
+
+| Check | Where |
+| --- | --- |
+| `ci.yaml`: typecheck, lint, unit tests, build, browser smoke (both layouts), clippy, `cargo test`, large sync log tests, audits, doc links | Linux |
+| Reader marks gate (count budgets, when `src/pages/reader/**` etc. change) | Linux |
+| Android compile check (where its paths apply) | Linux |
+| Code review by the author thread; an independent review for sync changes | — |
+| UI changes: a Playwright screenshot of the result (no before/after comparison) | thread container |
+
+The end-to-end workflows still run on a pull request that changes the check itself (its
+workflow, scripts or fixtures) or one of the high-risk paths in its `paths:` list.
+
+## Batches
+
+`batch-verify.yml` runs every macOS, Windows and iOS Simulator end-to-end workflow, the UI
+latency before/after, and the Linux perf probes on both ends of the batch.
+
+- **Size:** trigger it once **3 commits** have landed on `main` since the last green batch.
+  The nightly schedule (01:30 UTC) catches anything smaller. Do not let more than **5**
+  unverified commits pile up: at 5, hold further merges until the batch result is in.
+  Commits pushed straight to `main` count the same as merged pull requests.
+- **Who:** the coordinator dispatches it at 3 (`gh api -X POST
+  repos/KlaraGraff/lantern/actions/workflows/batch-verify.yml/dispatches -f ref=main`); the
+  schedule covers the rest. The baseline is the commit of the last green batch, read from the
+  run history; no tag is involved.
+- **Performance:** compare the two perf runs probe by probe. Count metrics (calls, Ranges,
+  rows) must not grow. For times, a regression is slower by more than 5% and more than the
+  baseline's own spread, confirmed by a second round (same standard as 2026-12-02). Measure
+  on Linux first; go to the Mac only for what Linux cannot measure.
+- **Mac (L3):** one handoff per batch, not per pull request. Checks that take the foreground
+  run at night. For timing on the Mac: on mains power, no other build running, lid open and
+  screen unlocked, discard a round with an obvious outlier (such as a first load far above
+  normal), alternate before/after, several rounds, take the median.
+- **Release:** the commit a release is tagged from must pass `release-candidate.yml`, which runs the same end-to-end rows plus the sync rows.
+
+## When a batch fails
+
+1. **Read the log first.** If the failing test lines up with the files one commit changed,
+   that is the culprit; no bisecting.
+2. **Otherwise bisect.** With 3 to 5 commits that is at most 3 rounds. Push a temporary branch
+   at the middle commit and dispatch only the failing workflow on it (on Linux if it
+   reproduces there).
+3. **Fix or revert.** Fix forward if it takes under an hour; otherwise revert that commit so
+   `main` is back to passing, and fix it separately.
+4. **Flaky:** if a rerun of the same commit passes, file it as a flaky test and fix it
+   separately; it is not a regression. A second flake of the same test within a week means
+   fixing or rewriting that test now.
+5. While a batch is red, high-risk changes do not merge. Other changes may, and count toward
+   the next batch.
+
+## High-risk changes: verify before merging
+
+Dispatch `batch-verify.yml` on the pull request's branch (baseline: where it leaves `main`)
+and get an independent review before merging.
+
+| Change | Why it cannot wait for a batch |
+| --- | --- |
+| Sync format, version gate, log/snapshot limits (`src-tauri/src/sync/`) | Other devices read what it writes to iCloud or WebDAV; reverting the code does not take back data already written. |
+| Database migrations (`src-tauri/migrations/`) | One-way changes to users' databases; no rollback code during the testing stage. |
+| Release, updater, signing, version numbers (`release.yml`, updater config, `ios-testflight.yml`, `project.yml`) | A shipped version cannot be recalled and its number is burned. |
+| Write lock, background job scheduling, concurrency limits | Timing-dependent failures that come and go; inside a batch they make bisecting unreliable. |
+| Import/export, backup/restore, data directory moves | A bug here loses user data. |
+| Credentials (`secrets.db`) | Reverting does not undo a leak. |
+| Code only compiled on macOS, Windows or iOS | The per-PR Linux CI never compiles it, so a batch finds a broken build late. |

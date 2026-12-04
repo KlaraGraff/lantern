@@ -13,13 +13,15 @@ name: HTTPS on macOS and Windows
 # provider (src/tls.rs). It panicked on desktop until that existed.
 on:
   workflow_dispatch:
+  workflow_call:
+  # Product code changes are covered by the batch run (batch-verify.yml);
+  # a pull request runs this only when it changes the check itself or a
+  # high-risk path listed here (docs/guide/verification.md).
   pull_request:
     paths:
       - .github/workflows/https-tls.yml
       - .github/windows-test.manifest
-      - src-tauri/src/ai/mod.rs
       - src-tauri/src/tls.rs
-      - src-tauri/src/commands/speech.rs
       - src-tauri/Cargo.toml
       - src-tauri/Cargo.lock
 
@@ -27,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: https-tls-${{ github.ref }}
+  group: https-tls-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

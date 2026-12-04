@@ -45,6 +45,15 @@ if (["1", "reader"].includes(params.get("smoke") ?? "")) {
   });
 }
 
+if (params.get("smoke") === "settings") {
+  // Every settings pane, every interface language: does each hint fit its row?
+  window.addEventListener("load", () => {
+    void import("./settings-hints")
+      .then(({ runSettingsHints }) => runSettingsHints())
+      .catch((error: unknown) => console.error("[harness] settings-hint check crashed", error));
+  });
+}
+
 // Convenience for a human driving the harness by hand from devtools.
 Object.defineProperty(window, "__harnessCalls", {
   get: () => harness.calls.map((c) => c.command),

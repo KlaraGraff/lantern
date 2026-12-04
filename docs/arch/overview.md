@@ -450,15 +450,21 @@ The reader normally lives in the main window as a route. A reader opened with "O
 | `ci.yaml` | Pull request, and every push to `main` (each `main` commit gets its own run; only PR runs cancel older ones) | `npm audit`, TypeScript checks, ESLint (incl. the type-scale check), unit tests, build + reader Safari 15 compatibility, browser smoke incl. the startup command budget, doc link check, `cargo audit`, `cargo clippy`, `cargo test --all-features`, the large sync-log tests |
 | `reader-marks-gate.yml` | PRs touching the reader, `passive-vocab`, `public/foliate-js/` or `scripts/perf/` | The `marks` probes and the decoration equivalence check; fails on the count limits in `scripts/perf/budgets.mjs` (no time limits) |
 | `perf.yml` | Manual | Both halves of `scripts/perf` on ubuntu + Chromium; summary table on the run page |
-| `release.yml` | `v*` tag push | Build macOS (Apple Silicon) + Windows, verify macOS ad-hoc signatures, create draft GitHub release; Developer ID signing and notarization activate when Apple credentials are configured |
+| `release.yml` | `v*` tag push; manual = rehearsal under a pre-release tag name | Check the tag against the version files, render the notes from `docs/releases/v<version>.md`, build macOS (Apple Silicon) + Windows into a draft GitHub release (Developer ID signing and notarization when Apple credentials are configured and the tag is stable), write the download section from the build results, check and label the six assets, and call `ios-testflight.yml` (upload on a stable tag, unsigned build only on a pre-release) |
+| `ios-testflight.yml` | Called by `release.yml`; manual for re-uploads; PRs touching the iPhone project (unsigned build) | Build, sign and upload the iPhone app, hand it to the public TestFlight group with "What to Test", submit for Beta App Review |
+| `release-candidate.yml` | Manual, before a release | Every real-window E2E workflow, the iPhone simulator smoke test and the sync tests against one commit, then one result table on the run page |
+| `sync-compat-fixtures.yml` | A stable release is published | Writes that version's sync log and snapshot with the released code and opens a PR adding them to `src-tauri/tests/fixtures/sync-compat/` |
 
 ### 10.2 Release process
 
-1. Bump version in `package.json`, `tauri.conf.json`, `Cargo.toml`.
-2. `cargo check` to sync `Cargo.lock`.
-3. Commit, tag `v{version}`, push.
-4. CI builds artifacts, verifies macOS app signatures, and uploads to a draft release. When Apple Developer ID credentials are configured, it additionally signs and notarizes macOS builds.
-5. Edit release notes, publish.
+The version lives in seven files and the notes in one; scripts write everything else from them. The `release` skill (`.agents/skills/release/SKILL.md`) has the full procedure.
+
+1. Write `docs/releases/v{version}.md` (format: `docs/releases/README.md`).
+2. `node scripts/bump-version.mjs {version}` — `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, and both version keys of the iOS `Info.plist` and of `project.yml`, its xcodegen source (an Android `versionCode` is derived from the same number when that project exists). `--check` verifies they agree; `ci.yaml` runs it.
+3. Commit to `main`; run `release-candidate.yml` and read its table.
+4. Tag `v{version}` and push it (maple's confirmation; from maple's Mac).
+5. `release.yml` builds macOS and Windows into a draft release whose body, `latest.json` notes and download section all come from the notes file and the build results, checks and labels the assets, and uploads the iPhone build to TestFlight with the same notes.
+6. Publish the draft. `sync-compat-fixtures.yml` then opens the PR with this version's sync samples.
 
 In-app updates use `tauri-plugin-updater` (pinned to 2.14.1) with `createUpdaterArtifacts: true`: `release.yml` builds signed updater artifacts for macOS and Windows and attaches them to the draft release. Installed apps see an update only after the release is **published**; a tag with `-` is a pre-release. (An earlier version of this document said there was no updater, and before that described one polling the *upstream* Quill releases; neither is current.)
 

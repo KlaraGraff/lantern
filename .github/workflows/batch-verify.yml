@@ -1,0 +1,135 @@
+name: Batch verify
+
+# The expensive checks, run once per batch of merges instead of on every pull
+# request (docs/guide/verification.md). A pull request only needs ci.yaml (and
+# the Reader marks gate where it applies) to merge; this runs every macOS,
+# Windows and iOS Simulator end-to-end check, plus the Linux perf probes on
+# both ends of the batch.
+#
+# When it runs:
+# - by hand once 3 commits have landed on main since the last green batch;
+# - nightly, if anything landed since the last green batch;
+# - by hand on a pull request's branch, for a high-risk change that has to pass
+#   before it merges. The baseline is then where the branch leaves main.
+#
+# A batch that fails lists its commits in the run summary. Bisect with
+# `workflow_dispatch` on a temporary branch at the middle commit, running only
+# the workflow that failed.
+on:
+  workflow_dispatch:
+  schedule:
+    # 01:30 UTC, the middle of the night in Morocco.
+    - cron: "30 1 * * *"
+
+permissions:
+  contents: read
+  actions: read
+
+# One batch at a time per ref; a second one waits instead of cancelling.
+concurrency:
+  group: batch-verify-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  batch:
+    name: Find the batch
+    runs-on: ubuntu-latest
+    outputs:
+      base: ${{ steps.base.outputs.base }}
+      run: ${{ steps.base.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            # The commit of the last green batch on main.
+            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/batch-verify.yml/runs?branch=main&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // empty')
+          else
+            git fetch --no-tags origin main
+            base=$(git merge-base origin/main HEAD)
+          fi
+          # No green batch yet (or its commit is gone): compare with the parent.
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base=$(git rev-parse HEAD^)
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          count=$(git rev-list --count "$base..HEAD")
+          if [ "$count" = 0 ] && [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing landed since the last green batch ($base)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Batch: $count commit(s) since \`${base:0:9}\`"
+            echo
+            git log --format='- `%h` %s' "$base..HEAD"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  backup-restore:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/e2e-backup-restore.yml
+  cover-decode:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/cover-decode.yml
+  dock-morph:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/e2e-dock-morph.yml
+  images:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/e2e-images.yml
+  ios-sim:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/e2e-ios-sim.yml
+  pages:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/e2e-pages.yml
+  pregloss:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/e2e-pregloss.yml
+  updater-windows:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/e2e-updater-windows.yml
+  weave:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/e2e-weave.yml
+  window-chrome:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/e2e-window-chrome.yml
+  https-tls:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/https-tls.yml
+  ui-latency:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/e2e-ui-latency.yml
+    with:
+      base: ${{ needs.batch.outputs.base }}
+  perf-before:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/perf.yml
+    with:
+      ref: ${{ needs.batch.outputs.base }}
+  perf-after:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/perf.yml
+    with:
+      ref: ${{ github.sha }}

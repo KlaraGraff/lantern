@@ -141,6 +141,22 @@ const LIBRARY: HarnessBook[] = emptyLibrary()
     ? PROMO_BOOKS
     : BOOKS;
 
+
+const PROMO_PREGLOSS = [
+  { quote: "waited on", lemma: "wait on", kind: "idiom", level: "C1", gloss: "登门拜访", key: true },
+  { quote: "disclosed", lemma: "disclose", kind: "new_word", level: "B2", gloss: "透露", key: false },
+  { quote: "trimming", lemma: "trim", kind: "rare_sense", level: "B2", gloss: "装饰（帽子）", key: false },
+  { quote: "resentfully", lemma: "resentfully", kind: "new_word", level: "C1", gloss: "愤愤地", key: false },
+];
+const PROMO_SENTENCE_GLOSS = [
+  {
+    key: "pp-ch2-intended",
+    sentence: "He had always intended to visit him, though to the last always assuring his wife that he should not go; and till the evening after the visit was paid, she had no knowledge of it.",
+    translation: "他一直打算去拜访，却到最后都跟太太说自己不去；直到拜访完的那天晚上，她才知道这件事。",
+    level: "B2",
+    reason: "syntax",
+  },
+];
 const LIBRARY_COLLECTIONS = isShooting() ? PROMO_COLLECTIONS : COLLECTIONS;
 
 /**
@@ -917,8 +933,11 @@ export const FIXTURES: Record<string, Fixture> = {
    * whose last test came back `invalid`. Without both fields the app decides
    * AI is unconfigured and the library grows a warning banner — which is a
    * fixture bug, not a finding.
+   *
+   * `?ai=none` takes the key away, for the screens that change without AI
+   * (阅读辅助's greyed rows, the first-run card).
    */
-  ai_list_credentials: (): AiCredential[] => [
+  ai_list_credentials: (): AiCredential[] => new URLSearchParams(location.search).get("ai") === "none" ? [] : [
     {
       id: "cred-1",
       profile_id: "profile-1",
@@ -1083,6 +1102,14 @@ export const FIXTURES: Record<string, Fixture> = {
    * whole profile page down to its error boundary during the sweep. See
    * `profileView` above for the shape and the `?profile=` variants.
    */
+  /**
+   * README 的「预标注」样张：难词预注和难句译文。只在 `?shot=pregloss` 时给数据，
+   * 其他时候和没开过一样是空的。引文必须是第二章正文里的原句，否则放不上去。
+   */
+  pregloss_visible: () => (activeShotName() === "pregloss" ? PROMO_PREGLOSS : []),
+  pregloss_section: null,
+  sentence_gloss_visible: () => (activeShotName() === "pregloss" ? PROMO_SENTENCE_GLOSS : []),
+  sentence_gloss_section: () => (activeShotName() === "pregloss" ? PROMO_SENTENCE_GLOSS : []),
   profile_get: () => profileView(),
   profile_card_evidence: (a: Args) => {
     const entry = (isShooting() ? PROMO_PROFILE_EVIDENCE : PROFILE_EVIDENCE)[String(a.slot)];

@@ -125,7 +125,7 @@ test("a failed explanation-style selection can retry the same selected style", (
   const tree = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let expression = "";
   function visit(node: ts.Node) {
-    if (ts.isJsxAttribute(node) && node.name.getText(tree) === "onClick" && node.initializer?.getText(tree).includes('save("explanation_style", style)')) {
+    if (ts.isJsxAttribute(node) && ["onClick", "onChange"].includes(node.name.getText(tree)) && node.initializer?.getText(tree).includes('save("explanation_style", style)')) {
       expression = (node.initializer as ts.JsxExpression).expression!.getText(tree);
     }
     ts.forEachChild(node, visit);
@@ -137,7 +137,7 @@ test("a failed explanation-style selection can retry the same selected style", (
     setExplanationStyle() {}, setStyleSampleOpen() {}, save() { calls++; return Promise.resolve(); },
     saveWithFeedback(_keys: string[], write: () => Promise<void>) { return write(); },
   });
-  handler(); assert.equal(calls, 1); settings.explanation_style = "essential"; handler(); assert.equal(calls, 1);
+  handler("essential"); assert.equal(calls, 1); settings.explanation_style = "essential"; handler("essential"); assert.equal(calls, 1);
 });
 
 const settingsBundle = await build({ entryPoints: ["src/hooks/useSettings.ts"], bundle: true, write: false, format: "cjs", platform: "node",

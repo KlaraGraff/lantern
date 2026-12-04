@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
+import ProfileSoftLimitRow from "./settings/ProfileSoftLimitRow";
 import {
   AlertTriangle,
   ChevronDown,
@@ -475,13 +476,11 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
           {/* Title beside buttons needs about 500px. Inside the settings modal
               on a phone there are roughly 310px, and the two buttons take 200 of
               them — so the row becomes two rows, title first. */}
-          <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
-            <div className="min-w-0">
-              <h1 className={`${embedded ? "text-title" : "text-display"} font-semibold text-text-primary`}>{t("profile.title")}</h1>
-              <p className="mt-1 max-w-[58ch] text-body leading-[1.6] text-text-secondary">
-                {state.enabled ? t("profile.subtitle") : t("profile.subtitleOff")}
-              </p>
-            </div>
+          {/* Title and the two buttons on one line, the explanation under both
+              at the full width, so it stays within two lines (12-03). On a
+              phone the buttons wrap under the title. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <h1 className={`${embedded ? "text-title" : "text-display"} min-w-0 font-semibold text-text-primary`}>{t("profile.title")}</h1>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               {/* Off means the summariser is not running; offering to run it once
                   anyway would contradict the line right above. */}
@@ -500,6 +499,9 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
               </Button>
             </div>
           </div>
+          <p className="mt-1.5 max-w-[68ch] text-body leading-[1.6] text-text-secondary">
+            {state.enabled ? t("profile.subtitle") : t("profile.subtitleOff")}
+          </p>
         </header>
       ) : (
         <PageHeader
@@ -603,7 +605,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
           ) : editing || !state.userText ? (
             /* `|| !state.userText` 只是兜住 auto-open effect 生效前的那一帧，
                免得空态闪一下别的东西——真正的开关还是 `editing`。 */
-            <div className="rounded-xl border border-lavender bg-bg-surface p-3.5 ring-2 ring-accent-bg">
+            <div className={`rounded-xl p-3.5 ring-2 ring-accent-bg ${embedded ? "bg-bg-muted" : "border border-lavender bg-bg-surface"}`}>
               {restoredDraftNotice && (
                 <p className="mb-2 text-caption leading-[1.6] text-text-muted">{t("profile.yourText.draftRestored")}</p>
               )}
@@ -671,7 +673,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
               </div>
             </div>
           ) : (
-            <div className="rounded-xl border border-soft-lilac bg-bg-surface p-3.5">
+            <div className={`rounded-xl p-3.5 ${embedded ? "bg-bg-muted" : "border border-soft-lilac bg-bg-surface"}`}>
               {state.userText.split("\n").filter(Boolean).map((line, index) => (
                 <p key={index} className="text-body leading-[1.7] text-text-primary last:mb-0" style={{ marginBottom: 9 }}>
                   {line}
@@ -772,7 +774,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
                 }
 
                 return (
-                  <div key={card.slot} className="rounded-xl border border-border bg-bg-surface p-3.5">
+                  <div key={card.slot} className={`rounded-xl p-3.5 ${embedded ? "bg-bg-muted" : "border border-border bg-bg-surface"}`}>
                     <div className="flex items-center gap-2">
                       <Icon size={14} className="shrink-0 text-text-secondary" />
                       <h5 className="text-body font-semibold tracking-tight text-text-primary">{label}</h5>
@@ -839,6 +841,11 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
                   </div>
                 );
               })}
+            </div>
+          )}
+          {embedded && (
+            <div className="mt-6">
+              <ProfileSoftLimitRow onSaved={() => void refresh()} />
             </div>
           )}
         </div>
