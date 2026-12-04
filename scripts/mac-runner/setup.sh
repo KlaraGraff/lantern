@@ -468,7 +468,11 @@ export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/us
 # ignore the hang-up it sends. The runners stay Terminal's children, so the
 # screen-recording grant still covers them.
 trap '' HUP
-running() { ps -axo user=,command= | awk -v u="$(id -un)" '$1 == u && /Runner\.Listener/'; }
+# What this window did, for setup.sh's self-check and for whoever has to find
+# out later why a runner is not up: nobody sees this window.
+exec > >(tee -a "$HOME/mac-ci-launch.log") 2>&1
+echo "== $(date '+%Y-%m-%d %H:%M:%S') mac-ci.command"
+running() { ps -axww -o user=,command= | awk -v u="$(id -un)" '$1 == u && /Runner\.Listener/'; }
 # Nothing runs yet, so any place is left from before.
 running | grep -q . || rm -rf /tmp/maple-mac-ci.lock /tmp/maple-mac-ci.d
 started=0
@@ -690,17 +694,60 @@ start_runners() {
     if any_listener; then stop_listeners; fi
   fi
   if [ -n "$restart" ] || [ "$have" != "$want" ]; then
-    sudo launchctl asuser "$uid" sudo -u "$CI_USER" /usr/bin/open -a Terminal "$LAUNCHER" ||
-      die "没能在 Mac CI 的会话里打开终端（原因见上一行）。"
+    if window_runners_down; then
+      # The launcher starts every runner that is not up, build ones included.
+      sudo launchctl asuser "$uid" sudo -u "$CI_USER" /usr/bin/open -a Terminal "$LAUNCHER" ||
+        die "没能在 Mac CI 的会话里打开终端（原因见上一行）。"
+      sleep 8
+    fi
+    start_build_runners "$uid"
     for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
       [ "$(count_words $(listener_pids))" = "$want" ] && break
       printf '  等运行器启动…（%s/%s 个）\n' "$(count_words $(listener_pids))" "$want"
       sleep 3
     done
     sleep 5 # let them reach GitHub before the self-check asks it
+    for r in $(installed_repos); do
+      for i in $LANES; do
+        sudo test -e "$(dir_of "$r" "$i")/.runner" || continue
+        [ -z "$(listener_of "$r" "$i")" ] || continue
+        echo "  ✗ ${r} 的$(lane_word "$i")运行器没起来，它最后的输出："
+        sudo tail -5 "$(dir_of "$r" "$i")/_diag/terminal.log" 2>/dev/null | sed 's/^/      /' || true
+      done
+    done
   fi
   for r in $repos; do set_route "$r" self; done
   self_check || true
+}
+
+# A build-lane runner needs none of Terminal's grants (it opens no window and
+# takes no screenshot), so it is started straight into macci's login session
+# and checked here. On 2026-12-04 the launcher, reopened in Terminal while the
+# window runners were up, wrote its probe and started nothing; why was not
+# found. Window runners still start through the launcher: their jobs need to
+# be Terminal's children.
+start_build_runners() { # uid -> starts every build runner that is not up
+  local uid=$1 r dir n=0
+  for r in $(installed_repos); do
+    dir=$(dir_of "$r" build)
+    sudo test -e "$dir/.runner" || continue
+    [ -z "$(listener_of "$r" build)" ] || continue
+    sudo -u "$CI_USER" mkdir -p "$dir/_diag"
+    sudo launchctl asuser "$uid" sudo -u "$CI_USER" -H /bin/bash -c \
+      "export LANG=en_US.UTF-8 PATH=\"\$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin\"
+       cd '$dir' && (exec nohup nice -n 5 ./run.sh >>_diag/terminal.log 2>&1 </dev/null &)" ||
+      echo "  ✗ 没能启动 ${r} 的并行道运行器（原因见上一行）"
+    n=$((n + 1))
+  done
+  [ "$n" = 0 ] || echo "  已直接启动 $n 个并行道运行器"
+}
+window_runners_down() { # is any window runner registered but not running?
+  local r
+  for r in $(installed_repos); do
+    sudo test -e "$(dir_of "$r" window)/.runner" || continue
+    [ -n "$(listener_of "$r" window)" ] || return 0
+  done
+  return 1
 }
 
 stop_runners() {
