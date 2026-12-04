@@ -20,6 +20,9 @@ ACT=$PKG/.MainActivity
 # Home page strings in English and Chinese (src/i18n): the import button,
 # the search field, the empty-library hint.
 HOME_RE='Import|Search|导入|搜索|书架|Library'
+# The tab bar's search button, labelled by nav.search.
+SEARCH_EN=$(node -p 'require("./src/i18n/en.json")["nav.search"]' 2>/dev/null || echo "Search and commands")
+SEARCH_ZH=$(node -p 'require("./src/i18n/zh.json")["nav.search"]' 2>/dev/null || echo "搜索与命令")
 
 say() { echo "android-launch: $*"; }
 # A fresh accessibility dump in ui.xml, or failure: uiautomator often cannot
@@ -96,7 +99,11 @@ for i in $(seq 1 30); do
     sleep 2
     continue
   fi
-  if grep -qE "(text|content-desc)=\"[^\"]*($HOME_RE)" "$OUT/ui.xml"; then
+  # Home counts once the shelf has loaded: while it still says Loading…, the
+  # first-run guide may yet open over it, and a back press then lands on a
+  # page that is still changing (seen once: the press read as answered).
+  if grep -qE "(text|content-desc)=\"[^\"]*($HOME_RE)" "$OUT/ui.xml" &&
+    ! grep -qE 'text="(Loading\.\.\.|加载中\.\.\.)"' "$OUT/ui.xml"; then
     found="$((i * 3))"
     break
   fi
@@ -146,12 +153,28 @@ if [ -n "$found" ]; then
     adb shell -n am start -n "$ACT" >/dev/null 2>&1
     sleep 3
     adb exec-out screencap -p >"$OUT/after-back-relaunch.png" </dev/null
-    # Keyboard: open search and screenshot it with the keys up (evidence, not a gate).
-    if dump && { tap_label "Search" || tap_label "搜索"; }; then
-      sleep 3
-      say "keyboard: $(adb shell -n dumpsys input_method | grep -m1 -oE 'mInputShown=[a-z]+' | tr -d '\r')"
+    # Keyboard: the tab bar's search button (aria-label nav.search in
+    # src/i18n) opens the command palette, whose field takes focus; the
+    # keyboard has to come up. Screenshot it with the keys up.
+    if dump && { tap_label "$SEARCH_EN" || tap_label "$SEARCH_ZH"; }; then
+      shown=""
+      for _ in 1 2 3 4 5; do
+        sleep 1
+        shown=$(adb shell -n dumpsys input_method | grep -m1 -oE 'mInputShown=[a-z]+' | tr -d '\r')
+        [ "$shown" = "mInputShown=true" ] && break
+      done
+      say "keyboard: $shown"
       adb exec-out screencap -p >"$OUT/keyboard.png" </dev/null
+      if [ "$shown" != "mInputShown=true" ]; then
+        say "FAIL: the search field did not bring up the keyboard"
+        shell_fail=1
+      fi
       adb shell -n input keyevent KEYCODE_BACK
+      sleep 1
+      adb shell -n input keyevent KEYCODE_BACK
+    else
+      say "FAIL: no search button (\"$SEARCH_EN\" / \"$SEARCH_ZH\") on the shelf"
+      shell_fail=1
     fi
   fi
   [ -z "$shell_fail" ] || found=""

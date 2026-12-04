@@ -314,7 +314,8 @@ test("the expected asset list is the six files releases carry today", () => {
 test("release.yml reads the notes file and no longer carries placeholder bodies", () => {
   const workflow = repoFile(".github/workflows/release.yml");
   assert.doesNotMatch(workflow, /的安装包已准备完成/);
-  assert.equal(workflow.match(/releaseBody: \$\{\{ needs\.prepare\.outputs\.body \}\}/g)?.length, 3);
+  // Signed, signed rehearsal (not notarized), ad-hoc on macOS; Windows.
+  assert.equal(workflow.match(/releaseBody: \$\{\{ needs\.prepare\.outputs\.body \}\}/g)?.length, 4);
   assert.match(workflow, /node scripts\/release-notes\.mjs body "\$TAG"/);
   assert.match(workflow, /node scripts\/bump-version\.mjs --check/);
   assert.match(workflow, /node scripts\/release-assets\.mjs/);

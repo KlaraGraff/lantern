@@ -4,7 +4,8 @@
 fn main() {
     // These subcommands run before Tauri initializes. `mcp` serves AI
     // clients over stdio; `pdfium-smoke` lets release CI exercise the
-    // signed bundle's real dynamic-library policy. All other arguments
+    // signed bundle's real dynamic-library policy, and `keychain-smoke` its
+    // keychain entitlements. All other arguments
     // fall through to the normal app launch.
     let mut args = std::env::args();
     let _exe = args.next();
@@ -19,6 +20,14 @@ fn main() {
                 std::process::exit(1);
             }
             println!("lantern pdfium-smoke: ok");
+            return;
+        }
+        Some("keychain-smoke") => {
+            if let Err(error) = lantern_lib::keychain_smoke_test() {
+                eprintln!("lantern keychain-smoke: {error}");
+                std::process::exit(1);
+            }
+            println!("lantern keychain-smoke: ok");
             return;
         }
         _ => {}

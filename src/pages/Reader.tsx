@@ -1049,7 +1049,14 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   );
   const leaveArmedAtRef = useRef<number | null>(null);
   const handleEscape = useCallback((): boolean => {
-    if (document.querySelector('[role="dialog"][aria-modal="true"], [role="menu"]')) return false;
+    // Another layer above the page answers its own Esc. Not the reader's own
+    // phone panels: their sheets are modal dialogs too (`narrowSheetProps`,
+    // manageFocus off), and they wait on the "panels" step below to close —
+    // bailing here left a system back press unanswered, and it left the book.
+    const ownSheetOpen = isNarrow && Boolean(tocOpen || searchOpen || sidePanel);
+    const blocking = [...document.querySelectorAll('[role="dialog"][aria-modal="true"], [role="menu"]')]
+      .filter((el) => !(ownSheetOpen && el.hasAttribute("data-sheet-detent") && el.getClientRects().length > 0));
+    if (blocking.length > 0) return false;
     const step = escapeStep({
       overlayOpen: escapeOverlayOpen,
       chromeOpen,
