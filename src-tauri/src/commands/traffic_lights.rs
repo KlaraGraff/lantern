@@ -132,7 +132,7 @@ fn on_main<T: Send + 'static>(
 pub async fn read_traffic_lights(window: tauri::WebviewWindow) -> Result<Option<LightsProbe>, String> {
     #[cfg(target_os = "macos")]
     {
-        on_main(&window, mac::probe)
+        on_main(&window, mac::probe).map(Some)
     }
     #[cfg(not(target_os = "macos"))]
     {
