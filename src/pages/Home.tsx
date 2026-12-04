@@ -14,7 +14,7 @@ import TabBar from "../components/TabBar";
 import ShelfChips from "../components/ShelfChips";
 import HomeDashboard from "./home/HomeDashboard";
 import Toast from "../components/ui/Toast";
-import { isShelfFilter, listenForLibraryActions, workspaceOf } from "../components/library-actions";
+import { ACTIVE_FILTER_SESSION_KEY, isShelfFilter, listenForLibraryActions, workspaceOf } from "../components/library-actions";
 import BookGrid from "../components/BookGrid";
 import BookList from "../components/BookList";
 import { BookSortContext } from "../components/BookSort";
@@ -109,7 +109,6 @@ function readStoredViewMode(): ViewMode {
  * Session storage, not local: the section you were in is a fact about this
  * run of the app, and a cold launch should still open on the library.
  */
-const ACTIVE_FILTER_SESSION_KEY = "library-active-filter";
 
 function readStoredFilter(): string {
   return sessionStorage.getItem(ACTIVE_FILTER_SESSION_KEY) || "all";
