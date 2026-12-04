@@ -44,13 +44,17 @@
 //!
 //! **Relay** (`TransferConfig::relay`, an Apple device with both iCloud and
 //! the drive on; `relay.rs`). `data_dir` is then the iCloud folder, and
-//! another device's files go *both* ways: the copy that has got further (by
-//! event id, or `last_seen` for a manifest) replaces the other, and none is
-//! ever deleted. Only one device relays; a standby device's pass touches
-//! nothing on the drive. Shared files removed from the iCloud folder are
-//! reported ([`PassReport::removed_here`]) instead of being fetched back,
-//! iCloud placeholders are neither read nor written over, and a file iCloud
-//! has not downloaded yet waits.
+//! another device's files are carried away from its home channel
+//! ([`relay::Home`]): an iCloud device's up to the drive, a drive device's
+//! down into the iCloud folder (a coordinated write), never the other way,
+//! so that no file gets a second writer where its owner writes it. A copy
+//! only replaces one that has got less far (by event id, or `last_seen` for
+//! a manifest), and none is ever deleted. Only one device relays; a standby
+//! device's pass touches nothing on the drive, except once after it joined
+//! iCloud, to put its own iCloud files over its drive ones. Shared files
+//! removed from the iCloud folder are reported ([`PassReport::removed_here`])
+//! instead of being fetched back, iCloud placeholders are neither read nor
+//! written over, and a file iCloud has not downloaded yet waits.
 //!
 //! **Cost.** A quiet pass lists `logs/` and `devices/` only (two requests).
 //! The four content folders are listed as well when a device file moved on
@@ -71,7 +75,7 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 use super::paths::{classify, Classified, FileKind, Owner, MAX_UPLOAD_BYTES, SYNC_DIRS};
-use super::relay::{self, Newer, RelayCandidate};
+use super::relay::{self, Home, Newer, RelayCandidate};
 use super::state::{Failure, LocalStamp, StateFile, Synced};
 use super::store::{ChunkSink, Expect, RemoteEntry, RemoteError, RemoteResult, RemoteStore, UploadBody};
 use crate::sync::log::MAX_LOG_EVENTS;
@@ -237,9 +241,10 @@ enum Action {
     DeleteRemote,
     /// Relay mode, another device's file that is only here: send it up.
     RelayUp,
-    /// Relay mode, another device's file that changed on either side: read
-    /// both copies and copy the one that has got further over the other.
-    RelayCompare,
+    /// Relay mode, another device's file that changed on either side (or
+    /// is only on the drive): read both copies and carry the one from the
+    /// owner's home over the other if it has got further.
+    RelayCompare(Home),
     /// Both sides already agree; just record it.
     Adopt,
     Forget,
@@ -293,7 +298,9 @@ impl Planned {
     /// The version a failure is recorded against.
     fn version(&self) -> String {
         match self.action {
-            Action::Download => self.remote.as_ref().map(RemoteEntry::fingerprint).unwrap_or_default(),
+            Action::Download | Action::RelayCompare(Home::Drive) => {
+                self.remote.as_ref().map(RemoteEntry::fingerprint).unwrap_or_default()
+            }
             _ => self
                 .local
                 .map(|l| format!("l:{}:{}", l.size, l.mtime_ns))
@@ -322,10 +329,13 @@ pub struct Transfer<S: RemoteStore> {
     take_over_pending: bool,
     /// Relay mode: when this device last wrote its heartbeat (unix millis).
     heartbeat_at: Option<i64>,
-    /// Relay mode: [`PassReport::removed_here`] paths already reported, so
-    /// that one the library still uses does not list the content folders on
-    /// every pass.
-    removed_here_reported: BTreeSet<String>,
+    /// Relay mode: who relays, pass after pass.
+    election: relay::Election,
+    /// Relay mode: [`PassReport::removed_here`] paths, reported on every pass
+    /// until they are queued for deletion, come back, or leave the drive.
+    /// Kept here so that the content folders need not be listed again for
+    /// them (the library may still use a file when it is first reported).
+    removed_here_pending: BTreeSet<String>,
 }
 
 impl<S: RemoteStore> Transfer<S> {
@@ -344,7 +354,8 @@ impl<S: RemoteStore> Transfer<S> {
             manifest_uploaded_at: None,
             take_over_pending: false,
             heartbeat_at: None,
-            removed_here_reported: BTreeSet::new(),
+            election: relay::Election::default(),
+            removed_here_pending: BTreeSet::new(),
         }
     }
 
@@ -356,8 +367,9 @@ impl<S: RemoteStore> Transfer<S> {
         self.take_over_pending = true;
     }
 
-    /// Relay mode: write the heartbeat when due and say who relays.
-    fn relay_role(&mut self, relay: &RelayConfig, now_ms: i64) -> RelayRole {
+    /// Relay mode: write the heartbeat when due and say who relays, with the
+    /// ids of the devices that have a heartbeat in the iCloud folder.
+    fn relay_role(&mut self, relay: &RelayConfig, now_ms: i64) -> (RelayRole, BTreeSet<String>) {
         let me = RelayCandidate {
             device_uuid: self.config.device_uuid.to_string(),
             name: relay.name.clone(),
@@ -370,12 +382,69 @@ impl<S: RemoteStore> Transfer<S> {
                 Err(e) => log::warn!("[sync/remote] could not write the relay heartbeat: {e}"),
             }
         }
-        let winner = relay::elect(&relay::read_candidates(&self.config.data_dir), &me, now_ms);
-        if winner.device_uuid == me.device_uuid {
+        let candidates = relay::read_candidates(&self.config.data_dir);
+        let with_heartbeat = candidates.iter().map(|c| c.device_uuid.clone()).collect();
+        let winner = self.election.decide(&candidates, &me, now_ms);
+        let role = if winner.device_uuid == me.device_uuid {
             RelayRole::Active
         } else {
             RelayRole::Standby { device_uuid: winner.device_uuid, name: winner.name }
+        };
+        (role, with_heartbeat)
+    }
+
+    /// Relay mode: the home of each other device with a file in `paths`.
+    /// A heartbeat in the iCloud folder means iCloud; otherwise the manifest
+    /// here says, or the one on the drive when there is none here. A device
+    /// whose home cannot be told (manifest evicted or unreadable, or none
+    /// anywhere) is left out, and its files are left alone this pass.
+    async fn homes(
+        &self,
+        paths: &BTreeSet<String>,
+        with_heartbeat: &BTreeSet<String>,
+        local: &BTreeMap<String, (Classified, LocalStamp)>,
+        evicted: &BTreeSet<String>,
+        remote: &BTreeMap<String, (Classified, RemoteEntry)>,
+    ) -> RemoteResult<BTreeMap<Uuid, Home>> {
+        let peers: BTreeSet<Uuid> = paths
+            .iter()
+            .filter_map(|rel| match self.config.classify_rel(rel)?.owner {
+                Owner::Peer(id) => Some(id),
+                _ => None,
+            })
+            .collect();
+        let mut homes = BTreeMap::new();
+        for id in peers {
+            if with_heartbeat.contains(&id.to_string()) {
+                homes.insert(id, Home::Icloud);
+                continue;
+            }
+            let manifest = format!("devices/{id}.json");
+            let home = if evicted.contains(&manifest) {
+                None
+            } else if local.contains_key(&manifest) {
+                read_device_file(&self.config.data_dir.join(&manifest), FileKind::Manifest)?
+                    .and_then(|(bytes, _)| relay::home_from_manifest(&bytes))
+            } else if let Some((_, entry)) = remote.get(&manifest) {
+                let mut sink = MemorySink::default();
+                let fingerprint = entry.fingerprint();
+                match self
+                    .store
+                    .get(&manifest, 0, Some(&fingerprint), FileKind::Manifest.max_bytes(), &mut sink)
+                    .await
+                {
+                    Ok(_) => relay::home_from_manifest(&sink.bytes),
+                    Err(RemoteError::NotFound | RemoteError::Precondition(_) | RemoteError::TooLarge { .. }) => None,
+                    Err(error) => return Err(error),
+                }
+            } else {
+                None
+            };
+            if let Some(home) = home {
+                homes.insert(id, home);
+            }
         }
+        Ok(homes)
     }
 
     pub fn config(&self) -> &TransferConfig {
@@ -520,10 +589,11 @@ impl<S: RemoteStore> Transfer<S> {
             .filter(|rel| in_content(rel))
             .collect();
         let here: BTreeSet<&String> = local.keys().filter(|rel| in_content(rel)).collect();
-        // Removed here (iCloud removing a book on a relay) counts too, once.
+        // Removed here (iCloud removing a book on a relay) counts too, until
+        // it is reported.
         synced
             .iter()
-            .any(|rel| !here.contains(rel) && !self.removed_here_reported.contains(*rel))
+            .any(|rel| !here.contains(rel) && !self.removed_here_pending.contains(*rel))
             || here.iter().any(|rel| {
                 !synced.contains(rel) || {
                     let (_, stamp) = &local[*rel];
@@ -562,15 +632,22 @@ impl<S: RemoteStore> Transfer<S> {
     /// later.
     pub async fn run_pass(&mut self) -> RemoteResult<PassReport> {
         let mut report = PassReport::default();
+        // Standby, right after joining iCloud: only this device's own files,
+        // put over its drive copies (written while it was on the drive
+        // alone), so that the relay finds the two in step.
+        let mut own_only = false;
+        let mut with_heartbeat = BTreeSet::new();
         if let Some(relay) = self.config.relay.clone() {
-            let role = self.relay_role(&relay, chrono::Utc::now().timestamp_millis());
+            let (role, heartbeats) = self.relay_role(&relay, chrono::Utc::now().timestamp_millis());
             let standby = role != RelayRole::Active;
             report.relay = Some(role);
-            if standby {
+            with_heartbeat = heartbeats;
+            if standby && !self.take_over_pending {
                 // The relay carries this device's files with everyone
                 // else's: they are in the iCloud folder it reads.
                 return Ok(report);
             }
+            own_only = standby;
         }
         self.ensure_layout().await?;
         let (local_all, unknown) = scan_local(&self.config, &self.state.state.partial)?;
@@ -624,12 +701,20 @@ impl<S: RemoteStore> Transfer<S> {
         paths.extend(local_all.keys().filter(|rel| under_listed(rel)).cloned());
         paths.extend(self.state.state.synced.keys().filter(|rel| under_listed(rel)).cloned());
 
-        let relaying = self.config.relay.is_some();
+        let relaying = self.config.relay.is_some() && !own_only;
+        let homes = if relaying {
+            self.homes(&paths, &with_heartbeat, &local_all, &unknown, &remote).await?
+        } else {
+            BTreeMap::new()
+        };
         let mut plan = Vec::new();
         for rel in paths {
             let Some(class) = self.config.classify_rel(&rel) else {
                 continue;
             };
+            if own_only && class.owner != Owner::Me {
+                continue;
+            }
             if unknown.contains(&rel) {
                 // Evicted by iCloud: neither missing nor readable. Ask for it
                 // and look again next pass.
@@ -641,7 +726,9 @@ impl<S: RemoteStore> Transfer<S> {
             let synced = self.state.state.synced.get(&rel);
             let action = match &class.owner {
                 Owner::Me => self.decide_own(&class, local, remote_entry.as_ref(), synced),
-                Owner::Peer(_) if relaying => decide_relayed(local, remote_entry.as_ref(), synced),
+                Owner::Peer(id) if relaying => {
+                    homes.get(id).and_then(|home| decide_relayed(*home, local, remote_entry.as_ref(), synced))
+                }
                 Owner::Peer(id) => {
                     let action = decide_peer(local, remote_entry.as_ref(), synced);
                     if class.kind == FileKind::Manifest && matches!(action, Some(PeerAction::Forget)) {
@@ -657,10 +744,10 @@ impl<S: RemoteStore> Transfer<S> {
                     if removed_here {
                         // Gone from the iCloud folder (a book removed on
                         // another Apple device): not fetched back.
-                        report.removed_here.push(rel.clone());
-                        self.removed_here_reported.insert(rel.clone());
+                        self.removed_here_pending.insert(rel.clone());
                         None
                     } else {
+                        self.removed_here_pending.remove(&rel);
                         decide_shared(&class, local, remote_entry.as_ref(), synced, &self.config)
                     }
                 }
@@ -676,13 +763,23 @@ impl<S: RemoteStore> Transfer<S> {
             }
         }
 
+        if relaying {
+            // Reported until the caller queues them (once the library no
+            // longer uses the file), they come back, or they leave the drive.
+            let state = &self.state.state;
+            self.removed_here_pending.retain(|rel| {
+                !local_all.contains_key(rel) && !state.pending_deletes.contains(rel) && state.synced.contains_key(rel)
+            });
+            report.removed_here = self.removed_here_pending.iter().cloned().collect();
+        }
+
         // Queued deletions, checked against the brake before anything runs.
         let deletions: Vec<Planned> = self
             .state
             .state
             .pending_deletes
             .iter()
-            .filter(|rel| under_listed(rel))
+            .filter(|rel| under_listed(rel) && !own_only)
             .filter_map(|rel| {
                 let class = self.config.classify_rel(rel)?;
                 matches!(class.owner, Owner::Me | Owner::Shared).then(|| Planned {
@@ -870,7 +967,8 @@ impl<S: RemoteStore> Transfer<S> {
             return Ok(());
         }
         if self.config.relay.is_some()
-            && matches!(item.action, Action::Upload(_) | Action::VerifyOwn(_) | Action::RelayUp | Action::RelayCompare)
+            && matches!(item.action, Action::Upload(_) | Action::VerifyOwn(_) | Action::RelayUp | Action::RelayCompare(_))
+            && item.local.is_some()
         {
             let path = self.config.data_dir.join(rel);
             if crate::platform::icloud::file_readability(&path) != crate::platform::icloud::FileAvailability::Available {
@@ -883,7 +981,7 @@ impl<S: RemoteStore> Transfer<S> {
         match &item.action {
             Action::Forget => self.forget(rel)?,
             Action::RelayUp => self.relay_up(&item, report).await?,
-            Action::RelayCompare => self.relay_compare(&item, report).await?,
+            Action::RelayCompare(home) => self.relay_compare(&item, *home, report).await?,
             Action::Adopt => {
                 let (Some(remote), Some(local)) = (&item.remote, item.local) else {
                     return Ok(());
@@ -950,17 +1048,19 @@ impl<S: RemoteStore> Transfer<S> {
         self.relay_put(item, bytes, stamp, Expect::Absent, report).await
     }
 
-    /// Relay mode: both copies of another device's file exist and at least
-    /// one changed. The one that has got further replaces the other.
-    async fn relay_compare(&mut self, item: &Planned, report: &mut PassReport) -> RemoteResult<()> {
+    /// Relay mode: another device's file changed on either side, or is only
+    /// on the drive. The copy from the owner's home replaces the other if it
+    /// has got further; nothing is ever carried into the home channel.
+    async fn relay_compare(&mut self, item: &Planned, home: Home, report: &mut PassReport) -> RemoteResult<()> {
         let rel = item.rel.as_str();
         let Some(remote) = &item.remote else {
             return Ok(());
         };
         let path = self.config.data_dir.join(rel);
-        let Some((here, stamp)) = read_device_file(&path, item.class.kind)? else {
+        let here = read_device_file(&path, item.class.kind)?;
+        if here.is_none() && (home == Home::Icloud || crate::platform::icloud::exists_or_placeholder(&path)) {
             return Ok(());
-        };
+        }
         let fingerprint = remote.fingerprint();
         let cap = item.class.kind.max_bytes();
         if remote.size > cap {
@@ -977,32 +1077,65 @@ impl<S: RemoteStore> Transfer<S> {
             Err(error) => return Err(error),
         }
         let kind = item.class.kind;
-        match relay::newer(relay::progress(kind, &here).as_deref(), relay::progress(kind, &there.bytes).as_deref()) {
-            Newer::Here => self.relay_put(item, here, stamp, Expect::Fingerprint(fingerprint), report).await,
-            Newer::There => {
-                if LocalStamp::of(&path).ok() != Some(stamp) {
-                    // iCloud brought a newer copy meanwhile.
-                    return Ok(());
-                }
-                let temp = download_temp(&path);
-                fs::write(&temp, &there.bytes)?;
-                fs::rename(&temp, &path)?;
-                let len = there.bytes.len() as u64;
-                self.record(rel, fingerprint, LocalStamp::of(&path)?)?;
-                report.downloaded.push(item.rel.clone());
-                report.bytes_down += len;
-                self.content_follow_up = CONTENT_FOLLOW_UP_PASSES;
-                Ok(())
+        let there_progress = relay::progress(kind, &there.bytes);
+        let Some((here, stamp)) = here else {
+            // Only on the drive, at home there: bring it into iCloud.
+            if there_progress.is_none() {
+                report.relay_skipped.push(item.rel.clone());
+                return Ok(());
             }
-            Newer::Same => {
-                self.record(rel, fingerprint, stamp)?;
-                Ok(())
-            }
-            Newer::Unknown => {
+            return self.relay_down(item, &path, None, &there.bytes, fingerprint, report);
+        };
+        match (home, relay::newer(relay::progress(kind, &here).as_deref(), there_progress.as_deref())) {
+            (_, Newer::Unknown) => {
                 report.relay_skipped.push(item.rel.clone());
                 Ok(())
             }
+            (Home::Icloud, Newer::Here) => {
+                self.relay_put(item, here, stamp, Expect::Fingerprint(fingerprint), report).await
+            }
+            (Home::Drive, Newer::There) => self.relay_down(item, &path, Some(stamp), &there.bytes, fingerprint, report),
+            // In step; or the copy from home has not got as far yet (iCloud
+            // has not brought this device the owner's latest), and is carried
+            // once it has.
+            _ => {
+                self.record(rel, fingerprint, stamp)?;
+                Ok(())
+            }
         }
+    }
+
+    /// Write a drive device's file into the iCloud folder, unless iCloud
+    /// changed it since it was read (`stamp`; `None`: it was not there).
+    fn relay_down(
+        &mut self,
+        item: &Planned,
+        path: &Path,
+        stamp: Option<LocalStamp>,
+        bytes: &[u8],
+        fingerprint: String,
+        report: &mut PassReport,
+    ) -> RemoteResult<()> {
+        let now = match LocalStamp::of(path) {
+            Ok(now) => Some(now),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.into()),
+        };
+        // A log's stamp counts its whole lines only, so the time tells.
+        let unchanged = match (stamp, now) {
+            (None, None) => !crate::platform::icloud::exists_or_placeholder(path),
+            (Some(read), Some(now)) => read.mtime_ns == now.mtime_ns && now.size >= read.size,
+            _ => false,
+        };
+        if !unchanged {
+            return Ok(());
+        }
+        crate::platform::icloud::replace_coordinated(path, bytes)?;
+        self.record(&item.rel, fingerprint, LocalStamp::of(path)?)?;
+        report.downloaded.push(item.rel.clone());
+        report.bytes_down += bytes.len() as u64;
+        self.content_follow_up = CONTENT_FOLLOW_UP_PASSES;
+        Ok(())
     }
 
     /// Put another device's file on the drive. Relay mode only; the plain
@@ -1335,21 +1468,28 @@ fn decide_peer(
     }
 }
 
-/// Relay mode: another device's log, snapshot or manifest, carried both ways
-/// and never deleted. A copy missing on one side is sent there, unless it
-/// was in step and so was removed on purpose (a device removed in the
-/// settings, or one that turned sync off); a change on either side is
-/// settled by reading both copies ([`Action::RelayCompare`]).
-fn decide_relayed(local: Option<LocalStamp>, remote: Option<&RemoteEntry>, synced: Option<&Synced>) -> Option<Action> {
+/// Relay mode: another device's log, snapshot or manifest, carried away from
+/// its owner's `home` and never deleted. A copy only at home is sent to the
+/// other side, unless it was in step and so was removed there on purpose (a
+/// device removed in the settings, or one that turned sync off); a copy only
+/// on the other side is left alone (it waits for the owner, or for iCloud to
+/// bring the home copy here). A change on either side is settled by reading
+/// both copies ([`Action::RelayCompare`]).
+fn decide_relayed(
+    home: Home,
+    local: Option<LocalStamp>,
+    remote: Option<&RemoteEntry>,
+    synced: Option<&Synced>,
+) -> Option<Action> {
     match (local, remote, synced) {
         (None, None, Some(_)) => Some(Action::Forget),
         (None, None, None) => None,
         (None, Some(r), Some(s)) if r.fingerprint() == s.remote => None,
-        (None, Some(_), _) => Some(Action::Download),
+        (None, Some(_), _) => (home == Home::Drive).then_some(Action::RelayCompare(home)),
         (Some(l), None, Some(s)) if l == s.local => None,
-        (Some(_), None, _) => Some(Action::RelayUp),
+        (Some(_), None, _) => (home == Home::Icloud).then_some(Action::RelayUp),
         (Some(l), Some(r), Some(s)) if l == s.local && r.fingerprint() == s.remote => None,
-        (Some(_), Some(_), _) => Some(Action::RelayCompare),
+        (Some(_), Some(_), _) => Some(Action::RelayCompare(home)),
     }
 }
 

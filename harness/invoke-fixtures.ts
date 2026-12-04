@@ -1285,6 +1285,12 @@ export const FIXTURES: Record<string, Fixture> = {
            ...(params.get("cloud") === "issues"
              ? [{ device_uuid: "0b5f2a8e-1c3d-4e5f-8a9b-0c1d2e3f4a5b", name: "Office PC", platform: "windows",
                   app_version: "4.0.0", max_event_schema: 1, last_seen: Date.now() - 2 * 86_400_000, pending_events: 0 }]
+             : []),
+           // Both switches on: a drive device relayed into the iCloud list.
+           ...(params.get("both")
+             ? [{ device_uuid: "5d2c7b1a-9e8f-4a6b-8c7d-1e2f3a4b5c6d", name: "Windows PC", platform: "windows",
+                  app_version: "4.1.0", max_event_schema: 1, last_seen: Date.now() - 300_000, pending_events: 0,
+                  relayed: true }]
              : [])]
         : [],
       pending_events: state === "too_large" ? 37 : state === "compaction_failed" ? 5 : 0,

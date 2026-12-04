@@ -23,6 +23,8 @@ interface PeerInfo {
   app_version: string;
   last_seen: number;
   newer_than_this?: boolean;
+  /** Synced through the other channel and relayed here: removing it would not hold. */
+  relayed?: boolean;
 }
 
 interface SyncStatusLite {
@@ -371,7 +373,7 @@ export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
                     : t("settings.cloudSync.lastSeen", { time: relative(peer.last_seen, now, t) })
                 }
                 control={
-                  <Button
+                  peer.relayed ? undefined : <Button
                     variant="icon"
                     size="sm"
                     disabled={busy || !view.running}

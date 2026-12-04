@@ -135,6 +135,10 @@ pub struct PeerInfo {
     /// The peer writes event types this build cannot read (its schema is
     /// newer), so its changes are skipped here until this app is updated.
     pub newer_than_this: bool,
+    /// The peer syncs through the other channel and a relay carries its
+    /// files into this folder. Removing it here does not hold: the relay
+    /// brings it back with its next change, so the list offers no removal.
+    pub relayed: bool,
 }
 
 /// JSON-friendly mirror of `ReplayReport`. We keep it explicit (rather
@@ -226,6 +230,7 @@ pub async fn sync_status(
                 }),
                 None => Vec::new(),
             };
+            let folder_channel = usable_shared_dir.as_deref().map(peers::folder_via);
             let (moved, peers): (Vec<_>, Vec<_>) =
                 peers.into_iter().partition(|p| p.moved_to.is_some());
             let moved: Vec<MovedPeer> = moved
@@ -241,6 +246,7 @@ pub async fn sync_status(
             let infos: Vec<PeerInfo> = peers
                 .into_iter()
                 .map(|p| PeerInfo {
+                    relayed: folder_channel.is_some_and(|channel| peers::peer_channel(&p) != channel),
                     device_uuid: p.device_uuid,
                     name: p.name,
                     platform: p.platform,
@@ -538,9 +544,17 @@ pub(crate) fn enable_in_folder(
 
 #[tauri::command]
 pub async fn sync_disable(app: AppHandle) -> AppResult<()> {
-    // The drive relays from the iCloud folder; it cannot outlive it.
-    super::remote_sync::drop_alongside(&app);
-    disable_current(&app, None).await
+    // The drive relays from the iCloud folder; it cannot outlive it. It
+    // stops first and is forgotten only once iCloud is off.
+    let alongside = super::remote_sync::pause_alongside(&app);
+    let result = disable_current(&app, None).await;
+    if alongside {
+        match &result {
+            Ok(()) => super::remote_sync::finish_alongside(&app),
+            Err(_) => super::remote_sync::resume_alongside(&app),
+        }
+    }
+    result
 }
 
 /// Turn sync off in whichever folder it runs: copy the books back to the

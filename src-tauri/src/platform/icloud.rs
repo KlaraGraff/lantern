@@ -8,6 +8,8 @@
 //!   [`download`]) for turning an evicted book into a readable one while the
 //!   reader waits, which on the phone is the ordinary way a book opens (D-013).
 
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 #[cfg(target_vendor = "apple")]
@@ -341,6 +343,102 @@ pub fn evict_downloaded_file(path: &Path) -> bool {
 #[cfg(not(target_vendor = "apple"))]
 pub fn evict_downloaded_file(_path: &Path) -> bool {
     false
+}
+
+/// Replace a file in the iCloud folder with `bytes` (temp + rename). On
+/// Apple platforms the write is coordinated, as the event log's appends are,
+/// so that iCloud's daemon is not in the middle of uploading or downloading
+/// the file when it changes. Used by the relay (`sync::remote`) for another
+/// device's files it brings into the iCloud folder.
+pub fn replace_coordinated(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    coordinated_write(path, true, |target| naive_replace(target, bytes))
+}
+
+fn naive_replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    let temp = path.with_file_name(format!(".{name}.replace.tmp"));
+    fs::write(&temp, bytes)?;
+    fs::rename(&temp, path)
+}
+
+/// Run `write` on the path NSFileCoordinator hands out for `path`, as a
+/// coordinated write (`replacing`: the file is replaced whole). Apple's
+/// iCloud daemon is a silent second writer on every file in the ubiquity
+/// container; coordination makes it pause, finish in-flight transfers and
+/// materialize placeholders first. Elsewhere `write` runs on `path`.
+#[cfg(target_vendor = "apple")]
+pub fn coordinated_write(
+    path: &Path,
+    replacing: bool,
+    write: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    use block2::StackBlock;
+    use objc2_foundation::{NSFileCoordinator, NSFileCoordinatorWritingOptions, NSURL};
+    use std::cell::RefCell;
+    use std::ptr::NonNull;
+
+    let options = if replacing {
+        NSFileCoordinatorWritingOptions::ForReplacing
+    } else {
+        NSFileCoordinatorWritingOptions::empty()
+    };
+
+    let path_str = path.to_string_lossy();
+    let ns_path = NSString::from_str(&path_str);
+    let url = NSURL::fileURLWithPath(&ns_path);
+    let coord = NSFileCoordinator::new();
+
+    // The accessor runs synchronously on the calling thread before
+    // coordinateWriting… returns, so a RefCell is sufficient (no cross-thread
+    // sharing, no locking overhead). The writer is taken out once: the
+    // accessor runs at most once.
+    let inner_result: RefCell<io::Result<()>> = RefCell::new(Err(io::Error::other(
+        "NSFileCoordinator: the writer did not run",
+    )));
+    let write = RefCell::new(Some(write));
+
+    let writer_block = StackBlock::new(|coordinated_url: NonNull<NSURL>| {
+        let url_ref: &NSURL = unsafe { coordinated_url.as_ref() };
+        let target = match url_ref.path() {
+            Some(s) => PathBuf::from(s.to_string()),
+            None => {
+                *inner_result.borrow_mut() = Err(io::Error::other(
+                    "NSFileCoordinator: coordinated URL has no .path",
+                ));
+                return;
+            }
+        };
+        if let Some(write) = write.borrow_mut().take() {
+            *inner_result.borrow_mut() = write(&target);
+        }
+    });
+
+    let mut nserror: Option<objc2::rc::Retained<objc2_foundation::NSError>> = None;
+    coord.coordinateWritingItemAtURL_options_error_byAccessor(
+        &url,
+        options,
+        Some(&mut nserror),
+        &writer_block,
+    );
+
+    if let Some(err) = nserror {
+        return Err(io::Error::other(format!(
+            "NSFileCoordinator writing error: {err:?}"
+        )));
+    }
+    inner_result.into_inner()
+}
+
+#[cfg(not(target_vendor = "apple"))]
+pub fn coordinated_write(
+    path: &Path,
+    _replacing: bool,
+    write: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    write(path)
 }
 
 #[cfg(test)]

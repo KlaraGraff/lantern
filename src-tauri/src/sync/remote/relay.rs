@@ -14,7 +14,7 @@
 //!   are ULIDs, so they sort by time. A copy whose progress cannot be read (an
 //!   empty log, a file cut short) is never copied over anything, nor anything
 //!   over it.
-//! - **Which device relays** ([`elect`]): with several Apple devices that
+//! - **Which device relays** ([`Election`]): with several Apple devices that
 //!   have both switches on, one relays and the rest stay ordinary iCloud
 //!   members; two writers of the same file in an iCloud folder would make
 //!   iCloud keep conflict copies. Each such device writes a heartbeat,
@@ -23,7 +23,18 @@
 //!   versions skip it. Among the heartbeats seen in the last
 //!   [`RELAY_FRESH_MS`], a Mac goes before an iPhone (a phone relays only
 //!   while it is open), then the lowest device id. When the relay goes quiet,
-//!   the next one takes over; when it comes back, it takes over again.
+//!   the next one takes over; when it comes back, it takes over again, after
+//!   [`RELAY_HANDOVER_MS`] so that its heartbeat reaches the one relaying
+//!   now and that one stops first ([`Election`]). A heartbeat counts as
+//!   fresh by its own time or, when the clocks disagree, because this device
+//!   saw it change lately.
+//! - **Which way a device's files go** ([`Home`]): each device writes its
+//!   files through one channel, its home, and the relay only ever carries
+//!   them *away* from it: an iCloud device's files go up to the drive and are
+//!   never written back into the iCloud folder, where their owner appends to
+//!   them; a drive device's files come down and are never sent up. A device
+//!   with a heartbeat here is at home in iCloud; otherwise its manifest says
+//!   ([`home_from_manifest`]).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -36,6 +47,9 @@ use super::paths::FileKind;
 pub const RELAY_FRESH_MS: i64 = 30 * 60 * 1000;
 /// How often a relaying (or standby) device rewrites its heartbeat.
 pub const RELAY_HEARTBEAT_MS: i64 = 5 * 60 * 1000;
+/// A device that is elected while another one relays waits this long before
+/// it starts, so that the other one hears of it through iCloud and stops.
+pub const RELAY_HANDOVER_MS: i64 = 3 * 60 * 1000;
 
 const HEARTBEAT_SUFFIX: &str = ".relay.json";
 
@@ -100,15 +114,121 @@ pub fn read_candidates(sync_dir: &Path) -> Vec<RelayCandidate> {
         .collect()
 }
 
-/// The device that relays: this one or a fresh candidate that goes first.
-pub fn elect(candidates: &[RelayCandidate], me: &RelayCandidate, now_ms: i64) -> RelayCandidate {
-    candidates
+/// The device that goes first: this one or one of `others`.
+fn first(others: &[RelayCandidate], me: &RelayCandidate) -> RelayCandidate {
+    others
         .iter()
-        .filter(|c| c.device_uuid != me.device_uuid && now_ms - c.last_seen <= RELAY_FRESH_MS)
+        .filter(|c| c.device_uuid != me.device_uuid)
         .chain(std::iter::once(me))
         .min_by(|a, b| a.rank().cmp(&b.rank()))
         .cloned()
         .unwrap_or_else(|| me.clone())
+}
+
+/// The order alone, with freshness by each heartbeat's own time.
+#[cfg(test)]
+fn elect(candidates: &[RelayCandidate], me: &RelayCandidate, now_ms: i64) -> RelayCandidate {
+    let fresh: Vec<RelayCandidate> =
+        candidates.iter().filter(|c| now_ms - c.last_seen <= RELAY_FRESH_MS).cloned().collect();
+    first(&fresh, me)
+}
+
+/// Who relays, pass after pass: the choice of [`elect`], with the handover
+/// wait and freshness as seen from this device.
+#[derive(Debug, Default)]
+pub struct Election {
+    /// Per device id: the heartbeat's `last_seen` as last read, and when
+    /// (by this device's clock) it was last seen to change.
+    seen: std::collections::BTreeMap<String, (i64, Option<i64>)>,
+    /// When this device was first elected while another one was relaying.
+    elected_since: Option<i64>,
+    /// This device relayed on its last pass.
+    active: bool,
+}
+
+impl Election {
+    /// The device that relays this pass: this one, or the one to wait for.
+    pub fn decide(&mut self, candidates: &[RelayCandidate], me: &RelayCandidate, now_ms: i64) -> RelayCandidate {
+        for c in candidates {
+            match self.seen.get_mut(&c.device_uuid) {
+                Some((value, changed_at)) if *value != c.last_seen => {
+                    *value = c.last_seen;
+                    *changed_at = Some(now_ms);
+                }
+                Some(_) => {}
+                None => {
+                    self.seen.insert(c.device_uuid.clone(), (c.last_seen, None));
+                }
+            }
+        }
+        let fresh: Vec<RelayCandidate> = candidates
+            .iter()
+            .filter(|c| c.device_uuid != me.device_uuid)
+            .filter(|c| {
+                let by_its_clock = now_ms - c.last_seen <= RELAY_FRESH_MS && c.last_seen - now_ms <= RELAY_FRESH_MS;
+                let seen_changing = self
+                    .seen
+                    .get(&c.device_uuid)
+                    .and_then(|(_, changed_at)| *changed_at)
+                    .is_some_and(|at| now_ms - at <= RELAY_FRESH_MS);
+                by_its_clock || seen_changing
+            })
+            .cloned()
+            .collect();
+        let winner = first(&fresh, me);
+        let winner = if winner.device_uuid != me.device_uuid {
+            self.elected_since = None;
+            winner
+        } else if self.active || fresh.is_empty() {
+            me.clone()
+        } else {
+            // Another device may be relaying: give it time to hear of this
+            // one and stop.
+            let since = *self.elected_since.get_or_insert(now_ms);
+            if now_ms - since >= RELAY_HANDOVER_MS {
+                me.clone()
+            } else {
+                fresh.iter().min_by(|a, b| a.rank().cmp(&b.rank())).cloned().unwrap_or_else(|| me.clone())
+            }
+        };
+        self.active = winner.device_uuid == me.device_uuid;
+        if self.active {
+            self.elected_since = None;
+        }
+        winner
+    }
+}
+
+/// The channel a device writes its files through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Home {
+    Icloud,
+    Drive,
+}
+
+/// A device's home from its manifest: a note that it moved to the drive, or
+/// the channel it names; a manifest from before `via` by its platform (an
+/// Apple device then synced through iCloud only). `None`: unreadable.
+pub fn home_from_manifest(bytes: &[u8]) -> Option<Home> {
+    #[derive(Deserialize)]
+    struct Manifest {
+        platform: String,
+        #[serde(default)]
+        via: Option<String>,
+        #[serde(default)]
+        moved_to: Option<String>,
+    }
+    let manifest: Manifest = serde_json::from_slice(bytes).ok()?;
+    if manifest.moved_to.is_some() {
+        return Some(Home::Drive);
+    }
+    match manifest.via.as_deref() {
+        Some("webdav") => Some(Home::Drive),
+        Some("icloud") => Some(Home::Icloud),
+        Some(_) => None,
+        None if matches!(manifest.platform.as_str(), "macos" | "ios") => Some(Home::Icloud),
+        None => Some(Home::Drive),
+    }
 }
 
 /// How far one copy of a device file has got, comparable between two copies
@@ -199,6 +319,53 @@ mod tests {
         let back = RelayCandidate { last_seen: NOW, ..quiet_mac };
         assert_eq!(elect(std::slice::from_ref(&phone), &back, NOW), back);
         assert_eq!(elect(std::slice::from_ref(&back), &phone, NOW), back);
+    }
+
+    #[test]
+    fn a_device_elected_while_another_relays_waits_for_the_handover() {
+        let phone = candidate("00000000-0000-4000-8000-000000000001", "ios", NOW);
+        let mac = candidate("00000000-0000-4000-8000-00000000000a", "macos", NOW);
+        // Alone, the Mac starts at once.
+        assert_eq!(Election::default().decide(&[], &mac, NOW), mac);
+        // With the iPhone relaying, it waits, then takes over and stays.
+        let mut election = Election::default();
+        assert_eq!(election.decide(std::slice::from_ref(&phone), &mac, NOW), phone);
+        assert_eq!(election.decide(std::slice::from_ref(&phone), &mac, NOW + RELAY_HANDOVER_MS - 1), phone);
+        assert_eq!(election.decide(std::slice::from_ref(&phone), &mac, NOW + RELAY_HANDOVER_MS), mac);
+        assert_eq!(election.decide(std::slice::from_ref(&phone), &mac, NOW + RELAY_HANDOVER_MS + 1), mac);
+        // The iPhone steps down as soon as it sees the Mac.
+        let mut phone_side = Election::default();
+        assert_eq!(phone_side.decide(&[], &phone, NOW), phone);
+        assert_eq!(phone_side.decide(std::slice::from_ref(&mac), &phone, NOW), mac);
+    }
+
+    #[test]
+    fn a_heartbeat_from_a_clock_far_behind_counts_once_it_is_seen_to_change() {
+        let phone = candidate("00000000-0000-4000-8000-000000000001", "ios", NOW);
+        // The Mac's clock is an hour behind.
+        let behind = NOW - 2 * RELAY_FRESH_MS;
+        let mut election = Election::default();
+        let mac = candidate("00000000-0000-4000-8000-00000000000a", "macos", behind);
+        assert_eq!(election.decide(std::slice::from_ref(&mac), &phone, NOW), phone);
+        let later = RelayCandidate { last_seen: behind + RELAY_HEARTBEAT_MS, ..mac.clone() };
+        assert_eq!(election.decide(std::slice::from_ref(&later), &phone, NOW + RELAY_HEARTBEAT_MS), later);
+        // Quiet for longer than the fresh window: not relaying any more.
+        let quiet = NOW + RELAY_HEARTBEAT_MS + RELAY_FRESH_MS + 1;
+        assert_eq!(election.decide(std::slice::from_ref(&later), &phone, quiet), phone);
+    }
+
+    #[test]
+    fn a_home_comes_from_the_manifest() {
+        let m = |json: &str| home_from_manifest(json.as_bytes());
+        assert_eq!(m(r#"{"platform":"ios","via":"webdav"}"#), Some(Home::Drive));
+        assert_eq!(m(r#"{"platform":"windows","via":"icloud"}"#), Some(Home::Icloud));
+        assert_eq!(m(r#"{"platform":"macos","via":"icloud","moved_to":"webdav"}"#), Some(Home::Drive));
+        assert_eq!(m(r#"{"platform":"macos"}"#), Some(Home::Icloud));
+        assert_eq!(m(r#"{"platform":"ios"}"#), Some(Home::Icloud));
+        assert_eq!(m(r#"{"platform":"windows"}"#), Some(Home::Drive));
+        assert_eq!(m(r#"{"platform":"android"}"#), Some(Home::Drive));
+        assert_eq!(m(r#"{"platform":"ios","via":"carrier pigeon"}"#), None);
+        assert_eq!(m("not json"), None);
     }
 
     #[test]

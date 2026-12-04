@@ -102,17 +102,32 @@ lists `icloud`, `webdav` or both.
 
 Rules (transfer.rs, "Relay")
 - Own files and shared content: unchanged rules.
-- Another device's log, snapshot or manifest goes both ways: missing on one side → copied
-  there; changed on either side → both copies are read and the one that has got further
-  replaces the other (log: last event id; snapshot: `id`; manifest: `last_seen`; ULIDs sort
-  by time). A copy whose progress cannot be read (empty log, cut-short file) is never
-  copied over anything nor overwritten ("relay_skipped"). Nothing is deleted.
+- Another device's log, snapshot or manifest is carried **away from its home channel only**
+  (`relay::Home`), so that no file gets a second writer where its owner writes it (iCloud
+  would settle such a conflict by keeping one version, maybe without the owner's latest
+  events, and an app container shows no conflict copy to skip):
+  - Home is iCloud for a device with a heartbeat in the iCloud folder; otherwise its
+    manifest says: `moved_to` → drive; `via` (`"icloud"` / `"webdav"`, written by every
+    device from the folder it writes to, `peers::folder_via`; both on writes `"icloud"`);
+    no `via` (older versions) → by platform, Apple = iCloud. The manifest here is read, or
+    the drive's when there is none here. Home unknown (manifest evicted, unreadable, or
+    nowhere) → the device's files are left alone.
+  - iCloud home: up to the drive only, when the iCloud copy has got further. Never written
+    into the iCloud folder, also when iCloud has not brought this device the owner's latest
+    yet; it is carried once it has.
+  - Drive home: down into the iCloud folder only, when the drive copy has got further,
+    through a coordinated write (`platform::icloud::replace_coordinated`, NSFileCoordinator
+    like the log's appends). Never sent up.
+  - Got further: log = last event id; snapshot = `id`; manifest = `last_seen` (ULIDs sort by
+    time). A copy whose progress cannot be read (empty log, cut-short file) moves nothing
+    ("relay_skipped"). Nothing is deleted.
 - In step and then missing on one side = removed on purpose (a device removed in the
   settings, or one that turned sync off): left alone, not fetched back nor re-sent, until
   that device writes again.
 - Shared files gone from the iCloud folder while unchanged on the drive (a book removed on
   another Apple device) are reported as `removed_here`; once the library no longer uses
-  them they go into the drive's deletion queue, so the deletion brake applies.
+  them they go into the drive's deletion queue, so the deletion brake applies. They are
+  reported on every pass until queued, back, or gone from the drive.
 - iCloud placeholders (`.name.icloud`) are "unknown": downloaded first, never read or
   written over. A file iCloud has not downloaded yet waits (`file_readability`).
 
@@ -122,9 +137,14 @@ Who relays
   versions skip it. Among heartbeats seen in the last 30 min, a Mac goes before an iPhone,
   then the lowest id. The others stand by: their passes touch nothing on the drive and
   the drive block says "由「X」在 iCloud 和网盘之间转送改动". A quiet relay is replaced
-  after 30 min and takes over again when back; during a handover two relays may overlap
-  for minutes (identical content; at worst iCloud keeps a conflict copy that every reader
-  ignores by name).
+  after 30 min and takes over again when back (`relay::Election`).
+- Handover: a device elected while another heartbeat is fresh waits 3 min
+  (`RELAY_HANDOVER_MS`) before relaying, so the current relay hears of it through iCloud and
+  stops first. A heartbeat is fresh by its own time, or because this device saw its
+  `last_seen` change within the last 30 min (clocks that disagree by more than that).
+  A short overlap is still possible (a pass already running); since both only carry a drive
+  device's newer copy into iCloud, the worst case is an older copy for a pass, corrected
+  on the next one, and readers' watermarks never go back.
 - A hidden desktop window polls every 5 minutes, so a Mac relays while its window is in
   the back.
 
@@ -137,17 +157,25 @@ Switches (Apple device)
 | drive alone | iCloud on | `remote_sync_add_icloud` | books back from `cloud-sync`, iCloud on, relay starts; on failure back to drive alone |
 After each channel switch the first pass takes over this device's own files on the drive
 (its log restarted; the copies there are its earlier ones, written by itself or relayed).
+A standby device does this one pass too (own files only), so that the relay finds its
+iCloud and drive copies in step. Turning iCloud off with both on stops the relay first and
+forgets the drive account only once iCloud is off (on failure the relay starts again).
 
 Known limits
 - An iPhone relays only while open; a Mac that is asleep relays when it wakes.
 - A relay downloads every book (as desktop drive devices do), also on an iPhone relay.
-- "Remove device" on an Apple device removes the local copies; the relay leaves them
-  removed until that device writes again.
+- "Remove device" is not offered for a device that syncs through the other channel and is
+  relayed into this list (`PeerInfo.relayed`): the relay would bring it back with its next
+  change. It is removed on its own channel's side.
 
 Tests: `sync::remote::relay` (election, heartbeats, progress) and `sync::remote::tests`
 (an iCloud device and a drive device syncing through a relay end to end with the real
-engine; the newer copy wins both ways; nothing deleted, nothing fetched back; placeholders;
-only one device relays); `drive_mode`; frontend notices.
+engine; an iCloud device's files only go up and a drive device's only come down, the
+reviewer's two hazards (owner writing in iCloud, stale iCloud copy); a moved device is at
+home on the drive; a standby device takes over its own files once after joining; removed
+books reported until queued; nothing deleted, nothing fetched back; placeholders; only one
+device relays; election handover and clock skew); `peers` (`via`); `drive_mode`; frontend
+notices.
 
 ## Credentials
 

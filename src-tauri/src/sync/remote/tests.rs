@@ -80,7 +80,9 @@ impl Device {
         relay: Option<RelayConfig>,
     ) -> Device {
         let dir = TempDir::new().unwrap();
-        let data = dir.path().join("sync");
+        // A drive device's folder has the cloud-drive folder's name, so the
+        // manifests it writes say so; a relay's stands for the iCloud one.
+        let data = dir.path().join(if relay.is_some() { "icloud" } else { crate::sync::migration::WEBDAV_DIR_NAME });
         fs::create_dir_all(&data).unwrap();
         let account = config.account_key();
         let transfer = Transfer::new(
@@ -1383,37 +1385,131 @@ fn line(id: &str) -> String {
     format!("{{\"id\":\"{id}\",\"ts\":1,\"device\":\"{PHONE}\",\"v\":1}}\n")
 }
 
+fn manifest_json(platform: &str, via: &str, last_seen: i64) -> String {
+    format!(r#"{{"device_uuid":"{PHONE}","name":"n","platform":"{platform}","app_version":"4.1.0","last_seen":{last_seen},"via":"{via}"}}"#)
+}
+
+/// An iCloud device's files go up when the iCloud copy has got further, and
+/// are never written back into the iCloud folder, where their owner writes.
 #[tokio::test]
-async fn the_copy_that_got_further_wins_both_ways() {
+async fn an_icloud_devices_files_only_go_up() {
     let server = DavServer::start().await;
     let mut mac = Device::relay(&server, MAC, "macos");
     let rel = format!("logs/{PHONE}.jsonl");
+    let manifest = format!("devices/{PHONE}.json");
+    mac.write(&manifest, manifest_json("ios", "icloud", 5).as_bytes());
     let older = line("01A");
     let newer = format!("{older}{}", line("01B"));
 
     mac.write(&rel, newer.as_bytes());
     mac.transfer.run_pass().await.unwrap();
     assert_eq!(server.file(&remote(&rel)).unwrap(), newer.as_bytes());
+    assert!(server.file(&remote(&manifest)).is_some());
 
-    // iCloud hands back an older version (a conflict resolved the wrong
-    // way): the drive keeps the newer one, and it comes back here.
+    // iCloud hands this device an older version for a while: the drive
+    // keeps the newer one, and nothing is written into the iCloud folder.
     mac.write(&rel, older.as_bytes());
     let report = mac.transfer.run_pass().await.unwrap();
     assert_eq!(server.file(&remote(&rel)).unwrap(), newer.as_bytes());
-    assert_eq!(mac.read(&rel).unwrap(), newer.as_bytes(), "{report:?}");
+    assert_eq!(mac.read(&rel).unwrap(), older.as_bytes(), "{report:?}");
+    // Nor from the drive when the iCloud copy is not here yet.
+    fs::remove_file(mac.data.join(&rel)).unwrap();
+    server.put_file(&remote(&rel), format!("{newer}{}", line("01C")).as_bytes());
+    let report = mac.transfer.run_pass().await.unwrap();
+    assert!(mac.read(&rel).is_none(), "{report:?}");
 
-    // The device moved to the drive and its log went on there: the newer
-    // drive copy replaces the iCloud one.
-    let further = format!("{}{}", line("01C"), line("01D"));
-    server.put_file(&remote(&rel), further.as_bytes());
+    // Once iCloud brings the owner's latest, it goes up.
+    let latest = format!("{newer}{}{}", line("01C"), line("01D"));
+    mac.write(&rel, latest.as_bytes());
     mac.transfer.run_pass().await.unwrap();
-    assert_eq!(mac.read(&rel).unwrap(), further.as_bytes());
+    assert_eq!(server.file(&remote(&rel)).unwrap(), latest.as_bytes());
 
     // A copy with no event in it is never put over one that has some.
     mac.write(&rel, b"");
     let report = mac.transfer.run_pass().await.unwrap();
-    assert_eq!(server.file(&remote(&rel)).unwrap(), further.as_bytes());
+    assert_eq!(server.file(&remote(&rel)).unwrap(), latest.as_bytes());
     assert!(report.relay_skipped.contains(&rel), "{report:?}");
+}
+
+/// A drive device's files come down when the drive copy has got further,
+/// and are never sent up from the iCloud folder.
+#[tokio::test]
+async fn a_drive_devices_files_only_come_down() {
+    let server = DavServer::start().await;
+    let mut mac = Device::relay(&server, MAC, "macos");
+    let rel = format!("logs/{PHONE}.jsonl");
+    let manifest = format!("devices/{PHONE}.json");
+    // An iPhone that moved to the drive: its drive manifest says so.
+    server.put_file(&remote(&manifest), manifest_json("ios", "webdav", 5).as_bytes());
+    let first = line("01A");
+    server.put_file(&remote(&rel), first.as_bytes());
+    let report = mac.transfer.run_pass().await.unwrap();
+    assert_eq!(mac.read(&rel).unwrap(), first.as_bytes(), "{report:?}");
+    assert!(mac.read(&manifest).is_some());
+
+    // Its log goes on on the drive: the newer copy comes down.
+    let further = format!("{first}{}", line("01B"));
+    server.put_file(&remote(&rel), further.as_bytes());
+    mac.transfer.run_pass().await.unwrap();
+    assert_eq!(mac.read(&rel).unwrap(), further.as_bytes());
+
+    // Something in the iCloud folder that got further (a stale copy from
+    // before it moved, say) is not sent up over the owner's drive copy.
+    let stray = format!("{further}{}", line("01C"));
+    mac.write(&rel, stray.as_bytes());
+    let report = mac.transfer.run_pass().await.unwrap();
+    assert_eq!(server.file(&remote(&rel)).unwrap(), further.as_bytes(), "{report:?}");
+    // Nor is one that is only here.
+    let snapshot = format!("logs/{PHONE}.snapshot.json");
+    mac.write(&snapshot, br#"{"v":1,"device":"d","id":"01Z","generated_at":5,"state":{}}"#);
+    mac.transfer.run_pass().await.unwrap();
+    assert!(server.file(&remote(&snapshot)).is_none());
+}
+
+/// A device that left iCloud for the drive left a note in its iCloud
+/// manifest; its drive files come down over its old iCloud ones.
+#[tokio::test]
+async fn a_device_that_moved_to_the_drive_is_at_home_there() {
+    let server = DavServer::start().await;
+    let mut mac = Device::relay(&server, MAC, "macos");
+    let rel = format!("logs/{PHONE}.jsonl");
+    crate::sync::peers::write_moved_manifest(&mac.data, PHONE, "iPhone", "ios", "4.1.0", 5, "webdav").unwrap();
+    mac.write(&rel, line("01A").as_bytes());
+    let on_drive = format!("{}{}", line("01B"), line("01C"));
+    server.put_file(&remote(&rel), on_drive.as_bytes());
+    mac.transfer.run_pass().await.unwrap();
+    assert_eq!(mac.read(&rel).unwrap(), on_drive.as_bytes());
+}
+
+/// Standing by right after joining iCloud, a device still puts its own
+/// iCloud files over its drive copies once, so that the relay finds the two
+/// in step instead of an older iCloud log beside a newer drive one.
+#[tokio::test]
+async fn a_standby_device_takes_over_its_own_files_once_after_joining_icloud() {
+    let server = DavServer::start().await;
+    let mut phone = Device::relay(&server, PHONE, "ios");
+    // The Mac relays.
+    let now = chrono::Utc::now().timestamp_millis();
+    relay::write_heartbeat(
+        &phone.data,
+        &relay::RelayCandidate { device_uuid: MAC.into(), name: "Mac".into(), platform: "macos".into(), last_seen: now },
+    )
+    .unwrap();
+    let rel = phone.log_rel();
+    server.put_file(&remote(&rel), format!("{}{}", line("01A"), line("01B")).as_bytes());
+    phone.write(&rel, line("01C").as_bytes());
+    phone.write("books/x.epub", b"book");
+    phone.transfer.take_over_on_first_pass();
+    let report = phone.transfer.run_pass().await.unwrap();
+    assert!(matches!(report.relay, Some(RelayRole::Standby { .. })), "{report:?}");
+    assert_eq!(server.file(&remote(&rel)).unwrap(), line("01C").as_bytes());
+    // Only its own files: the rest is the relay's.
+    assert!(server.file(&remote("books/x.epub")).is_none());
+    // After that, a standby pass sends nothing.
+    phone.write(&rel, format!("{}{}", line("01C"), line("01D")).as_bytes());
+    server.clear_requests();
+    phone.transfer.run_pass().await.unwrap();
+    assert!(server.requests().is_empty());
 }
 
 #[tokio::test]
@@ -1493,4 +1589,89 @@ async fn only_one_device_relays() {
     assert!(server.requests().is_empty());
     // The heartbeat is not something the drive ever sees.
     assert!(server.paths().iter().all(|p| !p.contains(".relay")), "{:?}", server.paths());
+}
+
+// ---------------------------------------------------------------------------
+// Review of #263 phase 2 (relay). An iCloud member writes its own log in the
+// iCloud folder; a second writer of that file makes iCloud resolve a
+// conflict, and the version it keeps may lack the owner's latest events.
+// ---------------------------------------------------------------------------
+
+/// A device that has just turned iCloud on beside the drive (it stands by,
+/// the Mac relays) writes its own log in iCloud again. The drive still holds
+/// the log it wrote while on the drive alone, whose last event is later than
+/// the one in its old iCloud log. The relay must not write that drive copy
+/// over the file its owner now appends to in iCloud.
+#[tokio::test]
+async fn review_263_relay_does_not_write_over_a_log_its_owner_writes_in_icloud() {
+    let server = DavServer::start().await;
+    let mut mac = Device::relay(&server, MAC, "macos");
+    // The Mac relays already (a device elected while another one may be
+    // relaying waits for the handover first).
+    mac.transfer.run_pass().await.unwrap();
+    let rel = format!("logs/{PHONE}.jsonl");
+    // The iPhone's own iCloud log, as it stands when it rejoins iCloud.
+    let icloud_copy = line("01A");
+    mac.write(&rel, icloud_copy.as_bytes());
+    // It has both switches on: its heartbeat is in the iCloud folder.
+    let now = chrono::Utc::now().timestamp_millis();
+    relay::write_heartbeat(
+        &mac.data,
+        &relay::RelayCandidate { device_uuid: PHONE.into(), name: "iPhone".into(), platform: "ios".into(), last_seen: now },
+    )
+    .unwrap();
+    crate::sync::peers::write_own_manifest(&mac.data, PHONE, "iPhone", "ios", "4.1.0", now).unwrap();
+    // The log it wrote on the drive while it was there alone.
+    server.put_file(&remote(&rel), format!("{}{}{}", line("01A"), line("01B"), line("01C")).as_bytes());
+
+    let report = mac.transfer.run_pass().await.unwrap();
+    assert_eq!(report.relay, Some(RelayRole::Active));
+    assert_eq!(
+        mac.read(&rel).unwrap(),
+        icloud_copy.as_bytes(),
+        "the relay wrote over a log that its owner writes in iCloud: {report:?}"
+    );
+}
+
+/// Same hazard with an iCloud-only device: the relay's iCloud copy of its
+/// log is behind (iCloud has not brought the newest version to this device
+/// yet; `file_readability` calls such a file Available), and the drive copy,
+/// put there earlier by another relay, is ahead of it. Writing the drive copy
+/// into iCloud races the owner's own appends.
+#[tokio::test]
+async fn review_263_relay_does_not_write_into_icloud_for_an_icloud_member() {
+    let server = DavServer::start().await;
+    let mut mac = Device::relay(&server, MAC, "macos");
+    let rel = format!("logs/{PHONE}.jsonl");
+    let now = chrono::Utc::now().timestamp_millis();
+    crate::sync::peers::write_own_manifest(&mac.data, PHONE, "iPad", "ios", "4.1.0", now).unwrap();
+    let stale = line("01A");
+    mac.write(&rel, stale.as_bytes());
+    server.put_file(&remote(&rel), format!("{}{}", line("01A"), line("01B")).as_bytes());
+
+    let report = mac.transfer.run_pass().await.unwrap();
+    assert_eq!(mac.read(&rel).unwrap(), stale.as_bytes(), "{report:?}");
+}
+
+/// A book iCloud removed is reported on every pass until the caller queues
+/// its deletion (the library may still use it the first time), without the
+/// content folders being listed again for it.
+#[tokio::test]
+async fn a_book_removed_in_icloud_is_reported_until_it_is_queued() {
+    let server = DavServer::start().await;
+    let mut mac = Device::relay(&server, MAC, "macos");
+    mac.write("books/gone.epub", b"book");
+    mac.transfer.run_pass().await.unwrap();
+    fs::remove_file(mac.data.join("books/gone.epub")).unwrap();
+    let report = mac.transfer.run_pass().await.unwrap();
+    assert_eq!(report.removed_here, vec!["books/gone.epub".to_string()]);
+    // Still in use: not queued. The next pass reports it again.
+    let report = mac.transfer.run_pass().await.unwrap();
+    assert_eq!(report.removed_here, vec!["books/gone.epub".to_string()], "{report:?}");
+    assert!(!report.listed_dirs.contains(&"books"), "{report:?}");
+    // Queued: deleted through the queue, and no longer reported.
+    mac.transfer.queue_remote_delete("books/gone.epub").unwrap();
+    let report = mac.transfer.run_pass().await.unwrap();
+    assert!(report.removed_here.is_empty(), "{report:?}");
+    assert!(server.file(&remote("books/gone.epub")).is_none());
 }

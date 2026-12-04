@@ -656,18 +656,34 @@ pub async fn remote_sync_disable(
 
 /// iCloud is being turned off by its own command while the drive runs
 /// alongside it: the drive goes off too (the settings screen moves to the
-/// drive with [`remote_sync_leave_icloud`] instead). Local only.
-pub(crate) fn drop_alongside(app: &AppHandle) {
+/// drive with [`remote_sync_leave_icloud`] instead). First the transfer
+/// stops ([`pause_alongside`]); once iCloud is off the account is forgotten
+/// ([`finish_alongside`]), and if iCloud stays on it starts again
+/// ([`resume_alongside`]). Local only. Returns whether the drive ran
+/// alongside iCloud.
+pub(crate) fn pause_alongside(app: &AppHandle) -> bool {
     let local_dir = app.state::<LocalDir>().0.clone();
     if drive_mode(&local_dir) != Some(DriveMode::AlongsideIcloud) {
-        return;
+        return false;
     }
     stop(app);
     if let Some(dir) = migration::recorded_usable_sync_dir(&local_dir) {
         relay::remove_heartbeat(&dir, &app.state::<DeviceIdentity>().device_uuid);
     }
+    true
+}
+
+/// iCloud is off: the drive that ran alongside it is forgotten.
+pub(crate) fn finish_alongside(app: &AppHandle) {
     forget_account(app);
     let _ = app.emit(STATUS_EVENT, ());
+}
+
+/// iCloud could not be turned off: the drive alongside it carries on.
+pub(crate) fn resume_alongside(app: &AppHandle) {
+    if let Err(e) = start(app, false) {
+        log::warn!("remote sync: could not start again beside iCloud: {e}");
+    }
 }
 
 fn running<'a>(state: &'a State<'_, RemoteSyncState>) -> AppResult<std::sync::MutexGuard<'a, Option<RemoteSyncHandle>>> {

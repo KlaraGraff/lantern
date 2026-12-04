@@ -21,6 +21,8 @@ interface PeerInfo {
   newer_than_this?: boolean;
   last_seen: number;
   pending_events: number;
+  /** Synced through the other channel and relayed here: removing it would not hold. */
+  relayed?: boolean;
 }
 
 interface SyncStatus {
@@ -512,16 +514,18 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
                             {p.pending_events}
                           </span>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => setPendingRemoval(p)}
-                          disabled={busy}
-                          aria-label={t("settings.librarySync.removeDevice")}
-                          title={t("settings.librarySync.removeDevice")}
-                          className="shrink-0 flex items-center justify-center rounded-lg p-1 -m-1 touch:m-0 touch:size-11 touch:p-0 text-text-muted hover:text-danger-text disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        {!p.relayed && (
+                          <button
+                            type="button"
+                            onClick={() => setPendingRemoval(p)}
+                            disabled={busy}
+                            aria-label={t("settings.librarySync.removeDevice")}
+                            title={t("settings.librarySync.removeDevice")}
+                            className="shrink-0 flex items-center justify-center rounded-lg p-1 -m-1 touch:m-0 touch:size-11 touch:p-0 text-text-muted hover:text-danger-text disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
                     );
                   })}
