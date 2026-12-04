@@ -24,7 +24,10 @@
 #   workflows read to pick this Mac or GitHub's;
 # - the runners start inside Terminal in macci's own login session, so
 #   test windows open there and never on maple's screen.
-set -euo pipefail
+set -Eeuo pipefail
+# Never stop without saying where: a command that fails outside an `if`/`||`
+# ends the script, and without this it would end it silently.
+trap 'printf "\n!! 脚本在第 %s 行意外停下（%s）。把这一行发给 Claude。\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 
 CI_USER=macci
 CI_HOME=/Users/$CI_USER
@@ -50,18 +53,37 @@ dir_of() { echo "$RUNNERS/$(slug "$1")"; }
 label_of() { echo "${1#*/}" | tr '[:upper:]' '[:lower:]' | tr '_' '-'; } # XL_Translator -> xl-translator
 installed_repos() { sudo find "$RUNNERS" -mindepth 2 -maxdepth 2 -name .repo -exec cat {} \; 2>/dev/null || true; }
 # pgrep does not see processes in another user's login session; ps does.
-listener_pids() { ps -axo user=,pid=,command= | awk -v u="$CI_USER" '$1 == u && /Runner\.Listener/ { print $2 }'; }
+ci_ps() { ps -axo user=,pid=,command= | awk -v u="$CI_USER" '$1 == u'; }
+listener_pids() { ci_ps | awk '/Runner\.Listener/ { print $2 }'; }
+worker_pids() { ci_ps | awk '/Runner\.Worker/ { print $2 }'; }
 any_listener() { [ -n "$(listener_pids)" ]; }
-runsh_pids() { ps -axo user=,pid=,command= | awk -v u="$CI_USER" '$1 == u && /\.\/run\.sh/ { print $2 }'; }
+listener_of() { ci_ps | grep -F "$(dir_of "$1")/bin/Runner.Listener" | awk '{ print $2 }' | head -1; }
+runsh_pids() { ci_ps | awk '/run(-helper)?\.sh/ { print $2 }'; }
+count_words() { echo $#; }
 # The listener ignores SIGINT when it has no terminal, so: stop run.sh (which
-# would restart it), ask the listener to quit, and kill it if it lingers.
+# would restart it), ask the listener to quit, and kill it if it lingers. A
+# worker left behind would keep the one-job lock and its test window.
 stop_listeners() {
   local p i
   p=$(runsh_pids); [ -z "$p" ] || sudo kill -TERM $p 2>/dev/null || true
   p=$(listener_pids); [ -z "$p" ] || sudo kill -TERM $p 2>/dev/null || true
-  for i in 1 2 3 4 5 6 7 8 9 10; do any_listener || return 0; sleep 2; done
-  p=$(listener_pids); [ -z "$p" ] || sudo kill -KILL $p 2>/dev/null || true
-  sleep 2
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    any_listener || break
+    printf '  等运行器退出…（%s/10）\n' "$i"
+    sleep 2
+  done
+  p="$(listener_pids) $(worker_pids)"
+  [ -z "${p// /}" ] || sudo kill -KILL $p 2>/dev/null || true
+  sleep 1
+}
+# One checksum over everything a running runner has already read; when it does
+# not change, start leaves the runners (and any job in progress) alone.
+config_sum() {
+  local r f
+  { sudo cat "$LAUNCHER" 2>/dev/null || true
+    for r in $(installed_repos); do
+      for f in .env .path; do sudo cat "$(dir_of "$r")/$f" 2>/dev/null || true; done
+    done; } | shasum | cut -d' ' -f1
 }
 
 set_route() { # repo self|hosted
@@ -132,8 +154,24 @@ write_path_file() { # runner dir
   echo "PATH=$JOB_PATH" | sudo -u "$CI_USER" tee -a "$1/.env" >/dev/null
 }
 
+install_guard() { # repo — root-owned hook files; jobs read them fresh each time
+  local dir guard
+  dir=$(dir_of "$1")
+  guard="$LIBEXEC/guard-$(slug "$1").sh"
+  sudo mkdir -p "$LIBEXEC"
+  sed "s|__REPO__|$1|" "$HERE/guard.sh" | sudo tee "$guard" >/dev/null
+  sudo install -m 755 -o root -g wheel "$HERE/release.sh" "$LIBEXEC/release.sh"
+  sudo chown root:wheel "$guard"
+  sudo chmod 755 "$guard"
+  sudo -u "$CI_USER" touch "$dir/.env"
+  sudo -u "$CI_USER" sed -i '' '/^ACTIONS_RUNNER_HOOK_JOB_/d' "$dir/.env"
+  printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=%s\nACTIONS_RUNNER_HOOK_JOB_COMPLETED=%s\n' "$guard" "$LIBEXEC/release.sh" |
+    sudo -u "$CI_USER" tee -a "$dir/.env" >/dev/null
+  echo "  守门脚本：$guard"
+}
+
 add_repo() { # repo tarball
-  local repo=$1 tgz=$2 dir label name token vis guard
+  local repo=$1 tgz=$2 dir label name token vis
   dir=$(dir_of "$repo")
   label=$(label_of "$repo")-mac
   name="$(scutil --get LocalHostName)-$(label_of "$repo")"
@@ -154,17 +192,7 @@ add_repo() { # repo tarball
   echo "$repo" | sudo -u "$CI_USER" tee "$dir/.repo" >/dev/null
   write_path_file "$dir"
 
-  guard="$LIBEXEC/guard-$(slug "$repo").sh"
-  sudo mkdir -p "$LIBEXEC"
-  sed "s|__REPO__|$repo|" "$HERE/guard.sh" | sudo tee "$guard" >/dev/null
-  sudo install -m 755 -o root -g wheel "$HERE/release.sh" "$LIBEXEC/release.sh"
-  sudo chown root:wheel "$guard"
-  sudo chmod 755 "$guard"
-  sudo -u "$CI_USER" touch "$dir/.env"
-  sudo -u "$CI_USER" sed -i '' '/^ACTIONS_RUNNER_HOOK_JOB_/d' "$dir/.env"
-  printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=%s\nACTIONS_RUNNER_HOOK_JOB_COMPLETED=%s\n' "$guard" "$LIBEXEC/release.sh" |
-    sudo -u "$CI_USER" tee -a "$dir/.env" >/dev/null
-  echo "  守门脚本：$guard"
+  install_guard "$repo"
 
   if [ "$vis" = public ]; then
     if gh api -X PUT "repos/$repo/actions/permissions/fork-pr-contributor-approval" \
@@ -193,6 +221,23 @@ if [ ! -f "$HOME/.mac-ci-granted" ]; then
   touch "$HOME/.mac-ci-granted"
 fi
 export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+# Every start: can this Terminal, in this login session, photograph the screen
+# and drive windows? setup.sh's self-check reads the answer.
+{
+  echo "time=$(date '+%Y-%m-%d %H:%M:%S')"
+  shot=/tmp/maple-mac-ci-probe.png
+  rm -f "$shot"
+  if err=$(screencapture -x "$shot" 2>&1); then
+    echo "screencapture=ok bytes=$(stat -f %z "$shot" 2>/dev/null || echo 0)"
+  else
+    echo "screencapture=fail $(echo "$err" | head -1)"
+  fi
+  if err=$(osascript -e 'tell application "System Events" to get name of first process' 2>&1); then
+    echo "system_events=ok"
+  else
+    echo "system_events=fail $(echo "$err" | head -1)"
+  fi
+} >"$HOME/mac-ci-probe.txt" 2>&1
 # Closing this Terminal window (or quitting Terminal) must not stop the runners:
 # ignore the hang-up it sends. The runners stay Terminal's children, so the
 # screen-recording grant still covers them.
@@ -269,23 +314,110 @@ install_runners() {
 EOF
 }
 
+# Prints one line per fact and a verdict; returns non-zero if anything is off.
+self_check() {
+  local r dir pid gh_state route path t out bad=0 uid probe shot bytes
+  say "自检"
+  uid=$(ci_uid) || { echo "  ✗ 没有 ${CI_USER} 账户：先运行 install"; return 1; }
+  if sudo launchctl print "gui/$uid" >/dev/null 2>&1; then
+    echo "  ✓ Mac CI 账户已在后台登录"
+  else
+    echo "  ✗ Mac CI 账户没登录：从菜单栏切换登录一次再切回来"; bad=$((bad + 1))
+  fi
+  for r in $(installed_repos); do
+    dir=$(dir_of "$r")
+    pid=$(listener_of "$r")
+    gh_state=$(gh api "repos/$r/actions/runners" --jq '[.runners[] | select(.labels | map(.name) | index("maple-mac")) | "\(.status)\(if .busy then "，正在跑检查" else "" end)"] | join(", ")' 2>/dev/null || true)
+    route=$(gh variable get MAC_RUNNER --repo "$r" 2>/dev/null || echo 未设)
+    if [ -n "$pid" ] && [ "${gh_state%%,*}" != offline ] && [ -n "$gh_state" ]; then
+      echo "  ✓ ${r}：运行器在跑（进程 ${pid}），GitHub 看到 ${gh_state}；Mac 检查走 ${route}"
+    else
+      echo "  ✗ ${r}：本机进程 ${pid:-没有}，GitHub 看到 ${gh_state:-查不到}；Mac 检查走 ${route}"
+      bad=$((bad + 1))
+      sudo tail -n 5 "$dir/_diag/terminal.log" 2>/dev/null | sed 's/^/      /' || true
+    fi
+    # The tools as a job sees them: the PATH from .env and nothing else.
+    path=$(sudo sed -n 's/^PATH=//p' "$dir/.env" 2>/dev/null | tail -1)
+    if [ -z "$path" ]; then
+      echo "  ✗ ${r}：.env 里没有 PATH"; bad=$((bad + 1)); continue
+    fi
+    for t in rustc cargo; do
+      if out=$(sudo -u "$CI_USER" env -i HOME="$CI_HOME" PATH="$path" "$t" --version 2>&1); then
+        echo "  ✓ ${r}：${t} → $(echo "$out" | head -1)"
+      else
+        echo "  ✗ ${r}：${t} 用不了 → $(echo "$out" | head -1)"; bad=$((bad + 1))
+      fi
+    done
+    for t in node xcodegen; do # not fatal: workflows install node themselves
+      if out=$(sudo -u "$CI_USER" env -i HOME="$CI_HOME" PATH="$path" /bin/sh -c "command -v $t" 2>/dev/null); then
+        echo "  ✓ ${r}：${t} → ${out}"
+      else
+        echo "  - ${r}：PATH 里没有 ${t}（工作流自己装的不受影响）"
+      fi
+    done
+  done
+  # Written by the launcher from inside macci's own Terminal at each start.
+  probe=$(sudo cat "$CI_HOME/mac-ci-probe.txt" 2>/dev/null || true)
+  if [ -z "$probe" ]; then
+    echo "  ✗ 还没有截图自测结果（运行器要用新的启动脚本重启一次才会有）"; bad=$((bad + 1))
+  else
+    shot=$(echo "$probe" | sed -n 's/^screencapture=//p')
+    bytes=$(echo "$shot" | sed -n 's/.*bytes=\([0-9]*\).*/\1/p')
+    case "$shot" in
+      ok*)
+        if [ "${bytes:-0}" -gt 50000 ]; then
+          echo "  ✓ 在 Mac CI 里截图成功（${bytes} 字节，$(echo "$probe" | sed -n 's/^time=//p')）"
+        else
+          echo "  ✗ 在 Mac CI 里截到的图只有 ${bytes:-0} 字节，多半是黑屏或没有「屏幕录制」授权"; bad=$((bad + 1))
+        fi ;;
+      *) echo "  ✗ 在 Mac CI 里截图失败：${shot#fail }"; bad=$((bad + 1)) ;;
+    esac
+    case "$(echo "$probe" | sed -n 's/^system_events=//p')" in
+      ok*) echo "  ✓ 在 Mac CI 里能控制窗口（自动化授权有效）" ;;
+      *) echo "  ✗ 在 Mac CI 里控制不了窗口：$(echo "$probe" | sed -n 's/^system_events=fail //p')"; bad=$((bad + 1)) ;;
+    esac
+  fi
+  if [ "$bad" = 0 ]; then
+    printf '\n结果：全部正常。\n'
+  else
+    printf '\n结果：有 %s 项不正常，见上面带 ✗ 的行。\n' "$bad"
+  fi
+  return "$bad"
+}
+
 start_runners() {
   need_maple
-  local uid repos=${*:-$(installed_repos)} r
+  local uid repos=${*:-$(installed_repos)} r before after want i
   uid=$(ci_uid) || die "还没安装，先运行 install。"
   sudo -v
+  sudo launchctl print "gui/$uid" >/dev/null 2>&1 ||
+    die "Mac CI 账户现在没登录：从菜单栏切换登录一次再回来，然后重跑这条命令。"
+  before=$(config_sum)
   write_launcher
-  for r in $(installed_repos); do write_path_file "$(dir_of "$r")"; done
-  if any_listener; then # restart so the runners pick up the launcher and .path
-    stop_listeners
+  for r in $(installed_repos); do
+    write_path_file "$(dir_of "$r")"
+    install_guard "$r"
+  done
+  after=$(config_sum)
+  want=$(count_words $(installed_repos))
+  if [ "$before" = "$after" ] && [ "$(count_words $(listener_pids))" = "$want" ] &&
+    sudo test -s "$CI_HOME/mac-ci-probe.txt"; then
+    say "${want} 个运行器都在跑，配置没变，不重启"
+  else
+    say "重启运行器（约半分钟）"
+    [ -z "$(worker_pids)" ] || echo "  注意：有一个检查正在跑，会被打断，之后要重跑它。"
+    if any_listener; then stop_listeners; fi
+    sudo launchctl asuser "$uid" sudo -u "$CI_USER" /usr/bin/open -a Terminal "$LAUNCHER" ||
+      die "没能在 Mac CI 的会话里打开终端（原因见上一行）。"
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+      [ "$(count_words $(listener_pids))" = "$want" ] && break
+      printf '  等运行器启动…（%s/%s 个）\n' "$(count_words $(listener_pids))" "$want"
+      sleep 3
+    done
+    sleep 5 # let them reach GitHub before the self-check asks it
   fi
-  if ! any_listener; then
-    sudo launchctl asuser "$uid" sudo -u "$CI_USER" /usr/bin/open -a Terminal "$LAUNCHER" 2>/dev/null ||
-      die "Mac CI 账户现在没登录：从菜单栏切换登录一次再回来。"
-    sleep 10
-  fi
-  any_listener || die "运行器没起来：切到 Mac CI 看终端窗口里的报错。"
   for r in $repos; do set_route "$r" self; done
+  self_check || true
 }
 
 stop_runners() {
@@ -300,12 +432,8 @@ stop_runners() {
 
 status_runners() {
   need_maple
-  local r
-  echo "本机：$(any_listener && echo "在跑（$(listener_pids | wc -l | tr -d ' ') 个）" || echo 没在跑)"
-  while read -r r; do
-    [ -n "$r" ] || continue
-    echo "${r}：GitHub 看到 $(gh api "repos/$r/actions/runners" --jq '[.runners[] | "\(.status) busy=\(.busy)"] | join(", ")' 2>/dev/null || echo '查不到')；Mac 检查走 $(gh variable get MAC_RUNNER --repo "$r" 2>/dev/null || echo '未设')"
-  done < <(installed_repos)
+  sudo -v
+  self_check || true
 }
 
 uninstall_runners() {
