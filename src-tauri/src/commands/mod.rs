@@ -52,6 +52,8 @@ pub mod speech;
 pub mod sync;
 pub mod translation;
 #[cfg(test)]
+pub(crate) mod e2e_seed;
+#[cfg(test)]
 mod ui_latency_e2e;
 pub mod vocab;
 pub mod vocab_learning;

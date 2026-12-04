@@ -45,10 +45,11 @@ Every lookup, every "I know this" and every follow-up question flows back: pre-a
 <td><img src="assets/screenshots/review-board.png" alt="Review piles, each with its reason"></td>
 </tr>
 <tr>
-<td valign="top" colspan="2">
+<td valign="top">
 <b>Learning English while reading Chinese</b><br><br>
 Open a Chinese book and about 3% of its words are swapped for English. Words from your vocabulary list come first and carry no hint, so you recall them; a new word gets a Chinese hint only the first time it appears in the book.
 </td>
+<td><img src="assets/screenshots/weave.png" alt="English words woven into a Chinese book"></td>
 </tr>
 <tr>
 <td valign="top">
