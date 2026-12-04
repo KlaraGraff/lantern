@@ -699,6 +699,10 @@ pub fn diagnose_book_file(
     probe_book_availability_watched(&db, &id, Some(&app), Probe::Read, request_id.as_deref())
 }
 
+/// `BookAvailability::status` for a book on the cloud drive and on its way
+/// down (package 10). The frontend waits, as for an iCloud placeholder.
+pub const STATUS_ON_DRIVE: &str = "cloud_drive";
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Probe {
     /// Ask the filesystem whether the name resolves. Cheap enough to poll.
@@ -742,6 +746,21 @@ pub(super) fn probe_book_availability_watched(
         Probe::Stat => icloud::file_availability(&abs_path),
         Probe::Read => icloud::file_readability(&abs_path),
     };
+    // A phone on the cloud drive keeps books there until one is opened
+    // (package 10). Not here yet and the drive would have it: fetch it, with
+    // progress on the reader's channel when one is watching. The reader
+    // keeps polling while the status is not `missing`.
+    if availability == icloud::FileAvailability::Missing {
+        if let Some(app) = app {
+            if let Some(rel) = crate::commands::remote_sync::drive_rel_for(app, &abs_path) {
+                crate::commands::remote_sync::fetch_book_for_reader(app, id, rel, watch);
+                return Ok(BookAvailability {
+                    status: STATUS_ON_DRIVE.to_string(),
+                    available: false,
+                });
+            }
+        }
+    }
     if availability == icloud::FileAvailability::ICloudPlaceholder {
         // D-016: on cellular, a book download asks first and the answer is
         // remembered. Both arms below ask iCloud for the bytes, so the gate

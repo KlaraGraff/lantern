@@ -2523,9 +2523,12 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     // P5 asked to stop doing. It becomes a failure again only when the
     // download itself says so.
     const downloadEnded = bookDownload?.phase === "failed" || bookDownload?.phase === "cancelled";
-    const waitingOnDownload = readerError.fileStatus === "icloud_placeholder" && !downloadEnded;
+    const fromDrive = readerError.fileStatus === "cloud_drive";
+    const waitingOnDownload = (readerError.fileStatus === "icloud_placeholder" || fromDrive) && !downloadEnded;
     const fileMessage = readerError.fileStatus === "missing"
       ? t("reader.fileUnavailable")
+      : fromDrive
+        ? (downloadEnded ? t("reader.downloadFromDriveFailed") : t("reader.downloadingFromDrive"))
       : readerError.fileStatus === "icloud_placeholder"
         ? (downloadEnded ? t("reader.downloadFailed") : t("reader.downloadingFromICloud"))
         : t("reader.fileUnreadable");
@@ -2540,7 +2543,9 @@ function ReaderSession({ bookId }: { bookId?: string }) {
         <div role="status" className="flex h-screen flex-col items-center justify-center gap-4 px-6 text-center">
           <Loader2 size={24} className="animate-spin text-text-muted" aria-hidden="true" />
           <p className="max-w-[420px] text-callout text-text-muted">
-            {percent === undefined
+            {fromDrive
+              ? t("reader.downloadingFromDrive")
+              : percent === undefined
               ? t("reader.downloadingFromICloud")
               : t("reader.downloadingFromICloudPercent", { percent: Math.round(percent) })}
           </p>
@@ -2655,7 +2660,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   }
 
   if (availabilityState) {
-    const waitingForCloud = availabilityState === "checking" || availabilityState === "icloud_placeholder";
+    const waitingForCloud = availabilityState === "checking" || availabilityState === "icloud_placeholder" || availabilityState === "cloud_drive";
     const message = availabilityState === "missing"
       ? t("reader.fileUnavailable")
       : availabilityState === "error"
@@ -2664,6 +2669,8 @@ function ReaderSession({ bookId }: { bookId?: string }) {
           ? t("reader.downloadTimeout")
           : availabilityState === "cellular_denied"
             ? t("reader.cellularDownloadDeclined")
+          : availabilityState === "cloud_drive"
+            ? t("reader.downloadingFromDrive")
           : waitingForCloud
             ? t("reader.downloadingFromICloud")
             : t("reader.fileCheckFailed");

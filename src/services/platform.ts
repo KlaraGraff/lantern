@@ -105,6 +105,7 @@ export interface PlatformCapabilities {
    * new install starts from; this is every one the reader may turn on.
    */
   readonly syncChannels: readonly SyncChannel[];
+  /**
    * AI services and their keys can sync through iCloud Keychain
    * (`src-tauri/src/credential_sync.rs`). Apple platforms only; whether this
    * particular build has the entitlement is a runtime answer from
@@ -297,7 +298,15 @@ const BY_PLATFORM: Record<PlatformId, Capability> = {
   // proves it works there, not inherited from iOS on the assumption that it
   // does. `syncMethod` becomes `webdav` with the WebDAV channel.
   // The shell measures the system bars and answers back (android-shell.ts).
-  android: { ...MOBILE, hasSafeAreaInset: true, hasSystemBackGesture: true },
+  // Syncs through a WebDAV cloud drive, like Windows (package 10:
+  // docs/impls/android-cloud-sync.md).
+  android: {
+    ...MOBILE,
+    hasSafeAreaInset: true,
+    hasSystemBackGesture: true,
+    syncMethod: "webdav",
+    syncChannels: ["webdav"],
+  },
   unknown: ABSENT,
 };
 

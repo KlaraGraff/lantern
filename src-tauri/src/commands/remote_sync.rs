@@ -110,6 +110,11 @@ pub struct RemoteSyncState {
     background_task: Mutex<Option<HeldTask>>,
     /// Numbers each background task, so that a timer ends only its own.
     background_generation: std::sync::atomic::AtomicU64,
+    /// Book files being fetched for the reader, by drive path, with the
+    /// readers' request ids waiting on each (`book-download-<id>` events).
+    fetching: Mutex<std::collections::HashMap<String, Vec<String>>>,
+    /// The connection is metered (mobile data), as last heard from the OS.
+    metered: std::sync::atomic::AtomicBool,
 }
 
 struct HeldTask {
@@ -219,9 +224,14 @@ pub fn start(app: &AppHandle, take_over: bool) -> AppResult<()> {
         data_dir,
         state_path: state_path(&local_dir),
         account: webdav_config(&account, "", &device).account_key(),
-        // Desktop: every book comes down. On-demand books are package 10.
-        download_books: true,
-        upload_books: true,
+        // A phone keeps books on the drive until one is opened
+        // ([`fetch_book_for_reader`]); a desktop brings every book down. A
+        // relay brings them all down too: the other side needs them.
+        download_books: !(on_phone() && mode == DriveMode::Alone),
+        // Wiring convention (package 10): no book uploads on a metered
+        // connection unless the reader allowed it. Kept current by
+        // [`apply_network`].
+        upload_books: upload_books_now(app),
         // Wiring convention (package 12): an export imported here is
         // published as `logs/<derived id>.snapshot.json`, written only by
         // this device, so it goes up like this device's own files. Read
@@ -392,10 +402,21 @@ pub struct RemoteSyncView {
     /// The drive runs alongside iCloud (both switches on).
     pub alongside_icloud: bool,
     pub status: Option<RemoteStatus>,
+    /// The connection is metered (mobile data) right now.
+    pub metered: bool,
+    /// Book files go up over a metered connection too (the reader's choice,
+    /// this device only).
+    pub books_on_metered: bool,
+    /// Books stay on the drive until opened (a phone).
+    pub books_on_demand: bool,
 }
 
 #[tauri::command]
-pub fn remote_sync_status(local: State<'_, LocalDir>, state: State<'_, RemoteSyncState>) -> RemoteSyncView {
+pub fn remote_sync_status(
+    local: State<'_, LocalDir>,
+    state: State<'_, RemoteSyncState>,
+    db: State<'_, Db>,
+) -> RemoteSyncView {
     let mode = drive_mode(&local.0);
     let account = read_account(&local.0).filter(|_| mode.is_some());
     let status = state.with(RemoteSyncHandle::status);
@@ -407,7 +428,159 @@ pub fn remote_sync_status(local: State<'_, LocalDir>, state: State<'_, RemoteSyn
         username: account.as_ref().map(|a| a.username.clone()),
         running: status.is_some(),
         status,
+        metered: state.metered.load(std::sync::atomic::Ordering::SeqCst),
+        books_on_metered: books_on_metered(&db),
+        books_on_demand: on_phone() && mode == Some(DriveMode::Alone),
     }
+}
+
+/// The per-device answer to "使用流量时也同步书籍". A plain local setting:
+/// not in `events::is_syncable_setting`, so it never leaves this device.
+pub const BOOKS_ON_METERED_KEY: &str = "remote_sync_books_on_metered";
+
+/// A phone: books are fetched on demand, and mobile data is the usual
+/// connection.
+fn on_phone() -> bool {
+    matches!(crate::sync::peers::current_platform(), "ios" | "android")
+}
+
+fn books_on_metered(db: &Db) -> bool {
+    matches!(
+        crate::commands::settings::get_setting_value(db, BOOKS_ON_METERED_KEY).ok().flatten().as_deref(),
+        Some("true")
+    )
+}
+
+/// Whether book files may go up now: not on a metered connection, unless
+/// the reader allowed it.
+fn upload_books_now<R: tauri::Runtime>(app: &AppHandle<R>) -> bool {
+    let metered = crate::platform::network::is_metered();
+    if let Some(state) = app.try_state::<RemoteSyncState>() {
+        state.metered.store(metered, std::sync::atomic::Ordering::SeqCst);
+    }
+    !metered || app.try_state::<Db>().is_some_and(|db| books_on_metered(&db))
+}
+
+/// Read the connection again and tell the transfer whether books may go up.
+/// Called when the OS reports a network change (Android), on coming to the
+/// front (iOS asks reachability then), and when the setting changes.
+pub fn apply_network<R: tauri::Runtime>(app: &AppHandle<R>) {
+    let allowed = upload_books_now(app);
+    if let Some(state) = app.try_state::<RemoteSyncState>() {
+        if state.with(|h| h.set_upload_books(allowed)).is_some() {
+            let _ = app.emit(STATUS_EVENT, ());
+        }
+    }
+}
+
+/// 使用流量时也同步书籍.
+#[tauri::command]
+pub fn remote_sync_set_books_on_metered(app: AppHandle, db: State<'_, Db>, allowed: bool) -> AppResult<()> {
+    {
+        let conn = db.conn.lock().map_err(|e| AppError::Other(e.to_string()))?;
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            rusqlite::params![BOOKS_ON_METERED_KEY, if allowed { "true" } else { "false" }],
+        )?;
+    }
+    apply_network(&app);
+    let _ = app.emit(STATUS_EVENT, ());
+    Ok(())
+}
+
+/// The drive path of a book file that is not on this device, when the
+/// running transfer could bring it: the file belongs in the folder the
+/// transfer carries. `None` everywhere else (no drive, iCloud only, or a
+/// path outside the sync folder).
+pub fn drive_rel_for<R: tauri::Runtime>(app: &AppHandle<R>, path: &Path) -> Option<String> {
+    let state = app.try_state::<RemoteSyncState>()?;
+    state.with(|_| ())?;
+    let local = app.try_state::<LocalDir>()?;
+    rel_under(&transfer_dir(&local.0)?, path)
+}
+
+/// `path` as a drive path (`books/x.epub`) when it lies inside `dir`.
+fn rel_under(dir: &Path, path: &Path) -> Option<String> {
+    let rel = path.strip_prefix(dir).ok()?;
+    let parts: Vec<String> = rel
+        .components()
+        .map(|c| match c {
+            std::path::Component::Normal(part) => part.to_str().map(str::to_string),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// Bring one book file down for the reader (package 10: books on demand).
+///
+/// Several polls of the same book share one fetch. `watch`: the reader's
+/// request id; it hears `downloading` now and `ready` or `failed` when the
+/// fetch ends, on the same `book-download-<id>` channel as an iCloud
+/// download, so the reader needs no second path.
+pub fn fetch_book_for_reader<R: tauri::Runtime>(app: &AppHandle<R>, book_id: &str, rel: String, watch: Option<&str>) {
+    use crate::icloud::download::{event_name, BookDownloadProgress, DownloadPhase};
+    let Some(state) = app.try_state::<RemoteSyncState>() else { return };
+    let progress = |phase: DownloadPhase, error: Option<&str>| BookDownloadProgress {
+        book_id: book_id.to_string(),
+        phase,
+        percent: None,
+        done: phase != DownloadPhase::Downloading,
+        error: error.map(str::to_string),
+        detail: None,
+    };
+    if let Some(request_id) = watch {
+        let _ = app.emit(&event_name(request_id), progress(DownloadPhase::Downloading, None));
+    }
+    let first = {
+        let mut fetching = state.fetching.lock().unwrap_or_else(|e| e.into_inner());
+        let first = !fetching.contains_key(&rel);
+        let waiting = fetching.entry(rel.clone()).or_default();
+        if let Some(request_id) = watch {
+            waiting.push(request_id.to_string());
+        }
+        first
+    };
+    if !first {
+        return;
+    }
+    let Some(client) = state.with(RemoteSyncHandle::clone_sender) else {
+        state.fetching.lock().unwrap_or_else(|e| e.into_inner()).remove(&rel);
+        return;
+    };
+    let app = app.clone();
+    let book_id = book_id.to_string();
+    tauri::async_runtime::spawn(async move {
+        let result = client.fetch(&rel).await;
+        let error = match &result {
+            Ok(true) => None,
+            Ok(false) => Some(crate::icloud::download::ERROR_FILE_MISSING),
+            Err(e) => {
+                log::warn!("remote sync: fetching {rel} for the reader failed: {}", e.code());
+                Some(crate::icloud::download::ERROR_DOWNLOAD_FAILED)
+            }
+        };
+        let waiting = app
+            .state::<RemoteSyncState>()
+            .fetching
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&rel)
+            .unwrap_or_default();
+        for request_id in waiting {
+            let event = BookDownloadProgress {
+                book_id: book_id.clone(),
+                phase: if error.is_none() { DownloadPhase::Ready } else { DownloadPhase::Failed },
+                percent: None,
+                done: true,
+                error: error.map(str::to_string),
+                detail: None,
+            };
+            let _ = app.emit(&event_name(&request_id), event);
+        }
+        let _ = app.emit(STATUS_EVENT, ());
+    });
 }
 
 /// Check an account without saving anything.
@@ -753,6 +926,9 @@ pub fn remote_sync_set_foreground(app: AppHandle, foreground: bool) {
         });
         previous
     };
+    if foreground {
+        apply_network(&app);
+    }
     state.with(|h| h.set_foreground(foreground));
     if let Some(held) = previous {
         held.task.end();
@@ -866,6 +1042,15 @@ mod tests {
                 rusqlite::params![id, file_path, cover_path],
             )
             .unwrap();
+    }
+
+    #[test]
+    fn only_a_file_inside_the_sync_folder_has_a_drive_path() {
+        let dir = Path::new("/data/cloud-sync");
+        assert_eq!(rel_under(dir, &dir.join("books").join("傲慢 x.epub")).as_deref(), Some("books/傲慢 x.epub"));
+        assert_eq!(rel_under(dir, Path::new("/data/elsewhere/books/a.epub")), None);
+        assert_eq!(rel_under(dir, &dir.join("books/../../secret.db")), None);
+        assert_eq!(rel_under(dir, dir), None);
     }
 
     #[test]

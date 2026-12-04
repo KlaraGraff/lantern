@@ -75,7 +75,7 @@ export function useBookAvailability(
           setAvailabilityState("missing");
           return;
         }
-        setAvailabilityState("icloud_placeholder");
+        setAvailabilityState(result.status === "cloud_drive" ? "cloud_drive" : "icloud_placeholder");
         await new Promise((resolve) => setTimeout(resolve, 2000));
       }
     };

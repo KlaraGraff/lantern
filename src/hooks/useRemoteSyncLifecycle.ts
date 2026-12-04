@@ -8,9 +8,10 @@ import { invoke } from "@tauri-apps/api/core";
  * until that pass is done (docs/impls/sync-channel-switches.md). Coming back
  * runs a pass too, to pick up what other devices did meanwhile.
  *
- * `nativeBackground`: the backend hears about both from the OS itself (iOS,
- * where the page may already be frozen by the time this event would fire),
- * so nothing is sent from here.
+ * `nativeBackground`: the backend hears about both from the OS itself (iOS
+ * through UIKit, Android through the activity's onPause/onResume), where the
+ * page may already be frozen by the time this event would fire, so nothing is
+ * sent from here.
  *
  * Harmless where the drive is not in use: the command does nothing then.
  */

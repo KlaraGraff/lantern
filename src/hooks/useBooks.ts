@@ -40,6 +40,9 @@ export interface Book {
 export type BookAvailabilityStatus =
   | "available"
   | "icloud_placeholder"
+  // On the cloud drive and coming down (a phone keeps books there until one
+  // is opened). Waited for like an iCloud placeholder.
+  | "cloud_drive"
   | "missing"
   // Only `diagnoseBookFile` can return this: the file is where it should be and
   // still cannot be read. `checkBookAvailable` never looks that closely.

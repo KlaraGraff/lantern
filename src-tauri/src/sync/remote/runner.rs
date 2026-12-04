@@ -143,6 +143,19 @@ impl RemoteSyncClient {
             .await
             .map_err(|_| RemoteError::Config("sync stopped".into()))?
     }
+
+    /// [`RemoteSyncHandle::fetch`], from a caller that must not hold the
+    /// handle's lock while it waits (opening a book that is only on the
+    /// drive).
+    pub async fn fetch(&self, rel: &str) -> RemoteResult<bool> {
+        let (reply, answer) = oneshot::channel();
+        self.tx
+            .send(Command::Fetch(rel.to_string(), reply))
+            .map_err(|_| RemoteError::Config("sync stopped".into()))?;
+        answer
+            .await
+            .map_err(|_| RemoteError::Config("sync stopped".into()))?
+    }
 }
 
 impl RemoteSyncHandle {
