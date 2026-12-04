@@ -1,0 +1,220 @@
+name: Android build
+
+# Builds the Android APKs (arm64-v8a for phones, x86_64 for the emulator) on
+# an ubuntu runner, then installs the x86_64 one on an emulator and checks
+# that the app starts to its home screen (scripts/android-launch-check.sh).
+#
+# Runs only when something Android-relevant changes, and on release tags. It
+# does not touch release.yml or the desktop artifacts and signing there.
+#
+# Signing: the release APK is signed through gen/android's
+# `keystore.properties` (see app/build.gradle.kts). With the
+# ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS
+# secrets set, that is the real release key. Until then each run generates a
+# throwaway key, and the artifact is named `…-ci-key` so it is never mistaken
+# for something to hand out: an APK signed with a throwaway key cannot be
+# updated by the real one later.
+#
+# Caches (key = OS + lock file hash, with restore-keys; saved only from main):
+#   - Rust deps + target for both Android targets: rust-cache, shared key
+#     `android-build` (OS + Cargo.lock + rustc);
+#   - Gradle wrapper, dependencies and build cache: setup-gradle (OS + Gradle
+#     files);
+#   - npm's download cache: setup-node (package-lock.json);
+#   - the emulator system image and AVD snapshot: actions/cache per API level.
+#   - The NDK is the runner image's preinstalled one (ANDROID_NDK_LATEST_HOME),
+#     so nothing is downloaded for it; android-check.yml uses the same.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    branches: [main, claude/project-thread-8rllie]  # TEMP: branch push for the two-run cache check
+    paths:
+      - .github/workflows/android-build.yml
+      - scripts/android-launch-check.sh
+      - src-tauri/gen/android/**
+      - src-tauri/src/platform/**
+      - src-tauri/Cargo.toml
+      - src-tauri/Cargo.lock
+      - src-tauri/tauri.conf.json
+      - src-tauri/capabilities/**
+  pull_request:
+    paths:
+      - .github/workflows/android-build.yml
+      - scripts/android-launch-check.sh
+      - src-tauri/gen/android/**
+      - src-tauri/src/platform/**
+      - src-tauri/Cargo.toml
+      - src-tauri/Cargo.lock
+      - src-tauri/tauri.conf.json
+      - src-tauri/capabilities/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Caches are written only from main; branches and PRs read main's copy.
+  SAVE_CACHE: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-8rllie' }}  # TEMP: branch
+  EMULATOR_API: 35
+
+jobs:
+  build:
+    name: Build APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ env.SAVE_CACHE != 'true' }}
+          add-job-summary: on-failure
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: android-build
+          save-if: ${{ env.SAVE_CACHE == 'true' }}
+      - run: npm ci
+
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          jks="$RUNNER_TEMP/lantern-android.jks"
+          props=src-tauri/gen/android/keystore.properties
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$jks"
+            password="$KEYSTORE_PASSWORD"
+            alias="$KEY_ALIAS"
+            echo "KEY_KIND=release" >> "$GITHUB_ENV"
+          else
+            password=$(openssl rand -hex 16)
+            alias=ci
+            keytool -genkeypair -keystore "$jks" -storetype PKCS12 -storepass "$password" \
+              -alias "$alias" -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Lantern CI throwaway" >/dev/null
+            echo "KEY_KIND=ci-key" >> "$GITHUB_ENV"
+            echo "::notice::No ANDROID_KEYSTORE_BASE64 secret: signed with a throwaway key for this run only."
+          fi
+          echo "::add-mask::$password"
+          printf 'storeFile=%s\npassword=%s\nkeyAlias=%s\n' "$jks" "$password" "$alias" > "$props"
+
+      - name: Build
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          echo "NDK: $NDK_HOME"
+          start=$SECONDS
+          npx tauri android build --apk --split-per-abi --target aarch64 --target x86_64 --ci
+          echo "BUILD_SECONDS=$((SECONDS - start))" >> "$GITHUB_ENV"
+
+      - name: Collect and verify
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir -p "$RUNNER_TEMP/apk"
+          for abi in arm64 x86_64; do
+            apk=$(find src-tauri/gen/android/app/build/outputs/apk -path "*$abi*" -name '*release*.apk' | head -1)
+            [ -n "$apk" ] || { echo "no $abi APK"; find src-tauri/gen/android/app/build/outputs -name '*.apk'; exit 1; }
+            out="$RUNNER_TEMP/apk/lantern-$abi.apk"
+            cp "$apk" "$out"
+            "$tools/apksigner" verify --print-certs "$out" | head -3
+            echo "lantern-$abi.apk: $(du -h "$out" | cut -f1)"
+          done
+          {
+            echo "### Android APKs (${KEY_KIND})"
+            echo "Build step: ${BUILD_SECONDS}s"
+            echo '```'
+            ls -la "$RUNNER_TEMP/apk"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f src-tauri/gen/android/keystore.properties
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lantern-android-${{ env.KEY_KIND }}
+          path: ${{ runner.temp }}/apk
+          retention-days: 14
+
+  launch:
+    name: Emulator launch to home
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lantern-android-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator image and AVD cache
+        uses: actions/cache@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+            /usr/local/lib/android/sdk/system-images/android-${{ env.EMULATOR_API }}/google_apis/x86_64
+          key: avd-${{ runner.os }}-${{ env.EMULATOR_API }}-google_apis-x86_64-v1
+      - name: Create the AVD snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.EMULATOR_API }}
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: echo "AVD snapshot created"
+      - name: Launch to home
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.EMULATOR_API }}
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash scripts/android-launch-check.sh "$RUNNER_TEMP/apk/lantern-x86_64.apk" "$RUNNER_TEMP/launch"
+      # Artifacts cannot always be downloaded where the result is read, so the
+      # screenshot also goes into the log (base64 JPEG between markers).
+      - name: Screenshot into the log
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/launch/launch.png"
+          [ -f "$f" ] || { echo "no screenshot"; exit 0; }
+          python3 - "$f" <<'PY' || cp "$f" "$f.jpg"
+          import sys
+          from PIL import Image
+          im = Image.open(sys.argv[1]); im.thumbnail((540, 1200)); im.convert("RGB").save(sys.argv[1] + ".jpg", quality=75)
+          PY
+          echo "ANDROID-SCREENSHOT-BEGIN"
+          base64 -w 4000 "$f.jpg"
+          echo "ANDROID-SCREENSHOT-END"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-launch
+          path: ${{ runner.temp }}/launch
+          retention-days: 14
