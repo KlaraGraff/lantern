@@ -10,7 +10,10 @@ name: E2E dock morph
 # says whether the move plays and lands where it should, not how smooth it is.
 on:
   workflow_dispatch:
-  # release-candidate.yml runs this as one row of its table.
+  # Called by release-candidate.yml (one row of its table) and by
+  # batch-verify.yml. Product code changes are covered by the batch run;
+  # a pull request runs this only when it changes the check itself or a
+  # high-risk path listed here (docs/guide/verification.md).
   workflow_call:
   pull_request:
     paths:
@@ -18,14 +21,12 @@ on:
       - scripts/e2e-dock-morph*
       - scripts/e2e-fake-ai.mjs
       - tests/fixtures/e2e/**
-      - src/pages/reader/dock-morph.ts
-      - src/pages/reader/useDockMorph.ts
 
 permissions:
   contents: read
 
 concurrency:
-  group: e2e-dock-morph-${{ github.ref }}
+  group: e2e-dock-morph-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

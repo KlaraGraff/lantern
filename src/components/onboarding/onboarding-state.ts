@@ -27,20 +27,18 @@ export type OnboardingStep = 1 | 2 | 3 | 4;
  * way reaches `"done"`. This is the one transition rule every step's footer
  * button drives, so it is tested once here instead of once per button.
  *
- * Step 4 is not on this path. It is reached only by *completing* step 3, not
- * by advancing past it — see `shouldIntroduceAutoAnalysis`.
+ * Step 4 is the reading-aids card (12-03): every run ends on it, whether the
+ * AI step was completed or skipped.
  */
 export function afterAdvance(step: OnboardingStep): OnboardingStep | "done" {
-  return step >= 3 ? "done" : ((step + 1) as OnboardingStep);
+  return step >= 4 ? "done" : ((step + 1) as OnboardingStep);
 }
 
 /**
  * Which of the three header sentences the card shows, and the number it needs.
  *
- * `onboarding.progress.stepOf` counts a fixed three ("Step 1 of 3"), but the
- * card has a fourth step — the auto-analysis disclosure that follows a
- * completed step 3 — so anything past the third is named as the last step
- * rather than claiming a fourth of three.
+ * `onboarding.progress.stepOf` counts four ("Step 1 of 4"); the fourth, the
+ * reading-aids card, is named as the last step instead.
  */
 export function onboardingProgressLabel(
   step: OnboardingStep,
@@ -49,7 +47,7 @@ export function onboardingProgressLabel(
   | { key: "onboarding.progress.last" }
   | { key: "onboarding.progress.stepOf"; step: number } {
   if (phase === "review") return { key: "onboarding.progress.done" };
-  if (step >= 3) return { key: "onboarding.progress.last" };
+  if (step >= 4) return { key: "onboarding.progress.last" };
   return { key: "onboarding.progress.stepOf", step };
 }
 
@@ -118,4 +116,30 @@ export function groupBookSources(sources: readonly BookSource[]): {
     library: sources.filter((source) => source.kind === "library"),
     thirdParty: sources.filter((source) => source.kind === "thirdParty"),
   };
+}
+
+/**
+ * The five reading aids the reading-aids card switches (Settings → 阅读 →
+ * 阅读辅助). Written out rather than imported: this file runs under the plain
+ * `node:test` runner, and the modules that own these keys pull in Tauri.
+ */
+export const READING_AID_SETTING_KEYS = [
+  "passive_vocab_enabled",
+  "book_open_card_enabled",
+  "auto_analysis_enabled_pregloss",
+  "auto_analysis_enabled_sentence_gloss",
+  "auto_analysis_enabled_weave",
+] as const;
+
+/** This device has shown the reading-aids card (local only, never synced). */
+export const READING_AIDS_OFFERED_STORAGE_KEY = "lantern-reading-aids-offered";
+
+/**
+ * Whether someone who finished onboarding before the reading-aids card existed
+ * gets it once now (12-03): only if they never wrote any of the five switches.
+ * Anyone who touched one has already chosen, and is left alone.
+ */
+export function shouldOfferReadingAids(settings: Record<string, string>, offeredHere: boolean): boolean {
+  if (offeredHere || shouldShowOnboarding(settings)) return false;
+  return READING_AID_SETTING_KEYS.every((key) => settings[key] === undefined);
 }

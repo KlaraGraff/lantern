@@ -1806,7 +1806,7 @@
   "settings.readingAids.vocabHint": "Glosses words from your vocabulary; no AI",
   "settings.readingAids.openCardHint": "Introduces a book's vocabulary and hard spots on first open",
   "settings.readingAids.groupAi": "AI preparation",
-  "settings.readingAids.aiFootnote": "These three use your AI quota, once per chapter, and keep results on this device. See usage under Advanced · Automatic analysis.",
+  "settings.readingAids.aiFootnote": "These use your AI quota once per chapter; results stay on this device",
   "settings.readingAids.aiMissing": "AI isn't set up yet, so these are unavailable",
   "settings.readingAids.configureAi": "Set up ›",
   "settings.reading.weave.limitTitle": "Swap limit",
@@ -2705,7 +2705,7 @@
 
   "onboarding.skip": "Maybe later",
   "onboarding.next": "Next",
-  "onboarding.progress.stepOf": "Step {{step}} of 3",
+  "onboarding.progress.stepOf": "Step {{step}} of 4",
   "onboarding.progress.last": "Last step",
   "onboarding.autoAnalysis.title": "From here, Lantern does a few things on its own",
   "onboarding.autoAnalysis.why": "It tidies up while you are not doing anything, on the quota you just set up.",
@@ -2713,6 +2713,10 @@
   "onboarding.autoAnalysis.chooseMyself": "Let me pick",
   "onboarding.autoAnalysis.accept": "Got it",
   "onboarding.progress.done": "All set",
+  "onboarding.readingAids.title": "Which reading aids do you want?",
+  "onboarding.readingAids.why": "All on to start; change them anytime in Settings › Reading › Reading aids",
+  "onboarding.readingAids.background": "Recaps and other background jobs live in Settings › Advanced › Automatic analysis",
+  "onboarding.readingAids.start": "Start reading",
 
   "onboarding.step1.title": "Where's your English level roughly?",
   "onboarding.step1.why": "Lantern adjusts how simple the wording is based on your level — the same word is explained in different words for you than for someone else, but covers just as much either way. That's the biggest difference from a plain dictionary. You can change this anytime in Settings.",
@@ -2769,13 +2773,6 @@
   "onboarding.step3.privacy": "Your key stays on this device only — it never syncs and never appears in logs. Every AI request goes straight from your device to the provider; Lantern never sees it.",
   "onboarding.step3.complete": "Done",
 
-  "onboarding.review.title": "Ready to start reading",
-  "onboarding.review.why": "“{{title}}” is already in your library. While reading, try selecting any word — words you look up are remembered automatically, and marked the next time you see them.",
-  "onboarding.review.whyFallback": "While reading, try selecting any word — definitions, examples, and context will appear. Words you look up are remembered automatically.",
-  "onboarding.review.demoLabel": "Example",
-  "onboarding.review.aiConnectedHint": "Level {{level}} · Explanations are tuned to this. Change it anytime in Settings → Learning.",
-  "onboarding.review.aiNotConnectedHint": "AI isn't connected yet — set it up anytime in Settings → Services.",
-  "onboarding.review.startReading": "Start reading",
 
   "home.onboardingHint.aiNotConfigured": "AI isn't connected yet — lookups and explanations won't work",
   "home.onboardingHint.levelNotSet": "Your English level isn't set yet — explanations may not be pitched right",
