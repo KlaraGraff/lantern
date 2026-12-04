@@ -22,7 +22,7 @@ export default function LibrarySettings(props: SettingsProps) {
       <h3 className="mb-1 text-callout font-semibold text-text-primary">{t("settings.library.sourcesGroupHeader")}</h3>
       <BookSourcesSettings {...props} />
 
-      {platform.hasFolderSync && (
+      {platform.syncMethod === "icloud" && (
         <>
           <h3 className="mt-8 mb-1 text-callout font-semibold text-text-primary">{t("settings.library.syncGroupHeader")}</h3>
           <LibrarySyncSettings {...props} />

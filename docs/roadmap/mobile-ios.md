@@ -275,7 +275,7 @@ hasContextMenu     // right-click vs long-press
 hasOcr             // D-003, re-derived by D-017 — see the note there
 hasMcpIntegration  // MCP settings tab
 hasFormatConvert   // Calibre-backed conversion entry points
-hasFolderSync      // folder-picker sync settings section
+syncMethod         // "icloud" | "webdav" | "none": which sync settings show
 isMobile / isIOS
 ```
 
