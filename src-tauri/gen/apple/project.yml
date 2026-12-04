@@ -3,6 +3,11 @@ options:
   bundleIdPrefix: com.klaragraff.lantern
   deploymentTarget:
     iOS: 15.0
+  # An Icon Composer document is a folder; without this xcodegen adds the
+  # files inside it one by one and Xcode never sees an icon.
+  fileTypes:
+    icon:
+      file: true
 fileGroups: [../../src]
 configs:
   debug: debug
@@ -31,7 +36,9 @@ targets:
       - path: Sources
       - path: Assets.xcassets
       # The layered icon (Icon Composer). Xcode 26 uses it instead of the
-      # AppIcon set above, which stays for older Xcode; the names must match.
+      # AppIcon set above, also for older iOS; the set stays for an older
+      # Xcode. The names must match. `tauri ios build` regenerates the
+      # .xcodeproj from this file, so this entry is the one that counts.
       # The same document the Mac app ships compiled (src-tauri/icons).
       - path: ../../icons/AppIcon.icon
         type: file

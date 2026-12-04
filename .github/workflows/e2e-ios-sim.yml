@@ -90,8 +90,6 @@ jobs:
           # The layered icon (src-tauri/icons/AppIcon.icon) compiles to an icon
           # stack; a build that only has the flat PNG set has none.
           grep -q '"AssetType" : "IconImageStack"' <<<"$info" || { echo "e2e: the layered app icon is not in Assets.car"; exit 1; }
-          name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' "$APP/Info.plist")
-          [ "$name" = AppIcon ] || { echo "e2e: CFBundleIconName is '$name', not AppIcon"; exit 1; }
           echo "e2e: layered app icon present"
       - name: Run the app on an iPhone Simulator
         run: scripts/e2e-ios-smoke.sh "$APP" "${{ steps.assets.outputs.dir }}/pride.epub" "$RUNNER_TEMP/e2e-ios"

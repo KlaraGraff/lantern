@@ -126,6 +126,9 @@ jobs:
           plutil -lint "$app/PrivacyInfo.xcprivacy"
           # A copy of the Rust staticlib in the bundle once made the .ipa ~1 GB (project.yml).
           if find "$app" -name '*.a' | grep -q .; then echo "ios: a static library was bundled"; exit 1; fi
+          # The layered icon (src-tauri/icons/AppIcon.icon) compiles to an icon
+          # stack; without it the archive carries only the flat PNG set.
+          xcrun assetutil --info "$app/Assets.car" | grep -q '"AssetType" : "IconImageStack"' || { echo "ios: the layered app icon is not in Assets.car"; exit 1; }
           du -sh "$app"
 
   upload:
