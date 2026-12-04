@@ -78,7 +78,10 @@ ci_ps() { ps -axo user=,pid=,command= | awk -v u="$CI_USER" '$1 == u'; }
 listener_pids() { ci_ps | awk '/Runner\.Listener/ { print $2 }'; }
 worker_pids() { ci_ps | awk '/Runner\.Worker/ { print $2 }'; }
 any_listener() { [ -n "$(listener_pids)" ]; }
-listener_of() { ci_ps | grep -F "$(dir_of "$1" "${2:-window}")/bin/Runner.Listener" | awk '{ print $2 }' | head -1; }
+# Prints nothing, and still succeeds, when that runner is not up: under
+# `set -e -o pipefail` a grep that finds nothing would otherwise end the caller
+# (and macOS's bash 3.2 runs the ERR trap for it even inside `[ -n "$(...)" ]`).
+listener_of() { ci_ps | grep -F "$(dir_of "$1" "${2:-window}")/bin/Runner.Listener" | awk '{ print $2 }' | head -1 || true; }
 runsh_pids() { ci_ps | awk '/run(-helper)?\.sh/ { print $2 }'; }
 count_words() { echo $#; }
 guard_pids() { ci_ps | awk '/maple-mac-ci\/guard-/ { print $2 }'; }
@@ -125,7 +128,7 @@ lock_is_dead() {
   [ -n "$repo" ] || return 1
   # No pid on record (the first guard wrote it): the lock is live only if that
   # repository has a worker that is past its guard, i.e. actually running a job.
-  for w in $(ci_ps | grep -F "$(slug "$repo")" | awk '/Runner\.Worker/ { print $2 }'); do
+  for w in $(ci_ps | grep -F "$(slug "$repo")" | awk '/Runner\.Worker/ { print $2 }' || true); do
     ps -axo ppid=,command= | awk -v w="$w" '$1 == w && /maple-mac-ci\/guard-/ { found = 1 } END { exit !found }' || return 1
   done
   return 0
