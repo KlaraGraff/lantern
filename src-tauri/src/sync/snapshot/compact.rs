@@ -21,7 +21,7 @@ use super::{
 /// Wire form of a snapshot as written; see `Snapshot::stamped`. Field order
 /// and names match `Snapshot`.
 #[derive(serde::Serialize)]
-struct StampedSnapshot<'a> {
+pub(crate) struct StampedSnapshot<'a> {
     v: u32,
     device: &'a str,
     id: &'a str,
@@ -63,7 +63,7 @@ impl Snapshot {
     }
 
     /// The serialised snapshot, or `Err(len)` when it is over `max_bytes`.
-    fn encode_capped(&self, max_bytes: u64) -> AppResult<Result<Vec<u8>, u64>> {
+    pub(crate) fn encode_capped(&self, max_bytes: u64) -> AppResult<Result<Vec<u8>, u64>> {
         let bytes = serde_json::to_vec(&self.stamped())
             .map_err(|e| AppError::Other(format!("snapshot serialize: {e}")))?;
         let len = bytes.len() as u64;
@@ -74,7 +74,7 @@ impl Snapshot {
     /// come from what the state asks of a reader (`compat`), not from the
     /// fields on `self`, and `writer_v` is this build's version. Borrowed, so
     /// a large state is not copied.
-    fn stamped(&self) -> StampedSnapshot<'_> {
+    pub(crate) fn stamped(&self) -> StampedSnapshot<'_> {
         let req = crate::sync::compat::snapshot_requirement(&self.state);
         StampedSnapshot {
             v: req.v,
