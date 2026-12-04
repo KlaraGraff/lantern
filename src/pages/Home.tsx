@@ -44,9 +44,10 @@ function importFailureMessage(failures: readonly ImportFailure[], t: TFunction):
   const summary = summarizeImportFailures(failures);
   if (summary.kind === "singleFailure") {
     const [failure] = failures;
-    return failure.error === "UNSUPPORTED_FORMAT"
-      ? t("import.unsupportedFile", { name: failure.file_name })
-      : summary.message;
+    if (failure.error === "UNSUPPORTED_FORMAT") return t("import.unsupportedFile", { name: failure.file_name });
+    // Android could not read the file another app or the picker handed over.
+    if (failure.error === "BOOK_IMPORT_READ_FAILED") return t("import.readFailed", { name: failure.file_name });
+    return summary.message;
   }
   if (summary.kind === "batchFailure") return t("import.batchFailedCount", { count: summary.failedCount });
   return null;

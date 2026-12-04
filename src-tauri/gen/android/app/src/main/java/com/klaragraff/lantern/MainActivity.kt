@@ -47,6 +47,10 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    WebViewGuard.checkAndWarn(this)
+    // A book opened from another app ("Open with", "Share"). Not when the
+    // system restores the activity: its intent was handled before.
+    if (savedInstanceState == null) BookIntakeIntents.offer(intent)
 
     content = findViewById(android.R.id.content)
     ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->

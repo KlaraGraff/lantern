@@ -19,6 +19,9 @@ interface PeerInfo {
   app_version: string;
   max_event_schema: number;
   newer_than_this?: boolean;
+  older_than_this?: boolean;
+  snapshot_problem?: "waiting" | "unreadable" | "too_large" | null;
+  snapshot_problem_since?: number | null;
   last_seen: number;
   pending_events: number;
 }
@@ -446,6 +449,26 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
                           {p.newer_than_this && (
                             <p className="text-caption text-warning">
                               {t("settings.librarySync.peerNewer", { version: p.app_version })}
+                            </p>
+                          )}
+                          {p.snapshot_problem === "waiting" && (
+                            <p className="text-caption text-text-muted">
+                              {t("settings.librarySync.peerSnapshotWaiting")}
+                            </p>
+                          )}
+                          {p.snapshot_problem === "unreadable" && (
+                            <p className="text-caption text-warning">
+                              {t("settings.librarySync.peerSnapshotUnreadable")}
+                            </p>
+                          )}
+                          {p.snapshot_problem === "too_large" && (
+                            <p className="text-caption text-warning">
+                              {t("settings.librarySync.peerSnapshotTooLarge")}
+                            </p>
+                          )}
+                          {p.older_than_this && (
+                            <p className="text-caption text-warning">
+                              {t("settings.librarySync.peerOlder", { version: p.app_version })}
                             </p>
                           )}
                         </div>
