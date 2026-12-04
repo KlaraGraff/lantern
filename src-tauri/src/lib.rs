@@ -54,6 +54,28 @@ pub fn pdfium_smoke_test() -> Result<(), String> {
     pdfium::availability().map_err(str::to_owned)
 }
 
+/// Write, read back and delete one item in iCloud Keychain without starting
+/// Tauri. Release CI runs this through the signed Mac app: the keychain
+/// access group only works when the embedded Developer ID profile and the
+/// entitlements agree, and a mismatch shows up as `errSecMissingEntitlement`
+/// here instead of as "sync unavailable" on a reader's Mac. The id is not a
+/// record id, so a sync pass on the same account would skip it.
+pub fn keychain_smoke_test() -> Result<(), String> {
+    let store = platform::keychain::store();
+    let id = format!("smoke.{}", std::process::id());
+    let data = b"lantern keychain smoke".to_vec();
+    store.put(&id, &data).map_err(|error| format!("put: {error:?}"))?;
+    let found = store.list().map_err(|error| format!("list: {error:?}"));
+    let deleted = store.delete(&id).map_err(|error| format!("delete: {error:?}"));
+    let found = found?;
+    deleted?;
+    match found.iter().find(|(name, _)| *name == id) {
+        Some((_, read)) if *read == data => Ok(()),
+        Some(_) => Err("list: the item came back with other data".into()),
+        None => Err("list: the item just written was not found".into()),
+    }
+}
+
 /// Resolve the plugin's level filter, honoring `RUST_LOG` over the cfg
 /// default. Plain `LevelFilter` only — no `env_logger`-style
 /// `target=level` syntax. The spec asks devs be able to "crank it up

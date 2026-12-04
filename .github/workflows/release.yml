@@ -214,7 +214,7 @@ jobs:
           args: >-
             --target aarch64-apple-darwin
             --features ocr-pipeline
-            --config '{"bundle":{"macOS":{"signingIdentity":"${{ steps.certificate.outputs.identity }}","entitlements":null}}}'
+            --config '{"bundle":{"macOS":{"signingIdentity":"${{ steps.certificate.outputs.identity }}","entitlements":"Entitlements.developer-id.plist","files":{"embedded.provisionprofile":"macos/embedded.provisionprofile"}}}}'
 
       - name: Build ad-hoc signed Tauri app
         id: build-adhoc
@@ -265,6 +265,20 @@ jobs:
               echo "Developer ID build must keep library validation enabled" >&2
               exit 1
             fi
+            # iCloud Keychain sync of AI services and keys (credential_sync.rs)
+            # needs the application identifier the iPhone build has. It is a
+            # restricted entitlement: without the embedded Developer ID
+            # profile macOS refuses to start the app, which pdfium-smoke
+            # below would catch; check both are in place.
+            test "$(/usr/libexec/PlistBuddy -c "Print :com.apple.application-identifier" "$ENTITLEMENTS")" = "J622D6994N.com.klaragraff.lantern"
+            PROFILE="$APP_PATH/Contents/embedded.provisionprofile"
+            test -f "$PROFILE"
+            security cms -D -i "$PROFILE" > "$RUNNER_TEMP/profile.plist"
+            test "$(/usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.application-identifier" "$RUNNER_TEMP/profile.plist")" = "J622D6994N.com.klaragraff.lantern"
+            # The signed app writes, reads back and deletes one iCloud
+            # Keychain item: a profile or access group that does not match
+            # fails here with errSecMissingEntitlement (-34018).
+            "$APP_EXECUTABLE" keychain-smoke
           else
             test "$(/usr/libexec/PlistBuddy -c "Print :com.apple.security.cs.disable-library-validation" "$ENTITLEMENTS")" = "true"
           fi
