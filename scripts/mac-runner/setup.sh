@@ -86,6 +86,23 @@ stop_listeners() {
   [ -z "${p// /}" ] || sudo kill -KILL $p 2>/dev/null || true
   sleep 1
 }
+# The lock's owner line is "<runner name> <owner/repo> run <id>". If that
+# repository's runner has no worker, the job is over and the lock is a leftover.
+LOCK=/tmp/maple-mac-ci.lock
+lock_repo() { sudo cat "$LOCK/owner" 2>/dev/null | awk '{ print $2 }'; }
+lock_is_dead() {
+  local repo
+  sudo test -d "$LOCK" || return 1
+  repo=$(lock_repo)
+  [ -n "$repo" ] || return 1
+  ! ci_ps | grep -F "$(dir_of "$repo")/bin/Runner.Worker" >/dev/null
+}
+clear_dead_lock() {
+  lock_is_dead || return 0
+  echo "  「一次只跑一个」的锁被已经结束的检查占着（$(lock_repo)），已清掉"
+  sudo rm -rf "$LOCK"
+}
+
 # Checksums of what a running runner has already read. When the job
 # environment did not change, start leaves the runners (and any job in
 # progress, in any repository) alone.
@@ -367,6 +384,15 @@ self_check() {
       fi
     done
   done
+  if sudo test -d "$LOCK"; then
+    if lock_is_dead; then
+      echo "  ✗ 锁被已经结束的检查占着（$(lock_repo)）：运行 start 会清掉"; bad=$((bad + 1))
+    else
+      echo "  ✓ Mac 现在在跑 $(lock_repo) 的检查，其他检查排队等它"
+    fi
+  else
+    echo "  ✓ Mac 现在空着，没有检查在跑"
+  fi
   # Written by the launcher from inside macci's own Terminal at each start.
   probe=$(sudo cat "$CI_HOME/mac-ci-probe.txt" 2>/dev/null || true)
   if [ -z "$probe" ]; then
@@ -423,6 +449,7 @@ start_runners() {
   fi
   if [ -z "$restart" ]; then
     kill_orphan_guards
+    clear_dead_lock
   else
     say "重启运行器（约半分钟）"
     [ -z "$(worker_pids)" ] || echo "  注意：有检查正在跑，会被打断，之后要重跑它。"
