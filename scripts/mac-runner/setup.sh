@@ -52,7 +52,17 @@ installed_repos() { sudo find "$RUNNERS" -mindepth 2 -maxdepth 2 -name .repo -ex
 # pgrep does not see processes in another user's login session; ps does.
 listener_pids() { ps -axo user=,pid=,command= | awk -v u="$CI_USER" '$1 == u && /Runner\.Listener/ { print $2 }'; }
 any_listener() { [ -n "$(listener_pids)" ]; }
-stop_listeners() { local p; p=$(listener_pids); [ -z "$p" ] || sudo kill -INT $p; }
+runsh_pids() { ps -axo user=,pid=,command= | awk -v u="$CI_USER" '$1 == u && /\.\/run\.sh/ { print $2 }'; }
+# The listener ignores SIGINT when it has no terminal, so: stop run.sh (which
+# would restart it), ask the listener to quit, and kill it if it lingers.
+stop_listeners() {
+  local p i
+  p=$(runsh_pids); [ -z "$p" ] || sudo kill -TERM $p 2>/dev/null || true
+  p=$(listener_pids); [ -z "$p" ] || sudo kill -TERM $p 2>/dev/null || true
+  for i in 1 2 3 4 5 6 7 8 9 10; do any_listener || return 0; sleep 2; done
+  p=$(listener_pids); [ -z "$p" ] || sudo kill -KILL $p 2>/dev/null || true
+  sleep 2
+}
 
 set_route() { # repo self|hosted
   gh variable set MAC_RUNNER --repo "$1" --body "$2" >/dev/null
@@ -263,7 +273,6 @@ start_runners() {
   for r in $(installed_repos); do write_path_file "$(dir_of "$r")"; done
   if any_listener; then # restart so the runners pick up the launcher and .path
     stop_listeners
-    sleep 8
   fi
   if ! any_listener; then
     sudo launchctl asuser "$uid" sudo -u "$CI_USER" /usr/bin/open -a Terminal "$LAUNCHER" 2>/dev/null ||
