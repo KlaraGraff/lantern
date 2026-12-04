@@ -1,0 +1,252 @@
+name: E2E sync between devices
+
+# Real windows on both platforms, three hand-offs:
+#   1. macOS: a library with a book and a word → 导出到其他设备 (mac.lantern).
+#   2. Windows: device 1 signs in to a WebDAV drive through the settings form,
+#      imports the Mac's file while signed in, and device 2 (same runner, its
+#      own app folder) signs in and must receive both; device 2's own word must
+#      reach device 1; device 1 exports the merged library (windows.lantern).
+#      Against a local dufs over HTTPS every time, and against the 坚果云 test
+#      account (secrets LANTERN_NUTSTORE_USER / _PASSWORD) when they are set.
+#   3. macOS: 从其他设备导入 windows.lantern; every device's word must be there.
+# Scripts: scripts/e2e-sync-interop.mjs (Windows), scripts/e2e-sync-interop-macos.sh.
+#
+# Nightly on main and by hand. A pull request runs it only when it changes the
+# check itself: GitHub's Mac runners are shared and often queued, and the
+# 坚果云 free plan allows 600 requests per 30 minutes and 1 GB of uploads a
+# month (one run is roughly a hundred requests and a few MB).
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * *" # 03:17 in Morocco
+  pull_request:
+    paths:
+      - .github/workflows/e2e-sync-interop.yml
+      - scripts/e2e-sync-interop.mjs
+      - scripts/e2e-sync-interop-macos.sh
+
+concurrency:
+  group: e2e-sync-interop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mac-export:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          # Shared with warm-caches.yml, which saves it on main for every PR.
+          shared-key: e2e-debug
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: npm ci
+      - name: Build debug app
+        run: npx tauri build --debug --no-bundle
+      - name: Build the test binary that seeds, imports and exports
+        working-directory: src-tauri
+        run: |
+          exe=$(cargo test --lib --no-run --message-format=json | node -e '
+            let last = "";
+            require("readline").createInterface({ input: process.stdin }).on("line", (line) => {
+              try { const m = JSON.parse(line); if (m.reason === "compiler-artifact" && m.executable && m.profile.test) last = m.executable; } catch {}
+            }).on("close", () => console.log(last));')
+          test -n "$exe" || { echo "no lib test binary was built"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/bin"
+          cp "$exe" "$RUNNER_TEMP/bin/lantern-lib-test"
+          cp target/debug/lantern "$RUNNER_TEMP/bin/lantern"
+      # Restored from the cache that warm-caches.yml keeps; downloaded only on a miss.
+      - name: Public-domain book (cached)
+        id: assets
+        uses: ./.github/actions/test-assets
+      - name: Mac exports
+        run: scripts/e2e-sync-interop-macos.sh export "$RUNNER_TEMP/bin/lantern" "$RUNNER_TEMP/bin/lantern-lib-test" "${{ steps.assets.outputs.dir }}/pride.epub" "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-export
+          path: ${{ runner.temp }}/out/
+          retention-days: 3
+      # The import job opens this same build again instead of building twice.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-binaries
+          path: ${{ runner.temp }}/bin/
+          retention-days: 1
+
+  windows:
+    needs: mac-export
+    runs-on: windows-latest
+    timeout-minutes: 75
+    env:
+      HAS_NUTSTORE: ${{ secrets.LANTERN_NUTSTORE_USER != '' && secrets.LANTERN_NUTSTORE_PASSWORD != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          # Shared with warm-caches.yml, which saves it on main for every PR.
+          shared-key: e2e-debug
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: npm ci
+      # Tauri hands WebView2 its own browser arguments, which hide the usual
+      # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, so this CI-only debug build
+      # adds the DevTools port to them. Release builds never get it.
+      - name: Build debug app with a DevTools port
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const config = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
+            const windows = config.app.windows.map((window) => ({ ...window,
+              additionalBrowserArgs: "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222" }));
+            fs.writeFileSync(process.env.RUNNER_TEMP + "/e2e.conf.json", JSON.stringify({ app: { windows } }));'
+          npx tauri build --debug --no-bundle --config "$RUNNER_TEMP/e2e.conf.json"
+      # Same manifest step as e2e-backup-restore.yml: without it the lib's test
+      # binary dies on load before `e2e_sync_interop_phase` can run.
+      - name: Build the test binary that seeds, imports and exports
+        shell: pwsh
+        working-directory: src-tauri
+        run: |
+          $exe = cargo test --lib --no-run --message-format=json |
+            ForEach-Object { $_ | ConvertFrom-Json } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.executable -and $_.profile.test } |
+            Select-Object -Last 1 -ExpandProperty executable
+          if (-not $exe) { throw 'no lib test binary was built' }
+          $mt = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" |
+            Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+          & $mt -nologo -manifest ..\.github\windows-test.manifest "-outputresource:$exe;#1"
+          if ($LASTEXITCODE -ne 0) { throw "mt.exe failed ($LASTEXITCODE)" }
+          "LANTERN_TEST_EXE=$exe" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+      - name: Public-domain book (cached)
+        id: assets
+        uses: ./.github/actions/test-assets
+      - name: Cache dufs
+        id: dufs-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/dufs
+          key: dufs-v0.43.0-x86_64-windows
+      - name: Install dufs
+        if: steps.dufs-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          mkdir -p ~/dufs && cd ~/dufs
+          curl -fsSL -o dufs.zip https://github.com/sigoden/dufs/releases/download/v0.43.0/dufs-v0.43.0-x86_64-pc-windows-msvc.zip
+          unzip -o dufs.zip && rm dufs.zip
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-export
+          path: ${{ runner.temp }}/mac
+      # The app only talks to a drive over https and trusts what Windows
+      # trusts, so the local drive gets a throwaway CA in this runner's store.
+      - name: Two Windows devices through a local WebDAV drive (dufs, https)
+        shell: bash
+        env:
+          MSYS_NO_PATHCONV: "1"
+          LANTERN_E2E_DAV_URL: https://localhost:5443/dav/
+          LANTERN_E2E_DAV_USER: lantern
+          LANTERN_E2E_DAV_PASSWORD: ci-only-password
+        run: |
+          tls="$RUNNER_TEMP/tls" && mkdir -p "$tls" "$RUNNER_TEMP/dav" && cd "$tls"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Lantern e2e CA" -keyout ca.key -out ca.crt \
+            -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+          openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout dav.key -out dav.csr
+          printf 'subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n' > ext.cnf
+          openssl x509 -req -in dav.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 2 -out dav.crt -extfile ext.cnf
+          certutil -addstore -f Root ca.crt > /dev/null
+          ~/dufs/dufs.exe "$RUNNER_TEMP/dav" --bind 127.0.0.1 --port 5443 --path-prefix dav -A \
+            -a 'lantern:ci-only-password@/:rw' --tls-cert dav.crt --tls-key dav.key > "$RUNNER_TEMP/dufs.log" 2>&1 &
+          for _ in $(seq 1 30); do curl -sk -o /dev/null https://localhost:5443/dav/ -u lantern:ci-only-password && break; sleep 1; done
+          cd "$GITHUB_WORKSPACE"
+          node scripts/e2e-sync-interop.mjs src-tauri/target/debug/lantern.exe "$LANTERN_TEST_EXE" \
+            "${{ steps.assets.outputs.dir }}/pride.epub" "$RUNNER_TEMP/out" "$RUNNER_TEMP/mac/mac.lantern" harbour
+      # The 坚果云 test account, in a random folder under lantern-ci/ (a
+      # top-level folder cannot be deleted over WebDAV), removed afterwards.
+      # Signs in as "Other WebDAV" with 坚果云's address so the run stays in
+      # that folder; the app treats the host the same either way.
+      - name: Two Windows devices through 坚果云
+        id: nutstore
+        if: env.HAS_NUTSTORE == 'true'
+        shell: bash
+        env:
+          NUTSTORE_USER: ${{ secrets.LANTERN_NUTSTORE_USER }}
+          NUTSTORE_PASSWORD: ${{ secrets.LANTERN_NUTSTORE_PASSWORD }}
+        run: |
+          base=https://dav.jianguoyun.com/dav/lantern-ci
+          folder="$base/e2e-interop-$(date -u +%Y%m%d-%H%M%S)-$RANDOM/"
+          echo "folder=$folder" >> "$GITHUB_OUTPUT"
+          # -K - keeps the password off the command line.
+          dav() { printf 'user = "%s:%s"\n' "$NUTSTORE_USER" "$NUTSTORE_PASSWORD" | curl -s -o /dev/null -w '%{http_code}' -K - "$@"; }
+          echo "MKCOL lantern-ci: $(dav -X MKCOL "$base/")"
+          echo "MKCOL run folder: $(dav -X MKCOL "$folder")"
+          LANTERN_E2E_DAV_URL="$folder" LANTERN_E2E_DAV_USER="$NUTSTORE_USER" LANTERN_E2E_DAV_PASSWORD="$NUTSTORE_PASSWORD" \
+            node scripts/e2e-sync-interop.mjs src-tauri/target/debug/lantern.exe "$LANTERN_TEST_EXE" \
+              "${{ steps.assets.outputs.dir }}/pride.epub" "$RUNNER_TEMP/out-nutstore"
+      - name: Remove the 坚果云 run folder
+        if: always() && steps.nutstore.outputs.folder != ''
+        shell: bash
+        env:
+          NUTSTORE_USER: ${{ secrets.LANTERN_NUTSTORE_USER }}
+          NUTSTORE_PASSWORD: ${{ secrets.LANTERN_NUTSTORE_PASSWORD }}
+        run: |
+          printf 'user = "%s:%s"\n' "$NUTSTORE_USER" "$NUTSTORE_PASSWORD" |
+            curl -s -o /dev/null -w 'DELETE run folder: %{http_code}\n' -K - -X DELETE "${{ steps.nutstore.outputs.folder }}"
+      - name: dufs log
+        if: failure()
+        shell: bash
+        run: tail -n 80 "$RUNNER_TEMP/dufs.log" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-export
+          path: |
+            ${{ runner.temp }}/out/
+            ${{ runner.temp }}/out-nutstore/
+          retention-days: 3
+
+  mac-import:
+    needs: windows
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Public-domain book (cached)
+        id: assets
+        uses: ./.github/actions/test-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-binaries
+          path: ${{ runner.temp }}/bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-export
+          path: ${{ runner.temp }}/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-export
+          path: ${{ runner.temp }}/win
+      - name: Mac imports the Windows export
+        run: |
+          chmod +x "$RUNNER_TEMP/bin/lantern" "$RUNNER_TEMP/bin/lantern-lib-test"
+          win=$(find "$RUNNER_TEMP/win" -name windows.lantern -not -path '*out-nutstore*' | head -1)
+          test -n "$win" || { echo "no windows.lantern in the Windows job's artifact"; exit 1; }
+          scripts/e2e-sync-interop-macos.sh import "$RUNNER_TEMP/bin/lantern" "$RUNNER_TEMP/bin/lantern-lib-test" \
+            "${{ steps.assets.outputs.dir }}/pride.epub" "$RUNNER_TEMP/mac" "$win" harbour,meadow,orchard
