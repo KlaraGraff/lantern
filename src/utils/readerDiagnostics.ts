@@ -183,6 +183,9 @@ export function readerEnvironmentSnapshot(): Record<string, boolean | string> {
     }
   };
   return {
+    // platform-check-exempt: recorded verbatim into a diagnostic report, never
+    // used to decide what this platform does.
+    // eslint-disable-next-line no-restricted-syntax
     userAgent: has(() => typeof navigator !== "undefined") ? String(navigator.userAgent) : "unknown",
     "Array.prototype.at": has(() => typeof (Array.prototype as { at?: unknown }).at === "function"),
     "Array.prototype.findLast": has(

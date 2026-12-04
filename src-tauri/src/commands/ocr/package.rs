@@ -516,7 +516,7 @@ impl Drop for UninstallGuard {
 }
 
 fn package_root() -> PathBuf {
-    crate::resolve_app_data_dir().join("ocr-runtime")
+    crate::platform::paths::resolve_app_data_dir().join("ocr-runtime")
 }
 
 fn release_manifest_url() -> String {

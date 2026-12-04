@@ -1,0 +1,30 @@
+//! Everything that differs by operating system, behind ordinary functions.
+//!
+//! The rest of the backend calls into here and does not branch on the target
+//! itself. A new `cfg(target_os …)` (or `target_vendor`, `unix`, `windows`,
+//! `desktop`, `mobile`) outside this directory fails
+//! `scripts/check-platform-cfg.mjs`, unless its file is on that script's
+//! allowlist — the code that predates this module and has not moved yet.
+
+pub mod icloud;
+pub mod icloud_query;
+pub mod paths;
+pub mod update;
+
+/// This build's OS as the frontend's `PlatformId` spells it. Written into the
+/// device's sync manifest, so other devices can show which kind it is.
+pub fn os_tag() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "macos"
+    } else if cfg!(target_os = "windows") {
+        "windows"
+    } else if cfg!(target_os = "linux") {
+        "linux"
+    } else if cfg!(target_os = "ios") {
+        "ios"
+    } else if cfg!(target_os = "android") {
+        "android"
+    } else {
+        "unknown"
+    }
+}
