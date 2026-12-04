@@ -91,11 +91,20 @@ stop_listeners() {
 LOCK=/tmp/maple-mac-ci.lock
 lock_repo() { sudo cat "$LOCK/owner" 2>/dev/null | awk '{ print $2 }'; }
 lock_is_dead() {
-  local repo
+  local repo pid w
   sudo test -d "$LOCK" || return 1
+  pid=$(sudo cat "$LOCK/pid" 2>/dev/null || true)
+  if [ -n "$pid" ]; then
+    if ps -p "$pid" >/dev/null 2>&1; then return 1; else return 0; fi
+  fi
   repo=$(lock_repo)
   [ -n "$repo" ] || return 1
-  ! ci_ps | grep -F "$(dir_of "$repo")/bin/Runner.Worker" >/dev/null
+  # No pid on record (an older guard wrote it): the lock is live only if that
+  # repository has a worker that is past its guard, i.e. actually running a job.
+  for w in $(ci_ps | grep -F "$(dir_of "$repo")/bin/Runner.Worker" | awk '{ print $2 }'); do
+    ps -axo ppid=,command= | awk -v w="$w" '$1 == w && /maple-mac-ci\/guard-/ { found = 1 } END { exit !found }' || return 1
+  done
+  return 0
 }
 clear_dead_lock() {
   lock_is_dead || return 0
