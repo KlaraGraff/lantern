@@ -25,29 +25,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: "Experiment (temporary): actool before anything else has run"
-        run: |
-          set -uo pipefail
-          T="$(mktemp -d)"; cp -R src-tauri/icons/AppIcon.icon "$T/Icon.icon"; mkdir -p "$T/out"
-          actool "$T/Icon.icon" --compile "$T/out" --output-format human-readable-text --notices --warnings \
-            --output-partial-info-plist "$T/out/assetcatalog_generated_info.plist" --app-icon Icon --include-all-app-icons \
-            --accent-color AccentColor --enable-on-demand-resources NO --development-region en --target-device mac \
-            --minimum-deployment-target 26.0 --platform macosx >"$T/log.txt" 2>&1 </dev/null
-          echo "EXPERIMENT N cold actool: exit $? car=$(test -f "$T/out/Assets.car" && echo yes || echo no) $(grep -m1 -o 'Exception.*' "$T/log.txt" | cut -c1-120)"
-          for round in 1 2 3; do
-            T="$(mktemp -d)"; cp -R src-tauri/icons/AppIcon.icon "$T/Icon.icon"; mkdir -p "$T/out"
-            actool --version --output-format=human-readable-text >/dev/null 2>&1
-            actool "$T/Icon.icon" --compile "$T/out" --output-format human-readable-text --notices --warnings \
-              --output-partial-info-plist "$T/out/assetcatalog_generated_info.plist" --app-icon Icon --include-all-app-icons \
-              --accent-color AccentColor --enable-on-demand-resources NO --development-region en --target-device mac \
-              --minimum-deployment-target 26.0 --platform macosx >"$T/log.txt" 2>&1 </dev/null
-            echo "EXPERIMENT P$round version-then-compile back to back: exit $? car=$(test -f "$T/out/Assets.car" && echo yes || echo no) $(grep -m1 -o 'Exception.*' "$T/log.txt" | cut -c1-120)"
-          done
-          T="$(mktemp -d)"; cp -R src-tauri/icons/AppIcon.icon "$T/Icon.icon"; mkdir -p "$T/out"
-          ( cd src-tauri && MACOSX_DEPLOYMENT_TARGET=12.0 actool --version --output-format=human-readable-text >/dev/null 2>&1 && MACOSX_DEPLOYMENT_TARGET=12.0 actool "$T/Icon.icon" --compile "$T/out" --output-format human-readable-text --notices --warnings \
-              --output-partial-info-plist "$T/out/assetcatalog_generated_info.plist" --app-icon Icon --include-all-app-icons \
-              --accent-color AccentColor --enable-on-demand-resources NO --development-region en --target-device mac \
-              --minimum-deployment-target 26.0 --platform macosx 2>&1 </dev/null | cat >"$T/log.txt"; echo "EXPERIMENT Q all bundler conditions at once (piped): exit ${PIPESTATUS[0]} car=$(test -f "$T/out/Assets.car" && echo yes || echo no) $(grep -m1 -o 'Exception.*' "$T/log.txt" | cut -c1-120)" )
       - name: Find the tools
         run: |
           set -uo pipefail
@@ -100,8 +77,6 @@ jobs:
           ls -l "$TMP/out"
           test -f "$TMP/out/Assets.car"
           # Temporary: the compiled catalog, so it can be read back from the log.
-          shasum -a 256 "$TMP/out/Assets.car"
-          echo "BEGIN-CAR"; gzip -9 -c "$TMP/out/Assets.car" | base64 -b 120; echo "END-CAR"
           xcrun assetutil --info "$TMP/out/Assets.car" | grep -E '"(Name|AssetType|Appearance)"' | sort | uniq -c
           cat "$TMP/out/info.plist"
       - uses: actions/upload-artifact@v4
