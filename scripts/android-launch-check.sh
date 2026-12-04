@@ -99,7 +99,11 @@ for i in $(seq 1 30); do
     sleep 2
     continue
   fi
-  if grep -qE "(text|content-desc)=\"[^\"]*($HOME_RE)" "$OUT/ui.xml"; then
+  # Home counts once the shelf has loaded: while it still says Loading…, the
+  # first-run guide may yet open over it, and a back press then lands on a
+  # page that is still changing (seen once: the press read as answered).
+  if grep -qE "(text|content-desc)=\"[^\"]*($HOME_RE)" "$OUT/ui.xml" &&
+    ! grep -qE 'text="(Loading\.\.\.|加载中\.\.\.)"' "$OUT/ui.xml"; then
     found="$((i * 3))"
     break
   fi
