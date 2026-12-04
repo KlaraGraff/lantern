@@ -61,6 +61,14 @@ pub fn pdfium_smoke_test() -> Result<(), String> {
 ///
 /// Unparseable values (typos like `RUST_LOG=verbose`) fall back to the
 /// default rather than killing plugin init.
+/// Whether a record reaches the log file. Without `RUST_LOG`, other crates
+/// stop at Info: their debug output (the HTML parser logs every selector match
+/// while a chapter is read) filled the 10 MB file in seconds and rotated it
+/// under anything tailing the log. `RUST_LOG` still opens everything up.
+fn keep_log_record(target: &str, level: log::Level, rust_log_set: bool) -> bool {
+    rust_log_set || level <= log::Level::Info || target.starts_with("lantern")
+}
+
 fn resolve_log_level(default: log::LevelFilter) -> log::LevelFilter {
     std::env::var("RUST_LOG")
         .ok()
@@ -390,6 +398,7 @@ pub fn run() {
         log::LevelFilter::Info
     };
     let level = resolve_log_level(default_level);
+    let rust_log_set = std::env::var("RUST_LOG").is_ok();
 
     // Debug-only smoke trigger for the panic-hook pipeline. Reproduces
     // spec smoke #5: `LANTERN_PANIC_TEST=1 cargo run` arms a panicking
@@ -416,6 +425,7 @@ pub fn run() {
                     tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
                 ])
                 .level(level)
+                .filter(move |meta| keep_log_record(meta.target(), meta.level(), rust_log_set))
                 .max_file_size(10 * 1024 * 1024)
                 .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(3))
                 .build(),
@@ -680,6 +690,13 @@ pub fn run() {
             commands::offline_dictionary::resume_pending(app.handle());
             commands::books::resume_interrupted_book_conversions(app.handle().clone());
             commands::book_difficulty::resume_interrupted_book_difficulty(app.handle().clone());
+
+            // Books opened from other apps ("Open with", "Share") on Android.
+            // Started only now, with the library's state managed, so the book
+            // that launched the app is imported rather than dropped.
+            platform::book_intake::start_receiving(app.handle(), |app, received| {
+                commands::books::import_received_files(received, app);
+            });
 
             // Fill in book_difficulty_sections (migration 057) for books
             // analyzed before that table existed. Pure local recomputation
@@ -1192,7 +1209,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::resolve_log_level;
+    use super::{keep_log_record, resolve_log_level};
     use log::LevelFilter;
 
     /// E3 in the 2026-11-27 audit: a damaged `lantern.db` used to panic in
@@ -1238,6 +1255,15 @@ mod tests {
             id, "com.klaragraff.lantern",
             "bundle identifier changed — update log path docs and migration",
         );
+    }
+
+    #[test]
+    fn other_crates_debug_stays_out_of_the_log_unless_rust_log_asks() {
+        use log::Level;
+        assert!(keep_log_record("lantern_lib::commands::pregloss", Level::Debug, false));
+        assert!(keep_log_record("selectors::matching", Level::Info, false));
+        assert!(!keep_log_record("selectors::matching", Level::Debug, false));
+        assert!(keep_log_record("selectors::matching", Level::Debug, true));
     }
 
     /// `RUST_LOG` overrides win over the cfg-based default; unset or

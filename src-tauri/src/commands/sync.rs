@@ -132,9 +132,18 @@ pub struct PeerInfo {
     /// watermark). Approximate — counts the line bytes, not
     /// individual events. Good enough for the UI's "N pending" pill.
     pub pending_events: i64,
-    /// The peer writes event types this build cannot read (its schema is
-    /// newer), so its changes are skipped here until this app is updated.
+    /// The peer reads a newer sync format than this build, so some of its
+    /// changes wait here until this app is updated.
     pub newer_than_this: bool,
+    /// The peer reads an older sync format than this build, so some changes
+    /// made here wait on it until it is updated.
+    pub older_than_this: bool,
+    /// Why this peer's snapshot could not be read on the last tick:
+    /// `"waiting"` (not downloaded yet) or `"unreadable"`. `None` when fine.
+    /// While it is set, the peer's changes wait.
+    pub snapshot_problem: Option<String>,
+    /// When the current `snapshot_problem` started (unix millis).
+    pub snapshot_problem_since: Option<i64>,
     /// The peer syncs through the other channel and a relay carries its
     /// files into this folder. Removing it here does not hold: the relay
     /// brings it back with its next change, so the list offers no removal.
@@ -243,15 +252,25 @@ pub async fn sync_status(
                     moved_at: p.last_seen,
                 })
                 .collect();
+            let problems = read_snapshot_problems(&db).unwrap_or_default();
             let infos: Vec<PeerInfo> = peers
                 .into_iter()
                 .map(|p| PeerInfo {
+                    snapshot_problem: problems.get(&p.device_uuid).map(|(w, _)| w.clone()),
+                    snapshot_problem_since: problems.get(&p.device_uuid).map(|(_, t)| *t),
                     relayed: folder_channel.is_some_and(|channel| peers::peer_channel(&p) != channel),
                     device_uuid: p.device_uuid,
                     name: p.name,
                     platform: p.platform,
                     app_version: p.app_version,
-                    newer_than_this: p.max_event_schema > crate::sync::events::EVENT_SCHEMA_VERSION,
+                    newer_than_this: p.max_event_schema
+                        > crate::sync::compat::READER_EVENT_VERSION
+                        || p.max_snapshot_schema
+                            .is_some_and(|v| v > crate::sync::compat::READER_SNAPSHOT_VERSION),
+                    older_than_this: p.max_event_schema
+                        < crate::sync::compat::READER_EVENT_VERSION
+                        || p.max_snapshot_schema
+                            .is_some_and(|v| v < crate::sync::compat::READER_SNAPSHOT_VERSION),
                     max_event_schema: p.max_event_schema,
                     last_seen: p.last_seen,
                     pending_events: 0,
@@ -927,6 +946,24 @@ fn count_local_outbox(db: &Db) -> AppResult<i64> {
         .query_row("SELECT COUNT(*) FROM _pending_publish", [], |r| r.get(0))
         .unwrap_or(0);
     Ok(n)
+}
+
+/// Peers whose snapshot could not be read on the last tick: reason and since.
+fn read_snapshot_problems(
+    db: &Db,
+) -> AppResult<std::collections::HashMap<String, (String, i64)>> {
+    let conn = db.reader();
+    let mut stmt = conn.prepare(
+        "SELECT peer_device, snapshot_problem, snapshot_problem_since
+         FROM _replay_state WHERE snapshot_problem IS NOT NULL",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            (r.get::<_, String>(1)?, r.get::<_, Option<i64>>(2)?.unwrap_or(0)),
+        ))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 fn read_last_replay_at(db: &Db) -> AppResult<Option<i64>> {

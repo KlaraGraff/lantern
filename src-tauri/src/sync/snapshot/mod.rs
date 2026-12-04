@@ -23,6 +23,7 @@
 //! `docs/impls/sync/31-sync.md` for the apply procedure.
 
 mod apply;
+pub use apply::ReaderView;
 mod compact;
 mod rows;
 

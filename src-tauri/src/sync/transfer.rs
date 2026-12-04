@@ -183,6 +183,9 @@ pub fn export(
         id: Ulid::new().to_string(),
         generated_at: chrono::Utc::now().timestamp_millis(),
         truncated_before: None,
+        min_reader: None,
+        writer_v: None,
+        sections: Default::default(),
         state,
     };
     let snapshot_bytes = match snap.encode_capped(MAX_SNAPSHOT_BYTES)? {
@@ -836,12 +839,15 @@ fn merged_bytes(conn: &rusqlite::Connection, device: &str) -> AppResult<u64> {
         id: Ulid::new().to_string(),
         generated_at: chrono::Utc::now().timestamp_millis(),
         truncated_before: None,
+        min_reader: None,
+        writer_v: None,
+        sections: Default::default(),
         state: snapshot::dump_state(conn)?,
     };
     // Counted as it is written, not built: the same bytes `encode_capped`
     // would make, without holding up to 64 MB of them.
     let mut counter = ByteCounter(0);
-    serde_json::to_writer(&mut counter, &merged)
+    serde_json::to_writer(&mut counter, &merged.stamped())
         .map_err(|e| AppError::Other(format!("snapshot serialize: {e}")))?;
     Ok(counter.0)
 }
