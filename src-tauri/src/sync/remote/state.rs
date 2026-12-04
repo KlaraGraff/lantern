@@ -68,8 +68,8 @@ pub struct Failure {
     pub attempts: u32,
     /// Unix millis before which it is not tried again.
     pub retry_at_ms: i64,
-    /// Will not succeed as it is (too large for the drive, refused by the
-    /// server): not retried at all until the file changes.
+    /// Will not succeed as it is (too large for the drive or its readers):
+    /// not retried at all until the file changes.
     pub permanent: bool,
 }
 
@@ -114,11 +114,19 @@ impl StateFile {
             .ok()
             .and_then(|bytes| serde_json::from_slice::<TransferState>(&bytes).ok())
             .filter(|state| state.version == STATE_VERSION && state.account == account);
-        let state = loaded.unwrap_or_else(|| TransferState {
+        let mut state = loaded.unwrap_or_else(|| TransferState {
             version: STATE_VERSION,
             account: account.to_string(),
             ..TransferState::default()
         });
+        // Records written when every refusal counted as permanent: only
+        // "too large" still does; the rest go back to being retried.
+        for failure in state.failed.values_mut() {
+            if failure.permanent && failure.code != "too_large" {
+                failure.permanent = false;
+                failure.retry_at_ms = 0;
+            }
+        }
         StateFile { path: path.to_path_buf(), state }
     }
 
@@ -153,5 +161,26 @@ mod tests {
         assert!(StateFile::load(&path, "acct-b").state.synced.is_empty());
         fs::write(&path, b"{not json").unwrap();
         assert!(StateFile::load(&path, "acct-a").state.synced.is_empty());
+    }
+
+    #[test]
+    fn old_permanent_refusals_are_retried_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        let mut file = StateFile::load(&path, "acct");
+        let failure = |code: &str| Failure {
+            version: "v".into(),
+            code: code.into(),
+            attempts: 1,
+            retry_at_ms: i64::MAX,
+            permanent: true,
+        };
+        file.state.failed.insert("books/a.epub".into(), failure("protocol"));
+        file.state.failed.insert("books/b.epub".into(), failure("too_large"));
+        file.save().unwrap();
+        let loaded = StateFile::load(&path, "acct").state;
+        let a = &loaded.failed["books/a.epub"];
+        assert!(!a.permanent && a.retry_at_ms == 0, "{a:?}");
+        assert!(loaded.failed["books/b.epub"].permanent);
     }
 }

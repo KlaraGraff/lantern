@@ -81,7 +81,7 @@ enum Command {
     TakeOverOwnFiles,
     QueueRemoteDelete(Vec<String>, oneshot::Sender<RemoteResult<()>>),
     ConfirmDeletions,
-    RemovePeer(uuid::Uuid, oneshot::Sender<RemoteResult<()>>),
+    RemovePeer(uuid::Uuid, bool, oneshot::Sender<RemoteResult<()>>),
     RetryFailed,
     ForgetRemoved(Vec<String>),
     Fetch(String, oneshot::Sender<RemoteResult<bool>>),
@@ -113,10 +113,10 @@ impl RemoteSyncClient {
             .map_err(|_| RemoteError::Config("sync stopped".into()))?
     }
 
-    pub async fn remove_peer_remote(&self, device: uuid::Uuid) -> RemoteResult<()> {
+    pub async fn remove_peer_remote(&self, device: uuid::Uuid, delete_unreadable: bool) -> RemoteResult<()> {
         let (reply, answer) = oneshot::channel();
         self.tx
-            .send(Command::RemovePeer(device, reply))
+            .send(Command::RemovePeer(device, delete_unreadable, reply))
             .map_err(|_| RemoteError::Config("sync stopped".into()))?;
         answer
             .await
@@ -172,10 +172,10 @@ impl RemoteSyncHandle {
 
     /// "Remove device": delete that device's files from the drive (see
     /// [`Transfer::remove_peer_remote`]). Runs between passes.
-    pub async fn remove_peer_remote(&self, device: uuid::Uuid) -> RemoteResult<()> {
+    pub async fn remove_peer_remote(&self, device: uuid::Uuid, delete_unreadable: bool) -> RemoteResult<()> {
         let (reply, answer) = oneshot::channel();
         self.tx
-            .send(Command::RemovePeer(device, reply))
+            .send(Command::RemovePeer(device, delete_unreadable, reply))
             .map_err(|_| RemoteError::Config("sync stopped".into()))?;
         answer
             .await
@@ -288,8 +288,8 @@ async fn run<S: RemoteStore>(
                         update(&mut |s| s.held_deletions.clear());
                         due = Some(now);
                     }
-                    Some(Command::RemovePeer(device, reply)) => {
-                        let _ = reply.send(transfer.remove_peer_remote(&device).await);
+                    Some(Command::RemovePeer(device, delete_unreadable, reply)) => {
+                        let _ = reply.send(transfer.remove_peer_remote(&device, delete_unreadable).await);
                     }
                     Some(Command::ForgetRemoved(rels)) => {
                         for rel in rels {

@@ -71,7 +71,7 @@ Signed in:
 | --- | --- | --- |
 | own files changed elsewhere (`own_conflict`) | 这台设备的同步文件在别处被改过，已暂停上传 | 以本机为准 |
 | deletions over the brake (`held_deletions`) | 有 N 个文件等待从网盘删除，确认后才会删 | 确认删除 |
-| permanent failures (`too_large`, `protocol`, `config`) | 有 N 本书无法同步 | 重试 |
+| permanent failures (`too_large`) | 有 N 本书无法同步 | 重试 |
 | other failures | 有 N 个文件暂时没传完，会自动重试 | — |
 | a peer's snapshot or log over the read cap (`refused`) | 「设备名」的同步数据太大，这台设备读不了 | — |
 | pass failed: offline / throttled / auth / full | one sentence each | — |

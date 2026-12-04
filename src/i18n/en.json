@@ -1440,6 +1440,7 @@
   "settings.cloudSync.removeDevice": "Remove device",
   "settings.cloudSync.removeDeviceConfirm": "Remove",
   "settings.cloudSync.removeDeviceHint": "Deletes its sync records on the drive; books are kept",
+  "settings.cloudSync.removeDeviceUnreadableHint": "Deletes its records on the drive; its data never reached this device",
   "settings.cloudSync.removeDeviceTitle": "Remove {{name}}?",
   "settings.cloudSync.retry": "Retry",
   "settings.cloudSync.server": "Server address",
