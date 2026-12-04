@@ -13,7 +13,7 @@
  *   1. the shelf lists the imported books;
  *   2. the book opens and shows text; a tap clears the one-time zone guide;
  *   3. a swipe turns the page forward, a swipe back returns, a tap on the
- *      right edge turns forward;
+ *      right edge turns forward, and a swipe turns exactly one page as a tap does;
  *   4. tapping a word opens its card and the card shows the dictionary entry;
  *   5. the card's pronounce button starts speech;
  *   6. a settings stepper, the reading position and the library survive the
@@ -271,6 +271,11 @@ async function run() {
   tapCss(...(await page(() => [innerWidth * 0.97, innerHeight / 2])));
   const tapped = await waitMoved(beforeTap);
   check("a tap on the right edge turns forward", Boolean(tapped), { beforeTap, tapped });
+  // An edge tap turns exactly one page; a swipe from the same page has to
+  // land on the same next page, not skip one.
+  if (sameSpot(beforeTap, start) && tapped && forward) {
+    check("a swipe turns one page, like a tap", sameSpot(forward, tapped), { swipe: forward, tap: tapped });
+  }
   if (!tapped) await page(() => window.__smoke.escape());
   await sleep(1000);
 

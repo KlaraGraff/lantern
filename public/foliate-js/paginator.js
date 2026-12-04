@@ -937,9 +937,15 @@ export class Paginator extends HTMLElement {
         const min = Math.abs(offset) - a
         const max = Math.abs(offset) + b
         const d = velocity * (this.#rtl ? -size : size)
-        const page = Math.floor(
+        let page = Math.floor(
             Math.max(min, Math.min(max, (start + end) / 2
                 + (isNaN(d) ? 0 : d))) / size)
+        // Lantern: one swipe turns at most one page. The drag already carries
+        // the view most of a page, and the fling velocity is added on top, so
+        // an ordinary quick flick landed two pages on (seen on the Android
+        // emulator smoke run: a swipe skipped a page an edge tap did not).
+        const from = this.#touchState?.startPage
+        if (Number.isFinite(from)) page = Math.max(from - 1, Math.min(from + 1, page))
 
         this.#scrollToPage(page, 'snap').then(() => {
             const dir = page <= 0 ? -1 : page >= pages - 1 ? 1 : null
@@ -955,6 +961,8 @@ export class Paginator extends HTMLElement {
             x: touch?.screenX, y: touch?.screenY,
             t: e.timeStamp,
             vx: 0, xy: 0,
+            // Lantern: the page the swipe starts from (see snap()).
+            startPage: this.scrolled ? null : this.page,
         }
     }
     #onTouchMove(e) {
