@@ -158,7 +158,7 @@ test("a real-model screenshot takes the app's window by number, not a piece of t
     assert.match(run.stdout, /^status=0$/m, run.stderr);
     const args = readFileSync(shots, "utf8").trim();
     assert.match(args, /(^| )-l8123( |$)/);
-    assert.doesNotMatch(args, /-R/);
+    assert.doesNotMatch(args, /(^| )-R( |$)/);
     assert.match(args, /\/out\/macos-card\.png$/);
   } finally {
     rmSync(box.dir, { recursive: true, force: true });

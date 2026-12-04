@@ -183,7 +183,7 @@ export default function BookDetails() {
           <button
             type="button"
             onClick={() => navigate("/")}
-            className="mt-4 h-8 rounded-full bg-accent px-3 text-caption font-medium text-white"
+            className="mt-4 h-8 rounded-full bg-accent px-3 text-caption font-medium text-on-accent"
           >
             {t("bookDetails.backToLibrary")}
           </button>
@@ -251,7 +251,7 @@ export default function BookDetails() {
               <button
                 type="button"
                 onClick={() => requestOpen(book)}
-                className="inline-flex h-11 min-w-0 items-center gap-1.5 rounded-lg bg-accent px-4 text-callout font-medium text-white md:h-8 md:px-3 md:text-caption"
+                className="inline-flex h-11 min-w-0 items-center gap-1.5 rounded-lg bg-accent px-4 text-callout font-medium text-on-accent md:h-8 md:px-3 md:text-caption"
               >
                 <BookOpen size={14} aria-hidden="true" className="shrink-0" />
                 <span className="truncate">
@@ -676,7 +676,7 @@ function DifficultySection({
           <button
             type="button"
             onClick={onCompute}
-            className="h-8 shrink-0 rounded-full bg-accent px-3 text-caption font-medium text-white touch:h-11 touch:px-4 touch:text-body"
+            className="h-8 shrink-0 rounded-full bg-accent px-3 text-caption font-medium text-on-accent touch:h-11 touch:px-4 touch:text-body"
           >
             {t("bookDifficulty.recompute")}
           </button>

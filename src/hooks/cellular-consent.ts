@@ -15,7 +15,7 @@
  * starting a watched download when the connection is cellular and there is
  * no remembered answer (or the remembered answer is "no"). Mirrors
  * `icloud::cellular::ERROR_NEEDS_CELLULAR_CONSENT` in
- * `src-tauri/src/icloud/cellular.rs`.
+ * `src-tauri/src/platform/icloud/cellular.rs`.
  */
 export const CELLULAR_CONSENT_ERROR = "BOOK_DOWNLOAD_NEEDS_CELLULAR_CONSENT";
 

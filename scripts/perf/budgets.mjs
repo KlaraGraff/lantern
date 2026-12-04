@@ -21,9 +21,31 @@ const LOOKUP_RANGES = 10;
 // Same scenario on an ordinary and a huge chapter: a lookup must cost the same.
 const SAME_LOOKUP = ["marks-ordinary-300", "marks-huge-300"];
 // Opening a book (open.cjs, until 3 s after the reader is ready, diagnostics
-// excluded): 22 before the reader's panels and its first section followed the
-// mark store (2026-12-03), 18 after. It may only go down.
-const OPEN_CALLS = 18;
+// excluded). Every command an open issues has an owner: the base, or one
+// feature below. The base was 22 before the reader's panels and its first
+// section followed the mark store (2026-12-03), 18 after; it may only go down.
+// A command no feature lists is the base's, so a new command either fits in the
+// 18 or gets a line here with its own limit.
+const OPEN_BASE = 18;
+// Per feature: the setting that switches it off (open.cjs's "off" run sets
+// each to "false"; keep the two lists in step) and, per command, the most one
+// open may issue with the feature on. Off, a feature issues none. The AI aids
+// each load the first chapter as section-aids.ts does: one cache read, one
+// fill, one fill of the next chapter.
+const OPEN_FEATURES = [
+  { feature: "pregloss", setting: "auto_analysis_enabled_pregloss", commands: { pregloss_visible: 1, pregloss_section: 2 } },
+  { feature: "sentence translations", setting: "auto_analysis_enabled_sentence_gloss", commands: { sentence_gloss_visible: 1, sentence_gloss_section: 2 } },
+  { feature: "weave", setting: "auto_analysis_enabled_weave", commands: { weave_visible: 1, weave_section: 2 } },
+  // Drawn from the vocabulary the base already reads: no command of its own.
+  { feature: "saved-word glosses", setting: "passive_vocab_enabled", commands: {} },
+  // Shows instead of the reader for a never-opened book, so its commands are
+  // never part of an open: open.cjs counts them on their own (FIRST_OPEN_CARD).
+  { feature: "first-open card", setting: "book_open_card_enabled", commands: {} },
+];
+// The first-open card, from the click on a never-opened book until 3 s later:
+// its difficulty, the pass rates, the chapter difficulties, the reading pace,
+// and a reference book (one page of the shelf and its difficulty).
+const FIRST_OPEN_CARD = { get_book_difficulty: 2, get_vocab_pass_rates: 1, get_book_difficulty_sections: 1, get_reading_pace: 1, list_books: 1 };
 // The lists the mark store reads for the whole reader: once per open.
 const OPEN_ONCE = ["list_highlights", "list_vocab_words", "list_word_marks", "list_word_mark_exceptions", "list_lookup_occurrence_marks", "list_notes"];
 
@@ -77,18 +99,46 @@ if (SAME_LOOKUP.every((p) => lookupRanges.has(p))) {
   check(SAME_LOOKUP.join(" / "), "a lookup creates as many Ranges in a huge chapter as in an ordinary one", x === y, `${x} / ${y}`);
 }
 
-const openLog = join(dir, "open.txt");
-if (existsSync(openLog)) {
-  const line = lines(readFileSync(openLog, "utf8"), "non-diag calls:")[0];
-  if (line) {
-    const calls = Object.fromEntries(line.slice("non-diag calls:".length).split(", ").map((e) => e.trim()).filter(Boolean).map((e) => {
-      const [name, n] = e.split("×");
-      return [name, Number(n)];
-    }));
-    const total = Object.values(calls).reduce((a, b) => a + b, 0);
-    check("open", `opening a book issues at most ${OPEN_CALLS} backend commands`, total <= OPEN_CALLS, `${total}`);
+// "name×n, name×n" after a label, as a map.
+const tallyAfter = (text, label) => {
+  const line = lines(text, label)[0];
+  if (line === undefined) return null;
+  return Object.fromEntries(line.slice(label.length).split(", ").map((e) => e.trim()).filter(Boolean).map((e) => {
+    const [name, n] = e.split("×");
+    return [name, Number(n)];
+  }));
+};
+const sum = (values) => values.reduce((a, b) => a + b, 0);
+const owned = new Map(OPEN_FEATURES.flatMap(({ feature, commands }) => Object.keys(commands).map((c) => [c, feature])));
+const beyond = (calls, limits) => Object.entries(calls).filter(([c, n]) => n > (limits[c] ?? 0)).map(([c, n]) => `${c}×${n} > ${limits[c] ?? 0}`);
+
+for (const [file, aids] of [["open.txt", "on"], ["open-aids-off.txt", "off"]]) {
+  const path = join(dir, file);
+  if (!existsSync(path)) continue;
+  const probe = basename(file, ".txt");
+  const text = readFileSync(path, "utf8");
+  const calls = tallyAfter(text, "non-diag calls:");
+  if (calls) {
+    const base = Object.entries(calls).filter(([c]) => !owned.has(c));
+    const baseTotal = sum(base.map(([, n]) => n));
+    check(probe, `opening a book issues at most ${OPEN_BASE} backend commands outside the features' own`, baseTotal <= OPEN_BASE, `${baseTotal}`);
+    for (const { feature, commands } of OPEN_FEATURES) {
+      const mine = Object.fromEntries(Object.entries(calls).filter(([c]) => commands[c] !== undefined));
+      const listed = Object.entries(mine).map(([c, n]) => `${c}×${n}`).join(", ");
+      if (aids === "off" && Object.keys(commands).length) {
+        check(probe, `${feature} off issues nothing`, sum(Object.values(mine)) === 0, listed || "none");
+      } else if (Object.keys(commands).length) {
+        const excess = beyond(mine, commands);
+        check(probe, `${feature} issues at most ${sum(Object.values(commands))} (${Object.entries(commands).map(([c, n]) => `${c}×${n}`).join(", ")})`, excess.length === 0, excess.join(", ") || listed || "none");
+      }
+    }
     const twice = OPEN_ONCE.filter((c) => (calls[c] ?? 0) > 1).map((c) => `${c}×${calls[c]}`);
-    check("open", "opening a book reads each mark list once", twice.length === 0, twice.join(", ") || "each once");
+    check(probe, "opening a book reads each mark list once", twice.length === 0, twice.join(", ") || "each once");
+  }
+  const card = tallyAfter(text, "card calls:");
+  if (card) {
+    const excess = beyond(card, FIRST_OPEN_CARD);
+    check(probe, `the first-open card issues at most ${sum(Object.values(FIRST_OPEN_CARD))} commands, each its own`, excess.length === 0, excess.join(", ") || `${sum(Object.values(card))}`);
   }
 }
 

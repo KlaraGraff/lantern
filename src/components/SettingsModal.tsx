@@ -333,7 +333,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
     invoke<{ enabled: boolean }[]>("ai_list_profiles")
       .then((profiles) => { if (live) setModelsReady(profiles.some((profile) => profile.enabled)); })
       .catch(() => {});
-    if (platform.hasFolderSync) {
+    if (platform.syncMethod === "icloud") {
       invoke<{ sync_enabled: boolean }>("sync_status")
         .then((status) => { if (live) setSyncOn(status.sync_enabled); })
         .catch(() => {});
@@ -395,7 +395,8 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
 
   const advancedHome = homes.find((home) => home.id === "advanced");
   const advancedList = advancedHome ? (
-    <div className={`${ROOT_CARD_CLASS} mt-3`}>
+    // A group block like every other pane's rows (S4), not a white outlined card.
+    <div className="mt-3 overflow-hidden rounded-xl bg-bg-muted px-1">
       {advancedHome.panes.map((pane) => {
         const Icon = pane.icon;
         return (
@@ -405,7 +406,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
             onClick={() => requestPane(pane)}
             data-haptic="light"
             data-press="none"
-            className="flex w-full cursor-pointer items-center gap-3 border-b border-border-light px-3 py-2.5 text-left last:border-b-0 hover:bg-bg-input active:bg-bg-input touch:py-3"
+            className="flex w-full cursor-pointer items-center gap-3 rounded-lg border-b border-border-light px-3 py-2.5 text-left last:border-b-0 hover:bg-bg-input active:bg-bg-input touch:py-3"
           >
             <Icon className="size-4 shrink-0 text-text-muted touch:size-[18px]" />
             <span className="min-w-0 flex-1">

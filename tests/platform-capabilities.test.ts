@@ -25,6 +25,9 @@ const NOT_A_FEATURE = new Set([
   "hasCellularReachability",
   // A Taptic engine is hardware too; a Mac has nothing Lantern could tap.
   "hasHaptics",
+  // A system back button or gesture is the OS's, not a feature the desktop
+  // lacks: there is nothing on a Mac for the app to answer.
+  "hasSystemBackGesture",
 ]);
 
 function featureFlags(caps: PlatformCapabilities): [string, boolean][] {
@@ -80,14 +83,44 @@ test("Android is mobile but is not iOS", () => {
   assert.equal(android.id, "android");
 });
 
-test("folder sync is the macOS ↔ iOS pair, and nothing else", () => {
+test("iCloud sync is the macOS ↔ iOS pair, and nothing else", () => {
   // D-006 ships sync for macOS ↔ iOS; D-007 puts Windows out of scope. The
   // desktop capability set must not hand it to Windows just for being a desktop,
   // and the mobile set must not withhold it from iOS just for being mobile.
-  assert.equal(capabilitiesFor("macos").hasFolderSync, true);
-  assert.equal(capabilitiesFor("ios").hasFolderSync, true);
-  assert.equal(capabilitiesFor("windows").hasFolderSync, false);
-  assert.equal(capabilitiesFor("android").hasFolderSync, false);
+  // Windows and Android stay `none` until the WebDAV channel exists.
+  assert.equal(capabilitiesFor("macos").syncMethod, "icloud");
+  assert.equal(capabilitiesFor("ios").syncMethod, "icloud");
+  for (const id of ["windows", "linux", "android", "unknown"] as PlatformId[]) {
+    assert.equal(capabilitiesFor(id).syncMethod, "none", `syncMethod should be none on ${id}`);
+  }
+});
+
+test("Android switches on only what its shell has proven", () => {
+  // Each one is switched on as the Android build proves it there, rather than
+  // inherited from iOS. `isMobile` is identity, not a capability. The safe
+  // area and the back button come from the shell (android-shell.ts).
+  const proven = new Set(["isMobile", "hasSafeAreaInset", "hasSystemBackGesture"]);
+  for (const [key, value] of Object.entries(capabilitiesFor("android"))) {
+    if (typeof value === "boolean") {
+      assert.equal(value, proven.has(key), `${key} on android`);
+    }
+  }
+});
+
+test("in-app install is desktop only, and never without an updater", () => {
+  for (const id of ["macos", "windows", "linux"] as PlatformId[]) {
+    assert.equal(capabilitiesFor(id).hasInAppInstall, true, `hasInAppInstall should be true on ${id}`);
+  }
+  for (const id of ["macos", "windows", "linux", "ios", "android", "unknown"] as PlatformId[]) {
+    const caps = capabilitiesFor(id);
+    if (caps.hasInAppInstall) assert.equal(caps.hasUpdater, true, `${id} installs without an updater`);
+  }
+});
+
+test("only Android answers a system back gesture", () => {
+  for (const id of ["macos", "windows", "linux", "ios", "android", "unknown"] as PlatformId[]) {
+    assert.equal(capabilitiesFor(id).hasSystemBackGesture, id === "android", `hasSystemBackGesture on ${id}`);
+  }
 });
 
 test("the title-bar inset is macOS only", () => {
@@ -143,10 +176,9 @@ test("cellular reachability is iOS only (D-016)", () => {
   }
 });
 
-test("haptics are phones only", () => {
+test("haptics are iOS only until Android opts in", () => {
   assert.equal(capabilitiesFor("ios").hasHaptics, true);
-  assert.equal(capabilitiesFor("android").hasHaptics, true);
-  for (const id of ["macos", "windows", "linux", "unknown"] as PlatformId[]) {
+  for (const id of ["macos", "windows", "linux", "android", "unknown"] as PlatformId[]) {
     assert.equal(capabilitiesFor(id).hasHaptics, false, `hasHaptics should be false on ${id}`);
   }
 });

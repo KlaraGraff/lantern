@@ -21,10 +21,21 @@ if (typeof window !== "undefined") {
   window.addEventListener("orientationchange", invalidate);
 }
 
+/**
+ * Drops the cache for a change no window event announces: the Android shell
+ * rewriting `--native-safe-*` when a system bar appears or the keyboard
+ * rises (`services/android-shell.ts`).
+ */
+export function invalidateSafeInsets(): void {
+  cached.clear();
+}
+
 /** `null` before there is a body to hang the probe on — nothing to cache yet. */
 function measure(token: string): number | null {
   if (typeof document === "undefined" || !document.body) return null;
   const probe = document.createElement("div");
+  // Android's back logic ignores this coming and going (android-shell.ts).
+  probe.setAttribute("data-layout-probe", "");
   probe.style.cssText = [
     "position:fixed",
     "left:0",

@@ -1026,7 +1026,7 @@ mod cover_tests {
                 assert_eq!(due, 3, "the seeded words must be due");
                 println!("e2e: {due} words due for review");
                 // Straight to the library: no first-run card over the shelf.
-                write_setting("onboarding_state", "done");
+                crate::commands::e2e_seed::skip_first_run_cards(&db.conn.lock().unwrap());
                 println!("e2e: seeded {} books", books.len());
             }
             "background" => {

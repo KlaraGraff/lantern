@@ -1105,7 +1105,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
               missing: true,
               // The one platform pair where both channels exist, so the one
               // place where comparing them means anything (D-007, D-018).
-              pairedSync: platform.hasFolderSync,
+              pairedSync: platform.syncMethod === "icloud",
               peers,
               observedSince: firstSeenMissing[profile.id] ?? graceNow,
               now: graceNow,
