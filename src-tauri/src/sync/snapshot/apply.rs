@@ -51,6 +51,9 @@ impl Snapshot {
             generated_at: chrono::Utc::now().timestamp_millis(),
             truncated_before: Some(max_id),
             state,
+            min_reader: None,
+            writer_v: None,
+            sections: Default::default(),
         })
     }
 
@@ -77,11 +80,81 @@ impl Snapshot {
             generated_at: chrono::Utc::now().timestamp_millis(),
             truncated_before: None,
             state,
+            min_reader: None,
+            writer_v: None,
+            sections: Default::default(),
         })
     }
 }
 
+/// What a reader makes of a peer snapshot before applying it
+/// (`Snapshot::for_reader`).
+// One per peer per tick, moved straight into the apply list.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug)]
+pub enum ReaderView {
+    /// Apply it. `skipped` is true when sections this reader may leave out
+    /// were removed from it: the peer must then be marked for a re-read.
+    Apply { snapshot: Snapshot, skipped: bool },
+    /// Do not apply any of it (`compat::Decision::Stop`); the value is the
+    /// reader version it needs.
+    Stop(u32),
+}
+
 impl Snapshot {
+    /// Decide, as a reader at snapshot version `reader`, what to do with this
+    /// peer snapshot (`compat::decide`). Sections this reader may skip are
+    /// removed — never applied in part — and any section it must stop at keeps
+    /// the whole snapshot out, as before G1.
+    pub fn for_reader(mut self, reader: u32) -> ReaderView {
+        use crate::sync::compat::{decide, Decision, Requirement};
+        let header = Requirement::from_wire(self.v, self.min_reader);
+        match decide(header, reader) {
+            Decision::Apply => {
+                return ReaderView::Apply {
+                    snapshot: self,
+                    skipped: false,
+                }
+            }
+            Decision::Stop => return ReaderView::Stop(header.v),
+            Decision::Skip => {}
+        }
+        let sections = std::mem::take(&mut self.sections);
+        let mut left_out = 0usize;
+        for (name, wire) in &sections {
+            let req = Requirement::from_wire(wire.v, wire.min_reader);
+            match decide(req, reader) {
+                Decision::Apply => {}
+                Decision::Stop => return ReaderView::Stop(req.v),
+                Decision::Skip => {
+                    self.state.leave_out(name);
+                    left_out += 1;
+                }
+            }
+        }
+        // The header asks for more than this reader has, yet no listed section
+        // does: whatever it does not understand is not named, so it cannot be
+        // left out cleanly. Applied anyway, the parts it does not understand
+        // would be dropped for good. A writer bug the fingerprint test should
+        // catch; stop rather than apply in part.
+        if left_out == 0 {
+            ::log::warn!(
+                "sync: snapshot of {} asks for reader {} but lists nothing to leave out; not applied",
+                self.device,
+                header.v
+            );
+            return ReaderView::Stop(header.v);
+        }
+        // What is left is what this reader understands. Read it as written
+        // for this reader, so the envelope checks in `apply_peer` hold.
+        self.v = self.v.min(reader);
+        self.min_reader = None;
+        ReaderView::Apply {
+            snapshot: self,
+            skipped: true,
+        }
+    }
+
     /// Apply this snapshot into local SQLite. Idempotent under repeated
     /// application; tombstones in `state.tombstones` are written first so
     /// the entity rows that follow can short-circuit on the local-tombstone
@@ -157,10 +230,6 @@ impl Snapshot {
             return Err(AppError::Other(
                 "SYNC_SNAPSHOT_CUSTOM_FONT_INVALID".to_string(),
             ));
-        }
-        for (id, font) in &self.state.custom_fonts {
-            validation::validate_entity_id(id)?;
-            validation::validate_font_path(&format!("imported-fonts/{}", font.file_name))?;
         }
         let snapshot_id = self
             .id
@@ -607,6 +676,14 @@ impl Snapshot {
             insert_chat_message(tx, id, row)?;
         }
         for (id, row) in &self.state.custom_fonts {
+            // A row that fails the font check is left out on its own rather
+            // than refusing the whole snapshot: refused, the snapshot would
+            // hold back every change from that peer over one font it cannot
+            // use anyway. This build never writes such a row (`dump_state`).
+            if let Err(e) = validation::validate_custom_font(id, &row.file_name) {
+                ::log::warn!("sync: leaving out custom font {id} from a peer snapshot: {e}");
+                continue;
+            }
             if merge::is_tombstoned(tx, merge::entity::CUSTOM_FONT, id)? {
                 continue;
             }
@@ -1987,6 +2064,10 @@ pub(super) fn dump_state(conn: &Connection) -> AppResult<SnapshotState> {
     })?;
     for row in rows {
         let (id, font) = row?;
+        // Never write a row a peer would refuse (`validate_custom_font`).
+        if validation::validate_custom_font(&id, &font.file_name).is_err() {
+            continue;
+        }
         state.custom_fonts.insert(id, font);
     }
     drop(stmt);

@@ -115,9 +115,12 @@ pub struct PeerInfo {
     /// watermark). Approximate — counts the line bytes, not
     /// individual events. Good enough for the UI's "N pending" pill.
     pub pending_events: i64,
-    /// The peer writes event types this build cannot read (its schema is
-    /// newer), so its changes are skipped here until this app is updated.
+    /// The peer reads a newer sync format than this build, so some of its
+    /// changes wait here until this app is updated.
     pub newer_than_this: bool,
+    /// The peer reads an older sync format than this build, so some changes
+    /// made here wait on it until it is updated.
+    pub older_than_this: bool,
     /// Why this peer's snapshot could not be read on the last tick:
     /// `"waiting"` (not downloaded yet) or `"unreadable"`. `None` when fine.
     /// While it is set, the peer's changes wait.
@@ -225,7 +228,14 @@ pub async fn sync_status(
                     name: p.name,
                     platform: p.platform,
                     app_version: p.app_version,
-                    newer_than_this: p.max_event_schema > crate::sync::events::EVENT_SCHEMA_VERSION,
+                    newer_than_this: p.max_event_schema
+                        > crate::sync::compat::READER_EVENT_VERSION
+                        || p.max_snapshot_schema
+                            .is_some_and(|v| v > crate::sync::compat::READER_SNAPSHOT_VERSION),
+                    older_than_this: p.max_event_schema
+                        < crate::sync::compat::READER_EVENT_VERSION
+                        || p.max_snapshot_schema
+                            .is_some_and(|v| v < crate::sync::compat::READER_SNAPSHOT_VERSION),
                     max_event_schema: p.max_event_schema,
                     last_seen: p.last_seen,
                     pending_events: 0,

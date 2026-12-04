@@ -236,6 +236,10 @@ fn write_then_read_roundtrip() {
         generated_at: 1_714_770_000_000,
         truncated_before: Some("01HYZX0000000000000000FFFF".into()),
         state,
+        min_reader: None,
+        // Stamped on write with this build's version.
+        writer_v: Some(SNAPSHOT_SCHEMA_VERSION),
+        sections: Default::default(),
     };
     let path = tmp.path().join("logs/dev-A.snapshot.json");
     snap.write_atomic(&path).unwrap();
@@ -292,6 +296,9 @@ fn older_snapshot_versions_cannot_carry_newer_learning_state() {
         generated_at: 1_714_770_000_000,
         truncated_before: None,
         state: v1_state,
+        min_reader: None,
+        writer_v: None,
+        sections: Default::default(),
     };
     let mut db = open_db();
     let tx = db.transaction().unwrap();
@@ -319,6 +326,9 @@ fn older_snapshot_versions_cannot_carry_newer_learning_state() {
         generated_at: 1_714_770_000_000,
         truncated_before: None,
         state: v2_state,
+        min_reader: None,
+        writer_v: None,
+        sections: Default::default(),
     };
     let tx = db.transaction().unwrap();
     assert!(v2.apply_peer(&tx, "dev-A").is_err());
@@ -371,6 +381,9 @@ fn snapshot_exception_respects_a_newer_local_parent_rule() {
         generated_at: 1_714_770_000_000,
         truncated_before: None,
         state,
+        min_reader: None,
+        writer_v: None,
+        sections: Default::default(),
     };
     let tx = db.transaction().unwrap();
     snapshot.apply_peer(&tx, "dev-B").unwrap();
@@ -411,6 +424,9 @@ fn snapshot_rejects_word_mark_with_noncanonical_id() {
         generated_at: 1_714_770_000_000,
         truncated_before: None,
         state,
+        min_reader: None,
+        writer_v: None,
+        sections: Default::default(),
     };
     let mut db = open_db();
     let tx = db.transaction().unwrap();
@@ -1436,6 +1452,9 @@ fn apply_peer_rejects_escaping_source_file_path() {
         generated_at: 1_714_770_000_000,
         truncated_before: None,
         state,
+        min_reader: None,
+        writer_v: None,
+        sections: Default::default(),
     };
     let mut local = open_db();
     let tx = local.transaction().unwrap();
@@ -1481,6 +1500,9 @@ fn apply_peer_rejects_invalid_tombstone_metadata() {
             generated_at: 1_714_770_000_000,
             truncated_before: None,
             state,
+            min_reader: None,
+            writer_v: None,
+            sections: Default::default(),
         };
         let mut local = open_db();
         let tx = local.transaction().unwrap();
@@ -2531,6 +2553,9 @@ fn should_compact_true_when_event_count_exceeds_threshold() {
         generated_at: chrono::Utc::now().timestamp_millis(),
         truncated_before: None,
         state: SnapshotState::default(),
+        min_reader: None,
+        writer_v: None,
+        sections: Default::default(),
     };
     snap.write_atomic(&snap_path).unwrap();
 
@@ -3028,7 +3053,7 @@ fn snapshot_cover_change_invalidates_only_the_replaced_identity() {
 /// this device's own snapshot to devices that then never receive it.
 #[test]
 fn a_reimported_font_outranks_an_older_snapshot_tombstone() {
-    const FONT_ID: &str = "custom-aa00000000000000000000000000000000000000000000000000000000ff00";
+    const FONT_ID: &str = "custom-aa0000000000000000000000000000000000000000000000000000000000ff00";
     let mut snapshot = Snapshot::from_events("dev-B", &[]).unwrap();
     snapshot.state.tombstones.insert(
         merge::entity::CUSTOM_FONT.to_string(),
@@ -3490,4 +3515,115 @@ fn snapshot_size_of_10k_words_and_10k_chat_messages() {
         "snapshot bytes: 10k words without card {words_plain}, with ~{}-byte card {words_card}; 10k chat messages {chat}; limit {MAX_SNAPSHOT_BYTES}",
         card.len()
     );
+}
+
+fn font_row(file_name: &str) -> CustomFontRow {
+    CustomFontRow {
+        family_name: "Sample".into(),
+        file_name: file_name.into(),
+        format: "truetype".into(),
+        file_size: 10,
+        created_at: 1_000,
+        updated_at: 1_000,
+        updated_by_device: "dev-B".into(),
+    }
+}
+
+fn font_ids(conn: &Connection) -> Vec<String> {
+    let mut stmt = conn.prepare("SELECT id FROM custom_fonts ORDER BY id").unwrap();
+    stmt.query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+/// A font row whose file name fails the font check is left out on its own;
+/// the rest of the snapshot applies. Refusing the whole snapshot would hold
+/// back every change from that peer over one font it cannot use anyway.
+#[test]
+fn a_bad_font_row_is_left_out_not_the_whole_snapshot() {
+    let good = format!("{}.ttf", "ab".repeat(32));
+    let mut snapshot = Snapshot::from_events("dev-B", &[]).unwrap();
+    snapshot
+        .state
+        .custom_fonts
+        .insert("custom-good".into(), font_row(&good));
+    snapshot
+        .state
+        .custom_fonts
+        .insert("custom-bad".into(), font_row("not-a-hash.ttf"));
+
+    let mut local = open_db();
+    let tx = local.transaction().unwrap();
+    snapshot.apply_peer(&tx, "dev-B").unwrap();
+    tx.commit().unwrap();
+    assert_eq!(font_ids(&local), vec!["custom-good"]);
+}
+
+/// This device never writes a font row a peer would refuse, and a peer's
+/// `custom_font.upsert` gets the same check as its snapshot rows.
+#[test]
+fn font_rows_pass_one_check_on_every_path() {
+    let local = open_db();
+    for (id, file) in [
+        ("custom-good", format!("{}.ttf", "ab".repeat(32))),
+        ("custom-bad", "not-a-hash.ttf".to_string()),
+    ] {
+        local
+            .execute(
+                "INSERT INTO custom_fonts (id, family_name, file_name, format, file_size, created_at, updated_at, updated_by_device)
+                 VALUES (?1, 'Sample', ?2, 'truetype', 10, 1000, 1000, 'dev-A')",
+                params![id, file],
+            )
+            .unwrap();
+    }
+    let state = super::apply::dump_state(&local).unwrap();
+    assert_eq!(
+        state.custom_fonts.keys().collect::<Vec<_>>(),
+        vec!["custom-good"]
+    );
+
+    let event = Event {
+        id: "01HYZX0000000000000000EVT1".into(),
+        ts: 1_000,
+        device: "dev-B".into(),
+        v: EVENT_SCHEMA_VERSION,
+        body: EventBody::CustomFontUpsert(CustomFontPayload {
+            id: "custom-bad".into(),
+            family_name: "Sample".into(),
+            file_name: "not-a-hash.ttf".into(),
+            format: "truetype".into(),
+            file_size: 10,
+            created_at: 1_000,
+        }),
+        extra: Default::default(),
+    };
+    assert!(crate::sync::validation::validate_event(&event, "dev-B").is_err());
+}
+
+/// A header that may be skipped but lists no section to leave out is not
+/// applied: what the reader does not understand is not named, so applying
+/// would drop it for good.
+#[test]
+fn a_skippable_header_with_nothing_listed_stops() {
+    let reader = SNAPSHOT_SCHEMA_VERSION;
+    let mut snapshot = Snapshot::from_events("dev-B", &[]).unwrap();
+    snapshot.v = reader + 1;
+    snapshot.min_reader = Some(reader);
+    assert!(matches!(
+        snapshot.clone().for_reader(reader),
+        ReaderView::Stop(v) if v == reader + 1
+    ));
+
+    snapshot.sections.insert(
+        "future_things".into(),
+        SectionWire {
+            v: reader + 1,
+            min_reader: Some(reader),
+        },
+    );
+    assert!(matches!(
+        snapshot.for_reader(reader),
+        ReaderView::Apply { skipped: true, .. }
+    ));
 }
