@@ -39,11 +39,7 @@ use crate::sync::migration;
 use crate::sync::remote::relay;
 use crate::sync::remote::runner::{self, RemoteStatus, RemoteSyncHandle, RunnerConfig};
 use crate::sync::remote::store::{Expect, RemoteError, RemoteStore};
-<<<<<<< HEAD
-use crate::sync::remote::transfer::{PassReport, RelayConfig, Transfer, TransferConfig};
-=======
-use crate::sync::remote::transfer::{AlsoOwned, PassReport, Transfer, TransferConfig};
->>>>>>> origin/main
+use crate::sync::remote::transfer::{AlsoOwned, PassReport, RelayConfig, Transfer, TransferConfig};
 use crate::sync::remote::webdav::{WebDavConfig, WebDavStore};
 use crate::sync::transfer;
 use crate::sync::writer::SyncWriter;
@@ -226,19 +222,15 @@ pub fn start(app: &AppHandle, take_over: bool) -> AppResult<()> {
         // Desktop: every book comes down. On-demand books are package 10.
         download_books: true,
         upload_books: true,
-<<<<<<< HEAD
-        also_owned: None,
-        relay: (mode == DriveMode::AlongsideIcloud).then(|| RelayConfig {
-            name: crate::sync::peers::device_name(),
-            platform: crate::sync::peers::current_platform().to_string(),
-        }),
-=======
         // Wiring convention (package 12): an export imported here is
         // published as `logs/<derived id>.snapshot.json`, written only by
         // this device, so it goes up like this device's own files. Read
         // each time: an import made while the transfer runs counts at once.
         also_owned: Some(imports_owned_by(&local_dir)),
->>>>>>> origin/main
+        relay: (mode == DriveMode::AlongsideIcloud).then(|| RelayConfig {
+            name: crate::sync::peers::device_name(),
+            platform: crate::sync::peers::current_platform().to_string(),
+        }),
     };
     let mut transfer = Transfer::new(store, config);
     if take_over {
