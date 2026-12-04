@@ -39,7 +39,6 @@ android {
     compileSdk = 37
     namespace = "com.klaragraff.lantern"
     defaultConfig {
-        manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "com.klaragraff.lantern"
         minSdk = 24
         targetSdk = 37
@@ -59,7 +58,6 @@ android {
     }
     buildTypes {
         getByName("debug") {
-            manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false

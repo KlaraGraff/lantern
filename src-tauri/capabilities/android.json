@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "android-speech",
+  "description": "System text-to-speech on Android (src/platform/android/speech.rs), standing in for the speechSynthesis its WebView lacks. Android only — no other build registers the plugin.",
+  "platforms": ["android"],
+  "windows": ["main", "reader-*"],
+  "permissions": ["system-speech:default"]
+}

@@ -30,6 +30,7 @@ use uuid::Uuid;
 use crate::error::{AppError, AppResult};
 
 use super::events::EVENT_SCHEMA_VERSION;
+use super::snapshot::SNAPSHOT_SCHEMA_VERSION;
 
 /// Subdirectory under `<shared>/` where peer manifests live.
 const DEVICES_SUBDIR: &str = "devices";
@@ -54,6 +55,10 @@ pub struct Peer {
     /// Highest event envelope schema this peer can safely replay.
     #[serde(default = "default_max_event_schema")]
     pub max_event_schema: u32,
+    /// Highest snapshot schema this peer reads. Absent from manifests written
+    /// before G1, which advertised events only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_snapshot_schema: Option<u32>,
     /// Unix millis when the peer last successfully ran a sync tick.
     pub last_seen: i64,
 }
@@ -110,6 +115,7 @@ pub fn write_own_manifest(
         platform: platform.to_string(),
         app_version: app_version.to_string(),
         max_event_schema: EVENT_SCHEMA_VERSION,
+        max_snapshot_schema: Some(SNAPSHOT_SCHEMA_VERSION),
         last_seen: now_ms,
     };
 
@@ -440,6 +446,7 @@ mod tests {
             platform: "macos".into(),
             app_version: "0.10.0".into(),
             max_event_schema: EVENT_SCHEMA_VERSION,
+            max_snapshot_schema: Some(SNAPSHOT_SCHEMA_VERSION),
             last_seen: 1_000,
         };
         let dir = shared.join(DEVICES_SUBDIR);
@@ -474,6 +481,7 @@ mod tests {
             platform: "macos".into(),
             app_version: "0.10.0".into(),
             max_event_schema: EVENT_SCHEMA_VERSION,
+            max_snapshot_schema: Some(SNAPSHOT_SCHEMA_VERSION),
             last_seen: 1_000,
         };
         fs::write(
@@ -610,6 +618,7 @@ mod tests {
             platform: "macos".into(),
             app_version: "1.0.0".into(),
             max_event_schema: EVENT_SCHEMA_VERSION,
+            max_snapshot_schema: Some(SNAPSHOT_SCHEMA_VERSION),
             last_seen: 1_000,
         };
         fs::write(&upper_path, serde_json::to_vec(&manifest).unwrap()).unwrap();

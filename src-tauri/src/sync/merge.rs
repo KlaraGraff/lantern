@@ -5878,8 +5878,8 @@ mod tests {
 
     /// Fonts are content-addressed, so this is the id every device derives for
     /// the same file.
-    const FONT_ID: &str = "custom-aa00000000000000000000000000000000000000000000000000000000ff00";
-    const FONT_FILE: &str = "aa00000000000000000000000000000000000000000000000000000000ff00.ttf";
+    const FONT_ID: &str = "custom-aa0000000000000000000000000000000000000000000000000000000000ff00";
+    const FONT_FILE: &str = "aa0000000000000000000000000000000000000000000000000000000000ff00.ttf";
 
     fn font_event(family: &str) -> EventBody {
         EventBody::CustomFontUpsert(CustomFontPayload {

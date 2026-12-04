@@ -1,6 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Theme.lantern" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+        <!-- The page colour (index.css, color-bg-page), so a cold start and the
+             strip behind a rising keyboard are paper, not white. -->
+        <item name="android:windowBackground">@color/lantern_page</item>
     </style>
 </resources>

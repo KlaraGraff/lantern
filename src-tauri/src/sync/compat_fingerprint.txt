@@ -1,0 +1,628 @@
+tables 2d50b7e176ecf82495fe34b449c3d6b0c1f02844a9bc8e12aff550ead5c83f6d
+events.rs is_syncable_setting: if MARKER_VISIBILITY_KEYS.contains(&key) {
+events.rs is_syncable_setting: return true;
+events.rs is_syncable_setting: }
+events.rs is_syncable_setting: if per_book {
+events.rs is_syncable_setting: key == "font"
+events.rs is_syncable_setting: } else {
+events.rs is_syncable_setting: key == "font_family" || key == BOOK_SOURCES_KEY || AI_CHAT_ROUTING_KEYS.contains(&key)
+events.rs is_syncable_setting: }
+events.rs const BOOK_SOURCES_KEY: &str = "book_sources";
+events.rs const AI_CHAT_ROUTING_KEYS: &[&str] = &[: "ai_new_passage_new_chat",
+events.rs const AI_CHAT_ROUTING_KEYS: &[&str] = &[: "ai_new_passage_new_chat_while_open",
+events.rs const AI_CHAT_ROUTING_KEYS: &[&str] = &[: "ai_resume_chat_at_same_passage",
+events.rs const MARKER_VISIBILITY_KEYS: &[&str] = &[: "show_lookup_markers",
+events.rs const MARKER_VISIBILITY_KEYS: &[&str] = &[: "show_new_vocab_markers",
+events.rs const MARKER_VISIBILITY_KEYS: &[&str] = &[: "show_learning_markers",
+events.rs const MARKER_VISIBILITY_KEYS: &[&str] = &[: "show_mastered_markers",
+events.rs const RULE_ID_TAG: &[u8] = b"lantern-word-mark-rule-v1\0";
+events.rs const EXCEPTION_ID_TAG: &[u8] = b"lantern-word-mark-exception-v1\0";
+events.rs const LOOKUP_OCCURRENCE_ID_TAG: &[u8] = b"lantern-lookup-occurrence-mark-v1\0";
+events.rs const AUTO_HIGHLIGHT_DISMISSAL_ID_TAG: &[u8] = b"lantern-auto-highlight-dismissal-v1\0";
+events.rs Event: pub id: String,
+events.rs Event: pub ts: i64,
+events.rs Event: pub device: String,
+events.rs Event: pub v: u32,
+events.rs Event: #[serde(flatten)]
+events.rs Event: pub body: EventBody,
+events.rs Event: #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
+events.rs Event: pub extra: Map<String, Value>,
+events.rs EventBody: #[serde(rename = "book.import")]
+events.rs EventBody: BookImport(BookImportPayload),
+events.rs EventBody: #[serde(rename = "book.delete")]
+events.rs EventBody: BookDelete { id: String },
+events.rs EventBody: #[serde(rename = "book.asset.publish")]
+events.rs EventBody: BookAssetPublish(BookAssetPayload),
+events.rs EventBody: #[serde(rename = "book.asset.delete")]
+events.rs EventBody: BookAssetDelete { id: String },
+events.rs EventBody: #[serde(rename = "book.progress.set")]
+events.rs EventBody: BookProgressSet {
+events.rs EventBody: book: String,
+events.rs EventBody: progress: i32,
+events.rs EventBody: cfi: Option<String>,
+events.rs EventBody: },
+events.rs EventBody: #[serde(rename = "book.status.set")]
+events.rs EventBody: BookStatusSet { book: String, status: String },
+events.rs EventBody: #[serde(rename = "book.metadata.set")]
+events.rs EventBody: BookMetadataSet {
+events.rs EventBody: book: String,
+events.rs EventBody: field: String,
+events.rs EventBody: value: Value,
+events.rs EventBody: },
+events.rs EventBody: #[serde(rename = "highlight.add")]
+events.rs EventBody: HighlightAdd(HighlightPayload),
+events.rs EventBody: #[serde(rename = "highlight.delete")]
+events.rs EventBody: HighlightDelete { id: String },
+events.rs EventBody: #[serde(rename = "highlight.color.set")]
+events.rs EventBody: HighlightColorSet { id: String, color: String },
+events.rs EventBody: #[serde(rename = "highlight.note.set")]
+events.rs EventBody: HighlightNoteSet { id: String, note: Option<String> },
+events.rs EventBody: #[serde(rename = "bookmark.add")]
+events.rs EventBody: BookmarkAdd(BookmarkPayload),
+events.rs EventBody: #[serde(rename = "bookmark.delete")]
+events.rs EventBody: BookmarkDelete { id: String },
+events.rs EventBody: #[serde(rename = "vocab.add")]
+events.rs EventBody: VocabAdd(VocabPayload),
+events.rs EventBody: #[serde(rename = "vocab.mastery.set")]
+events.rs EventBody: VocabMasterySet {
+events.rs EventBody: id: String,
+events.rs EventBody: mastery: String,
+events.rs EventBody: next_review_at: Option<i64>,
+events.rs EventBody: review_count: i64,
+events.rs EventBody: #[serde(default)]
+events.rs EventBody: review_interval_days: i64,
+events.rs EventBody: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs EventBody: last_reviewed_at: Option<i64>,
+events.rs EventBody: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs EventBody: last_review_rating: Option<String>,
+events.rs EventBody: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs EventBody: fsrs_stability: Option<f64>,
+events.rs EventBody: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs EventBody: fsrs_difficulty: Option<f64>,
+events.rs EventBody: #[serde(default = "default_fsrs_version")]
+events.rs EventBody: fsrs_version: i64,
+events.rs EventBody: #[serde(default = "default_mastery_source")]
+events.rs EventBody: mastery_source: String,
+events.rs EventBody: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs EventBody: mastery_reason: Option<String>,
+events.rs EventBody: },
+events.rs EventBody: #[serde(rename = "vocab.delete")]
+events.rs EventBody: VocabDelete { id: String },
+events.rs EventBody: #[serde(rename = "vocab.list_status.set")]
+events.rs EventBody: VocabListStatusSet {
+events.rs EventBody: id: String,
+events.rs EventBody: list_status: String,
+events.rs EventBody: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs EventBody: card_snapshot: Option<String>,
+events.rs EventBody: },
+events.rs EventBody: #[serde(rename = "vocab.definition.set")]
+events.rs EventBody: VocabDefinitionSet { id: String, definition: String },
+events.rs EventBody: #[serde(rename = "vocab.card.set")]
+events.rs EventBody: VocabCardSet {
+events.rs EventBody: id: String,
+events.rs EventBody: definition: String,
+events.rs EventBody: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs EventBody: context_explanation: Option<String>,
+events.rs EventBody: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs EventBody: card_snapshot: Option<String>,
+events.rs EventBody: },
+events.rs EventBody: #[serde(rename = "vocab.review.append")]
+events.rs EventBody: VocabReviewAppend(VocabReviewLogPayload),
+events.rs EventBody: #[serde(rename = "note.upsert")]
+events.rs EventBody: NoteUpsert(NotePayload),
+events.rs EventBody: #[serde(rename = "note.delete")]
+events.rs EventBody: NoteDelete { id: String },
+events.rs EventBody: #[serde(rename = "word_mark.upsert")]
+events.rs EventBody: WordMarkUpsert(WordMarkPayload),
+events.rs EventBody: #[serde(rename = "word_mark.delete")]
+events.rs EventBody: WordMarkDelete { id: String },
+events.rs EventBody: #[serde(rename = "word_mark.exception.set")]
+events.rs EventBody: WordMarkExceptionSet(WordMarkExceptionPayload),
+events.rs EventBody: #[serde(rename = "lookup_occurrence_mark.set")]
+events.rs EventBody: LookupOccurrenceMarkSet(LookupOccurrenceMarkPayload),
+events.rs EventBody: #[serde(rename = "auto_highlight.dismissal.set")]
+events.rs EventBody: AutoHighlightDismissalSet(AutoHighlightDismissalPayload),
+events.rs EventBody: #[serde(rename = "pregloss.feedback.set")]
+events.rs EventBody: PreglossFeedbackSet(PreglossFeedbackPayload),
+events.rs EventBody: #[serde(rename = "book_summary.upsert")]
+events.rs EventBody: BookSummaryUpsert(BookSummaryPayload),
+events.rs EventBody: #[serde(rename = "translation.add")]
+events.rs EventBody: TranslationAdd(TranslationPayload),
+events.rs EventBody: #[serde(rename = "translation.delete")]
+events.rs EventBody: TranslationDelete { id: String },
+events.rs EventBody: #[serde(rename = "collection.create")]
+events.rs EventBody: CollectionCreate {
+events.rs EventBody: id: String,
+events.rs EventBody: name: String,
+events.rs EventBody: sort_order: i32,
+events.rs EventBody: },
+events.rs EventBody: #[serde(rename = "collection.rename")]
+events.rs EventBody: CollectionRename { id: String, name: String },
+events.rs EventBody: #[serde(rename = "collection.reorder")]
+events.rs EventBody: CollectionReorder { id: String, sort_order: i32 },
+events.rs EventBody: #[serde(rename = "collection.delete")]
+events.rs EventBody: CollectionDelete { id: String },
+events.rs EventBody: #[serde(rename = "collection.book.add")]
+events.rs EventBody: CollectionBookAdd { collection: String, book: String },
+events.rs EventBody: #[serde(rename = "collection.book.remove")]
+events.rs EventBody: CollectionBookRemove { collection: String, book: String },
+events.rs EventBody: #[serde(rename = "chat.create")]
+events.rs EventBody: ChatCreate {
+events.rs EventBody: id: String,
+events.rs EventBody: book: String,
+events.rs EventBody: title: String,
+events.rs EventBody: model: Option<String>,
+events.rs EventBody: },
+events.rs EventBody: #[serde(rename = "chat.rename")]
+events.rs EventBody: ChatRename { id: String, title: String },
+events.rs EventBody: #[serde(rename = "chat.delete")]
+events.rs EventBody: ChatDelete { id: String },
+events.rs EventBody: #[serde(rename = "chat.message.add")]
+events.rs EventBody: ChatMessageAdd(ChatMessagePayload),
+events.rs EventBody: #[serde(rename = "chat.message.replace")]
+events.rs EventBody: ChatMessageReplace(ChatMessagePayload),
+events.rs EventBody: #[serde(rename = "custom_font.upsert")]
+events.rs EventBody: CustomFontUpsert(CustomFontPayload),
+events.rs EventBody: #[serde(rename = "custom_font.delete")]
+events.rs EventBody: CustomFontDelete { id: String },
+events.rs EventBody: #[serde(rename = "setting.set")]
+events.rs EventBody: SettingSet(SettingPayload),
+events.rs CustomFontPayload: pub id: String,
+events.rs CustomFontPayload: pub family_name: String,
+events.rs CustomFontPayload: pub file_name: String,
+events.rs CustomFontPayload: pub format: String,
+events.rs CustomFontPayload: pub file_size: i64,
+events.rs CustomFontPayload: pub created_at: i64,
+events.rs SettingPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs SettingPayload: pub book: Option<String>,
+events.rs SettingPayload: pub key: String,
+events.rs SettingPayload: pub value: Option<String>,
+events.rs BookImportPayload: pub id: String,
+events.rs BookImportPayload: pub title: String,
+events.rs BookImportPayload: pub author: String,
+events.rs BookImportPayload: pub description: Option<String>,
+events.rs BookImportPayload: pub cover_path: Option<String>,
+events.rs BookImportPayload: pub file_path: String,
+events.rs BookImportPayload: pub format: String,
+events.rs BookImportPayload: #[serde(default)]
+events.rs BookImportPayload: pub source_format: Option<String>,
+events.rs BookImportPayload: #[serde(default)]
+events.rs BookImportPayload: pub render_format: Option<String>,
+events.rs BookImportPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs BookImportPayload: pub source_file_path: Option<String>,
+events.rs BookImportPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs BookImportPayload: pub source_sha256: Option<String>,
+events.rs BookImportPayload: #[serde(default)]
+events.rs BookImportPayload: pub conversion_version: i32,
+events.rs BookImportPayload: pub genre: Option<String>,
+events.rs BookImportPayload: pub pages: Option<i32>,
+events.rs BookAssetPayload: pub id: String,
+events.rs BookAssetPayload: pub book_id: String,
+events.rs BookAssetPayload: pub role: String,
+events.rs BookAssetPayload: pub format: String,
+events.rs BookAssetPayload: pub relative_path: String,
+events.rs BookAssetPayload: pub content_sha256: String,
+events.rs BookAssetPayload: pub byte_size: i64,
+events.rs BookAssetPayload: pub source_sha256: String,
+events.rs BookAssetPayload: pub pipeline: String,
+events.rs BookAssetPayload: pub pipeline_version: Option<String>,
+events.rs BookAssetPayload: pub language_profile: String,
+events.rs BookAssetPayload: pub quality_profile: String,
+events.rs BookAssetPayload: pub page_count: i32,
+events.rs BookAssetPayload: pub supersedes_asset_id: Option<String>,
+events.rs BookAssetPayload: pub created_at: i64,
+events.rs BookAssetPayload: pub updated_at: i64,
+events.rs BookAssetPayload: pub updated_by_device: String,
+events.rs HighlightPayload: pub id: String,
+events.rs HighlightPayload: pub book_id: String,
+events.rs HighlightPayload: pub cfi_range: String,
+events.rs HighlightPayload: pub color: String,
+events.rs HighlightPayload: pub text_content: Option<String>,
+events.rs BookmarkPayload: pub id: String,
+events.rs BookmarkPayload: pub book_id: String,
+events.rs BookmarkPayload: pub cfi: String,
+events.rs BookmarkPayload: pub label: Option<String>,
+events.rs VocabReviewLogPayload: pub id: String,
+events.rs VocabReviewLogPayload: pub vocab_word_id: String,
+events.rs VocabReviewLogPayload: pub reviewed_at: i64,
+events.rs VocabReviewLogPayload: pub rating: String,
+events.rs VocabReviewLogPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabReviewLogPayload: pub state_before: Option<String>,
+events.rs VocabReviewLogPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabReviewLogPayload: pub stability_before: Option<f64>,
+events.rs VocabReviewLogPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabReviewLogPayload: pub difficulty_before: Option<f64>,
+events.rs VocabReviewLogPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabReviewLogPayload: pub elapsed_days: Option<i64>,
+events.rs VocabReviewLogPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabReviewLogPayload: pub scheduled_days: Option<i64>,
+events.rs VocabReviewLogPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabReviewLogPayload: pub fsrs_version: Option<i64>,
+events.rs VocabPayload: pub id: String,
+events.rs VocabPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabPayload: pub book_id: Option<String>,
+events.rs VocabPayload: pub word: String,
+events.rs VocabPayload: pub definition: String,
+events.rs VocabPayload: pub context_sentence: Option<String>,
+events.rs VocabPayload: pub cfi: Option<String>,
+events.rs VocabPayload: pub mastery: String,
+events.rs VocabPayload: pub review_count: i64,
+events.rs VocabPayload: pub next_review_at: Option<i64>,
+events.rs VocabPayload: #[serde(default)]
+events.rs VocabPayload: pub review_interval_days: i64,
+events.rs VocabPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabPayload: pub last_reviewed_at: Option<i64>,
+events.rs VocabPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabPayload: pub last_review_rating: Option<String>,
+events.rs VocabPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabPayload: pub fsrs_stability: Option<f64>,
+events.rs VocabPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabPayload: pub fsrs_difficulty: Option<f64>,
+events.rs VocabPayload: #[serde(default = "default_fsrs_version")]
+events.rs VocabPayload: pub fsrs_version: i64,
+events.rs VocabPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabPayload: pub created_at: Option<i64>,
+events.rs VocabPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabPayload: pub context_explanation: Option<String>,
+events.rs VocabPayload: #[serde(default = "default_mastery_source")]
+events.rs VocabPayload: pub mastery_source: String,
+events.rs VocabPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabPayload: pub mastery_reason: Option<String>,
+events.rs VocabPayload: #[serde(default = "default_list_status")]
+events.rs VocabPayload: pub list_status: String,
+events.rs VocabPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabPayload: pub card_snapshot: Option<String>,
+events.rs VocabPayload: #[serde(default = "default_source")]
+events.rs VocabPayload: pub source: String,
+events.rs VocabPayload: #[serde(default, skip_serializing_if = "Option::is_none")]
+events.rs VocabPayload: pub source_label: Option<String>,
+events.rs NotePayload: pub id: String,
+events.rs NotePayload: pub book_id: Option<String>,
+events.rs NotePayload: pub anchor_kind: String,
+events.rs NotePayload: pub normalized_word: Option<String>,
+events.rs NotePayload: pub scope: String,
+events.rs NotePayload: pub location: Option<String>,
+events.rs NotePayload: pub selected_text: Option<String>,
+events.rs NotePayload: pub content: String,
+events.rs NotePayload: pub content_format: String,
+events.rs NotePayload: pub created_at: i64,
+events.rs WordMarkPayload: pub id: String,
+events.rs WordMarkPayload: pub book_id: String,
+events.rs WordMarkPayload: pub normalized_word: String,
+events.rs WordMarkPayload: pub display_word: String,
+events.rs WordMarkPayload: pub match_mode: String,
+events.rs WordMarkPayload: pub color: String,
+events.rs WordMarkPayload: pub enabled: bool,
+events.rs WordMarkPayload: pub created_at: i64,
+events.rs WordMarkExceptionPayload: pub id: String,
+events.rs WordMarkExceptionPayload: pub rule_id: String,
+events.rs WordMarkExceptionPayload: pub book_id: String,
+events.rs WordMarkExceptionPayload: pub normalized_word: String,
+events.rs WordMarkExceptionPayload: pub location: String,
+events.rs WordMarkExceptionPayload: pub excluded: bool,
+events.rs WordMarkExceptionPayload: pub created_at: i64,
+events.rs LookupOccurrenceMarkPayload: pub id: String,
+events.rs LookupOccurrenceMarkPayload: pub book_id: String,
+events.rs LookupOccurrenceMarkPayload: pub normalized_word: String,
+events.rs LookupOccurrenceMarkPayload: pub display_word: String,
+events.rs LookupOccurrenceMarkPayload: pub location: String,
+events.rs LookupOccurrenceMarkPayload: pub enabled: bool,
+events.rs LookupOccurrenceMarkPayload: pub created_at: i64,
+events.rs AutoHighlightDismissalPayload: pub id: String,
+events.rs AutoHighlightDismissalPayload: pub book_id: String,
+events.rs AutoHighlightDismissalPayload: pub anchor: String,
+events.rs AutoHighlightDismissalPayload: pub dismissed: bool,
+events.rs AutoHighlightDismissalPayload: pub created_at: i64,
+events.rs PreglossFeedbackPayload: pub lemma: String,
+events.rs PreglossFeedbackPayload: pub sense: String,
+events.rs PreglossFeedbackPayload: pub known: bool,
+events.rs PreglossFeedbackPayload: pub source: String,
+events.rs PreglossFeedbackPayload: pub difficulty: f64,
+events.rs TranslationPayload: pub id: String,
+events.rs TranslationPayload: pub book_id: String,
+events.rs TranslationPayload: pub source_text: String,
+events.rs TranslationPayload: pub translated_text: String,
+events.rs TranslationPayload: pub target_language: String,
+events.rs TranslationPayload: pub cfi: Option<String>,
+events.rs BookSummaryPayload: pub id: String,
+events.rs BookSummaryPayload: pub book_id: String,
+events.rs BookSummaryPayload: pub scope: String,
+events.rs BookSummaryPayload: pub section_index: Option<i64>,
+events.rs BookSummaryPayload: pub section_title: Option<String>,
+events.rs BookSummaryPayload: pub content: String,
+events.rs BookSummaryPayload: pub language: String,
+events.rs BookSummaryPayload: pub model: Option<String>,
+events.rs BookSummaryPayload: pub source_sha256: String,
+events.rs BookSummaryPayload: pub created_at: i64,
+events.rs BookSummaryPayload: pub updated_at: i64,
+events.rs BookSummaryPayload: #[serde(default)]
+events.rs BookSummaryPayload: pub user_edited: bool,
+events.rs BookSummaryPayload: #[serde(default)]
+events.rs BookSummaryPayload: pub updated_by_device: String,
+events.rs ChatMessagePayload: pub id: String,
+events.rs ChatMessagePayload: pub chat_id: String,
+events.rs ChatMessagePayload: pub role: String,
+events.rs ChatMessagePayload: pub content: String,
+events.rs ChatMessagePayload: pub context: Option<String>,
+events.rs ChatMessagePayload: pub metadata: Option<String>,
+snapshot/rows.rs Snapshot: pub v: u32,
+snapshot/rows.rs Snapshot: pub device: String,
+snapshot/rows.rs Snapshot: pub id: String,
+snapshot/rows.rs Snapshot: pub generated_at: i64,
+snapshot/rows.rs Snapshot: pub truncated_before: Option<String>,
+snapshot/rows.rs Snapshot: pub state: SnapshotState,
+snapshot/rows.rs Snapshot: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs Snapshot: pub min_reader: Option<u32>,
+snapshot/rows.rs Snapshot: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs Snapshot: pub writer_v: Option<u32>,
+snapshot/rows.rs Snapshot: #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+snapshot/rows.rs Snapshot: pub sections: BTreeMap<String, SectionWire>,
+snapshot/rows.rs SectionWire: pub v: u32,
+snapshot/rows.rs SectionWire: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs SectionWire: pub min_reader: Option<u32>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub books: BTreeMap<String, BookRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub book_assets: BTreeMap<String, BookAssetRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub highlights: BTreeMap<String, HighlightRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub bookmarks: BTreeMap<String, BookmarkRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub vocab_words: BTreeMap<String, VocabRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub vocab_review_log: BTreeMap<String, VocabReviewLogRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub notes: BTreeMap<String, NoteRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub word_mark_rules: BTreeMap<String, WordMarkRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub word_mark_exceptions: BTreeMap<String, WordMarkExceptionRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub lookup_occurrence_marks: BTreeMap<String, LookupOccurrenceMarkRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub auto_highlight_dismissals: BTreeMap<String, AutoHighlightDismissalRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub pregloss_feedback: BTreeMap<String, PreglossFeedbackRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub book_summaries: BTreeMap<String, BookSummaryRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub collections: BTreeMap<String, CollectionRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub collection_books: BTreeMap<String, CollectionBookRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub chats: BTreeMap<String, ChatRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub chat_messages: BTreeMap<String, ChatMessageRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub custom_fonts: BTreeMap<String, CustomFontRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub settings: BTreeMap<String, SettingRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub book_settings: BTreeMap<String, SettingRow>,
+snapshot/rows.rs SnapshotState: #[serde(default)]
+snapshot/rows.rs SnapshotState: pub tombstones: BTreeMap<String, Vec<TombstoneRow>>,
+snapshot/rows.rs BookRow: pub field_clocks: BTreeMap<String, crate::sync::book_fields::FieldClock>,
+snapshot/rows.rs BookRow: pub title: String,
+snapshot/rows.rs BookRow: pub author: String,
+snapshot/rows.rs BookRow: pub description: Option<String>,
+snapshot/rows.rs BookRow: pub cover_path: Option<String>,
+snapshot/rows.rs BookRow: pub file_path: String,
+snapshot/rows.rs BookRow: pub genre: Option<String>,
+snapshot/rows.rs BookRow: pub pages: Option<i64>,
+snapshot/rows.rs BookRow: pub format: String,
+snapshot/rows.rs BookRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs BookRow: pub source_format: Option<String>,
+snapshot/rows.rs BookRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs BookRow: pub render_format: Option<String>,
+snapshot/rows.rs BookRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs BookRow: pub source_file_path: Option<String>,
+snapshot/rows.rs BookRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs BookRow: pub source_sha256: Option<String>,
+snapshot/rows.rs BookRow: #[serde(default)]
+snapshot/rows.rs BookRow: pub conversion_version: i32,
+snapshot/rows.rs BookRow: pub status: String,
+snapshot/rows.rs BookRow: pub progress: i32,
+snapshot/rows.rs BookRow: pub current_cfi: Option<String>,
+snapshot/rows.rs BookRow: pub created_at: i64,
+snapshot/rows.rs BookRow: pub updated_at: i64,
+snapshot/rows.rs BookRow: pub updated_by_device: String,
+snapshot/rows.rs BookRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs BookRow: pub cover_data: Option<String>,
+snapshot/rows.rs BookAssetRow: pub book_id: String,
+snapshot/rows.rs BookAssetRow: pub role: String,
+snapshot/rows.rs BookAssetRow: pub format: String,
+snapshot/rows.rs BookAssetRow: pub relative_path: String,
+snapshot/rows.rs BookAssetRow: pub content_sha256: String,
+snapshot/rows.rs BookAssetRow: pub byte_size: i64,
+snapshot/rows.rs BookAssetRow: pub source_sha256: String,
+snapshot/rows.rs BookAssetRow: pub pipeline: String,
+snapshot/rows.rs BookAssetRow: pub pipeline_version: Option<String>,
+snapshot/rows.rs BookAssetRow: pub language_profile: String,
+snapshot/rows.rs BookAssetRow: pub quality_profile: String,
+snapshot/rows.rs BookAssetRow: pub page_count: i32,
+snapshot/rows.rs BookAssetRow: pub supersedes_asset_id: Option<String>,
+snapshot/rows.rs BookAssetRow: pub created_at: i64,
+snapshot/rows.rs BookAssetRow: pub updated_at: i64,
+snapshot/rows.rs BookAssetRow: pub updated_by_device: String,
+snapshot/rows.rs CustomFontRow: pub family_name: String,
+snapshot/rows.rs CustomFontRow: pub file_name: String,
+snapshot/rows.rs CustomFontRow: pub format: String,
+snapshot/rows.rs CustomFontRow: pub file_size: i64,
+snapshot/rows.rs CustomFontRow: pub created_at: i64,
+snapshot/rows.rs CustomFontRow: pub updated_at: i64,
+snapshot/rows.rs CustomFontRow: pub updated_by_device: String,
+snapshot/rows.rs SettingRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs SettingRow: pub book_id: Option<String>,
+snapshot/rows.rs SettingRow: pub key: String,
+snapshot/rows.rs SettingRow: pub value: String,
+snapshot/rows.rs SettingRow: pub updated_at: i64,
+snapshot/rows.rs SettingRow: pub updated_by_device: String,
+snapshot/rows.rs HighlightRow: pub book_id: String,
+snapshot/rows.rs HighlightRow: pub cfi_range: String,
+snapshot/rows.rs HighlightRow: pub color: String,
+snapshot/rows.rs HighlightRow: pub text_content: Option<String>,
+snapshot/rows.rs HighlightRow: pub created_at: i64,
+snapshot/rows.rs HighlightRow: pub updated_at: i64,
+snapshot/rows.rs HighlightRow: pub updated_by_device: String,
+snapshot/rows.rs BookmarkRow: pub book_id: String,
+snapshot/rows.rs BookmarkRow: pub cfi: String,
+snapshot/rows.rs BookmarkRow: pub label: Option<String>,
+snapshot/rows.rs BookmarkRow: pub created_at: i64,
+snapshot/rows.rs BookmarkRow: pub updated_at: i64,
+snapshot/rows.rs VocabReviewLogRow: pub vocab_word_id: String,
+snapshot/rows.rs VocabReviewLogRow: pub reviewed_at: i64,
+snapshot/rows.rs VocabReviewLogRow: pub rating: String,
+snapshot/rows.rs VocabReviewLogRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabReviewLogRow: pub state_before: Option<String>,
+snapshot/rows.rs VocabReviewLogRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabReviewLogRow: pub stability_before: Option<f64>,
+snapshot/rows.rs VocabReviewLogRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabReviewLogRow: pub difficulty_before: Option<f64>,
+snapshot/rows.rs VocabReviewLogRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabReviewLogRow: pub elapsed_days: Option<i64>,
+snapshot/rows.rs VocabReviewLogRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabReviewLogRow: pub scheduled_days: Option<i64>,
+snapshot/rows.rs VocabReviewLogRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabReviewLogRow: pub fsrs_version: Option<i64>,
+snapshot/rows.rs VocabReviewLogRow: pub created_at: i64,
+snapshot/rows.rs VocabReviewLogRow: pub updated_by_device: String,
+snapshot/rows.rs VocabRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabRow: pub book_id: Option<String>,
+snapshot/rows.rs VocabRow: pub word: String,
+snapshot/rows.rs VocabRow: pub definition: String,
+snapshot/rows.rs VocabRow: pub context_sentence: Option<String>,
+snapshot/rows.rs VocabRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabRow: pub context_explanation: Option<String>,
+snapshot/rows.rs VocabRow: pub cfi: Option<String>,
+snapshot/rows.rs VocabRow: pub mastery: String,
+snapshot/rows.rs VocabRow: #[serde(default = "default_mastery_source")]
+snapshot/rows.rs VocabRow: pub mastery_source: String,
+snapshot/rows.rs VocabRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabRow: pub mastery_reason: Option<String>,
+snapshot/rows.rs VocabRow: pub review_count: i64,
+snapshot/rows.rs VocabRow: pub next_review_at: Option<i64>,
+snapshot/rows.rs VocabRow: #[serde(default)]
+snapshot/rows.rs VocabRow: pub review_interval_days: i64,
+snapshot/rows.rs VocabRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabRow: pub last_reviewed_at: Option<i64>,
+snapshot/rows.rs VocabRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabRow: pub last_review_rating: Option<String>,
+snapshot/rows.rs VocabRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabRow: pub fsrs_stability: Option<f64>,
+snapshot/rows.rs VocabRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabRow: pub fsrs_difficulty: Option<f64>,
+snapshot/rows.rs VocabRow: #[serde(default = "default_fsrs_version")]
+snapshot/rows.rs VocabRow: pub fsrs_version: i64,
+snapshot/rows.rs VocabRow: #[serde(default = "default_list_status")]
+snapshot/rows.rs VocabRow: pub list_status: String,
+snapshot/rows.rs VocabRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabRow: pub card_snapshot: Option<String>,
+snapshot/rows.rs VocabRow: #[serde(default = "default_source")]
+snapshot/rows.rs VocabRow: pub source: String,
+snapshot/rows.rs VocabRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabRow: pub source_label: Option<String>,
+snapshot/rows.rs VocabRow: #[serde(default, skip_serializing_if = "Option::is_none")]
+snapshot/rows.rs VocabRow: pub confirmed_at: Option<i64>,
+snapshot/rows.rs VocabRow: pub created_at: i64,
+snapshot/rows.rs VocabRow: pub updated_at: i64,
+snapshot/rows.rs VocabRow: pub updated_by_device: String,
+snapshot/rows.rs NoteRow: pub book_id: Option<String>,
+snapshot/rows.rs NoteRow: pub anchor_kind: String,
+snapshot/rows.rs NoteRow: pub normalized_word: Option<String>,
+snapshot/rows.rs NoteRow: pub scope: String,
+snapshot/rows.rs NoteRow: pub location: Option<String>,
+snapshot/rows.rs NoteRow: pub selected_text: Option<String>,
+snapshot/rows.rs NoteRow: pub content: String,
+snapshot/rows.rs NoteRow: pub content_format: String,
+snapshot/rows.rs NoteRow: pub created_at: i64,
+snapshot/rows.rs NoteRow: pub updated_at: i64,
+snapshot/rows.rs NoteRow: pub updated_by_device: String,
+snapshot/rows.rs WordMarkRow: pub book_id: String,
+snapshot/rows.rs WordMarkRow: pub normalized_word: String,
+snapshot/rows.rs WordMarkRow: pub display_word: String,
+snapshot/rows.rs WordMarkRow: pub match_mode: String,
+snapshot/rows.rs WordMarkRow: pub color: String,
+snapshot/rows.rs WordMarkRow: pub enabled: bool,
+snapshot/rows.rs WordMarkRow: pub created_at: i64,
+snapshot/rows.rs WordMarkRow: pub updated_at: i64,
+snapshot/rows.rs WordMarkRow: pub updated_by_device: String,
+snapshot/rows.rs WordMarkExceptionRow: pub rule_id: String,
+snapshot/rows.rs WordMarkExceptionRow: pub book_id: String,
+snapshot/rows.rs WordMarkExceptionRow: pub normalized_word: String,
+snapshot/rows.rs WordMarkExceptionRow: pub location: String,
+snapshot/rows.rs WordMarkExceptionRow: pub excluded: bool,
+snapshot/rows.rs WordMarkExceptionRow: pub created_at: i64,
+snapshot/rows.rs WordMarkExceptionRow: pub updated_at: i64,
+snapshot/rows.rs WordMarkExceptionRow: pub updated_by_device: String,
+snapshot/rows.rs LookupOccurrenceMarkRow: pub book_id: String,
+snapshot/rows.rs LookupOccurrenceMarkRow: pub normalized_word: String,
+snapshot/rows.rs LookupOccurrenceMarkRow: pub display_word: String,
+snapshot/rows.rs LookupOccurrenceMarkRow: pub location: String,
+snapshot/rows.rs LookupOccurrenceMarkRow: pub enabled: bool,
+snapshot/rows.rs LookupOccurrenceMarkRow: pub created_at: i64,
+snapshot/rows.rs LookupOccurrenceMarkRow: pub updated_at: i64,
+snapshot/rows.rs LookupOccurrenceMarkRow: pub updated_by_device: String,
+snapshot/rows.rs AutoHighlightDismissalRow: pub book_id: String,
+snapshot/rows.rs AutoHighlightDismissalRow: pub anchor: String,
+snapshot/rows.rs AutoHighlightDismissalRow: pub dismissed: bool,
+snapshot/rows.rs AutoHighlightDismissalRow: pub created_at: i64,
+snapshot/rows.rs AutoHighlightDismissalRow: pub updated_at: i64,
+snapshot/rows.rs AutoHighlightDismissalRow: pub updated_by_device: String,
+snapshot/rows.rs PreglossFeedbackRow: pub lemma: String,
+snapshot/rows.rs PreglossFeedbackRow: pub sense: String,
+snapshot/rows.rs PreglossFeedbackRow: pub known: bool,
+snapshot/rows.rs PreglossFeedbackRow: pub source: String,
+snapshot/rows.rs PreglossFeedbackRow: #[serde(default)]
+snapshot/rows.rs PreglossFeedbackRow: pub difficulty: Option<f64>,
+snapshot/rows.rs PreglossFeedbackRow: pub updated_at: i64,
+snapshot/rows.rs PreglossFeedbackRow: pub updated_by_device: String,
+snapshot/rows.rs BookSummaryRow: pub book_id: String,
+snapshot/rows.rs BookSummaryRow: pub scope: String,
+snapshot/rows.rs BookSummaryRow: pub section_index: Option<i64>,
+snapshot/rows.rs BookSummaryRow: pub section_title: Option<String>,
+snapshot/rows.rs BookSummaryRow: pub content: String,
+snapshot/rows.rs BookSummaryRow: pub language: String,
+snapshot/rows.rs BookSummaryRow: pub model: Option<String>,
+snapshot/rows.rs BookSummaryRow: pub source_sha256: String,
+snapshot/rows.rs BookSummaryRow: pub created_at: i64,
+snapshot/rows.rs BookSummaryRow: pub updated_at: i64,
+snapshot/rows.rs BookSummaryRow: #[serde(default)]
+snapshot/rows.rs BookSummaryRow: pub user_edited: bool,
+snapshot/rows.rs BookSummaryRow: #[serde(default)]
+snapshot/rows.rs BookSummaryRow: pub updated_by_device: String,
+snapshot/rows.rs CollectionRow: pub name: String,
+snapshot/rows.rs CollectionRow: pub sort_order: i32,
+snapshot/rows.rs CollectionRow: pub created_at: i64,
+snapshot/rows.rs CollectionRow: pub updated_at: i64,
+snapshot/rows.rs CollectionRow: pub updated_by_device: String,
+snapshot/rows.rs CollectionBookRow: pub collection_id: String,
+snapshot/rows.rs CollectionBookRow: pub book_id: String,
+snapshot/rows.rs CollectionBookRow: pub created_at: i64,
+snapshot/rows.rs CollectionBookRow: pub updated_at: i64,
+snapshot/rows.rs CollectionBookRow: pub updated_by_device: String,
+snapshot/rows.rs ChatRow: pub book_id: String,
+snapshot/rows.rs ChatRow: pub title: String,
+snapshot/rows.rs ChatRow: pub model: Option<String>,
+snapshot/rows.rs ChatRow: pub pinned: bool,
+snapshot/rows.rs ChatRow: pub metadata: Option<String>,
+snapshot/rows.rs ChatRow: pub created_at: i64,
+snapshot/rows.rs ChatRow: pub updated_at: i64,
+snapshot/rows.rs ChatRow: pub updated_by_device: String,
+snapshot/rows.rs ChatMessageRow: pub chat_id: String,
+snapshot/rows.rs ChatMessageRow: pub role: String,
+snapshot/rows.rs ChatMessageRow: pub content: String,
+snapshot/rows.rs ChatMessageRow: pub context: Option<String>,
+snapshot/rows.rs ChatMessageRow: pub metadata: Option<String>,
+snapshot/rows.rs ChatMessageRow: pub created_at: i64,
+snapshot/rows.rs ChatMessageRow: pub updated_at: i64,
+snapshot/rows.rs ChatMessageRow: #[serde(default)]
+snapshot/rows.rs ChatMessageRow: pub updated_by_device: String,
+snapshot/rows.rs TombstoneRow: pub id: String,
+snapshot/rows.rs TombstoneRow: pub ts: i64,
+snapshot/rows.rs CompactReport: pub events_folded: usize,
+snapshot/rows.rs CompactReport: pub snapshot_written: bool,
+snapshot/rows.rs CompactReport: pub bytes_freed: i64,
+snapshot/rows.rs ApplyOutcome: AlreadyApplied,
+snapshot/rows.rs ApplyOutcome: HeaderOnly,
+snapshot/rows.rs ApplyOutcome: Applied,

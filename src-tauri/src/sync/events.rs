@@ -222,6 +222,27 @@ pub struct Event {
     pub extra: Map<String, Value>,
 }
 
+impl Event {
+    /// `min_reader` from the envelope (`compat`); `None` means equal to `v`.
+    /// Kept in `extra` rather than as a field: it is one more top-level key,
+    /// and readers before G1 already carry unknown keys there.
+    pub fn min_reader(&self) -> Option<u32> {
+        self.extra
+            .get(super::compat::MIN_READER_KEY)
+            .and_then(Value::as_u64)
+            .and_then(|v| u32::try_from(v).ok())
+    }
+
+    /// Schema version of the build that wrote the event, when it says.
+    #[cfg(test)]
+    pub fn writer_v(&self) -> Option<u32> {
+        self.extra
+            .get(super::compat::WRITER_V_KEY)
+            .and_then(Value::as_u64)
+            .and_then(|v| u32::try_from(v).ok())
+    }
+}
+
 /// One variant per mutating command. The tag name on the wire is the
 /// dotted string in `#[serde(rename = "...")]` — it must match the names
 /// iOS and future clients will write, so don't change them casually.

@@ -21,3 +21,7 @@
 #-renamesourcefileattribute SourceFile
 # JNI-only: src-tauri/src/platform/android/tls.rs calls into it, R8 cannot see that.
 -keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
+# The page calls MainActivity.Bridge through addJavascriptInterface; R8 cannot see that.
+-keepclassmembers class com.klaragraff.lantern.MainActivity$Bridge {
+  @android.webkit.JavascriptInterface <methods>;
+}

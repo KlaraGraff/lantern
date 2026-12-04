@@ -8,6 +8,7 @@
 
 #[cfg(target_os = "android")]
 mod android;
+pub mod book_intake;
 pub mod icloud;
 pub mod icloud_query;
 pub mod paths;
@@ -37,4 +38,14 @@ pub fn os_tag() -> &'static str {
 pub fn on_setup() {
     #[cfg(target_os = "android")]
     android::tls::init();
+}
+
+/// Plugins that only one platform needs. Android: the system text-to-speech
+/// bridge, because its WebView has no `speechSynthesis`
+/// (`android/speech.rs`), and book intake from `content://` URIs
+/// (`book_intake.rs`). Elsewhere nothing.
+pub fn register_plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(android::speech::plugin());
+    book_intake::register_plugins(builder)
 }

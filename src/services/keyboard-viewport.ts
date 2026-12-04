@@ -109,8 +109,13 @@ export function installKeyboardViewport(): void {
     root.style.setProperty("--app-viewport-height", `${height}px`);
     root.style.setProperty("--spacing-keyboard-inset", `${covered}px`);
     // The home indicator is behind the keyboard; reserving 34pt above the keys
-    // is a gap, not a margin.
-    if (typing) root.style.setProperty("--spacing-safe-bottom", "0px");
+    // is a gap, not a margin. Not where a native shell reports the insets
+    // (Android): it zeroes the bottom one while the keys are up and restores
+    // it when they go down, which focus alone cannot tell — back hides the
+    // keyboard and leaves the field focused.
+    if (root.dataset.nativeInsets === "true") {
+      // Nothing to do; see above.
+    } else if (typing) root.style.setProperty("--spacing-safe-bottom", "0px");
     else root.style.removeProperty("--spacing-safe-bottom");
 
     // Half the fix. See the note at the top: WebKit scrolled to reveal the
