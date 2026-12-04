@@ -52,7 +52,7 @@ The same account serves maple's other projects: one runner per repository in
 `~macci/runners/<owner>_<name>`, each registered to its own repository
 only, labels `maple-mac` and `<name>-mac`, each with its own guard copy, all
 sharing the same queue (their jobs are exclusive until they mark the
-window-free ones `MAPLE_MAC: shared`). Their workflows opt in the same way (`MAC_RUNNER`
+window-free jobs' ids `shared-…`). Their workflows opt in the same way (`MAC_RUNNER`
 variable, fork PRs to GitHub's Macs); their own sessions make that change.
 
 ## Commands
@@ -78,9 +78,11 @@ Every job asks the guard for a place on the Mac before its first step.
 
 - A job is **exclusive** unless it says otherwise: it runs alone on the whole
   Mac. Window tests, simulator runs and anything that measures time need this.
-- A job that sets `env: MAPLE_MAC: shared` at job level may run beside other
-  shared jobs, up to `slots` at a time (2; `setup.sh slots 3` changes it).
-  Use it for plain builds and tests that open no window.
+- A job whose id starts with `shared-` (`jobs: shared-build:`) may run beside
+  other shared jobs, up to `slots` at a time (2; `setup.sh slots 3` changes
+  it). Use it for plain builds and tests that open no window. Give the job a
+  `name:` to keep its check name. The id is the only channel: the runner does
+  not hand a job's `env` to the job-started hook.
 - An exclusive job that is waiting goes before shared jobs that arrive later.
 - Each runner still takes one job at a time, so jobs run together only across
   repositories.

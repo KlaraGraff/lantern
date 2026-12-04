@@ -1,6 +1,7 @@
 #!/bin/bash
 # Job-completed hook (ACTIONS_RUNNER_HOOK_JOB_COMPLETED): gives back the place
 # on the Mac that guard.sh took for this job's Runner.Worker.
+set +e +o pipefail # the runner starts hooks with -e; nothing here may fail the job
 STATE=/tmp/maple-mac-ci.d
 LOCK=/tmp/maple-mac-ci.lock
 p=$PPID

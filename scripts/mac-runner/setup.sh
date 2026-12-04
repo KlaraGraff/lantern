@@ -20,7 +20,7 @@
 # - for each repository, a root-owned guard (guard.sh) that fails any job that
 #   is not that repository's own (fork pull requests above all) before its
 #   first step, and gives each job its place on the Mac: exclusive jobs run
-#   alone, jobs marked `MAPLE_MAC: shared` run up to `slots` at a time;
+#   alone, jobs whose id starts with `shared-` run up to `slots` at a time;
 # - for each public repository, the setting that holds fork pull requests'
 #   workflows until maple approves them;
 # - the repository variable MAC_RUNNER (`self` / `hosted`), which the

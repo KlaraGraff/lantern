@@ -31,7 +31,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  https:
+  # The `shared-` in the job id tells the guard on maple's Mac that this job opens
+  # no window and times nothing, so it may run beside other shared jobs
+  # (scripts/mac-runner/guard.sh). It means nothing on GitHub's runners.
+  shared-https:
     name: HTTPS handshake (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -41,10 +44,6 @@ jobs:
     # variable MAC_RUNNER is `self`; fork PRs and MAC_RUNNER unset stay on GitHub's
     # macos-latest. See docs/guide/mac-runner.md.
     runs-on: ${{ matrix.os == 'macos-latest' && fromJSON(vars.MAC_RUNNER == 'self' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","macOS","ARM64","lantern-mac"]' || '"macos-latest"') || matrix.os }}
-    # On maple's Mac this job opens no window and times nothing, so it may run
-    # beside other shared jobs (scripts/mac-runner/guard.sh). Ignored elsewhere.
-    env:
-      MAPLE_MAC: shared
     timeout-minutes: 60
     defaults:
       run:

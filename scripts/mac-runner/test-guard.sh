@@ -16,15 +16,16 @@ echo 2 >"$T/slots"
 cat >"$T/Runner.Worker" <<W
 #!/bin/bash
 # usage: Runner.Worker name seconds [shared]
-export GITHUB_REPOSITORY=test/repo GITHUB_EVENT_NAME=push RUNNER_NAME=\$1 GITHUB_RUN_ID=\$1
-[ "\${3:-}" = shared ] && export MAPLE_MAC=shared
-bash "$T/guard.sh" >"$T/\$1.log" 2>&1 || { echo refused >"$T/\$1.end"; exit 1; }
+export GITHUB_REPOSITORY=test/repo GITHUB_EVENT_NAME=push RUNNER_NAME=\$1 GITHUB_RUN_ID=\$1 GITHUB_JOB=build
+[ "\${3:-}" = shared ] && export GITHUB_JOB=shared-build
+# Started exactly as the runner starts a hook.
+/bin/bash --noprofile --norc -e -o pipefail "$T/guard.sh" >"$T/\$1.log" 2>&1 || { echo refused >"$T/\$1.end"; exit 1; }
 date +%s >"$T/\$1.start"
 sleep "\$2"
 date +%s >"$T/\$1.end"
-bash "$T/release.sh"
+/bin/bash --noprofile --norc -e -o pipefail "$T/release.sh"
 W
-worker() { bash "$T/Runner.Worker" "$@" & }
+worker() { bash "$T/Runner.Worker" "$@" >/dev/null 2>&1 & } # detached from our output: a killed worker's sleep lives on
 fail=0
 ok() { echo "  ok    $1"; }
 bad() { echo "  FAIL  $1"; fail=1; }
@@ -63,10 +64,22 @@ for i in 1 2 3 4 5 6 7 8 9 10; do [ -e "$T/w.end" ] && break; sleep 0.5; done
 [ "$(ls "$T/state" | grep -c want-excl)" = 0 ] && ok "its queue marker is gone" || bad "queue marker left behind"
 clean
 
-echo "5. a lock left by the first guard (no pid) expires; one with a dead pid goes at once"
+echo "5. the first guard's single lock: a dead pid goes at once; no pid is waited for, not fatal"
 mkdir "$T/lock"; echo "old run" >"$T/lock/owner"; echo 999999 >"$T/lock/pid"
 s=$(date +%s); worker n 1; wait
 [ $(($(t n.start) - s)) -lt 10 ] && ok "old lock with a dead pid cleared" || bad "old lock with a dead pid blocked the job"
+clean
+mkdir "$T/lock"; echo "older run" >"$T/lock/owner" # no pid file: what the first guard wrote
+worker p 1; sleep 5
+[ ! -e "$T/p.end" ] && grep -q "waiting .* for: older run" "$T/p.log" && ok "job waits for a lock with no pid instead of failing" || bad "job did not wait: $(cat "$T/p.end" "$T/p.log" 2>/dev/null | tr '\n' ' ')"
+rm -rf "$T/lock"; wait
+[ "$(t p.start)" != 0 ] && ok "and runs once that lock is released" || bad "job never ran after the lock was released"
+clean
+
+echo "6. missing slots file and a mutex removed under the guard do not fail the job"
+rm -f "$T/slots"; worker q 1 shared; wait
+[ "$(t q.start)" != 0 ] && ok "ran with no slots file (default 2)" || bad "failed with no slots file"
+echo 2 >"$T/slots"
 clean
 
 [ "$fail" = 0 ] && echo "ALL PASSED" || echo "SOME FAILED"

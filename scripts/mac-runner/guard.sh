@@ -10,10 +10,16 @@
 #    schedule, or a pull request whose branch lives in that repository.
 #    Refused: everything else, above all pull requests from forks.
 # 2. A place on the Mac, across all repositories' runners. A job is exclusive
-#    unless it says `env: MAPLE_MAC: shared`: an exclusive job (window tests,
+#    unless its job id starts with `shared-` (the id is the one thing a job can
+#    tell this hook: the runner does not pass a job's `env` to it, 4 Dec 2026,
+#    runner 2.338.2): an exclusive job (window tests,
 #    timings) runs alone; up to SLOTS shared jobs (plain builds and tests) run
 #    together. release.sh (the job-completed hook) gives the place back, and
 #    so does any waiting job that finds the holder's Runner.Worker gone.
+# The runner starts hooks as `bash -e -o pipefail <file>`. Under -e a probe
+# that is allowed to fail (a holder with no pid on record, a mutex already
+# gone) would end the script and fail the job, so errors are handled by hand.
+set +e +o pipefail
 set -u
 REPO=__REPO__
 STATE=/tmp/maple-mac-ci.d      # hold.<worker pid>/ and want-excl.<worker pid>
@@ -40,10 +46,8 @@ case "${GITHUB_EVENT_NAME:-}" in
 esac
 echo "maple-mac guard: ${GITHUB_EVENT_NAME} on ${GITHUB_REF:-?} allowed"
 
-[ "${MAPLE_MAC_NO_LOCK:-}" = 1 ] && exit 0
-
 MODE=exclusive
-[ "${MAPLE_MAC:-}" = shared ] && MODE=shared
+case "${GITHUB_JOB:-}" in shared-* | shared_*) MODE=shared ;; esac
 SLOTS=$(cat "$SLOTS_FILE" 2>/dev/null)
 case "$SLOTS" in [1-9]) ;; *) SLOTS=2 ;; esac
 

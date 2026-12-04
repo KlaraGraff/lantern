@@ -21,12 +21,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  selftest:
+  shared-selftest:
+    name: selftest
     if: vars.MAC_RUNNER == 'self' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, macOS, ARM64, lantern-mac]
     timeout-minutes: 10
-    env:
-      MAPLE_MAC: shared
     steps:
       - uses: actions/checkout@v4
       - name: Queue rules, with stand-in workers
@@ -34,15 +33,16 @@ jobs:
       - name: This job's own place on the Mac
         run: |
           # The installed guard (root-owned, may be older than this branch) gave
-          # this job its place; it must have read `MAPLE_MAC: shared` from the
-          # job's env, or every job would silently stay exclusive.
+          # this job its place. It must have taken the `shared-` in the job id
+          # for what it is, or every job would silently stay exclusive.
           state=/tmp/maple-mac-ci.d
-          if [ ! -d "$state" ]; then
-            echo "::notice::The installed guard is the older one-lock version; run setup.sh start on the Mac to install this one."
+          guard=/usr/local/libexec/maple-mac-ci/guard-${GITHUB_REPOSITORY/\//_}.sh
+          if ! grep -q 'shared-\*' "$guard" 2>/dev/null; then
+            echo "::notice::The installed guard is older than this branch and does not read the job id yet; run setup.sh start on the Mac to install this one."
             exit 0
           fi
           mine=$(grep -l " run $GITHUB_RUN_ID\$" "$state"/hold.*/owner 2>/dev/null | head -1)
           [ -n "$mine" ] || { echo "::error::no place recorded for run $GITHUB_RUN_ID"; ls -la "$state"; exit 1; }
           mode=$(cat "$(dirname "$mine")/mode")
           echo "place: $(cat "$mine") ($mode)"
-          [ "$mode" = shared ] || { echo "::error::the guard did not see MAPLE_MAC=shared from the job env"; exit 1; }
+          [ "$mode" = shared ] || { echo "::error::the guard did not treat job id '$GITHUB_JOB' as shared"; exit 1; }
