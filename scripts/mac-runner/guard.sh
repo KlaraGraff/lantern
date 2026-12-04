@@ -1,7 +1,8 @@
 #!/bin/bash
 # Job-started hook for the self-hosted runners on maple's Mac
-# (ACTIONS_RUNNER_HOOK_JOB_STARTED). Each repository has two runners there, one
-# per lane, and setup.sh installs one root-owned copy of this file per runner,
+# (ACTIONS_RUNNER_HOOK_JOB_STARTED). Each repository has one window runner and
+# BUILDS build runners there (file `builds`, 1 to 4), and setup.sh installs one
+# root-owned copy of this file per runner,
 # with __REPO__ and __LANE__ filled in, under /usr/local/libexec/maple-mac-ci/,
 # where no workflow can edit it. A non-zero exit fails the job before any of
 # its steps run.
@@ -13,23 +14,27 @@
 #      build lane    compiling, unit tests, anything that opens no window
 #      window lane   real windows, UI tests, the simulator: one screen, so one
 #                    at a time
-#    At most CAP jobs run at once (2), at most one of them a window job. The
+#    At most CAP jobs run at once (file `slots`, default 2), at most one of
+#    them a window job. The
 #    lane comes from the runner the job landed on (its `runs-on` label), never
 #    from the job itself, so there is nothing a job has to declare.
 #    - Within a lane, repositories take turns: of the jobs waiting, the one
-#      whose repository was served longest ago goes first. Each repository
-#      has one runner per lane, so it has at most one job waiting here; the
+#      whose repository was served longest ago goes first. A repository has
+#      at most as many jobs waiting here as it has runners in that lane; the
 #      rest of its queue stays on GitHub and cannot crowd the others out.
-#    - CAP drops to 1 while the Mac is busy (load of two thirds of the cores;
-#      one third while maple is at the keyboard, input in the last five
-#      minutes) or throttling for heat. A job that
+#    - CAP drops to 1 while the Mac is busy (load at `busy` percent of the
+#      cores, default 67; `busy-typing`, default 33, while maple is at the
+#      keyboard, input in the last five minutes) or throttling for heat.
+#      Typing alone never holds a job back. A job that
 #      finds the Mac busy with nothing of ours running waits up to ten
 #      minutes for it to calm down, then runs anyway.
 #    - `mac-ci-turn <command>` (turn.sh) takes a place for something run by
 #      hand and goes ahead of every waiting job; `--alone` takes the whole Mac.
-#    - Each job is told to compile on half the cores (CARGO_BUILD_JOBS and
-#      friends, through GITHUB_ENV), so two jobs together fill the Mac, not
-#      twice over.
+#    - Each job is told how many cores to compile on (file `cores`: half by
+#      default, `all`, or a number; CARGO_BUILD_JOBS and friends, through
+#      GITHUB_ENV), so that CAP jobs together fill the Mac, not several times
+#      over.
+#    All of these files sit beside `slots` and are set with `setup.sh limits`.
 #    release.sh (the job-completed hook) gives the place back, and so does any
 #    waiting job that finds the holder's Runner.Worker gone.
 # The runner starts hooks as `bash -e -o pipefail <file>`. Under -e a probe
@@ -360,7 +365,7 @@ if gone; then
   rm -rf "$STATE/hold.$ME"
   exit 1
 fi
-# Half the cores for whatever this job compiles. Hooks may write the job's
+# The `cores` share for whatever this job compiles. Hooks may write the job's
 # environment file; a build tool that reads none of these is simply unbounded.
 if [ -n "${GITHUB_ENV:-}" ] && [ -w "${GITHUB_ENV:-}" ]; then
   {
