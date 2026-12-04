@@ -646,12 +646,17 @@ pub fn run() {
             app.manage(SyncState::new(None, None));
             app.manage(commands::transfer::PendingImport::default());
             app.manage(commands::remote_sync::RemoteSyncState::default());
-            // iOS: the last cloud-drive pass starts from UIKit's own notice
-            // that the app went to the back, before the page is frozen.
+            // iOS: the cloud-drive runner hears of going to the back and
+            // coming back from UIKit itself; the last pass then starts before
+            // the page is frozen.
             {
                 let handle = app.handle().clone();
                 platform::background_task::on_enter_background(move || {
                     commands::remote_sync::remote_sync_set_foreground(handle.clone(), false);
+                });
+                let handle = app.handle().clone();
+                platform::background_task::on_enter_foreground(move || {
+                    commands::remote_sync::remote_sync_set_foreground(handle.clone(), true);
                 });
             }
             #[cfg(not(any(target_os = "ios", target_os = "android")))]

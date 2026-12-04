@@ -51,6 +51,16 @@ pub fn on_enter_background(callback: impl Fn() + 'static) {
     let _ = callback;
 }
 
+/// Call `callback` on the main thread each time the app is about to come
+/// back to the front (`UIApplicationWillEnterForegroundNotification`). iOS
+/// only, like [`on_enter_background`].
+pub fn on_enter_foreground(callback: impl Fn() + 'static) {
+    #[cfg(target_os = "ios")]
+    ios::observe("UIApplicationWillEnterForegroundNotification", callback);
+    #[cfg(not(target_os = "ios"))]
+    let _ = callback;
+}
+
 #[cfg(target_os = "ios")]
 mod ios {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -144,5 +154,6 @@ mod tests {
         let task = super::begin("test");
         task.end();
         super::on_enter_background(|| panic!("never called off iOS"));
+        super::on_enter_foreground(|| panic!("never called off iOS"));
     }
 }
