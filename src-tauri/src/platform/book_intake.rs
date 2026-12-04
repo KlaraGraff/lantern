@@ -178,7 +178,10 @@ mod android {
         let wire: WireReceived = plugin
             .0
             .run_mobile_plugin("pickBooks", ())
-            .map_err(|error| AppError::Other(format!("BOOK_PICKER_FAILED: {error}")))?;
+            .map_err(|error| {
+                log::error!("book intake: picker failed: {error}");
+                AppError::Other("BOOK_PICKER_FAILED".into())
+            })?;
         Ok(from_wire(wire))
     }
 

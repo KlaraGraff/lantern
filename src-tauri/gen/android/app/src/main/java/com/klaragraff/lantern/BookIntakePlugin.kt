@@ -21,6 +21,41 @@ import app.tauri.plugin.Plugin
 import java.io.File
 import java.util.UUID
 
+/**
+ * Books other apps opened in Lantern, queued per process. MainActivity offers
+ * every fresh intent here (first launch, and a new activity in a process that
+ * outlived its previous one); the plugin's `onNewIntent` covers the running
+ * activity. The plugin drains it once Rust is listening.
+ */
+object BookIntakeIntents {
+  private val queue = mutableListOf<Intent>()
+  private var listener: (() -> Unit)? = null
+
+  /** From `MainActivity.onCreate`, only when it was not restored from saved state. */
+  fun offer(intent: Intent?) {
+    if (intent == null) return
+    // Reopened from Recents, the activity gets its original intent again;
+    // that book was imported the first time.
+    if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+    if (intent.action == Intent.ACTION_MAIN) return
+    val notify = synchronized(this) {
+      queue.add(intent)
+      listener
+    }
+    notify?.invoke()
+  }
+
+  internal fun drain(): List<Intent> = synchronized(this) {
+    val out = queue.toList()
+    queue.clear()
+    out
+  }
+
+  internal fun listen(onOffer: () -> Unit) {
+    synchronized(this) { listener = onOffer }
+  }
+}
+
 @InvokeArg
 class OpenHandlerArgs {
   lateinit var handler: Channel
@@ -41,7 +76,19 @@ class BookIntakePlugin(private val activity: Activity) : Plugin(activity) {
   private val lock = Any()
   private var handler: Channel? = null
   private val pending = mutableListOf<Uri>()
-  private var launchIntentTaken = false
+
+  init {
+    // Copies left by an earlier process that died mid-import. Nothing has been
+    // copied yet in this one: the plugin is created before any command runs.
+    // Once per process, in case Tauri ever creates the plugin again.
+    if (!swept) {
+      swept = true
+      try {
+        File(activity.cacheDir, "book-intake").deleteRecursively()
+      } catch (_: Exception) {
+      }
+    }
+  }
 
   @Command
   fun pickBooks(invoke: Invoke) {
@@ -83,19 +130,16 @@ class BookIntakePlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun setOpenHandler(invoke: Invoke) {
     val args = invoke.parseArgs(OpenHandlerArgs::class.java)
-    synchronized(lock) {
-      handler = args.handler
-      if (!launchIntentTaken) {
-        launchIntentTaken = true
-        val launch = activity.intent
-        // Reopened from Recents, the activity gets its original intent again;
-        // that book was imported the first time.
-        val fromHistory = launch != null &&
-          (launch.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
-        if (launch != null && !fromHistory) pending.addAll(urisOf(launch))
-      }
-    }
+    synchronized(lock) { handler = args.handler }
     invoke.resolve()
+    BookIntakeIntents.listen { takeOffered() }
+    takeOffered()
+  }
+
+  private fun takeOffered() {
+    val uris = BookIntakeIntents.drain().flatMap { urisOf(it) }
+    if (uris.isEmpty()) return
+    synchronized(lock) { pending.addAll(uris) }
     deliverPending()
   }
 
@@ -142,7 +186,13 @@ class BookIntakePlugin(private val activity: Activity) : Plugin(activity) {
         }
       }
     }
-    return out.filter { it.scheme == ContentResolver.SCHEME_CONTENT || it.scheme == ContentResolver.SCHEME_FILE }
+    // content:// only, and never Lantern's own provider: a file:// URI or one
+    // of our FileProvider URIs from another app would have Lantern read its
+    // own private files on that app's behalf.
+    return out.filter {
+      it.scheme == ContentResolver.SCHEME_CONTENT &&
+        it.authority?.startsWith(activity.packageName) != true
+    }
   }
 
   @Suppress("DEPRECATION")
@@ -186,7 +236,7 @@ class BookIntakePlugin(private val activity: Activity) : Plugin(activity) {
     if (!dir.mkdirs()) throw IllegalStateException("cannot create ${dir.path}")
     val target = File(dir, name)
     try {
-      val input = activity.contentResolver.openInputStream(uri)
+      val input = activity.applicationContext.contentResolver.openInputStream(uri)
         ?: throw IllegalStateException("no stream")
       input.use { source -> target.outputStream().use { source.copyTo(it) } }
     } catch (ex: Exception) {
@@ -205,7 +255,7 @@ class BookIntakePlugin(private val activity: Activity) : Plugin(activity) {
     var name: String? = null
     if (uri.scheme == ContentResolver.SCHEME_CONTENT) {
       try {
-        activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        activity.applicationContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
           if (c.moveToFirst() && !c.isNull(0)) name = c.getString(0)
         }
       } catch (_: Exception) {
@@ -214,12 +264,19 @@ class BookIntakePlugin(private val activity: Activity) : Plugin(activity) {
     if (name.isNullOrBlank()) name = uri.lastPathSegment
     var safe = sanitize(name ?: "")
     if (safe.isEmpty()) safe = "book"
-    if (!safe.contains('.')) {
-      val mime = try { activity.contentResolver.getType(uri) } catch (_: Exception) { null }
+    val current = safe.substringAfterLast('.', "").lowercase()
+    if (current !in BOOK_EXTENSIONS) {
+      val mime = try { activity.applicationContext.contentResolver.getType(uri) } catch (_: Exception) { null }
       val ext = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
-      if (ext != null) safe = "$safe.$ext"
+      if (ext != null && ext.lowercase() in BOOK_EXTENSIONS) safe = "$safe.$ext"
     }
     return safe
+  }
+
+  companion object {
+    @Volatile private var swept = false
+    /** Mobile's IMPORTABLE_BOOK_EXTENSIONS (src-tauri/src/commands/books/mod.rs). */
+    private val BOOK_EXTENSIONS = setOf("epub", "pdf", "txt", "md", "markdown", "html", "htm", "fb2", "fbz", "cbz")
   }
 
   private fun sanitize(raw: String): String {

@@ -11,12 +11,21 @@ first.
     type because providers label EPUB/FB2/Markdown inconsistently (often
     `application/octet-stream`) and a MIME filter greys out books that open
     fine; Rust filters by extension and reports the rest as `UNSUPPORTED_FORMAT`.
-  - `setOpenHandler(channel)`: Rust registers once the library is open. The
-    launch intent (unless reopened from Recents) and every `onNewIntent` with
-    `VIEW` / `SEND` / `SEND_MULTIPLE` are copied and sent down the channel.
+  - `setOpenHandler(channel)`: Rust registers once the library is open.
+    `MainActivity.onCreate` offers its intent to `BookIntakeIntents` (a
+    per-process queue) unless the activity was restored from saved state or
+    reopened from Recents, so a book is neither lost when a new activity starts
+    in a live process nor imported twice after the process was killed. Those,
+    and every `onNewIntent` with `VIEW` / `SEND` / `SEND_MULTIPLE`, are copied
+    and sent down the channel.
+  - Only `content://` URIs, and never Lantern's own provider: a `file://` or
+    own-FileProvider URI from another app would have Lantern read its own
+    private files for that app.
+  - The first plugin instance in a process clears `cacheDir/book-intake`, left
+    over if a process died mid-import.
   - Copies go to `cacheDir/book-intake/<uuid>/<display name>`. The name comes
     from `OpenableColumns.DISPLAY_NAME`, made a single safe path segment, with
-    an extension from the MIME type if the provider dropped it.
+    an extension from the MIME type when the name does not end in a book extension.
 - `src-tauri/src/platform/book_intake.rs`: registers the plugin, `native_picker`
   (used by `import_book_from_dialog` where `HAS_NATIVE_PICKER`), and
   `start_receiving` (called from `setup()` after the library state is managed).
