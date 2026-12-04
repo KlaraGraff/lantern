@@ -6,7 +6,8 @@ set -euo pipefail
 aapt2=$1; apk=$2
 perms=$("$aapt2" dump permissions "$apk" | sed -n 's/^uses-permission: name=.\([^'"'"']*\).*/\1/p' | sort)
 echo "permissions: $(echo $perms)"
-allowed='android.permission.INTERNET'
+# VIBRATE comes from the haptics plugin (a normal permission, no prompt).
+allowed=$'android.permission.INTERNET\nandroid.permission.VIBRATE'
 extra=$(echo "$perms" | grep -v -x -F "$allowed" | grep -v -E '^[a-z.]+\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION$' || true)
 [ -z "$extra" ] || { echo "unexpected permissions:"; echo "$extra"; exit 1; }
 manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
