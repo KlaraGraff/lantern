@@ -1,0 +1,48 @@
+name: Mac runner self-test
+
+# Checks the queue that scripts/mac-runner/guard.sh keeps on maple's Mac, on
+# the Mac itself. The rules (two jobs at most, one window job at most,
+# repositories taking turns, fewer on a hot or busy Mac, a dead job's place
+# cleared, a cancelled waiter gone at once) are tested with stand-in workers
+# and a throwaway state directory, so the live queue is never touched. Then
+# each job looks at the place the installed guard gave it. Pull requests that
+# change those scripts run the window lane, whose label every installation
+# has; the build lane exists only once setup.sh has added the second runner,
+# so it runs on a manual dispatch. Does nothing while MAC_RUNNER is not `self`.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/mac-runner-selftest.yml
+      - scripts/mac-runner/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-runner-selftest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  selftest:
+    name: selftest
+    if: vars.MAC_RUNNER == 'self' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: [self-hosted, macOS, ARM64, lantern-mac]
+    # The wait for the Mac's turn counts against this.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Queue rules, with stand-in workers
+        run: bash scripts/mac-runner/test-guard.sh
+      - name: This job's own place on the Mac
+        run: bash scripts/mac-runner/check-place.sh window
+
+  selftest-build:
+    name: selftest (build lane)
+    if: vars.MAC_RUNNER == 'self' && github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, macOS, ARM64, lantern-mac-build]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: This job's own place on the Mac
+        run: bash scripts/mac-runner/check-place.sh build

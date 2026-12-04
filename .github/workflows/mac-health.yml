@@ -1,0 +1,56 @@
+# Is maple's Mac fit to take jobs right now? Every 15 minutes, on the Mac:
+# download the first 256 KB of an action archive every job needs and see that
+# they arrive at a usable speed. mac-route.yml reads the latest result and sends macOS
+# jobs to GitHub's Macs while it is bad or more than an hour old; the other
+# repositories that share the Mac read the same result.
+#
+# The job id `mac-health` is known to the Mac's guard (scripts/mac-runner/
+# guard.sh): it takes no place in the queue, so it runs beside whatever job
+# has the Mac. It uses no actions, so it needs no download to start.
+#
+# A bad probe cancels its own run instead of failing: the result reads
+# `cancelled`, and nobody gets a "workflow failed" mail every 15 minutes.
+name: Mac health
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write # to cancel its own run
+
+concurrency:
+  group: mac-health
+  cancel-in-progress: false
+
+jobs:
+  mac-health:
+    name: probe
+    runs-on: [self-hosted, macOS, ARM64, lantern-mac]
+    timeout-minutes: 10
+    steps:
+      - name: Download from GitHub at a usable speed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The first 256 KB of setup-node's archive (1.9 MB in all; the rest is
+          # not fetched, to keep this to about 25 MB a day). A healthy link
+          # delivers them in a second or two; at the 10 KB/s of 2026-12-04 only
+          # about 120 KB arrive in the 12 s allowed.
+          url=https://codeload.github.com/actions/setup-node/tar.gz/49933ea5288caeca8642d1e84afbd3f7d6820020
+          want=262144
+          # (head closes the pipe once it has enough; that must not fail the step.)
+          bytes=$({ curl -sS -L -m 12 "$url" 2>/dev/null || true; } | head -c "$want" | wc -c | tr -d ' ' || true)
+          case "$bytes" in '' | *[!0-9]*) bytes=0 ;; esac
+          echo "probe: $bytes of $want bytes within 12 s"
+          if [ "$bytes" -ge "$want" ]; then
+            echo "healthy"
+            exit 0
+          fi
+          echo "::warning::Mac health probe: only ${bytes} of ${want} bytes in 12 s; macOS jobs go to GitHub's Macs until a probe passes."
+          curl -fsS -m 20 -X POST -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel" >/dev/null || exit 1
+          sleep 120 # the cancel ends this job
+          exit 1
