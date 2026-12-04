@@ -107,6 +107,13 @@ fetch_runner() { # -> path of a verified tarball in a world-readable /tmp dir
   echo "$tmp/runner.tgz"
 }
 
+# The runner hands jobs the PATH in its .path file, not its own. Homebrew's
+# rustup keeps the rustc/cargo proxies in its opt/bin, which nothing links.
+JOB_PATH="$CI_HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+write_path_file() { # runner dir
+  echo "$JOB_PATH" | sudo -u "$CI_USER" tee "$1/.path" >/dev/null
+}
+
 add_repo() { # repo tarball
   local repo=$1 tgz=$2 dir label name token vis guard
   dir=$(dir_of "$repo")
@@ -127,6 +134,7 @@ add_repo() { # repo tarball
     sudo test -e "$dir/.runner" || die "$repo 注册失败。"
   fi
   echo "$repo" | sudo -u "$CI_USER" tee "$dir/.repo" >/dev/null
+  write_path_file "$dir"
 
   guard="$LIBEXEC/guard-$(slug "$repo").sh"
   sudo mkdir -p "$LIBEXEC"
@@ -249,6 +257,11 @@ start_runners() {
   uid=$(ci_uid) || die "还没安装，先运行 install。"
   sudo -v
   write_launcher
+  for r in $(installed_repos); do write_path_file "$(dir_of "$r")"; done
+  if any_listener; then # restart so the runners pick up the launcher and .path
+    sudo pkill -INT -u "$CI_USER" -f Runner.Listener || true
+    sleep 8
+  fi
   if ! any_listener; then
     sudo launchctl asuser "$uid" sudo -u "$CI_USER" /usr/bin/open -a Terminal "$LAUNCHER" 2>/dev/null ||
       die "Mac CI 账户现在没登录：从菜单栏切换登录一次再回来。"
