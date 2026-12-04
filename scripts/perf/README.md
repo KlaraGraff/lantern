@@ -5,6 +5,12 @@ kept so every change it proposes can be measured before and after with one comma
 They report numbers; they do not pass or fail on time. The only hard limit is the
 startup command budget, which the Browser smoke check enforces (see below).
 
+**Opening a book: every command has an owner.** `budgets.mjs` holds a table
+(`OPEN_FEATURES`): each feature, the setting that switches it off, and per command
+the most one open may issue. Whatever no feature lists is the base, limited to 18 in
+both `open` (product defaults) and `open-aids-off`; an off feature issues nothing.
+A new command either fits in the base or gets a line in the table with its own limit.
+
     npm ci
     scripts/perf/run.sh frontend     # ~7 min, 13 probes, headless Chromium
     scripts/perf/run.sh backend      # release build of the Rust tests, then ~1 min
@@ -70,6 +76,7 @@ it reaches the app through the harness's `__PERF_OVERRIDES__` hook
 | `marks-profile.cjs <scenario>` | Where does that time go? (Chromium only; not in `run.sh`) |
 | `shelf.cjs` | 300 books: full-size covers inline, thumbnails inline, thumbnails by address (`file`, the app's path since #205) |
 | `open.cjs` | Launch to shelf, startup commands, click to readable, page turns |
+| `open.cjs … [aids]` | The same open with every reading aid off (`open-aids-off`), or with the AI aids' caches full (`open-aids-cached`: how often the chapter's gloss layers are installed; reported, not a limit). The default run also clicks a never-opened book first and counts the first-open card's commands |
 | `open-breakdown.cjs [runs]` | Where click-to-readable goes: each command, script fetch and `reader.open.*` milestone, median over runs (not in `run.sh`) |
 | `card.cjs` | Click on a word to the card appearing |
 | `switch.cjs` | Settings sections and home navigation, timed in the page from the action to the frame after the dialog appears |

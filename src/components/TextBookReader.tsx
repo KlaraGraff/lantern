@@ -49,6 +49,7 @@ import {
 import { getTextBookParagraphStyle, isCjkText } from "./text-book-typography";
 import { resolveLineSpacing } from "./reader-paragraph-settings";
 import { classifyReaderTapInBox, type TapZone } from "../pages/reader/tap-zones";
+import { aidSignature, loadSectionAid } from "../pages/reader/section-aids";
 import { isNarrowNow } from "../hooks/useIsNarrow";
 import { isCoarsePointer } from "../hooks/useCoarsePointer";
 import {
@@ -802,17 +803,17 @@ function useSectionGlosses<T>(
 
   const store = useCallback((generation: number, section: number, items: T[]) => {
     if (generation !== generationRef.current) return;
-    const signature = JSON.stringify(items);
+    const signature = aidSignature(items);
     if (signaturesRef.current.get(section) === signature) return;
     signaturesRef.current.set(section, signature);
     setBySection((current) => new Map(current).set(section, items));
   }, []);
 
   /**
-   * Same order as the EPUB reader: whatever is cached first (instant, no AI),
-   * then let the backend fill the chunks of this window it has not seen and
-   * read again, then prepare the next window. Every failure is silent — the
-   * page reads without glosses, as it did before.
+   * Same load as the EPUB reader (`loadSectionAid`): whatever is cached
+   * first, then the backend fills the chunks of this window it has not seen
+   * and answers with the section's final list, then the next window is
+   * prepared.
    */
   const requestWindow = useCallback((section: number, sourceOffset: number) => {
     if (!document || !enabled) return;
@@ -823,8 +824,7 @@ function useSectionGlosses<T>(
       const from = sectionBounds(target).start + index * PREGLOSS_WINDOW_CHARS;
       return { bookId, sectionIndex: target, fromChar: from, toChar: from + PREGLOSS_WINDOW_CHARS };
     };
-    const visible = (target: number) => invoke<T[]>(job.visible, { bookId, sectionIndex: target });
-    const prefetchNext = () => {
+    const prefetchNext = async () => {
       const nextStart = bounds.start + (windowIndex + 1) * PREGLOSS_WINDOW_CHARS;
       const lastEnd = documentBlocks[documentBlocks.length - 1]?.source_end ?? 0;
       const next = nextStart < Math.min(bounds.end, lastEnd)
@@ -835,29 +835,19 @@ function useSectionGlosses<T>(
       if (requestedRef.current.has(key) || prefetchedRef.current.has(key)) return;
       prefetchedRef.current.add(key);
       // Show what the next part gets, too, so it is ready when it scrolls in.
-      void (async () => {
-        try {
-          await invoke(job.section, next);
-          store(generation, next.sectionIndex, await visible(next.sectionIndex));
-        } catch {
-          // Silent, like every other failure here.
-        }
-      })();
+      store(generation, next.sectionIndex, await invoke<T[]>(job.section, next));
     };
     const current = range(section, windowIndex);
     const key = `${section}:${current.fromChar}`;
     if (requestedRef.current.has(key)) return;
     requestedRef.current.add(key);
-    void (async () => {
-      store(generation, section, await visible(section).catch(() => [] as T[]));
-      try {
-        await invoke(job.section, current);
-        store(generation, section, await visible(section));
-      } catch {
-        return;
-      }
-      if (generation === generationRef.current) prefetchNext();
-    })();
+    void loadSectionAid<T>({
+      read: () => invoke<T[]>(job.visible, { bookId, sectionIndex: section }),
+      fill: () => invoke<T[]>(job.section, current),
+      prefetch: prefetchNext,
+      store: (items) => store(generation, section, items),
+      live: () => generation === generationRef.current,
+    });
   }, [bookId, document, documentBlocks, enabled, job, sectionBounds, store]);
 
   // Every part that starts on this screen, not only the one at its top: a
@@ -1113,22 +1103,22 @@ function TextBookReader({
     if (weaveVisitedRef.current.has(visitKey)) return;
     weaveVisitedRef.current.add(visitKey);
     const lastEnd = documentBlocks[documentBlocks.length - 1]?.source_end ?? 0;
-    const store = async (target: number) => {
-      const fetched = await invoke<VisibleWeave[]>("weave_visible", { bookId, sectionIndex: target });
+    const show = (target: number, fetched: VisibleWeave[]) => {
       if (generation !== weaveGenerationRef.current) return;
       const items = withClaimedAnchors(fetched, weaveClaimedRef.current.get(target) ?? new Map());
       setWeaveBySection((current) => (
-        JSON.stringify(current.get(target) ?? []) === JSON.stringify(items) ? current : new Map(current).set(target, items)
+        aidSignature(current.get(target) ?? []) === aidSignature(items) ? current : new Map(current).set(target, items)
       ));
     };
+    // `weave_section` answers with the section's final list: nothing is read twice.
     const fill = async (target: number, index: number) => {
-      await store(target).catch(() => {});
+      await invoke<VisibleWeave[]>("weave_visible", { bookId, sectionIndex: target })
+        .then((fetched) => show(target, fetched), () => {});
       const fromChar = weaveSectionBounds(target).start + index * PREGLOSS_WINDOW_CHARS;
       const key = `${target}:${fromChar}`;
       if (weaveFilledRef.current.has(key) || generation !== weaveGenerationRef.current) return;
       weaveFilledRef.current.add(key);
-      await invoke("weave_section", { bookId, sectionIndex: target, fromChar, toChar: fromChar + PREGLOSS_WINDOW_CHARS });
-      await store(target);
+      show(target, await invoke<VisibleWeave[]>("weave_section", { bookId, sectionIndex: target, fromChar, toChar: fromChar + PREGLOSS_WINDOW_CHARS }));
     };
     void (async () => {
       // Every failure is silent: the page simply reads as the book wrote it.

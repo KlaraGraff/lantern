@@ -1120,9 +1120,10 @@ export const FIXTURES: Record<string, Fixture> = {
    * 其他时候和没开过一样是空的。引文必须是第二章正文里的原句，否则放不上去。
    */
   pregloss_visible: () => (activeShotName() === "pregloss" ? PROMO_PREGLOSS : []),
-  pregloss_section: null,
+  pregloss_section: () => (activeShotName() === "pregloss" ? PROMO_PREGLOSS : []),
   weave_visible: () => (activeShotName() === "weave" ? PROMO_WEAVE : []),
-  weave_section: null,
+  // Answers with the section's list, as weave_section does after filling.
+  weave_section: () => (activeShotName() === "weave" ? PROMO_WEAVE : []),
   weave_claim_anchors: null,
   sentence_gloss_visible: () => (activeShotName() === "pregloss" ? PROMO_SENTENCE_GLOSS : []),
   sentence_gloss_section: () => (activeShotName() === "pregloss" ? PROMO_SENTENCE_GLOSS : []),
