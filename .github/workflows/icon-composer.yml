@@ -9,7 +9,6 @@ on:
   pull_request:
     paths:
       - .github/workflows/icon-composer.yml
-      - scripts/icon-composer-variants.mjs
       - src-tauri/icons/AppIcon.icon/**
 
 permissions:
@@ -39,14 +38,13 @@ jobs:
           echo "ICTOOL=$ICTOOL" >> "$GITHUB_ENV"
           "$ICTOOL" --help 2>&1 | head -80 || true
           xcrun actool --version --output-format=human-readable-text || true
-      - name: Render every variant
+      - name: Render every appearance
         run: |
           set -uo pipefail
           OUT="$RUNNER_TEMP/render"; mkdir -p "$OUT"
-          node scripts/icon-composer-variants.mjs "$RUNNER_TEMP/variants"
           fail=0
-          for icon in "$RUNNER_TEMP"/variants/*.icon; do
-            name="$(basename "$icon" .icon)"
+          for icon in src-tauri/icons/AppIcon.icon; do
+            name=AppIcon
             for platform in macOS iOS; do
               for rendition in Default Dark TintedLight TintedDark ClearLight ClearDark; do
                 "$ICTOOL" "$icon" --export-image --output-file "$OUT/$name-$platform-$rendition.png" \

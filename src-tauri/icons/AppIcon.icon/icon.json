@@ -1,43 +1,87 @@
 {
-  "fill-specializations" : [
-    { "value" : { "solid" : "srgb:0.96078,0.94510,0.90980,1.00000" } },
-    { "appearance" : "dark", "value" : { "solid" : "srgb:0.11373,0.10196,0.09020,1.00000" } }
-  ],
-  "groups" : [
+  "fill-specializations": [
     {
-      "layers" : [
-        {
-          "glass" : false,
-          "image-name-specializations" : [
-            { "value" : "cat-light.svg" },
-            { "appearance" : "dark", "value" : "cat-dark.svg" }
-          ],
-          "name" : "cat"
-        },
-        {
-          "glass" : false,
-          "image-name-specializations" : [
-            { "value" : "lamp-light.svg" },
-            { "appearance" : "dark", "value" : "lamp-dark.svg" }
-          ],
-          "name" : "lamp"
-        },
-        {
-          "glass" : false,
-          "image-name-specializations" : [
-            { "value" : "glow-light.svg" },
-            { "appearance" : "dark", "value" : "glow-dark.svg" }
-          ],
-          "name" : "glow"
-        }
-      ],
-      "shadow" : { "kind" : "none", "opacity" : 0.5 },
-      "specular" : false,
-      "translucency" : { "enabled" : false, "value" : 0.5 }
+      "value": {
+        "solid": "srgb:0.96078,0.94510,0.90980,1.00000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.11373,0.10196,0.09020,1.00000"
+      }
     }
   ],
-  "supported-platforms" : {
-    "circles" : [ "watchOS" ],
-    "squares" : "shared"
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name-specializations": [
+            {
+              "value": "cat-light.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "cat-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "cat-mono.svg"
+            }
+          ],
+          "name": "cat"
+        },
+        {
+          "glass": false,
+          "image-name-specializations": [
+            {
+              "value": "lamp-light.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "lamp-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "lamp-mono.svg"
+            }
+          ],
+          "name": "lamp"
+        },
+        {
+          "glass": false,
+          "image-name-specializations": [
+            {
+              "value": "glow-light.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "glow-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "glow-mono.svg"
+            }
+          ],
+          "name": "glow"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.5
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
   }
 }
