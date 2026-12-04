@@ -32,6 +32,18 @@ fn e2e_ui_latency_seed() {
             )
             .unwrap();
     }
-    crate::commands::e2e_seed::skip_first_run_cards(&db.conn.lock().unwrap());
+    // Not `e2e_seed::skip_first_run_cards`: this file is one of the check's own
+    // files that e2e-ui-latency.yml's `before` variant lays over an older tree,
+    // which may not have that module. The latency driver waits on no card.
+    db.conn
+        .lock()
+        .unwrap()
+        .execute(
+            "INSERT INTO settings (key, value, updated_at, updated_by_device)
+             VALUES ('onboarding_state', 'done', 0, '')
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [],
+        )
+        .unwrap();
     println!("e2e: seeded {count} books into {}", dir.display());
 }
