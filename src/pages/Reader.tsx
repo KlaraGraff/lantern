@@ -86,6 +86,7 @@ import {
 import {
   getPdfOverlays,
   getReaderThemeVars,
+  readerColorScheme,
 } from "./reader/reader-theme";
 import { ReadingProgressWriter } from "./reader/reading-progress-writer";
 import { flushBookProgress, retainReadingProgress } from "./reader/reader-exit";
@@ -146,6 +147,7 @@ import ReaderBookmarkEar from "./reader/ReaderBookmarkEar";
 import { canFoldWithPage, foldedEar, isAnchorOffPage } from "./reader/answer-fold";
 import { placeOnPage } from "./reader/foliate-continuous-source";
 import { confirmsLeave, escapeStep } from "./reader/reader-escape";
+import { isSystemBack } from "../services/android-shell";
 import { useChromeFade } from "./reader/useChromeFade";
 import { closesOnNavigate, narrowPanel, type ReaderPanelId } from "./reader/narrow-panels";
 import type { TapZone } from "./reader/tap-zones";
@@ -1065,7 +1067,8 @@ function ReaderSession({ bookId }: { bookId?: string }) {
       dismissFloating(step);
     } else if (step === "leave" && !isStandaloneWindow) {
       const now = Date.now();
-      if (confirmsLeave(leaveArmedAtRef.current, now)) {
+      // The back button already means "leave"; only a key needs the second press.
+      if (isSystemBack() || confirmsLeave(leaveArmedAtRef.current, now)) {
         leaveArmedAtRef.current = null;
         setReaderToast(null);
         leaveReader();
@@ -3035,6 +3038,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   ];
 
   const themeColors = getThemeStyles(readerSettings.theme, readerSettings.customTheme);
+  const readerScheme = readerColorScheme(readerSettings.theme, readerSettings.customTheme);
   const backgroundPicture = readerSettings.background;
   // With a picture behind the page, every in-flow layer between it and the
   // text has to be see-through: the shell paints the theme color once, the
@@ -3064,7 +3068,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     <ReaderMarkStoreContext.Provider value={markSource}>
     <div
       data-reader-shell
-      className={`relative flex flex-col h-screen ${backgroundPicture ? "isolate" : "bg-bg-page"}`}
+      className={`relative flex flex-col h-screen ${backgroundPicture ? "isolate" : "bg-bg-page"}${readerScheme ? ` scheme-${readerScheme}` : ""}`}
       style={{
         ...getReaderThemeVars(readerSettings.theme, readerSettings.customTheme),
         ...(backgroundPicture ? { backgroundColor: themeColors.body } : null),
@@ -3130,7 +3134,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 aria-label={t("reader.returnToLibrary")}
                 className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-accent"
               >
-                <BookOpen size={18} className="text-white" />
+                <BookOpen size={18} className="text-on-accent" />
               </button>
             ) : (
               <button
@@ -3192,7 +3196,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               aria-label={t("reader.returnToLibrary")}
               className="hidden size-10 cursor-pointer items-center justify-center rounded-full bg-accent md:flex"
             >
-              <BookOpen size={18} className="text-white" />
+              <BookOpen size={18} className="text-on-accent" />
             </button>
           ) : (
             <>

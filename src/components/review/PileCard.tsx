@@ -48,7 +48,7 @@ export default function PileCard({ pile, quiet = false, onOpen }: PileCardProps)
       <div className="flex items-start gap-2.5">
         <div
           className={`flex size-[30px] shrink-0 items-center justify-center rounded-[9px] ${
-            quiet ? "bg-bg-input text-text-muted" : "bg-accent-bg text-accent"
+            quiet ? "bg-bg-input text-text-muted" : "bg-accent-bg text-accent-text"
           }`}
         >
           <Icon size={15} />
@@ -58,7 +58,7 @@ export default function PileCard({ pile, quiet = false, onOpen }: PileCardProps)
         </h4>
         <span
           className={`ml-auto shrink-0 rounded-full px-[9px] py-0.5 text-body font-semibold ${
-            quiet ? "bg-bg-input text-text-secondary" : "bg-accent-bg text-accent"
+            quiet ? "bg-bg-input text-text-secondary" : "bg-accent-bg text-accent-text"
           }`}
         >
           {pile.word_ids.length}

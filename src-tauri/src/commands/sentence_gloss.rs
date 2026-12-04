@@ -527,14 +527,14 @@ pub async fn sentence_gloss_section<R: Runtime>(
     }
     let source = match resolve_readable_source(&db, &book_id)? {
         BookSource::Ready(source) => source,
-        _ => return Ok(Vec::new()),
+        _ => return visible_for(&db, &book_id, section_index),
     };
     let sections: Vec<SectionText> = extract_source_text(&db, &book_id, &source)?;
     let Some(section) = sections
         .iter()
         .find(|section| section.section_index == section_index)
     else {
-        return Ok(Vec::new());
+        return visible_for(&db, &book_id, section_index);
     };
     let chunks = chunks_in_window(
         chunk_section(&section.blocks, CHUNK_TOKEN_BUDGET),
@@ -542,7 +542,7 @@ pub async fn sentence_gloss_section<R: Runtime>(
         to_char,
     );
     if !mostly_latin(&chunks) {
-        return Ok(Vec::new());
+        return visible_for(&db, &book_id, section_index);
     }
     let db_ref: &Db = &db;
     let secrets_ref: &Secrets = &secrets;

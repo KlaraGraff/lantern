@@ -6,6 +6,8 @@ import {
   ONBOARDING_DONE,
   afterAdvance,
   shouldIntroduceAutoAnalysis,
+  shouldOfferReadingAids,
+  READING_AID_SETTING_KEYS,
   groupBookSources,
   isAiConfigured,
   isCefrLevelUnset,
@@ -34,7 +36,8 @@ test("B1 is the default level when nothing has been chosen yet", () => {
 test("skip and next both advance one step, and step 3 always finishes onboarding", () => {
   assert.equal(afterAdvance(1), 2);
   assert.equal(afterAdvance(2), 3);
-  assert.equal(afterAdvance(3), "done");
+  assert.equal(afterAdvance(3), 4);
+  assert.equal(afterAdvance(4), "done");
 });
 
 test("the CEFR-unset signal only looks at whether a level was ever confirmed", () => {
@@ -104,6 +107,31 @@ test("the fourth step is not something you can advance into", () => {
   // It is reached only by *completing* the AI step. Skipping step 3 ends
   // onboarding, which is what keeps the disclosure away from someone who
   // configured no service and therefore has no quota to spend.
-  assert.equal(afterAdvance(3), "done");
+  assert.equal(afterAdvance(3), 4);
   assert.equal(afterAdvance(4), "done");
+  assert.equal(afterAdvance(4), "done");
+});
+
+// 包 G (12-03): someone who finished onboarding before the reading-aids card
+// existed sees it once, and only if they never touched any of the five.
+test("the reading-aids card is offered once, to finished readers who never switched an aid", () => {
+  const done = { [ONBOARDING_STATE_KEY]: ONBOARDING_DONE };
+  assert.equal(shouldOfferReadingAids(done, false), true);
+  assert.equal(shouldOfferReadingAids(done, true), false);
+  for (const key of READING_AID_SETTING_KEYS) {
+    assert.equal(shouldOfferReadingAids({ ...done, [key]: "true" }, false), false, key);
+    assert.equal(shouldOfferReadingAids({ ...done, [key]: "false" }, false), false, key);
+  }
+  // Onboarding itself still to come: the card arrives as its last step instead.
+  assert.equal(shouldOfferReadingAids({}, false), false);
+});
+
+test("the reading-aid keys are the ones Settings writes", async () => {
+  const { readFileSync } = await import("node:fs");
+  const events = readFileSync(new URL("../src/components/reading-assistance-events.ts", import.meta.url), "utf8");
+  const gloss = readFileSync(new URL("../src/components/sentence-gloss.ts", import.meta.url), "utf8");
+  assert.ok(READING_AID_SETTING_KEYS.includes("auto_analysis_enabled_pregloss") && events.includes('"auto_analysis_enabled_pregloss"'));
+  assert.ok(READING_AID_SETTING_KEYS.includes("auto_analysis_enabled_weave") && events.includes('"auto_analysis_enabled_weave"'));
+  assert.match(gloss, /SENTENCE_GLOSS_JOB_ID = "sentence_gloss"/);
+  assert.ok(READING_AID_SETTING_KEYS.includes("auto_analysis_enabled_sentence_gloss"));
 });

@@ -55,6 +55,16 @@ const LAYOUTS = [
   { name: "narrow", window: "500,900", wantsNarrow: true },
 ];
 
+/**
+ * Every built-in reading theme (`READER_THEMES` in src/components/reader-settings.ts,
+ * less "custom", whose tones come from the same rule as eye-care green's).
+ */
+const CONTRAST_THEMES = ["original", "paper", "eye-care-green", "quiet", "dark"];
+/** The fixture EPUB the reader proof opens too (harness/fixture-data.ts). */
+const CONTRAST_BOOK = "book-epub-reading";
+/** The rest of the app first (every workspace, settings pane and page), then the reader per theme. */
+const CONTRAST_RUNS = ["contrast:app", ...CONTRAST_THEMES.map((theme) => `contrast:${theme}`)];
+
 /** Whole-run ceiling. The sweep allows itself 12 restarts, each a full replay. */
 const RUN_TIMEOUT_MS = 8 * 60_000;
 /**
@@ -370,9 +380,11 @@ async function launchChrome(layout) {
 /**
  * `mode`: "sweep" clicks through every route (hidden tab); "reader" proves the
  * foreground EPUB layout; "settings" measures every settings hint in every
- * interface language (harness/settings-hints.ts). The last two run foreground.
+ * interface language (harness/settings-hints.ts); "contrast" measures the
+ * reader's text against what it is drawn on, one reading theme per run
+ * (harness/contrast.ts). All but the sweep run foreground.
  */
-async function runSweep(layout, mode = "sweep") {
+async function runSweep(layout, mode = "sweep", { path = "/", query = "" } = {}) {
   const readerOnly = mode === "reader";
   const foreground = mode !== "sweep";
   const { cdp, port, chrome, chromeStderr, close } = await launchChrome(layout);
@@ -389,7 +401,7 @@ async function runSweep(layout, mode = "sweep") {
     if (!foreground) await backgroundTheSweepTab(port);
     else await cdp.send("Page.bringToFront");
 
-    await cdp.send("Page.navigate", { url: `${ORIGIN}/?smoke=${mode === "sweep" ? "1" : mode}` });
+    await cdp.send("Page.navigate", { url: `${ORIGIN}${path}?smoke=${mode === "sweep" ? "1" : mode}${query}` });
 
     // Assert it rather than assume it. If a future Chrome stops honouring tab
     // visibility in headless, the symptom is thousands of ResizeObserver
@@ -418,7 +430,7 @@ async function runSweep(layout, mode = "sweep") {
       );
     }
     console.log(
-      `· ${{ sweep: "sweeping", reader: "reader proof", settings: "settings hints" }[mode]} ${layout.name} (${width}x${height}, tab hidden: ${hidden}) …`,
+      `· ${{ sweep: "sweeping", reader: "reader proof", settings: "settings hints", contrast: `contrast${query}` }[mode]} ${layout.name} (${width}x${height}, tab hidden: ${hidden}) …`,
     );
 
     const startedAt = Date.now();
@@ -612,7 +624,7 @@ let exitCode = 0;
 
 try {
   mkdirSync(dirname(reportPath(LAYOUTS[0])), { recursive: true });
-  if (!process.argv.includes("--reader-only") && !process.argv.includes("--settings-only") && !only) {
+  if (!process.argv.includes("--reader-only") && !process.argv.includes("--settings-only") && !process.argv.includes("--contrast-only") && !only) {
     const startup = await runStartupBudget();
     if (startup.ok) {
       console.log("✓ startup budget PASSED\n");
@@ -630,16 +642,26 @@ try {
   // for it, and the sweep's own timing budgets are tuned for an idle machine.
   for (const layout of layouts) {
     // The hint check is the desktop dialog's: on a phone a hint may wrap.
+    // Contrast is the desktop reader's: one run per reading theme, both app sheets in each.
     const modes = process.argv.includes("--reader-only")
       ? ["reader"]
       : process.argv.includes("--settings-only")
         ? ["settings"]
-        : layout.wantsNarrow ? ["sweep", "reader"] : ["sweep", "reader", "settings"];
-    for (const mode of modes) {
-      const report = await runSweep(layout, mode);
+        : process.argv.includes("--contrast-only")
+          ? (layout.wantsNarrow ? [] : CONTRAST_RUNS)
+          : layout.wantsNarrow
+            ? ["sweep", "reader"]
+            : ["sweep", "reader", "settings", ...CONTRAST_RUNS];
+    for (const run of modes) {
+      const [mode, theme] = run.split(":");
+      const report = await runSweep(layout, mode, theme === "app"
+        ? { path: "/", query: "&surface=app" }
+        : theme
+          ? { path: `/reader/${CONTRAST_BOOK}`, query: `&readertheme=${theme}` }
+          : undefined);
       summarize(report);
 
-      const path = reportPath(layout, mode);
+      const path = reportPath(layout, theme ? `${mode}-${theme}` : mode);
       writeFileSync(path, JSON.stringify(report, null, 2));
       console.log(`· full ${layout.name} report written to ${path.replace(`${root}/`, "")}`);
 
@@ -655,7 +677,7 @@ try {
         console.error(`\n✗ ${layout.name} FAILED — the sweep visited no routes at all`);
         exitCode = 1;
       } else {
-        console.log(`✓ ${layout.name} ${{ sweep: "browser exception check", reader: "foreground reader layout", settings: "settings hints fit (zh + en)" }[mode]} PASSED`);
+        console.log(`✓ ${layout.name} ${{ sweep: "browser exception check", reader: "foreground reader layout", settings: "settings hints fit (zh + en)", contrast: theme === "app" ? "text contrast, whole app (light + dark)" : `text contrast, ${theme} reading theme (light + dark app)` }[mode]} PASSED`);
         if (report.coverageGaps?.length) console.log("  Coverage remains INCOMPLETE; unmodeled backend operations above are not accepted as tested.");
       }
       console.log("");

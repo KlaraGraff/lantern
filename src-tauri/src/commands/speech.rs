@@ -158,7 +158,7 @@ pub struct SpeechCacheStats {
 }
 
 fn cache_dir() -> PathBuf {
-    crate::resolve_app_data_dir().join(CACHE_DIR_NAME)
+    crate::platform::paths::resolve_app_data_dir().join(CACHE_DIR_NAME)
 }
 
 /// Collapses internal whitespace so `"look  up"` and `"look up"` share a cache

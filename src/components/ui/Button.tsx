@@ -11,7 +11,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantStyles: Record<ButtonVariant, string> = {
   primary:
-    "bg-accent text-white hover:opacity-90 font-medium",
+    "bg-accent text-on-accent hover:opacity-90 font-medium",
   secondary:
     "border border-border text-text-secondary hover:bg-bg-input font-medium",
   ghost:

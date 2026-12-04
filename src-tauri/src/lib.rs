@@ -9,12 +9,12 @@ mod commands;
 pub mod db;
 mod epub;
 mod error;
-mod icloud;
 mod lifecycle;
 mod mastery;
 mod mcp;
 mod panic_hook;
 mod pdfium;
+mod platform;
 mod reset;
 mod restore;
 mod secrets;
@@ -22,6 +22,10 @@ mod startup_failure;
 mod sync;
 mod tls;
 mod word_frequency;
+
+// Moved under `platform` with the rest of the per-OS code; the old path is
+// kept so the sync engine's call sites did not have to change with it.
+use platform::icloud;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -64,115 +68,6 @@ fn resolve_log_level(default: log::LevelFilter) -> log::LevelFilter {
         .unwrap_or(default)
 }
 
-/// The bundle identifier this build should use for OS-scoped paths
-/// (logs, app_data). Adds the `-dev` suffix in debug builds so a
-/// `pnpm tauri dev` session doesn't pollute the production log dir or
-/// app-data dir the released app uses. Mirrors the dev-suffix logic
-/// already in the setup() callback for `app_data_dir`.
-fn bundle_identifier_for_build() -> &'static str {
-    if cfg!(debug_assertions) {
-        "com.klaragraff.lantern-dev"
-    } else {
-        "com.klaragraff.lantern"
-    }
-}
-
-/// Resolve the OS-conventional log directory for *this* build.
-///
-/// Single source of truth used by both plugin registration (the file
-/// target) and the `reveal_logs` Tauri command, so they can never drift
-/// apart. We construct the path from `HOME` / `LOCALAPPDATA` /
-/// `XDG_DATA_HOME` directly (not `app.path().app_log_dir()`) because
-/// `app_log_dir()` derives from `tauri.conf.json::identifier` with no
-/// dev/prod suffix, and the plugin builder runs before an `AppHandle`
-/// exists anyway.
-///
-/// Platform layout matches `tauri-plugin-log::TargetKind::LogDir`'s
-/// documented defaults, with the identifier dev-suffixed in debug.
-///
-/// The first arm is keyed on the vendor, not the OS. iOS is `target_os = "ios"`
-/// and would otherwise fall into the `unix` arm written for desktop Linux,
-/// producing a hidden `$HOME/.local/share/...` directory inside the app
-/// container — writable, so it fails silently rather than loudly. On iOS `$HOME`
-/// is the sandbox container root, so `$HOME/Library/Logs/<id>` is the correct
-/// container-relative path.
-pub(crate) fn resolve_log_dir() -> PathBuf {
-    let identifier = bundle_identifier_for_build();
-
-    #[cfg(target_vendor = "apple")]
-    {
-        env_dir("HOME").join("Library/Logs").join(identifier)
-    }
-    #[cfg(target_os = "windows")]
-    {
-        env_dir("LOCALAPPDATA").join(identifier).join("logs")
-    }
-    #[cfg(all(unix, not(target_vendor = "apple")))]
-    {
-        xdg_data_home().join(identifier).join("logs")
-    }
-}
-
-/// Read a directory path from the environment, falling back to a writable temp
-/// location instead of panicking.
-///
-/// These helpers run during plugin registration — before the log file target
-/// exists — so a panic here produces a launch crash with no window and no log
-/// entry explaining it. A wrong-but-writable directory is recoverable and
-/// visible (data does not persist across runs); an unexplained abort is not.
-#[cfg(any(target_vendor = "apple", target_os = "windows"))]
-fn env_dir(key: &str) -> PathBuf {
-    std::env::var_os(key)
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-}
-
-#[cfg(all(unix, not(target_vendor = "apple")))]
-fn xdg_data_home() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .unwrap_or_else(std::env::temp_dir)
-}
-
-/// Resolve the OS-conventional **app-data** directory for this build.
-/// Mirrors what `tauri::path::app_data_dir()` would return for the
-/// active bundle identifier (dev-suffixed in debug). Used by the
-/// `lantern mcp` stdio subcommand which runs outside the Tauri runtime
-/// and has no `AppHandle` to ask.
-///
-/// Platform layout:
-/// - macOS/iOS: `$HOME/Library/Application Support/<identifier>`
-/// - Windows:   `%APPDATA%\<identifier>` (Roaming)
-/// - Linux:     `$XDG_DATA_HOME/<identifier>` or `$HOME/.local/share/<identifier>`
-///
-/// The Apple arm covers iOS deliberately, and matching `app_data_dir()` there is
-/// load-bearing rather than incidental: `dirs` (which Tauri's path resolver uses)
-/// gates its `mac` module on `any(target_os = "macos", target_os = "ios")` and
-/// resolves `data_dir()` to `$HOME/Library/Application Support` on both. Since
-/// `$HOME` is the sandbox container root on iOS, this function and
-/// `app.path().app_data_dir()` agree by construction. Letting iOS fall into the
-/// `unix` arm instead would split app data across two roots — one of them outside
-/// the `$APPDATA/**` asset-protocol scope.
-pub(crate) fn resolve_app_data_dir() -> PathBuf {
-    let identifier = bundle_identifier_for_build();
-
-    #[cfg(target_vendor = "apple")]
-    {
-        env_dir("HOME")
-            .join("Library/Application Support")
-            .join(identifier)
-    }
-    #[cfg(target_os = "windows")]
-    {
-        env_dir("APPDATA").join(identifier)
-    }
-    #[cfg(all(unix, not(target_vendor = "apple")))]
-    {
-        xdg_data_home().join(identifier)
-    }
-}
-
 /// Entry point for the `lantern mcp` subcommand. Opens the SQLite
 /// materialized view and serves the MCP protocol over stdin/stdout
 /// until the client disconnects.
@@ -186,7 +81,7 @@ pub(crate) fn resolve_app_data_dir() -> PathBuf {
 /// doesn't pollute the MCP wire on stdout.
 pub fn mcp_stdio_main() {
     tls::install_crypto_provider();
-    let local_dir = resolve_app_data_dir();
+    let local_dir = platform::paths::resolve_app_data_dir();
     // Deliberately does not accept the pre-rename filename: the rename runs
     // in the app's own startup path, and a second process racing it on the
     // same directory is exactly what must not happen.
@@ -514,7 +409,7 @@ pub fn run() {
             tauri_plugin_log::Builder::new()
                 .targets([
                     tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Folder {
-                        path: resolve_log_dir(),
+                        path: platform::paths::resolve_log_dir(),
                         file_name: Some("lantern".into()),
                     }),
                     #[cfg(debug_assertions)]
@@ -530,14 +425,8 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_os::init());
 
-    // The updater has no mobile implementation and `process` is only pulled in
-    // for the relaunch that follows a finished download, so both are compiled
-    // and registered for desktop targets only — see the matching `cfg` gate on
-    // the dependencies in Cargo.toml and `capabilities/desktop.json`.
-    #[cfg(desktop)]
-    let builder = builder
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init());
+    let builder = platform::update::register_plugins(builder);
+    let builder = platform::register_plugins(builder);
 
     // Phones only, like the dependency itself (Cargo.toml, capabilities/mobile.json).
     #[cfg(mobile)]
@@ -571,12 +460,13 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            platform::on_setup();
             let local_dir = {
                 let base = app
                     .path()
                     .app_data_dir()
                     .expect("failed to resolve app data dir");
-                if cfg!(debug_assertions) {
+                if platform::paths::separate_dev_data_dir() {
                     base.with_file_name("com.klaragraff.lantern-dev")
                 } else {
                     base
@@ -849,13 +739,10 @@ pub fn run() {
             commands::library_backup::startup_restore_choose,
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             commands::library_backup::startup_restore_apply,
-            // Self-update. Desktop-only for the same reason as the OCR block
-            // below — see the cfgs in `commands::app_update`.
-            #[cfg(not(any(target_os = "ios", target_os = "android")))]
+            // Self-update. Registered everywhere; on mobile they report
+            // UPDATE_UNSUPPORTED (`platform::update`).
             commands::app_update::update_check,
-            #[cfg(not(any(target_os = "ios", target_os = "android")))]
             commands::app_update::update_download,
-            #[cfg(not(any(target_os = "ios", target_os = "android")))]
             commands::app_update::update_install,
             // Books
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -1275,7 +1162,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{resolve_log_dir, resolve_log_level};
+    use super::resolve_log_level;
     use log::LevelFilter;
 
     /// E3 in the 2026-11-27 audit: a damaged `lantern.db` used to panic in
@@ -1362,36 +1249,4 @@ mod tests {
         }
     }
 
-    /// `pnpm tauri dev` and a packaged release build must not write to
-    /// the same log file. The helper appends `-dev` to the bundle
-    /// identifier under `cfg(debug_assertions)` so the two layouts are
-    /// physically isolated. `cfg!(debug_assertions)` is fixed per-build,
-    /// so only one branch is meaningfully exercised per `cargo test`
-    /// invocation — but both branches compile, and the assertion picks
-    /// the right expected value for the build being tested.
-    #[test]
-    fn resolve_log_dir_uses_dev_suffix_in_debug() {
-        let dir = resolve_log_dir();
-        let expected_id = if cfg!(debug_assertions) {
-            "com.klaragraff.lantern-dev"
-        } else {
-            "com.klaragraff.lantern"
-        };
-        let dir_str = dir.to_string_lossy().to_string();
-        assert!(
-            dir_str.contains(expected_id),
-            "log dir {dir_str} should contain {expected_id} for this build",
-        );
-        // Guard against the dev path accidentally landing under the
-        // prod identifier (e.g. if someone changes the suffix logic).
-        // In debug builds, the prod-only id must not appear in the
-        // path UNLESS it's the substring of the dev id itself.
-        if cfg!(debug_assertions) {
-            let stripped = dir_str.replace("com.klaragraff.lantern-dev", "");
-            assert!(
-                !stripped.contains("com.klaragraff.lantern"),
-                "debug build log dir {dir_str} leaks the prod identifier outside the -dev suffix",
-            );
-        }
-    }
 }
