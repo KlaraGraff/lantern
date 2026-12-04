@@ -155,6 +155,10 @@ run_frontend() { # <dist> <out> [<tree>]
   run shelf-thumb        shelf.cjs "$DIST" "$COVERS/cover-thumb.jpg" "$SHELF_BOOKS" thumb
   run shelf-file         shelf.cjs "$DIST" "$COVERS/cover-thumb.jpg" "$SHELF_BOOKS" file
   run open               open.cjs  "$DIST" "$PRIDE" - 12
+  # The same open with every reading aid off, and with the AI aids' caches full
+  # (budgets.mjs counts each aid's commands apart from the base).
+  run open-aids-off      open.cjs  "$DIST" "$PRIDE" - 0 off
+  run open-aids-cached   open.cjs  "$DIST" "$PRIDE" - 0 cached
   run card               card.cjs  "$DIST" "$BLEAK"
   run switch             switch.cjs "$DIST" "$PRIDE"
   echo "load after: $(uptime)" >> "$OUT/environment.txt"

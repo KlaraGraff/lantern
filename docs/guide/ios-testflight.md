@@ -19,9 +19,15 @@ The App Store is out of scope for now ([D-014](../roadmap/mobile-ios.md#d-014--f
 
 ## Each release
 
-Actions → **iOS TestFlight** → Run workflow (on `main`). It:
+Nothing to do: pushing a stable `v*` tag runs `release.yml`, which calls this workflow with
+"What to Test" rendered from `docs/releases/v<version>.md` (the standing description plus the
+Chinese all-platform and `[iPhone]` items). A pre-release tag runs the unsigned build only.
+To re-upload without a release (a build about to expire, a failed upload), use Actions →
+**iOS TestFlight** → Run workflow (on `main`). Either way it:
 
-- builds the App Store build on a GitHub macOS runner, build number = run number + 1000;
+- builds the App Store build on a GitHub macOS runner; the build number is one more than the
+  highest App Store Connect already has (never below run number + 1000, the old scheme), so
+  uploads from either workflow never collide;
 - signs it through the API key (`tauri ios build --export-method app-store-connect`);
 - validates and uploads with `altool`;
 - runs `scripts/testflight-distribute.mjs`: waits for processing, writes What to Test, adds

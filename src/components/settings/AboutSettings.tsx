@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { arch } from "@tauri-apps/plugin-os";
 import {
   Github,
   BookText,
@@ -17,10 +16,10 @@ import {
 } from "lucide-react";
 import { COPIED_FEEDBACK_MS } from "../../utils/clipboard";
 import LanternLogo from "../LanternLogo";
-import { platform as platformCaps, type PlatformId } from "../../services/platform";
+import { platform as platformCaps, platformLabel } from "../../services/platform";
 import { useUpdater } from "../../hooks/useUpdater";
 import Button from "../ui/Button";
-import { SETTINGS_ROW, ROW_CONTROL_WIDTH } from "./types";
+import { SETTINGS_ROW } from "./types";
 
 const CURRENT_REPOSITORY_URL = "https://github.com/KlaraGraff/lantern";
 const CURRENT_RELEASES_URL = `${CURRENT_REPOSITORY_URL}/releases`;
@@ -40,27 +39,6 @@ interface BuildInfo {
   bundle_identifier: string;
   repository: string;
   upstream_repository: string;
-}
-
-const OS_NAMES: Partial<Record<PlatformId, string>> = {
-  macos: "macOS",
-  windows: "Windows",
-  linux: "Linux",
-  ios: "iOS",
-  android: "Android",
-};
-
-// Informational only. Read from the OS plugin rather than the UA string, which
-// says "Macintosh" on iPadOS and carries no architecture at all in a webview.
-function platformLabel(): string {
-  const os = OS_NAMES[platformCaps.id];
-  if (!os) return "";
-  try {
-    return `${os} · ${arch()}`;
-  } catch {
-    // Not under Tauri; the OS name came from the UA fallback.
-    return os;
-  }
 }
 
 export default function AboutSettings() {
@@ -191,7 +169,7 @@ export default function AboutSettings() {
           <Button
             variant={updateAction === "check" ? "secondary" : "primary"}
             size="sm"
-            className={`${ROW_CONTROL_WIDTH} justify-center gap-1.5`}
+            className="shrink-0 justify-center gap-1.5"
             disabled={updateBusy}
             onClick={() => {
               if (updateAction === "restart") void install();

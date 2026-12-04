@@ -152,17 +152,18 @@ function useUpdateToastToast() {
     <button
       type="button"
       onClick={() => void (staged ? install() : download())}
-      className="h-7 shrink-0 rounded-full bg-accent px-2.5 text-caption font-medium text-white"
+      className="h-7 shrink-0 rounded-full bg-accent px-2.5 text-caption font-medium text-on-accent"
     >
       {staged ? t("update.toast.restartNow") : t("update.toast.update")}
     </button>
   );
 
-  // `notes` is the `notes` field of `latest.json`. It is bilingual, so only the
-  // block matching the interface language is rendered; a release published
-  // before the notes pipeline existed has nothing usable in there and falls
-  // through to the bare one-line prompt below.
-  const notes = extractLocaleNotes(state.notes, i18n.language);
+  // `notes` is the `notes` field of `latest.json`. It is bilingual and covers
+  // every platform, so only the block matching the interface language, and in
+  // it only the all-platforms part plus this platform's own, is rendered; a
+  // release published before the notes pipeline existed has nothing usable in
+  // there and falls through to the bare one-line prompt below.
+  const notes = extractLocaleNotes(state.notes, i18n.language, platform.id);
 
   if (!notes) {
     return (

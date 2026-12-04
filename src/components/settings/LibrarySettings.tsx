@@ -20,18 +20,12 @@ export default function LibrarySettings(props: SettingsProps) {
 
   return (
     <div>
-      <div className="mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
-        {t("settings.library.sourcesGroupHeader")}
-      </div>
-      <div className="settings-divider h-px bg-border-light" />
+      <h3 className="mb-1 text-callout font-semibold text-text-primary">{t("settings.library.sourcesGroupHeader")}</h3>
       <BookSourcesSettings {...props} />
 
-      {platform.hasFolderSync && (
+      {platform.syncMethod === "icloud" && (
         <>
-          <div className="mt-8 mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
-            {t("settings.library.syncGroupHeader")}
-          </div>
-          <div className="settings-divider h-px bg-border-light" />
+          <h3 className="mt-8 mb-1 text-callout font-semibold text-text-primary">{t("settings.library.syncGroupHeader")}</h3>
           <LibrarySyncSettings {...props} />
         </>
       )}
@@ -54,10 +48,7 @@ export default function LibrarySettings(props: SettingsProps) {
           chooser and a folder the user owns. */}
       {platform.hasFileReveal && (
         <>
-          <div className="mt-8 mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
-            {t("settings.library.backupGroupHeader")}
-          </div>
-          <div className="settings-divider h-px bg-border-light" />
+          <h3 className="mt-8 mb-1 text-callout font-semibold text-text-primary">{t("settings.library.backupGroupHeader")}</h3>
           <LibraryBackupSection />
         </>
       )}

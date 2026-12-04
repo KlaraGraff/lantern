@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, type ReactNode } from "react";
 import { motionEasing, prefersReducedMotion } from "./motion";
 import SlidingIndicator from "./ui/SlidingIndicator";
+import Segmented from "./ui/Segmented";
 import { PresenceLayer, usePresence } from "./presence";
 import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
@@ -332,7 +333,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
     invoke<{ enabled: boolean }[]>("ai_list_profiles")
       .then((profiles) => { if (live) setModelsReady(profiles.some((profile) => profile.enabled)); })
       .catch(() => {});
-    if (platform.hasFolderSync) {
+    if (platform.syncMethod === "icloud") {
       invoke<{ sync_enabled: boolean }>("sync_status")
         .then((status) => { if (live) setSyncOn(status.sync_enabled); })
         .catch(() => {});
@@ -375,41 +376,27 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
   /** Inside 高级, on one of its rows (not the list itself). */
   const inListPane = currentHome?.layout === "list" && currentSection !== "advanced";
 
+  // A home's panes are tabs, and tabs are a segmented control (S1/S5): tone
+  // alone marks the one on screen, the same as every other single choice.
+  const paneKey = (pane: SettingsPane) => `${pane.section}:${pane.view ?? ""}`;
   const paneTabs = currentHome?.layout === "tabs" && currentHome.panes.length > 1 ? (
-    <div role="tablist" className="relative mb-4 flex min-w-0 gap-1 border-b border-border-light">
-      <SlidingIndicator
-        activeSelector='[aria-selected="true"]'
-        watch={currentPane}
-        className="after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent"
-      />
-      {currentHome.panes.map((pane) => {
-        const Icon = pane.icon;
-        const selected = pane === currentPane;
-        return (
-          <button
-            key={`${pane.section}:${pane.view ?? ""}`}
-            type="button"
-            role="tab"
-            aria-selected={selected}
-            data-haptic="light"
-            onClick={() => requestPane(pane)}
-            className={`relative flex h-10 touch:h-11 min-w-0 items-center gap-1.5 border-b-2 border-transparent px-3 text-caption touch:text-callout font-medium ${
-              selected
-                ? "text-accent-text"
-                : "text-text-muted hover:text-text-primary"
-            }`}
-          >
-            <Icon size={14} className="shrink-0" />
-            <span className="truncate">{t(pane.labelKey)}</span>
-          </button>
-        );
-      })}
-    </div>
+    <Segmented
+      label={t(currentHome.labelKey)}
+      fill={isNarrow}
+      className={isNarrow ? "mb-1" : "mb-4"}
+      value={currentPane ? paneKey(currentPane) : ""}
+      onChange={(key) => {
+        const pane = currentHome.panes.find((candidate) => paneKey(candidate) === key);
+        if (pane) requestPane(pane);
+      }}
+      options={currentHome.panes.map((pane) => ({ value: paneKey(pane), label: t(pane.labelKey) }))}
+    />
   ) : null;
 
   const advancedHome = homes.find((home) => home.id === "advanced");
   const advancedList = advancedHome ? (
-    <div className={`${ROOT_CARD_CLASS} mt-3`}>
+    // A group block like every other pane's rows (S4), not a white outlined card.
+    <div className="mt-3 overflow-hidden rounded-xl bg-bg-muted px-1">
       {advancedHome.panes.map((pane) => {
         const Icon = pane.icon;
         return (
@@ -419,7 +406,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
             onClick={() => requestPane(pane)}
             data-haptic="light"
             data-press="none"
-            className="flex w-full cursor-pointer items-center gap-3 border-b border-border-light px-3 py-2.5 text-left last:border-b-0 hover:bg-bg-input active:bg-bg-input touch:py-3"
+            className="flex w-full cursor-pointer items-center gap-3 rounded-lg border-b border-border-light px-3 py-2.5 text-left last:border-b-0 hover:bg-bg-input active:bg-bg-input touch:py-3"
           >
             <Icon className="size-4 shrink-0 text-text-muted touch:size-[18px]" />
             <span className="min-w-0 flex-1">
@@ -464,6 +451,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
         <ReadingSettings
           {...settingsProps}
           initialView={activeView}
+          onConfigureAi={() => requestPane({ section: "services", view: "models" })}
           onPassiveVocabPreviewChange={setPassiveVocabPreview}
           onSubPageChange={setSubPageBack}
         />
@@ -475,6 +463,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
           onDirtyChange={setAiDirty}
           onSaveRef={(fn) => { aiSaveRef.current = fn; }}
           initialView={activeView}
+          onSubPageChange={setSubPageBack}
         />
       );
       case "autoAnalysis": return <AutoAnalysisSettings />;
@@ -648,7 +637,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                 </div>
               ) : (
                 <div className="px-4">
-                  {paneTabs && <div className="pt-2">{paneTabs}</div>}
+                  {paneTabs && <div className="pt-3">{paneTabs}</div>}
                   {renderContent(activeSection)}
                 </div>
               )}
@@ -767,7 +756,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                 className="settings-pane flex-1 overflow-y-scroll px-6 pb-4"
                 style={{ scrollbarGutter: "stable" }}
               >
-                {/* Pane header — title + subtitle and a little room, no rule:
+                {/* Pane header — the title and a little room, no rule:
                     the grouped rows below set themselves apart. Suppressed for
                     About, which leads with its centered identity card. A row of
                     高级 is titled with its own name and a way back to the list;
@@ -784,12 +773,10 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                         {t(currentHome.labelKey)}
                       </button>
                     )}
+                    {/* No subtitle: the sidebar already says it (S5). */}
                     <h3 className="text-title font-semibold text-text-primary">
                       {inListPane && currentPane ? t(currentPane.labelKey) : t(currentHome.labelKey)}
                     </h3>
-                    <p className="text-body text-text-muted">
-                      {inListPane && currentPane?.subtitleKey ? t(currentPane.subtitleKey) : t(currentHome.subtitleKey)}
-                    </p>
                     <div className={paneTabs ? "mt-2" : "mt-1"} />
                   </div>
                 )}

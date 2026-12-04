@@ -89,10 +89,39 @@ palette "$BOOK"; sleep 5; shot "macos-11-reader"
 keys 'keystroke "=" using command down'; keys 'keystroke "=" using command down'; sleep 2; shot "macos-11-reader-zoom125"
 keys 'keystroke "0" using command down'; keys 'keystroke "-" using command down'; keys 'keystroke "-" using command down'; sleep 2; shot "macos-11-reader-zoom80"
 keys 'keystroke "0" using command down'; sleep 1
-keys 'key code 53'; sleep 1
+# The reader leaves on a second Esc within a moment of the first (one alone
+# only shows the hint), so a single press stayed in the book and every shot
+# after this one was of the reader.
+keys 'key code 53'; sleep 0.3; keys 'key code 53'; sleep 1.5
 # The seed leaves words due (and asserts it), so this opens the review board
 # with cards on it, not an empty one.
 palette "Start review"; sleep 2; shot "macos-10-review"
+
+# Settings in a real WKWebView, in the system's own fonts: a few panes, for the
+# hint lines and the grouped rows (the hint widths are measured on Windows and
+# in the Linux harness; here they are looked at).
+# Settings is a modal dialog (an AXApplicationDialog to System Events); with
+# the palette closed, none on screen means the pane never opened and the shot
+# is of whatever was behind it. Only a successful query that finds none
+# fails: without Accessibility access the query errors and is reported, not
+# counted, since the screenshot still shows what happened.
+settings_open() {
+  local subroles
+  if ! subroles=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $PID) to get subrole of every UI element of entire contents of front window" 2>&1); then
+    echo "e2e: note: could not ask Accessibility whether settings opened ($subroles)"
+    return 0
+  fi
+  case "$subroles" in
+    *AXApplicationDialog*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+for pane in General Reading Learning "Automatic analysis"; do
+  palette "Open settings › $pane"; sleep 1.5
+  settings_open || fail "settings › $pane did not open (no dialog on screen)"
+  shot "macos-20-settings-$(echo "$pane" | tr ' ' '-')"
+  keys 'key code 53'; sleep 1
+done
 
 # The app must still be there at the end: a crash mid-run leaves later shots
 # of whatever was behind it.

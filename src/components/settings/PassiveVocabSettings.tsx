@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronRight, Minus, PanelRightOpen, Plus } from "lucide-react";
+import Row, { SettingsGroup, SettingsSubPageHeader } from "./SettingsRow";
+import { PanelRightOpen } from "lucide-react";
 import Toggle from "../ui/Toggle";
+import Stepper from "../ui/Stepper";
 import { nextRadioIndex } from "../ui/radio-group";
 import {
   PASSIVE_VOCAB_MAX_LIMIT,
@@ -146,73 +148,50 @@ export default function PassiveVocabSettings({
 
   return (
     <div className="w-full min-w-0 pb-8">
-      <nav aria-label={t("settings.passiveVocab.breadcrumb")} className="flex items-center gap-0.5 text-caption text-text-muted">
-        <span>{t("settings.title")}</span>
-        <ChevronRight size={12} className="shrink-0 opacity-60" />
-        <button
-          type="button"
-          onClick={onBack}
-          title={t("settings.passiveVocab.back")}
-          className="rounded px-1 py-0.5 hover:bg-bg-input hover:text-text-primary"
-        >
-          {t("settings.reading.title")}
-        </button>
-        <ChevronRight size={12} className="shrink-0 opacity-60" />
-        <span className="text-text-secondary">{t("settings.passiveVocab.title")}</span>
-      </nav>
-
-      <h4 className="mt-2 text-subhead font-semibold text-text-primary tracking-[-0.2px]">{t("settings.passiveVocab.title")}</h4>
-      <p className="mt-1 text-caption leading-[18px] text-text-muted">{t("settings.passiveVocab.hint")}</p>
+      <SettingsSubPageHeader
+        backLabel={t("settings.reading.tabs.aids")}
+        title={t("settings.passiveVocab.title")}
+        onBack={onBack}
+      />
 
       {saveFailed && (
-        <p role="alert" className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-caption text-danger-text">
+        <p role="alert" className="mb-3 rounded-md bg-danger-bg px-3 py-2 text-caption text-danger-text">
           {t("settings.passiveVocab.saveFailed")}
         </p>
       )}
 
-      {/* Master switch */}
-      <div className="mt-4 overflow-hidden rounded-[var(--radius-field)] border border-border">
-        <div className="flex items-center gap-3 px-4 py-3.5">
-          <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-bg font-serif text-subhead font-semibold text-accent-text">
-            Aa
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.passiveVocab.masterTitle")}</p>
-            <p className="mt-0.5 text-caption text-text-muted">{formatPassiveVocabSummary(passive, (key, params) => t(key, params))}</p>
-          </div>
-          <Toggle
-            label={t("settings.passiveVocab.masterTitle")}
-            checked={passive.enabled}
-            onChange={(enabled) => update({ enabled })}
-          />
-        </div>
-        <p className="border-t border-border-light bg-bg-muted px-4 py-2.5 text-caption leading-[17px] text-text-muted">
-          {t("settings.passiveVocab.syncNote")}
-        </p>
-      </div>
+      <SettingsGroup footnote={t("settings.passiveVocab.hint")}>
+        <Row
+          title={t("settings.passiveVocab.masterTitle")}
+          hint={formatPassiveVocabSummary(passive, (key, params) => t(key, params))}
+          control={(
+            <Toggle
+              label={t("settings.passiveVocab.masterTitle")}
+              checked={passive.enabled}
+              onChange={(enabled) => update({ enabled })}
+            />
+          )}
+        />
+      </SettingsGroup>
 
       {passive.enabled ? (
         <>
           {/* Display style */}
-          <div className="mt-6">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-body font-medium text-text-primary">{t("settings.passiveVocab.style")}</p>
-                <p className="mt-0.5 text-caption leading-[17px] text-text-muted">{t("settings.passiveVocab.styleHint")}</p>
-              </div>
-              {onPreviewChange && !previewOpen && (
-                <button
-                  type="button"
-                  onClick={() => setPreviewOpen(true)}
-                  title={t("settings.passiveVocab.showPreview")}
-                  aria-label={t("settings.passiveVocab.showPreview")}
-                  className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary"
-                >
-                  <PanelRightOpen size={15} />
-                </button>
-              )}
-            </div>
-            <div role="radiogroup" aria-label={t("settings.passiveVocab.style")} className="mt-3 grid gap-3 sm:grid-cols-2">
+          <SettingsGroup
+            label={t("settings.passiveVocab.style")}
+            action={onPreviewChange && !previewOpen ? (
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(true)}
+                title={t("settings.passiveVocab.showPreview")}
+                aria-label={t("settings.passiveVocab.showPreview")}
+                className="flex size-7 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary"
+              >
+                <PanelRightOpen size={15} />
+              </button>
+            ) : undefined}
+          >
+            <div role="radiogroup" aria-label={t("settings.passiveVocab.style")} className="settings-row grid gap-2 p-2 sm:grid-cols-2">
               {STYLES.map((style) => {
                 const selected = passive.style === style;
                 return (
@@ -225,8 +204,8 @@ export default function PassiveVocabSettings({
                     tabIndex={selected ? 0 : -1}
                     onKeyDown={(event) => handleRadioKeys(event, STYLES, passive.style, (value) => update({ style: value }))}
                     onClick={() => update({ style })}
-                    className={`flex flex-col gap-3 rounded-[var(--radius-field)] border p-3 text-left transition-colors ${
-                      selected ? "border-accent bg-accent-bg/40" : "border-border hover:bg-bg-input"
+                    className={`flex flex-col gap-3 rounded-lg p-3 text-left transition-colors ${
+                      selected ? "bg-accent-bg" : "hover:bg-bg-input"
                     }`}
                   >
                     {style === "ruby" ? (
@@ -237,11 +216,11 @@ export default function PassiveVocabSettings({
                     <span className="flex items-start gap-2">
                       <span
                         aria-hidden="true"
-                        className={`mt-0.5 flex size-[14px] shrink-0 items-center justify-center rounded-full border ${
-                          selected ? "border-accent" : "border-border"
+                        className={`mt-0.5 flex size-[14px] shrink-0 items-center justify-center rounded-full ${
+                          selected ? "bg-accent" : "border border-border"
                         }`}
                       >
-                        {selected && <span className="size-[7px] rounded-full bg-accent" />}
+                        {selected && <span className="size-[6px] rounded-full bg-white" />}
                       </span>
                       <span className="min-w-0">
                         <span className="block text-body font-medium text-text-primary">
@@ -256,66 +235,38 @@ export default function PassiveVocabSettings({
                 );
               })}
             </div>
-          </div>
+          </SettingsGroup>
 
           {/* How many definitions one screen may carry */}
-          <div className="mt-6 border-t border-border-light pt-4">
-            <div className="flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-body font-medium text-text-primary">{t("settings.passiveVocab.limit")}</p>
-                <p className="mt-0.5 text-caption leading-[17px] text-text-muted">{t("settings.passiveVocab.limitHint")}</p>
-              </div>
-              {/* A count, not a density: the reader is choosing how many
-                  definitions they will actually see, so the control shows the
-                  number itself rather than three relative words. */}
-              <div className="flex shrink-0 items-center gap-1 rounded-lg bg-bg-input p-1">
-                <button
-                  type="button"
-                  onClick={() => update({ limit: passive.limit - 1 })}
-                  disabled={passive.limit <= PASSIVE_VOCAB_MIN_LIMIT}
-                  aria-label={t("settings.passiveVocab.limitFewer")}
-                  title={t("settings.passiveVocab.limitFewer")}
-                  className="flex size-[30px] items-center justify-center rounded-md text-text-secondary hover:bg-bg-surface hover:text-text-primary disabled:opacity-35 disabled:hover:bg-transparent"
-                >
-                  <Minus size={14} />
-                </button>
-                <span
-                  role="status"
-                  aria-label={t("settings.passiveVocab.limit")}
-                  className="min-w-[36px] text-center text-callout font-semibold text-text-primary tabular-nums"
-                >
-                  {passive.limit}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => update({ limit: passive.limit + 1 })}
-                  disabled={passive.limit >= PASSIVE_VOCAB_MAX_LIMIT}
-                  aria-label={t("settings.passiveVocab.limitMore")}
-                  title={t("settings.passiveVocab.limitMore")}
-                  className="flex size-[30px] items-center justify-center rounded-md text-text-secondary hover:bg-bg-surface hover:text-text-primary disabled:opacity-35 disabled:hover:bg-transparent"
-                >
-                  <Plus size={14} />
-                </button>
-              </div>
-            </div>
+          <SettingsGroup footnote={`${t("settings.passiveVocab.privacyTitle")} · ${t("settings.passiveVocab.privacyBody")}`}>
+            <Row
+              title={t("settings.passiveVocab.limit")}
+              hint={t("settings.passiveVocab.limitHint")}
+              control={(
+                // A count, not a density: the reader is choosing how many
+                // definitions they will actually see.
+                <Stepper
+                  label={t("settings.passiveVocab.limit")}
+                  min={PASSIVE_VOCAB_MIN_LIMIT}
+                  max={PASSIVE_VOCAB_MAX_LIMIT}
+                  value={passive.limit}
+                  onChange={(limit) => update({ limit })}
+                />
+              )}
+            >
             {/* The three stages, stated once. Without this the marker stage
                 looks like a bug the first time a definition turns into a dotted
                 line on its own. */}
-            <ul className="mt-3 grid gap-1.5 rounded-md bg-bg-input px-3 py-2.5">
+            <ul className="settings-row-extra grid gap-1 pb-2.5">
               <li className="text-caption leading-[17px] text-text-muted">{t("settings.passiveVocab.stageDefinition")}</li>
               <li className="text-caption leading-[17px] text-text-muted">{t("settings.passiveVocab.stageMarker")}</li>
               <li className="text-caption leading-[17px] text-text-muted">{t("settings.passiveVocab.stageNone")}</li>
             </ul>
-          </div>
-
-          {/* Privacy */}
-          <div className="mt-5 rounded-md bg-bg-input px-3 py-2.5">
-            <p className="text-caption font-medium text-text-secondary">{t("settings.passiveVocab.privacyTitle")}</p>
-            <p className="mt-0.5 text-caption leading-[17px] text-text-muted">{t("settings.passiveVocab.privacyBody")}</p>
-          </div>
+            </Row>
+          </SettingsGroup>
         </>
       ) : (
-        <p className="mt-4 text-caption leading-[17px] text-text-muted">{t("settings.passiveVocab.disabledHint")}</p>
+        <p className="settings-footnote">{t("settings.passiveVocab.disabledHint")}</p>
       )}
     </div>
   );

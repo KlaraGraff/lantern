@@ -1,0 +1,183 @@
+name: Release candidate
+
+# One button before a release: every real-window check, the iPhone simulator
+# smoke test and the sync tests against one commit, then one table on the run
+# page. maple reads the table and confirms; nothing here builds or publishes a
+# release (that is release.yml, from a pushed tag).
+#
+# Each row is an existing workflow called as-is (they all carry
+# `workflow_call`), so a check behaves here exactly as it does on a pull
+# request. Rows run in parallel and a failed row never cancels the others.
+#
+# Rows still to come, listed in the table as "not wired yet" so their absence
+# is visible rather than silent:
+#   - Android emulator: once the Android project exists (package 9).
+#   - Two-device sync interop: G4's nightly job.
+# The sync sample-compatibility tests (G1) land under `cargo test` and are
+# picked up by the `sync` row as soon as they exist.
+#
+# Caches: every called workflow keeps its own (rust-cache shared key
+# `e2e-debug`, npm, test assets — see warm-caches.yml); the `sync` row uses
+# rust-cache plus the cached apt packages, the same as ci.yaml's backend job.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backup-restore:
+    uses: ./.github/workflows/e2e-backup-restore.yml
+  dock-morph:
+    uses: ./.github/workflows/e2e-dock-morph.yml
+  images:
+    uses: ./.github/workflows/e2e-images.yml
+  pages:
+    uses: ./.github/workflows/e2e-pages.yml
+  pregloss:
+    uses: ./.github/workflows/e2e-pregloss.yml
+  weave:
+    uses: ./.github/workflows/e2e-weave.yml
+  window-chrome:
+    uses: ./.github/workflows/e2e-window-chrome.yml
+  updater-windows:
+    uses: ./.github/workflows/e2e-updater-windows.yml
+  ios-simulator:
+    uses: ./.github/workflows/e2e-ios-sim.yml
+
+  sync:
+    name: Sync tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install system dependencies (cached)
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.0
+        timeout-minutes: 5
+        with:
+          packages: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+          version: 1.0
+      # Every test with `sync` in its path: the sync engine's unit tests and,
+      # once G1 lands them, the sample-compatibility tests over
+      # tests/fixtures/sync-compat/. Then the large-log tests ci.yaml runs
+      # separately because they hold the sync locks for seconds.
+      - run: cargo test --all-features sync
+      - run: cargo test --all-features --lib large_log_ -- --ignored
+
+  # 「旧版读新版」: the previous release tag's sync reading code reads the
+  # samples the current code writes. G1 provides the script; until it exists
+  # this row says "not wired yet" instead of passing silently.
+  #   node scripts/check-old-reads-new.mjs <previous tag>
+  old-reads-new:
+    name: Previous release reads this commit's sync files
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      wired: ${{ steps.find.outputs.wired }}
+      previous: ${{ steps.find.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Find the script and the previous release tag
+        id: find
+        run: |
+          previous=$(git tag --list 'v*' --sort=-v:refname | grep -v -- - | head -1)
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          if [ -f scripts/check-old-reads-new.mjs ]; then echo "wired=true" >> "$GITHUB_OUTPUT"; else echo "wired=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.find.outputs.wired == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: steps.find.outputs.wired == 'true'
+        uses: dtolnay/rust-toolchain@stable
+      - if: steps.find.outputs.wired == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - if: steps.find.outputs.wired == 'true'
+        name: Install system dependencies (cached)
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.0
+        timeout-minutes: 5
+        with:
+          packages: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+          version: 1.0
+      - if: steps.find.outputs.wired == 'true'
+        run: node scripts/check-old-reads-new.mjs "${{ steps.find.outputs.previous }}"
+
+  summary:
+    name: Result table
+    needs:
+      - backup-restore
+      - dock-morph
+      - images
+      - pages
+      - pregloss
+      - weave
+      - window-chrome
+      - updater-windows
+      - ios-simulator
+      - sync
+      - old-reads-new
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write the table
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          node - <<'EOF'
+          const needs = JSON.parse(process.env.NEEDS);
+          const rows = [
+            ["backup-restore", "备份与恢复（真窗口）", "macOS, Windows"],
+            ["dock-morph", "答案卡「停靠」动画（真窗口）", "macOS, Windows"],
+            ["images", "封面和书内图片（真窗口）", "macOS, Windows"],
+            ["pages", "各页顶栏和标题栏（真窗口）", "macOS, Windows"],
+            ["pregloss", "英文书难词预注（真窗口）", "macOS, Windows"],
+            ["weave", "中文书里换英文词（真窗口）", "macOS, Windows"],
+            ["window-chrome", "红绿灯位置（真窗口）", "macOS"],
+            ["updater-windows", "自动更新（真窗口）", "Windows"],
+            ["ios-simulator", "iPhone 模拟器冒烟", "iOS"],
+            ["sync", "同步测试（含样本兼容）", "Linux"],
+          ];
+          const mark = { success: "✅ 通过", failure: "❌ 失败", cancelled: "⏹ 取消", skipped: "⏭ 跳过" };
+          // Until G1's script exists the job passes without checking anything;
+          // the table must not count that as a pass.
+          const old = needs["old-reads-new"];
+          const pending = ["| 安卓模拟器 | Android | ⏳ 未接入（安卓工程建好后加） |", "| 两台设备同步互通 | — | ⏳ 未接入（G4 每晚任务） |"];
+          if (old?.outputs?.wired === "true") {
+            rows.push(["old-reads-new", `旧版（${old.outputs.previous}）读新版同步文件`, "Linux"]);
+          } else if (old?.result === "success") {
+            pending.push("| 旧版读新版同步文件 | Linux | ⏳ 未接入（等 G1 的脚本） |");
+          } else {
+            rows.push(["old-reads-new", "旧版读新版同步文件", "Linux"]);
+          }
+          const lines = [
+            "## 发版候选检查",
+            "",
+            "| 检查 | 平台 | 结果 |",
+            "|---|---|---|",
+            ...rows.map(([id, name, os]) => `| ${name} | ${os} | ${mark[needs[id]?.result] ?? needs[id]?.result ?? "?"} |`),
+            ...pending,
+            "",
+          ];
+          const failed = rows.filter(([id]) => needs[id]?.result !== "success");
+          lines.push(failed.length ? `**${failed.length} 项未通过**，详情见 ${process.env.RUN_URL}` : "**全部通过。**", "");
+          require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n"));
+          console.log(lines.join("\n"));
+          if (failed.length) process.exit(1);
+          EOF

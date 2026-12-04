@@ -22,7 +22,11 @@
  * 系统浅色 + 应用深色下，`bg-white dark:bg-bg-surface` 这类写法停在白底上，深色
  * 文字变量压上去几乎读不出来（设置弹窗、Toast、首页提示条都中过）。这一行把
  * `dark:` 改判给 `.dark`，让工具类和变量走同一个开关。 */
-@custom-variant dark (&:where(.dark, .dark *));
+/* A subtree can wear its own sheet: the reader's shell carries `.scheme-light`
+ * or `.scheme-dark` after the book's paper. `dark:` answers to the nearest of
+ * them, so a light page inside a dark app is light to its utilities too. See
+ * docs/impls/color-scheme-scope.md. */
+@custom-variant dark (&:where(.dark, .dark *, .scheme-dark, .scheme-dark *):not(:where(.scheme-light, .scheme-light *)));
 
 /*
  * A button or capsule that gives a little under the pointer: 97% while held,
@@ -95,8 +99,14 @@
   --color-text-primary: #1f1b16;
   --color-text-body: #26211b;
   --color-text-secondary: #4a433a;
-  --color-text-muted: #7a7064;
+  --color-text-muted: #6c6358;
   --color-text-placeholder: #9a9084;
+
+  /* Emphasis weights, named so the dark sheet can set each one a step
+     lighter (see the dark scope below). These are Tailwind's own values. */
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
 
   --color-border: #e2dacb;
   --color-border-light: #efe8da;
@@ -113,6 +123,9 @@
   --color-accent: #b4561f;
   --color-accent-bg: #f6e5d6;
   --color-accent-text: #a04c19;
+  /* Text and icons on an accent fill. White on the light sheet's amber; on the
+     dark sheet's brighter amber white falls to 2.6:1, so it takes the ink. */
+  --color-on-accent: #ffffff;
 
   /* The violet family is data, not brand: word-frequency bands, mastery
      tiers, quoted passages in cards. Desaturated a step from the old brand
@@ -134,6 +147,8 @@
   --color-danger-bg: #fbeeeb;
   --color-danger-border: #efc3bc;
   --color-danger-text: #a8362b;
+  /* Text on a danger fill: white on the light sheet's red, the ink on the dark sheet's. */
+  --color-on-danger: #ffffff;
 
   /* Amber-gold. For things the reader should read before they scroll past —
      what an unattended job sends off this device — where red would claim
@@ -227,12 +242,17 @@
  * style, a `calc()` composed at runtime, the CSS the reader injects into the
  * book's iframe. A spacing variable that exists only when someone happened to
  * write the matching utility is a trap, and four declarations is a cheap
- * premium against it. */
+ * premium against it.
+ *
+ * `--native-safe-*` comes first when the shell sets it. Android's WebView
+ * draws edge to edge but reports every `env(safe-area-inset-*)` as 0, so the
+ * Android shell measures the system bars itself and writes them onto the root
+ * (`services/android-shell.ts`). Unset everywhere else, where `env()` answers. */
 @theme static {
-  --spacing-safe-top: env(safe-area-inset-top, 0px);
-  --spacing-safe-right: env(safe-area-inset-right, 0px);
-  --spacing-safe-bottom: env(safe-area-inset-bottom, 0px);
-  --spacing-safe-left: env(safe-area-inset-left, 0px);
+  --spacing-safe-top: var(--native-safe-top, env(safe-area-inset-top, 0px));
+  --spacing-safe-right: var(--native-safe-right, env(safe-area-inset-right, 0px));
+  --spacing-safe-bottom: var(--native-safe-bottom, env(safe-area-inset-bottom, 0px));
+  --spacing-safe-left: var(--native-safe-left, env(safe-area-inset-left, 0px));
 
   /* Word-frequency bands, common to rare, plus the sixth bucket for words the
      table does not list at all. One ramp of the brand purple rather than six
@@ -369,7 +389,8 @@
   --glass-solid: var(--color-bg-surface);
 }
 
-.dark {
+.dark,
+.scheme-dark {
   --glass-tint: rgba(29, 26, 23, 0.22);
   --glass-edge: rgba(255, 245, 230, 0.16);
   --glass-rim: rgba(0, 0, 0, 0.4);
@@ -402,6 +423,18 @@
   }
 }
 
+/* Phones too slow for the blur (Android's low tier, `services/android-shell.ts`)
+ * get what reduced transparency gets: opaque paper, no backdrop filter. One
+ * root switch rather than a copy of every glass rule; the page colour is read
+ * where each surface sits, so a dark reader scope stays dark. */
+:root[data-glass="solid"] :is(.glass-bar, .toolbar-group, .toolbar-search, .surface-menu, .surface-palette) {
+  background-color: var(--color-bg-surface);
+}
+:root[data-glass="solid"] * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
 /* ══════════════════════════════════════════════════════════════════════
  * Shared surfaces and controls (desktop macOS-26 look, same shapes on Windows)
  *
@@ -428,7 +461,8 @@
   --panel-shadow: 0 18px 44px -16px rgba(60, 45, 20, 0.4);
 }
 
-.dark {
+.dark,
+.scheme-dark {
   --menu-tint: rgba(38, 34, 30, 0.84);
   --toolbar-shadow: 0 4px 14px -8px rgba(0, 0, 0, 0.6);
   --menu-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.6);
@@ -556,7 +590,17 @@
   .segmented > button[aria-pressed="true"],
   .segmented > button[aria-selected="true"] {
     color: var(--color-text-primary);
-    font-weight: 500;
+    font-weight: var(--font-weight-semibold);
+  }
+  /* Full row width, options sharing it evenly: a stacked settings row. */
+  .segmented.segmented-fill {
+    display: flex;
+    width: 100%;
+  }
+  .segmented.segmented-fill > button {
+    flex: 1 1 0;
+    justify-content: center;
+    padding: 0 4px;
   }
   /* The raised chip under the chosen option: one element that slides between
      options (`ui/SlidingIndicator`) instead of a background on each. */
@@ -625,14 +669,183 @@
 }
 /* Dark: a block sits a step lighter than the pane, as System Settings' do,
    rather than sinking into it, and the fields on it a step lighter again. */
-.dark .settings-pane {
-  --settings-group-bg: #262220;
+.settings-pane {
+  @variant dark {
+    --settings-group-bg: #262220;
+  }
 }
-.dark .settings-pane .settings-row {
-  --color-bg-input: #36302b;
+.settings-pane .settings-row {
+  @variant dark {
+    --color-bg-input: #36302b;
+  }
 }
 .settings-pane .settings-divider {
   display: none;
+}
+
+/*
+ * The two-layer row (`SETTINGS_ROW` / `SettingsRow`, S2 in
+ * docs/impls/settings-redesign.md). Desktop only: below `md` the row stays the
+ * wrapping flex line its utilities draw. Title and control share the first
+ * layer; the hint spans the second and never wraps — a hint that does not fit
+ * is a copy bug, and the settings-hint check reports it.
+ */
+.settings-title {
+  font-size: var(--text-callout);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+  min-width: 0;
+}
+.settings-hint {
+  font-size: var(--text-caption);
+  line-height: 1.4;
+  color: var(--color-text-muted);
+  flex-basis: 100%;
+  min-width: 0;
+}
+/* Phone: the row is a wrapping flex line with a 10px gap; the hint belongs to
+   the line above it, not halfway to the next. */
+@media (max-width: 47.99rem) {
+  .settings-grid > .settings-hint {
+    margin-top: -6px;
+  }
+}
+/* Dark: the chosen option's chip a step lighter than the track it sits on,
+   not a step darker, inside the settings blocks. */
+.settings-pane .segmented > .segmented-indicator {
+  @variant dark {
+    background-color: #4a423b;
+  }
+}
+@media (min-width: 48rem) {
+  .settings-title {
+    font-size: var(--text-body);
+    font-weight: 400;
+  }
+  .settings-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .settings-grid > * {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+  .settings-grid > :first-child {
+    grid-column: 1;
+    justify-self: stretch;
+  }
+  .settings-grid > .settings-row-text {
+    display: contents;
+  }
+  .settings-grid > .settings-row-text > :first-child {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .settings-grid > .settings-row-text > :not(:first-child),
+  .settings-grid > .settings-hint,
+  .settings-grid > .settings-row-extra {
+    grid-row: auto;
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
+  .settings-grid > .settings-row-text > :nth-child(2),
+  .settings-grid > .settings-hint {
+    margin-top: -2px;
+    margin-bottom: 4px;
+  }
+  .settings-hint {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .settings-stack .settings-hint {
+    margin-top: 1px;
+  }
+}
+
+/* Words around a block of rows (S4): a small heading above, one footnote
+   line below. The rows between still join into one block by adjacency. */
+.settings-group-label {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 4px 6px;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.settings-group-label > h4 {
+  font-weight: var(--font-weight-medium);
+}
+.settings-group:first-child > .settings-group-label {
+  margin-top: 4px;
+}
+.settings-pane .settings-group-label + .settings-row {
+  margin-top: 0;
+}
+.settings-footnote {
+  margin: 6px 4px 0;
+  font-size: var(--text-caption);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+.settings-pane .settings-row + .settings-footnote {
+  margin-top: -4px;
+}
+.settings-footnote a,
+.settings-footnote button {
+  color: var(--color-text-secondary);
+}
+.settings-footnote a:hover,
+.settings-footnote button:hover {
+  color: var(--color-text-primary);
+}
+/* A row that is on screen but cannot be used yet (阅读辅助's AI rows with no
+   AI set up): the title steps down to the hint's colour, the switch greys. */
+.settings-row-unavailable .settings-title {
+  color: var(--color-text-muted);
+}
+
+/* A status line (S4): dot, one sentence, at most one button, on a tint. Only
+   for state and warnings. */
+.settings-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: var(--text-caption);
+  line-height: 1.45;
+  color: var(--color-text-primary);
+  background-color: var(--color-accent-bg);
+  --settings-notice-dot: var(--color-accent);
+}
+/* No color-mix (Safari 15): ok and warn sit on the field tint, the dot says which. */
+.settings-notice[data-tone="ok"] {
+  background-color: var(--color-bg-input);
+  --settings-notice-dot: var(--color-success);
+}
+.settings-notice[data-tone="warn"] {
+  background-color: var(--color-bg-input);
+  --settings-notice-dot: var(--color-warning);
+}
+.settings-notice[data-tone="danger"] {
+  background-color: var(--color-danger-bg);
+  --settings-notice-dot: var(--color-danger);
+}
+.settings-notice[data-tone="neutral"] {
+  background-color: var(--color-bg-input);
+  --settings-notice-dot: var(--color-text-muted);
+}
+.settings-notice-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 9999px;
+  background-color: var(--settings-notice-dot);
 }
 
 /* Text-field rings, light sheet; the dark values are in `.dark` below, and
@@ -644,7 +857,8 @@
   --field-halo-focus: rgba(180, 86, 31, 0.1);
 }
 
-.dark {
+.dark,
+.scheme-dark {
   --color-band-1: #332c4a;
   --color-band-2: #443a66;
   --color-band-3: #584a85;
@@ -668,7 +882,7 @@
   --color-text-primary: #f1ebe0;
   --color-text-body: #e6dfd2;
   --color-text-secondary: #cfc6b8;
-  --color-text-muted: #9a8f80;
+  --color-text-muted: #a79d8e;
   --color-text-placeholder: #857a6c;
 
   --color-border: #2e2823;
@@ -680,6 +894,7 @@
   --color-accent: #e08a4e;
   --color-accent-bg: #3a2718;
   --color-accent-text: #efa068;
+  --color-on-accent: #151311;
 
   --color-deep-purple: #8b6fd6;
   --color-purple: #a78bfa;
@@ -697,10 +912,11 @@
   --color-success-text: #7cc892;
 
   --color-danger: #e25b4c;
-  --color-danger-hover: #c94a3c;
+  --color-danger-hover: #ec6e60; /* lighter, not darker: the ink on it needs AA */
   --color-danger-bg: #3a1c19;
   --color-danger-border: #7a2e27;
   --color-danger-text: #f08a7c;
+  --color-on-danger: #151311;
 
   --color-warning: #e0a75a;
 
@@ -729,6 +945,91 @@
   --field-ring-hover: rgba(255, 240, 220, 0.14);
   --field-ring-focus: rgba(255, 240, 220, 0.26);
   --field-halo-focus: rgba(224, 138, 78, 0.12);
+}
+
+/* The light sheet again, for a subtree inside a dark app: the reader's shell
+   when the book's paper is light. Every variable a dark scope above sets is
+   here at its light value; `scripts/check-color-scheme.mjs` (in `npm run
+   lint`) keeps the two in step, and `--print` writes this list. Values that
+   are computed from another variable (`--glass-solid`) are declared in both
+   scopes, because a `var()` in `:root` is resolved once, at the root. See
+   docs/impls/color-scheme-scope.md. */
+.scheme-light {
+  --glass-tint: rgba(253, 251, 247, 0.18);
+  --glass-edge: rgba(255, 255, 255, 0.7);
+  --glass-rim: rgba(60, 45, 20, 0.1);
+  --glass-shadow: 0px 8px 24px -10px rgba(60, 45, 20, 0.3);
+  --menu-tint: rgba(253, 251, 247, 0.86);
+  --toolbar-shadow: 0 4px 14px -8px rgba(60, 45, 20, 0.3);
+  --menu-shadow: 0 14px 36px -12px rgba(60, 45, 20, 0.4);
+  --palette-shadow: 0 30px 70px -20px rgba(60, 45, 20, 0.5);
+  --panel-shadow: 0 18px 44px -16px rgba(60, 45, 20, 0.4);
+  --color-band-1: #e7dffa;
+  --color-band-2: #cfc0f3;
+  --color-band-3: #b49aec;
+  --color-band-4: #9470dd;
+  --color-band-5: #6f43c4;
+  --color-band-unlisted: #d6d6dc;
+  --color-mastery-new: #c4b5fd;
+  --color-mastery-learning: #8b5cf6;
+  --color-mastery-familiar: #6021c0;
+  --color-mastery-mastered: #2e1065;
+  --color-bg-page: #f5f1e8;
+  --color-bg-surface: #fdfbf7;
+  --color-bg-muted: #f3eee4;
+  --color-bg-input: #ede7db;
+  --color-text-primary: #1f1b16;
+  --color-text-body: #26211b;
+  --color-text-secondary: #4a433a;
+  --color-text-muted: #6c6358;
+  --color-text-placeholder: #9a9084;
+  --color-border: #e2dacb;
+  --color-border-light: #efe8da;
+  --color-progress-fill: #1f1b1640;
+  --color-progress-track: #1f1b1624;
+  --color-accent: #b4561f;
+  --color-accent-bg: #f6e5d6;
+  --color-accent-text: #a04c19;
+  --color-on-accent: #ffffff;
+  --color-deep-purple: #6d4fc2;
+  --color-purple: #8b6fd6;
+  --color-lavender: #b39fe6;
+  --color-soft-lilac: #d3c7f2;
+  --color-mist: #efeafa;
+  --color-dark: #1f1b16;
+  --color-success: #3b7d4f;
+  --color-success-text: #2f6b42;
+  --color-danger: #b33a2e;
+  --color-danger-hover: #962f25;
+  --color-danger-bg: #fbeeeb;
+  --color-danger-border: #efc3bc;
+  --color-danger-text: #a8362b;
+  /* Text on a danger fill: white on the light sheet's red, the ink on the dark sheet's. */
+  --color-on-danger: #ffffff;
+  --color-warning: #a2731c;
+  --color-link: #1f5fa8;
+  --color-link-light: #3b7bc7;
+  --color-overlay: rgba(31, 27, 22, 0.45);
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --field-ring: rgba(60, 45, 20, 0.1);
+  --field-ring-hover: rgba(60, 45, 20, 0.17);
+  --field-ring-focus: rgba(60, 45, 20, 0.3);
+  --field-halo-focus: rgba(180, 86, 31, 0.1);
+}
+
+:root,
+.scheme-light {
+  color-scheme: light;
+}
+.dark,
+.scheme-dark {
+  color-scheme: dark;
+}
+.scheme-light,
+.scheme-dark {
+  --glass-solid: var(--color-bg-surface);
 }
 
 /* Text fields: two soft rings instead of a 1px line.

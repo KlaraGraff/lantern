@@ -12,6 +12,11 @@ name: E2E auto-update (Windows)
 # (scripts/e2e-updater-config.mjs), and release.yml is not involved.
 on:
   workflow_dispatch:
+  # Called by release-candidate.yml (one row of its table) and by
+  # batch-verify.yml. Product code changes are covered by the batch run;
+  # a pull request runs this only when it changes the check itself or a
+  # high-risk path listed here (docs/guide/verification.md).
+  workflow_call:
   pull_request:
     paths:
       - .github/workflows/e2e-updater-windows.yml
@@ -20,6 +25,7 @@ on:
       - scripts/e2e-updater-config.mjs
       - scripts/e2e-windows-lib.mjs
       - src-tauri/src/commands/app_update.rs
+      - src-tauri/src/platform/update/**
       - src-tauri/capabilities/desktop.json
       - src-tauri/Cargo.toml
       - src/hooks/useUpdater.tsx
@@ -52,6 +58,7 @@ jobs:
           workspaces: src-tauri -> target
           # Shared with warm-caches.yml, which saves it on main for every PR.
           shared-key: e2e-debug
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Packaging the NSIS installer downloads NSIS and its Tauri plugin; pdfium
       # is fetched by build.rs. Both are restored from the cache instead.

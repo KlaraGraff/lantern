@@ -16,6 +16,8 @@ import {
   LayoutPanelTop,
   MousePointer2,
   Keyboard,
+  Type,
+  Lightbulb,
   type LucideIcon,
 } from "lucide-react";
 import type { SettingsSection, SettingsView } from "../settings-destination";
@@ -89,8 +91,13 @@ export const SETTINGS_HOMES: readonly SettingsHome[] = [
     tile: "#B4572A",
     labelKey: "settings.reading.title",
     subtitleKey: "settings.reading.subtitle",
-    layout: "single",
-    panes: [{ section: "reading", labelKey: "settings.reading.title", icon: BookOpen }],
+    layout: "tabs",
+    // Split in three on 12-03 (S5: one page was 31 rows, three and a half screens).
+    panes: [
+      { section: "reading", view: "typography", labelKey: "settings.reading.tabs.typography", icon: Type },
+      { section: "reading", view: "paging", labelKey: "settings.reading.tabs.paging", icon: BookOpen },
+      { section: "reading", view: "aids", labelKey: "settings.reading.tabs.aids", icon: Lightbulb },
+    ],
     skeletonWidth: 40,
   },
   {
@@ -126,12 +133,12 @@ export const SETTINGS_HOMES: readonly SettingsHome[] = [
     id: "library",
     icon: Library,
     tile: "#3E5468",
-    labelKey: platform.hasFolderSync ? "settings.library.title" : "settings.library.titleNoSync",
-    subtitleKey: platform.hasFolderSync ? "settings.library.subtitle" : "settings.library.subtitleNoSync",
+    labelKey: platform.syncMethod === "icloud" ? "settings.library.title" : "settings.library.titleNoSync",
+    subtitleKey: platform.syncMethod === "icloud" ? "settings.library.subtitle" : "settings.library.subtitleNoSync",
     layout: "single",
     panes: [{
       section: "library",
-      labelKey: platform.hasFolderSync ? "settings.library.title" : "settings.library.titleNoSync",
+      labelKey: platform.syncMethod === "icloud" ? "settings.library.title" : "settings.library.titleNoSync",
       icon: Library,
     }],
     skeletonWidth: 66,
@@ -216,6 +223,7 @@ export const SETTINGS_HOME_GROUPS: readonly (readonly SettingsHomeId[])[] = [
 
 /** The view a section opens on when a link names the section alone. */
 const DEFAULT_VIEW: Partial<Record<SettingsSection, SettingsView>> = {
+  reading: "typography",
   tools: "interaction",
   services: "models",
 };
@@ -224,8 +232,17 @@ export function defaultViewOf(section: SettingsSection): SettingsView | undefine
   return DEFAULT_VIEW[section];
 }
 
+/**
+ * A sub-page shows under the tab it opens from: 生词辅助's page is reached from
+ * 阅读辅助, so that tab stays lit while it is open.
+ */
+const PARENT_VIEW: Partial<Record<SettingsView, SettingsView>> = {
+  passiveVocab: "aids",
+};
+
 function samePane(pane: SettingsPane, section: SettingsSection, view: SettingsView | undefined): boolean {
-  return pane.section === section && (pane.view ?? undefined) === (view ?? defaultViewOf(section));
+  const shown = view ? PARENT_VIEW[view] ?? view : defaultViewOf(section);
+  return pane.section === section && (pane.view ?? undefined) === shown;
 }
 
 /**
@@ -298,8 +315,8 @@ export const SETTINGS_SECTIONS: Record<SettingsSection, SettingsSectionMeta> = {
   autoAnalysis: { icon: Sparkles, labelKey: "settings.autoAnalysis.title", subtitleKey: "settings.autoAnalysis.subtitle" },
   library: {
     icon: Library,
-    labelKey: platform.hasFolderSync ? "settings.library.title" : "settings.library.titleNoSync",
-    subtitleKey: platform.hasFolderSync ? "settings.library.subtitle" : "settings.library.subtitleNoSync",
+    labelKey: platform.syncMethod === "icloud" ? "settings.library.title" : "settings.library.titleNoSync",
+    subtitleKey: platform.syncMethod === "icloud" ? "settings.library.subtitle" : "settings.library.subtitleNoSync",
   },
   advanced: { icon: SlidersHorizontal, labelKey: "settings.advanced.title", subtitleKey: "settings.advanced.subtitle" },
   mcp: { icon: Terminal, labelKey: "settings.mcp.title", subtitleKey: "settings.mcp.subtitle" },

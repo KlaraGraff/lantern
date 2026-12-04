@@ -25,6 +25,7 @@ use crate::commands::ai::ChatMessage;
 use crate::commands::pregloss::{
     chunk_section, chunks_in_window, clean, parse_level, strip_code_fence, PreglossChunk,
 };
+use crate::commands::weave_select::{visible_for, VisibleWeave};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::secrets::Secrets;
@@ -341,9 +342,11 @@ fn vocab_hint(conn: &Connection) -> AppResult<Vec<String>> {
         .collect())
 }
 
-/// Generates and caches weave candidates for one section of a Chinese book.
+/// Generates and caches weave candidates for one section of a Chinese book,
+/// then returns what to draw there (what `weave_visible` would return next),
+/// so the reader does not read the section again after asking for it.
 /// Refuses to spend anything unless the job is switched on; a section that
-/// is not mostly Hanzi costs nothing and returns 0.
+/// is not mostly Hanzi costs nothing.
 #[tauri::command]
 pub async fn weave_section<R: Runtime>(
     app: AppHandle<R>,
@@ -353,7 +356,7 @@ pub async fn weave_section<R: Runtime>(
     section_index: i64,
     from_char: Option<i64>,
     to_char: Option<i64>,
-) -> AppResult<usize> {
+) -> AppResult<Vec<VisibleWeave>> {
     let hint = {
         let conn = db.reader();
         if !crate::commands::auto_analysis::is_enabled(&conn, JOB_ID) {
@@ -363,14 +366,14 @@ pub async fn weave_section<R: Runtime>(
     };
     let source = match resolve_readable_source(&db, &book_id)? {
         BookSource::Ready(source) => source,
-        _ => return Ok(0),
+        _ => return visible_for(&db, &book_id, section_index),
     };
     let sections: Vec<SectionText> = extract_source_text(&db, &book_id, &source)?;
     let Some(section) = sections
         .iter()
         .find(|section| section.section_index == section_index)
     else {
-        return Ok(0);
+        return visible_for(&db, &book_id, section_index);
     };
     let chunks = chunks_in_window(
         chunk_section(&section.blocks, CHUNK_TOKEN_BUDGET),
@@ -378,7 +381,7 @@ pub async fn weave_section<R: Runtime>(
         to_char,
     );
     if !mostly_han(&chunks) {
-        return Ok(0);
+        return visible_for(&db, &book_id, section_index);
     }
     let db_ref: &Db = &db;
     let secrets_ref: &Secrets = &secrets;
@@ -413,7 +416,8 @@ pub async fn weave_section<R: Runtime>(
             }
         },
     )
-    .await
+    .await?;
+    visible_for(db_ref, &book_id, section_index)
 }
 
 #[cfg(test)]
@@ -537,9 +541,15 @@ mod tests {
         assert_eq!(calls.get(), 2);
     }
 
+    /// On by default since 2026-12-03, off once switched off.
     #[test]
-    fn the_job_is_off_until_switched_on() {
+    fn the_job_is_on_until_switched_off() {
         let (_dir, db) = setup();
+        assert!(crate::commands::auto_analysis::is_enabled(
+            &db.reader(),
+            JOB_ID
+        ));
+        crate::commands::auto_analysis::set_enabled_inner(&db, JOB_ID, false).unwrap();
         assert!(!crate::commands::auto_analysis::is_enabled(
             &db.reader(),
             JOB_ID
@@ -728,8 +738,8 @@ mod tests {
                 params![profile_id, label, env("LANTERN_E2E_AI_URL"), model],
             )
             .unwrap();
+            crate::commands::e2e_seed::skip_first_run_cards(&conn);
             for (key, value) in [
-                ("onboarding_state", "done"),
                 ("auto_analysis_enabled_weave", "true"),
                 ("ai_background_profile_id", profile_id),
             ] {

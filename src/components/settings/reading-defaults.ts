@@ -102,8 +102,8 @@ export function buildReadingDefaultSettings(
     // has always simply been on; that is what the reset restores them to.
     auto_save: "true",
     skip_front_matter: "true",
-    // A third app-level behavior toggle that rode in on the same pane. The
-    // current reader setup keeps the first-open card off by default.
-    book_open_card_enabled: "false",
+    // A third app-level behavior toggle that rode in on the same pane. On by
+    // default since 2026-12-03, with the other reading aids.
+    book_open_card_enabled: "true",
   };
 }

@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react";
 import { presencePortal } from "../presence";
+import { schemeScopeOf, type SchemeScope } from "../color-scheme-scope";
 import { Check } from "lucide-react";
 
 export interface OptionMenuItem {
@@ -27,6 +28,11 @@ interface OptionMenuProps {
   value: string;
   onSelect: (value: string) => void;
   onClose: () => void;
+  /**
+   * The narrowest the menu may be. A menu wider than its trigger (options with
+   * a one-line description under a 180px field) keeps the trigger's right edge.
+   */
+  minWidth?: number;
 }
 
 const MENU_GAP = 4;
@@ -39,40 +45,16 @@ const GROUP_HEIGHT = 24;
 // `.surface-menu` pads its items 6px on every side.
 const MENU_PADDING = 6;
 const VIEWPORT_MARGIN = 8;
-const PORTALED_THEME_VARS = [
-  "--color-bg-page",
-  "--color-bg-surface",
-  "--color-bg-muted",
-  "--color-bg-input",
-  "--color-text-primary",
-  "--color-text-body",
-  "--color-text-secondary",
-  "--color-text-muted",
-  "--color-text-placeholder",
-  "--color-border",
-  "--color-border-light",
-  "--color-accent",
-  "--color-accent-text",
-  "--color-accent-bg",
-] as const;
-
-function inheritedThemeVars(element: Element): CSSProperties {
-  const computed = getComputedStyle(element);
-  return PORTALED_THEME_VARS.reduce<CSSProperties>((style, name) => {
-    const value = computed.getPropertyValue(name).trim();
-    if (value) Object.assign(style, { [name]: value });
-    return style;
-  }, {});
-}
-
 /**
  * The dropdown half of `Select` and `ComboField`, portaled to `<body>` so it
  * can't be clipped by an overflow container (settings modal scroll area,
  * accordion animations) and positioned by hand for the same reason.
  */
-export default function OptionMenu({ anchorRef, items, value, onSelect, onClose }: OptionMenuProps) {
+export default function OptionMenu({ anchorRef, items, value, onSelect, onClose, minWidth = 0 }: OptionMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuStyle, setMenuStyle] = useState<CSSProperties>();
+  // The trigger's colour scheme, class and colours together (see color-scheme-scope.ts).
+  const [scope, setScope] = useState<SchemeScope>({ className: "", style: {} });
   const groupCount = new Set(items.map((item) => item.group).filter(Boolean)).size;
   // Summed per item rather than multiplied by one constant: rows are not all the
   // same height once any of them carries a description.
@@ -128,19 +110,25 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose 
     const spaceBelow = window.innerHeight - rect.bottom - MENU_GAP - VIEWPORT_MARGIN;
     const spaceAbove = rect.top - MENU_GAP - VIEWPORT_MARGIN;
     const openUp = menuHeight > spaceBelow && spaceAbove > spaceBelow;
+    const width = Math.min(Math.max(rect.width, minWidth), window.innerWidth - VIEWPORT_MARGIN * 2);
+    const left = width > rect.width
+      ? Math.max(VIEWPORT_MARGIN, Math.min(rect.right - width, window.innerWidth - VIEWPORT_MARGIN - width))
+      : rect.left;
+    const anchorScope = schemeScopeOf(anchor);
+    setScope(anchorScope);
     setMenuStyle({
-      ...inheritedThemeVars(anchor),
-      left: rect.left,
-      width: rect.width,
+      ...anchorScope.style,
+      left,
+      width,
       maxHeight: Math.min(menuHeight, openUp ? spaceAbove : spaceBelow),
       // Unfolds from the edge nearest the trigger, so a menu that opened
       // upward grows up out of the field rather than down into it.
-      transformOrigin: openUp ? "left bottom" : "left top",
+      transformOrigin: `${width > rect.width ? "right" : "left"} ${openUp ? "bottom" : "top"}`,
       ...(openUp
         ? { bottom: window.innerHeight - rect.top + MENU_GAP }
         : { top: rect.bottom + MENU_GAP }),
     });
-  }, [anchorRef, groupCount, itemsHeight]);
+  }, [anchorRef, groupCount, itemsHeight, minWidth]);
 
   if (!menuStyle) return null;
 
@@ -156,7 +144,7 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose 
       // sends after it. Stopping only the later event would leave the ancestor's
       // listener seeing the pointerdown first and closing before this fires.
       onPointerDown={(event) => event.stopPropagation()}
-      className="motion-pop fixed z-[70] surface-menu overflow-y-auto"
+      className={`motion-pop fixed z-[70] surface-menu overflow-y-auto ${scope.className}`}
     >
       {items.map((item, index) => {
         const isActive = item.value === value;

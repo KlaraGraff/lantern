@@ -42,7 +42,7 @@ test("where every old page went", () => {
   const panes = Object.fromEntries(SETTINGS_HOMES.map((home) => [home.id, home.panes.map(paneKey)]));
   assert.deepEqual(panes, {
     general: ["general"],
-    reading: ["reading"],
+    reading: ["reading/typography", "reading/paging", "reading/aids"],
     learning: ["learning", "tools/interaction"],
     ai: ["services/models", "services/speech", "personal"],
     library: ["library"],
@@ -63,7 +63,7 @@ test("where every old page went", () => {
 test("nothing was removed: every page and view that had a home still has one", () => {
   const placed = new Set(SETTINGS_HOMES.flatMap((home) => home.panes.map(paneKey)));
   for (const page of [
-    "general", "personal", "reading", "learning", "autoAnalysis", "library", "mcp", "about",
+    "general", "personal", "reading/typography", "learning", "autoAnalysis", "library", "mcp", "about",
     "services/models", "services/embedding", "services/speech", "services/ocr",
     "tools/interaction", "tools/cards", "tools/menu", "tools/bindings", "tools/markers",
   ]) {
@@ -79,6 +79,10 @@ test("old deep links land in the right home", () => {
   assert.equal(homeOf("personal").id, "ai");
   assert.equal(homeOf("autoAnalysis").id, "advanced");
   assert.equal(homeOf("reading", "passiveVocab").id, "reading");
+  assert.equal(homeOf("reading").id, "reading");
+  // 阅读 opens on 排版; 生词辅助's sub-page keeps 阅读辅助 lit.
+  assert.equal(paneOf("reading")?.view, "typography");
+  assert.equal(paneOf("reading", "passiveVocab")?.view, "aids");
   assert.equal(homeOf("advanced").id, "advanced");
   assert.equal(paneOf("tools")?.view, "interaction");
   assert.equal(paneOf("services")?.view, "models");
@@ -111,13 +115,14 @@ test("the palette order names every described page, each exactly once", () => {
 });
 
 test("library navigation and pane copy match the platform's actual sync capability", async () => {
-  for (const hasFolderSync of [false, true]) {
+  for (const syncMethod of ["none", "icloud"]) {
+    const hasSync = syncMethod === "icloud";
     const result = await build({
       entryPoints: ["src/components/settings/settings-sections.ts"],
       bundle: true, write: false, format: "cjs", platform: "node", external: ["lucide-react"],
       plugins: [{ name: "platform-capability", setup(builder) {
         builder.onResolve({ filter: /services\/platform\.ts$/ }, () => ({ path: "platform", namespace: "mock" }));
-        builder.onLoad({ filter: /.*/, namespace: "mock" }, () => ({ contents: `export const platform = { hasFolderSync: ${hasFolderSync} };` }));
+        builder.onLoad({ filter: /.*/, namespace: "mock" }, () => ({ contents: `export const platform = { syncMethod: "${syncMethod}" };` }));
       } }],
     });
     const module = { exports: {} as typeof import("../src/components/settings/settings-sections.ts") };
@@ -125,7 +130,7 @@ test("library navigation and pane copy match the platform's actual sync capabili
     const library = module.exports.SETTINGS_SECTIONS.library;
     const home = module.exports.SETTINGS_HOMES.find((entry) => entry.id === "library");
     assert.equal(home?.labelKey, library.labelKey);
-    assert.equal(library.labelKey, hasFolderSync ? "settings.library.title" : "settings.library.titleNoSync");
-    assert.equal(library.subtitleKey, hasFolderSync ? "settings.library.subtitle" : "settings.library.subtitleNoSync");
+    assert.equal(library.labelKey, hasSync ? "settings.library.title" : "settings.library.titleNoSync");
+    assert.equal(library.subtitleKey, hasSync ? "settings.library.subtitle" : "settings.library.subtitleNoSync");
   }
 });

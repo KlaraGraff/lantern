@@ -224,7 +224,11 @@ fn cached_items(
     Ok(items)
 }
 
-fn visible_for(db: &Db, book_id: &str, section_index: i64) -> AppResult<Vec<VisiblePregloss>> {
+pub(crate) fn visible_for(
+    db: &Db,
+    book_id: &str,
+    section_index: i64,
+) -> AppResult<Vec<VisiblePregloss>> {
     let (items, estimate, overrides) = {
         let conn = db.reader();
         (

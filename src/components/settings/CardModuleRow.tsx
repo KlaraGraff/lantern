@@ -56,6 +56,8 @@ export default function CardModuleRow({
           type="button"
           aria-expanded={open}
           onClick={onToggleOpen}
+          // A switched-off module is dimmed as inactive, which WCAG exempts.
+          data-contrast-exempt={value.enabled ? undefined : "module switched off"}
           className={`flex min-w-0 flex-1 items-center gap-2 text-left ${value.enabled ? "" : "opacity-50"}`}
         >
           {open ? <ChevronDown size={14} className="shrink-0 text-text-muted" /> : <ChevronRight size={14} className="shrink-0 text-text-muted" />}

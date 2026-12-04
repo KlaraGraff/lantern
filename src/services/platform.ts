@@ -19,9 +19,23 @@
  * which fails closed.
  */
 
-import { platform as osPlatform } from "@tauri-apps/plugin-os";
+import { arch as osArch, platform as osPlatform } from "@tauri-apps/plugin-os";
 
 export type PlatformId = "macos" | "windows" | "linux" | "ios" | "android" | "unknown";
+
+/**
+ * How this platform's library reaches the reader's other devices.
+ *
+ * - `icloud`: Lantern's own iCloud container, no setup beyond iCloud Drive
+ *   being on (D-006, D-015). The macOS ↔ iOS pair.
+ * - `webdav`: a WebDAV account the reader signs into (Android and Windows,
+ *   planned). Nothing returns it until that channel exists.
+ * - `none`: the library stays on this device.
+ *
+ * One field rather than a boolean per channel, because a platform syncs
+ * through exactly one of them and the settings screen picks its section by it.
+ */
+export type SyncMethod = "icloud" | "webdav" | "none";
 
 /**
  * How the build reached the user. An App Store build and a sideload of the same
@@ -73,17 +87,30 @@ export interface PlatformCapabilities {
    */
   readonly hasFormatConvert: boolean;
   /**
-   * The library can sync through an iCloud folder. Nothing is picked — Lantern
-   * owns the folder ([D-015](../../docs/roadmap/mobile-ios.md)); the capability
-   * is whether this platform can reach it at all. See D-006, D-007.
+   * Which sync channel this platform uses — see {@link SyncMethod}. For
+   * `icloud`, nothing is picked — Lantern owns the folder
+   * ([D-015](../../docs/roadmap/mobile-ios.md)); the value says this platform
+   * can reach it at all. See D-006, D-007.
    */
-  readonly hasFolderSync: boolean;
+  readonly syncMethod: SyncMethod;
   /**
    * The app may update itself. False on Apple's mobile platforms, which forbid
    * it — and the updater plugin is not even compiled for them, so every piece
    * of update UI (the toast, the auto-check toggle) has to be gated on this.
    */
   readonly hasUpdater: boolean;
+  /**
+   * A downloaded update can be installed from inside the app. Desktop only:
+   * the planned Android build offers an update by linking to the download
+   * page instead, and Apple's mobile platforms update through the store.
+   */
+  readonly hasInAppInstall: boolean;
+  /**
+   * The OS has a system back gesture or button the app must answer, closing
+   * the topmost card or panel before leaving the page (Android, wired in
+   * `android-shell.ts`).
+   */
+  readonly hasSystemBackGesture: boolean;
   /**
    * The app can relaunch itself (`plugin-process`, desktop-only like the
    * updater). 重置全部数据 needs it: the wipe runs at the start of the next
@@ -187,8 +214,10 @@ const ABSENT: Capability = {
   hasOcr: false,
   hasMcpIntegration: false,
   hasFormatConvert: false,
-  hasFolderSync: false,
+  syncMethod: "none",
   hasUpdater: false,
+  hasInAppInstall: false,
+  hasSystemBackGesture: false,
   hasAppRelaunch: false,
   hasFileReveal: false,
   hasFontImport: false,
@@ -208,6 +237,7 @@ const DESKTOP: Capability = {
   hasMcpIntegration: true,
   hasFormatConvert: true,
   hasUpdater: true,
+  hasInAppInstall: true,
   hasAppRelaunch: true,
   hasFileReveal: true,
   hasFontImport: true,
@@ -216,31 +246,34 @@ const DESKTOP: Capability = {
   hasEmbeddingIndex: true,
 };
 
-/**
- * Shared by iOS and Android. Android is deferred rather than abandoned
- * ([D-010](../../docs/roadmap/mobile-ios.md#d-010--android-is-deferred-not-abandoned)),
- * and one shared entry is cheaper than two — which is the only reason it is
- * here. Android gets no budget of its own.
- */
 const MOBILE: Capability = {
   ...ABSENT,
   isMobile: true,
-  hasSafeAreaInset: true,
-  hasHaptics: true,
 };
 
 const BY_PLATFORM: Record<PlatformId, Capability> = {
   // Traffic lights overlap the content; iCloud Drive backs folder sync (D-006).
-  macos: { ...DESKTOP, hasTitleBarInset: true, hasFolderSync: true },
-  // Folder sync is macOS ↔ iOS only (D-007).
+  macos: { ...DESKTOP, hasTitleBarInset: true, syncMethod: "icloud" },
+  // iCloud sync is macOS ↔ iOS only (D-007). Windows moves to `webdav` when
+  // that channel ships.
   windows: DESKTOP,
   // Not a shipping target — `bundle.targets` is dmg/app/nsis. Reachable only
   // from a development run, and treated as a desktop for that purpose.
   linux: DESKTOP,
   // The app's own ubiquity container is reachable from the sandbox, and it is
   // the other half of the pair macOS syncs with (D-006, D-007).
-  ios: { ...MOBILE, hasFolderSync: true, hasCellularReachability: true },
-  android: MOBILE,
+  ios: {
+    ...MOBILE,
+    hasSafeAreaInset: true,
+    hasHaptics: true,
+    syncMethod: "icloud",
+    hasCellularReachability: true,
+  },
+  // Starts with nothing: each capability is switched on as the Android build
+  // proves it works there, not inherited from iOS on the assumption that it
+  // does. `syncMethod` becomes `webdav` with the WebDAV channel.
+  // The shell measures the system bars and answers back (android-shell.ts).
+  android: { ...MOBILE, hasSafeAreaInset: true, hasSystemBackGesture: true },
   unknown: ABSENT,
 };
 
@@ -288,3 +321,27 @@ export function capabilitiesFor(id: PlatformId): PlatformCapabilities {
  * `platform()` is a compile-time constant, so nothing can change underneath it.
  */
 export const platform: PlatformCapabilities = capabilitiesFor(detectPlatform());
+
+const OS_NAMES: Partial<Record<PlatformId, string>> = {
+  macos: "macOS",
+  windows: "Windows",
+  linux: "Linux",
+  ios: "iOS",
+  android: "Android",
+};
+
+/**
+ * "macOS · aarch64" for Settings → About. Informational only. The architecture
+ * comes from the OS plugin rather than the UA string, which says "Macintosh"
+ * on iPadOS and carries no architecture at all in a webview. Outside Tauri it
+ * is the OS name alone; an unrecognised platform gets an empty string.
+ */
+export function platformLabel(): string {
+  const os = OS_NAMES[platform.id];
+  if (!os) return "";
+  try {
+    return `${os} · ${osArch()}`;
+  } catch {
+    return os;
+  }
+}

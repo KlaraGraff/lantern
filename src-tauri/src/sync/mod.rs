@@ -14,7 +14,6 @@ pub mod compat;
 pub(crate) mod covers;
 pub mod device;
 pub mod events;
-pub mod icloud_query;
 pub mod log;
 pub mod merge;
 pub mod migration;
