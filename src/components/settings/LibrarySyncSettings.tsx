@@ -514,13 +514,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
         )}
 
         {/* Notes — always visible. */}
-        <div className="settings-divider h-px bg-border-light mt-2" />
-        <p className="text-caption text-text-muted leading-[1.5] mt-3">
-          {t("settings.librarySync.keysNote")}
-        </p>
-        <p className="text-caption text-text-muted leading-[1.5] mt-1">
-          {t("settings.librarySync.simultaneityNote")}
-        </p>
+        <p className="settings-footnote">{t("settings.librarySync.footnote")}</p>
 
         {/* D-016 — the remembered cellular-download answer, and the only
             place to change it back once given. Gated on `hasCellularReachability`

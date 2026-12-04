@@ -3,11 +3,14 @@ import { Presence } from "../presence";
 import { useCallback, useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { AlertTriangle, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
 import i18n, { defaultExplanationMode } from "../../i18n";
 import Select from "../ui/Select";
 import Toggle from "../ui/Toggle";
-import Stepper from "../ui/Stepper";
+import Button from "../ui/Button";
+import Segmented from "../ui/Segmented";
+import DetailedHint from "../ui/DetailedHint";
+import SettingsRow, { SettingsGroup, SettingsNotice } from "./SettingsRow";
 import ClearVocabProfileDialog from "../ClearVocabProfileDialog";
 import {
   COUNT_FAMILIAR_SETTING_KEY,
@@ -15,7 +18,7 @@ import {
   countFamiliarFrom,
   shelfCoverageFrom,
 } from "../../pages/book-details/coverage-view";
-import { SETTINGS_ROW_TEXT, SETTINGS_ROW, ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
+import { ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
 import { LANGUAGE_OPTIONS } from "./languageOptions";
 import { notifyAllReaders } from "../../utils/notifyReaders";
 import {
@@ -124,14 +127,6 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
       () => showSavedToast(message))
   );
   const [lookupHistoryRetention, setLookupHistoryRetention] = useState("0");
-  const [profileSoftLimit, setProfileSoftLimit] = useState("1200");
-  const saveProfileSoftLimit = async (raw: string) => {
-    const normalized = String(Math.max(200, Math.min(10000, parseInt(raw, 10) || 1200)));
-    setProfileSoftLimit(normalized);
-    if (normalized !== settings["profile.soft_limit"]) {
-      await saveWithFeedback(["profile.soft_limit"], () => save("profile.soft_limit", normalized));
-    }
-  };
   const [cefrLevel, setCefrLevel] = useState("B1");
   const [cefrSource, setCefrSource] = useState("manual");
   const [explanationMode, setExplanationMode] = useState<string>(() => defaultExplanationMode(i18n.language));
@@ -161,9 +156,6 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
     if (loading) return;
     if (settings.lookup_history_retention_days) {
       setLookupHistoryRetention(settings.lookup_history_retention_days);
-    }
-    if (settings["profile.soft_limit"]) {
-      setProfileSoftLimit(settings["profile.soft_limit"]);
     }
     setCefrLevel(settings.cefr_level || "B1");
     setCefrSource(settings.cefr_source || "manual");
@@ -229,7 +221,6 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
     return Number.isNaN(parsed.getTime()) ? date : dateFormatter.format(parsed);
   };
 
-  const levelDescription = t(`settings.learner.levels.${cefrLevel}`, { defaultValue: "" });
   const examLabel = (type: string) => EXAM_OPTIONS.find((option) => option.value === type)?.label ?? type;
   const confidenceLabel = (confidence: string) => t(`settings.learner.confidence.${confidence}`, {
     defaultValue: confidence,
@@ -380,305 +371,70 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
     }
   };
 
+  const styleKey = (style: ExplanationStyle) => (style === "thorough" ? "Thorough" : "Essential");
+  // The long story of what a level drives, behind 详细说明 under the block.
+  const levelDetail = [
+    cefrSource === "manual" ? t("settings.learner.manualSource") : t("settings.learner.assessmentSource"),
+    cardPresetFollowsLevel(settings) ? t("settings.learner.cardPresetNote", { section: t("settings.advanced.cardsPath") }) : null,
+    explanationFollowsLevel
+      ? t("settings.learner.explanationModeLevelNote", { setting: t("settings.learner.explanationMode") })
+      : null,
+  ].filter(Boolean).join("\n");
+  const hasAssessments = assessments.length > 0 || assessmentSummary !== null;
+
   return (
     <div>
-      <div className="settings-row flex min-h-[96px] flex-wrap items-center justify-between gap-4 py-3">
-        <div className="min-w-[220px] flex-1">
-          <p className="text-callout font-medium text-text-primary">
-            {t("settings.learner.cefr", { defaultValue: "Learning level" })}
-          </p>
-          <p className="text-caption text-text-muted mt-0.5">
-            {t("settings.learner.cefrHint", { defaultValue: "Controls the vocabulary used by English explanations" })}
-          </p>
-          <p className="mt-1.5 text-caption leading-5 text-text-secondary">
-            <span className="font-semibold text-text-primary">{cefrLevel}</span>
-            {levelDescription ? ` · ${levelDescription}` : ""}
-          </p>
-          <p className="mt-0.5 text-caption text-text-muted">
-            {cefrSource === "manual"
-              ? t("settings.learner.manualSource")
-              : t("settings.learner.assessmentSource")}
-          </p>
-          {cardPresetFollowsLevel(settings) && (
-            <p className="mt-1 max-w-[420px] text-caption leading-[17px] text-text-muted">
-              {t("settings.learner.cardPresetNote", { section: t("settings.advanced.cardsPath") })}
-            </p>
-          )}
-          {explanationFollowsLevel && (
-            <p className="mt-1 max-w-[420px] text-caption leading-[17px] text-text-muted">
-              {t("settings.learner.explanationModeLevelNote", {
-                setting: t("settings.learner.explanationMode"),
-              })}
-            </p>
-          )}
-        </div>
-        <Select
-          className={ROW_CONTROL_WIDTH}
-          value={cefrLevel}
-          onChange={(level) => {
-            void saveWithFeedback(["cefr_level", "explanation_mode"], () => applyLevel(level, "manual"), t("settings.learner.manualLevelSaved"));
-          }}
-          options={CEFR_LEVELS.map((level) => ({ value: level, label: level }))}
+      <SettingsGroup
+        label={t("settings.learner.groupLevel")}
+        footnote={<DetailedHint hint={t("settings.learner.levelFootnote")} detail={levelDetail} />}
+      >
+        {/* 英语水平: no hint on the row. What each level means is in the
+            dropdown, one line under each option; the closed field shows the
+            level and its name alone. */}
+        <SettingsRow
+          title={t("settings.learner.level")}
+          control={
+            <Select
+              className="w-[220px] shrink-0 max-md:[.settings-row-wrap>&]:grow"
+              menuMinWidth={320}
+              value={cefrLevel}
+              onChange={(level) => {
+                void saveWithFeedback(["cefr_level", "explanation_mode"], () => applyLevel(level, "manual"), t("settings.learner.manualLevelSaved"));
+              }}
+              options={CEFR_LEVELS.map((level) => ({
+                value: level,
+                label: `${level} · ${t(`settings.learner.levelNames.${level}`)}`,
+                description: t(`settings.learner.levels.${level}`, { defaultValue: "" }) || undefined,
+              }))}
+            />
+          }
         />
-      </div>
-      {/* The 290px cap on the hints below is there to keep them clear of the
-          Select sitting to their right. On a phone the row has already wrapped
-          and the Select is underneath, so the cap only buys a ragged right edge
-          and a third of the width left empty — hence md: on all three. */}
-      <div className="settings-row flex min-h-[82px] flex-wrap items-center justify-between gap-4 py-3">
-        <div className="min-w-[220px] flex-1">
-          <p className="text-callout font-medium text-text-primary">
-            {t("settings.learner.explanationMode", { defaultValue: "Explanation language" })}
-          </p>
-          <p className="text-caption text-text-muted mt-0.5 md:max-w-[290px]">
-            {t("settings.learner.explanationModeHint", { defaultValue: "A1-B1 use accurate Chinese plus a short English restatement; B2 and above gradually use more English" })}
-          </p>
-        </div>
-        <Select
-          className={ROW_CONTROL_WIDTH}
-          value={explanationMode}
-          onChange={(mode) => {
-            setShowLowLevelEnglishWarning(
-              mode === "english_by_level"
-              && (cefrLevel === "A1" || cefrLevel === "A2")
-              && !lowLevelEnglishAcknowledged,
-            );
-            void saveWithFeedback([EXPLANATION_MODE_SETTING_KEY], () => saveManualExplanationMode(mode));
-          }}
-          options={[
-            { value: "adaptive_bilingual", label: t("settings.learner.adaptiveBilingual", { defaultValue: "Adaptive bilingual" }) },
-            { value: "english_by_level", label: t("settings.learner.englishByLevel", { defaultValue: "English by level" }) },
-            { value: "chinese", label: t("settings.learner.chinese", { defaultValue: "Chinese" }) },
-          ]}
+        <SettingsRow
+          title={t("settings.learner.examEstimate")}
+          hint={t("settings.learner.examEstimateShort")}
+          control={
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-expanded={examFormOpen}
+              className="min-w-16 justify-center"
+              onClick={() => {
+                setExamFormOpen((open) => !open);
+                setAssessmentError(null);
+                setAssessmentLoadFailed(false);
+              }}
+            >
+              {examFormOpen ? t("common.cancel") : t("settings.learner.addScore")}
+            </Button>
+          }
         />
-      </div>
-      {/*
-        Not a Select: both styles are named on screen at all times, because the
-        choice is not obvious from either name alone — the reader has to see
-        that one card is longer and the other is shorter before they can pick.
-        The samples stay collapsed so this row does not push the rest of the
-        tab off screen, and open themselves the moment the choice changes,
-        which is exactly when "what did I just do" needs answering.
-      */}
-      <div className="settings-row py-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-[220px] flex-1">
-            <p className="text-callout font-medium text-text-primary">
-              {t("settings.learner.explanationStyle")}
-            </p>
-            <p className="text-caption text-text-muted mt-0.5 max-w-[420px]">
-              {t("settings.learner.explanationStyleHint")}
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-expanded={styleSampleOpen}
-            onClick={() => setStyleSampleOpen((open) => !open)}
-            className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-bg-surface px-2.5 text-caption font-medium text-text-secondary hover:border-accent touch:h-11"
-          >
-            {styleSampleOpen
-              ? t("settings.learner.explanationStyleHideSample")
-              : t("settings.learner.explanationStyleShowSample")}
-            {styleSampleOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          </button>
-        </div>
-
-        <div
-          role="radiogroup"
-          aria-label={t("settings.learner.explanationStyle")}
-          className="mt-3 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))]"
-        >
-          {EXPLANATION_STYLES.map((style) => {
-            const selected = explanationStyle === style;
-            const name = t(`settings.learner.explanationStyle${style === "thorough" ? "Thorough" : "Essential"}`);
-            return (
-              <button
-                key={style}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => {
-                  if (selected && normalizedExplanationStyle(settings.explanation_style) === style) return;
-                  setExplanationStyle(style);
-                  setStyleSampleOpen(true);
-                  void saveWithFeedback(["explanation_style"], () => save("explanation_style", style));
-                }}
-                className={`cursor-pointer rounded-lg border px-3 py-2.5 text-left transition-colors ${
-                  selected ? "border-accent ring-1 ring-accent" : "border-border hover:border-accent/50"
-                }`}
-              >
-                <p className={`text-body font-semibold ${selected ? "text-accent-text" : "text-text-primary"}`}>
-                  {name}
-                </p>
-                <p className="mt-1 text-caption leading-5 text-text-muted">
-                  {t(`settings.learner.explanationStyle${style === "thorough" ? "Thorough" : "Essential"}Sub`)}
-                </p>
-              </button>
-            );
-          })}
-        </div>
-
-        <p className="mt-2 text-caption leading-5 text-text-muted">
-          {t("settings.learner.explanationStyleScopeNote")}
-        </p>
-
-        {styleSampleOpen && (
-          <div className="mt-3 rounded-lg border border-border bg-bg-muted p-3">
-            <p className="text-caption leading-5 text-text-muted">
-              {t("settings.learner.explanationStyleSample.caption")}
-            </p>
-            <p className="mt-1 text-caption leading-5 text-text-secondary">
-              <span className="font-semibold text-text-primary">
-                {t("settings.learner.explanationStyleSample.word")}
-              </span>
-              {" · "}
-              {t("settings.learner.explanationStyleSample.sentence")}
-            </p>
-            <div className="mt-3 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))]">
-              {EXPLANATION_STYLES.map((style) => {
-                const selected = explanationStyle === style;
-                const count = STYLE_SAMPLE_POINTS[style];
-                return (
-                  <div
-                    key={style}
-                    className={`rounded-md border bg-bg-surface p-2.5 ${selected ? "border-accent" : "border-border-light"}`}
-                  >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p className={`text-caption font-semibold ${selected ? "text-accent-text" : "text-text-primary"}`}>
-                        {t(`settings.learner.explanationStyle${style === "thorough" ? "Thorough" : "Essential"}`)}
-                      </p>
-                      <span className="text-caption text-text-muted">
-                        {t("settings.learner.explanationStyleSample.pointCount", { count })}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-caption leading-5 text-text-secondary">
-                      {t(`settings.learner.explanationStyleSample.${style}Summary`)}
-                    </p>
-                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-caption leading-5 text-text-muted">
-                      {Array.from({ length: count }, (_, index) => (
-                        <li key={index}>
-                          {t(`settings.learner.explanationStyleSample.${style}${index + 1}`)}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                );
-              })}
-            </div>
-            <p className="mt-3 text-caption leading-5 text-text-muted">
-              {t("settings.learner.explanationStyleSample.languageNote")}
-            </p>
-          </div>
-        )}
-      </div>
-
-      <div className="settings-row flex min-h-[82px] flex-wrap items-center justify-between gap-4 py-3">
-        <div className="min-w-[220px] flex-1">
-          <p className="text-callout font-medium text-text-primary">
-            {t("settings.learner.translationLanguage")}
-          </p>
-          <p className="text-caption text-text-muted mt-0.5 md:max-w-[290px]">
-            {t("settings.learner.translationLanguageHint")}
-          </p>
-        </div>
-        <Select
-          className={ROW_CONTROL_WIDTH}
-          value={translationLanguage}
-          onChange={(value) => {
-            setTranslationLanguage(value);
-            void saveWithFeedback(["translation_language"], () => save("translation_language", value));
-          }}
-          options={LANGUAGE_OPTIONS}
-        />
-      </div>
-      <div className="settings-row flex min-h-[82px] flex-wrap items-center justify-between gap-4 py-3">
-        <div className="min-w-[220px] flex-1">
-          <p className="text-callout font-medium text-text-primary">
-            {t("settings.learner.levelWordClass")}
-          </p>
-          <p className="text-caption text-text-muted mt-0.5 md:max-w-[290px]">
-            {t("settings.learner.levelWordClassHint")}
-          </p>
-        </div>
-        <Select
-          className={ROW_CONTROL_WIDTH}
-          value={levelWordClass}
-          onChange={(value) => {
-            setLevelWordClass(value);
-            void saveWithFeedback(["level_observation_word_class"], () => save("level_observation_word_class", value));
-          }}
-          options={[
-            { value: "ai", label: t("settings.learner.levelWordClassAi") },
-            { value: "local", label: t("settings.learner.levelWordClassLocal") },
-          ]}
-        />
-      </div>
-
-      {showLowLevelEnglishWarning && (
-        <div role="status" className="mb-4 flex items-start gap-2 rounded-md border border-accent/25 bg-accent-bg px-3 py-2.5">
-          <AlertTriangle size={16} className="mt-0.5 shrink-0 text-accent-text" />
-          <div className="min-w-0 flex-1">
-            <p className="text-caption leading-5 text-text-secondary">
-              {t("settings.learner.lowLevelEnglishWarning")}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setLowLevelEnglishAcknowledged(true);
-                  setShowLowLevelEnglishWarning(false);
-                  void saveWithFeedback(["cefr_low_level_english_warning_ack"], () => save("cefr_low_level_english_warning_ack", "true"));
-                }}
-                className="h-7 rounded-full border border-border bg-bg-surface px-2.5 text-caption font-medium text-text-secondary hover:border-accent touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
-              >
-                {t("settings.learner.continueEnglish")}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowLowLevelEnglishWarning(false);
-                  // 从警告里退回中英对照也是他自己的一次表态，等级不再改写它。
-                  void saveWithFeedback([EXPLANATION_MODE_SETTING_KEY], () => saveManualExplanationMode("adaptive_bilingual"));
-                }}
-                className="h-7 rounded-full bg-accent px-2.5 text-caption font-medium text-white touch:h-11 touch:inline-flex touch:items-center touch:justify-center"
-              >
-                {t("settings.learner.useAdaptiveBilingual")}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <section className="mb-5 border-t border-border-light pt-4" aria-labelledby="exam-estimate-title">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-[220px] flex-1">
-            <p id="exam-estimate-title" className="text-body font-medium text-text-primary">
-              {t("settings.learner.examEstimate", { defaultValue: "Estimate from an exam score" })}
-            </p>
-            <p className="mt-0.5 text-caption leading-5 text-text-muted">
-              {t("settings.learner.examEstimateHint", { defaultValue: "An estimate is guidance only. Manual level selection always takes priority." })}
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-expanded={examFormOpen}
-            onClick={() => {
-              setExamFormOpen((open) => !open);
-              setAssessmentError(null);
-              setAssessmentLoadFailed(false);
-            }}
-            className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-bg-surface px-2.5 text-caption font-medium text-text-secondary hover:border-accent touch:h-11"
-          >
-            <Plus size={14} />
-            {t("settings.learner.addAssessment")}
-            {examFormOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          </button>
-        </div>
-
+      </SettingsGroup>
+      {(examFormOpen || assessmentError || hasAssessments) && (
+        <section className="mb-2 mt-1" aria-label={t("settings.learner.examEstimate")}>
         {examFormOpen && (
           <form
             noValidate
-            className="mt-3 rounded-md border border-border bg-bg-muted p-3"
+            className="mt-1 rounded-[12px] bg-bg-muted p-3"
             onSubmit={(event) => {
               event.preventDefault();
               void saveAssessment();
@@ -824,7 +580,8 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
           </div>
         )}
 
-        <div className="mt-4 flex items-center justify-between gap-3">
+        {assessments.length > 0 && (
+        <div className="mt-3 flex items-center justify-between gap-3">
           <p className="text-caption font-medium text-text-primary">
             {t("settings.learner.assessmentHistory")}
           </p>
@@ -834,14 +591,8 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
             </span>
           )}
         </div>
-
-        {assessmentsLoading ? (
-          <p className="mt-3 text-caption text-text-muted">{t("settings.learner.loadingAssessments")}</p>
-        ) : assessments.length === 0 ? (
-          <p className="mt-3 rounded-md bg-bg-muted px-3 py-3 text-caption leading-5 text-text-muted">
-            {t("settings.learner.noAssessments")}
-          </p>
-        ) : (
+        )}
+        {assessments.length > 0 && (
           <div className="mt-3 space-y-2">
             {assessments.map((assessment) => {
               const isPrimary = assessment.id === assessmentSummary?.primary_assessment_id;
@@ -911,93 +662,255 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
             })}
           </div>
         )}
-      </section>
+        </section>
+      )}
 
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.general.lookupHistoryRetention")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.general.lookupHistoryRetentionHint")}</p>
-        </div>
-        <Select
-          className={ROW_CONTROL_WIDTH}
-          value={lookupHistoryRetention}
-          onChange={async (days) => {
-            setLookupHistoryRetention(days);
-            await saveWithFeedback(["lookup_history_retention_days"], async () => {
-              await save("lookup_history_retention_days", days);
-              await invoke("prune_lookup_records", { retentionDays: Number(days) || null });
-              // Retention is library-wide, so every open reader redraws.
-              notifyAllReaders("lookup-record-changed");
-            });
-          }}
-          options={[
-            { value: "0", label: t("settings.general.lookupHistoryForever") },
-            { value: "30", label: t("settings.general.lookupHistory30Days") },
-            { value: "90", label: t("settings.general.lookupHistory90Days") },
-            { value: "365", label: t("settings.general.lookupHistory1Year") },
-          ]}
+      <SettingsGroup
+        label={t("settings.learner.groupExplain")}
+        footnote={
+          <>
+            {t("settings.learner.explanationStyleFootnote")}{" "}
+            <button
+              type="button"
+              aria-expanded={styleSampleOpen}
+              onClick={() => setStyleSampleOpen((open) => !open)}
+              className="inline-flex cursor-pointer items-center gap-0.5 whitespace-nowrap"
+            >
+              {styleSampleOpen ? t("settings.learner.explanationStyleHideSample") : t("settings.learner.explanationStyleSee")}
+              {styleSampleOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            </button>
+          </>
+        }
+      >
+        <SettingsRow
+          title={t("settings.learner.explanationMode")}
+          control={
+            <Select
+              className={ROW_CONTROL_WIDTH}
+              value={explanationMode}
+              onChange={(mode) => {
+                setShowLowLevelEnglishWarning(
+                  mode === "english_by_level"
+                  && (cefrLevel === "A1" || cefrLevel === "A2")
+                  && !lowLevelEnglishAcknowledged,
+                );
+                void saveWithFeedback([EXPLANATION_MODE_SETTING_KEY], () => saveManualExplanationMode(mode));
+              }}
+              options={[
+                { value: "adaptive_bilingual", label: t("settings.learner.adaptiveBilingual") },
+                { value: "english_by_level", label: t("settings.learner.englishByLevel") },
+                { value: "chinese", label: t("settings.learner.chinese") },
+              ]}
+            />
+          }
         />
-      </div>
-
-      <div className={`${SETTINGS_ROW} border-t border-black/10`}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.learner.profileSoftLimit")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.learner.profileSoftLimitHint")}</p>
-        </div>
-        <Stepper
-          label={t("settings.learner.profileSoftLimit")}
-          min={200}
-          max={10000}
-          step={100}
-          value={Math.max(200, Math.min(10000, parseInt(profileSoftLimit, 10) || 1200))}
-          onChange={(next) => setProfileSoftLimit(String(next))}
-          onBlur={() => void saveProfileSoftLimit(profileSoftLimit)}
-          onStep={(next) => void saveProfileSoftLimit(String(next))}
+        <SettingsRow
+          title={t("settings.learner.translationLanguage")}
+          control={
+            <Select
+              className={ROW_CONTROL_WIDTH}
+              value={translationLanguage}
+              onChange={(value) => {
+                setTranslationLanguage(value);
+                void saveWithFeedback(["translation_language"], () => save("translation_language", value));
+              }}
+              options={LANGUAGE_OPTIONS}
+            />
+          }
         />
-      </div>
-
-      <div className={`${SETTINGS_ROW} border-t border-black/10`}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.coverage.countFamiliar")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.coverage.countFamiliarHint")}</p>
-        </div>
-        <Toggle
-          checked={countFamiliarFrom(settings)}
-          label={t("settings.coverage.countFamiliar")}
-          onChange={async (checked) => {
-            await saveWithFeedback([COUNT_FAMILIAR_SETTING_KEY], () => save(COUNT_FAMILIAR_SETTING_KEY, checked ? "true" : "false"));
-          }}
+        {/* Two styles, a segmented control; the hint says what the chosen one
+            does and changes with it. The samples open from the footnote, and
+            by themselves the moment the choice changes — exactly when "what
+            did I just do" needs answering. */}
+        <SettingsRow
+          title={t("settings.learner.explanationStyle")}
+          hint={t(`settings.learner.explanationStyle${styleKey(explanationStyle)}Hint`)}
+          control={
+            <Segmented
+              label={t("settings.learner.explanationStyle")}
+              value={explanationStyle}
+              onChange={(style) => {
+                if (normalizedExplanationStyle(settings.explanation_style) === style) return;
+                setExplanationStyle(style);
+                setStyleSampleOpen(true);
+                void saveWithFeedback(["explanation_style"], () => save("explanation_style", style));
+              }}
+              options={EXPLANATION_STYLES.map((style) => ({
+                value: style,
+                label: t(`settings.learner.explanationStyle${styleKey(style)}`),
+              }))}
+            />
+          }
         />
-      </div>
-
-      <div className={`${SETTINGS_ROW} border-t border-black/10`}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.coverage.showOnShelf")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.coverage.showOnShelfHint")}</p>
+      </SettingsGroup>
+      {styleSampleOpen && (
+        <div className="mb-2 mt-2 rounded-[12px] bg-bg-muted p-3">
+          <p className="text-caption leading-5 text-text-muted">
+            {t("settings.learner.explanationStyleSample.caption")}
+          </p>
+          <p className="mt-1 text-caption leading-5 text-text-secondary">
+            <span className="font-semibold text-text-primary">
+              {t("settings.learner.explanationStyleSample.word")}
+            </span>
+            {" · "}
+            {t("settings.learner.explanationStyleSample.sentence")}
+          </p>
+          <div className="mt-3 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))]">
+            {EXPLANATION_STYLES.map((style) => {
+              const selected = explanationStyle === style;
+              const count = STYLE_SAMPLE_POINTS[style];
+              return (
+                <div
+                  key={style}
+                  className={`rounded-[8px] p-2.5 ${selected ? "bg-accent-bg" : "bg-bg-surface"}`}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className={`text-caption font-semibold ${selected ? "text-accent-text" : "text-text-primary"}`}>
+                      {t(`settings.learner.explanationStyle${style === "thorough" ? "Thorough" : "Essential"}`)}
+                    </p>
+                    <span className="text-caption text-text-muted">
+                      {t("settings.learner.explanationStyleSample.pointCount", { count })}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-caption leading-5 text-text-secondary">
+                    {t(`settings.learner.explanationStyleSample.${style}Summary`)}
+                  </p>
+                  <ul className="mt-1.5 list-disc space-y-1 pl-4 text-caption leading-5 text-text-muted">
+                    {Array.from({ length: count }, (_, index) => (
+                      <li key={index}>
+                        {t(`settings.learner.explanationStyleSample.${style}${index + 1}`)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-caption leading-5 text-text-muted">
+            {t("settings.learner.explanationStyleSample.languageNote")}
+          </p>
         </div>
-        <Toggle
-          checked={shelfCoverageFrom(settings)}
-          label={t("settings.coverage.showOnShelf")}
-          onChange={async (checked) => {
-            await saveWithFeedback([SHELF_COVERAGE_SETTING_KEY], () => save(SHELF_COVERAGE_SETTING_KEY, checked ? "true" : "false"));
-          }}
-        />
-      </div>
-
-      <div className={`${SETTINGS_ROW} border-t border-black/10`}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.coverage.clearProfile")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.coverage.clearProfileHint")}</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setClearingProfile(true)}
-          className={`${ROW_CONTROL_WIDTH} inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-danger-border text-callout font-medium text-danger-text transition-colors hover:bg-danger-bg`}
+      )}
+      {showLowLevelEnglishWarning && (
+        <SettingsNotice
+          tone="warn"
+          action={
+            <Button
+              size="sm"
+              onClick={() => {
+                setShowLowLevelEnglishWarning(false);
+                // 从警告里退回中英对照也是他自己的一次表态，等级不再改写它。
+                void saveWithFeedback([EXPLANATION_MODE_SETTING_KEY], () => saveManualExplanationMode("adaptive_bilingual"));
+              }}
+            >
+              {t("settings.learner.useAdaptiveBilingual")}
+            </Button>
+          }
         >
-          {t("settings.coverage.clearProfileAction")}
-        </button>
-      </div>
+          {t("settings.learner.lowLevelEnglishWarning")}{" "}
+          <button
+            type="button"
+            className="cursor-pointer whitespace-nowrap text-text-secondary underline-offset-2 hover:underline"
+            onClick={() => {
+              setLowLevelEnglishAcknowledged(true);
+              setShowLowLevelEnglishWarning(false);
+              void saveWithFeedback(["cefr_low_level_english_warning_ack"], () => save("cefr_low_level_english_warning_ack", "true"));
+            }}
+          >
+            {t("settings.learner.continueEnglish")}
+          </button>
+        </SettingsNotice>
+      )}
 
+      <SettingsGroup
+        label={t("settings.learner.groupVocab")}
+        footnote={<DetailedHint detail={[t("settings.learner.levelWordClassHint"), t("settings.coverage.countFamiliarHint")].join("\n")} />}
+      >
+        <SettingsRow
+          title={t("settings.learner.levelWordClassTitle")}
+          hint={t("settings.learner.levelWordClassShort")}
+          control={
+            <Select
+              className={ROW_CONTROL_WIDTH}
+              value={levelWordClass}
+              onChange={(value) => {
+                setLevelWordClass(value);
+                void saveWithFeedback(["level_observation_word_class"], () => save("level_observation_word_class", value));
+              }}
+              options={[
+                { value: "ai", label: t("settings.learner.levelWordClassAi") },
+                { value: "local", label: t("settings.learner.levelWordClassLocal") },
+              ]}
+            />
+          }
+        />
+        <SettingsRow
+          title={t("settings.coverage.countFamiliarTitle")}
+          hint={t("settings.coverage.countFamiliarShort")}
+          control={
+            <Toggle
+              checked={countFamiliarFrom(settings)}
+              label={t("settings.coverage.countFamiliarTitle")}
+              onChange={async (checked) => {
+                await saveWithFeedback([COUNT_FAMILIAR_SETTING_KEY], () => save(COUNT_FAMILIAR_SETTING_KEY, checked ? "true" : "false"));
+              }}
+            />
+          }
+        />
+        <SettingsRow
+          title={t("settings.coverage.showOnShelfTitle")}
+          control={
+            <Toggle
+              checked={shelfCoverageFrom(settings)}
+              label={t("settings.coverage.showOnShelfTitle")}
+              onChange={async (checked) => {
+                await saveWithFeedback([SHELF_COVERAGE_SETTING_KEY], () => save(SHELF_COVERAGE_SETTING_KEY, checked ? "true" : "false"));
+              }}
+            />
+          }
+        />
+      </SettingsGroup>
+
+      <SettingsGroup label={t("settings.learner.groupRecords")}>
+        <SettingsRow
+          title={t("settings.general.lookupHistoryKeep")}
+          control={
+            <Select
+              className={ROW_CONTROL_WIDTH}
+              value={lookupHistoryRetention}
+              onChange={async (days) => {
+                setLookupHistoryRetention(days);
+                await saveWithFeedback(["lookup_history_retention_days"], async () => {
+                  await save("lookup_history_retention_days", days);
+                  await invoke("prune_lookup_records", { retentionDays: Number(days) || null });
+                  // Retention is library-wide, so every open reader redraws.
+                  notifyAllReaders("lookup-record-changed");
+                });
+              }}
+              options={[
+                { value: "0", label: t("settings.general.lookupHistoryForever") },
+                { value: "30", label: t("settings.general.lookupHistory30Days") },
+                { value: "90", label: t("settings.general.lookupHistory90Days") },
+                { value: "365", label: t("settings.general.lookupHistory1Year") },
+              ]}
+            />
+          }
+        />
+        <SettingsRow
+          title={t("settings.coverage.clearProfile")}
+          hint={t("settings.coverage.clearProfileShort")}
+          control={
+            <Button
+              variant="secondary"
+              size="sm"
+              className="min-w-16 justify-center text-danger-text"
+              onClick={() => setClearingProfile(true)}
+            >
+              {t("settings.coverage.clearProfileButton")}
+            </Button>
+          }
+        />
+      </SettingsGroup>
       <Presence>{clearingProfile && <ClearVocabProfileDialog onClose={() => setClearingProfile(false)} />}</Presence>
     </div>
   );

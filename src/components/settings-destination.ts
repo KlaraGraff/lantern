@@ -14,7 +14,7 @@ export type SettingsSection =
 /** Views inside a section that other surfaces can deep-link to. */
 export type SettingsView =
   | "models" | "embedding" | "speech" | "ocr"
-  | "passiveVocab"
+  | "typography" | "paging" | "aids" | "passiveVocab"
   | "interaction" | "cards" | "menu" | "bindings" | "markers";
 
 /**
@@ -49,7 +49,7 @@ const SECTIONS = new Set<SettingsSection>([
 ]);
 
 const SERVICES_VIEWS = new Set<SettingsView>(["models", "embedding", "speech", "ocr"]);
-const READING_VIEWS = new Set<SettingsView>(["passiveVocab"]);
+const READING_VIEWS = new Set<SettingsView>(["typography", "paging", "aids", "passiveVocab"]);
 const TOOLS_VIEWS = new Set<SettingsView>(["interaction", "cards", "menu", "bindings", "markers"]);
 
 /**

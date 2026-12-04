@@ -61,6 +61,11 @@ test("a view only survives normalization on the section that owns it", () => {
     normalizeSettingsDestination({ section: "reading", view: "passiveVocab" }),
     { section: "reading", view: "passiveVocab" },
   );
+  // 阅读's three tabs (12-03 split) are views of the one section.
+  for (const view of ["typography", "paging", "aids"] as const) {
+    assert.deepEqual(normalizeSettingsDestination({ section: "reading", view }), { section: "reading", view });
+  }
+  assert.equal(normalizeSettingsDestination({ section: "services", view: "aids" }), "services");
   // 学习 has no views of its own — a view meant for another section does not
   // leak through just because the section name resolves.
   assert.equal(

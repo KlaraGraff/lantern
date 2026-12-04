@@ -3,7 +3,10 @@ name: iOS TestFlight
 # Builds the iPhone app for the App Store, uploads it to App Store Connect and
 # hands it to the public TestFlight group (scripts/testflight-distribute.mjs).
 #
-# Run it from the Actions tab (workflow_dispatch). It needs three repository
+# release.yml calls it (workflow_call) for every stable tag, with "What to
+# Test" rendered from docs/releases/v<version>.md, and with `upload: false` —
+# the unsigned build only — for a pre-release or a rehearsal. The manual
+# button (workflow_dispatch) stays for re-uploads. It needs three repository
 # secrets, all from one App Store Connect API key (Users and Access →
 # Integrations → App Store Connect API, role Admin — Admin is what lets Xcode
 # create and use the cloud-managed distribution certificate, so no .p12 or
@@ -16,9 +19,11 @@ name: iOS TestFlight
 # unsigned instead (`check` job), so a broken release build shows up before
 # anyone presses the button; it never needs the secrets.
 #
-# Build numbers: CFBundleVersion is the run number plus 1000, so every upload
-# is unique and increasing, whatever the marketing version
-# (CFBundleShortVersionString, from tauri.conf.json) is.
+# Build numbers: CFBundleVersion is one more than the highest build App Store
+# Connect already has for the app (and never below this workflow's run number
+# plus 1000, the scheme before), so every upload is unique and increasing
+# whichever workflow — this one or release.yml — started it. The marketing
+# version (CFBundleShortVersionString) comes from tauri.conf.json.
 #
 # Caches (project rule: every repeated download is cached):
 #   - Rust deps + target for aarch64-apple-ios release: rust-cache, shared key
@@ -36,6 +41,28 @@ on:
         description: "Submit for Beta App Review (needed for the public link)"
         type: boolean
         default: true
+      upload:
+        description: "Upload to App Store Connect (off = only the unsigned release build)"
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      what_to_test:
+        type: string
+        required: true
+      submit_for_review:
+        type: boolean
+        default: true
+      upload:
+        type: boolean
+        default: true
+    secrets:
+      ASC_KEY_ID:
+        required: false
+      ASC_ISSUER_ID:
+        required: false
+      ASC_KEY_P8:
+        required: false
   pull_request:
     paths:
       - .github/workflows/ios-testflight.yml
@@ -55,7 +82,7 @@ env:
 
 jobs:
   check:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || !inputs.upload
     name: Release build (unsigned)
     runs-on: macos-latest
     timeout-minutes: 120
@@ -102,7 +129,7 @@ jobs:
           du -sh "$app"
 
   upload:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'pull_request' && inputs.upload
     name: Build, upload, distribute
     runs-on: macos-latest
     timeout-minutes: 150
@@ -134,7 +161,16 @@ jobs:
           printf '%s\n' "$ASC_KEY_P8" > "$dir/AuthKey_$ASC_KEY_ID.p8"
           chmod 600 "$dir/AuthKey_$ASC_KEY_ID.p8"
           echo "ASC_KEY_PATH=$dir/AuthKey_$ASC_KEY_ID.p8" >> "$GITHUB_ENV"
-          echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 1000))" >> "$GITHUB_ENV"
+      - name: Pick the build number
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          next=$(node scripts/testflight-distribute.mjs --next-build-number)
+          floor=$((GITHUB_RUN_NUMBER + 1000))
+          build=$(( next > floor ? next : floor ))
+          echo "ios: highest uploaded + 1 = $next, run floor = $floor, using $build"
+          echo "BUILD_NUMBER=$build" >> "$GITHUB_ENV"
       - name: Build and sign for App Store Connect
         env:
           # Tauri hands these to xcodebuild -allowProvisioningUpdates, which

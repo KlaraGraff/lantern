@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { ImagePlus, Trash2 } from "lucide-react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import Slider from "../ui/Slider";
+import Button from "../ui/Button";
+import SettingsRow from "./SettingsRow";
 import {
   DEFAULT_READER_BACKGROUND_OPACITY,
   READER_BACKGROUND_OPACITY_MAX,
@@ -60,15 +62,11 @@ export default function ReaderBackgroundSettings({ background, pageColor, onChan
     }
   };
 
-  const buttonClass = "flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-caption font-medium text-text-secondary hover:bg-bg-input disabled:opacity-50 touch:h-11";
-
   return (
-    <div className="settings-row border-b border-border-light py-3">
-      <div className="flex items-center justify-between gap-4 min-h-[49px]">
-        <div className="min-w-0">
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.background")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.backgroundHint")}</p>
-        </div>
+    <SettingsRow
+      title={t("settings.layout.background")}
+      hint={t("settings.layout.backgroundHint")}
+      control={(
         <div className="flex shrink-0 items-center gap-2">
           {background && (
             <span
@@ -83,10 +81,10 @@ export default function ReaderBackgroundSettings({ background, pageColor, onChan
               />
             </span>
           )}
-          <button type="button" disabled={busy} onClick={() => void pick()} className={buttonClass}>
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => void pick()}>
             <ImagePlus size={13} />
             {background ? t("settings.layout.backgroundReplace") : t("settings.layout.backgroundChoose")}
-          </button>
+          </Button>
           {background && (
             <button
               type="button"
@@ -100,27 +98,30 @@ export default function ReaderBackgroundSettings({ background, pageColor, onChan
             </button>
           )}
         </div>
-      </div>
-      {background && (
-        <div className="mt-3">
-          {/* Shown as transparency, the word everyone knows; stored as opacity. */}
-          <Slider
-            min={100 - READER_BACKGROUND_OPACITY_MAX}
-            max={100 - READER_BACKGROUND_OPACITY_MIN}
-            step={5}
-            value={100 - draftOpacity}
-            label={t("settings.layout.backgroundOpacity")}
-            displayValue={`${100 - draftOpacity}%`}
-            hint={t("settings.layout.backgroundOpacityHint")}
-            onChange={(transparency) => setDraftOpacity(100 - transparency)}
-            onChangeEnd={(transparency) => {
-              const opacity = 100 - transparency;
-              if (opacity !== background.opacity) onChange({ ...background, opacity });
-            }}
-          />
+      )}
+    >
+      {(background || error) && (
+        <div className="settings-row-extra pb-1">
+          {background && (
+            // Shown as transparency, the word everyone knows; stored as opacity.
+            <Slider
+              min={100 - READER_BACKGROUND_OPACITY_MAX}
+              max={100 - READER_BACKGROUND_OPACITY_MIN}
+              step={5}
+              value={100 - draftOpacity}
+              label={t("settings.layout.backgroundOpacity")}
+              displayValue={`${100 - draftOpacity}%`}
+              hint={t("settings.layout.backgroundOpacityHint")}
+              onChange={(transparency) => setDraftOpacity(100 - transparency)}
+              onChangeEnd={(transparency) => {
+                const opacity = 100 - transparency;
+                if (opacity !== background.opacity) onChange({ ...background, opacity });
+              }}
+            />
+          )}
+          {error && <p role="alert" className="mt-2 text-caption leading-4 text-danger-text">{error}</p>}
         </div>
       )}
-      {error && <p role="alert" className="mt-2 text-caption leading-4 text-danger-text">{error}</p>}
-    </div>
+    </SettingsRow>
   );
 }

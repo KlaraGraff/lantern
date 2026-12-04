@@ -3,6 +3,10 @@ import { Presence } from "../presence";
 import { invoke } from "@tauri-apps/api/core";
 import { AlertTriangle, ChevronDown, ChevronRight, Info, Pipette } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import Row, { SettingsGroup } from "./SettingsRow";
+import Segmented from "../ui/Segmented";
+import Chip from "../ui/Chip";
+import DetailedHint from "../ui/DetailedHint";
 import {
   MARKER_COLOR_PRESETS,
   effectiveAutomaticMarkerStyle,
@@ -267,7 +271,7 @@ function CustomColorButton({
         title={pickerLabel}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
         className={`flex size-7 items-center justify-center rounded-full border ${
-          isCustom
+          isCustom // selection-exempt: a colour swatch cannot be tinted, so the custom colour keeps its ring
             ? "border-black/10 ring-2 ring-accent ring-offset-2 ring-offset-bg-surface"
             : "border-border bg-bg-surface hover:bg-bg-input"
         }`}
@@ -306,31 +310,6 @@ function CustomColorButton({
         </div>
       )}</Presence>
     </div>
-  );
-}
-
-function TreatmentToggle({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`h-8 rounded-full border px-3 text-caption font-medium transition-colors touch:h-11 ${
-        active
-          ? "border-accent bg-accent-bg text-accent-text"
-          : "border-border bg-bg-surface text-text-secondary hover:bg-bg-input"
-      }`}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -393,9 +372,9 @@ function StyleControls({
   ];
 
   return (
-    <div className="space-y-3 pb-4">
+    <div className="space-y-3">
       {collisions.length > 0 && (
-        <div role="status" className="flex items-start gap-2 rounded-md border border-accent/25 bg-accent-bg px-3 py-2.5">
+        <div role="status" className="flex items-start gap-2 rounded-md bg-accent-bg px-3 py-2.5">
           <AlertTriangle size={14} className="mt-0.5 shrink-0 text-accent-text" />
           <div className="min-w-0 space-y-1.5">
             <p className="text-caption leading-[17px] text-text-secondary">{t("settings.tools.markers.collision")}</p>
@@ -409,7 +388,7 @@ function StyleControls({
       )}
 
       {invisibleOn.length > 0 && (
-        <div role="status" className="flex items-start gap-2 rounded-md border border-accent/25 bg-accent-bg px-3 py-2.5">
+        <div role="status" className="flex items-start gap-2 rounded-md bg-accent-bg px-3 py-2.5">
           <AlertTriangle size={14} className="mt-0.5 shrink-0 text-accent-text" />
           <div className="min-w-0 space-y-1.5">
             <p className="text-caption leading-[17px] text-text-secondary">{t("settings.tools.markers.invisible")}</p>
@@ -433,28 +412,23 @@ function StyleControls({
         </div>
       )}
 
-      <div>
-        <p className="mb-2 text-caption text-text-muted">{t("settings.tools.markers.treatments")}</p>
-        <div className="flex flex-wrap gap-2">
-          <TreatmentToggle active={value.background} onClick={() => update("background", !value.background)}>
-            {t("settings.tools.markers.background")}
-          </TreatmentToggle>
-          <TreatmentToggle active={value.underline} onClick={() => update("underline", !value.underline)}>
-            {t("settings.tools.markers.underline")}
-          </TreatmentToggle>
-          <TreatmentToggle active={value.bold} onClick={() => update("bold", !value.bold)}>
-            {t("settings.tools.markers.bold")}
-          </TreatmentToggle>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <p className="text-caption font-medium text-text-primary">{t("settings.tools.markers.font")}</p>
-          <p className="text-caption leading-4 text-text-muted">{t("settings.tools.markers.fontHint")}</p>
-        </div>
-        <Select className={ROW_CONTROL_WIDTH} value={value.font} onChange={(font) => update("font", font)} options={fontOptions} />
-      </div>
+      <SettingsGroup>
+        <Row
+          title={t("settings.tools.markers.treatments")}
+          control={(
+            <div className="flex flex-wrap justify-end gap-1.5">
+              <Chip label={t("settings.tools.markers.background")} selected={value.background} onChange={(on) => update("background", on)} />
+              <Chip label={t("settings.tools.markers.underline")} selected={value.underline} onChange={(on) => update("underline", on)} />
+              <Chip label={t("settings.tools.markers.bold")} selected={value.bold} onChange={(on) => update("bold", on)} />
+            </div>
+          )}
+        />
+        <Row
+          title={t("settings.tools.markers.font")}
+          hint={t("settings.tools.markers.fontHint")}
+          control={<Select className={ROW_CONTROL_WIDTH} value={value.font} onChange={(font) => update("font", font)} options={fontOptions} />}
+        />
+      </SettingsGroup>
     </div>
   );
 }
@@ -500,48 +474,34 @@ function VisibilitySection({
       : t("settings.tools.markers.visibility.summaryPartial", { shown: summary.shown, total: summary.total });
 
   return (
-    <div className="settings-row border-t border-border-light pt-3 md:pb-3">
-      <div className="flex items-baseline justify-between gap-3">
-        <p className="text-body font-medium text-text-primary">
-          {t("settings.tools.markers.visibility.title")}
-        </p>
-        <span className="shrink-0 text-caption tabular-nums text-text-muted">{summaryLabel}</span>
-      </div>
-      <p className="mt-0.5 text-caption leading-[17px] text-text-muted">
-        {t("settings.tools.markers.visibility.hint")}
-      </p>
-
-      <div className="mt-1.5">
+    <SettingsGroup
+      label={t("settings.tools.markers.visibility.title")}
+      action={<span className="shrink-0 text-caption tabular-nums text-text-muted">{summaryLabel}</span>}
+      footnote={t("settings.tools.markers.visibility.hint")}
+    >
         {/* No chip icon of its own, so it sits ahead of the marked-color list
             rather than indented under the lookup row. Hidden rather than
             disabled while lookup marks are off: there is nothing to keep
             from fading. */}
         {visibility.showLookupMarkers && (
-          <div className="flex min-h-[52px] items-center gap-3 border-t border-border-light py-3 first:border-t-0">
-            <div className="min-w-0 flex-1">
-              <p className={`text-body ${lookupNeverFade ? "text-text-primary" : "text-text-muted"}`}>
-                {t("settings.tools.markers.visibility.lookupNeverFade")}
-              </p>
-              <p className="text-caption leading-[17px] text-text-muted">
-                {t("settings.tools.markers.visibility.lookupNeverFadeHint")}
-              </p>
-            </div>
-            <Toggle
-              label={t("settings.tools.markers.visibility.lookupNeverFade")}
-              checked={lookupNeverFade}
-              onChange={onLookupNeverFadeChange}
-            />
-          </div>
+          <Row
+            title={t("settings.tools.markers.visibility.lookupNeverFade")}
+            hint={t("settings.tools.markers.visibility.lookupNeverFadeHint")}
+            control={(
+              <Toggle
+                label={t("settings.tools.markers.visibility.lookupNeverFade")}
+                checked={lookupNeverFade}
+                onChange={onLookupNeverFadeChange}
+              />
+            )}
+          />
         )}
         {MARKER_VISIBILITY_KEYS.map((key) => {
           const row = VISIBILITY_ROW[key];
           const shown = visibility[key];
           const label = t(row.titleKey);
           return (
-            <div
-              key={key}
-              className="flex min-h-[52px] items-center gap-3 border-t border-border-light py-3 first:border-t-0"
-            >
+            <div key={key} className="settings-row flex min-h-11 items-center gap-3 px-3 py-2">
               {/* Two spans, not one: the paper is the outer one and the mark the
                   inner. A mark's background is a thinned colour meant to sit on
                   top of a page — collapsed onto the same element it would replace
@@ -561,10 +521,7 @@ function VisibilitySection({
                   {label}
                 </span>
               </span>
-              <div className="min-w-0 flex-1">
-                <p className={`text-body ${shown ? "text-text-primary" : "text-text-muted"}`}>{label}</p>
-                <p className="text-caption leading-[17px] text-text-muted">{t(row.hintKey)}</p>
-              </div>
+              <p className="settings-hint min-w-0 flex-1 !mt-0">{t(row.hintKey)}</p>
               <Toggle
                 label={label}
                 checked={shown}
@@ -573,20 +530,19 @@ function VisibilitySection({
             </div>
           );
         })}
-      </div>
 
       {/* Not a warning, and deliberately not wearing the warning icon: nothing
           is lost or at risk here. It exists because a clean page looks exactly
           like a page that stopped recording. */}
       {summary.state === "none" && (
-        <div role="status" className="mt-2 flex items-start gap-2 rounded-md border border-accent/25 bg-accent-bg px-3 py-2.5">
+        <div role="status" className="mt-2 flex items-start gap-2 rounded-md bg-accent-bg px-3 py-2.5">
           <Info size={14} className="mt-0.5 shrink-0 text-accent-text" />
           <p className="min-w-0 text-caption leading-[17px] text-text-secondary">
             {t("settings.tools.markers.visibility.allHidden")}
           </p>
         </div>
       )}
-    </div>
+    </SettingsGroup>
   );
 }
 
@@ -641,7 +597,7 @@ export default function MarkerStyleSettings({
   });
 
   return (
-    <div className="mx-auto w-full max-w-[620px]">
+    <div>
       {/* Stays put while the controls scroll under it, so a colour never has to
           be chosen from memory. The negative margin reaches into the modal's
           own padding — without it the page shows through either side. The two
@@ -650,22 +606,15 @@ export default function MarkerStyleSettings({
           scroller, which a phone then scrolls sideways. */}
       <div className="sticky top-0 z-10 -mx-4 bg-white px-4 pb-3 md:-mx-6 md:px-6 dark:bg-bg-surface">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5">
-          <div role="tablist" aria-label={t("settings.tools.markers.editing")} className="inline-flex rounded-md border border-border bg-bg-input p-0.5">
-            {(["manual", "automatic"] as EditTarget[]).map((target) => (
-              <button
-                key={target}
-                type="button"
-                role="tab"
-                aria-selected={editing === target}
-                onClick={() => setEditing(target)}
-                className={`h-7 rounded-[5px] px-3 text-caption font-medium transition-colors ${
-                  editing === target ? "bg-bg-surface text-text-primary shadow-sm" : "text-text-muted hover:text-text-primary"
-                }`}
-              >
-                {t(`settings.tools.markers.edit${target[0].toUpperCase()}${target.slice(1)}`)}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label={t("settings.tools.markers.editing")}
+            value={editing}
+            onChange={setEditing}
+            options={(["manual", "automatic"] as EditTarget[]).map((target) => ({
+              value: target,
+              label: t(`settings.tools.markers.edit${target[0].toUpperCase()}${target.slice(1)}`),
+            }))}
+          />
           {editable && (
             // `ml-auto` rather than the row's `justify-between` alone: once the
             // row wraps, a lone item on the second line would sit left.
@@ -698,58 +647,51 @@ export default function MarkerStyleSettings({
           belongs to neither of the two styles being edited, and hiding it behind
           a tab would hide it from whichever one the reader is not on. */}
       {configuredMarksLookAlike(value) && (
-        <div role="status" className="mt-3 flex items-start gap-2 rounded-md border border-accent/25 bg-accent-bg px-3 py-2.5">
+        <div role="status" className="mt-3 flex items-start gap-2 rounded-md bg-accent-bg px-3 py-2.5">
           <AlertTriangle size={14} className="mt-0.5 shrink-0 text-accent-text" />
           <p className="min-w-0 text-caption leading-[17px] text-text-secondary">{t("settings.tools.markers.pairCollision")}</p>
         </div>
       )}
 
       {editing === "automatic" && (
-        <div className="settings-row flex min-h-[52px] items-center justify-between gap-4 border-b border-border-light py-3">
-          <div>
-            <p className="text-body font-medium text-text-primary">{t("settings.tools.markers.automaticFollowsManual")}</p>
-            <p className="text-caption leading-[17px] text-text-muted">{t("settings.tools.markers.automaticFollowsManualHint")}</p>
-          </div>
-          <Toggle
-            label={t("settings.tools.markers.automaticFollowsManual")}
-            checked={value.automaticFollowsManual}
-            onChange={(automaticFollowsManual) => onChange({ ...value, automaticFollowsManual })}
+        <SettingsGroup>
+          <Row
+            title={t("settings.tools.markers.automaticFollowsManual")}
+            hint={t("settings.tools.markers.automaticFollowsManualHint")}
+            control={(
+              <Toggle
+                label={t("settings.tools.markers.automaticFollowsManual")}
+                checked={value.automaticFollowsManual}
+                onChange={(automaticFollowsManual) => onChange({ ...value, automaticFollowsManual })}
+              />
+            )}
           />
-        </div>
+        </SettingsGroup>
       )}
 
       {editable && <StyleControls value={edited} onChange={applyEdit} />}
 
-      {customFonts.length === 0 && (
-        <p className="border-t border-border-light py-3 text-caption leading-4 text-text-muted">
-          {t("settings.tools.markers.customFontHint")}
-        </p>
-      )}
+      <SettingsGroup
+        footnote={customFonts.length === 0 ? t("settings.tools.markers.customFontHint") : undefined}
+      >
+        <Row
+          title={t("settings.tools.markers.layoutAffecting")}
+          hint={t("settings.tools.markers.layoutAffectingShort")}
+          control={(
+            <Toggle
+              label={t("settings.tools.markers.layoutAffecting")}
+              checked={value.layoutAffectingMarkers}
+              onChange={(layoutAffectingMarkers) => onChange({ ...value, layoutAffectingMarkers })}
+            />
+          )}
+        >
+          <DetailedHint className="settings-row-extra pb-2" detail={t("settings.tools.markers.layoutAffectingHint")} />
+        </Row>
+        {lookupRow}
+      </SettingsGroup>
 
-      <div className="settings-row flex min-h-[52px] items-center justify-between gap-4 border-t border-border-light py-3">
-        <div>
-          <p className="text-body font-medium text-text-primary">{t("settings.tools.markers.layoutAffecting")}</p>
-          <p className="text-caption leading-[17px] text-text-muted">{t("settings.tools.markers.layoutAffectingHint")}</p>
-        </div>
-        <Toggle
-          label={t("settings.tools.markers.layoutAffecting")}
-          checked={value.layoutAffectingMarkers}
-          onChange={(layoutAffectingMarkers) => onChange({ ...value, layoutAffectingMarkers })}
-        />
-      </div>
-
-      {/* The tools panel's rows carry their own 4px gutter; the marker rows do
-          not, so it is pulled back to keep one edge down the group. */}
-      {lookupRow && (
-        <div className="settings-row border-t border-border-light py-1.5">
-          <div className="-mx-1">{lookupRow}</div>
-        </div>
-      )}
-
-      {/* Directly under the lookup switch, which is the other question about
-          when a mark appears at all rather than what it looks like — and still
-          above the word-form list, which is long enough to bury anything after
-          it. */}
+      {/* Directly under the lookup switch, the other question about when a
+          mark appears at all rather than what it looks like. */}
       <VisibilitySection
         visibility={visibility}
         automatic={automatic}
@@ -758,39 +700,43 @@ export default function MarkerStyleSettings({
         onLookupNeverFadeChange={onLookupNeverFadeChange}
       />
 
-      {/* Last: the word-form list can run long and scrolls on its own, so
-          nothing that needs finding sits below it. */}
-      <div className="settings-row flex min-h-[52px] items-center justify-between gap-4 border-t border-border-light py-3">
-        <div className="flex min-w-0 items-start gap-1.5">
-          {value.wordMatchScope === "forms" && (
-            <button
-              type="button"
-              aria-expanded={wordFormsOpen}
-              onClick={() => setWordFormsOpen((open) => !open)}
-              className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-bg-input touch:size-11"
-            >
-              {wordFormsOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-            </button>
+      <SettingsGroup>
+        {/* Last: the word-form list can run long and scrolls on its own, so
+            nothing that needs finding sits below it. */}
+        <Row
+          title={(
+            <span className="inline-flex items-center gap-1">
+              {value.wordMatchScope === "forms" && (
+                <button
+                  type="button"
+                  aria-expanded={wordFormsOpen}
+                  onClick={() => setWordFormsOpen((open) => !open)}
+                  className="-ml-1 flex size-6 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-bg-input touch:size-11"
+                >
+                  {wordFormsOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                </button>
+              )}
+              {t("settings.tools.markers.wordScope")}
+            </span>
           )}
-          <div>
-            <p className="text-body font-medium text-text-primary">{t("settings.tools.markers.wordScope")}</p>
-            <p className="text-caption leading-[17px] text-text-muted">{t("settings.tools.markers.wordScopeHint")}</p>
-          </div>
-        </div>
-        <Select
-          className={ROW_CONTROL_WIDTH}
-          value={value.wordMatchScope}
-          onChange={(scope) => {
-            if (scope === "forms") setWordFormsOpen(true);
-            onChange({ ...value, wordMatchScope: scope as MarkerStyleConfig["wordMatchScope"] });
-          }}
-          options={[
-            { value: "current", label: t("settings.tools.markers.currentOnly") },
-            { value: "book", label: t("settings.tools.markers.sameWordsInBook") },
-            { value: "forms", label: t("settings.tools.markers.sameWordForms") },
-          ]}
+          hint={t("settings.tools.markers.wordScopeHint")}
+          control={(
+            <Select
+              className={ROW_CONTROL_WIDTH}
+              value={value.wordMatchScope}
+              onChange={(scope) => {
+                if (scope === "forms") setWordFormsOpen(true);
+                onChange({ ...value, wordMatchScope: scope as MarkerStyleConfig["wordMatchScope"] });
+              }}
+              options={[
+                { value: "current", label: t("settings.tools.markers.currentOnly") },
+                { value: "book", label: t("settings.tools.markers.sameWordsInBook") },
+                { value: "forms", label: t("settings.tools.markers.sameWordForms") },
+              ]}
+            />
+          )}
         />
-      </div>
+      </SettingsGroup>
 
       {value.wordMatchScope === "forms" && wordFormsOpen && <WordFormsManager />}
     </div>

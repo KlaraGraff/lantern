@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { invoke } from "@tauri-apps/api/core";
 import { getAllSettings } from "../../hooks/useSettings";
 import { AlertCircle } from "lucide-react";
 import { openSettings } from "../settings-open";
-import { isAiConfigured, isCefrLevelUnset, type AiCredentialLike, type AiProfileLike } from "./onboarding-state";
+import { isCefrLevelUnset } from "./onboarding-state";
+import { fetchAiConfigured } from "./ai-configured";
 
 type Reason = "aiNotConfigured" | "levelNotSet" | null;
 
@@ -26,14 +26,11 @@ export default function LibraryHintBanner() {
 
   const check = useCallback(async () => {
     try {
-      const [settings, profiles] = await Promise.all([
-        getAllSettings(),
-        invoke<AiProfileLike[]>("ai_list_profiles"),
-      ]);
-      const credentialLists = await Promise.all(
-        profiles.map((profile) => invoke<AiCredentialLike[]>("ai_list_credentials", { profileId: profile.id })),
-      );
-      if (!isAiConfigured(profiles, credentialLists.flat())) {
+      const [settings, aiConfigured] = await Promise.all([getAllSettings(), fetchAiConfigured()]);
+      if (aiConfigured === null) {
+        // Unable to check — say nothing rather than nag on a guess.
+        setReason(null);
+      } else if (!aiConfigured) {
         setReason("aiNotConfigured");
       } else if (isCefrLevelUnset(settings)) {
         setReason("levelNotSet");

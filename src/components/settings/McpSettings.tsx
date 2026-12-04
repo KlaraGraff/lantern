@@ -5,7 +5,8 @@ import { Check, Copy, MessageSquareText, ShieldAlert, PenLine } from "lucide-rea
 import { COPIED_FEEDBACK_MS } from "../../utils/clipboard";
 import Toggle from "../ui/Toggle";
 import type { SettingsProps } from "./types";
-import { SETTINGS_ROW, SETTINGS_ROW_TEXT } from "./types";
+import Row, { SettingsGroup } from "./SettingsRow";
+import Button from "../ui/Button";
 
 interface IntegrationStatus {
   claude_code: boolean;
@@ -89,131 +90,86 @@ export default function McpSettings(_props: SettingsProps) {
 
   return (
     <div>
-      {/* Claude Code CLI */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">
-            {t("settings.mcp.claudeCode")}
-          </p>
-          <p className="text-caption text-text-muted mt-0.5">
-            {t("settings.mcp.claudeCodeSub")}
-          </p>
-        </div>
-        <Toggle
-          label={t("settings.mcp.claudeCode")}
-          checked={status?.claude_code ?? false}
-          onChange={(next) => onToggle("claude_code", next)}
-          disabled={status == null || busy === "claude_code"}
+      {/* The two CLIs Lantern can register itself with */}
+      <SettingsGroup footnote={t("settings.mcp.autoRegisterHint")}>
+        <Row
+          title={t("settings.mcp.claudeCode")}
+          hint={t("settings.mcp.claudeCodeSub")}
+          control={(
+            <Toggle
+              label={t("settings.mcp.claudeCode")}
+              checked={status?.claude_code ?? false}
+              onChange={(next) => onToggle("claude_code", next)}
+              disabled={status == null || busy === "claude_code"}
+            />
+          )}
         />
-      </div>
-
-      {/* Codex CLI */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">
-            {t("settings.mcp.codex")}
-          </p>
-          <p className="text-caption text-text-muted mt-0.5">
-            {t("settings.mcp.codexSub")}
-          </p>
-        </div>
-        <Toggle
-          label={t("settings.mcp.codex")}
-          checked={status?.codex ?? false}
-          onChange={(next) => onToggle("codex", next)}
-          disabled={status == null || busy === "codex"}
+        <Row
+          title={t("settings.mcp.codex")}
+          hint={t("settings.mcp.codexSub")}
+          control={(
+            <Toggle
+              label={t("settings.mcp.codex")}
+              checked={status?.codex ?? false}
+              onChange={(next) => onToggle("codex", next)}
+              disabled={status == null || busy === "codex"}
+            />
+          )}
         />
-      </div>
-
-      <p className="text-caption italic text-text-muted mt-2">
-        {t("settings.mcp.autoRegisterHint")}
-      </p>
-
-      <div className="settings-divider h-px bg-border-light mt-4" />
+      </SettingsGroup>
 
       {/* Write access */}
-      <div className={SETTINGS_ROW}>
-        <div className="flex items-start gap-2">
-          <PenLine size={14} className="text-amber-500 shrink-0 mt-1" />
-          <div>
-            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">
+      <SettingsGroup>
+        <Row
+          title={(
+            <span className="inline-flex items-center gap-1.5">
+              <PenLine size={14} className="shrink-0 text-amber-500" />
               {t("settings.mcp.writeAccess")}
-            </p>
-            <p className="text-caption text-text-muted mt-0.5">
-              {t("settings.mcp.writeAccessSub")}
-            </p>
-          </div>
-        </div>
-        <Toggle
-          label={t("settings.mcp.writeAccess")}
-          checked={status?.write_enabled ?? false}
-          onChange={onWriteToggle}
-          disabled={status == null || writeBusy}
+            </span>
+          )}
+          hint={t("settings.mcp.writeAccessSub")}
+          control={(
+            <Toggle
+              label={t("settings.mcp.writeAccess")}
+              checked={status?.write_enabled ?? false}
+              onChange={onWriteToggle}
+              disabled={status == null || writeBusy}
+            />
+          )}
         />
-      </div>
+      </SettingsGroup>
 
-      <div className="settings-divider h-px bg-border-light" />
-
-      {/* Other AI clients */}
-      <div className="pt-4">
-        <p className="text-body font-semibold text-text-primary">
-          {t("settings.mcp.otherClients")}
-        </p>
-        <p className="text-caption text-text-muted leading-[1.5] mt-1">
-          {t("settings.mcp.otherClientsSub")}
-        </p>
-      </div>
-
-      {/* Route 1 — hand the whole setup to the AI itself */}
-      <div className="border border-border rounded-lg px-3.5 py-3 mt-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-body font-medium text-text-primary">
-              {t("settings.mcp.promptTitle")}
-            </p>
-            <p className="text-caption text-text-muted leading-[1.5] mt-0.5">
-              {t("settings.mcp.promptHint")}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onCopy("prompt")}
-            disabled={!snippet}
-            className="flex items-center gap-1.5 shrink-0 text-caption font-medium text-white bg-accent rounded-md px-2.5 py-1.5 hover:opacity-90 disabled:opacity-50 cursor-pointer transition-opacity"
-          >
-            {copied === "prompt" ? <Check size={12} className="motion-check-pop" /> : <MessageSquareText size={12} />}
-            {copied === "prompt" ? t("settings.mcp.copied") : t("settings.mcp.copyPrompt")}
-          </button>
-        </div>
-      </div>
-
-      {/* Route 2 — the raw config, for clients that cannot edit their own files */}
-      <div className="border border-border rounded-lg px-3.5 py-3 mt-2">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-body font-medium text-text-primary">
-              {t("settings.mcp.manualTitle")}
-            </p>
-            <p className="text-caption text-text-muted leading-[1.5] mt-0.5">
-              {t("settings.mcp.manualHint")}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onCopy("json")}
-            disabled={!snippet}
-            className="flex items-center gap-1.5 shrink-0 text-caption font-medium text-text-secondary border border-border rounded-md px-2.5 py-1.5 hover:bg-bg-input disabled:opacity-50 cursor-pointer transition-colors"
-          >
-            {copied === "json" ? <Check size={12} className="motion-check-pop" /> : <Copy size={12} />}
-            {copied === "json" ? t("settings.mcp.copied") : t("settings.mcp.copyJson")}
-          </button>
-        </div>
-        {snippet && (
-          <pre className="text-caption leading-[1.6] font-mono text-text-secondary bg-bg-input rounded-md px-3 py-2.5 mt-2.5 overflow-x-auto">
-            {snippet}
-          </pre>
-        )}
-      </div>
+      {/* Other AI clients: two routes, both one block */}
+      <SettingsGroup label={t("settings.mcp.otherClients")} footnote={t("settings.mcp.otherClientsSub")}>
+        {/* Route 1 — hand the whole setup to the AI itself */}
+        <Row
+          title={t("settings.mcp.promptTitle")}
+          hint={t("settings.mcp.promptHint")}
+          control={(
+            <Button variant="primary" size="sm" onClick={() => onCopy("prompt")} disabled={!snippet}>
+              {copied === "prompt" ? <Check size={12} className="motion-check-pop" /> : <MessageSquareText size={12} />}
+              {copied === "prompt" ? t("settings.mcp.copied") : t("settings.mcp.copyPrompt")}
+            </Button>
+          )}
+        />
+        {/* Route 2 — the raw config, for clients that cannot edit their own files */}
+        <Row
+          title={t("settings.mcp.manualTitle")}
+          hint={t("settings.mcp.manualHint")}
+          control={(
+            <Button variant="secondary" size="sm" onClick={() => onCopy("json")} disabled={!snippet}>
+              {copied === "json" ? <Check size={12} className="motion-check-pop" /> : <Copy size={12} />}
+              {copied === "json" ? t("settings.mcp.copied") : t("settings.mcp.copyJson")}
+            </Button>
+          )}
+        >
+          {snippet && (
+            <pre className="settings-row-extra mb-2.5 overflow-x-auto rounded-md bg-bg-input px-3 py-2.5 font-mono text-caption leading-[1.6] text-text-secondary">
+              {snippet}
+            </pre>
+          )}
+        </Row>
+      </SettingsGroup>
 
       {/* Localhost-trust caveat */}
       <div className="flex items-start gap-2.5 bg-accent-bg/40 rounded-lg px-3 py-2.5 mt-4">

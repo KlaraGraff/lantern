@@ -37,10 +37,16 @@ import {
   WEAVE_ENABLED_SETTING_KEY,
   WEAVE_MAX_PERCENT_SETTING_KEY,
   notifyReadingAssistanceSettingsChanged,
+  readingAidEnabled,
 } from "../reading-assistance-events";
 import { WEAVE_MAX_PERCENT, WEAVE_MIN_PERCENT, clampWeavePercent, parseWeavePercent } from "../weave";
 import { SENTENCE_GLOSS_ENABLED_SETTING_KEY, SENTENCE_GLOSS_JOB_ID } from "../sentence-gloss";
-import { SETTINGS_ROW_TEXT, SETTINGS_ROW, ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
+import { SETTINGS_ROW, ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
+import Row, { SettingsGroup } from "./SettingsRow";
+import ReadingAidRows from "./ReadingAidRows";
+import Chip from "../ui/Chip";
+import Segmented from "../ui/Segmented";
+import { useAiConfigured } from "../onboarding/ai-configured";
 import { platform } from "../../services/platform";
 import {
   PageTurnBindingButton,
@@ -53,7 +59,7 @@ import { DEFAULT_NEXT_PAGE_BINDING, DEFAULT_PREVIOUS_PAGE_BINDING } from "../rea
 import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import PassiveVocabSettings from "./PassiveVocabSettings";
 import type { PassiveVocabPreviewState } from "./PassiveVocabPreview";
-import { formatPassiveVocabSummary, parsePassiveVocabSettings } from "../passive-vocab";
+import { parsePassiveVocabSettings } from "../passive-vocab";
 import type { SettingsView } from "../settings-destination";
 import EnhancedFontSettings from "./EnhancedFontSettings";
 import ReaderBackgroundSettings from "./ReaderBackgroundSettings";
@@ -121,12 +127,21 @@ const READER_THEME_OPTIONS: {
 
 const CUSTOM_THEME_PRESETS = ["#F4E6C7", "#DDE8D8", "#DDE7F1", "#E7DDEC", "#D8D9DC"] as const;
 
-/** The section shows either its own list or the vocabulary-assist sub-page. */
-type ReadingView = "list" | "passiveVocab";
+/** The three tabs 阅读 is split into (docs/impls/settings-redesign.md, 包 C). */
+export type ReadingTab = "typography" | "paging" | "aids";
+
+/** Which tab a view of the `reading` section belongs to. 生词辅助's sub-page sits under 阅读辅助. */
+function readingTabOf(view: SettingsView | undefined): ReadingTab {
+  if (view === "paging") return "paging";
+  if (view === "aids" || view === "passiveVocab") return "aids";
+  return "typography";
+}
 
 interface ReadingSettingsProps extends SettingsProps {
-  /** A deep link can land straight on the vocabulary-assist sub-page. */
+  /** The tab on screen; a deep link to `passiveVocab` lands on its sub-page. */
   initialView?: SettingsView;
+  /** 阅读辅助's 「去配置」 when no AI service is set up. */
+  onConfigureAi?: () => void;
   onPassiveVocabPreviewChange?: (preview: PassiveVocabPreviewState | null) => void;
   /**
    * Reports the way out of a sub-page, so Escape can leave the sub-page before
@@ -143,16 +158,19 @@ export default function ReadingSettings({
   saveBulk,
   showSavedToast,
   initialView,
+  onConfigureAi,
   onPassiveVocabPreviewChange,
   onSubPageChange,
 }: ReadingSettingsProps) {
   const { t } = useTranslation();
-  const [view, setView] = useState<ReadingView>(initialView === "passiveVocab" ? "passiveVocab" : "list");
+  const tab = readingTabOf(initialView);
+  const [subPage, setSubPage] = useState<"passiveVocab" | null>(initialView === "passiveVocab" ? "passiveVocab" : null);
+  const aiConfigured = useAiConfigured();
   // Pregloss is an auto-analysis job; this row and the job's row in
   // 自动分析 are two doors to the same switch.
   const [preglossEnabled, setPreglossEnabled] = useState(false);
   useEffect(() => {
-    setPreglossEnabled(settings[PREGLOSS_ENABLED_SETTING_KEY] === "true");
+    setPreglossEnabled(readingAidEnabled(settings[PREGLOSS_ENABLED_SETTING_KEY]));
   }, [settings]);
   const setPregloss = (enabled: boolean) => {
     setPreglossEnabled(enabled);
@@ -168,7 +186,7 @@ export default function ReadingSettings({
   };
   const [sentenceGlossEnabled, setSentenceGlossEnabled] = useState(false);
   useEffect(() => {
-    setSentenceGlossEnabled(settings[SENTENCE_GLOSS_ENABLED_SETTING_KEY] === "true");
+    setSentenceGlossEnabled(readingAidEnabled(settings[SENTENCE_GLOSS_ENABLED_SETTING_KEY]));
   }, [settings]);
   const setSentenceGloss = (enabled: boolean) => {
     setSentenceGlossEnabled(enabled);
@@ -185,7 +203,7 @@ export default function ReadingSettings({
   // Weave (中文书里换英文词) is an auto-analysis job too, switched the same way.
   const [weaveEnabled, setWeaveEnabled] = useState(false);
   useEffect(() => {
-    setWeaveEnabled(settings[WEAVE_ENABLED_SETTING_KEY] === "true");
+    setWeaveEnabled(readingAidEnabled(settings[WEAVE_ENABLED_SETTING_KEY]));
   }, [settings]);
   const setWeave = (enabled: boolean) => {
     setWeaveEnabled(enabled);
@@ -362,7 +380,7 @@ export default function ReadingSettings({
           setSkipFrontMatter(values.skip_front_matter !== "false");
           break;
         case "bookOpenCard":
-          setBookOpenCardEnabled(values.book_open_card_enabled === "true");
+          setBookOpenCardEnabled(values.book_open_card_enabled !== "false");
           break;
         case "bindings":
           if (values.previous_page_binding) setPreviousPageBinding(values.previous_page_binding);
@@ -514,17 +532,18 @@ export default function ReadingSettings({
     refreshCustomFonts().catch((error) => console.error("Failed to load custom fonts:", error));
   }, [loading, refreshCustomFonts]);
 
+  // A deep link opens the sub-page; moving to another tab leaves it.
   useEffect(() => {
-    if (initialView === "passiveVocab") setView("passiveVocab");
+    setSubPage(initialView === "passiveVocab" ? "passiveVocab" : null);
   }, [initialView]);
 
   useEffect(() => {
-    onSubPageChange?.(view === "passiveVocab" ? () => setView("list") : null);
-  }, [onSubPageChange, view]);
+    onSubPageChange?.(subPage ? () => setSubPage(null) : null);
+  }, [onSubPageChange, subPage]);
 
   useEffect(() => () => onSubPageChange?.(null), [onSubPageChange]);
 
-  if (view === "passiveVocab") {
+  if (subPage === "passiveVocab") {
     return (
       <PassiveVocabSettings
         settings={settings}
@@ -533,320 +552,619 @@ export default function ReadingSettings({
         save={save}
         saveBulk={saveBulk}
         showSavedToast={showSavedToast}
-        onBack={() => setView("list")}
+        onBack={() => setSubPage(null)}
         onPreviewChange={onPassiveVocabPreviewChange}
       />
     );
   }
 
-  return (
-    <div>
-      {/* 排版 — everything about how a page of text looks: theme, font, size,
-          spacing, margins. No divider above it; it is the first group. */}
-      <div className="mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
-        {t("settings.layout.groupTypography")}
-      </div>
-      <div className="settings-divider h-px bg-border-light" />
-      {/* Theme */}
-      {/* The swatch row is the widest control in Settings: on a phone it always
-          wraps under its label, and spreads across the line once it has. */}
-      <div className="settings-row flex items-center justify-between gap-x-4 gap-y-2.5 min-h-[88px] py-2 max-md:flex-wrap">
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.theme")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.themeHint")}</p>
-        </div>
-        <div className="grid grid-cols-6 gap-1 shrink-0 max-md:grow">
-          {READER_THEME_OPTIONS.map((theme) => (
-            <button
-              key={theme.value}
-              type="button"
-              onClick={() => {
-                setReaderTheme(theme.value);
-                void persist({ reader_theme: theme.value }, { toast: true });
-              }}
-              className="w-[44px] flex flex-col items-center gap-1.5 cursor-pointer"
-            >
-              <span
-                className={`size-8 rounded-full ${theme.swatchClass} flex items-center justify-center ${
-                  readerTheme === theme.value ? "ring-2 ring-accent ring-offset-2 ring-offset-bg-surface" : ""
-                }`}
-                style={theme.value === "custom" || theme.value === "eye-care-green"
-                  ? { backgroundColor: getThemeStyles(theme.value, customTheme).body }
-                  : undefined}
-              >
-                {readerTheme === theme.value && <Check size={14} className={theme.checkClass} />}
-              </span>
-              <span className="text-micro font-medium text-text-muted leading-none">{t(theme.labelKey)}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-      {readerTheme === "custom" && (
-        <div className="settings-row border-b border-border-light pb-4">
-          <ColorControl
-            color={customTheme.color}
-            opacity={customTheme.opacity}
-            minOpacity={0}
-            presets={CUSTOM_THEME_PRESETS}
-            colorLabel={t("settings.layout.customThemeColor")}
-            pickerLabel={t("settings.layout.customThemePicker")}
-            hexLabel={t("settings.layout.customThemeHex")}
-            opacityLabel={t("settings.layout.customThemeOpacity")}
-            onChange={(next) => {
-              setCustomTheme(next);
-              void persist({
-                reader_theme: "custom",
-                reader_custom_theme: JSON.stringify(next),
-              }, { toast: true });
-            }}
+  const paragraphMode = paragraphStyleMode({ paragraphSpacing, firstLineIndent });
+  const paragraphSpacingHint = paragraphMode === "indent"
+    ? t("settings.layout.paragraphExclusive.indent")
+    : paragraphMode === "spacing"
+      ? t("settings.layout.paragraphExclusive.spacing")
+      : paragraphSpacing === "original" ? t("settings.layout.publisherDefault") : undefined;
+
+  const restoreDialog = (
+    <Presence>{restoreConfirm && (
+      <ConfirmDialog
+        title={t("settings.layout.restoreDefaultsConfirmTitle")}
+        description={t("settings.layout.restoreDefaultsConfirmBody")}
+        primaryLabel={t("settings.layout.restoreDefaultsAction")}
+        primaryDisabled={restoreBusy}
+        onPrimary={() => { void restoreReadingDefaults(); }}
+        secondaryLabel={t("common.cancel")}
+        onSecondary={() => { if (!restoreBusy) setRestoreConfirm(false); }}
+      />
+    )}</Presence>
+  );
+
+  if (tab === "paging") {
+    return (
+      <div>
+        <SettingsGroup>
+          <Row
+            title={t("settings.layout.readingMode")}
+            control={(
+              <Select
+                className={ROW_CONTROL_WIDTH}
+                value={readingMode}
+                onChange={(value) => {
+                  const next = value as ReadingMode;
+                  setReadingMode(next);
+                  void persist({ reading_mode: next }, { toast: true });
+                }}
+                options={[
+                  { value: "scrolling", label: t("readerSettings.scrolling") },
+                  { value: "paginated", label: t("readerSettings.pageTurning") },
+                ]}
+              />
+            )}
           />
-        </div>
-      )}
-      {platform.hasReaderBackgroundImport && (
-        <ReaderBackgroundSettings
-          background={readerBackground}
-          pageColor={getThemeStyles(readerTheme, customTheme).body}
-          onChange={(next) => {
-            setReaderBackground(next);
-            void persist({ reader_background: serializeReaderBackground(next) }, { toast: true });
+          <Row
+            title={t("settings.layout.pageLayout")}
+            hint={t("settings.layout.pageLayoutHint")}
+            control={(
+              <Select
+                className={ROW_CONTROL_WIDTH}
+                value={pageLayout}
+                onChange={(value) => {
+                  const next = value as "1" | "2";
+                  setPageLayout(next);
+                  void persist({ page_columns: next }, { toast: true });
+                }}
+                options={[
+                  { value: "1", label: t("readerSettings.singlePage") },
+                  { value: "2", label: t("readerSettings.twoPages") },
+                ]}
+              />
+            )}
+          />
+          <Row
+            title={t("settings.layout.pageTurnAnimation")}
+            control={(
+              <Select
+                className={ROW_CONTROL_WIDTH}
+                value={pageTurnAnimation}
+                onChange={(value) => {
+                  const next = value as PageTurnAnimation;
+                  setPageTurnAnimation(next);
+                  void persist({ page_turn_animation: next }, { toast: true });
+                }}
+                options={[
+                  { value: "slide", label: t("readerSettings.animationSlide") },
+                  { value: "fade", label: t("readerSettings.animationFade") },
+                  { value: "cover", label: t("readerSettings.animationCover") },
+                  { value: "none", label: t("readerSettings.animationNone") },
+                ]}
+              />
+            )}
+          />
+          {/* One-handed mode — phone tap zones only, so the row shows where the
+              binding rows below hide: under a coarse pointer. A mouse reader has
+              no tap zones to redirect. */}
+          {coarsePointer && (
+            <Row
+              title={t("settings.layout.oneHandMode")}
+              hint={t("settings.layout.oneHandModeHint")}
+              control={(
+                <Toggle
+                  label={t("settings.layout.oneHandMode")}
+                  checked={oneHandMode}
+                  onChange={(v) => {
+                    setOneHandMode(v);
+                    void persist({ one_hand_mode: String(v) }, { toast: true });
+                  }}
+                />
+              )}
+            />
+          )}
+          {/* Peek the contents from the left edge — a mouse gesture, so the row
+              is shown only where there is a mouse to rest. */}
+          {!coarsePointer && (
+            <Row
+              title={t("settings.layout.edgePeek")}
+              control={(
+                <Toggle
+                  label={t("settings.layout.edgePeek")}
+                  checked={edgePeek}
+                  onChange={(v) => {
+                    setEdgePeek(v);
+                    void persist({ reader_edge_peek: String(v) }, { toast: true });
+                  }}
+                />
+              )}
+            />
+          )}
+        </SettingsGroup>
+        {/* Previous-page and Next-page Control. Both rows are gone under a
+            finger: `PageTurnBindingButton` records a binding from `keydown` and
+            `mousedown` only, so on touch it would open a capture nothing can
+            close. An iPad with a Magic Keyboard reports a coarse pointer and
+            loses re-binding here, but keeps the bindings themselves —
+            `usePageTurnInput` reads the stored setting and never asks what the
+            pointer is. */}
+        {!coarsePointer && (
+          <SettingsGroup label={t("settings.layout.groupKeys")} footnote={t("readerSettings.pageTurnBindingsHint")}>
+            <Row
+              title={t("settings.layout.previousPageBinding")}
+              control={(
+                <PageTurnBindingButton
+                  direction="previous"
+                  value={previousPageBinding}
+                  active={capturingBinding === "previous"}
+                  onActivate={setCapturingBinding}
+                  onChange={(value) => {
+                    const swapsNext = value === nextPageBinding;
+                    const previous = previousPageBinding;
+                    setPreviousPageBinding(value);
+                    if (swapsNext) setNextPageBinding(previous);
+                    void persist(swapsNext
+                      ? { previous_page_binding: value, next_page_binding: previous }
+                      : { previous_page_binding: value }, { toast: true });
+                  }}
+                />
+              )}
+            />
+            <Row
+              title={t("settings.layout.nextPageBinding")}
+              control={(
+                <PageTurnBindingButton
+                  direction="next"
+                  value={nextPageBinding}
+                  active={capturingBinding === "next"}
+                  onActivate={setCapturingBinding}
+                  onChange={(value) => {
+                    const swapsPrevious = value === previousPageBinding;
+                    const previous = nextPageBinding;
+                    setNextPageBinding(value);
+                    if (swapsPrevious) setPreviousPageBinding(previous);
+                    void persist(swapsPrevious
+                      ? { next_page_binding: value, previous_page_binding: previous }
+                      : { next_page_binding: value }, { toast: true });
+                  }}
+                />
+              )}
+            />
+          </SettingsGroup>
+        )}
+        <SettingsGroup label={t("settings.layout.groupProgress")}>
+          {/* Progress Display — a multi-select: the three displays are peers
+              (all can be lit, or none), so chips rather than three switches. */}
+          <Row
+            stacked
+            title={t("settings.layout.progressDisplay")}
+            control={(
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("settings.layout.progressDisplay")}>
+                {(
+                  [
+                    { key: "chapter", labelKey: "readerSettings.chapterProgressAlways", checked: showChapterProgress, settingKey: "show_chapter_progress", setter: setShowChapterProgress },
+                    { key: "book", labelKey: "readerSettings.bookProgress", checked: showBookProgress, settingKey: "show_book_progress", setter: setShowBookProgress },
+                    { key: "pageNumbers", labelKey: "readerSettings.pageNumbers", checked: showPageNumbers, settingKey: "show_page_numbers", setter: setShowPageNumbers },
+                  ] as const
+                ).map((chip) => (
+                  <Chip
+                    key={chip.key}
+                    label={t(chip.labelKey)}
+                    selected={chip.checked}
+                    onChange={(next) => {
+                      chip.setter(next);
+                      void persist({ [chip.settingKey]: String(next) }, { toast: true });
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          />
+          <Row
+            title={t("settings.reading.autoSave")}
+            control={(
+              <Toggle
+                label={t("settings.reading.autoSave")}
+                checked={autoSave}
+                onChange={(v) => {
+                  setAutoSave(v);
+                  void persist({ auto_save: String(v) }, { toast: true });
+                }}
+              />
+            )}
+          />
+          <Row
+            title={t("settings.reading.skipFrontMatter")}
+            hint={t("settings.reading.skipFrontMatterShort")}
+            control={(
+              <Toggle
+                label={t("settings.reading.skipFrontMatter")}
+                checked={skipFrontMatter}
+                onChange={(v) => {
+                  setSkipFrontMatter(v);
+                  void persist({ skip_front_matter: String(v) }, { toast: true });
+                }}
+              />
+            )}
+          />
+        </SettingsGroup>
+      </div>
+    );
+  }
+
+  if (tab === "aids") {
+    return (
+      <div>
+        <ReadingAidRows
+          values={{
+            bookOpenCard: bookOpenCardEnabled,
+            pregloss: preglossEnabled,
+            sentenceGloss: sentenceGlossEnabled,
+            weave: weaveEnabled,
           }}
-        />
-      )}
-      {/* Font Family */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.fontFamily")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.fontFamilyHint")}</p>
-        </div>
-        <Select
-          className={ROW_CONTROL_WIDTH}
-          value={fontFamily}
-          onChange={(v) => { setFontFamily(v); void persist({ font_family: v }, { toast: true }); }}
-          options={fontOptions}
-        />
-      </div>
-      {/* 中文字体 —— 和西文分开选。CSS 的字体匹配是逐字符的，一条链里排在
-          通用关键字前面的中文字族会抢走它能渲染的西文字符，所以两边必须各自
-          成链，不能共用一个下拉。 */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.cjkFontFamily")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.cjkFontFamilyHint")}</p>
-        </div>
-        <Select
-          className={ROW_CONTROL_WIDTH}
-          value={cjkFontFamily}
-          onChange={(v) => { setCjkFontFamily(v); void persist({ cjk_font_family: v }, { toast: true }); }}
-          options={getReaderCjkFontOptions(t)}
-        />
-      </div>
-      <EnhancedFontSettings />
-      {/* Importing needs a native file picker. Without one there is no way to
-          put a font here, so the whole group goes rather than leaving a list
-          that can only ever be empty. Fonts already chosen stay selectable in
-          the Font Family list above either way. */}
-      {platform.hasFontImport && (
-        <div className="settings-row border-t border-border-light py-3">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-body font-medium text-text-primary">{t("settings.layout.customFonts")}</p>
-              <p className="mt-0.5 text-caption leading-[17px] text-text-muted">{t("settings.layout.customFontsHint")}</p>
-            </div>
+          onChange={(key, enabled) => {
+            if (key === "pregloss") setPregloss(enabled);
+            else if (key === "sentenceGloss") setSentenceGloss(enabled);
+            else if (key === "weave") setWeave(enabled);
+            else {
+              setBookOpenCardEnabled(enabled);
+              void persist({ book_open_card_enabled: String(enabled) }, { toast: true });
+            }
+          }}
+          aiConfigured={aiConfigured}
+          onConfigureAi={onConfigureAi}
+          vocabRow={(
+            // Vocabulary assist has a sub-page of its own — style, density and
+            // a live preview do not fit a single row.
             <button
               type="button"
-              disabled={fontBusy}
-              onClick={async () => {
-                setFontBusy(true);
-                setFontError(null);
-                try {
-                  await invoke<CustomFontRecord[]>("import_custom_fonts");
-                  await refreshCustomFonts();
-                  showSavedToast();
-                } catch (error) {
-                  console.error("Failed to import fonts:", error);
-                  setFontError(t("settings.layout.fontImportFailed"));
-                  // Files picked alongside the one that failed are still
-                  // imported, so show them.
-                  await refreshCustomFonts().catch(() => null);
-                } finally {
-                  setFontBusy(false);
-                }
-              }}
-              className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border px-2.5 text-caption font-medium text-text-secondary hover:bg-bg-input disabled:opacity-50 touch:h-11"
+              onClick={() => setSubPage("passiveVocab")}
+              className={`${SETTINGS_ROW} group w-full cursor-pointer text-left`}
             >
-              <Download size={13} />
-              {t("settings.layout.importFonts")}
+              <span className="settings-title max-md:flex-[1_1_12rem]">{t("settings.passiveVocab.title")}</span>
+              <span className="flex shrink-0 items-center gap-1 text-body text-text-muted group-hover:text-text-primary">
+                {t(parsePassiveVocabSettings(settings).enabled ? "settings.passiveVocab.summaryOn" : "settings.passiveVocab.summaryOff")}
+                <ChevronRight size={15} />
+              </span>
+              <span className="settings-hint">{t("settings.readingAids.vocabHint")}</span>
             </button>
-          </div>
-          {customFonts.length > 0 && (
-            <div className="mt-3 space-y-1.5">
-              {customFonts.map((font) => (
-                <div key={font.id} className="flex min-h-9 items-center justify-between gap-3 rounded-md bg-bg-input px-3">
-                  <span className="min-w-0 truncate text-caption text-text-primary" style={{ fontFamily: customFontFamily(font.id) }}>
-                    {font.family_name}
+          )}
+          weaveExtra={(
+            // The weave ceiling belongs to the switch above, so it only shows
+            // while weave is on.
+            <Row
+              title={t("settings.reading.weave.limitTitle")}
+              hint={t("settings.reading.weave.limitShort")}
+              control={(
+                <div className="flex shrink-0 items-center gap-1 rounded-lg bg-bg-input p-1">
+                  <button
+                    type="button"
+                    onClick={() => setWeavePercent(weavePercent - 1)}
+                    disabled={weavePercent <= WEAVE_MIN_PERCENT}
+                    aria-label={t("settings.reading.weave.limitFewer")}
+                    title={t("settings.reading.weave.limitFewer")}
+                    className="flex size-[30px] items-center justify-center rounded-md text-text-secondary hover:bg-bg-surface hover:text-text-primary disabled:opacity-35 disabled:hover:bg-transparent touch:size-11"
+                  >
+                    <Minus size={14} />
+                  </button>
+                  <span
+                    role="status"
+                    aria-label={t("settings.reading.weave.limit", { percent: weavePercent })}
+                    className="min-w-[44px] text-center text-callout font-semibold text-text-primary tabular-nums"
+                  >
+                    {weavePercent}%
                   </span>
                   <button
                     type="button"
-                    title={t("settings.layout.deleteFont")}
-                    aria-label={t("settings.layout.deleteFont")}
-                    disabled={fontBusy}
-                    onClick={async () => {
-                      setFontBusy(true);
-                      setFontError(null);
-                      try {
-                        await invoke("delete_custom_font", { id: font.id });
-                        const records = await refreshCustomFonts();
-                        if (selectedCustomFontIsMissing(records)) setFontFamily("system");
-                        await refresh();
-                        await notifyReadingAssistanceSettingsChanged([
-                          "font_family",
-                          "marker_style_config",
-                        ]);
-                        showSavedToast();
-                      } catch (error) {
-                        console.error("Failed to delete font:", error);
-                        // Re-read the backend after any failure. This also heals
-                        // the UI when an older backend reports an error after
-                        // already deleting its database row.
-                        const records = await refreshCustomFonts().catch(() => null);
-                        await refresh().catch(() => {});
-                        if (records && selectedCustomFontIsMissing(records)) {
-                          setFontFamily("system");
-                          await notifyReadingAssistanceSettingsChanged([
-                            "font_family",
-                            "marker_style_config",
-                          ]).catch(() => {});
-                        }
-                        setFontError(t("settings.layout.fontDeleteFailed"));
-                      } finally {
-                        setFontBusy(false);
-                      }
-                    }}
-                    className="flex size-7 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-surface hover:text-danger-text disabled:cursor-not-allowed disabled:opacity-50 touch:size-11"
+                    onClick={() => setWeavePercent(weavePercent + 1)}
+                    disabled={weavePercent >= WEAVE_MAX_PERCENT}
+                    aria-label={t("settings.reading.weave.limitMore")}
+                    title={t("settings.reading.weave.limitMore")}
+                    className="flex size-[30px] items-center justify-center rounded-md text-text-secondary hover:bg-bg-surface hover:text-text-primary disabled:opacity-35 disabled:hover:bg-transparent touch:size-11"
                   >
-                    <Trash2 size={13} />
+                    <Plus size={14} />
                   </button>
                 </div>
+              )}
+            />
+          )}
+        />
+      </div>
+    );
+  }
+
+  // 排版 — everything about how a page of text looks.
+  return (
+    <div>
+      <SettingsGroup>
+        {/* The swatch row is the widest control in Settings, so it stacks
+            under its title on every width. */}
+        <Row
+          stacked
+          title={t("settings.layout.theme")}
+          control={(
+            <div className="grid grid-cols-6 gap-1 max-md:w-full">
+              {READER_THEME_OPTIONS.map((theme) => (
+                <button
+                  key={theme.value}
+                  type="button"
+                  aria-pressed={readerTheme === theme.value}
+                  onClick={() => {
+                    setReaderTheme(theme.value);
+                    void persist({ reader_theme: theme.value }, { toast: true });
+                  }}
+                  className="w-[44px] flex flex-col items-center gap-1.5 cursor-pointer justify-self-center"
+                >
+                  <span
+                    className={`size-8 rounded-full ${theme.swatchClass} flex items-center justify-center ${
+                      // selection-exempt: a colour swatch is the one place selection is a ring (S1).
+                      readerTheme === theme.value ? "ring-2 ring-accent ring-offset-2 ring-offset-bg-surface" : ""
+                    }`}
+                    style={theme.value === "custom" || theme.value === "eye-care-green"
+                      ? { backgroundColor: getThemeStyles(theme.value, customTheme).body }
+                      : undefined}
+                  >
+                    {readerTheme === theme.value && <Check size={14} className={theme.checkClass} />}
+                  </span>
+                  <span className="text-micro font-medium text-text-muted leading-none">{t(theme.labelKey)}</span>
+                </button>
               ))}
             </div>
           )}
-          {fontError && (
-            <p role="alert" className="mt-2 text-caption leading-4 text-danger-text">
-              {fontError}
-            </p>
+        >
+          {readerTheme === "custom" && (
+            <div className="pt-2">
+              <ColorControl
+                color={customTheme.color}
+                opacity={customTheme.opacity}
+                minOpacity={0}
+                presets={CUSTOM_THEME_PRESETS}
+                colorLabel={t("settings.layout.customThemeColor")}
+                pickerLabel={t("settings.layout.customThemePicker")}
+                hexLabel={t("settings.layout.customThemeHex")}
+                opacityLabel={t("settings.layout.customThemeOpacity")}
+                onChange={(next) => {
+                  setCustomTheme(next);
+                  void persist({
+                    reader_theme: "custom",
+                    reader_custom_theme: JSON.stringify(next),
+                  }, { toast: true });
+                }}
+              />
+            </div>
           )}
-        </div>
-      )}
-      {/* Font Size */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.fontSize")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.fontSizeHint")}</p>
-        </div>
-        <Stepper label={t("settings.layout.fontSize")} value={fontSize} onChange={setFontSize} {...numberRow("font_size", fontSize)} suffix="px" min={FONT_SIZE_MIN} max={FONT_SIZE_MAX} />
-      </div>
-      {/* Shrink the font on narrow windows */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.narrowFontShrink")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.narrowFontShrinkHint")}</p>
-        </div>
-        <Toggle
-          label={t("settings.layout.narrowFontShrink")}
-          checked={narrowFontShrink}
-          onChange={(v) => {
-            setNarrowFontShrink(v);
-            void persist({ narrow_font_shrink: String(v) }, { toast: true });
-          }}
+        </Row>
+        {platform.hasReaderBackgroundImport && (
+          <ReaderBackgroundSettings
+            background={readerBackground}
+            pageColor={getThemeStyles(readerTheme, customTheme).body}
+            onChange={(next) => {
+              setReaderBackground(next);
+              void persist({ reader_background: serializeReaderBackground(next) }, { toast: true });
+            }}
+          />
+        )}
+      </SettingsGroup>
+      <SettingsGroup label={t("settings.layout.groupFonts")}>
+        <Row
+          title={t("settings.layout.fontFamily")}
+          control={(
+            <Select
+              className={ROW_CONTROL_WIDTH}
+              value={fontFamily}
+              onChange={(v) => { setFontFamily(v); void persist({ font_family: v }, { toast: true }); }}
+              options={fontOptions}
+            />
+          )}
         />
-      </div>
-      {/* Line Spacing —— 默认「自动」，按脚本分（中文 1.8 / 西文 1.6）。数字
-          框没法表达「自动」，所以自动态下它显示两个默认值之间的落点，右边挂
-          一句说明；一旦手输数字就接管成具体值，再想回自动点行尾的链接。 */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.lineSpacing")}</p>
-          <p className="text-caption text-text-muted mt-0.5">
-            {isAutoLineSpacing(lineSpacing) ? t("settings.layout.lineSpacingAutoHint") : t("settings.layout.lineSpacingHint")}
-          </p>
-          {!isAutoLineSpacing(lineSpacing) && (
+        {/* 中文字体 —— 和西文分开选。CSS 的字体匹配是逐字符的，一条链里排在
+            通用关键字前面的中文字族会抢走它能渲染的西文字符，所以两边必须各自
+            成链，不能共用一个下拉。 */}
+        <Row
+          title={t("settings.layout.cjkFontFamily")}
+          control={(
+            <Select
+              className={ROW_CONTROL_WIDTH}
+              value={cjkFontFamily}
+              onChange={(v) => { setCjkFontFamily(v); void persist({ cjk_font_family: v }, { toast: true }); }}
+              options={getReaderCjkFontOptions(t)}
+            />
+          )}
+        />
+        <EnhancedFontSettings />
+        {/* Importing needs a native file picker. Without one there is no way to
+            put a font here, so the row goes rather than leaving a list that can
+            only ever be empty. Fonts already chosen stay selectable above. */}
+        {platform.hasFontImport && (
+          <Row
+            title={t("settings.layout.customFonts")}
+            hint={t("settings.layout.customFontsShort")}
+            control={(
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={fontBusy}
+                onClick={async () => {
+                  setFontBusy(true);
+                  setFontError(null);
+                  try {
+                    await invoke<CustomFontRecord[]>("import_custom_fonts");
+                    await refreshCustomFonts();
+                    showSavedToast();
+                  } catch (error) {
+                    console.error("Failed to import fonts:", error);
+                    setFontError(t("settings.layout.fontImportFailed"));
+                    // Files picked alongside the one that failed are still
+                    // imported, so show them.
+                    await refreshCustomFonts().catch(() => null);
+                  } finally {
+                    setFontBusy(false);
+                  }
+                }}
+              >
+                <Download size={13} />
+                {t("settings.layout.importFonts")}
+              </Button>
+            )}
+          >
+            {(customFonts.length > 0 || fontError) && (
+              <div className="settings-row-extra pb-1">
+                {customFonts.length > 0 && (
+                  <div className="space-y-1.5">
+                    {customFonts.map((font) => (
+                      <div key={font.id} className="flex min-h-9 items-center justify-between gap-3 rounded-md bg-bg-input px-3">
+                        <span className="min-w-0 truncate text-caption text-text-primary" style={{ fontFamily: customFontFamily(font.id) }}>
+                          {font.family_name}
+                        </span>
+                        <button
+                          type="button"
+                          title={t("settings.layout.deleteFont")}
+                          aria-label={t("settings.layout.deleteFont")}
+                          disabled={fontBusy}
+                          onClick={async () => {
+                            setFontBusy(true);
+                            setFontError(null);
+                            try {
+                              await invoke("delete_custom_font", { id: font.id });
+                              const records = await refreshCustomFonts();
+                              if (selectedCustomFontIsMissing(records)) setFontFamily("system");
+                              await refresh();
+                              await notifyReadingAssistanceSettingsChanged([
+                                "font_family",
+                                "marker_style_config",
+                              ]);
+                              showSavedToast();
+                            } catch (error) {
+                              console.error("Failed to delete font:", error);
+                              // Re-read the backend after any failure. This also
+                              // heals the UI when an older backend reports an
+                              // error after already deleting its database row.
+                              const records = await refreshCustomFonts().catch(() => null);
+                              await refresh().catch(() => {});
+                              if (records && selectedCustomFontIsMissing(records)) {
+                                setFontFamily("system");
+                                await notifyReadingAssistanceSettingsChanged([
+                                  "font_family",
+                                  "marker_style_config",
+                                ]).catch(() => {});
+                              }
+                              setFontError(t("settings.layout.fontDeleteFailed"));
+                            } finally {
+                              setFontBusy(false);
+                            }
+                          }}
+                          className="flex size-7 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-surface hover:text-danger-text disabled:cursor-not-allowed disabled:opacity-50 touch:size-11"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {fontError && (
+                  <p role="alert" className="mt-2 text-caption leading-4 text-danger-text">
+                    {fontError}
+                  </p>
+                )}
+              </div>
+            )}
+          </Row>
+        )}
+      </SettingsGroup>
+      <SettingsGroup label={t("settings.layout.groupText")}>
+        <Row
+          title={t("settings.layout.fontSize")}
+          control={<Stepper label={t("settings.layout.fontSize")} value={fontSize} onChange={setFontSize} {...numberRow("font_size", fontSize)} suffix="px" min={FONT_SIZE_MIN} max={FONT_SIZE_MAX} />}
+        />
+        <Row
+          title={t("settings.layout.narrowFontShrink")}
+          control={(
+            <Toggle
+              label={t("settings.layout.narrowFontShrink")}
+              checked={narrowFontShrink}
+              onChange={(v) => {
+                setNarrowFontShrink(v);
+                void persist({ narrow_font_shrink: String(v) }, { toast: true });
+              }}
+            />
+          )}
+        />
+        {/* Line Spacing —— 默认「自动」，按脚本分（中文 1.8 / 西文 1.6）。数字
+            框没法表达「自动」，所以自动态下它显示两个默认值之间的落点，提示行说
+            明；一旦手输数字就接管成具体值，再想回自动点提示行里的链接。 */}
+        <Row
+          title={t("settings.layout.lineSpacing")}
+          hint={isAutoLineSpacing(lineSpacing) ? t("settings.layout.lineSpacingAutoHint") : (
             <button
               type="button"
-              className="mt-1 text-caption text-accent-text underline underline-offset-2"
+              className="text-accent-text underline underline-offset-2"
               onClick={() => { setLineSpacing("auto"); void persist({ line_spacing: "auto" }, { toast: true }); }}
             >
               {t("settings.layout.lineSpacingUseAuto")}
             </button>
           )}
-        </div>
-        <Stepper
-          label={t("settings.layout.lineSpacing")}
-          value={isAutoLineSpacing(lineSpacing) ? AUTO_LINE_SPACING_THUMB : lineSpacing}
-          onChange={setLineSpacing}
-          onFocus={() => setFocusedNumberKey("line_spacing")}
-          // 不能借 `numberRow`：它在 blur 时无条件写下渲染时的那个数字，而自动
-          // 态渲染出来的是落点值。只是点进框里再点出去，就会把「自动」悄悄写成
-          // 1.7。只有真的改成了数字才落盘。
-          onBlur={() => {
-            setFocusedNumberKey(null);
-            if (!isAutoLineSpacing(lineSpacing)) void persist({ line_spacing: String(lineSpacing) });
-          }}
-          // A press leaves 自动 for a real number, so it is written like any other.
-          onStep={(next) => void persist({ line_spacing: String(next) })}
-          suffix="x"
-          step={0.1}
-          min={1}
-          max={3}
+          control={(
+            <Stepper
+              label={t("settings.layout.lineSpacing")}
+              value={isAutoLineSpacing(lineSpacing) ? AUTO_LINE_SPACING_THUMB : lineSpacing}
+              onChange={setLineSpacing}
+              onFocus={() => setFocusedNumberKey("line_spacing")}
+              // 不能借 `numberRow`：它在 blur 时无条件写下渲染时的那个数字，而自动
+              // 态渲染出来的是落点值。只是点进框里再点出去，就会把「自动」悄悄写成
+              // 1.7。只有真的改成了数字才落盘。
+              onBlur={() => {
+                setFocusedNumberKey(null);
+                if (!isAutoLineSpacing(lineSpacing)) void persist({ line_spacing: String(lineSpacing) });
+              }}
+              // A press leaves 自动 for a real number, so it is written like any other.
+              onStep={(next) => void persist({ line_spacing: String(next) })}
+              suffix="x"
+              step={0.1}
+              min={1}
+              max={3}
+            />
+          )}
         />
-      </div>
-      {/* Character Spacing */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.charSpacing")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.charSpacingHint")}</p>
-        </div>
-        <Stepper label={t("settings.layout.charSpacing")} value={charSpacing} onChange={setCharSpacing} {...numberRow("char_spacing", charSpacing)} suffix="%" min={-5} max={20} />
-      </div>
-      {/* Word Spacing */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.wordSpacing")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.wordSpacingHint")}</p>
-        </div>
-        <Stepper label={t("settings.layout.wordSpacing")} value={wordSpacing} onChange={setWordSpacing} {...numberRow("word_spacing", wordSpacing)} suffix="%" min={-10} max={50} />
-      </div>
-      {/* Margins */}
-      <div className="settings-row border-y border-border-light py-4">
-        <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.paragraph")}</p>
-        <div className="mt-3 flex items-center justify-between gap-4">
-          <div>
-            <p className="text-callout font-medium text-text-primary">{t("settings.layout.justify")}</p>
-            <p className="mt-0.5 text-caption text-text-muted">{t("settings.layout.justifyHint")}</p>
-          </div>
-          <Toggle label={t("settings.layout.justify")} checked={textJustification} onChange={(value) => {
-            setTextJustification(value); void persist({ text_justification: String(value) }, { toast: true });
-          }} />
-        </div>
-        <div className="mt-3 flex items-center justify-between gap-4">
-          <div>
-            <p className="text-callout font-medium text-text-primary">{t("settings.layout.firstLineIndent")}</p>
-            <p className="mt-0.5 text-caption text-text-muted">{t("settings.layout.firstLineIndentHint")}</p>
-          </div>
-          <Toggle label={t("settings.layout.firstLineIndent")} checked={firstLineIndent} onChange={(value) => {
-            const next = withFirstLineIndent(value, { paragraphSpacing, firstLineIndent });
-            setFirstLineIndent(next.firstLineIndent);
-            setParagraphSpacing(next.paragraphSpacing);
-            void persist({
-              first_line_indent: String(next.firstLineIndent),
-              paragraph_spacing: next.paragraphSpacing,
-            }, { toast: true });
-          }} />
-        </div>
-        <div className="mt-3">
-          <p className="text-callout font-medium text-text-primary">{t("settings.layout.paragraphSpacing")}</p>
-          <div className="mt-2 grid grid-cols-5 gap-1 rounded-lg bg-bg-input p-1" role="group" aria-label={t("settings.layout.paragraphSpacing")}>
-            {(["original", "none", "compact", "comfortable", "loose"] as const).map((value) => (
-              <button key={value} type="button" aria-pressed={paragraphSpacing === value} onClick={() => {
+        <Row
+          title={t("settings.layout.charSpacing")}
+          control={<Stepper label={t("settings.layout.charSpacing")} value={charSpacing} onChange={setCharSpacing} {...numberRow("char_spacing", charSpacing)} suffix="%" min={-5} max={20} />}
+        />
+        <Row
+          title={t("settings.layout.wordSpacing")}
+          control={<Stepper label={t("settings.layout.wordSpacing")} value={wordSpacing} onChange={setWordSpacing} {...numberRow("word_spacing", wordSpacing)} suffix="%" min={-10} max={50} />}
+        />
+      </SettingsGroup>
+      <SettingsGroup label={t("settings.layout.paragraph")}>
+        <Row
+          title={t("settings.layout.justify")}
+          control={(
+            <Toggle label={t("settings.layout.justify")} checked={textJustification} onChange={(value) => {
+              setTextJustification(value); void persist({ text_justification: String(value) }, { toast: true });
+            }} />
+          )}
+        />
+        <Row
+          title={t("settings.layout.firstLineIndent")}
+          control={(
+            <Toggle label={t("settings.layout.firstLineIndent")} checked={firstLineIndent} onChange={(value) => {
+              const next = withFirstLineIndent(value, { paragraphSpacing, firstLineIndent });
+              setFirstLineIndent(next.firstLineIndent);
+              setParagraphSpacing(next.paragraphSpacing);
+              void persist({
+                first_line_indent: String(next.firstLineIndent),
+                paragraph_spacing: next.paragraphSpacing,
+              }, { toast: true });
+            }} />
+          )}
+        />
+        {/* 互斥说明放在提示行。不禁用对方控件——禁用会读成「坏了」；直接改掉
+            再解释一句，用户能看懂刚才发生了什么。 */}
+        <Row
+          stacked
+          title={t("settings.layout.paragraphSpacing")}
+          hint={paragraphSpacingHint}
+          control={(
+            <Segmented
+              fill
+              label={t("settings.layout.paragraphSpacing")}
+              value={paragraphSpacing}
+              onChange={(value) => {
                 const next = withParagraphSpacing(value, { paragraphSpacing, firstLineIndent });
                 setParagraphSpacing(next.paragraphSpacing);
                 setFirstLineIndent(next.firstLineIndent);
@@ -854,406 +1172,37 @@ export default function ReadingSettings({
                   paragraph_spacing: next.paragraphSpacing,
                   first_line_indent: String(next.firstLineIndent),
                 }, { toast: true });
-              }} className={`h-8 rounded-full text-caption touch:h-11 ${paragraphSpacing === value ? "bg-bg-surface font-medium text-text-primary shadow-sm" : "text-text-muted hover:text-text-primary"}`}>
-                {t(`readerSettings.paragraphSpacing.${value}`)}
-              </button>
-            ))}
-          </div>
-          {paragraphSpacing === "original" && <p className="mt-1.5 text-caption text-text-muted">{t("settings.layout.publisherDefault")}</p>}
-        </div>
-        {/* 互斥说明。不禁用对方控件——禁用会读成「坏了」；直接改掉再解释一句，
-            用户能看懂刚才发生了什么。 */}
-        {paragraphStyleMode({ paragraphSpacing, firstLineIndent }) !== "neutral" && (
-          <p className="mt-2 text-caption leading-[18px] text-text-muted">
-            {t(paragraphStyleMode({ paragraphSpacing, firstLineIndent }) === "indent"
-              ? "settings.layout.paragraphExclusive.indent"
-              : "settings.layout.paragraphExclusive.spacing")}
-          </p>
-        )}
-      </div>
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.margins")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.marginsHint")}</p>
-        </div>
-        <Stepper label={t("settings.layout.margins")} value={margins} onChange={setMargins} {...numberRow("margins", margins)} suffix="%" min={0} max={30} />
-      </div>
-      {/* 翻页与进度 — the five "set once and forget" rows Aa used to duplicate
-          as per-book overrides. This section is now their only home; Aa keeps
-          nothing of its own for any of them. */}
-      <div className="mt-8 mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
-        {t("settings.layout.groupPageFlow")}
-      </div>
-      <div className="settings-divider h-px bg-border-light" />
-      {/* Default Page Flow */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.readingMode")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.readingModeHint")}</p>
-        </div>
-        <Select
-          className={ROW_CONTROL_WIDTH}
-          value={readingMode}
-          onChange={(value) => {
-            const next = value as ReadingMode;
-            setReadingMode(next);
-            void persist({ reading_mode: next }, { toast: true });
-          }}
-          options={[
-            { value: "scrolling", label: t("readerSettings.scrolling") },
-            { value: "paginated", label: t("readerSettings.pageTurning") },
-          ]}
-        />
-      </div>
-      {/* Default Page Layout */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.pageLayout")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.pageLayoutHint")}</p>
-        </div>
-        <Select
-          className={ROW_CONTROL_WIDTH}
-          value={pageLayout}
-          onChange={(value) => {
-            const next = value as "1" | "2";
-            setPageLayout(next);
-            void persist({ page_columns: next }, { toast: true });
-          }}
-          options={[
-            { value: "1", label: t("readerSettings.singlePage") },
-            { value: "2", label: t("readerSettings.twoPages") },
-          ]}
-        />
-      </div>
-      {/* Page-turn Animation */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.pageTurnAnimation")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.pageTurnAnimationHint")}</p>
-        </div>
-        <Select
-          className={ROW_CONTROL_WIDTH}
-          value={pageTurnAnimation}
-          onChange={(value) => {
-            const next = value as PageTurnAnimation;
-            setPageTurnAnimation(next);
-            void persist({ page_turn_animation: next }, { toast: true });
-          }}
-          options={[
-            { value: "slide", label: t("readerSettings.animationSlide") },
-            { value: "fade", label: t("readerSettings.animationFade") },
-            { value: "cover", label: t("readerSettings.animationCover") },
-            { value: "none", label: t("readerSettings.animationNone") },
-          ]}
-        />
-      </div>
-      {/* One-handed mode — phone tap zones only, so the row shows where the
-          binding rows below hide: under a coarse pointer. A mouse reader has
-          no tap zones to redirect, and offering the toggle there would promise
-          a behavior the click never has. */}
-      {coarsePointer && (
-        <div className={SETTINGS_ROW}>
-          <div className={SETTINGS_ROW_TEXT}>
-            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.oneHandMode")}</p>
-            <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.oneHandModeHint")}</p>
-          </div>
-          <Toggle
-            label={t("settings.layout.oneHandMode")}
-            checked={oneHandMode}
-            onChange={(v) => {
-              setOneHandMode(v);
-              void persist({ one_hand_mode: String(v) }, { toast: true });
-            }}
-          />
-        </div>
-      )}
-      {/* Peek the contents from the left edge — a mouse gesture, so the row
-          is shown only where there is a mouse to rest. */}
-      {!coarsePointer && (
-        <div className={SETTINGS_ROW}>
-          <div className={SETTINGS_ROW_TEXT}>
-            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.edgePeek")}</p>
-            <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.edgePeekHint")}</p>
-          </div>
-          <Toggle
-            label={t("settings.layout.edgePeek")}
-            checked={edgePeek}
-            onChange={(v) => {
-              setEdgePeek(v);
-              void persist({ reader_edge_peek: String(v) }, { toast: true });
-            }}
-          />
-        </div>
-      )}
-      {/* Previous-page and Next-page Control.
-          Both rows are gone under a finger, and this is a gate rather than the
-          "default, not a gate" treatment `menuShortcutsVisible` gives the menu
-          shortcuts. The difference is that a hidden hint is still reachable —
-          the toggle stays there — while these rows are not merely uninformative
-          on touch but inoperable: `PageTurnBindingButton` records a binding from
-          `keydown` and `mousedown` only, so tapping it opens a capture that no
-          touch can ever close except by tapping it again. The hint said as much
-          in words nobody on a phone can act on ("press a key, or any mouse
-          button other than the left one"), which is how this was found.
-          The trade this accepts: an iPad with a Magic Keyboard reports a coarse
-          pointer, so it loses the ability to *re-bind* here. It keeps the
-          bindings themselves — ←/→ still turn pages, because `usePageTurnInput`
-          reads the stored setting and never asks what the pointer is. */}
-      {!coarsePointer && (
-      <>
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.previousPageBinding")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("readerSettings.pageTurnBindingsHint")}</p>
-        </div>
-        <PageTurnBindingButton
-          direction="previous"
-          value={previousPageBinding}
-          active={capturingBinding === "previous"}
-          onActivate={setCapturingBinding}
-          onChange={(value) => {
-            const swapsNext = value === nextPageBinding;
-            const previous = previousPageBinding;
-            setPreviousPageBinding(value);
-            if (swapsNext) setNextPageBinding(previous);
-            void persist(swapsNext
-                ? { previous_page_binding: value, next_page_binding: previous }
-                : { previous_page_binding: value }, { toast: true });
-          }}
-        />
-      </div>
-      {/* Next-page Control */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.nextPageBinding")}</p>
-        </div>
-        <PageTurnBindingButton
-          direction="next"
-          value={nextPageBinding}
-          active={capturingBinding === "next"}
-          onActivate={setCapturingBinding}
-          onChange={(value) => {
-            const swapsPrevious = value === previousPageBinding;
-            const previous = nextPageBinding;
-            setNextPageBinding(value);
-            if (swapsPrevious) setPreviousPageBinding(previous);
-            void persist(swapsPrevious
-                ? { next_page_binding: value, previous_page_binding: previous }
-                : { next_page_binding: value }, { toast: true });
-          }}
-        />
-      </div>
-      </>
-      )}
-      {/* Progress Display — a multi-select, not three independent toggles:
-          the three displays are peers (all can be lit, or none), so the row
-          reads better as chips than as a stack of on/off switches. */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.progressDisplay")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.progressDisplayHint")}</p>
-        </div>
-        <div className="flex flex-wrap justify-end gap-1.5 shrink-0">
-          {(
-            [
-              { key: "chapter", labelKey: "readerSettings.chapterProgressAlways", checked: showChapterProgress, settingKey: "show_chapter_progress", setter: setShowChapterProgress },
-              { key: "book", labelKey: "readerSettings.bookProgress", checked: showBookProgress, settingKey: "show_book_progress", setter: setShowBookProgress },
-              { key: "pageNumbers", labelKey: "readerSettings.pageNumbers", checked: showPageNumbers, settingKey: "show_page_numbers", setter: setShowPageNumbers },
-            ] as const
-          ).map((chip) => (
-            <button
-              key={chip.key}
-              type="button"
-              aria-pressed={chip.checked}
-              onClick={() => {
-                const next = !chip.checked;
-                chip.setter(next);
-                void persist({ [chip.settingKey]: String(next) }, { toast: true });
               }}
-              className={`h-8 rounded-full border px-3 text-caption font-medium transition-colors touch:h-11 ${
-                chip.checked
-                  ? "border-accent bg-accent-bg text-accent-text"
-                  : "border-border text-text-secondary hover:border-accent/50"
-              }`}
-            >
-              {t(chip.labelKey)}
-            </button>
-          ))}
-        </div>
-      </div>
-      {/* 行为 — reading behavior that isn't about how a page looks. Moved in
-          from 通用, which had nothing else in common with these two rows. */}
-      <div className="mt-8 mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
-        {t("settings.layout.groupBehavior")}
-      </div>
-      <div className="settings-divider h-px bg-border-light" />
-      {/* Auto Save */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.autoSave")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.reading.autoSaveHint")}</p>
-        </div>
-        <Toggle
-          label={t("settings.reading.autoSave")}
-          checked={autoSave}
-          onChange={(v) => {
-            setAutoSave(v);
-            void persist({ auto_save: String(v) }, { toast: true });
-          }}
+              options={(["original", "none", "compact", "comfortable", "loose"] as const).map((value) => ({
+                value,
+                label: t(`readerSettings.paragraphSpacing.${value}`),
+              }))}
+            />
+          )}
         />
-      </div>
-      {/* Skip front matter on first open */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.skipFrontMatter")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.reading.skipFrontMatterHint")}</p>
-        </div>
-        <Toggle
-          label={t("settings.reading.skipFrontMatter")}
-          checked={skipFrontMatter}
-          onChange={(v) => {
-            setSkipFrontMatter(v);
-            void persist({ skip_front_matter: String(v) }, { toast: true });
-          }}
+        <Row
+          title={t("settings.layout.margins")}
+          control={<Stepper label={t("settings.layout.margins")} value={margins} onChange={setMargins} {...numberRow("margins", margins)} suffix="%" min={0} max={30} />}
         />
-      </div>
-      {/* 打开一本书时 — the open card's one master switch. The card's own
-          "不再显示开书卡" button and this row write the same
-          `book_open_card_enabled` key, so they never need to be told apart:
-          `useSettings`'s shared change bus keeps them in sync on its own. */}
-      <div className="mt-8 mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
-        {t("settings.layout.groupOpenCard")}
-      </div>
-      <div className="settings-divider h-px bg-border-light" />
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("bookOpenCard.settingsTitle")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("bookOpenCard.settingsBody")}</p>
-          <p className="text-caption text-text-muted mt-1">
-            {bookOpenCardEnabled ? t("bookOpenCard.settingsMetaOn") : t("bookOpenCard.settingsMetaOff")}
-          </p>
-        </div>
-        <Toggle
-          label={t("bookOpenCard.settingsTitle")}
-          checked={bookOpenCardEnabled}
-          onChange={(v) => {
-            setBookOpenCardEnabled(v);
-            void persist({ book_open_card_enabled: String(v) }, { toast: true });
-          }}
-        />
-      </div>
-      {/* 学习辅助 — Aa keeps its own jump-link to this same sub-page; this is
-          the other entry point, for someone who never opened Aa at all. */}
-      <div className="mt-8 mb-2 text-caption font-medium uppercase tracking-[0.5px] text-text-muted">
-        {t("settings.layout.groupLearningAid")}
-      </div>
-      <div className="settings-divider h-px bg-border-light" />
-      {/* Vocabulary assist has a sub-page of its own — style, density and a
-          live preview do not fit a single row. */}
-      <button
-        type="button"
-        onClick={() => setView("passiveVocab")}
-        className="settings-row group flex min-h-[73px] py-3 w-full items-center justify-between gap-4 text-left md:min-h-[54px]"
-      >
-        <span className="min-w-0">
-          <span className="block text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.passiveVocab.title")}</span>
-          <span className="mt-0.5 block truncate text-caption text-text-muted">
-            {formatPassiveVocabSummary(parsePassiveVocabSettings(settings), (key, params) => t(key, params))}
-          </span>
-        </span>
-        <ChevronRight size={16} className="shrink-0 text-text-muted group-hover:text-text-primary" />
-      </button>
-      {/* 中英参杂 — English-book pregloss. Default off: it spends AI quota,
-          which vocabulary assist above promises never to do. */}
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.pregloss.title")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.reading.pregloss.hint")}</p>
-        </div>
-        <Toggle label={t("settings.reading.pregloss.title")} checked={preglossEnabled} onChange={setPregloss} />
-      </div>
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.sentenceGloss.title")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.reading.sentenceGloss.hint")}</p>
-        </div>
-        <Toggle label={t("settings.reading.sentenceGloss.title")} checked={sentenceGlossEnabled} onChange={setSentenceGloss} />
-      </div>
-      <div className={SETTINGS_ROW}>
-        <div className={SETTINGS_ROW_TEXT}>
-          <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.reading.weave.title")}</p>
-          <p className="text-caption text-text-muted mt-0.5">{t("settings.reading.weave.hint")}</p>
-        </div>
-        <Toggle label={t("settings.reading.weave.title")} checked={weaveEnabled} onChange={setWeave} />
-      </div>
-      {/* The weave ceiling belongs to the switch above, so it only shows
-          while weave is on. A stepper like vocabulary assist's limit. */}
-      {weaveEnabled && (
-        <div className="settings-row flex items-center justify-between gap-4 pb-3">
-          <div className="min-w-0">
-            <p className="text-body font-medium text-text-primary">{t("settings.reading.weave.limit", { percent: weavePercent })}</p>
-            <p className="mt-0.5 text-caption leading-[17px] text-text-muted">{t("settings.reading.weave.limitHint")}</p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1 rounded-lg bg-bg-input p-1">
-            <button
-              type="button"
-              onClick={() => setWeavePercent(weavePercent - 1)}
-              disabled={weavePercent <= WEAVE_MIN_PERCENT}
-              aria-label={t("settings.reading.weave.limitFewer")}
-              title={t("settings.reading.weave.limitFewer")}
-              className="flex size-[30px] items-center justify-center rounded-md text-text-secondary hover:bg-bg-surface hover:text-text-primary disabled:opacity-35 disabled:hover:bg-transparent"
-            >
-              <Minus size={14} />
-            </button>
-            <span
-              role="status"
-              aria-label={t("settings.reading.weave.limit", { percent: weavePercent })}
-              className="min-w-[44px] text-center text-callout font-semibold text-text-primary tabular-nums"
-            >
-              {weavePercent}%
-            </span>
-            <button
-              type="button"
-              onClick={() => setWeavePercent(weavePercent + 1)}
-              disabled={weavePercent >= WEAVE_MAX_PERCENT}
-              aria-label={t("settings.reading.weave.limitMore")}
-              title={t("settings.reading.weave.limitMore")}
-              className="flex size-[30px] items-center justify-center rounded-md text-text-secondary hover:bg-bg-surface hover:text-text-primary disabled:opacity-35 disabled:hover:bg-transparent"
-            >
-              <Plus size={14} />
-            </button>
-          </div>
-        </div>
-      )}
-      {/* Restore defaults — last row, because it undoes every row above it. */}
-      <div className="border-t border-border-light">
-        <div className={SETTINGS_ROW}>
-          <div className={SETTINGS_ROW_TEXT}>
-            <p className="text-callout font-medium text-text-primary tracking-[-0.15px]">{t("settings.layout.restoreDefaults")}</p>
-            <p className="text-caption text-text-muted mt-0.5">{t("settings.layout.restoreDefaultsHint")}</p>
-          </div>
-          <Button variant="secondary" size="sm" onClick={() => { setRestoreError(null); setRestoreConfirm(true); }}>
-            <RotateCcw size={13} />
-            {t("settings.layout.restoreDefaultsAction")}
-          </Button>
-        </div>
+      </SettingsGroup>
+      {/* Restore defaults — last, because it undoes every row above it. A quiet
+          text button: it is rarely wanted and asks before doing anything. */}
+      <div className="mt-2 flex flex-col items-end gap-1 px-1">
+        <button
+          type="button"
+          onClick={() => { setRestoreError(null); setRestoreConfirm(true); }}
+          className="flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-caption font-medium text-text-muted hover:text-text-primary touch:min-h-11"
+        >
+          <RotateCcw size={12} />
+          {t("settings.layout.restoreDefaultsLink")}
+        </button>
         {restoreError && (
-          <p role="alert" className="-mt-1 pb-3 text-caption leading-[18px] text-danger-text">
+          <p role="alert" className="text-caption leading-[18px] text-danger-text">
             {restoreError}
           </p>
         )}
       </div>
-      <Presence>{restoreConfirm && (
-        <ConfirmDialog
-          title={t("settings.layout.restoreDefaultsConfirmTitle")}
-          description={t("settings.layout.restoreDefaultsConfirmBody")}
-          primaryLabel={t("settings.layout.restoreDefaultsAction")}
-          primaryDisabled={restoreBusy}
-          onPrimary={() => { void restoreReadingDefaults(); }}
-          secondaryLabel={t("common.cancel")}
-          onSecondary={() => { if (!restoreBusy) setRestoreConfirm(false); }}
-        />
-      )}</Presence>
+      {restoreDialog}
     </div>
   );
 }
