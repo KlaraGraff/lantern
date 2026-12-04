@@ -69,14 +69,17 @@ give_back() { rm -rf "$STATE/hold.$ME" "$STATE/want-excl.$ME" 2>/dev/null; }
 trap 'give_back; exit 130' INT TERM HUP
 trap give_back EXIT
 
-: >"$STATE/want-excl.$ME"
+if ! : 2>/dev/null >"$STATE/want-excl.$ME"; then
+  echo "mac-ci-turn: cannot write to $STATE; run scripts/mac-runner/setup.sh start once. Not running." >&2
+  exit 73
+fi
 started=$(date +%s)
 said=
 while :; do
   enter
   who=$(busy)
   if [ -z "$who" ]; then
-    mkdir "$STATE/hold.$ME"
+    mkdir "$STATE/hold.$ME" || { leave; echo "mac-ci-turn: cannot take a place in $STATE. Not running." >&2; exit 73; }
     echo exclusive >"$STATE/hold.$ME/mode"
     echo "local $(id -un) mac-ci-turn: $1" >"$STATE/hold.$ME/owner"
     rm -f "$STATE/want-excl.$ME"

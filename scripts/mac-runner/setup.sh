@@ -253,6 +253,10 @@ install_turn() { # mac-ci-turn: a place in the same queue for something run by h
   sudo chown root:wheel /usr/local/bin/mac-ci-turn.new
   sudo chmod 755 /usr/local/bin/mac-ci-turn.new
   sudo mv -f /usr/local/bin/mac-ci-turn.new /usr/local/bin/mac-ci-turn
+  # The queue's directory: the guards (macci) and mac-ci-turn (maple) both write here.
+  sudo mkdir -p "$STATE"
+  sudo chown "$CI_USER" "$STATE"
+  sudo chmod 1777 "$STATE"
   echo "  本机插队命令：/usr/local/bin/mac-ci-turn"
 }
 
