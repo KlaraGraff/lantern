@@ -326,6 +326,12 @@ impl ReplayEngine {
             self_device = self.self_device,
         );
 
+        // Peers marked to be read again from the start (migration 089). One
+        // without a snapshot is cleared here; one with a snapshot is cleared
+        // in the transaction that applies it (Phase B), so a snapshot that
+        // cannot be read or is refused leaves the peer as it was.
+        let reread = reread_marked_peers(db, &self.self_device, &peers)?;
+
         // Phase 2/3/4 — read peer files (no SQL lock), then apply in
         // one tx. The disk I/O for snapshots and peer logs lives
         // inside `apply_in_tx`'s "Phase A" so an iCloud-stalled or
@@ -333,7 +339,7 @@ impl ReplayEngine {
         // behind the watcher tick. The PRAGMA wrap also lives inside
         // `apply_in_tx` so any error path still restores FK = ON.
         let (snapshots_applied, events_applied) =
-            self.apply_in_tx(db, &peers, app_handle).inspect_err(|e| {
+            self.apply_in_tx(db, &peers, &reread, app_handle).inspect_err(|e| {
                 ::log::error!("sync: batch apply failed: {e}");
             })?;
 
@@ -462,6 +468,7 @@ impl ReplayEngine {
         &self,
         db: &Db,
         peers: &BTreeMap<String, PeerFiles>,
+        reread: &HashSet<String>,
         app_handle: Option<&tauri::AppHandle>,
     ) -> AppResult<(usize, usize)> {
         // -- Phase A — read everything from disk. No SQL lock held. --
@@ -471,6 +478,17 @@ impl ReplayEngine {
         // skipped (IN_FLIGHT) — at most one OS thread per path.
         let read_timeout = std::time::Duration::from_secs(30);
         let mut snapshots: Vec<(String, Snapshot)> = Vec::new();
+        // Peers whose snapshot file exists but was not applied this tick. The
+        // log only holds what came after the snapshot, so applying it would
+        // move the watermark past the snapshot, which would then count as
+        // already covered and never be applied: everything compacted into it
+        // lost on this device. So the log is held back — with the snapshot's
+        // id when it was read (only while the watermark is below it), with
+        // `None` when it could not be read at all (always).
+        let mut held_back: HashMap<String, Option<String>> = HashMap::new();
+        // Why each peer's snapshot could not be read this tick, `None` when it
+        // was. Persisted below for the settings screen.
+        let mut snapshot_problems: Vec<(String, Option<&'static str>)> = Vec::new();
         for (device, files) in peers {
             let Some(snap_path) = &files.snap_path else {
                 continue;
@@ -480,6 +498,8 @@ impl ReplayEngine {
                     "sync: skipping stalled/in-flight snapshot {}",
                     snap_path.display()
                 );
+                held_back.insert(device.clone(), None);
+                snapshot_problems.push((device.clone(), Some(SNAPSHOT_WAITING)));
                 continue;
             }
             mark_in_flight(snap_path);
@@ -495,11 +515,18 @@ impl ReplayEngine {
                     if s.device != *device {
                         clear_in_flight(snap_path);
                         ::log::warn!("sync: snapshot device mismatch for {}", snap_path.display());
+                        held_back.insert(device.clone(), None);
+                        snapshot_problems.push((device.clone(), Some(SNAPSHOT_UNREADABLE)));
                         continue;
                     }
+                    // Cleared once it applies (Phase B), so a snapshot that
+                    // reads but is refused keeps its problem and start time.
                     snapshots.push((device.clone(), s));
                 }
                 Ok(None) => {
+                    // Not downloaded yet, or the read timed out: wait for it.
+                    held_back.insert(device.clone(), None);
+                    snapshot_problems.push((device.clone(), Some(SNAPSHOT_WAITING)));
                     if !is_stalled(snap_path) {
                         // No thread was spawned (evicted/missing) — clear now.
                         clear_in_flight(snap_path);
@@ -513,6 +540,13 @@ impl ReplayEngine {
                         "sync: skipping malformed snapshot {}: {e}",
                         snap_path.display()
                     );
+                    held_back.insert(device.clone(), None);
+                    let problem = if is_code(&e, "SYNC_SNAPSHOT_TOO_LARGE") {
+                        SNAPSHOT_TOO_LARGE
+                    } else {
+                        SNAPSHOT_UNREADABLE
+                    };
+                    snapshot_problems.push((device.clone(), Some(problem)));
                 }
             }
         }
@@ -572,15 +606,25 @@ impl ReplayEngine {
 
         // -- Phase B — apply snapshots (one write tx per peer). --
         let mut snapshots_applied = 0usize;
+        let mut applied_problems: Vec<(String, Option<&'static str>)> = Vec::new();
         for (device, snap) in &snapshots {
             let mut conn = db
                 .conn
                 .lock()
                 .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
             let tx = conn.transaction()?;
-            match snap.apply_peer(&tx, device) {
+            // A peer marked for a re-read is cleared here, with its snapshot:
+            // if the apply fails, the rollback keeps its watermarks and mark.
+            let applied = if reread.contains(device) {
+                ::log::info!("sync: reading peer {device} again from the start");
+                clear_for_reread(&tx, device).and_then(|()| snap.apply_peer(&tx, device))
+            } else {
+                snap.apply_peer(&tx, device)
+            };
+            match applied {
                 Ok(outcome) => {
                     tx.commit()?;
+                    applied_problems.push((device.clone(), None));
                     if matches!(
                         outcome,
                         super::snapshot::ApplyOutcome::Applied
@@ -594,17 +638,54 @@ impl ReplayEngine {
                         "sync: skipping snapshot for peer {device} (will retry next tick): {e}"
                     );
                     let _ = tx.rollback();
+                    held_back.insert(device.clone(), Some(snap.id.clone()));
+                    // Read but refused by validation: to the person this is
+                    // the same as a snapshot that cannot be read. A local
+                    // failure (disk full, SQLite) still holds the log back but
+                    // is not that device's fault, so it is not reported as one.
+                    if is_sync_code(&e) {
+                        applied_problems.push((device.clone(), Some(SNAPSHOT_UNREADABLE)));
+                    }
                 }
             }
             drop(conn);
         }
+        snapshot_problems.extend(applied_problems);
 
         // Read watermarks through the reader — no write lock needed.
         let mut pending_by_peer: Vec<Vec<Event>> = Vec::with_capacity(peer_logs.len());
+        // Held-back peers whose log turns out to continue from the watermark:
+        // nothing is waiting on their snapshot, so the problem is cleared.
+        let mut not_waiting: Vec<(String, Option<&'static str>)> = Vec::new();
         {
             let reader = db.reader();
             for (device, events) in &peer_logs {
                 let last_id = read_last_event_id(&reader, device)?;
+                if let Some(snap_id) = held_back.get(device) {
+                    // A log holds only what came after the peer's snapshot
+                    // (compaction truncates it to the snapshot id). If it
+                    // still starts at or before this device's watermark, it
+                    // continues from the watermark with no gap, so nothing in
+                    // the snapshot can be skipped by applying it — the case of
+                    // a snapshot applied long ago and since evicted by iCloud.
+                    let contiguous = match (&last_id, events.first()) {
+                        (Some(w), Some(first)) => first.id.as_str() <= w.as_str(),
+                        _ => false,
+                    };
+                    let below = match snap_id {
+                        Some(snap_id) => last_id.as_deref().is_none_or(|w| w < snap_id.as_str()),
+                        None => true,
+                    };
+                    if contiguous {
+                        not_waiting.push((device.clone(), None));
+                    }
+                    if below && !contiguous {
+                        ::log::info!(
+                            "sync: holding back the log of peer {device} until its snapshot applies"
+                        );
+                        continue;
+                    }
+                }
                 let pending: Vec<Event> = events
                     .iter()
                     .filter(|ev| last_id.as_deref().is_none_or(|w| ev.id.as_str() > w))
@@ -615,6 +696,10 @@ impl ReplayEngine {
                 }
             }
         }
+        // One write per tick, in order, so a later finding about a peer wins
+        // and its start time is not reset by an intermediate state.
+        snapshot_problems.extend(not_waiting);
+        record_snapshot_problems(db, &snapshot_problems)?;
         let all_events = interleave_peer_logs(pending_by_peer);
 
         let total_events = all_events.len();
@@ -924,6 +1009,133 @@ struct PeerFiles {
     snap_path: Option<PathBuf>,
 }
 
+/// Read again, from the start, every peer marked `reread_pending`: clear its
+/// watermarks and the mark, so its snapshot and log are applied afresh.
+/// Re-reading changes nothing that is already in step (equal clocks are
+/// no-ops) and puts back whatever an earlier read missed. This device never
+/// re-reads itself.
+///
+/// A peer with no snapshot file is cleared here. A peer with one is returned
+/// instead and cleared by `clear_for_reread` in the same transaction that
+/// applies its snapshot: a snapshot that is not downloaded, cannot be read or
+/// is refused leaves the peer exactly as it was — its live changes keep
+/// coming in (its log still continues from the watermark) and the mark waits
+/// for a snapshot that applies. Cut off at any point, the re-read carries on
+/// at the next tick: a cleared watermark is itself "read from the start".
+fn reread_marked_peers(
+    db: &Db,
+    self_device: &str,
+    peers: &BTreeMap<String, PeerFiles>,
+) -> AppResult<HashSet<String>> {
+    let conn = db
+        .conn
+        .lock()
+        .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
+    let marked: Vec<String> = {
+        let mut stmt =
+            conn.prepare("SELECT peer_device FROM _replay_state WHERE reread_pending = 1")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    let mut with_snapshot = HashSet::new();
+    for peer in marked {
+        if peer == self_device {
+            conn.execute(
+                "UPDATE _replay_state SET reread_pending = NULL WHERE peer_device = ?1",
+                params![peer],
+            )?;
+            continue;
+        }
+        if peers
+            .get(&peer)
+            .is_some_and(|files| files.snap_path.is_some())
+        {
+            with_snapshot.insert(peer);
+            continue;
+        }
+        ::log::info!("sync: reading peer {peer} again from the start");
+        clear_for_reread(&conn, &peer)?;
+    }
+    Ok(with_snapshot)
+}
+
+/// Clear a marked peer's watermarks and its mark (`reread_marked_peers`).
+fn clear_for_reread(conn: &Connection, peer: &str) -> AppResult<()> {
+    conn.execute(
+        "UPDATE _replay_state
+         SET last_snapshot_id = NULL, last_event_id = NULL, reread_pending = NULL
+         WHERE peer_device = ?1",
+        params![peer],
+    )?;
+    Ok(())
+}
+
+/// `_replay_state.snapshot_problem`: the peer's snapshot is there but not
+/// downloaded yet (or the read timed out). Not an error; the peer's log waits.
+pub const SNAPSHOT_WAITING: &str = "waiting";
+/// `_replay_state.snapshot_problem`: the peer's snapshot cannot be read
+/// (damaged, over the size cap, or another device's). The peer's log waits
+/// until the peer writes a readable one.
+pub const SNAPSHOT_UNREADABLE: &str = "unreadable";
+/// `_replay_state.snapshot_problem`: the peer's snapshot is over the size cap
+/// every reader enforces. It will not fix itself: that device has to shrink
+/// its sync data (its own settings say so, `UploadPause::TooLarge`).
+pub const SNAPSHOT_TOO_LARGE: &str = "too_large";
+
+/// The error carries one of the sync layer's own codes (`SYNC_…`): the peer's
+/// file is at fault, not this device.
+fn is_sync_code(e: &AppError) -> bool {
+    matches!(e, AppError::Other(m) if m.starts_with("SYNC_"))
+}
+
+fn is_code(e: &AppError, code: &str) -> bool {
+    matches!(e, AppError::Other(m) if m.starts_with(code))
+}
+
+/// Persist why each peer's snapshot could not be read this tick. The start
+/// time is taken when the peer goes from fine to not fine and kept while it
+/// stays not fine, whatever the reason; `None` clears both.
+fn record_snapshot_problems(db: &Db, problems: &[(String, Option<&'static str>)]) -> AppResult<()> {
+    if problems.is_empty() {
+        return Ok(());
+    }
+    let mut conn = db
+        .conn
+        .lock()
+        .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
+    let tx = conn.transaction()?;
+    let now = chrono::Utc::now().timestamp_millis();
+    for (peer, problem) in problems {
+        match problem {
+            Some(problem) => {
+                tx.execute(
+                    "INSERT INTO _replay_state
+                       (peer_device, last_snapshot_id, last_event_id, updated_at,
+                        snapshot_problem, snapshot_problem_since)
+                     VALUES (?1, NULL, NULL, ?2, ?3, ?2)
+                     ON CONFLICT(peer_device) DO UPDATE SET
+                       snapshot_problem_since = CASE
+                         WHEN _replay_state.snapshot_problem IS NOT NULL
+                           THEN _replay_state.snapshot_problem_since
+                         ELSE excluded.snapshot_problem_since END,
+                       snapshot_problem = excluded.snapshot_problem",
+                    params![peer, now, problem],
+                )?;
+            }
+            None => {
+                tx.execute(
+                    "UPDATE _replay_state
+                     SET snapshot_problem = NULL, snapshot_problem_since = NULL
+                     WHERE peer_device = ?1 AND snapshot_problem IS NOT NULL",
+                    params![peer],
+                )?;
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 /// Walk `<shared>/logs/` and bucket files by device UUID. Returns a sorted
 /// map (BTreeMap) so iteration order is deterministic for tests.
 ///
@@ -946,6 +1158,12 @@ fn discover_peers(shared_dir: &Path) -> AppResult<BTreeMap<String, PeerFiles>> {
         };
         if let Some(device) = name.strip_suffix(".snapshot.json") {
             if super::validation::validate_peer_device(device).is_err() {
+                continue;
+            }
+            // A directory under a snapshot's name is not a snapshot (no
+            // writer makes one); treating it as an unreadable snapshot would
+            // hold back that peer's log, which was never truncated.
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
                 continue;
             }
             peers.entry(device.to_string()).or_default().snap_path = Some(path);
@@ -1799,6 +2017,463 @@ mod tests {
         let report = env.engine.tick(&env.db).unwrap();
         assert_eq!(report.snapshots_applied, 0);
         assert_eq!(report.events_applied, 0);
+    }
+
+    /// A peer that compacted: its snapshot holds the book (and the events up
+    /// to the first highlight), its log only what came after.
+    fn write_compacted_peer(shared: &Path, peer: &str) -> (Snapshot, Vec<Event>) {
+        let before = vec![
+            ev(1_000, peer, import("b1")),
+            ev(1_100, peer, highlight_body("h1")),
+        ];
+        let snap = Snapshot::from_events(peer, &before).unwrap();
+        // Independent of the snapshot's rows, so it applies on its own —
+        // which is what used to carry the watermark past the snapshot.
+        let tail = vec![ev(1_200, peer, import("b3"))];
+        write_peer_log(shared, peer, &tail);
+        (snap, tail)
+    }
+
+    fn highlight_body(id: &str) -> EventBody {
+        EventBody::HighlightAdd(HighlightPayload {
+            id: id.into(),
+            book_id: "b1".into(),
+            cfi_range: format!("epubcfi(/6/4!/4/{id})"),
+            color: "yellow".into(),
+            text_content: None,
+        })
+    }
+
+    fn highlight_ids(env: &Env) -> Vec<String> {
+        let conn = env.conn();
+        let mut stmt = conn.prepare("SELECT id FROM highlights ORDER BY id").unwrap();
+        stmt.query_map([], |r| r.get(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect()
+    }
+
+    fn book_count(env: &Env) -> i64 {
+        env.conn()
+            .query_row("SELECT COUNT(*) FROM books", [], |r| r.get(0))
+            .unwrap()
+    }
+
+    fn snapshot_problem(env: &Env, peer: &str) -> Option<String> {
+        env.conn()
+            .query_row(
+                "SELECT snapshot_problem FROM _replay_state WHERE peer_device = ?1",
+                [peer],
+                |r| r.get(0),
+            )
+            .unwrap_or(None)
+    }
+
+    /// The snapshot arrives after the log (still an iCloud placeholder on the
+    /// first tick). The log must wait for it: applied alone it would carry the
+    /// watermark past the snapshot, which would then count as covered and
+    /// never apply — the book and the first highlight lost on this device.
+    #[test]
+    fn a_log_waits_for_a_snapshot_that_is_not_downloaded_yet() {
+        let env = setup("self");
+        let (snap, _) = write_compacted_peer(&env.shared, "peer-A");
+        let real = env.shared.join("logs/peer-A.snapshot.json");
+        let placeholder = env.shared.join("logs/.peer-A.snapshot.json.icloud");
+        fs::write(&placeholder, b"").unwrap();
+
+        env.engine.tick(&env.db).unwrap();
+        assert!(highlight_ids(&env).is_empty());
+        assert_eq!(book_count(&env), 0, "the log waits");
+        assert_eq!(read_last_event_id(&env.conn(), "peer-A").unwrap(), None);
+        assert_eq!(snapshot_problem(&env, "peer-A").as_deref(), Some(SNAPSHOT_WAITING));
+
+        fs::remove_file(&placeholder).unwrap();
+        snap.write_atomic(&real).unwrap();
+        env.engine.tick(&env.db).unwrap();
+        assert_eq!(highlight_ids(&env), vec!["h1"], "nothing lost");
+        assert_eq!(book_count(&env), 2);
+        assert_eq!(snapshot_problem(&env, "peer-A"), None);
+    }
+
+    /// A damaged snapshot holds back only its own peer, says so, and the peer
+    /// recovers once it writes a readable one.
+    #[test]
+    fn a_damaged_snapshot_holds_back_only_its_peer_until_rewritten() {
+        let env = setup("self");
+        let (snap, _) = write_compacted_peer(&env.shared, "peer-A");
+        let real = env.shared.join("logs/peer-A.snapshot.json");
+        fs::write(&real, b"{not valid json").unwrap();
+        write_peer_log(
+            &env.shared,
+            "peer-B",
+            &[ev(1_300, "peer-B", import("b2"))],
+        );
+
+        env.engine.tick(&env.db).unwrap();
+        assert!(highlight_ids(&env).is_empty());
+        assert_eq!(
+            snapshot_problem(&env, "peer-A").as_deref(),
+            Some(SNAPSHOT_UNREADABLE)
+        );
+        let books: i64 = env
+            .conn()
+            .query_row("SELECT COUNT(*) FROM books WHERE id = 'b2'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(books, 1, "other peers carry on");
+
+        let since: i64 = env
+            .conn()
+            .query_row(
+                "SELECT snapshot_problem_since FROM _replay_state WHERE peer_device = 'peer-A'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        env.engine.tick(&env.db).unwrap();
+        let since_again: i64 = env
+            .conn()
+            .query_row(
+                "SELECT snapshot_problem_since FROM _replay_state WHERE peer_device = 'peer-A'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(since, since_again, "the problem keeps its start time");
+
+        snap.write_atomic(&real).unwrap();
+        env.engine.tick(&env.db).unwrap();
+        assert_eq!(highlight_ids(&env), vec!["h1"]);
+        assert_eq!(book_count(&env), 3);
+        assert_eq!(snapshot_problem(&env, "peer-A"), None);
+    }
+
+    /// A snapshot that parses but fails validation is held back and shown
+    /// the same way as one that cannot be parsed.
+    #[test]
+    fn a_snapshot_that_fails_validation_is_reported_and_holds_its_log() {
+        let env = setup("self");
+        let (snap, _) = write_compacted_peer(&env.shared, "peer-A");
+        let real = env.shared.join("logs/peer-A.snapshot.json");
+        let mut refused = serde_json::to_value(&snap).unwrap();
+        let books = refused["state"]["books"].as_object_mut().unwrap();
+        let (_, first) = books.iter_mut().next().unwrap();
+        first["file_path"] = serde_json::json!("../outside.epub");
+        fs::write(&real, serde_json::to_vec(&refused).unwrap()).unwrap();
+
+        env.engine.tick(&env.db).unwrap();
+        assert!(highlight_ids(&env).is_empty());
+        assert_eq!(
+            snapshot_problem(&env, "peer-A").as_deref(),
+            Some(SNAPSHOT_UNREADABLE)
+        );
+
+        snap.write_atomic(&real).unwrap();
+        env.engine.tick(&env.db).unwrap();
+        assert_eq!(highlight_ids(&env), vec!["h1"]);
+        assert_eq!(snapshot_problem(&env, "peer-A"), None);
+    }
+
+    fn problem_since(env: &Env, peer: &str) -> Option<i64> {
+        env.conn()
+            .query_row(
+                "SELECT snapshot_problem_since FROM _replay_state WHERE peer_device = ?1",
+                [peer],
+                |r| r.get(0),
+            )
+            .unwrap_or(None)
+    }
+
+    /// A snapshot applied long ago and since evicted by iCloud: the peer's
+    /// log still starts at or before this device's watermark, so its live
+    /// changes come in without waiting for the download.
+    #[test]
+    fn an_applied_snapshot_evicted_later_does_not_hold_live_changes() {
+        let env = setup("self");
+        let (snap, mut tail) = write_compacted_peer(&env.shared, "peer-A");
+        let real = env.shared.join("logs/peer-A.snapshot.json");
+        snap.write_atomic(&real).unwrap();
+        env.engine.tick(&env.db).unwrap();
+        assert_eq!(book_count(&env), 2);
+
+        fs::remove_file(&real).unwrap();
+        fs::write(env.shared.join("logs/.peer-A.snapshot.json.icloud"), b"").unwrap();
+        tail.push(ev(1_300, "peer-A", import("b4")));
+        write_peer_log(&env.shared, "peer-A", &tail);
+        env.engine.tick(&env.db).unwrap();
+        assert_eq!(book_count(&env), 3, "the live change came in");
+        assert_eq!(snapshot_problem(&env, "peer-A"), None, "nothing waits on it");
+    }
+
+    /// A refused snapshot keeps the time its problem started across ticks.
+    #[test]
+    fn a_refused_snapshot_keeps_its_start_time() {
+        let env = setup("self");
+        let (snap, _) = write_compacted_peer(&env.shared, "peer-A");
+        let real = env.shared.join("logs/peer-A.snapshot.json");
+        let mut refused = serde_json::to_value(&snap).unwrap();
+        let books = refused["state"]["books"].as_object_mut().unwrap();
+        let (_, first) = books.iter_mut().next().unwrap();
+        first["file_path"] = serde_json::json!("../outside.epub");
+        fs::write(&real, serde_json::to_vec(&refused).unwrap()).unwrap();
+
+        env.engine.tick(&env.db).unwrap();
+        let since = problem_since(&env, "peer-A");
+        assert!(since.is_some());
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        env.engine.tick(&env.db).unwrap();
+        assert_eq!(problem_since(&env, "peer-A"), since);
+    }
+
+    /// A snapshot over the cap every reader enforces is reported as such: it
+    /// will not fix itself, that device has to shrink its sync data.
+    #[test]
+    fn an_oversized_snapshot_is_reported_as_too_large() {
+        let env = setup("self");
+        write_compacted_peer(&env.shared, "peer-A");
+        let real = env.shared.join("logs/peer-A.snapshot.json");
+        let file = fs::File::create(&real).unwrap();
+        file.set_len(crate::sync::snapshot::MAX_SNAPSHOT_BYTES + 1)
+            .unwrap();
+        env.engine.tick(&env.db).unwrap();
+        assert_eq!(
+            snapshot_problem(&env, "peer-A").as_deref(),
+            Some(SNAPSHOT_TOO_LARGE)
+        );
+        assert_eq!(book_count(&env), 0, "its log still waits");
+    }
+
+    /// Migration 089 marks every peer to be read again once. A device that
+    /// was hit by the old bug (watermark past a snapshot it never applied)
+    /// gets the snapshot's content back; a device already in step is
+    /// unchanged.
+    #[test]
+    fn the_one_time_reread_puts_back_a_skipped_snapshot_and_changes_nothing_else() {
+        let env = setup("self");
+        let (snap, tail) = write_compacted_peer(&env.shared, "peer-A");
+        let real = env.shared.join("logs/peer-A.snapshot.json");
+        snap.write_atomic(&real).unwrap();
+        // The old bug's outcome: the tail applied, the watermark past the
+        // snapshot, the snapshot's book and highlight missing.
+        {
+            let conn = env.conn();
+            let tx = conn.unchecked_transaction().unwrap();
+            for event in &tail {
+                merge::apply_event(&tx, event).unwrap();
+            }
+            tx.execute(
+                "INSERT INTO _replay_state (peer_device, last_event_id, last_snapshot_id, updated_at)
+                 VALUES ('peer-A', ?1, ?1, 0)",
+                params![tail.last().unwrap().id],
+            )
+            .unwrap();
+            tx.commit().unwrap();
+        }
+        env.engine.tick(&env.db).unwrap();
+        assert!(highlight_ids(&env).is_empty(), "without the re-read it stays lost");
+
+        env.conn()
+            .execute("UPDATE _replay_state SET reread_pending = 1", [])
+            .unwrap();
+        env.engine.tick(&env.db).unwrap();
+        assert_eq!(highlight_ids(&env), vec!["h1"]);
+        assert_eq!(book_count(&env), 2);
+
+        let before = {
+            let conn = env.conn();
+            crate::sync::snapshot::Snapshot::from_legacy_db(&conn, "probe")
+                .unwrap()
+                .state
+        };
+        env.conn()
+            .execute("UPDATE _replay_state SET reread_pending = 1", [])
+            .unwrap();
+        env.engine.tick(&env.db).unwrap();
+        let after = {
+            let conn = env.conn();
+            crate::sync::snapshot::Snapshot::from_legacy_db(&conn, "probe")
+                .unwrap()
+                .state
+        };
+        assert_eq!(before, after, "a re-read of a peer in step changes nothing");
+        let pending: i64 = env
+            .conn()
+            .query_row(
+                "SELECT COUNT(*) FROM _replay_state WHERE reread_pending IS NOT NULL",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(pending, 0, "each mark is used once");
+    }
+
+    /// The re-read can be cut off anywhere (iOS suspends or kills an app soon
+    /// after it leaves the foreground). Clearing the mark and the watermarks
+    /// is one committed step, and a cleared watermark is itself "read this
+    /// peer from the start", so a re-read cut off after it carries on at the
+    /// next tick: the snapshot (one transaction) and then the log, whose
+    /// watermark only ever covers what has committed. Here the first tick is
+    /// cut off after the snapshot, before the log; the next one finishes, and
+    /// the result is the same as a re-read done in one go.
+    #[test]
+    fn a_reread_cut_off_halfway_finishes_on_the_next_tick() {
+        let state_of = |env: &Env| {
+            let conn = env.conn();
+            crate::sync::snapshot::Snapshot::from_legacy_db(&conn, "probe")
+                .unwrap()
+                .state
+        };
+        let lost_snapshot = |env: &Env, snap: &Snapshot, tail: &[Event]| {
+            snap.write_atomic(&env.shared.join("logs/peer-A.snapshot.json"))
+                .unwrap();
+            let conn = env.conn();
+            let tx = conn.unchecked_transaction().unwrap();
+            for event in tail {
+                merge::apply_event(&tx, event).unwrap();
+            }
+            tx.execute(
+                "INSERT INTO _replay_state (peer_device, last_event_id, last_snapshot_id, updated_at, reread_pending)
+                 VALUES ('peer-A', ?1, ?1, 0, 1)",
+                params![tail.last().unwrap().id],
+            )
+            .unwrap();
+            tx.commit().unwrap();
+        };
+
+        // In one go.
+        let whole = setup("self");
+        let (snap, tail) = write_compacted_peer(&whole.shared, "peer-A");
+        lost_snapshot(&whole, &snap, &tail);
+        whole.engine.tick(&whole.db).unwrap();
+
+        // Cut off: the log is not there for the first tick, as if the app were
+        // stopped after the snapshot applied.
+        let cut = setup("self");
+        let (snap, tail) = write_compacted_peer(&cut.shared, "peer-A");
+        lost_snapshot(&cut, &snap, &tail);
+        let log = cut.shared.join("logs/peer-A.jsonl");
+        let aside = cut.shared.join("peer-A.jsonl.aside");
+        fs::rename(&log, &aside).unwrap();
+        cut.engine.tick(&cut.db).unwrap();
+        assert_eq!(highlight_ids(&cut), vec!["h1"], "the snapshot part landed");
+        assert_eq!(
+            read_last_event_id(&cut.conn(), "peer-A").unwrap(),
+            Some(snap.id.clone()),
+            "the watermark covers only what committed"
+        );
+        fs::rename(&aside, &log).unwrap();
+        cut.engine.tick(&cut.db).unwrap();
+
+        assert_eq!(state_of(&cut), state_of(&whole));
+        assert_eq!(
+            read_last_event_id(&cut.conn(), "peer-A").unwrap(),
+            Some(tail.last().unwrap().id.clone())
+        );
+        let pending: Option<i64> = cut
+            .conn()
+            .query_row(
+                "SELECT reread_pending FROM _replay_state WHERE peer_device = 'peer-A'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(pending, None);
+    }
+
+    /// A marked peer whose snapshot is there but cannot be read, or is
+    /// refused, keeps its watermarks and its mark: its live changes keep
+    /// coming in, and the re-read waits for a snapshot that applies.
+    #[test]
+    fn the_reread_leaves_a_peer_alone_while_its_snapshot_does_not_apply() {
+        for damage in ["unreadable", "refused"] {
+            let env = setup("self");
+            let (snap, mut tail) = write_compacted_peer(&env.shared, "peer-A");
+            let real = env.shared.join("logs/peer-A.snapshot.json");
+            snap.write_atomic(&real).unwrap();
+            env.engine.tick(&env.db).unwrap();
+            assert_eq!(book_count(&env), 2);
+
+            if damage == "unreadable" {
+                fs::write(&real, b"{damaged").unwrap();
+            } else {
+                let mut refused = serde_json::to_value(&snap).unwrap();
+                let books = refused["state"]["books"].as_object_mut().unwrap();
+                let (_, first) = books.iter_mut().next().unwrap();
+                first["file_path"] = serde_json::json!("../outside.epub");
+                fs::write(&real, serde_json::to_vec(&refused).unwrap()).unwrap();
+            }
+            env.conn()
+                .execute("UPDATE _replay_state SET reread_pending = 1", [])
+                .unwrap();
+            tail.push(ev(1_300, "peer-A", import("b4")));
+            write_peer_log(&env.shared, "peer-A", &tail);
+            env.engine.tick(&env.db).unwrap();
+            assert_eq!(book_count(&env), 3, "{damage}: live change held back");
+            let pending: Option<i64> = env
+                .conn()
+                .query_row(
+                    "SELECT reread_pending FROM _replay_state WHERE peer_device = 'peer-A'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(pending, Some(1), "{damage}: the re-read still to do");
+
+            snap.write_atomic(&real).unwrap();
+            env.engine.tick(&env.db).unwrap();
+            let pending: Option<i64> = env
+                .conn()
+                .query_row(
+                    "SELECT reread_pending FROM _replay_state WHERE peer_device = 'peer-A'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(pending, None, "{damage}: done once it applies");
+            assert_eq!(book_count(&env), 3);
+        }
+    }
+
+    /// A marked peer whose snapshot is still an iCloud placeholder keeps its
+    /// mark and watermarks, so its live changes are not held for the download.
+    #[test]
+    fn the_reread_waits_for_a_snapshot_that_is_not_downloaded() {
+        let env = setup("self");
+        let (snap, mut tail) = write_compacted_peer(&env.shared, "peer-A");
+        let real = env.shared.join("logs/peer-A.snapshot.json");
+        snap.write_atomic(&real).unwrap();
+        env.engine.tick(&env.db).unwrap();
+        fs::remove_file(&real).unwrap();
+        fs::write(env.shared.join("logs/.peer-A.snapshot.json.icloud"), b"").unwrap();
+        env.conn()
+            .execute("UPDATE _replay_state SET reread_pending = 1", [])
+            .unwrap();
+        tail.push(ev(1_300, "peer-A", import("b4")));
+        write_peer_log(&env.shared, "peer-A", &tail);
+        env.engine.tick(&env.db).unwrap();
+        assert_eq!(book_count(&env), 3);
+        let pending: Option<i64> = env
+            .conn()
+            .query_row(
+                "SELECT reread_pending FROM _replay_state WHERE peer_device = 'peer-A'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(pending, Some(1), "still to do once the file is here");
+
+        snap.write_atomic(&real).unwrap();
+        fs::remove_file(env.shared.join("logs/.peer-A.snapshot.json.icloud")).unwrap();
+        env.engine.tick(&env.db).unwrap();
+        let pending: Option<i64> = env
+            .conn()
+            .query_row(
+                "SELECT reread_pending FROM _replay_state WHERE peer_device = 'peer-A'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(pending, None);
+        assert_eq!(book_count(&env), 3);
     }
 
     #[test]

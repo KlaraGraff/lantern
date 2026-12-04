@@ -165,7 +165,7 @@ fn read_snapshot_bytes(path: &Path) -> AppResult<Vec<u8>> {
     let metadata = fs::metadata(path)?;
     if metadata.len() > MAX_SNAPSHOT_BYTES {
         return Err(AppError::Other(format!(
-            "snapshot exceeds {MAX_SNAPSHOT_BYTES} byte limit: {}",
+            "SYNC_SNAPSHOT_TOO_LARGE: snapshot exceeds {MAX_SNAPSHOT_BYTES} byte limit: {}",
             path.display()
         )));
     }
@@ -174,7 +174,7 @@ fn read_snapshot_bytes(path: &Path) -> AppResult<Vec<u8>> {
     file.take(MAX_SNAPSHOT_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_SNAPSHOT_BYTES {
         return Err(AppError::Other(format!(
-            "snapshot exceeds {MAX_SNAPSHOT_BYTES} byte limit: {}",
+            "SYNC_SNAPSHOT_TOO_LARGE: snapshot exceeds {MAX_SNAPSHOT_BYTES} byte limit: {}",
             path.display()
         )));
     }

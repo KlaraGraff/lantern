@@ -118,6 +118,12 @@ pub struct PeerInfo {
     /// The peer writes event types this build cannot read (its schema is
     /// newer), so its changes are skipped here until this app is updated.
     pub newer_than_this: bool,
+    /// Why this peer's snapshot could not be read on the last tick:
+    /// `"waiting"` (not downloaded yet) or `"unreadable"`. `None` when fine.
+    /// While it is set, the peer's changes wait.
+    pub snapshot_problem: Option<String>,
+    /// When the current `snapshot_problem` started (unix millis).
+    pub snapshot_problem_since: Option<i64>,
 }
 
 /// JSON-friendly mirror of `ReplayReport`. We keep it explicit (rather
@@ -209,9 +215,12 @@ pub async fn sync_status(
                 }),
                 None => Vec::new(),
             };
+            let problems = read_snapshot_problems(&db).unwrap_or_default();
             let infos: Vec<PeerInfo> = peers
                 .into_iter()
                 .map(|p| PeerInfo {
+                    snapshot_problem: problems.get(&p.device_uuid).map(|(w, _)| w.clone()),
+                    snapshot_problem_since: problems.get(&p.device_uuid).map(|(_, t)| *t),
                     device_uuid: p.device_uuid,
                     name: p.name,
                     platform: p.platform,
@@ -808,6 +817,24 @@ fn count_local_outbox(db: &Db) -> AppResult<i64> {
         .query_row("SELECT COUNT(*) FROM _pending_publish", [], |r| r.get(0))
         .unwrap_or(0);
     Ok(n)
+}
+
+/// Peers whose snapshot could not be read on the last tick: reason and since.
+fn read_snapshot_problems(
+    db: &Db,
+) -> AppResult<std::collections::HashMap<String, (String, i64)>> {
+    let conn = db.reader();
+    let mut stmt = conn.prepare(
+        "SELECT peer_device, snapshot_problem, snapshot_problem_since
+         FROM _replay_state WHERE snapshot_problem IS NOT NULL",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            (r.get::<_, String>(1)?, r.get::<_, Option<i64>>(2)?.unwrap_or(0)),
+        ))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 fn read_last_replay_at(db: &Db) -> AppResult<Option<i64>> {
