@@ -48,6 +48,7 @@ pub mod settings;
 pub mod speech;
 pub mod remote_sync;
 pub mod sync;
+pub mod traffic_lights;
 pub mod transfer;
 pub mod translation;
 #[cfg(test)]

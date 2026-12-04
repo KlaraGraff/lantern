@@ -641,7 +641,7 @@ pub fn request_is_cancelled(request_id: &str) -> bool {
     signalled || has_pending_cancellation(request_id)
 }
 
-fn suffix(value: &str) -> String {
+pub(crate) fn suffix(value: &str) -> String {
     value
         .chars()
         .rev()

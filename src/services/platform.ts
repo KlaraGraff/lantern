@@ -105,6 +105,12 @@ export interface PlatformCapabilities {
    * new install starts from; this is every one the reader may turn on.
    */
   readonly syncChannels: readonly SyncChannel[];
+   * AI services and their keys can sync through iCloud Keychain
+   * (`src-tauri/src/credential_sync.rs`). Apple platforms only; whether this
+   * particular build has the entitlement is a runtime answer from
+   * `ai_config_sync_status`.
+   */
+  readonly hasKeychainSync: boolean;
   /**
    * The app may update itself. False on Apple's mobile platforms, which forbid
    * it — and the updater plugin is not even compiled for them, so every piece
@@ -228,6 +234,7 @@ const ABSENT: Capability = {
   hasFormatConvert: false,
   syncMethod: "none",
   syncChannels: [],
+  hasKeychainSync: false,
   hasUpdater: false,
   hasInAppInstall: false,
   hasSystemBackGesture: false,
@@ -268,7 +275,7 @@ const BY_PLATFORM: Record<PlatformId, Capability> = {
   // Traffic lights overlap the content; iCloud Drive backs folder sync (D-006).
   // The cloud drive is offered beside iCloud so a Mac can sync with Windows
   // and Android too (docs/impls/sync-channel-switches.md).
-  macos: { ...DESKTOP, hasTitleBarInset: true, syncMethod: "icloud", syncChannels: ["icloud", "webdav"] },
+  macos: { ...DESKTOP, hasTitleBarInset: true, syncMethod: "icloud", syncChannels: ["icloud", "webdav"], hasKeychainSync: true },
   // iCloud sync is macOS ↔ iOS only (D-007). Windows syncs through a WebDAV
   // cloud drive (坚果云 or any WebDAV server; docs/impls/webdav-settings.md).
   windows: { ...DESKTOP, syncMethod: "webdav", syncChannels: ["webdav"] },
@@ -283,6 +290,7 @@ const BY_PLATFORM: Record<PlatformId, Capability> = {
     hasHaptics: true,
     syncMethod: "icloud",
     syncChannels: ["icloud", "webdav"],
+    hasKeychainSync: true,
     hasCellularReachability: true,
   },
   // Starts with nothing: each capability is switched on as the Android build
