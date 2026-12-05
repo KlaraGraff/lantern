@@ -1065,6 +1065,18 @@
   /* The send control of a chat composer. It belongs to the field it sits in:
      no fill of its own, just an arrow that is faint while there is nothing to
      send and turns to ink when there is. */
+  /* The discussion composer's floating capsule (`composer/ChatComposer`):
+     paper with a hairline rim and a soft lift, never a boxed field. */
+  .composer-capsule {
+    border-radius: 26px;
+    background-color: var(--color-bg-surface);
+    box-shadow: 0 0 0 0.5px var(--glass-rim), var(--glass-shadow);
+    transition: box-shadow var(--motion-fast, 120ms) ease;
+  }
+  .composer-capsule:focus-within {
+    box-shadow: 0 0 0 1px var(--color-border), var(--glass-shadow);
+  }
+
   .composer-send {
     display: flex;
     align-items: center;

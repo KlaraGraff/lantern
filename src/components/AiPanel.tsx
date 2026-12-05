@@ -7,16 +7,17 @@ import {
   Check,
   Database,
   AiMark,
-  ArrowUp,
   Loader2,
+  MoreHorizontal,
   Pencil,
   Plus,
   ChevronDown,
   ChevronUp,
   Trash2,
   X,
-  Square,
 } from "./icons.ts";
+import ChatComposer, { MenuButton, MenuHeading, MenuRow, useJumpToLatest } from "./composer/ChatComposer";
+import { emptyTitleKey, placeholderKey, type ComposerScene } from "./composer/composer-prompts";
 import { useAiChat } from "../hooks/useAiChat";
 import { usePinnedQuestionScroll } from "../hooks/usePinnedQuestionScroll";
 import { timeAgo } from "../utils/timeAgo";
@@ -58,99 +59,6 @@ interface AiPanelProps {
 }
 
 const SCOPE_OPTIONS: AiChatScope[] = ["auto", "selection", "section", "book"];
-
-/**
- * Answer-scope picker. Auto lets smart routing decide; a manual pick pins the
- * scope and skips guessing — a power feature that, as a bare row of chips, read
- * as four unlabelled mystery buttons. Collapsed to one control it says what it
- * sets, spells out each option, and gives the composer back a row.
- */
-function ScopePicker({ scope, onChange }: { scope: AiChatScope; onChange: (scope: AiChatScope) => void }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const closeOnOutsidePress = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", closeOnOutsidePress);
-    return () => document.removeEventListener("pointerdown", closeOnOutsidePress);
-  }, [open]);
-
-  const dismiss = () => {
-    setOpen(false);
-    triggerRef.current?.focus();
-  };
-
-  return (
-    <div
-      ref={rootRef}
-      className="relative shrink-0"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && open) {
-          event.stopPropagation();
-          dismiss();
-        }
-      }}
-    >
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className={`flex items-center gap-0.5 rounded-full border py-[3px] pl-2.5 pr-1.5 text-caption font-medium cursor-pointer transition-colors ${
-          // A pinned scope changes every answer, so it never looks like the default.
-          scope === "auto"
-            ? "border-transparent bg-bg-input/60 text-text-muted hover:bg-bg-input"
-            : "border-transparent bg-accent-bg text-accent-text"
-        }`}
-      >
-        {t("ai.scope.trigger", { scope: t(`ai.scope.${scope}`) })}
-        <ChevronDown size={12} className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
-      <Presence>{open && (
-        <div
-          role="menu"
-          aria-label={t("ai.scope.label")}
-          className="motion-pop surface-menu absolute bottom-full right-0 z-50 mb-1.5 w-[250px] overflow-hidden"
-        >
-          {SCOPE_OPTIONS.map((option) => {
-            const isActive = scope === option;
-            return (
-              <button
-                key={option}
-                type="button"
-                role="menuitemradio"
-                aria-checked={isActive}
-                onClick={() => {
-                  onChange(option);
-                  dismiss();
-                }}
-                className={`flex w-full items-start gap-2 px-3 py-2 text-left cursor-pointer ${
-                  isActive ? "bg-accent-bg" : "hover:bg-bg-input"
-                }`}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className={`block text-caption font-medium ${isActive ? "text-accent-text" : "text-text-primary"}`}>
-                    {t(`ai.scope.${option}`)}
-                  </span>
-                  <span className="block text-caption leading-[1.5] text-text-muted">
-                    {t(`ai.scope.hint.${option}`)}
-                  </span>
-                </span>
-                {isActive && <Check size={13} className="mt-0.5 shrink-0 text-accent-text" />}
-              </button>
-            );
-          })}
-        </div>
-      )}</Presence>
-    </div>
-  );
-}
 
 interface ComposerQuote {
   text: string;
@@ -438,6 +346,45 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
     setScope("auto");
   };
 
+  // "Don't give away what comes next" and the book index: in the header's "…"
+  // and the composer's "+", the same two rows.
+  const toolRows = (close: () => void) => (
+    <>
+      <MenuRow
+        role="menuitemcheckbox"
+        checked={spoilerGuardEnabled}
+        disabled={!bookId}
+        icon={<BookOpen size={14} />}
+        label={t("ai.spoilerGuard.badge")}
+        trailing={<span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${spoilerGuardEnabled ? "bg-accent" : "bg-border"}`} />}
+        onSelect={() => void setSpoilerGuardEnabled(!spoilerGuardEnabled)}
+      />
+      <MenuRow
+        disabled={!bookId}
+        icon={<Database size={14} />}
+        label={t("ai.indexEntry")}
+        onSelect={() => { close(); setIndexOpen(true); }}
+      />
+    </>
+  );
+
+  const statusRows = groundingStatus === "building" || (summaryProgress && (summaryProgress.phase === "sections" || summaryProgress.phase === "book")) ? (
+    <>
+      {groundingStatus === "building" && (
+        <p role="status" className="flex items-center gap-1.5 text-caption text-text-muted">
+          <Loader2 size={12} className="animate-spin" />
+          {t("ai.groundingPreparing")}
+        </p>
+      )}
+      {summaryProgress && (summaryProgress.phase === "sections" || summaryProgress.phase === "book") && (
+        <p role="status" className="flex items-center gap-1.5 text-caption text-text-muted">
+          <Loader2 size={12} className="animate-spin" />
+          {t("ai.overviewPreparing", { done: summaryProgress.done, total: summaryProgress.total })}
+        </p>
+      )}
+    </>
+  ) : null;
+
   /**
    * Quote chip — passage to attach to the next message, from an explicit
    * Quote action or from whatever is selected in the reader. Narrow, it sits
@@ -477,7 +424,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
   return (
     <div className="flex flex-col h-full md:bg-bg-muted">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 h-[63px] shrink-0 relative">
+      <div className="flex items-center gap-2 px-4 h-[63px] shrink-0 relative">
         <div className="flex items-center gap-2.5 min-w-0">
           <AiMark size={20} className="text-text-muted shrink-0" />
           {editingTitle ? (
@@ -546,32 +493,42 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
             </button>
           )}
         </div>
-        <button
-          type="button"
-          aria-pressed={spoilerGuardEnabled}
-          onClick={() => void setSpoilerGuardEnabled(!spoilerGuardEnabled)}
-          disabled={!bookId}
-          title={t(spoilerGuardEnabled ? "ai.spoilerGuard.bookOn" : "ai.spoilerGuard.bookOff")}
-          aria-label={t(spoilerGuardEnabled ? "ai.spoilerGuard.bookOn" : "ai.spoilerGuard.bookOff")}
-          className={`flex size-7 touch:size-11 shrink-0 items-center justify-center rounded-full hover:bg-bg-input disabled:opacity-40 ${spoilerGuardEnabled ? "text-accent-text" : "text-text-muted"}`}
-        >
-          <BookOpen size={15} />
-        </button>
-        <button
-          type="button"
-          onClick={() => setIndexOpen(true)}
-          disabled={!bookId}
-          title={t("indexManager.title")}
-          className="flex size-7 touch:size-11 shrink-0 items-center justify-center rounded-full hover:bg-bg-input disabled:opacity-40"
-        >
-          <Database size={15} className="text-text-muted" />
-        </button>
-        <button
-          onClick={handleNewChat}
-          className="shrink-0 size-7 touch:size-11 rounded-full flex items-center justify-center hover:bg-bg-input cursor-pointer"
-        >
-          <Plus size={16} className="text-text-muted" />
-        </button>
+        {/* Title on the left; on the right only "new discussion" and "…",
+            side by side — not tools spread across the bar. */}
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={handleNewChat}
+            aria-label={t("ai.newChat")}
+            title={t("ai.newChat")}
+            className="flex size-8 touch:size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-secondary hover:bg-text-primary/[0.06]"
+          >
+            <Plus size={17} />
+          </button>
+          <MenuButton
+            label={t("ai.panel.more")}
+            icon={<MoreHorizontal size={18} />}
+            className="size-8 touch:size-11 text-text-secondary"
+          >
+            {(close) => (
+              <>
+                {toolRows(close)}
+                {chatId && (
+                  <MenuRow
+                    icon={<Pencil size={14} />}
+                    label={t("chats.rename")}
+                    onSelect={() => {
+                      close();
+                      if (titling) return;
+                      setTitleDraft(currentChat?.title || t("ai.newChat"));
+                      setEditingTitle(true);
+                    }}
+                  />
+                )}
+              </>
+            )}
+          </MenuButton>
+        </div>
 
         {/* Chat picker dropdown */}
         <Presence>{pickerOpen && (
@@ -674,55 +631,46 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
       </div>
 
       {/* Input */}
-      <div className="px-4 pt-3 pb-4 flex flex-col gap-2">
-        {groundingStatus === "building" && (
-          <p role="status" className="flex items-center gap-1.5 text-caption text-text-muted">
-            <Loader2 size={12} className="animate-spin" />
-            {t("ai.groundingPreparing")}
-          </p>
-        )}
-        {summaryProgress && (summaryProgress.phase === "sections" || summaryProgress.phase === "book") && (
-          <p role="status" className="flex items-center gap-1.5 text-caption text-text-muted">
-            <Loader2 size={12} className="animate-spin" />
-            {t("ai.overviewPreparing", { done: summaryProgress.done, total: summaryProgress.total })}
-          </p>
-        )}
-        {!isNarrow && quoteChipList}
-        <div className="relative">
-          <textarea
-            ref={composerRef}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            onFocus={syncSelectionChip}
-            placeholder={t("ai.placeholder")}
-            spellCheck={false}
-            autoCorrect="off"
-            autoCapitalize="off"
-            rows={2}
-            className="h-[92px] w-full resize-none field-soft rounded-[14px] bg-bg-input pb-10 pl-3 pr-12 pt-2 text-callout leading-5 tracking-[-0.15px] text-text-primary outline-none placeholder:text-text-placeholder"
-          />
-          <button
-            onClick={streaming ? cancel : handleSend}
-            title={streaming ? t("ai.stop") : t("ai.send")}
-            aria-label={streaming ? t("ai.stop") : t("ai.send")}
-            disabled={!streaming && (!input.trim() || initializing || contextRouting)}
-            className="composer-send absolute bottom-2 right-2"
-          >
-            {streaming ? (
-              <Square size={16} fill="currentColor" />
-            ) : (
-              <ArrowUp size={20} strokeWidth={2} />
+      <ChatComposer
+        className="px-4 pb-4"
+        value={input}
+        onChange={setInput}
+        onKeyDown={handleKeyDown}
+        onFocus={syncSelectionChip}
+        placeholder={t(placeholderKey(composerScene, hour, promptSeed))}
+        canSend={Boolean(input.trim()) && !initializing && !contextRouting}
+        streaming={streaming}
+        onSend={handleSend}
+        onStop={cancel}
+        textareaRef={composerRef}
+        jumpToLatest={{ visible: farFromLatest, onJump: jumpToLatest }}
+        above={statusRows || (!isNarrow && quoteChipList) ? (
+          <>
+            {statusRows}
+            {!isNarrow && quoteChipList}
+          </>
+        ) : undefined}
+        menu={(close) => (
+          <>
+            <MenuHeading>{t("ai.scope.label")}</MenuHeading>
+            {SCOPE_OPTIONS.map((option) => (
+              <MenuRow
+                key={option}
+                role="menuitemradio"
+                checked={scope === option}
+                label={t(`ai.scope.${option}`)}
+                trailing={scope === option ? <Check size={14} className="shrink-0 text-text-primary" /> : undefined}
+                onSelect={() => { setScope(option); close(); }}
+              />
+            ))}
+            <div className="mx-3 my-1 h-px bg-border-light" aria-hidden="true" />
+            {toolRows(close)}
+            {!coarsePointer && (
+              <p className="px-3 pb-1.5 pt-1 text-caption text-text-muted">{t(chatSendHintKey(coarsePointer, platform.id))}</p>
             )}
-          </button>
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-caption text-text-muted truncate">
-            {t(chatSendHintKey(coarsePointer, platform.id))}
-          </p>
-          <ScopePicker scope={scope} onChange={setScope} />
-        </div>
-      </div>
+          </>
+        )}
+      />
     </div>
   );
 }
