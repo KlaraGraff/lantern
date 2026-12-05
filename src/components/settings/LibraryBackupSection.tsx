@@ -10,6 +10,7 @@ import { platform } from "../../services/platform";
 import RestoreBackupDialog, { type RestorePreview } from "./RestoreBackupDialog";
 import { restoreErrorKey } from "./restore-backup";
 import { SETTINGS_ROW } from "./types";
+import ProgressBar from "../ui/ProgressBar";
 
 export interface LibraryBackupStatus {
   dir: string | null;
@@ -129,12 +130,14 @@ export default function LibraryBackupSection() {
             ? t("settings.libraryBackup.copying", { copied: status.copied, total: status.total })
             : t("settings.libraryBackup.preparing")}
         </p>
-        <div className="h-1.5 w-[220px] max-w-full rounded-full bg-bg-muted overflow-hidden mt-2">
-          <div
-            className="h-full bg-accent transition-[width] duration-200"
-            style={{ width: `${status && status.total > 0 ? Math.round((status.copied / status.total) * 100) : 8}%` }}
-          />
-        </div>
+        <ProgressBar
+          className="mt-2 w-[220px] max-w-full"
+          delay={0}
+          value={status && status.total > 0 ? status.copied / status.total : null}
+          label={status && status.total > 0
+            ? t("settings.libraryBackup.copying", { copied: status.copied, total: status.total })
+            : t("settings.libraryBackup.preparing")}
+        />
       </>
     );
   } else {

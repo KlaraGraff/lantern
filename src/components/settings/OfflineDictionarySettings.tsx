@@ -9,6 +9,7 @@ import { useSettings } from "../../hooks/useSettings";
 import { pickedFilePath } from "../../utils/picked-file";
 import { ROW_CONTROL_WIDTH } from "./types";
 import SettingsRow, { SettingsGroup } from "./SettingsRow";
+import ProgressBar from "../ui/ProgressBar";
 
 type EcdictState = "not_downloaded" | "waiting" | "downloading" | "installing" | "installed" | "failed";
 
@@ -126,9 +127,11 @@ export default function OfflineDictionarySettings() {
         }
       >
         {ecdict && (ecdict.state === "downloading" || ecdict.state === "installing") ? (
-          <div className="settings-row-extra mb-1.5 h-1 w-full basis-full overflow-hidden rounded-full bg-bg-input">
-            <div className="h-full bg-accent" style={{ width: `${ecdict.state === "installing" ? 100 : progress}%` }} />
-          </div>
+          <ProgressBar
+            className="settings-row-extra mb-1.5 w-full basis-full"
+            value={ecdict.state === "installing" ? 1 : progress / 100}
+            label={ecdictLine}
+          />
         ) : null}
       </SettingsRow>
 

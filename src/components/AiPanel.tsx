@@ -7,7 +7,6 @@ import {
   Check,
   Database,
   AiMark,
-  Loader2,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -33,6 +32,7 @@ import { chatSendHintKey, isSendKey } from "./chat-input-keys";
 import { isPaletteRowActivation } from "./command-palette/palette-model";
 import { platform } from "../services/platform";
 import { passageRoute } from "../hooks/aiChatRouting";
+import Spinner from "./ui/Spinner";
 
 interface AiPanelProps {
   active: boolean;
@@ -391,13 +391,13 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
     <>
       {groundingStatus === "building" && (
         <p role="status" className="flex items-center gap-1.5 text-caption text-text-muted">
-          <Loader2 size={12} className="animate-spin" />
+          <Spinner size="sm" />
           {t("ai.groundingPreparing")}
         </p>
       )}
       {summaryProgress && (summaryProgress.phase === "sections" || summaryProgress.phase === "book") && (
         <p role="status" className="flex items-center gap-1.5 text-caption text-text-muted">
-          <Loader2 size={12} className="animate-spin" />
+          <Spinner size="sm" />
           {t("ai.overviewPreparing", { done: summaryProgress.done, total: summaryProgress.total })}
         </p>
       )}
@@ -470,7 +470,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
             >
               {titling ? (
                 <span className="flex items-center gap-1.5 text-subhead font-semibold text-text-muted tracking-[-0.23px]">
-                  <Loader2 size={14} className="animate-spin" />
+                  <Spinner size="md" />
                   {t("ai.generatingTitle")}
                 </span>
               ) : (

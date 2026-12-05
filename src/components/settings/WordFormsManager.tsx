@@ -1,8 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { Loader2, RefreshCw, Search, AiMark, X } from "../icons.ts";
+import { RefreshCw, Search, AiMark, X } from "../icons.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { createUuid } from "../../utils/randomUuid";
+import Spinner from "../ui/Spinner";
 
 export interface WordFormsEntry {
   normalized_word: string;
@@ -130,7 +131,7 @@ export default function WordFormsManager() {
               if (event.target.value !== entry.forms.join(", ")) void save(entry.normalized_word, event.target.value, "user");
             }} placeholder={t("settings.tools.wordForms.unset")} autoCapitalize="off" autoCorrect="off" spellCheck={false} className="field-soft h-8 min-w-0 flex-1 rounded-md bg-bg-surface px-2 text-caption text-text-primary outline-none" />
             <button type="button" title={t("settings.tools.wordForms.refetch")} disabled={busyWord !== null || running} onClick={() => void fetchOne(entry.normalized_word)} className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-30">
-              {busyWord === entry.normalized_word ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+              {busyWord === entry.normalized_word ? <Spinner size="sm" fallback={<RefreshCw size={13} />} /> : <RefreshCw size={13} />}
             </button>
           </div>
         ))}

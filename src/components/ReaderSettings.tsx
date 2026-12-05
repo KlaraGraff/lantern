@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Keyboard,
-  Loader2,
   MousePointer2,
   Search,
   Trash2,
@@ -62,6 +61,7 @@ import {
   resolveReaderSettingsPlacement,
   type PlacementRect,
 } from "../pages/reader/reader-settings-placement";
+import Spinner from "./ui/Spinner";
 
 const sliderClass =
   "w-full h-1 cursor-pointer appearance-none rounded-full bg-border [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-bg-surface [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-border [&::-webkit-slider-thumb]:shadow-sm";
@@ -691,7 +691,7 @@ function ReaderSettings({
                   onClick={() => void openPromotion()}
                 >
                   <span><strong className="block text-caption font-medium">{t("readerSettings.scope.promote", { count: promotableKeys.length })}</strong><span className="mt-1 block text-caption text-text-muted">{t("readerSettings.scope.promoteHint")}</span></span>
-                  {scopeBusy ? <Loader2 className="ml-auto animate-spin" size={15} /> : <ChevronRight className="ml-auto text-text-muted" size={16} />}
+                  {scopeBusy ? <Spinner size="md" className="ml-auto" fallback={<ChevronRight className="ml-auto text-text-muted" size={16} />} /> : <ChevronRight className="ml-auto text-text-muted" size={16} />}
                 </button>
               )}
               <button
@@ -740,7 +740,7 @@ function ReaderSettings({
             <div className="mt-4 flex gap-2">
               <button type="button" className="h-9 flex-1 rounded-full border border-border text-caption hover:bg-bg-input" onClick={() => setScopeView("manage")}>{t("common.back")}</button>
               <button type="button" disabled={scopeBusy} className="h-9 flex-1 rounded-full bg-accent px-2 text-caption font-medium text-on-accent disabled:opacity-50" onClick={() => void promoteOverrides()}>
-                {scopeBusy ? <Loader2 className="mx-auto animate-spin" size={15} /> : t("readerSettings.scope.confirmPromote")}
+                {scopeBusy ? <Spinner size="md" className="mx-auto" /> : t("readerSettings.scope.confirmPromote")}
               </button>
             </div>
           </div>
@@ -1197,7 +1197,7 @@ function ReaderSettings({
                     }
                   }}
                 >
-                  {clearLookupBusy ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                  {clearLookupBusy ? <Spinner size="sm" fallback={<Trash2 size={13} />} /> : <Trash2 size={13} />}
                   {t("readerSettings.clearLookupMarksAction")}
                 </button>
               </div>

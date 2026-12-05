@@ -2,7 +2,7 @@ import { useState, useRef } from "react";
 import { Presence } from "./presence";
 import { isReadingOnlyBook } from "./reader-settings";
 import { useBookOpenGate } from "./BookOpenGateProvider";
-import { AlertCircle, Check, CloudDownload, Loader2 } from "./icons.ts";
+import { AlertCircle, Check, CloudDownload } from "./icons.ts";
 import type { Book } from "../hooks/useBooks";
 import { deleteBook, markFinished, isPendingPreparation, needsPreparation, retryPreparation, updateBookStatus } from "../hooks/useBooks";
 import { useNavigate } from "react-router";
@@ -20,6 +20,7 @@ import { platform } from "../services/platform";
 import { wantsNewWindow } from "../utils/reader-open-mode";
 import { nameBookCover } from "../utils/book-transition";
 import { bookCoverSrc } from "../utils/book-cover";
+import Spinner from "./ui/Spinner";
 
 /** The cover, loaded lazily by address, or the title when there is none yet
  * (or it fails to load). */
@@ -127,7 +128,7 @@ export default function BookList({ books, hasMore, loadMore, loadingMore, active
               )}
               {isPendingPreparation(book) && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/45">
-                  {book.preparation_state === "failed" ? <AlertCircle size={24} className="text-white" /> : <Loader2 size={24} className="animate-spin text-white" />}
+                  {book.preparation_state === "failed" ? <AlertCircle size={24} className="text-white" /> : <Spinner size="lg" className="text-white" />}
                 </div>
               )}
               {book.status === "finished" && book.available !== false && (

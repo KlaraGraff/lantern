@@ -3,6 +3,7 @@ import { Presence } from "../presence";
 import { ChevronDown, RefreshCw } from "../icons.ts";
 import Input from "./Input";
 import OptionMenu, { type OptionMenuItem } from "./OptionMenu";
+import Spinner from "./Spinner";
 
 export interface ComboGroup {
   /** Heading shown above these options — this is where the values came from. */
@@ -112,7 +113,7 @@ export default function ComboField({
             onClick={onRefresh}
             className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border text-text-muted transition-colors hover:bg-bg-input hover:text-accent-text disabled:opacity-40"
           >
-            <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
+            {refreshing ? <Spinner size="md" fallback={<RefreshCw size={15} />} /> : <RefreshCw size={15} />}
           </button>
         )}
       </div>

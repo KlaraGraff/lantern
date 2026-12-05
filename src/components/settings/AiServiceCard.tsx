@@ -8,7 +8,6 @@ import {
   ExternalLink,
   GripVertical,
   KeyRound,
-  Loader2,
   LogIn,
   LogOut,
   Plus,
@@ -36,6 +35,7 @@ import Select from "../ui/Select";
 import Slider from "../ui/Slider";
 import SortableList, { type SortableHandleProps } from "../ui/SortableList";
 import Toggle from "../ui/Toggle";
+import Spinner from "../ui/Spinner";
 
 export interface AiProfile {
   id: string;
@@ -626,7 +626,7 @@ export default function AiServiceCard({
               aria-label={testing ? t("settings.ai.testingConnection") : t("settings.ai.testConnection")}
               className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text disabled:opacity-50 touch:hidden"
             >
-              {testing ? <Loader2 size={15} className="animate-spin" /> : <Activity size={15} />}
+              {testing ? <Spinner size="md" fallback={<Activity size={15} />} /> : <Activity size={15} />}
             </button>
 
             {/* Removing a model was two moves away — open the card, scroll past
@@ -729,12 +729,12 @@ export default function AiServiceCard({
                 </span>
                 {oauthStatus.connected ? (
                   <Button variant="ghost" size="sm" onClick={() => void onOAuthLogout()} disabled={oauthLoading}>
-                    {oauthLoading ? <Loader2 size={14} className="animate-spin" /> : <LogOut size={14} />}
+                    {oauthLoading ? <Spinner size="md" fallback={<LogOut size={14} />} /> : <LogOut size={14} />}
                     {t("settings.ai.logout")}
                   </Button>
                 ) : (
                   <Button variant="secondary" size="sm" onClick={() => void onOAuthLogin()} disabled={oauthLoading}>
-                    {oauthLoading ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
+                    {oauthLoading ? <Spinner size="md" fallback={<LogIn size={14} />} /> : <LogIn size={14} />}
                     {oauthLoading ? t("settings.ai.waitingAuth") : t("settings.ai.loginWithOpenAI")}
                   </Button>
                 )}
@@ -1044,7 +1044,7 @@ export default function AiServiceCard({
                             disabled={!replaceValue.trim() || credentialBusyId === credential.id}
                             onClick={() => void replaceCredential()}
                           >
-                            {credentialBusyId === credential.id && <Loader2 size={13} className="animate-spin" />}
+                            {credentialBusyId === credential.id && <Spinner size="sm" />}
                             {t("settings.ai.replaceKey")}
                           </Button>
                           <Button
@@ -1086,7 +1086,7 @@ export default function AiServiceCard({
                     disabled={!newKey.trim() || credentialBusyId === "new"}
                     onClick={() => void addCredential()}
                   >
-                    {credentialBusyId === "new" ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
+                    {credentialBusyId === "new" ? <Spinner size="sm" fallback={<Plus size={13} />} /> : <Plus size={13} />}
                     {t("settings.ai.addKey")}
                   </Button>
                 </div>
@@ -1105,7 +1105,7 @@ export default function AiServiceCard({
               className="h-12 w-full justify-center"
               onClick={() => void onTest()}
             >
-              {testing ? <Loader2 size={15} className="animate-spin" /> : <Activity size={15} />}
+              {testing ? <Spinner size="md" fallback={<Activity size={15} />} /> : <Activity size={15} />}
               {testing ? t("settings.ai.testingConnection") : t("settings.ai.testConnection")}
             </Button>
           </div>

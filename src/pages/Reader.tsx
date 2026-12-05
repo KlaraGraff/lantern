@@ -15,7 +15,6 @@ import {
   List,
   AiMark,
   Layers,
-  Loader2,
   Minus,
   Plus,
   FileWarning,
@@ -179,6 +178,7 @@ import { useContinuousReadAloud } from "../hooks/useContinuousReadAloud";
 import { supportsContinuousReadAloud } from "../components/continuous-read-aloud";
 import { platform } from "../services/platform";
 import { TOP_INSET_SLIM as TOP_INSET } from "../utils/top-inset";
+import Spinner from "../components/ui/Spinner";
 
 // The reader header reserves room for whatever the OS puts above it. On macOS
 // that is the traffic lights, and the reserve doubles as the drag region. On a
@@ -2509,7 +2509,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   if (isAwaitingRoutedBook(loading, bookId, book?.id, failedBookId)) {
     return (
       <div className="flex flex-col items-center justify-center h-screen gap-3" style={BOOK_TRANSITION_TARGET}>
-        <Loader2 size={24} className="animate-spin text-text-muted" />
+        <Spinner size="lg" className="text-text-muted" />
         <p className="text-text-muted text-callout">{t("reader.loading")}</p>
       </div>
     );
@@ -2558,7 +2558,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
       return (
         <>
         <div role="status" className="flex h-screen flex-col items-center justify-center gap-4 px-6 text-center">
-          <Loader2 size={24} className="animate-spin text-text-muted" aria-hidden="true" />
+          <Spinner size="lg" className="text-text-muted" />
           <p className="max-w-[420px] text-callout text-text-muted">
             {fromDrive
               ? t("reader.downloadingFromDrive")
@@ -2695,7 +2695,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             : t("reader.fileCheckFailed");
     return (
       <div className="flex flex-col items-center justify-center h-screen gap-4 px-6 text-center">
-        {waitingForCloud && <Loader2 size={24} className="animate-spin text-text-muted" />}
+        {waitingForCloud && <Spinner size="lg" className="text-text-muted" />}
         <p className="text-text-muted text-callout max-w-[420px]">{message}</p>
         {!waitingForCloud && (
           <div className="flex items-center gap-2">
@@ -3614,7 +3614,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             {!bookReady && (
               <div className="absolute inset-0 z-20 bg-bg-surface flex items-center justify-center">
                 <div className="flex flex-col items-center gap-3">
-                  <Loader2 size={24} className="animate-spin text-text-muted" />
+                  <Spinner size="lg" className="text-text-muted" />
                   <span className="text-callout text-text-muted">{t("reader.preparingBook")}</span>
                   {showStuckHint && (
                     <button

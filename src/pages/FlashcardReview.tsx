@@ -386,6 +386,7 @@ export default function FlashcardReview() {
         </header>
       )}
       <div
+        // design-exempt: a value (the card's place in the review), not a wait
         role="progressbar"
         aria-hidden={done || !reviewing}
         aria-valuemin={1}

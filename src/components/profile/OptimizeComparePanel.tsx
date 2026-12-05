@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2 } from "../icons.ts";
 import Button from "../ui/Button";
 import AiRetryButton from "../AiRetryButton";
+import Spinner from "../ui/Spinner";
 
 interface OptimizeComparePanelProps {
   /**
@@ -107,7 +107,7 @@ export default function OptimizeComparePanel({
 
       {loading ? (
         <div className="flex items-center gap-2 px-5 py-8 text-body text-text-muted">
-          <Loader2 size={16} className="animate-spin" />
+          <Spinner size="md" />
           {t(`${prefix}.loading`)}
         </div>
       ) : failed ? (
@@ -180,7 +180,7 @@ export default function OptimizeComparePanel({
                 className="field-soft h-9 flex-1 rounded-lg bg-bg-surface px-3 text-body text-text-primary outline-none"
               />
               <Button variant="secondary" size="sm" disabled={reoptimizing} onClick={() => void rerun()}>
-                {reoptimizing ? <Loader2 size={14} className="animate-spin" /> : null}
+                {reoptimizing ? <Spinner size="md" /> : null}
                 {t(`${prefix}.reoptimize`)}
               </Button>
             </div>

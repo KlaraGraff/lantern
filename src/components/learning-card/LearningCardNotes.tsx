@@ -1,6 +1,7 @@
-import { Check, Loader2, Pencil, Trash2, X } from "../icons.ts";
+import { Check, Pencil, Trash2, X } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import type { LearningCardNote } from "./types";
+import Spinner from "../ui/Spinner";
 
 interface LearningCardNotesProps {
   notes?: LearningCardNote[];
@@ -143,7 +144,7 @@ export default function LearningCardNotes({
                 onClick={onSave}
                 className="flex h-8 items-center gap-1.5 rounded-full bg-accent px-3 text-caption font-medium text-on-accent disabled:cursor-default disabled:opacity-40"
               >
-                {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+                {saving ? <Spinner size="sm" fallback={<Check size={13} />} /> : <Check size={13} />}
                 {t("common.save")}
               </button>
             )}

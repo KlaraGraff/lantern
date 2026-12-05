@@ -37,6 +37,7 @@ import Select from "../components/ui/Select";
 import Segmented from "../components/ui/Segmented";
 import Button from "../components/ui/Button";
 import Dialog from "../components/ui/Dialog";
+import Spinner from "../components/ui/Spinner";
 
 /**
  * What the OS puts above the header — traffic lights on macOS, the status bar
@@ -146,7 +147,7 @@ function ReviewPanel({
           disabled={generating}
           className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 text-caption font-medium text-on-accent disabled:cursor-wait disabled:opacity-60 touch:h-11 touch:px-4"
         >
-          <RefreshCw size={13} className={generating ? "animate-spin" : ""} aria-hidden="true" />
+          {generating ? <Spinner size="sm" fallback={<RefreshCw size={13} aria-hidden="true" />} /> : <RefreshCw size={13} aria-hidden="true" />}
           {generating ? labels.aiGenerating : review || pendingReason ? labels.aiRefresh : labels.aiGenerate}
         </button>
       </div>

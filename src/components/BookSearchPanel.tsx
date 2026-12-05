@@ -15,6 +15,7 @@ import {
 } from "../pages/reader/book-search";
 import type { FoliateView } from "../pages/reader/foliate-types";
 import { loadFoliateModules } from "../pages/reader/foliate-modules";
+import ProgressBar from "./ui/ProgressBar";
 
 interface BookSearchPanelProps {
   open: boolean;
@@ -247,12 +248,11 @@ export default function BookSearchPanel({
 
       {isSearching && (
         <div className="shrink-0 px-5 pt-2">
-          <div className="h-1 w-full rounded-full bg-bg-input overflow-hidden">
-            <div
-              className="h-full bg-accent transition-[width] duration-150 motion-reduce:transition-none"
-              style={{ width: `${Math.round((searchProgress ?? 0) * 100)}%` }}
-            />
-          </div>
+          <ProgressBar
+            className="w-full"
+            value={searchProgress ?? 0}
+            label={t("reader.search.progress", { percent: Math.round((searchProgress ?? 0) * 100) })}
+          />
         </div>
       )}
 

@@ -8,7 +8,6 @@ import {
   ChevronRight,
   GripHorizontal,
   History,
-  Loader2,
   RotateCw,
   Settings,
   AiMark,
@@ -35,6 +34,7 @@ import type {
   LearningCardResult,
   WordMemoryHint,
 } from "./types";
+import Spinner from "../ui/Spinner";
 
 interface LearningCardViewProps {
   result: LearningCardResult;
@@ -221,7 +221,7 @@ export default function LearningCardView({
           {title}
         </h2>
         <PronounceButton text={result.sourceText} kind={result.kind} />
-        {loading && <Loader2 size={14} className="shrink-0 animate-spin text-accent-text" aria-hidden="true" />}
+        {loading && <Spinner size="md" className="text-accent-text" />}
         {onRefresh && !loading && !error && (
           <button
             type="button"
@@ -321,7 +321,7 @@ export default function LearningCardView({
                   className="flex w-full cursor-pointer items-center gap-1.5 text-left text-caption font-medium text-text-muted hover:text-text-primary"
                 >
                   {reasoningOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                  {thinking && <Loader2 size={11} className="shrink-0 animate-spin" aria-hidden="true" />}
+                  {thinking && <Spinner size="sm" />}
                   <span>{t("ai.reasoning")}</span>
                 </button>
                 {reasoningOpen && (

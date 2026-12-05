@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
-import { ChevronRight, Download, FileWarning, Loader2 } from "./icons.ts";
+import { ChevronRight, Download, FileWarning } from "./icons.ts";
 import Button from "./ui/Button";
 import Dialog from "./ui/Dialog";
 import { useTranslation } from "react-i18next";
 import type { Highlight } from "../hooks/useBookmarks";
 import type { DictionaryWord } from "../hooks/useDictionary";
 import { countExportFields, defaultExportFields, effectiveExportFields, exportCounts, exportFieldBlock, exportFieldGroups, exportFilename, filterExportRecords, isCustomExportFields, previewExport, selectionForFormat, serializeExport, type ExportFieldKey, type ExportFields, type ExportFormat, type ExportRecord, type ExportSelection } from "../pages/reader/reader-export";
+import Spinner from "./ui/Spinner";
 
 interface ReaderExportDialogProps {
   open: boolean;
@@ -184,11 +185,11 @@ export default function ReaderExportDialog({ open, bookId, bookTitle, onClose, r
     footerStart={ready ? <span className="text-caption text-text-muted">{format === "anki" ? t("readerExport.ankiSummary", counts) : t("readerExport.summary", counts)}</span> : undefined}
     footer={ready || status === "saving" ? <>
       <Button variant="secondary" size="sm" disabled={status === "saving"} onClick={onClose}>{t("common.cancel")}</Button>
-      <Button size="sm" disabled={status !== "ready"} onClick={exportFile}>{status === "saving" ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" /> : null}{status === "saving" ? t("readerExport.saving") : t("readerExport.chooseLocation")}</Button>
+      <Button size="sm" disabled={status !== "ready"} onClick={exportFile}>{status === "saving" ? <Spinner size="md" /> : null}{status === "saving" ? t("readerExport.saving") : t("readerExport.chooseLocation")}</Button>
       <span className="sr-only" role="status" aria-live="polite">{status === "saving" ? t("readerExport.saving") : ""}</span>
     </> : undefined}
   >
-      {status === "preparing" ? <div className="grid min-h-80 place-items-center p-8 text-center" role="status" aria-live="polite"><div><Loader2 size={28} className="mx-auto animate-spin text-accent-text motion-reduce:animate-none" /><p className="mt-4 text-callout text-text-muted">{t("readerExport.preparing")}</p></div></div> : status === "success" || status === "error" ? <div className="grid min-h-80 place-items-center p-8 text-center" role={status === "success" ? "status" : undefined} aria-live={status === "success" ? "polite" : undefined}>
+      {status === "preparing" ? <div className="grid min-h-80 place-items-center p-8 text-center" role="status" aria-live="polite"><div><Spinner size="lg" className="mx-auto text-accent-text" /><p className="mt-4 text-callout text-text-muted">{t("readerExport.preparing")}</p></div></div> : status === "success" || status === "error" ? <div className="grid min-h-80 place-items-center p-8 text-center" role={status === "success" ? "status" : undefined} aria-live={status === "success" ? "polite" : undefined}>
         {status === "success" ? <Download size={32} className="text-green-600" /> : <FileWarning size={32} className="text-red-600" />}
         <div className="-mt-20"><h3 className="text-subhead font-semibold">{status === "success" ? t("readerExport.success") : t("readerExport.failed")}</h3><p role={status === "error" ? "alert" : undefined} className="mt-2 max-w-md text-callout text-text-muted">{status === "success" ? t(format === "anki" ? "readerExport.ankiSuccessDetail" : "readerExport.successDetail") : t("readerExport.failureDetail", { error })}</p><Button ref={statusActionRef} size="sm" className="mt-5" onClick={status === "success" ? onClose : records.length ? () => setStatus("ready") : loadRecords}>{status === "success" ? t("common.close") : t("readerExport.tryAgain")}</Button></div>
       </div> : empty ? <div className="grid min-h-80 place-items-center p-8 text-center" role="status" aria-live="polite"><FileWarning size={30} className="text-text-muted" /><div className="-mt-20"><h3 className="font-semibold">{t("readerExport.emptyTitle")}</h3><p className="mt-2 max-w-sm text-callout text-text-muted">{t("readerExport.emptyDetail")}</p></div></div> : <>

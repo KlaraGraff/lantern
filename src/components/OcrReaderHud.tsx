@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { AlertCircle, Download, Loader2, RotateCcw, ScanText, X } from "./icons.ts";
+import { AlertCircle, Download, RotateCcw, ScanText, X } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "./ui/Button";
 import type { OcrJobView, OcrPackageStatus } from "../ocr/types";
 import { formatOcrBytes } from "../ocr/types";
+import Spinner from "./ui/Spinner";
 
 interface OcrReaderHudProps {
   packageStatus: OcrPackageStatus | null;
@@ -50,14 +51,14 @@ export default function OcrReaderHud({
   );
 
   if (packageStatus?.state === "downloading") {
-    icon = <Loader2 size={15} className="shrink-0 animate-spin text-accent-text" />;
+    icon = <Spinner size="md" className="text-accent-text" />;
     message = t("ocr.reader.packageDownloading", {
       downloaded: formatOcrBytes(packageStatus.downloadedBytes),
       total: formatOcrBytes(packageStatus.totalBytes),
     });
     action = <Button variant="secondary" size="sm" onClick={onOpenSettings}>{t("ocr.reader.viewProgress")}</Button>;
   } else if (packageStatus && ["verifying", "installing", "uninstalling"].includes(packageStatus.state)) {
-    icon = <Loader2 size={15} className="shrink-0 animate-spin text-accent-text" />;
+    icon = <Spinner size="md" className="text-accent-text" />;
     message = t(`ocr.reader.package.${packageStatus.state}`);
     action = <Button variant="secondary" size="sm" onClick={onOpenSettings}>{t("ocr.reader.viewProgress")}</Button>;
   } else if (packageStatus?.state === "failed" || packageError) {
@@ -69,15 +70,15 @@ export default function OcrReaderHud({
       message = t("ocr.reader.startPrompt");
       action = <Button size="sm" disabled={busyAction !== null} onClick={onStart}>{t("ocr.reader.start")}</Button>;
     } else if (job.state === "queued" || job.state === "waiting_source") {
-      icon = <Loader2 size={15} className="shrink-0 animate-spin text-accent-text" />;
+      icon = <Spinner size="md" className="text-accent-text" />;
       message = job.state === "queued" ? t("ocr.reader.queued") : t("ocr.reader.waitingSource");
       action = <Button variant="secondary" size="sm" disabled={busyAction !== null} onClick={onCancel}>{t("ocr.actions.cancel")}</Button>;
     } else if (["preparing", "recognizing"].includes(job.state)) {
-      icon = <Loader2 size={15} className="shrink-0 animate-spin text-accent-text" />;
+      icon = <Spinner size="md" className="text-accent-text" />;
       message = job.state === "recognizing" ? progressLabel(job, t) : t("ocr.reader.preparing");
       action = <Button variant="secondary" size="sm" disabled={busyAction !== null} onClick={onCancel}>{t("ocr.actions.cancel")}</Button>;
     } else if (["validating", "publishing"].includes(job.state)) {
-      icon = <Loader2 size={15} className="shrink-0 animate-spin text-accent-text" />;
+      icon = <Spinner size="md" className="text-accent-text" />;
       message = job.state === "validating" ? t("ocr.reader.validating") : t("ocr.reader.publishing");
       action = null;
     } else if (job.state === "failed" || jobError) {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Loader2, Trash2 } from "../icons.ts";
+import { Trash2 } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
@@ -17,6 +17,7 @@ import {
   type CloudProvider,
   type RemoteSyncView,
 } from "./cloud-sync-status";
+import Spinner from "../ui/Spinner";
 
 interface PeerInfo {
   device_uuid: string;
@@ -182,7 +183,7 @@ export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
     if (switchRow) return switchBlock;
     return (
       <div className="flex items-center gap-2 py-3 text-body text-text-muted">
-        <Loader2 size={16} className="animate-spin" />
+        <Spinner size="md" />
         {t("settings.cloudSync.loading")}
       </div>
     );

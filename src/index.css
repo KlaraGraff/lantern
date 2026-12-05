@@ -2208,21 +2208,23 @@ html[data-reader-page-animation="vertical"][data-reader-page-direction="previous
 }
 
 /*
- * The word-frequency pass reports completion, not progress, so the bar it
- * fills has no fraction to show. It sweeps instead — honest about the fact
- * that something is running and honest about not knowing how far along.
+ * A progress bar that does not know how far along it is (`ui/ProgressBar`).
+ * A segment two fifths of the track sweeps to the far end and back, on the
+ * curve that looks the same both ways, so it reads as "working" without
+ * pretending to a fraction. Transform only. Under reduced motion it holds
+ * still across the whole track, half strength.
  */
-.difficulty-scan {
-  animation: difficulty-scan 1.4s ease-in-out infinite;
+.motion-progress-sweep {
+  animation: motion-progress-sweep calc(var(--motion-travel) * 3) var(--ease-in-out-soft) infinite alternate;
 }
 
-@keyframes difficulty-scan {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(300%); }
+@keyframes motion-progress-sweep {
+  from { transform: translateX(0); }
+  to { transform: translateX(150%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .difficulty-scan {
+  .motion-progress-sweep {
     animation: none;
     width: 100%;
     opacity: 0.5;

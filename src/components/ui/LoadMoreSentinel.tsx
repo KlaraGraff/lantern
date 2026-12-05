@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Loader2 } from "../icons.ts";
+import Spinner from "./Spinner";
 
 /**
  * The end of a list that grows as it is scrolled: calls `loadMore` when it
@@ -23,7 +23,7 @@ export default function LoadMoreSentinel({ loadMore, loadingMore }: { loadMore?:
 
   return (
     <div ref={ref} className="flex justify-center py-4">
-      {loadingMore && <Loader2 size={20} className="text-text-muted animate-spin" />}
+      {loadingMore && <Spinner size="lg" className="text-text-muted" />}
     </div>
   );
 }

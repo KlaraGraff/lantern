@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { AlertCircle, ChevronDown, ChevronUp, Loader2, X } from "./icons.ts";
+import { AlertCircle, ChevronDown, ChevronUp, X } from "./icons.ts";
 import Button from "./ui/Button";
 import RidgeChart from "./RidgeChart";
 import type { Book } from "../hooks/useBooks";
@@ -25,6 +25,8 @@ import {
 } from "./book-open-card-view";
 import { bandSlices, hardShare } from "../pages/book-details/difficulty-view";
 import { markEmphasis, splitEmphasis } from "../i18n/emphasis";
+import Spinner from "./ui/Spinner";
+import ProgressBar from "./ui/ProgressBar";
 
 interface ReferenceBook {
   book: Book;
@@ -180,19 +182,18 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
       return (
         <>
           <div className="flex items-center gap-2">
-            <Loader2 size={16} className="shrink-0 animate-spin text-accent-text" />
+            <Spinner size="md" className="text-accent-text" />
             <h2 className="m-0 font-serif text-title leading-[1.5] text-text-primary">
               {known ? t("bookOpenCard.recognizing", { done: job.pagesDone, total: job.pagesTotal }) : t("ocr.reader.working")}
             </h2>
           </div>
           <p className="mt-2 text-body leading-[1.7] text-text-secondary">{t("bookOpenCard.recognizingHint")}</p>
           {known ? (
-            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-bg-input">
-              <div
-                className="h-full rounded-full bg-accent transition-[width]"
-                style={{ width: `${Math.round(((job.pagesDone ?? 0) / (job.pagesTotal ?? 1)) * 100)}%` }}
-              />
-            </div>
+            <ProgressBar
+              className="mt-3 w-full"
+              value={(job.pagesDone ?? 0) / (job.pagesTotal ?? 1)}
+              label={t("ocr.reader.working")}
+            />
           ) : null}
           <div className="mt-4 flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => void ocrJob.cancel()}>{t("bookOpenCard.cancelRecognition")}</Button>
@@ -206,7 +207,7 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
       return (
         <>
           <div className="flex items-center gap-2">
-            <Loader2 size={16} className="shrink-0 animate-spin text-accent-text" />
+            <Spinner size="md" className="text-accent-text" />
             <h2 className="m-0 font-serif text-title leading-[1.5] text-text-primary">
               {t(`ocr.package.state.${pkg.state}`)}
             </h2>
@@ -219,12 +220,11 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
                   total: formatOcrBytes(pkg.totalBytes),
                 })}
               </p>
-              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-bg-input">
-                <div
-                  className="h-full rounded-full bg-accent transition-[width]"
-                  style={{ width: `${pkg.totalBytes ? Math.round(((pkg.downloadedBytes ?? 0) / pkg.totalBytes) * 100) : 0}%` }}
-                />
-              </div>
+              <ProgressBar
+                className="mt-3 w-full"
+                value={pkg.totalBytes ? (pkg.downloadedBytes ?? 0) / pkg.totalBytes : null}
+                label={t(`ocr.package.state.${pkg.state}`)}
+              />
             </>
           ) : null}
           <div className="mt-4 flex flex-wrap gap-2">
@@ -266,7 +266,7 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
     return (
       <>
         <div className="flex items-center gap-2">
-          <Loader2 size={16} className="shrink-0 animate-spin text-accent-text" />
+          <Spinner size="md" className="text-accent-text" />
           <h2 className="m-0 font-serif text-title leading-[1.5] text-text-primary">{t("bookOpenCard.computingHeading")}</h2>
         </div>
         <p className="mt-2 text-body leading-[1.7] text-text-secondary">{t("bookOpenCard.computingBody")}</p>
@@ -469,7 +469,7 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
       case null:
         return (
           <div className="flex items-center gap-2 text-text-muted">
-            <Loader2 size={16} className="animate-spin" />
+            <Spinner size="md" />
           </div>
         );
       case "scanned":

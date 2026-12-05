@@ -309,16 +309,19 @@ hand-made filled button, switch or native `<select>` outside them.
 | `LoadingNote.tsx` | The 「加载中」 note, painted only after 400 ms so a fast read never flashes it. |
 | `OptionMenu.tsx` | The dropdown list of `Select` and `ComboField`, portaled and placed by hand. |
 | `PanelTabs.tsx` | The docked side panel's tab switcher. |
+| `ProgressBar.tsx` | The one progress bar for work under way: 4px amber capsule, `value` 0–1, or a sweep when the end is unknown. Not for showing a value. |
 | `radio-group.ts` | Arrow-key movement for a group of options (`Segmented`, `PanelTabs`). |
 | `Segmented.tsx` | A single choice among two to five short options, or a tab strip. |
 | `Select.tsx` | A single choice among more or longer options; a bottom sheet on touch. |
 | `Slider.tsx` | A continuous value. |
 | `SlidingIndicator.tsx` | The selection background that slides between options in a nav, tab strip or segmented control. |
 | `SortableList.tsx` | A list reordered by dragging a grip. |
+| `Spinner.tsx` | The one spinner: sm 12 · md 16 · lg 24, shown after 400 ms, still under reduced motion; in a button, `fallback` keeps the button's icon until then. |
 | `Stepper.tsx` | A number moved in steps with − and +. |
 | `Toast.tsx` | A short notice; shown through the toast stack (`toast-stack.tsx`). |
 | `Toggle.tsx` | An on/off switch. |
 | `useFailureToast.tsx` | Say that something the reader asked for did not happen. |
+| `wait-delay.ts` | The 400 ms every loading sign waits before it shows (`useWaitDelay`), and the spinner's sizes. |
 <!-- /map -->
 
 Outside `ui/`: `PageHeader.tsx` (a page's title row), `settings/SettingsRow.tsx`
@@ -344,7 +347,7 @@ Two things of the same kind look and move the same, wherever they are.
 | Field | `Input` / `ComboField`: capsule on one line, `rounded-field` on several. |
 | Page title row | `PageHeader`. |
 | Empty page | `.empty-state`. |
-| Loading | Nothing shows for the first 0.4 s. `LoadingNote` or a placeholder in the content's shape for a list or card. One spinner shape in three sizes: 12 beside a caption, 16 in body text or a button, 24 for a whole area. One progress bar: 4px, a capsule, amber; a segment that sweeps back and forth when the end is unknown. Shared `Spinner` and `ProgressBar` are coming. |
+| Loading | Nothing shows for the first 0.4 s. `Spinner`: one shape in three sizes, sm 12 beside a caption, md 16 in body text or a button, lg 24 for a whole area. `ProgressBar`: 4px, a capsule, amber; `value` 0–1, or a segment that sweeps back and forth when the end is unknown. `LoadingNote` or a placeholder in the content's shape for a list or card. |
 | Settings row | `SettingsRow` inside a `SettingsGroup`. |
 | Focus | The global `:focus-visible` ring. Do not draw a second one. |
 
@@ -385,6 +388,8 @@ from the tokens and shared pieces), the book's typography inside the reader
 | `component-select` | A native <select> instead of the shared Select | Use <Select> (src/components/ui/Select.tsx), or <Segmented> for two to five short options. |
 | `component-dialog` | A dialog built by hand instead of the shared shell | Use <Dialog size="sm\|md\|lg"> (src/components/ui/Dialog.tsx), or ConfirmDialog for a yes/no question: it carries the widths, the layer, Escape, the backdrop, focus and the exit. |
 | `z-index` | A layer (z-index) written as a number | Use a named layer: z-(--layer-float / sheet / dialog / popover / toast / system) in a class, var(--layer-…) in a style. Order inside one component (z-10 … z-40) is fine. |
+| `component-spinner` | A spinner that is not the shared Spinner | Use <Spinner size="sm\|md\|lg"> (src/components/ui/Spinner.tsx): one shape at 12/16/24, shown after 400 ms, still under reduced motion. In a button, pass the button's icon as `fallback`. |
+| `component-progressbar` | A progress bar that is not the shared ProgressBar | Use <ProgressBar value={0–1 or null} label=…> (src/components/ui/ProgressBar.tsx): 4px amber capsule, a sweep when the end is unknown. A bar that shows a value (reading position, a share) is not a wait: mark it `design-exempt: a value, not a wait`. |
 | `arch-portal` | A portal that skips presencePortal | Use presencePortal() from src/components/presence.tsx: it carries the colour-scheme scope (light/dark) and lets the exit animation play. |
 | `arch-settings` | Settings read or written around useSettings | Go through src/hooks/useSettings.ts (useSettings, or its exported helpers), so every screen sees the same value and change events. |
 | `copy-hardcoded` | Text on screen that is not translated | Put it in src/i18n/en.json and zh.json under one key and render t("…"). |

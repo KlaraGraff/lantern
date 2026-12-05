@@ -2,13 +2,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { CheckCircle2, ChevronDown, ChevronRight, ExternalLink, Loader2, XCircle } from "../icons.ts";
+import { CheckCircle2, ChevronDown, ChevronRight, ExternalLink, XCircle } from "../icons.ts";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
 import { AI_PRESETS, presetFor } from "../settings/aiPresets";
 import { connectionErrorLabel } from "../settings/ai-connection-errors";
 import { type AiConnectionTestResult, type AiCredential, type AiProfile } from "../settings/AiServiceCard";
 import { openSettings } from "../settings-open";
+import Spinner from "../ui/Spinner";
 
 interface StepAiProps {
   bookTitle: string | null;
@@ -165,7 +166,7 @@ export default function StepAi({ bookTitle, onComplete, onSkip }: StepAiProps) {
             disabled={!apiKey.trim() || testState === "testing"}
             onClick={() => void runTest()}
           >
-            {testState === "testing" && <Loader2 size={14} className="animate-spin" />}
+            {testState === "testing" && <Spinner size="md" />}
             {t("onboarding.step3.test")}
           </Button>
         </div>

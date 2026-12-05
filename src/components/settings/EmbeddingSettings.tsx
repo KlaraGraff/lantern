@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { Activity, AlertCircle, Check, Loader2 } from "../icons.ts";
+import { Activity, AlertCircle, Check } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "../ui/Button";
 import DetailedHint from "../ui/DetailedHint";
@@ -24,6 +24,8 @@ import {
   type BatchIndexProgress,
   type LibraryIndexNeeds,
 } from "./library-index";
+import Spinner from "../ui/Spinner";
+import ProgressBar from "../ui/ProgressBar";
 
 interface VectorAvailability {
   available: boolean;
@@ -289,7 +291,7 @@ export default function EmbeddingSettings() {
     if (row.kind === "finished") {
       return (
         <Button size="sm" onClick={() => void startBatch(failedBookIds(batch))} disabled={batchBusy}>
-          {batchBusy && <Loader2 size={13} className="animate-spin" />}
+          {batchBusy && <Spinner size="sm" />}
           {t("settings.ai.batchRetry")}
         </Button>
       );
@@ -297,7 +299,7 @@ export default function EmbeddingSettings() {
     if (row.kind === "idle" && row.pending > 0) {
       return (
         <Button size="sm" onClick={() => void startBatch()} disabled={batchBusy}>
-          {batchBusy && <Loader2 size={13} className="animate-spin" />}
+          {batchBusy && <Spinner size="sm" />}
           {t("settings.ai.batchBuildCount", { count: row.pending })}
         </Button>
       );
@@ -355,7 +357,7 @@ export default function EmbeddingSettings() {
                 onClick={() => void testEmbedding()}
                 disabled={testing || !endpoint.trim() || !model.trim()}
               >
-                {testing ? <Loader2 size={14} className="animate-spin" /> : <Activity size={14} />}
+                {testing ? <Spinner size="md" fallback={<Activity size={14} />} /> : <Activity size={14} />}
                 {t("settings.ai.embeddingTest")}
               </Button>
             </div>
@@ -414,16 +416,11 @@ export default function EmbeddingSettings() {
                 {t("settings.ai.contextLinesRunning", { book: progress.book_title })}
               </p>
               <div className="mt-1.5 flex max-w-[210px] items-center gap-2">
-                <div className="h-[3px] flex-1 overflow-hidden rounded-full bg-border">
-                  {progress.total > 0 ? (
-                    <div
-                      className="h-full rounded-full bg-accent"
-                      style={{ width: `${Math.min(100, (progress.done / progress.total) * 100)}%` }}
-                    />
-                  ) : (
-                    <div className="difficulty-scan h-full w-1/3 rounded-full bg-accent/75" />
-                  )}
-                </div>
+                <ProgressBar
+                  className="flex-1"
+                  value={progress.total > 0 ? progress.done / progress.total : null}
+                  label={t("settings.ai.contextLinesRunning", { book: progress.book_title })}
+                />
                 {progress.total > 0 && (
                   <span className="shrink-0 text-caption tabular-nums text-text-muted">
                     {t("settings.ai.contextLinesProgress", { done: progress.done, total: progress.total })}
@@ -444,7 +441,7 @@ export default function EmbeddingSettings() {
                 onClick={() => void resume()}
                 disabled={resuming}
               >
-                {resuming && <Loader2 size={12} className="animate-spin" />}
+                {resuming && <Spinner size="sm" />}
                 {t("settings.ai.contextLinesResume")}
               </Button>
             </div>
@@ -470,23 +467,11 @@ export default function EmbeddingSettings() {
         </div>
 
         {row.kind === "running" && (
-          <div
-            className="mt-1 h-[5px] overflow-hidden rounded-full bg-bg-input"
-            role="progressbar"
-            aria-valuetext={t("settings.ai.batchProgress")}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={fraction != null ? Math.round(fraction * 100) : undefined}
-          >
-            {fraction != null ? (
-              <div
-                className="h-full rounded-full bg-accent transition-[width]"
-                style={{ width: `${Math.round(fraction * 100)}%` }}
-              />
-            ) : (
-              <div className="difficulty-scan h-full w-1/3 rounded-full bg-accent/75" />
-            )}
-          </div>
+          <ProgressBar
+            className="mt-1"
+            value={fraction}
+            label={t("settings.ai.batchProgress")}
+          />
         )}
 
         {batchBooks && batchBooks.length > 0 && (
@@ -564,7 +549,7 @@ function BatchBookRow({
       <span className="flex w-4 shrink-0 justify-center">
         {book.state === "done" && <Check size={13} className="text-success-text" />}
         {book.state === "failed" && <AlertCircle size={13} className="text-danger-text" />}
-        {book.state === "running" && <Loader2 size={13} className="animate-spin text-accent-text" />}
+        {book.state === "running" && <Spinner size="sm" className="text-accent-text" />}
       </span>
       <span className="min-w-0 flex-1 truncate text-text-primary">{book.title}</span>
       {/* Muted and to the left of a fixed-width verdict, so the counts line up

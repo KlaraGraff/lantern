@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ArrowRight, Loader2, Pencil, Trash2, AiMark } from "./icons.ts";
+import { ArrowLeft, ArrowRight, Pencil, Trash2, AiMark } from "./icons.ts";
 import ChatComposer from "./composer/ChatComposer";
 import { useJumpToLatest } from "./composer/useJumpToLatest";
 import { useAiChat } from "../hooks/useAiChat";
@@ -15,6 +15,7 @@ import { useCoarsePointer } from "../hooks/useCoarsePointer";
 import { isSendKey } from "./chat-input-keys";
 import { isPaletteRowActivation } from "./command-palette/palette-model";
 import { platform } from "../services/platform";
+import Spinner from "./ui/Spinner";
 
 interface ChatDetailViewProps {
   chat: ChatSummary;
@@ -117,7 +118,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
                 >
                   {titling ? (
                     <span className="flex items-center gap-1.5 text-text-muted">
-                      <Loader2 size={14} className="animate-spin" />
+                      <Spinner size="md" />
                       {t("ai.generatingTitle")}
                     </span>
                   ) : (

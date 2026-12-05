@@ -29,7 +29,6 @@ import {
   BookmarkPlus,
   BookmarkCheck,
   ClipboardList,
-  Loader2,
   AlertCircle,
 } from "./icons.ts";
 import Button from "./ui/Button";
@@ -71,6 +70,7 @@ import LearnTodayRow from "./vocab/LearnTodayRow";
 import { VOCAB_BACKUP_CSV_HEADERS, vocabBackupCsvRow } from "./vocab/backup-csv";
 import LoadMoreSentinel from "./ui/LoadMoreSentinel";
 import { limitGroupedEntries, useRenderLimit } from "../hooks/useRenderLimit";
+import Spinner from "./ui/Spinner";
 
 // Deferred the same way VocabEntry.tsx defers it — this panel only opens on
 // an explicit expand, and the markdown renderer it drags in has no business
@@ -1146,8 +1146,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                           className="flex items-center gap-1 text-accent-text hover:opacity-70 disabled:opacity-50 cursor-pointer"
                         >
                           {collectingId === record.id
-                            ? <Loader2 size={12} className="animate-spin" />
-                            : <BookmarkPlus size={12} />}
+                            ? <Spinner size="sm" fallback={<BookmarkPlus size={12} />} /> : <BookmarkPlus size={12} />}
                           {t("vocab.saveToVocab")}
                         </button>
                       )}

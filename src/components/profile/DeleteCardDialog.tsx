@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2 } from "../icons.ts";
 import Button from "../ui/Button";
 import Dialog from "../ui/Dialog";
+import Spinner from "../ui/Spinner";
 
 interface DeleteCardDialogProps {
   slotLabel: string;
@@ -61,7 +61,7 @@ export default function DeleteCardDialog({ slotLabel, onCancel, onMoveInstead, o
             {t("profile.moveToText")}
           </Button>
           <Button variant="danger" size="sm" disabled={busy !== null} onClick={() => void runDelete()}>
-            {busy === "delete" && <Loader2 size={14} className="animate-spin" />}
+            {busy === "delete" && <Spinner size="md" />}
             {t("common.delete")}
           </Button>
         </>

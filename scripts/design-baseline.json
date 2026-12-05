@@ -217,19 +217,13 @@
     "motion-duration": {
       "src/components/AiPanel.tsx": 1,
       "src/components/BookGrid.tsx": 1,
-      "src/components/BookSearchPanel.tsx": 1,
       "src/components/ContinuousReadAloudToolbar.tsx": 1,
       "src/components/HighlightToolbar.tsx": 1,
       "src/components/learning-card/LearningCardModules.tsx": 2,
       "src/components/ProgressScrubber.tsx": 2,
-      "src/components/settings/AboutSettings.tsx": 1,
-      "src/components/settings/LibraryBackupSection.tsx": 1,
-      "src/components/settings/LibrarySyncSettings.tsx": 1,
-      "src/components/settings/OcrSettings.tsx": 1,
       "src/components/SettingsModal.tsx": 1,
       "src/components/ui/SortableList.tsx": 1,
-      "src/components/UpdateToast.tsx": 1,
-      "src/index.css": 34,
+      "src/index.css": 33,
       "src/pages/FlashcardReview.tsx": 1,
       "src/pages/Reader.tsx": 1
     },
@@ -237,7 +231,6 @@
       "src/components/learning-card/LearningCardModules.tsx": 1,
       "src/components/ui/SortableList.tsx": 1,
       "src/hooks/useEdgeSwipeBack.ts": 2,
-      "src/index.css": 1,
       "src/pages/reader/useDockMorph.ts": 2
     },
     "component-accent-button": {
@@ -297,6 +290,11 @@
     "component-dialog": {
       "src/components/ChatDetailView.tsx": 1
     },
-    "z-index": {}
+    "z-index": {},
+    "component-spinner": {
+      "src/components/MessageBubble.tsx": 2,
+      "src/components/speech/usePronunciation.ts": 1
+    },
+    "component-progressbar": {}
   }
 }

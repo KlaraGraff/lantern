@@ -42,6 +42,7 @@ import GlassCircleButton from "../components/ui/GlassCircleButton";
 import { platform } from "../services/platform";
 import { bookCoverSrc, withCoverThumbs } from "../utils/book-cover";
 import { useCoverThumbsReady } from "../hooks/useCoverThumbsReady";
+import ProgressBar from "../components/ui/ProgressBar";
 
 
 /**
@@ -541,9 +542,7 @@ function DifficultySection({
       <StateNote tone="running" heading={t("bookDifficulty.running.heading")} body={t("bookDifficulty.running.body")}>
         {/* The backend reports completion, not progress, so this bar tells the
             truth by not pretending to know a fraction. */}
-        <div className="mt-3.5 h-[3px] w-[min(420px,100%)] overflow-hidden rounded-full bg-bg-input" role="progressbar" aria-valuetext={t("bookDifficulty.running.heading")}>
-          <div className="difficulty-scan h-full w-1/3 rounded-full bg-accent/75" />
-        </div>
+        <ProgressBar className="mt-3.5 w-[min(420px,100%)]" label={t("bookDifficulty.running.heading")} />
       </StateNote>
     );
   }

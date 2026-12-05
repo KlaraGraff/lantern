@@ -5,7 +5,6 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { platform } from "../services/platform";
 import {
   X,
-  Loader2,
   AiMark,
   BookmarkPlus,
   Check,
@@ -28,6 +27,7 @@ import { timeAgo } from "../utils/timeAgo";
 import BottomSheet from "./ui/BottomSheet";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";
 import { COPIED_FEEDBACK_MS, copyToClipboard } from "../utils/clipboard";
+import Spinner from "./ui/Spinner";
 
 interface ExplainPopoverProps {
   x: number;
@@ -455,7 +455,7 @@ export default function ExplainPopover({
               </button>
             ) : dictState === "loading" ? (
               <div className="flex items-center gap-1.5 text-caption text-text-muted">
-                <Loader2 size={13} className="animate-spin" />
+                <Spinner size="sm" />
                 {t("ai.notConfiguredExplain.dictLoading")}
               </div>
             ) : dictState === "notFound" ? (
@@ -484,7 +484,7 @@ export default function ExplainPopover({
         </div>
       ) : streaming && !content ? (
         <div className="flex items-center gap-1.5 py-3">
-          <Loader2 size={14} className="animate-spin text-text-muted" />
+          <Spinner size="md" className="text-text-muted" />
           <span className="text-body text-text-muted">{t("explain.thinking")}</span>
         </div>
       ) : streamError ? (
@@ -498,7 +498,7 @@ export default function ExplainPopover({
             {content}
           </AiMarkdown>
           {streaming && (
-            <Loader2 size={12} className="icon-inline ml-0.5 animate-spin text-text-muted" />
+            <Spinner size="sm" className="icon-inline ml-0.5 text-text-muted" />
           )}
         </div>
       )}

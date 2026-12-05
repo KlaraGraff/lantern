@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { Loader2 } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import { Presence } from "./presence";
 import Button from "./ui/Button";
 import Dialog from "./ui/Dialog";
+import Spinner from "./ui/Spinner";
 
 type CostDisclosure =
   | { kind: "estimated"; amount: string }
@@ -130,11 +130,11 @@ export default function McpApprovalDialog() {
         footer={(
           <>
             <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => void resolve("reject")}>
-              {busy === "reject" && <Loader2 size={14} className="animate-spin" />}
+              {busy === "reject" && <Spinner size="md" />}
               {t("mcpApproval.reject")}
             </Button>
             <Button variant={isPaid ? "primary" : "danger"} size="sm" disabled={busy !== null} onClick={() => void resolve("approve")}>
-              {busy === "approve" && <Loader2 size={14} className="animate-spin" />}
+              {busy === "approve" && <Spinner size="md" />}
               {t("mcpApproval.approve")}
             </Button>
           </>

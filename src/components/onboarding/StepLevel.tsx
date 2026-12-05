@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronDown, ChevronRight, Loader2 } from "../icons.ts";
+import { ChevronDown, ChevronRight } from "../icons.ts";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
 import Select from "../ui/Select";
@@ -31,6 +31,7 @@ import {
   storedExplanationMode,
   type ExplanationMode,
 } from "./explanation-samples";
+import Spinner from "../ui/Spinner";
 
 const EXPLANATION_MODES: ExplanationMode[] = ["chinese", "adaptive_bilingual", "english_by_level"];
 
@@ -228,7 +229,7 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
                 disabled={converting || score.trim() === ""}
                 onClick={() => void convert()}
               >
-                {converting && <Loader2 size={13} className="animate-spin" />}
+                {converting && <Spinner size="sm" />}
                 {converting ? t("onboarding.step1.examConverting") : t("onboarding.step1.examConvert")}
               </Button>
             </div>
@@ -315,7 +316,7 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
 
       <div className="mt-5 flex items-center justify-end border-t border-border-light pt-4">
         <Button variant="primary" size="md" disabled={saving} onClick={() => void handleNext()}>
-          {saving && <Loader2 size={13} className="animate-spin" />}
+          {saving && <Spinner size="sm" />}
           {touched ? t("onboarding.next") : t("onboarding.step1.nextRecommended")}
         </Button>
       </div>

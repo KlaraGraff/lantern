@@ -1,7 +1,7 @@
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { Loader2, Save } from "./icons.ts";
+import { Save } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "./ui/Button";
 import Dialog from "./ui/Dialog";
@@ -19,6 +19,8 @@ import {
 } from "./index-state";
 import { runningBook, type BatchIndexProgress } from "./settings/library-index";
 import { aiErrorMessageKey, getAiErrorCode } from "../utils/aiError";
+import Spinner from "./ui/Spinner";
+import ProgressBar from "./ui/ProgressBar";
 
 /** One of the four counters across the top. */
 const STAT_VALUE_TONE = {
@@ -218,19 +220,7 @@ export default function IndexManagerModal({
             {counters && <span className="tabular-nums">{counters.done} / {counters.total}</span>}
           </div>
           {counters ? (
-            <div
-              className="mt-2 h-[5px] overflow-hidden rounded-full bg-bg-surface"
-              role="progressbar"
-              aria-valuenow={counters.done}
-              aria-valuemin={0}
-              aria-valuemax={counters.total}
-              aria-valuetext={phaseLabel}
-            >
-              <div
-                className="h-full rounded-full bg-accent transition-[width]"
-                style={{ width: `${Math.min(100, Math.round((counters.done / counters.total) * 100))}%` }}
-              />
-            </div>
+            <ProgressBar className="mt-2" value={counters.done / counters.total} label={phaseLabel} />
           ) : (
             <IndeterminateBar label={phaseLabel} />
           )}
@@ -347,13 +337,13 @@ export default function IndexManagerModal({
             disabled={locked || state === "unsupported" || !details}
             onClick={startIndexUpdate}
           >
-            {running && <Loader2 size={13} className="animate-spin" />}
+            {running && <Spinner size="sm" />}
             {state === "none" ? t("indexManager.build") : t("indexManager.fill")}
           </Button>
         </>
       )}
     >
-          {!details || !state ? <Loader2 size={18} className="animate-spin text-text-muted" /> : (
+          {!details || !state ? <Spinner size="md" className="text-text-muted" /> : (
             <>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <Stat
@@ -410,7 +400,7 @@ export default function IndexManagerModal({
                           <p className="mt-0.5 max-w-[340px] text-caption leading-[1.55] text-text-muted">{t("indexManager.rechunk.desc")}</p>
                         </div>
                         <Button size="sm" variant="secondary" disabled={locked} onClick={() => setConfirmRechunk(true)}>
-                          {busy === "rechunk" ? <Loader2 size={13} className="animate-spin" /> : null}
+                          {busy === "rechunk" ? <Spinner size="sm" /> : null}
                           {t("indexManager.rechunk.title")}
                         </Button>
                       </div>
@@ -426,7 +416,7 @@ export default function IndexManagerModal({
                         disabled={locked}
                         onClick={() => void run("summaries", () => invoke("ai_regenerate_book_summaries", { bookId, requestId: createUuid(), overwriteEdited: false }))}
                       >
-                        {busy === "summaries" ? <Loader2 size={13} className="animate-spin" /> : null}
+                        {busy === "summaries" ? <Spinner size="sm" /> : null}
                         {t("indexManager.rewriteSummaries.action")}
                       </Button>
                     </div>
@@ -469,7 +459,7 @@ export default function IndexManagerModal({
                           disabled={locked}
                           onClick={() => setConfirmOverwrite(true)}
                         >
-                          {busy === "overwrite" ? <Loader2 size={13} className="animate-spin" /> : null}
+                          {busy === "overwrite" ? <Spinner size="sm" /> : null}
                           {t("indexManager.overwriteEditedAction")}
                         </Button>
                       </div>
@@ -515,8 +505,6 @@ export default function IndexManagerModal({
  */
 function IndeterminateBar({ label }: { label: string }) {
   return (
-    <div className="mt-2 h-[5px] overflow-hidden rounded-full bg-bg-surface" role="progressbar" aria-valuetext={label}>
-      <div className="difficulty-scan h-full w-1/3 rounded-full bg-accent/75" />
-    </div>
+    <ProgressBar className="mt-2" label={label} />
   );
 }

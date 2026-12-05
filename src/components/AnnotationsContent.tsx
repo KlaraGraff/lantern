@@ -5,7 +5,6 @@ import {
   Bookmark,
   BookOpen,
   Download,
-  Loader2,
   Pencil,
   Search,
   Trash2,
@@ -25,6 +24,7 @@ import { useIsNarrow } from "../hooks/useIsNarrow";
 import PageHeader from "./PageHeader";
 import { platform } from "../services/platform";
 import { useFailureToast } from "./ui/useFailureToast";
+import Spinner from "./ui/Spinner";
 
 /**
  * One anchor's worth of marking. A highlight, a note, or a highlight with a
@@ -464,7 +464,7 @@ export default function AnnotationsContent() {
                                 className="field-soft w-full resize-y rounded-lg bg-bg-surface px-3 py-2.5 text-callout leading-[1.7] text-text-primary outline-none"
                               />
                               <p className="mt-1.5 flex items-center gap-1.5 text-caption text-accent-text">
-                                {saving && <Loader2 size={11} className="animate-spin motion-reduce:animate-none" />}
+                                {saving && <Spinner size="sm" />}
                                 {t("annotations.editing")}
                               </p>
                             </div>
@@ -517,7 +517,7 @@ export default function AnnotationsContent() {
             {nextCursor && (
               <div className="flex justify-center py-5">
                 <button type="button" disabled={loadingMore} onClick={() => void loadMore()} className="flex h-9 items-center gap-2 rounded-full border border-border px-3.5 text-caption text-text-muted hover:bg-bg-input disabled:opacity-50">
-                  {loadingMore && <Loader2 size={14} className="animate-spin" />}
+                  {loadingMore && <Spinner size="md" />}
                   {t("annotations.loadMore")}
                 </button>
               </div>

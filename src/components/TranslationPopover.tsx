@@ -5,7 +5,6 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { platform } from "../services/platform";
 import {
   X,
-  Loader2,
   Languages,
   BookmarkPlus,
   Check,
@@ -26,6 +25,7 @@ import { focusWordFor } from "./focus-word";
 import BottomSheet from "./ui/BottomSheet";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";
 import { COPIED_FEEDBACK_MS, copyToClipboard } from "../utils/clipboard";
+import Spinner from "./ui/Spinner";
 
 interface TranslationPopoverProps {
   x: number;
@@ -344,7 +344,7 @@ export default function TranslationPopover({
       {!hasConfigurationError && !streamError &&
         (streaming && !content ? (
           <div className="flex items-center gap-1.5 py-1">
-            <Loader2 size={14} className="animate-spin text-text-muted" />
+            <Spinner size="md" className="text-text-muted" />
             <span className="text-body text-text-muted">
               {t("translation.translating")}
             </span>
@@ -353,10 +353,7 @@ export default function TranslationPopover({
           <p className="text-body text-text-primary leading-[1.55]">
             {content}
             {streaming && (
-              <Loader2
-                size={12}
-                className="inline-block ml-0.5 animate-spin text-text-muted"
-              />
+              <Spinner size="sm" className="inline-block ml-0.5 text-text-muted" />
             )}
           </p>
         ))}

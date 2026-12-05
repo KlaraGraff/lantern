@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2 } from "../icons.ts";
 import Button from "../ui/Button";
 import Dialog from "../ui/Dialog";
+import Spinner from "../ui/Spinner";
 
 interface DeleteAllDialogProps {
   onCancel: () => void;
@@ -41,7 +41,7 @@ export default function DeleteAllDialog({ onCancel, onConfirm }: DeleteAllDialog
         <>
           <Button variant="secondary" size="sm" disabled={busy} onClick={onCancel}>{t("common.cancel")}</Button>
           <Button variant="danger" size="sm" disabled={busy} onClick={() => void confirm()}>
-            {busy && <Loader2 size={14} className="animate-spin" />}
+            {busy && <Spinner size="md" />}
             {t("profile.deleteAll.confirm")}
           </Button>
         </>

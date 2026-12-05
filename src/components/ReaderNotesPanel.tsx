@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import {
   Bookmark,
   Download,
-  Loader2,
   MessageSquareQuote,
   Search,
   SearchCheck,
@@ -32,6 +31,7 @@ import {
   type ReaderNote,
   type ReaderNoteAnchor,
 } from "./reader-mark-rows";
+import Spinner from "./ui/Spinner";
 
 export type { ReaderNoteAnchor } from "./reader-mark-rows";
 
@@ -468,7 +468,7 @@ function ReaderNotesPanel({
       />
       <div className="mt-1 flex items-center justify-between gap-2">
         <p className="flex items-center gap-1 text-caption text-text-muted">
-          {saving && <Loader2 size={11} className="animate-spin motion-reduce:animate-none" />}
+          {saving && <Spinner size="sm" />}
           {/* A phone has neither a click nor an Esc key. Same split as
               `ai.sendHint` — the gesture is the same, only its name changes. */}
           {saveFailed ? t("notes.saveFailed") : t(coarsePointer ? "notes.editHintTouch" : "notes.editHint")}
@@ -542,7 +542,7 @@ function ReaderNotesPanel({
         )}
         {loading ? (
           <div className="grid min-h-[120px] place-items-center text-text-muted">
-            <Loader2 size={18} className="animate-spin motion-reduce:animate-none" />
+            <Spinner size="md" />
           </div>
         ) : visible.length === 0 ? (
           <div className="px-6 py-10 text-center">

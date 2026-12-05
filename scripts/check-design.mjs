@@ -234,6 +234,22 @@ export const RULES = [
     },
   },
   {
+    id: "component-spinner",
+    title: "A spinner that is not the shared Spinner",
+    spec: "docs/design/ui.md#same-kind-same-look",
+    fix: "Use <Spinner size=\"sm|md|lg\"> (src/components/ui/Spinner.tsx): one shape at 12/16/24, shown after 400 ms, still under reduced motion. In a button, pass the button's icon as `fallback`.",
+    where: (f) => /\.tsx?$/.test(f) && f !== "src/components/ui/Spinner.tsx" && f !== "src/components/ui/wait-delay.ts",
+    pattern: /(?<![\w-])(?:[a-z0-9-]+:)*animate-spin(?![\w-])/g,
+  },
+  {
+    id: "component-progressbar",
+    title: "A progress bar that is not the shared ProgressBar",
+    spec: "docs/design/ui.md#same-kind-same-look",
+    fix: "Use <ProgressBar value={0–1 or null} label=…> (src/components/ui/ProgressBar.tsx): 4px amber capsule, a sweep when the end is unknown. A bar that shows a value (reading position, a share) is not a wait: mark it `design-exempt: a value, not a wait`.",
+    where: (f) => /\.tsx$/.test(f) && f !== "src/components/ui/ProgressBar.tsx",
+    pattern: /role=["'{]+progressbar["'}]+|(?<![\w-])difficulty-scan(?![\w-])/g,
+  },
+  {
     id: "arch-portal",
     title: "A portal that skips presencePortal",
     spec: "docs/design/ui.md#skeleton",
