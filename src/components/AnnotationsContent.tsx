@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   AlertTriangle,
@@ -6,10 +6,12 @@ import {
   BookOpen,
   Download,
   Loader2,
-  Plus,
+  Pencil,
   Search,
   Trash2,
 } from "./icons.ts";
+import { BookPageEntry, BookPageGroup, BookPageList, type RowAction } from "./book-page-list/BookPageList";
+import { groupByBook } from "./book-page-list/group-by-book";
 import { useTranslation } from "react-i18next";
 import Input from "./ui/Input";
 import Select from "./ui/Select";
@@ -64,32 +66,21 @@ const PAGE_SIZE = 100;
  */
 const KIND = "mark";
 
-type Segment = "today" | "week" | "earlier";
-
-const DAY = 24 * 60 * 60 * 1000;
-
 /**
- * When something was written, coarsely.
- *
- * This page dropped its two date pickers: nobody hunting for the line they
- * drew last week wants to type two dates to find it, and the pickers were the
- * only reason the page ever felt like a database query. What is left is the
- * distinction a reader actually makes — today, recently, a while ago — drawn
- * as separators they scroll past rather than controls they operate.
+ * The highlighter stroke under a passage takes the highlight's own colour,
+ * lighter on dark paper (`.ink-highlight` in index.css picks the pair). A note
+ * written on a selection with no highlight gets the border's grey, so it still
+ * reads as "this is the line" without claiming a colour it was never given.
  */
-function segmentOf(when: number, now: Date): Segment {
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (when >= startOfToday) return "today";
-  // Weeks start on Monday, which is where "本周" puts the boundary.
-  const startOfWeek = startOfToday - ((now.getDay() + 6) % 7) * DAY;
-  return when >= startOfWeek ? "week" : "earlier";
+function inkStyle(color: string | null): CSSProperties {
+  const hex = color ? savedHighlightColor[color] ?? savedHighlightColor.yellow : null;
+  if (!hex) return { "--ink-light": "var(--color-border)", "--ink-dark": "var(--color-border)" } as CSSProperties;
+  const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+  return {
+    "--ink-light": `rgba(${r}, ${g}, ${b}, 0.42)`,
+    "--ink-dark": `rgba(${r}, ${g}, ${b}, 0.3)`,
+  } as CSSProperties;
 }
-
-const SEGMENT_LABEL: Record<Segment, string> = {
-  today: "notes.today",
-  week: "notes.thisWeek",
-  earlier: "notes.earlier",
-};
 
 export default function AnnotationsContent() {
   const { t, i18n } = useTranslation();
@@ -251,6 +242,10 @@ export default function AnnotationsContent() {
   const formatter = useMemo(() => new Intl.DateTimeFormat(i18n.language, {
     year: "numeric", month: "short", day: "numeric",
   }), [i18n.language]);
+  // This year's dates leave the year off, as a reader's own notes would.
+  const dayFormatter = useMemo(() => new Intl.DateTimeFormat(i18n.language, {
+    month: "short", day: "numeric",
+  }), [i18n.language]);
 
   const filtersActive = Boolean(search.trim() || bookId);
 
@@ -333,21 +328,11 @@ export default function AnnotationsContent() {
     }
   };
 
-  const now = new Date();
-  // Whether a row opens a date heading is a property of the *sequence*, not of
-  // the row — it opens one only when the row above it sat in a different
-  // segment. Carrying that in a variable reassigned inside the map is what
-  // React Compiler rejects: memoized output can be replayed row by row, and a
-  // cursor that is only correct while the whole list renders top-to-bottom
-  // would then be stale. Deciding it up front makes each row self-contained.
-  const rows = items.map((item, index) => {
-    const segment = segmentOf(item.updated_at, now);
-    return {
-      item,
-      segment,
-      opensSegment: index === 0 || segment !== segmentOf(items[index - 1].updated_at, now),
-    };
-  });
+  // By book, newest first inside each — the order the pages are read in, so
+  // a further page only adds to the bottom (see `groupByBook`).
+  const groups = groupByBook(items, (item) => ({ id: item.book_id, title: item.book_title }));
+
+  const dateOf = (when: number) => (new Date(when).getFullYear() === new Date().getFullYear() ? dayFormatter : formatter).format(when);
 
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-bg-surface">
@@ -426,122 +411,109 @@ export default function AnnotationsContent() {
             )}
           </div>
         ) : (
-          <div className="mx-auto max-w-[920px]">
-            {rows.map(({ item, segment, opensSegment }) => {
-              const isPlace = item.anchor_kind === "position";
-              const editing = editingId === item.id;
-              return (
-                <div key={item.id}>
-                  {opensSegment && (
-                    <p className="pb-1.5 pt-5 text-caption font-medium tracking-[0.4px] text-text-muted first:pt-0">
-                      {t(SEGMENT_LABEL[segment])}
-                    </p>
-                  )}
-                  <article className="flex items-start gap-3 border-t border-border-light py-[18px]">
-                    {/* The only thing that says what kind of mark this is, and
-                        it says it without a word. */}
-                    <div className="mt-0.5 flex w-4 shrink-0 justify-center">
-                      {isPlace ? (
-                        <Bookmark size={15} className="text-text-muted" />
-                      ) : (
-                        <span
-                          className="block h-[30px] w-[4px] rounded-full"
-                          style={{ backgroundColor: item.color ? savedHighlightColor[item.color] ?? savedHighlightColor.yellow : "var(--color-border)" }}
-                        />
-                      )}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      {isPlace ? (
-                        <p className="text-body font-medium text-text-primary">{t("notes.keptPlace")}</p>
-                      ) : item.selected_text ? (
-                        <p className="whitespace-pre-wrap break-words font-serif text-body leading-[1.75] text-text-body">
-                          {item.selected_text}
+          <BookPageList>
+            {groups.map((group) => (
+              <BookPageGroup
+                key={group.bookId ?? "outside"}
+                bookId={group.bookId}
+                title={group.title}
+                untitled={t("common.unknownBook")}
+                countLabel={t("bookPage.marks", { count: group.items.length })}
+              >
+                {group.items.map((item) => {
+                  const isPlace = item.anchor_kind === "position";
+                  const editing = editingId === item.id;
+                  const canLocate = Boolean(item.book_id && item.location);
+                  const locate = () => { if (canLocate) openInReader(item.book_id!, { cfi: item.location! }); };
+                  const actions: RowAction[] = [
+                    ...(canLocate ? [{ key: "locate", label: t("annotations.locate"), icon: <BookOpen size={16} />, onSelect: locate }] : []),
+                    {
+                      key: "note",
+                      label: item.content ? t("bookPage.editNote") : t("notes.writeSomething"),
+                      icon: <Pencil size={16} />,
+                      onSelect: () => startEditing(item),
+                    },
+                    {
+                      key: "delete",
+                      label: t("common.delete"),
+                      icon: <Trash2 size={16} />,
+                      danger: true,
+                      onSelect: () => { stopEditing(); setConfirmingId(item.id); },
+                    },
+                  ];
+                  return (
+                    <BookPageEntry
+                      key={item.id}
+                      label={isPlace ? t("notes.keptPlace") : item.selected_text ?? item.content ?? t("notes.keptPlace")}
+                      onOpen={canLocate ? locate : () => startEditing(item)}
+                      actions={actions}
+                      after={
+                        <>
+                          {editing && (
+                            <div className="mt-3">
+                              <textarea
+                                ref={editorRef}
+                                rows={4}
+                                value={draft}
+                                onChange={(event) => setDraft(event.target.value)}
+                                onBlur={() => void commit(item)}
+                                onKeyDown={(event) => {
+                                  if (event.key === "Escape") { event.preventDefault(); stopEditing(); }
+                                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); event.currentTarget.blur(); }
+                                }}
+                                className="field-soft w-full resize-y rounded-lg bg-bg-surface px-3 py-2.5 text-callout leading-[1.7] text-text-primary outline-none"
+                              />
+                              <p className="mt-1.5 flex items-center gap-1.5 text-caption text-accent-text">
+                                {saving && <Loader2 size={11} className="animate-spin motion-reduce:animate-none" />}
+                                {t("annotations.editing")}
+                              </p>
+                            </div>
+                          )}
+                          {confirmingId === item.id && (
+                            <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-danger-border bg-danger-bg px-3 py-2.5">
+                              <AlertTriangle size={14} className="mt-0.5 shrink-0 text-danger-text" />
+                              <div className="min-w-0 flex-1">
+                                <p className="text-caption font-medium text-danger-text">
+                                  {t(isPlace ? "notes.deletePlaceTitle" : "notes.deleteMarkTitle")}
+                                </p>
+                                <p className="mt-1 text-caption leading-[1.55] text-danger-text/80">
+                                  {t(isPlace ? "notes.deletePlaceBody" : "notes.deleteMarkBody")}
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1.5 self-center">
+                                <button type="button" onClick={() => setConfirmingId(null)} className="h-7 rounded-full border border-danger-border bg-bg-surface px-2.5 text-caption text-danger-text">
+                                  {t("common.cancel")}
+                                </button>
+                                <button type="button" onClick={() => void deleteItem(item)} className="h-7 rounded-full bg-danger px-2.5 text-caption text-on-danger">
+                                  {t("annotations.delete.confirm")}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      }
+                    >
+                      {!isPlace && item.selected_text && (
+                        <p className="whitespace-pre-wrap break-words font-serif text-title leading-[1.75] text-text-body">
+                          <span className="ink-highlight" style={inkStyle(item.color)}>{item.selected_text}</span>
                         </p>
-                      ) : null}
-
-                      {editing ? (
-                        <div className="mt-2">
-                          <textarea
-                            ref={editorRef}
-                            rows={4}
-                            value={draft}
-                            onChange={(event) => setDraft(event.target.value)}
-                            onBlur={() => void commit(item)}
-                            onKeyDown={(event) => {
-                              if (event.key === "Escape") { event.preventDefault(); stopEditing(); }
-                              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); event.currentTarget.blur(); }
-                            }}
-                            className="field-soft w-full resize-y rounded-lg bg-bg-surface px-3 py-2.5 text-body leading-[1.7] text-text-primary outline-none"
-                          />
-                          <p className="mt-1.5 flex items-center gap-1.5 text-caption text-accent-text">
-                            {saving && <Loader2 size={11} className="animate-spin motion-reduce:animate-none" />}
-                            {t("annotations.editing")}
-                          </p>
-                        </div>
-                      ) : item.content ? (
-                        // The body is the edit entry point. There is no pencil:
-                        // the thing you want to change is the thing you click.
-                        <button type="button" onClick={() => startEditing(item)} className="mt-2 block w-full text-left">
-                          <span className="block whitespace-pre-wrap break-words text-body leading-[1.7] text-text-secondary">{item.content}</span>
-                        </button>
-                      ) : (
-                        // On a phone this line is also the 「写点什么」 button, so the
-                        // action column keeps to two icons and the passage keeps
-                        // the width it needs.
-                        <button type="button" onClick={() => startEditing(item)} className="mt-2 block text-left text-caption text-text-muted hover:text-accent-text max-md:-ml-2 max-md:mt-1 max-md:flex max-md:min-h-11 max-md:items-center max-md:gap-1.5 max-md:px-2 max-md:text-caption max-md:text-text-secondary">
-                          <span className="md:hidden contents"><Plus size={13} />{t("notes.writeSomething")}</span>
-                          <span className="max-md:hidden">{t("annotations.noNote")}</span>
-                        </button>
                       )}
-
-                      <p className="mt-1.5 text-caption text-text-muted">
-                        {item.book_title || (item.scope === "detached" ? t("notes.detachedSource") : t("common.unknownBook"))} · {formatter.format(item.updated_at)}
+                      {item.content && !editing && (
+                        // A note reads as a margin note: a short rule, then the words.
+                        <p className={`flex gap-2 whitespace-pre-wrap break-words text-callout leading-[1.7] text-text-secondary ${isPlace ? "" : "mt-2"}`}>
+                          <span aria-hidden="true" className="mt-[0.85em] h-px w-3 shrink-0 bg-text-muted" />
+                          <span className="min-w-0">{item.content}</span>
+                        </p>
+                      )}
+                      <p className={`flex items-center gap-1.5 text-caption text-text-muted ${isPlace && !item.content ? "" : "mt-2"}`}>
+                        {isPlace && <Bookmark size={12} className="shrink-0" />}
+                        <span>{[isPlace ? t("notes.keptPlace") : null, dateOf(item.updated_at)].filter(Boolean).join(" · ")}</span>
                       </p>
-
-                      {confirmingId === item.id && (
-                        <div className="mt-2.5 flex items-start gap-2.5 rounded-lg border border-danger-border bg-danger-bg px-3 py-2.5">
-                          <AlertTriangle size={14} className="mt-0.5 shrink-0 text-danger-text" />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-caption font-medium text-danger-text">
-                              {t(isPlace ? "notes.deletePlaceTitle" : "notes.deleteMarkTitle")}
-                            </p>
-                            <p className="mt-1 text-caption leading-[1.55] text-danger-text/80">
-                              {t(isPlace ? "notes.deletePlaceBody" : "notes.deleteMarkBody")}
-                            </p>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1.5 self-center">
-                            <button type="button" onClick={() => setConfirmingId(null)} className="h-7 rounded-full border border-danger-border bg-bg-surface px-2.5 text-caption text-danger-text">
-                              {t("common.cancel")}
-                            </button>
-                            <button type="button" onClick={() => void deleteItem(item)} className="h-7 rounded-full bg-danger px-2.5 text-caption text-on-danger">
-                              {t("annotations.delete.confirm")}
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-1">
-                      {!item.content && !editing && (
-                        <button type="button" onClick={() => startEditing(item)} className="hidden h-8 items-center gap-1.5 rounded-full border md:flex border-border px-2.5 text-caption text-text-secondary hover:border-accent/30 hover:bg-accent-bg hover:text-accent-text">
-                          <Plus size={12} />
-                          {t("notes.writeSomething")}
-                        </button>
-                      )}
-                      {item.book_id && item.location && (
-                        <button type="button" onClick={() => openInReader(item.book_id!, { cfi: item.location! })} title={t("annotations.locate")} aria-label={t("annotations.locate")} className="tap-44 flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text">
-                          <BookOpen size={14} />
-                        </button>
-                      )}
-                      <button type="button" onClick={() => { stopEditing(); setConfirmingId(item.id); }} title={t("common.delete")} aria-label={t("common.delete")} className="tap-44 flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-danger-bg hover:text-danger-text">
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </article>
-                </div>
-              );
-            })}
+                    </BookPageEntry>
+                  );
+                })}
+              </BookPageGroup>
+            ))}
             {nextCursor && (
               <div className="flex justify-center py-5">
                 <button type="button" disabled={loadingMore} onClick={() => void loadMore()} className="flex h-9 items-center gap-2 rounded-full border border-border px-3.5 text-caption text-text-muted hover:bg-bg-input disabled:opacity-50">
@@ -550,7 +522,7 @@ export default function AnnotationsContent() {
                 </button>
               </div>
             )}
-          </div>
+          </BookPageList>
         )}
       </div>
       {failureToast}

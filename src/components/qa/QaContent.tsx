@@ -6,9 +6,11 @@ import {
   Loader2,
   MessageSquare,
   Search,
-  AiMark,
   Trash2,
 } from "../icons.ts";
+import { BookPageEntry, BookPageGroup, BookPageList, type RowAction } from "../book-page-list/BookPageList";
+import { groupByBook } from "../book-page-list/group-by-book";
+import { previewText } from "../book-page-list/preview-text";
 import Input from "../ui/Input";
 import Select from "../ui/Select";
 import LoadingNote from "../ui/LoadingNote";
@@ -18,7 +20,7 @@ import { type Explanation } from "../../hooks/useExplanations";
 import AiMarkdown from "../ai-markdown/AiMarkdown";
 import { timeAgo } from "../../utils/timeAgo";
 import { useQaTimeline } from "./useQaTimeline";
-import { chatRounds, isMultiRoundChat, type QaEntry } from "./types";
+import { type QaEntry } from "./types";
 import { TOP_INSET } from "../../utils/top-inset";
 import { useIsNarrow } from "../../hooks/useIsNarrow";
 import PageHeader from "../PageHeader";
@@ -108,6 +110,13 @@ export default function QaContent() {
 
   const filtersActive = Boolean(search.trim() || bookId);
   const isEmpty = entries.length === 0;
+  // A chat always names a book; an explanation's book may since have gone.
+  // Either way an entry whose book the library no longer has a title for
+  // still sits under its own id, so two orphaned books never merge.
+  const groups = groupByBook(entries, (entry) => ({
+    id: entry.book_id,
+    title: entry.kind === "chat" ? entry.chat.book_title : entry.explanation.book_title,
+  }));
 
   const clearFilters = () => {
     setSearch("");
@@ -208,30 +217,40 @@ export default function QaContent() {
             )}
           </div>
         ) : (
-          <div className="mx-auto max-w-[920px] divide-y divide-border-light">
-            {entries.map((entry) => (
-              <QaRow
-                key={entry.id}
-                entry={entry}
-                expanded={expandedId === entry.id}
-                onToggleExpand={() => setExpandedId((cur) => (cur === entry.id ? null : entry.id))}
-                onOpenChat={(chat) => setSelectedChat(chat)}
-                onJump={(target) => {
-                  if (target.kind === "explanation") {
-                    if (target.explanation.cfi !== "") openInReader(target.book_id, { cfi: target.explanation.cfi });
-                  } else {
-                    openInReader(target.book_id, { openChat: true, chatId: target.chat.id });
-                  }
-                }}
-                confirmingExplanation={confirmingExplanationId === entry.id}
-                onRequestMoveOut={() => setConfirmingExplanationId(entry.id)}
-                onCancelMoveOut={() => setConfirmingExplanationId(null)}
-                onConfirmMoveOut={() => moveOut(entry.id).catch(() => {})}
-                confirmingChatDelete={confirmingChatId === entry.id}
-                onRequestChatDelete={() => setConfirmingChatId(entry.id)}
-                onCancelChatDelete={() => setConfirmingChatId(null)}
-                onConfirmChatDelete={() => deleteChatEntry(entry.id).catch(() => {})}
-              />
+          <BookPageList>
+            {groups.map((group) => (
+              <BookPageGroup
+                key={group.bookId ?? "outside"}
+                bookId={group.bookId}
+                title={group.title}
+                untitled={t("common.unknownBook")}
+                countLabel={t("bookPage.discussions", { count: group.items.length })}
+              >
+                {group.items.map((entry) => (
+                  <QaRow
+                    key={entry.id}
+                    entry={entry}
+                    expanded={expandedId === entry.id}
+                    onToggleExpand={() => setExpandedId((cur) => (cur === entry.id ? null : entry.id))}
+                    onOpenChat={(chat) => setSelectedChat(chat)}
+                    onJump={(target) => {
+                      if (target.kind === "explanation") {
+                        if (target.explanation.cfi !== "") openInReader(target.book_id, { cfi: target.explanation.cfi });
+                      } else {
+                        openInReader(target.book_id, { openChat: true, chatId: target.chat.id });
+                      }
+                    }}
+                    confirmingExplanation={confirmingExplanationId === entry.id}
+                    onRequestMoveOut={() => setConfirmingExplanationId(entry.id)}
+                    onCancelMoveOut={() => setConfirmingExplanationId(null)}
+                    onConfirmMoveOut={() => moveOut(entry.id).catch(() => {})}
+                    confirmingChatDelete={confirmingChatId === entry.id}
+                    onRequestChatDelete={() => setConfirmingChatId(entry.id)}
+                    onCancelChatDelete={() => setConfirmingChatId(null)}
+                    onConfirmChatDelete={() => deleteChatEntry(entry.id).catch(() => {})}
+                  />
+                ))}
+              </BookPageGroup>
             ))}
             {hasMore && (
               <div className="flex justify-center py-5">
@@ -241,7 +260,7 @@ export default function QaContent() {
                 </button>
               </div>
             )}
-          </div>
+          </BookPageList>
         )}
       </div>
     </main>
@@ -271,168 +290,125 @@ function QaRow({
 }: QaRowProps) {
   const { t } = useTranslation();
 
+  // A discussion opens to the whole conversation. An explanation has no
+  // conversation to open: a tap lets the clamped answer out (and back), and
+  // the way back to the passage is in the menu.
   const handleOpen = () => {
     if (entry.kind === "chat") onOpenChat(entry.chat);
     else onToggleExpand();
   };
 
+  const actions: RowAction[] = entry.kind === "chat"
+    ? [
+        { key: "open", label: t("chats.openInReader"), icon: <BookOpen size={16} />, onSelect: () => onJump(entry) },
+        { key: "delete", label: t("common.delete"), icon: <Trash2 size={16} />, danger: true, onSelect: onRequestChatDelete },
+      ]
+    : [
+        ...(entry.explanation.cfi !== ""
+          ? [{ key: "jump", label: t("qa.jumpBack"), icon: <BookOpen size={16} />, onSelect: () => onJump(entry) }]
+          : []),
+        { key: "move-out", label: t("qa.moveOut"), icon: <ArrowRightFromLine size={16} />, onSelect: onRequestMoveOut },
+      ];
+
+  const label = entry.kind === "chat"
+    ? entry.chat.first_question || entry.chat.title
+    : entry.explanation.passage;
+
   return (
-    <article className="py-[18px] first:pt-0">
-      <div className="flex items-start gap-3">
-        {/* Not a <button>: the explanation body below can render block
-            elements (<p>, <ul>), which HTML forbids as button descendants.
-            role="button" gets the same affordance without invalid nesting. */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={handleOpen}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              handleOpen();
-            }
-          }}
-          className="min-w-0 flex-1 cursor-pointer text-left"
-        >
-          {entry.kind === "explanation" ? (
-            <ExplanationBody explanation={entry.explanation} expanded={expanded} />
-          ) : (
-            <ChatBody chat={entry.chat} />
+    <BookPageEntry
+      label={label}
+      onOpen={handleOpen}
+      actions={actions}
+      after={
+        <>
+          {confirmingExplanation && (
+            <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-border bg-bg-muted px-3 py-2.5">
+              <ArrowRightFromLine size={14} className="mt-0.5 shrink-0 text-text-muted" />
+              <div className="min-w-0 flex-1">
+                <p className="text-caption font-medium text-text-primary">{t("qa.moveOutConfirm.title")}</p>
+                <p className="mt-1 text-caption leading-[1.55] text-text-muted">{t("qa.moveOutConfirm.body")}</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5 self-center">
+                <button type="button" onClick={onCancelMoveOut} className="h-7 rounded-full border border-transparent px-2.5 text-caption text-text-muted hover:bg-bg-input">
+                  {t("common.cancel")}
+                </button>
+                <button type="button" onClick={onConfirmMoveOut} className="h-7 rounded-full border border-border bg-bg-surface px-2.5 text-caption font-medium text-text-primary hover:bg-bg-input">
+                  {t("qa.moveOutConfirm.confirm")}
+                </button>
+              </div>
+            </div>
           )}
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {entry.kind === "explanation" ? (
-            entry.explanation.cfi !== "" && (
-              <button
-                type="button"
-                onClick={(event) => { event.stopPropagation(); onJump(entry); }}
-                title={t("qa.jumpBack")}
-                aria-label={t("qa.jumpBack")}
-                className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text"
-              >
-                <BookOpen size={14} />
-              </button>
-            )
-          ) : (
-            <button
-              type="button"
-              onClick={(event) => { event.stopPropagation(); onJump(entry); }}
-              title={t("chats.openInReader")}
-              aria-label={t("chats.openInReader")}
-              className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text"
-            >
-              <BookOpen size={14} />
-            </button>
+          {confirmingChatDelete && (
+            <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-danger-border bg-danger-bg px-3 py-2.5">
+              <Trash2 size={14} className="mt-0.5 shrink-0 text-danger-text" />
+              <div className="min-w-0 flex-1">
+                <p className="text-caption font-medium text-danger-text">{t("qa.deleteConfirm.title")}</p>
+                <p className="mt-1 text-caption leading-[1.55] text-danger-text/80">{t("qa.deleteConfirm.body")}</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5 self-center">
+                <button type="button" onClick={onCancelChatDelete} className="h-7 rounded-full border border-danger-border bg-bg-surface px-2.5 text-caption text-danger-text">
+                  {t("common.cancel")}
+                </button>
+                <button type="button" onClick={onConfirmChatDelete} className="h-7 rounded-full bg-danger px-2.5 text-caption text-on-danger">
+                  {t("common.delete")}
+                </button>
+              </div>
+            </div>
           )}
-          {entry.kind === "explanation" ? (
-            <button
-              type="button"
-              onClick={(event) => { event.stopPropagation(); onRequestMoveOut(); }}
-              title={t("qa.moveOut")}
-              aria-label={t("qa.moveOut")}
-              className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text"
-            >
-              <ArrowRightFromLine size={14} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={(event) => { event.stopPropagation(); onRequestChatDelete(); }}
-              title={t("common.delete")}
-              aria-label={t("common.delete")}
-              className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-red-500"
-            >
-              <Trash2 size={14} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {confirmingExplanation && (
-        <div className="mt-2.5 flex items-start gap-2.5 rounded-lg border border-border bg-bg-muted px-3 py-2.5">
-          <ArrowRightFromLine size={14} className="mt-0.5 shrink-0 text-text-muted" />
-          <div className="min-w-0 flex-1">
-            <p className="text-caption font-medium text-text-primary">{t("qa.moveOutConfirm.title")}</p>
-            <p className="mt-1 text-caption leading-[1.55] text-text-muted">{t("qa.moveOutConfirm.body")}</p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5 self-center">
-            <button type="button" onClick={onCancelMoveOut} className="h-7 rounded-full border border-transparent px-2.5 text-caption text-text-muted hover:bg-bg-input">
-              {t("common.cancel")}
-            </button>
-            <button type="button" onClick={onConfirmMoveOut} className="h-7 rounded-full border border-border bg-bg-surface px-2.5 text-caption font-medium text-text-primary hover:bg-bg-input">
-              {t("qa.moveOutConfirm.confirm")}
-            </button>
-          </div>
-        </div>
+        </>
+      }
+    >
+      {entry.kind === "explanation" ? (
+        <ExplanationBody explanation={entry.explanation} expanded={expanded} />
+      ) : (
+        <ChatBody chat={entry.chat} />
       )}
+    </BookPageEntry>
+  );
+}
 
-      {confirmingChatDelete && (
-        <div className="mt-2.5 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 dark:border-red-900/40 dark:bg-red-950/20">
-          <Trash2 size={14} className="mt-0.5 shrink-0 text-red-500" />
-          <div className="min-w-0 flex-1">
-            <p className="text-caption font-medium text-text-primary">{t("qa.deleteConfirm.title")}</p>
-            <p className="mt-1 text-caption leading-[1.55] text-text-muted">{t("qa.deleteConfirm.body")}</p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5 self-center">
-            <button type="button" onClick={onCancelChatDelete} className="h-7 rounded-full border border-transparent px-2.5 text-caption text-text-muted hover:bg-bg-input">
-              {t("common.cancel")}
-            </button>
-            <button type="button" onClick={onConfirmChatDelete} className="h-7 rounded-full border border-red-300 bg-bg-surface px-2.5 text-caption font-medium text-red-600 hover:bg-red-100 dark:hover:bg-red-950/40">
-              {t("common.delete")}
-            </button>
-          </div>
-        </div>
-      )}
-    </article>
+/** The passage a discussion is about: the book's own words, in its serif. */
+function Passage({ text }: { text: string }) {
+  return (
+    <p className="font-serif text-subhead italic leading-[1.6] text-text-muted line-clamp-2">
+      {text}
+    </p>
   );
 }
 
 function ExplanationBody({ explanation, expanded }: { explanation: Explanation; expanded: boolean }) {
-  const { t } = useTranslation();
-  const metaParts = [
-    explanation.book_title || t("common.unknownBook"),
-    explanation.chapter,
-    timeAgo(explanation.updated_at),
-  ].filter(Boolean);
+  const metaParts = [explanation.chapter, timeAgo(explanation.updated_at)].filter(Boolean);
   return (
     <>
-      <div className="border-l-2 border-accent pl-3">
-        <p className="font-serif text-caption italic leading-[1.6] text-text-muted line-clamp-2">
-          {explanation.passage}
+      <Passage text={explanation.passage} />
+      {expanded ? (
+        <AiMarkdown size="compact" className="mt-2 text-callout leading-[1.7] text-text-secondary">
+          {explanation.explanation}
+        </AiMarkdown>
+      ) : (
+        <p className="mt-2 text-callout leading-[1.7] text-text-secondary line-clamp-3">
+          {previewText(explanation.explanation)}
         </p>
-      </div>
-      <AiMarkdown
-        size="compact"
-        className={`mt-2 text-body leading-[1.7] text-text-secondary ${expanded ? "" : "line-clamp-3"}`}
-      >
-        {explanation.explanation}
-      </AiMarkdown>
-      <p className="mt-2.5 text-caption text-text-muted">{metaParts.join(" · ")}</p>
+      )}
+      <p className="mt-2 text-caption text-text-muted">{metaParts.join(" · ")}</p>
     </>
   );
 }
 
 function ChatBody({ chat }: { chat: ChatSummary }) {
   const { t } = useTranslation();
-  const metaParts = [chat.book_title || t("common.unknownBook"), timeAgo(chat.updated_at)].filter(Boolean);
-  const preview = chat.last_message
-    ? `${chat.last_message.substring(0, 140)}${chat.last_message.length > 140 ? "…" : ""}`
-    : t("chats.noMessages");
+  const question = chat.first_question?.trim() || chat.title;
+  const answer = chat.last_answer ?? (chat.last_message && chat.last_message !== chat.first_question ? chat.last_message : null);
   return (
     <>
-      <div className="flex items-center gap-1.5">
-        <AiMark size={12} className="shrink-0 text-accent-text" />
-        <p className="truncate text-callout font-semibold leading-5 tracking-[-0.08px] text-text-primary">
-          {chat.title}
-        </p>
-      </div>
-      <p className="mt-1.5 text-body leading-[1.7] text-text-secondary line-clamp-2">{preview}</p>
-      {isMultiRoundChat(chat) && (
-        <p className="mt-1.5 text-caption font-medium text-accent-text">
-          {t("qa.continuedRounds", { count: chatRounds(chat) })}
-        </p>
-      )}
-      <p className="mt-1.5 text-caption text-text-muted">{metaParts.join(" · ")}</p>
+      {chat.first_passage && <Passage text={chat.first_passage} />}
+      <p className={`text-callout font-semibold leading-[1.6] text-text-primary line-clamp-2 ${chat.first_passage ? "mt-1.5" : ""}`}>
+        {question}
+      </p>
+      <p className="mt-1.5 text-callout leading-[1.7] text-text-secondary line-clamp-3">
+        {answer ? previewText(answer) : t("chats.noMessages")}
+      </p>
+      <p className="mt-2 text-caption text-text-muted">{timeAgo(chat.updated_at)}</p>
     </>
   );
 }

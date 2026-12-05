@@ -4,8 +4,9 @@
     { "zh": "生词本", "en": "Vocabulary", "what": "the saved-words workspace and its page title; actions say 加入生词本 / 已在生词本", "retired": { "zh": ["生词表", "单词本"], "en": [] } },
     { "zh": "划线", "en": "Highlight", "what": "marking a passage in the book (the menu action and the list)", "retired": { "zh": [], "en": [] } },
     { "zh": "书签", "en": "Bookmark", "what": "a saved place in the book", "retired": { "zh": ["记住这里", "记住这个位置"], "en": [] } },
-    { "zh": "问 AI", "en": "Ask AI", "what": "talking to the assistant about the book (nav and reader). A rename to 讨论 is being decided; when it is, change it here", "retired": { "zh": ["问答", "AI 助手", "AI助手"], "en": ["Q&A", "AI Assistant"] } },
-    { "zh": "解释", "en": "Explain", "what": "the one-tap explanation of a word or sentence, separate from 问 AI", "retired": { "zh": [], "en": [] } },
+    { "zh": "讨论", "en": "Discuss", "what": "talking the book over with the assistant: the nav item and page (en: Discussions), the reader button, the word menu's 讨论这句 / Discuss this, the panel's 新的讨论 / New discussion", "retired": { "zh": ["问 AI", "问AI", "问答", "AI 助手", "AI助手"], "en": ["Ask AI", "Q&A", "AI Assistant"] } },
+    { "zh": "解释", "en": "Explain", "what": "the one-tap explanation of a word or sentence, separate from 讨论", "retired": { "zh": [], "en": [] } },
+    { "zh": "不提前透露后文", "en": "No spoilers", "what": "answering only from what the reader has already read (per book, and in the composer's + menu)", "retired": { "zh": ["阅读思考保护"], "en": ["Reading thought protection"] } },
     { "zh": "离线词典", "en": "Offline dictionary", "what": "the downloadable ECDICT dictionary; a reader's own .mdx is 导入的词典", "retired": { "zh": [], "en": [] } },
     { "zh": "阅读记录", "en": "Reading history", "what": "the reading stats workspace; one sitting is 一次阅读 / 阅读次数", "retired": { "zh": ["历程", "有效会话"], "en": ["Journey"] } }
   ]
