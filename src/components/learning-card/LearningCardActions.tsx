@@ -36,6 +36,7 @@ export default function LearningCardActions({ states, onAction }: LearningCardAc
           <button
             key={action}
             type="button"
+            data-action={action}
             disabled={state?.disabled}
             onClick={() => onAction?.(action)}
             className={`flex min-h-8 touch:min-h-11 items-center gap-1.5 text-caption font-medium transition-colors disabled:cursor-default disabled:opacity-40 ${

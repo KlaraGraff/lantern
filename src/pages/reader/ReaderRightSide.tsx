@@ -118,6 +118,7 @@ export default function ReaderRightSide({
               size="sm"
               aria-label={t("common.close")}
               title={t("common.close")}
+              data-testid="reader-side-close"
               onClick={onClose}
             >
               <X size={15} />

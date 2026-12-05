@@ -79,9 +79,11 @@
     return null;
   }
 
+  // Buttons are found by a data attribute, never by the icon inside them: the
+  // icon set changed once (2026-12-05) and took this check down with it.
   const askButton = () =>
-    [...document.querySelectorAll("button")].find(
-      (button) => button.querySelector("svg.lucide-message-square-more") && button.closest('[role="dialog"], [role="region"]'),
+    [...document.querySelectorAll('button[data-action="ask_ai"]')].find((button) =>
+      button.closest('[role="dialog"], [role="region"]'),
     );
   const answerCard = () => askButton()?.closest('[role="dialog"], [role="region"]') ?? null;
 
@@ -172,7 +174,7 @@
   };
 
   steps.closeRight = async () => {
-    const close = [...(rightCard()?.querySelectorAll("button") ?? [])].find((button) => button.querySelector("svg.lucide-x"));
+    const close = rightCard()?.querySelector('button[data-testid="reader-side-close"]');
     close?.click();
     await waitFor(() => !rightOpen(), "the right card to close", 10_000);
     await sleep(800);

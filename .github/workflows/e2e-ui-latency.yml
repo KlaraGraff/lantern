@@ -77,6 +77,9 @@ jobs:
           git fetch --no-tags origin "$BASE" 2>/dev/null || true
           rm -rf src src-tauri/src
           git checkout "$BASE" -- src src-tauri
+          # The base's source needs the base's packages: a batch that swaps a
+          # dependency (2026-12-05: the icon set) otherwise cannot build it.
+          git checkout "$BASE" -- package.json package-lock.json
           git checkout HEAD -- $CHECK_FILES
           git status --short | head -50
       - uses: actions/setup-node@v4
