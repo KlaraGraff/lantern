@@ -14,9 +14,29 @@ that both languages have the same keys.
   what to do next.
 - **Same word, same thing.** One concept has one name in each language across
   the app, in buttons, menus, settings and help.
-- The tone is being refined with maple (更文雅, closer to a book than to a
-  dashboard). When those principles are settled they go in this section and
-  take precedence over the lines above.
+
+### Five rules (maple, 2026-12-05)
+
+The app should sound like a book, not a dashboard or a help desk. These come
+first; the lines above follow from them.
+
+1. **No officialese or help-desk voice.** Not 暂无, 请先, 此, 获取,
+   以使用此功能 (en: no "Please configure…", "This action cannot be undone"
+   boilerplate). Say 还没有…, 先…, 这个…, plainly.
+2. **The book's own words.** 划线, 批注, 书签, 章, 读到, 添一本书 — not
+   书籍, 导入书籍, 备注, 加载中.
+3. **Leave "AI" out where you can.** It is someone reading with you, not a
+   feature name. Keep it where it names the service the reader connects
+   (设置 · AI, 接入 AI 服务) or where a privacy statement must say what is sent.
+4. **One sentence of explanation.** Don't persuade, don't list formats. An
+   empty page says what this is in one line and how to begin in one line.
+5. **Typography.** Ellipsis is 「…」 (one character, also in English), a space
+   between Chinese and Latin letters or digits, one way of writing numbers and
+   units.
+
+Errors and technical settings keep their exact meaning; only the tone changes.
+English follows the same voice: short, quiet, plain verbs (Discuss, Add a book,
+No spoilers).
 
 ## Where text lives
 
@@ -31,7 +51,7 @@ like its English text. Add both languages in the same change.
 ## Spacing
 
 In Chinese, put a space between a Chinese character and Latin letters or
-digits: «2 列», «3 分钟前», «问 AI», «iCloud 同步». A number placeholder counts
+digits: «2 列», «3 分钟前», «iCloud 同步». A number placeholder counts
 as digits («{{count}} 分钟前»); a name placeholder does not («前往{{name}}»).
 No space next to full-width punctuation («（AI）», «AI：»).
 
@@ -48,8 +68,9 @@ file.
 | 生词本 | Vocabulary | the saved-words workspace and its page title; actions say 加入生词本 / 已在生词本 | 生词表、单词本 |
 | 划线 | Highlight | marking a passage in the book (the menu action and the list) | — |
 | 书签 | Bookmark | a saved place in the book | 记住这里、记住这个位置 |
-| 问 AI | Ask AI | talking to the assistant about the book (nav and reader). A rename to 讨论 is being decided; when it is, change it here | 问答、AI 助手、AI助手、Q&A、AI Assistant |
-| 解释 | Explain | the one-tap explanation of a word or sentence, separate from 问 AI | — |
+| 讨论 | Discuss | talking the book over with the assistant: the nav item and page (en: Discussions), the reader button, the word menu's 讨论这句 / Discuss this, the panel's 新的讨论 / New discussion | 问 AI、问AI、问答、AI 助手、AI助手、Ask AI、Q&A、AI Assistant |
+| 解释 | Explain | the one-tap explanation of a word or sentence, separate from 讨论 | — |
+| 不提前透露后文 | No spoilers | answering only from what the reader has already read (per book, and in the composer's + menu) | 阅读思考保护、Reading thought protection |
 | 离线词典 | Offline dictionary | the downloadable ECDICT dictionary; a reader's own .mdx is 导入的词典 | — |
 | 阅读记录 | Reading history | the reading stats workspace; one sitting is 一次阅读 / 阅读次数 | 历程、有效会话、Journey |
 <!-- /generated -->
