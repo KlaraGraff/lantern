@@ -24,6 +24,7 @@ import {
   Volume2,
 } from "../components/icons.ts";
 import BottomSheet from "../components/ui/BottomSheet";
+import { SheetHostContext } from "../components/ui/sheet-recede";
 import Button from "../components/ui/Button";
 import Toast from "../components/ui/Toast";
 import AiPanel from "../components/AiPanel";
@@ -473,6 +474,8 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   const [selectedNoteAnchor, setSelectedNoteAnchor] = useState<ReaderNoteAnchor | null>(null);
   const passiveVocabToggleRevisionRef = useRef(0);
   const [readerToast, setReaderToast] = useState<string | null>(null);
+  /** Where the phone's sheets render: beside the page that recedes, not inside it. */
+  const [sheetHost, setSheetHost] = useState<HTMLDivElement | null>(null);
   const [diagnosticsPanelOpen, setDiagnosticsPanelOpen] = useState(false);
   const [showStuckHint, setShowStuckHint] = useState(false);
   const [readerRect, setReaderRect] = useState<SerializableRect | null>(null);
@@ -3097,6 +3100,13 @@ function ReaderSession({ bookId }: { bookId?: string }) {
         ...(backgroundPicture ? { backgroundColor: themeColors.body } : null),
       } as React.CSSProperties}
     >
+      <SheetHostContext.Provider value={sheetHost}>
+      {/* Everything but the phone's sheets: the screen that steps back while
+          one is up (`.motion-recede`). The sheets render into the host after
+          it, still inside the shell so they wear the reader theme, but not
+          inside the box that scales. Same size as the shell, and positioned,
+          so the raised chrome's absolute bars measure against the same box. */}
+      <div data-reader-stage className="motion-recede relative flex min-h-0 flex-1 flex-col">
       {backgroundPicture && (
         <div
           aria-hidden
@@ -4411,6 +4421,9 @@ function ReaderSession({ bookId }: { bookId?: string }) {
         onClose={() => setDiagnosticsPanelOpen(false)}
       />
 
+      </div>
+      <div data-sheet-host ref={setSheetHost} />
+      </SheetHostContext.Provider>
     </div>
     </ReaderMarkStoreContext.Provider>
   );

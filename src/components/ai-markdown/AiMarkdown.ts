@@ -30,7 +30,7 @@ import {
   type LanternMarksOptions,
 } from "./plugins.ts";
 import { AI_PROSE_CHAT, AI_PROSE_COMPACT, ANSWER_LEAD_CLASS } from "./prose.ts";
-import { rehypeInkReveal } from "./ink-reveal.ts";
+import { rehypeBlockReveal, rehypeInkReveal } from "./ink-reveal.ts";
 import { settleStreamingTail } from "./streaming-tail.ts";
 
 export type AiProseSize = "chat" | "compact";
@@ -126,16 +126,18 @@ export default function AiMarkdown({
 
   const marksOptions: LanternMarksOptions = { highlightTerm };
   const components: Components = {
-    blockquote: ({ node, children: kids }) => {
+    // `className` is passed through on the blocks so the streaming reveal
+    // (`rehypeBlockReveal`, `.ai-block-in`) reaches them.
+    blockquote: ({ node, className: cls, children: kids }) => {
       const tag = node?.properties?.dataAlert as AlertTag | undefined;
-      return tag ? h(AlertStrip, { tag }, kids) : h("blockquote", null, kids);
+      return tag ? h(AlertStrip, { tag }, kids) : h("blockquote", { className: cls }, kids);
     },
     // The answer column is width-capped and table cells will not shrink below
     // their content, so a wide table has to scroll on its own rather than
     // widen the whole surface.
-    table: ({ children: kids }) => h(
+    table: ({ className: cls, children: kids }) => h(
       "div",
-      { className: size === "chat" ? "my-3 overflow-x-auto" : "my-2 overflow-x-auto" },
+      { className: `${size === "chat" ? "my-3 overflow-x-auto" : "my-2 overflow-x-auto"}${cls ? ` ${cls}` : ""}` },
       h("table", null, kids),
     ),
     a: ({ href, children: kids }) => {
@@ -165,8 +167,8 @@ export default function AiMarkdown({
   };
   if (size === "chat") {
     // Models write section headings as a lone bold line; space it like one.
-    components.p = ({ node, children: kids }) =>
-      h("p", { className: isLeadParagraph(node) ? ANSWER_LEAD_CLASS : undefined }, kids);
+    components.p = ({ node, className: cls, children: kids }) =>
+      h("p", { className: [isLeadParagraph(node) ? ANSWER_LEAD_CLASS : "", cls ?? ""].filter(Boolean).join(" ") || undefined }, kids);
   }
 
   return h(
@@ -178,7 +180,7 @@ export default function AiMarkdown({
     },
     h(Markdown, {
       remarkPlugins: [remarkGfm, remarkLanternAlerts, [remarkLanternMarks, marksOptions]],
-      rehypePlugins: streaming ? [[rehypeInkReveal, { delays: ink.delays }]] : [],
+      rehypePlugins: streaming ? [...(inline ? [] : [rehypeBlockReveal]), [rehypeInkReveal, { delays: ink.delays }]] : [],
       urlTransform: citationUrlTransform,
       components,
       ...(inline ? { allowedElements: INLINE_ELEMENTS, unwrapDisallowed: true } : {}),
