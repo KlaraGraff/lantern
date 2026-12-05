@@ -51,3 +51,19 @@ export function resolveSheetRelease(input: SheetReleaseInput): SheetDetent | "cl
   const full = containerHeight;
   return end > (half + full) / 2 ? "full" : "half";
 }
+
+/**
+ * How far a detented sheet has risen, 0 to 1, for the page behind it
+ * (`sheet-recede.ts`): the tall stop is 1, the half stop `HALF_FRACTION`.
+ * While dragging it follows the visible height from where the drag started,
+ * so the page moves with the finger from the first frame and settles to the
+ * stop's value when the finger lets go.
+ */
+export function sheetRecedeProgress(
+  detent: SheetDetent,
+  drag?: { startHeight: number; visibleHeight: number },
+): number {
+  const rest = detent === "full" ? 1 : HALF_FRACTION;
+  if (!drag || drag.startHeight <= 0) return rest;
+  return Math.min(1, Math.max(0, (rest * drag.visibleHeight) / drag.startHeight));
+}

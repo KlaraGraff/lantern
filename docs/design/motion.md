@@ -90,6 +90,8 @@ for engines without `linear()` (macOS 12). Both are below.
 | Switching workspace without a view transition | `.motion-workspace` | |
 | A small confirmation tick | `.motion-check-pop` | The one strong bounce. |
 | Streaming AI text | `.ai-ink` | Each word or character comes out of a short blur; no movement. |
+| A new block of a streaming answer | `.ai-block-in` (from `rehypeBlockReveal`) | Each paragraph, heading or list item fades up the last 4px as it starts, once; a finished answer or one from history does not move. |
+| The page behind a work sheet | `.motion-recede` on the screen, driven by `BottomSheet` with `detents` (`sheet-recede.ts`) | Scales to 0.94 and rounds its corners by how far the sheet has risen, on the sheet's own travel and spring; follows the finger while the grabber is held. Not under reduced motion or Android's solid glass. The sheet must render outside the receding box (`SheetHostContext`). |
 | Selection moving between options | `SlidingIndicator` | Used by `Segmented`, `PanelTabs`, the rail. |
 | Page turns in the reader | the reader's page-turn classes and `--page-turn*` | Chosen by the reader in settings. |
 

@@ -89,3 +89,36 @@ export function rehypeInkReveal(options: { delays: number[] }) {
     walk(tree);
   };
 }
+
+/** Blocks that arrive one at a time inside another block. */
+const NESTED_BLOCKS = new Set(["li"]);
+
+/**
+ * The block half of the reveal (`.ai-block-in` in index.css): while an answer
+ * streams, each block — every top-level element, and each list item — carries
+ * the class that fades it up into place. The animation runs when the element
+ * mounts; React keeps the blocks it already rendered, so only the block that
+ * just started plays, once. Not used once the answer is complete, so history
+ * and a finished answer render still.
+ */
+export function rehypeBlockReveal() {
+  const mark = (node: HNode) => {
+    const props = (node.properties ??= {});
+    const existing = props.className;
+    const classes = Array.isArray(existing) ? existing : typeof existing === "string" ? [existing] : [];
+    props.className = [...classes, "ai-block-in"];
+  };
+  const walk = (node: HNode) => {
+    for (const child of node.children ?? []) {
+      if (child.type !== "element") continue;
+      if (child.tagName && NESTED_BLOCKS.has(child.tagName)) mark(child);
+      if (child.tagName && !SKIP.has(child.tagName)) walk(child);
+    }
+  };
+  return (tree: HNode) => {
+    for (const child of tree.children ?? []) {
+      if (child.type === "element") mark(child);
+    }
+    walk(tree);
+  };
+}

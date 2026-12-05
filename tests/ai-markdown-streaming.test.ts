@@ -143,7 +143,7 @@ function withoutInk(html: string): string {
 
 test("the finished answer renders all four semantics at once", () => {
   const html = withoutInk(renderStreaming(FULL_ANSWER));
-  assert.ok(html.includes('class="answer-lead"'), "lead heading missing");
+  assert.match(html, /class="answer-lead[ "]/, "lead heading missing");
   assert.match(html, /<mark>present perfect<\/mark>/);
   assert.match(html, /<code>have taken<\/code>/);
   assert.ok(html.includes('role="note"'), "alert strip missing");
@@ -176,4 +176,21 @@ test("a settled answer carries no ink spans at all", () => {
     createElement(AiMarkdown, { size: "chat", streaming: false, children: "The present perfect." }),
   );
   assert.ok(!html.includes("ai-ink"), html);
+});
+
+// --- block reveal ----------------------------------------------------------
+
+test("while streaming, each block and each list item fades up as it starts", () => {
+  const html = renderStreaming("First paragraph.\n\n- one\n- two\n\nLast `code`.");
+  assert.match(html, /<p class="ai-block-in">/);
+  assert.match(html, /<ul class="ai-block-in">/);
+  assert.equal((html.match(/<li class="ai-block-in">/g) ?? []).length, 2, html);
+  assert.ok(!/<code[^>]*ai-block-in/.test(html), "inline code is not a block");
+});
+
+test("a settled answer, or one opened from history, has no block reveal", () => {
+  const html = renderToStaticMarkup(
+    createElement(AiMarkdown, { size: "chat", streaming: false, children: "One.\n\n- two" }),
+  );
+  assert.ok(!html.includes("ai-block-in"), html);
 });

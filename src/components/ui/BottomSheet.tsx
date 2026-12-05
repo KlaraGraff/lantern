@@ -1,9 +1,11 @@
-import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { pushKeyLayer } from "../layer-stack";
 import { focusFirstElement, trapTabKey } from "../focus-trap";
 import { motionDuration } from "../motion";
-import { HALF_FRACTION, resolveSheetRelease, type SheetDetent } from "./bottom-sheet-drag";
+import { presencePortal } from "../presence";
+import { HALF_FRACTION, resolveSheetRelease, sheetRecedeProgress, type SheetDetent } from "./bottom-sheet-drag";
+import { setSheetRecede, SheetHostContext } from "./sheet-recede";
 
 interface BottomSheetProps {
   open: boolean;
@@ -39,6 +41,9 @@ interface BottomSheetProps {
    * Render where it is declared instead of portaling to `document.body`. The
    * reader sets its theme as CSS variables on its own shell, and a sheet
    * portaled past that shell would wear the app's colours over the book's.
+   * When the screen provides a `SheetHostContext` box (the reader does), the
+   * sheet goes there: still inside the shell, but outside the page that
+   * recedes behind it.
    */
   inline?: boolean;
   /**
@@ -88,6 +93,7 @@ export default function BottomSheet({
   const openerRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const descriptionId = useId();
+  const host = useContext(SheetHostContext);
 
   // `present`: in the DOM and visible (open, or still falling away).
   // `raised`: at its resting place rather than below the edge. The two are
@@ -134,6 +140,29 @@ export default function BottomSheet({
     });
   }, [open, onClose, manageFocus]);
 
+  // A detented sheet is a place to work, and the page behind it steps back
+  // (`.motion-recede`): by how far the sheet has risen, following the finger
+  // while it drags. Pickers (no detents) leave the page where it is.
+  const geometry = drag ? sheetDragGeometry(drag, detents) : null;
+  const recede = !detents || !present
+    ? null
+    : {
+        progress: !raised ? 0 : sheetRecedeProgress(detent, drag && geometry ? { startHeight: drag.startHeight, visibleHeight: geometry.height - geometry.shift } : undefined),
+        dragging: drag !== null,
+      };
+  const [recedeOwner] = useState(() => ({}));
+  const recedeProgress = recede?.progress;
+  const recedeDragging = recede?.dragging;
+  useLayoutEffect(() => {
+    if (recedeProgress === undefined) return;
+    setSheetRecede(recedeOwner, { progress: recedeProgress, dragging: recedeDragging ?? false });
+  }, [recedeOwner, recedeProgress, recedeDragging]);
+  const receding = recede !== null;
+  useEffect(() => {
+    if (!receding) return;
+    return () => setSheetRecede(recedeOwner, null);
+  }, [recedeOwner, receding]);
+
   if (!present && !keepMounted) return null;
 
   const visible = open || present;
@@ -179,19 +208,8 @@ export default function BottomSheet({
   // While dragging, the sheet follows the finger: upward grows it (detented
   // sheets only, up to the tall stop), downward first shrinks a detented sheet
   // to its half stop and past that slides the whole card down.
-  let dragHeight: number | undefined;
-  let dragShift = 0;
-  if (drag) {
-    const { container } = drag;
-    if (detents) {
-      const half = container * HALF_FRACTION;
-      const target = Math.min(container - FULL_TOP_GAP, drag.startHeight - drag.dy);
-      dragHeight = Math.max(Math.min(half, drag.startHeight), target);
-      dragShift = Math.max(0, dragHeight - target);
-    } else {
-      dragShift = Math.max(0, drag.dy);
-    }
-  }
+  const dragHeight = geometry && detents ? geometry.height : undefined;
+  const dragShift = geometry?.shift ?? 0;
 
   const heightClass = detents
     ? detent === "full" ? "h-[calc(100%-var(--spacing-safe-top)-12px)]" : "h-[55%]"
@@ -273,7 +291,25 @@ export default function BottomSheet({
     </div>
   );
 
-  return inline ? sheet : createPortal(sheet, document.body);
+  if (!inline) return createPortal(sheet, document.body);
+  return host ? presencePortal(sheet, host) : sheet;
+}
+
+/**
+ * The sheet's size under the finger: its height (detented sheets grow and
+ * shrink between their stops) and how far it has slid down past the lowest
+ * one. A sheet without detents keeps its height, so `height` is where it
+ * started.
+ */
+function sheetDragGeometry(
+  drag: { startHeight: number; container: number; dy: number },
+  detents: boolean,
+): { height: number; shift: number } {
+  if (!detents) return { height: drag.startHeight, shift: Math.max(0, drag.dy) };
+  const half = drag.container * HALF_FRACTION;
+  const target = Math.min(drag.container - FULL_TOP_GAP, drag.startHeight - drag.dy);
+  const height = Math.max(Math.min(half, drag.startHeight), target);
+  return { height, shift: Math.max(0, height - target) };
 }
 
 /** What the tall stop leaves uncovered at the top, on top of the safe area. */

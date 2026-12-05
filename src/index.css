@@ -2075,6 +2075,56 @@ html[data-reader-page-animation="vertical"][data-reader-page-direction="previous
 }
 
 /*
+ * A new block of a streaming answer — a paragraph, a heading, a list item, a
+ * quote — fades up the last few pixels into place as it starts, so the answer
+ * grows by paragraphs rather than by lines pushing in. `rehypeBlockReveal`
+ * puts the class on blocks only while the answer streams, and React keeps the
+ * blocks it already rendered, so each block plays once; an answer opened from
+ * history, or one that has finished, does not move. `translate` rather than
+ * `transform`, so a block that is positioned with a transform keeps its place.
+ */
+.ai-block-in {
+  animation: ai-block-in var(--motion-fast) var(--ease-out-soft) backwards;
+}
+
+@keyframes ai-block-in {
+  from { opacity: 0; translate: 0 4px; }
+}
+
+/*
+ * The page behind a work sheet steps back: while a detented `BottomSheet` is
+ * up, the screen marked `.motion-recede` scales down a little and rounds its
+ * corners, by how far the sheet has risen (`--sheet-recede`, 0 to 1, from
+ * `sheet-recede.ts`). It rides the sheet's own travel and curve, and follows
+ * the finger with no transition while the grabber is held. At rest, with no
+ * sheet up, the element carries no transform at all, so its `position: fixed`
+ * children stay pinned to the window.
+ */
+.motion-recede {
+  transform-origin: 50% 50%;
+  transition:
+    transform var(--motion-travel) var(--spring-smooth),
+    border-radius var(--motion-travel) var(--spring-smooth);
+}
+
+:root[data-sheet-receding] .motion-recede {
+  overflow: hidden;
+  transform: scale(calc(1 - 0.06 * var(--sheet-recede, 0)));
+  border-radius: calc(var(--radius-panel) * var(--sheet-recede, 0));
+}
+
+:root[data-sheet-dragging] .motion-recede {
+  transition: none;
+}
+
+/* Android's low tier keeps its frames for the sheet itself. */
+:root[data-glass="solid"] .motion-recede {
+  transform: none;
+  border-radius: 0;
+  transition: none;
+}
+
+/*
  * Motion has a temperament. Dragging and docking are decisive — they land the
  * frame the pointer lets go, with nothing to settle. Small rewards (a copy
  * that worked, a word saved) are allowed one small overshoot, which is what
@@ -2109,8 +2159,15 @@ html[data-reader-page-animation="vertical"][data-reader-page-direction="previous
   .motion-workspace,
   .motion-stagger-in,
   .motion-check-pop,
-  .ai-ink {
+  .ai-ink,
+  .ai-block-in {
     animation: motion-fade-in var(--motion-instant) linear backwards !important;
+  }
+  /* The page behind a sheet stays where it is; the sheet's scrim says enough. */
+  .motion-recede {
+    transform: none !important;
+    border-radius: 0 !important;
+    transition: none !important;
   }
   .motion-collapse,
   .motion-crossfade > .motion-crossfade-out,
