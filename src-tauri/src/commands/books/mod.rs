@@ -43,9 +43,12 @@ pub(crate) mod thumbs;
 // function: `__cmd__<name>`, and — since Tauri 2.11 — `__tauri_command_name_<name>`,
 // which `generate_handler!` uses to match the externally invoked name. Both have to
 // be re-exported here, or the handler cannot resolve `commands::books::<name>`.
-pub use import::import_book_from_dialog;
+pub use import::{import_book_from_dialog, take_open_request, OpenRequest};
 #[doc(hidden)]
-pub use import::{__cmd__import_book_from_dialog, __tauri_command_name_import_book_from_dialog};
+pub use import::{
+    __cmd__import_book_from_dialog, __cmd__take_open_request,
+    __tauri_command_name_import_book_from_dialog, __tauri_command_name_take_open_request,
+};
 // Preserve the historical commands::books::* crate API while implementations
 // live in focused child modules.
 #[doc(hidden)]
@@ -65,7 +68,7 @@ pub(crate) use format::source_sha256;
 #[allow(unused_imports)]
 pub(crate) use import::{
     do_import_epub, do_import_from_path, do_import_pdf, do_import_text, import_external_paths,
-    import_received_files,
+    import_received_files, open_external_paths,
 };
 #[doc(hidden)]
 pub use mutate::{

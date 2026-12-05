@@ -436,7 +436,9 @@ pub fn run() {
         });
     }
 
-    let builder = tauri::Builder::default()
+    // First: a launch that only hands a book to the Lantern already running
+    // exits in here, before any other plugin starts.
+    let builder = platform::open_files::register_plugins(tauri::Builder::default())
         .plugin(
             tauri_plugin_log::Builder::new()
                 .targets([
@@ -692,6 +694,7 @@ pub fn run() {
             app.manage(sync_writer);
             app.manage(SyncState::new(None, None));
             app.manage(commands::transfer::PendingImport::default());
+            app.manage(commands::books::OpenRequest::default());
             app.manage(commands::remote_sync::RemoteSyncState::default());
             // iOS: the cloud-drive runner hears of going to the back and
             // coming back from UIKit itself; the last pass then starts before
@@ -738,6 +741,10 @@ pub fn run() {
             // that launched the app is imported rather than dropped.
             platform::book_intake::start_receiving(app.handle(), |app, received| {
                 commands::books::import_received_files(received, app);
+            });
+            // Books double-clicked on Windows, by the same rule.
+            platform::open_files::start_receiving(app.handle(), |app, launches| {
+                commands::books::open_external_paths(launches, app);
             });
 
             // Fill in book_difficulty_sections (migration 057) for books
@@ -842,6 +849,7 @@ pub fn run() {
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             commands::library_backup::library_restore_apply,
             commands::books::import_book_from_dialog,
+            commands::books::take_open_request,
             commands::books::list_books,
             commands::books::move_book,
             commands::books::get_book,

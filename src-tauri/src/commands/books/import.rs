@@ -753,17 +753,63 @@ pub(crate) fn import_external_paths(paths: Vec<PathBuf>, app: AppHandle) {
     });
 }
 
+/// The book the OS last asked Lantern to open, until the library window takes
+/// it (`take_open_request`). Kept, not only announced: the book that launched
+/// the app is imported before the page is there to hear about it.
+#[derive(Default)]
+pub struct OpenRequest(std::sync::Mutex<Option<String>>);
+
+/// The id of the book waiting to be opened, if any; taking it clears it.
+#[tauri::command]
+pub fn take_open_request(request: State<'_, OpenRequest>) -> Option<String> {
+    request
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+}
+
+/// Books the OS asked Lantern to open: a double-click or 打开方式 on Windows,
+/// handed over by `platform::open_files` as one list per launch, in the order
+/// the launches came. Imported like a drop, with the same events and toast;
+/// when a launch brought one book, the library window then opens it
+/// (`src/components/OpenRequests.tsx`), since the reader asked to read it, not
+/// only to add it. Explorer starts one launch per file when several are opened
+/// at once, so all are imported and the last stays open.
+pub(crate) fn open_external_paths(launches: Vec<Vec<PathBuf>>, app: AppHandle) {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (Some(db), Some(sync)) = (app.try_state::<Db>(), app.try_state::<SyncWriter>()) else {
+            log::warn!(
+                "import: ignoring {} opened file(s), the library is not open",
+                launches.iter().map(Vec::len).sum::<usize>()
+            );
+            return;
+        };
+        for paths in launches {
+            let imported = import_paths(paths, Vec::new(), &db, &sync, &app);
+            if let ([book], Some(request)) = (imported.as_slice(), app.try_state::<OpenRequest>())
+            {
+                *request
+                    .0
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(book.id.clone());
+                let _ = app.emit("book-open-requested", ());
+            }
+        }
+    });
+}
+
 /// Announces the batch so the shelf can show the same "importing" toast and
 /// failure summary as the Import button: `book-import-started` before the
 /// first file, `book-import-finished` with every failure — files of a kind
-/// Lantern cannot open included — after the last.
+/// Lantern cannot open included — after the last. Returns the books imported.
 fn import_paths(
     paths: Vec<PathBuf>,
     mut failures: Vec<ImportFailure>,
     db: &Db,
     sync: &SyncWriter,
     app: &AppHandle,
-) {
+) -> Vec<Book> {
     let mut importable = Vec::new();
     for path in paths {
         if path.is_file() && is_importable_book_path(&path) {
@@ -776,10 +822,12 @@ fn import_paths(
         }
     }
     let _ = app.emit("book-import-started", importable.len());
+    let mut imported = Vec::new();
     for path in importable {
         match import_user_selected_path(path.as_path(), db, sync, app) {
             Ok(book) => {
-                let _ = app.emit("book-imported", book);
+                let _ = app.emit("book-imported", &book);
+                imported.push(book);
             }
             Err(error) => {
                 log::warn!(
@@ -794,6 +842,7 @@ fn import_paths(
         }
     }
     let _ = app.emit("book-import-finished", failures);
+    imported
 }
 
 fn display_file_name(path: &Path) -> String {
