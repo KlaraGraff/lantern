@@ -1,0 +1,135 @@
+name: E2E macOS windows (one build)
+
+# The macOS halves of the six real-window checks, for batch-verify.yml, on one
+# Mac and from one build: dock-morph, images, pages, pregloss, weave and window
+# chrome. Each check's own workflow builds the app again (half of its nine
+# minutes) and takes one of the account's five GitHub Macs; here the app and
+# the lib test binary that seeds the libraries are built once, and the checks
+# run one after another.
+#
+# The frontend is compiled into the binary, so the three in-page drivers all go
+# into the build with `--no-link`, and scripts/e2e-select-inject.mjs loads the
+# one named by the setting `e2e_driver`, which each driver's macOS script
+# writes into its throwaway library. Every check runs even when an earlier one
+# failed; window chrome runs last because it switches the system to dark mode.
+# Results go up as one artifact per check, named as in the check's own
+# workflow, and into the log.
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths:
+      - .github/workflows/e2e-mac-windows.yml
+      - scripts/e2e-select-inject.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-mac-windows-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    # GitHub's Mac: Lantern is public, so hosted Macs are free, and each one
+    # has a real display for the windows to draw on (maple, 2026-12-04/05).
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          # Shared with warm-caches.yml, which saves it on main for every PR.
+          shared-key: e2e-debug
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: npm ci
+      # The drivers go into this CI-only build; a release build never has them.
+      - name: Build debug app with all three drivers
+        id: build
+        run: |
+          inject="node scripts/e2e-dock-morph-inject.mjs --no-link && node scripts/e2e-pregloss-inject.mjs --no-link && node scripts/e2e-weave-inject.mjs --no-link && node scripts/e2e-select-inject.mjs"
+          echo "{\"build\":{\"beforeBuildCommand\":\"npm run build && $inject\"}}" > "$RUNNER_TEMP/e2e.conf.json"
+          npx tauri build --debug --no-bundle --config "$RUNNER_TEMP/e2e.conf.json"
+      # Built once here; each check's `cargo test` seeding phase reuses it.
+      - name: Build the test binary that seeds the libraries
+        working-directory: src-tauri
+        run: cargo test --lib --no-run
+
+      - name: Images
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          pkill -x lantern || true  # an app an earlier check left behind
+          scripts/e2e-images-macos.sh src-tauri/target/debug/lantern tests/fixtures/reader-compat/minimal-deflated.epub "$RUNNER_TEMP/e2e/e2e-images"
+      - name: Pages
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          pkill -x lantern || true  # an app an earlier check left behind
+          scripts/e2e-pages-macos.sh src-tauri/target/debug/lantern tests/fixtures/reader-compat/minimal-deflated.epub "$RUNNER_TEMP/e2e/e2e-pages"
+      - name: Dock an answer card
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          pkill -x lantern || true  # an app an earlier check left behind
+          scripts/e2e-dock-morph-macos.sh src-tauri/target/debug/lantern tests/fixtures/reader-compat/minimal-deflated.epub "$RUNNER_TEMP/e2e/e2e-dock-morph"
+      - name: Pregloss
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          pkill -x lantern || true  # an app an earlier check left behind
+          scripts/e2e-pregloss-macos.sh src-tauri/target/debug/lantern tests/fixtures/e2e/pregloss-usher.epub tests/fixtures/e2e/pregloss-usher.txt "$RUNNER_TEMP/e2e/e2e-pregloss"
+      - name: Weave
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          pkill -x lantern || true  # an app an earlier check left behind
+          scripts/e2e-weave-macos.sh src-tauri/target/debug/lantern tests/fixtures/e2e/weave-lamp.epub tests/fixtures/e2e/weave-lamp.txt "$RUNNER_TEMP/e2e/e2e-weave"
+      - name: Window chrome (last; leaves dark mode on)
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          pkill -x lantern || true  # an app an earlier check left behind
+          scripts/e2e-window-chrome-macos.sh src-tauri/target/debug/lantern "$RUNNER_TEMP/e2e/e2e-window-chrome"
+
+      # Artifacts can't always be fetched where the results are read, so the
+      # screenshots and reports also go into the log, base64 between markers.
+      - name: Print the results into the log
+        if: always()
+        run: |
+          for dir in "$RUNNER_TEMP"/e2e/*/; do
+            echo "== $(basename "$dir")"
+            node scripts/e2e-pregloss-print.mjs "$dir"
+          done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-images-macos
+          path: ${{ runner.temp }}/e2e/e2e-images
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-pages-macos
+          path: ${{ runner.temp }}/e2e/e2e-pages
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-dock-morph-macos
+          path: ${{ runner.temp }}/e2e/e2e-dock-morph
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-pregloss-macos
+          path: ${{ runner.temp }}/e2e/e2e-pregloss
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-weave-macos
+          path: ${{ runner.temp }}/e2e/e2e-weave
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-window-chrome-macos
+          path: ${{ runner.temp }}/e2e/e2e-window-chrome

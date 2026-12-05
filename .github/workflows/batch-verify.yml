@@ -74,10 +74,14 @@ jobs:
     needs: batch
     if: needs.batch.outputs.run == 'true'
     uses: ./.github/workflows/e2e-dock-morph.yml
+    with:
+      macos: false
   images:
     needs: batch
     if: needs.batch.outputs.run == 'true'
     uses: ./.github/workflows/e2e-images.yml
+    with:
+      macos: false
   ios-sim:
     needs: batch
     if: needs.batch.outputs.run == 'true'
@@ -86,10 +90,14 @@ jobs:
     needs: batch
     if: needs.batch.outputs.run == 'true'
     uses: ./.github/workflows/e2e-pages.yml
+    with:
+      macos: false
   pregloss:
     needs: batch
     if: needs.batch.outputs.run == 'true'
     uses: ./.github/workflows/e2e-pregloss.yml
+    with:
+      macos: false
   updater-windows:
     needs: batch
     if: needs.batch.outputs.run == 'true'
@@ -98,10 +106,14 @@ jobs:
     needs: batch
     if: needs.batch.outputs.run == 'true'
     uses: ./.github/workflows/e2e-weave.yml
-  window-chrome:
+    with:
+      macos: false
+  # The macOS halves of the six window checks above, from one build on one
+  # Mac (window chrome is macOS-only, so it runs only here).
+  mac-windows:
     needs: batch
     if: needs.batch.outputs.run == 'true'
-    uses: ./.github/workflows/e2e-window-chrome.yml
+    uses: ./.github/workflows/e2e-mac-windows.yml
   https-tls:
     needs: batch
     if: needs.batch.outputs.run == 'true'

@@ -60,6 +60,12 @@ sleep 1
   LANTERN_E2E_AI_URL="http://127.0.0.1:$AI_PORT" \
   cargo test --lib -- --ignored --exact --nocapture "$(e2e_ai_phase commands::weave::tests::e2e_weave_phase)")
 
+# Which driver to run, for a build that carries all three
+# (scripts/e2e-select-inject.mjs); a build with only this driver ignores it.
+sqlite3 "$HOME_DIR/Library/Application Support/$IDENTIFIER/lantern.db" \
+  "INSERT INTO settings (key, value, updated_at, updated_by_device) VALUES ('e2e_driver', 'weave', 0, '')
+   ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+
 HOME="$HOME_DIR" "$APP_BIN" >"$WORK/app.out" 2>&1 &
 APP_PID=$!
 for _ in $(seq 1 120); do
