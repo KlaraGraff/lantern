@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q18 — AI Summarization
 
 > **状态：继承自上游，未实现** — spec 正文自述「Status: Dropped」（issue 已 closed as not planned），`src-tauri/src/commands/` 下未见任何摘要相关命令。

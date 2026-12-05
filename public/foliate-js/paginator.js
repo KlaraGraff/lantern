@@ -1203,6 +1203,13 @@ export class Paginator extends HTMLElement {
             this.start - size, this.end - size, this.#getRectMapper())
     }
     #afterScroll(reason) {
+        // LANTERN: a section whose document has no <body> yet (still loading,
+        // or being torn down as the book closes) shows nothing, so there is no
+        // visible range to read. `getVisibleRange` walks `doc.body` and would
+        // throw "Failed to execute 'createTreeWalker' on 'Document': parameter
+        // 1 is not of type 'Node'", an unhandled rejection of the scroll that
+        // got here (seen in the Android smoke run of 2026-12-05).
+        if (!this.#view?.document?.body) return
         const range = this.#getVisibleRange()
         // LANTERN: a relayout of the open section (a gloss or a font that
         // changed line heights) scrolls back to the anchor. When that leaves

@@ -20,7 +20,7 @@
 //! other entities per row using `(updated_at, updated_by_device)` tuples.
 //! Tombstones win over inserts,
 //! `_replay_state` watermarks are updated monotonically. See Step 6 of
-//! `docs/impls/sync/31-sync.md` for the apply procedure.
+//! `docs/impls/archive/sync/q31-sync.md` for the apply procedure.
 
 mod apply;
 pub use apply::ReaderView;

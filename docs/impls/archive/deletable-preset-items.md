@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 预设项目：可删除、可恢复默认
 
 > **状态：已实施并落地（2026-08-03 核对）。** 数据层在 `2e8127d`，UI 与阅读中空态在 `9159a9c`，两个提交都已在 `main` 上。**块 1–7 全部完成，块 8 只剩索引与归档。**

@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q262 - Softer Dark Theme Palette
 
 > **状态：已上线** — `src/index.css` 的 `.dark` 块使用 `#151518`/`#18191d`/`#1f2023`/`#25262c` 等柔和深色而非纯黑。

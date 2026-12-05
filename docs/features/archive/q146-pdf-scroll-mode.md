@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q146 — PDF Continuous Scroll Mode
 
 > **状态：已上线** — `public/foliate-js/pdf-scroll.js` 实现了 PDF 连续滚动渲染器。

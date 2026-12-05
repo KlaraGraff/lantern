@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 设置与学习工具第二轮修复方案(Round 2)
 
 > 状态:**已实施**(2026-07-15;图1 根因修复、预览交互、模块开关与自定义草稿守卫均已完成并通过前后端验证)。

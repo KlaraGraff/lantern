@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q261 - Disable Sync Copy-to-Local Progress
 
 > **状态：已上线** — `src-tauri/src/commands/sync.rs` 发出 `sync-disable-progress` 事件，并有 `is_icloud_placeholder`/`icloud_placeholder_for` 处理 iCloud 占位文件下载等待。

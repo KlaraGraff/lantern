@@ -2,7 +2,7 @@
  * Stops WKWebView from zooming the whole app in when a text field takes focus.
  *
  * The reflex fix for this is `maximum-scale=1` in the viewport meta, and
- * [the responsive foundation](../../docs/impls/responsive-foundation.md#what-was-deliberately-not-done)
+ * [the responsive foundation](../../docs/impls/archive/responsive-foundation.md#what-was-deliberately-not-done)
  * rejected it on the grounds that WKWebView honours it and a reading app is the
  * worst possible app to take pinch-zoom away from. That reasoning still holds —
  * what has changed is the measurement. The other half of that note assumed the

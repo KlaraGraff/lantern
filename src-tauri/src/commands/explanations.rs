@@ -4,7 +4,7 @@
 //! streaming — `saved = 0`, a cache row the reader never sees directly.
 //! Re-selecting the same passage replays it for zero API cost. The footer
 //! "save" action flips `saved` to 1; only those rows appear in
-//! `list_explanations`. See `docs/impls/q257-persist-explanations.md`.
+//! `list_explanations`. See `docs/impls/archive/q257-persist-explanations.md`.
 //!
 //! Sibling table to `lookup_history.rs` — same shape, same non-sync
 //! decision (not in `sync::events::EventBody`, see that plan's O-4).

@@ -13,7 +13,7 @@ interface DeleteAllDialogProps {
  * The mockup doesn't render this dialog explicitly, but wiping `user_text`
  * together with every card, event and revision is a heavier, less reversible
  * action than a single card's watermark delete (`profile_delete_all` per
- * docs/impls/user-profile.md §7), so it gets the same confirm-before-destroy
+ * docs/impls/archive/user-profile.md §7), so it gets the same confirm-before-destroy
  * treatment as `DeleteBookDialog` rather than firing on one click.
  */
 export default function DeleteAllDialog({ onCancel, onConfirm }: DeleteAllDialogProps) {

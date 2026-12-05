@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q260 — TOC as Collapsible Left Side Panel
 
 > **状态：已上线** — `src/components/TableOfContents.tsx` 已作为左侧停靠面板集成进 `src/pages/Reader.tsx`；spec 正文自述「Status: Shipped」。

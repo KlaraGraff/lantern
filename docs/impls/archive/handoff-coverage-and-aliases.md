@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 交接：读者相对覆盖率 + 人物别名表可见可改
 
 **状态：** ~~最终版。样张已定稿并经用户确认，实现未开始。~~ **已过期——两块都已实现并合入 `main`，见文末 §6。不要照本文件重做一遍。**

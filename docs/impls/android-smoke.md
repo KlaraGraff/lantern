@@ -37,6 +37,11 @@ Bugs it found on its first runs, fixed in the same PR (#268):
    it first, and with no JS listener it runs WebView history back (a word card open → the shelf).
    The page now listens for its `back-button` event too (`android-shell.ts`).
 
+Found later (2026-12-05, one run in four, on the 4.0.0 batch): the same no-body document reached
+the paginator's `#afterScroll`, whose visible-range walk threw `createTreeWalker … parameter 1 is
+not of type 'Node'` as an unhandled rejection. `#afterScroll` now returns while the section has no
+body. The check records the first stack frames of an unhandled rejection since then.
+
 Also in the run, not the app: every step runs under a time limit, a lost emulator skips the rest,
 the job gates on a status file, and each gallery back press is traced (`keys`, history calls,
 focus) into `smoke.json`.

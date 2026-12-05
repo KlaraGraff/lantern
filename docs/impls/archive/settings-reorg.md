@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 设置信息架构重排(Settings IA Reorg)
 
 - **状态:已上线(Status: shipped)**(已批准 2026-08-07,含细化后的「书库」屏;样张:`settings-reorg-mockup.html`)

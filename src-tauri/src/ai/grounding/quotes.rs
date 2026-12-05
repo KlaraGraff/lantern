@@ -1,5 +1,5 @@
 //! Verbatim quote retrieval — "真句检索", step 3 of the user-profile feature
-//! (design: `docs/impls/user-profile-mockup.html`, Appendix A, row "真句检索
+//! (design: `docs/impls/archive/user-profile-mockup.html`, Appendix A, row "真句检索
 //! （第三步）"). Given a query word plus the reader's current book and
 //! position, this hands back a handful of real sentences — from books the
 //! reader has actually reached — that contain the word or one of its known

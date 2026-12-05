@@ -2708,7 +2708,7 @@ fn jumping_straight_to_the_last_page_does_not_auto_finish() {
 /// (d) Cross-device insufficient coverage: this device only has local dwell
 /// rows for the fraction of the book read here — the rest was read on
 /// another device, whose per-screen history never synced (by design, see
-/// docs/impls/reading-flow-decisions-2026-08-06.md §2.2). Progress itself
+/// docs/impls/archive/reading-flow-decisions-2026-08-06.md §2.2). Progress itself
 /// did sync, so it can legitimately read 97%, but this device's own
 /// coverage falls short and must not be worked around.
 #[test]

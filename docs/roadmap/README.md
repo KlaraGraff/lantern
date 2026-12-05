@@ -21,3 +21,5 @@
 | [Feature linkage analysis](feature-linkage-analysis-2026-08.md) | 2026-08 audit of how features hand off to each other; diagrams in `impls/lantern-feature-flow-map.html` |
 | [Outstanding work audit](outstanding-work-audit-2026-08.md) | 2026-08-06 sweep of every unarchived plan: what is still owed, what needs a decision, what needs hands on a real machine |
 | [Compat audit (archived)](archive/compat-audit-2026-08.md) | Compat-layer removal checklist — executed in full 2026-08-06, six commits, record at the bottom |
+| [AI personalization review](ai-personalization-review-2026-08.md) | 2026-08-07 review of AI personalization and design |
+| [DeepTutor comparison](deeptutor-comparison.md) | What Lantern can learn from DeepTutor |

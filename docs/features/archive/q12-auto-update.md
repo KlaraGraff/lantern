@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Auto-Update — Implementation Plan
 
 > **状态：已上线** — `src-tauri/src/db.rs` 实现了 `schema_version` 表与迁移 runner，`src-tauri/Cargo.toml`/`lib.rs` 接入 `tauri-plugin-updater`。

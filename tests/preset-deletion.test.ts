@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { presetDeleteConfirm } from "../src/components/settings/presetDeletion.ts";
 
-// The four rows of the table in docs/impls/deletable-preset-items.md §3.2.
+// The four rows of the table in docs/impls/archive/deletable-preset-items.md §3.2.
 test("only an emptied list or a lost custom prompt is worth a dialog", () => {
   assert.equal(presetDeleteConfirm("builtin", false, "card", "Collocations"), null);
 

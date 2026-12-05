@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q19 — Reading Status Control
 
 > **状态：已上线** — `src-tauri/src/commands/books/mutate.rs` 有 `update_book_status` 命令，独立于 `save_book_progress`。

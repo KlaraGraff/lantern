@@ -1,6 +1,6 @@
 //! Reading-driven mastery scoring — the arithmetic only.
 //!
-//! Design: `docs/impls/reading-driven-mastery-and-review.md` §2.1–§2.4.
+//! Design: `docs/impls/archive/reading-driven-mastery-and-review.md` §2.1–§2.4.
 //!
 //! The SQLite side lives in [`crate::mastery::store`] (migration 039), which
 //! is what `commands::reading_behavior` calls once a batch of screens has
@@ -50,7 +50,7 @@
 //! - Mastered is the ceiling; further credit changes nothing.
 //!
 //! 4.0 is calibrated against the sentence the word-detail page will show
-//! (`docs/impls/review-entry-mockup.html`): four first-in-chapter exposures
+//! (`docs/impls/archive/review-entry-mockup.html`): four first-in-chapter exposures
 //! across three days are 4 x 1.0 and must land *exactly* on Familiar. Any
 //! other value would make the app's own explanation of itself a lie.
 //!
@@ -176,7 +176,7 @@ const CARD_LOOKUP_WEIGHT: f64 = 1.0;
 /// stopping to read a full explanation.
 ///
 /// The gesture is not the signal, though. See
-/// `docs/impls/dictionary-glance-mastery.md` §1 for what has to be true before
+/// `docs/impls/archive/dictionary-glance-mastery.md` §1 for what has to be true before
 /// a click counts as a glance at all — a single click is also how you reach
 /// "记笔记" and "标记", and those must not read as lookups.
 const GLANCE_WEIGHT: f64 = 0.5;
@@ -223,7 +223,7 @@ pub const GLANCE_ENTRY_THRESHOLD: i64 = 4;
 /// exactly the evidence this feature exists to collect.
 const GLANCE_DEDUPE_WINDOW_MS: i64 = 60_000;
 
-/// `docs/impls/reading-flow-decisions-2026-08-06.md` §2.2's progress floor
+/// `docs/impls/archive/reading-flow-decisions-2026-08-06.md` §2.2's progress floor
 /// for auto-marking a book finished. Not 100: a book's own back matter
 /// (colophon, acknowledgements, ads for other titles) is not a fixed
 /// proportion of the book, so pinning the bar at 100 would leave short books

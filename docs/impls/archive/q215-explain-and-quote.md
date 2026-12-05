@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Impl — 215: Split Ask AI into Explain (inline) and Quote (side panel)
 
 Feature spec: [`docs/features/archive/q215-explain-and-quote.md`](../../features/archive/q215-explain-and-quote.md) · GitHub: [#215](https://github.com/yicheng47/quill/issues/215)

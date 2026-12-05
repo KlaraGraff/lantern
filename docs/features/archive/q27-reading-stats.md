@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q27 — Reading Stats
 
 > **状态：已上线** — `src-tauri/src/commands/reading_stats.rs` + `src-tauri/migrations/033_reading_stats.sql` 实现后端，`src/pages/ReadingStats.tsx` 是对应前端页面。

@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Lantern MCP 接手提示词
 
 > **Archived.** The takeover it asked for was carried out: the product

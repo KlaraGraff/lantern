@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Reader P2–P3 integration ledger
 
 Status: completed integration record for P2.1–P2.5 and P3.1–P3.4.

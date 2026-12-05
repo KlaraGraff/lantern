@@ -1422,7 +1422,7 @@ mod tests {
         assert!(!prompt[1].content.contains("notes"));
     }
 
-    /// docs/impls/reading-flow-decisions-2026-08-06.md §3.4 — "the old one is
+    /// docs/impls/archive/reading-flow-decisions-2026-08-06.md §3.4 — "the old one is
     /// replaced, no version history". `run_book_finished_analysis` always
     /// requests (first session .. now), so a regeneration's `period_end`
     /// differs from the first save's on principle; this is the case the old

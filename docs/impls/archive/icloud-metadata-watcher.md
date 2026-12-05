@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Replacing the `notify` watcher with `NSMetadataQuery`
 
 **Status: shipped** — built as `src-tauri/src/sync/icloud_query.rs`, wired into `watcher.rs`.

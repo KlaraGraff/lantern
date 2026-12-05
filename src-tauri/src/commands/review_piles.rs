@@ -1,4 +1,4 @@
-//! Review entry piles — see docs/impls/reading-driven-mastery-and-review.md
+//! Review entry piles — see docs/impls/archive/reading-driven-mastery-and-review.md
 //! §4.1-4.2. FSRS keeps deciding *when* a word is due underneath, but this
 //! module turns that into a handful of piles the reader can recognise from
 //! their own behaviour, instead of a single algorithmic queue.
@@ -1069,7 +1069,7 @@ mod tests {
         assert_eq!(chapter_pile.word_ids, vec!["w1".to_string()]);
     }
 
-    /// A watchlist word (docs/impls/reading-flow-decisions-2026-08-06.md §1)
+    /// A watchlist word (docs/impls/archive/reading-flow-decisions-2026-08-06.md §1)
     /// looked up at two different positions has exactly the signal pile 1
     /// looks for — and must still be excluded, because it hasn't been saved.
     #[test]

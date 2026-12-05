@@ -17,7 +17,7 @@ Lantern is a local-first AI-powered ebook reader. It reads EPUBs and PDFs, provi
 │  │                                                                       │   │
 │  │  Home ── BookGrid / BookList (cursor-paginated)                       │   │
 │  │  Reader ── Foliate.js (EPUB) / PDF.js (PDF)                           │   │
-│  │  Settings Modal (8 tabs)                                              │   │
+│  │  Settings Modal (7 homes)                                             │   │
 │  │  Popovers: LookupPopover, TranslationPopover, HighlightToolbar       │   │
 │  │  Side panels: AI chat, bookmarks, highlights, vocab                  │   │
 │  └────────────────────────────────┬──────────────────────────────────────┘   │
@@ -79,11 +79,11 @@ Lantern started as a fork of [Quill](https://github.com/yicheng47/quill), and fo
 | AI providers | **reqwest + streaming** | Direct HTTP to OpenAI, Anthropic, Ollama, or any OpenAI-compatible endpoint. Provider-agnostic. |
 | MCP | **`rmcp` crate** | Model Context Protocol server for AI coding assistants. Stdio transport. |
 | i18n | **i18next + react-i18next** | English + 简体中文. All UI strings externalized. |
-| Icons | **lucide-react** | Consistent icon set across all UI surfaces. |
+| Icons | **Phosphor** (`@phosphor-icons/react`), only through `src/components/icons.ts` | One line weight across the app; swapping the set is a one-file change. |
 | Logging | **`tauri-plugin-log`** + panic hook | Rotated file logs (10MB × 3). Panic hook captures backtraces before the logger initializes. |
 | Auto-update | **`tauri-plugin-updater`** | Signed updates from GitHub Releases with minisign verification. |
 
-**Platform targets.** macOS (Apple Silicon) primary. Windows (x64, NSIS installer) secondary. Intel macOS is not a distributed target. iCloud sync is macOS-only; on other platforms the app works fully but without cross-device sync.
+**Platform targets.** macOS (Apple Silicon) and Windows (x64, NSIS installer) on the desktop; iPhone through TestFlight; Android as an APK attached to every release. Intel macOS is not a distributed target. Sync runs over iCloud Drive on Apple devices and over a WebDAV cloud drive everywhere (§5.9); an Apple device with both switched on relays between the two.
 
 ## 3. Domain model
 
@@ -333,7 +333,7 @@ The confirm dialog measures that on a scratch copy of this device's synced table
 
 ### 5.9 Cloud-drive transport (WebDAV)
 
-For devices without iCloud (Windows, Android), `sync::remote` moves the sync folder's files to and from a WebDAV drive (坚果云 or another server) under a fixed `Lantern/` folder. `data_dir` is then an ordinary local folder with the iCloud layout, so the engine above is unchanged; the transport moves bytes, never parses a log, and applies the same read caps before fetching. Ownership is by file name: own files go up only and stop on a remote change made by another install, other devices' files come down only, shared content is compared three ways against a last-synced record kept in the local app folder. A file missing on one side is never taken for a deletion: remote deletions come only from an explicit queue (with a confirmation brake) and from "remove device", local ones only from the engine's tombstones. Uploads are atomic (temporary name, then `MOVE`), downloads land by rename and resume with `Range`. Details and the pacing constants: [`docs/impls/webdav-transport.md`](../impls/webdav-transport.md). Not yet started by the app (sign-in and wiring come with the settings screen).
+For devices without iCloud (Windows, Android), `sync::remote` moves the sync folder's files to and from a WebDAV drive (坚果云 or another server) under a fixed `Lantern/` folder. `data_dir` is then an ordinary local folder with the iCloud layout, so the engine above is unchanged; the transport moves bytes, never parses a log, and applies the same read caps before fetching. Ownership is by file name: own files go up only and stop on a remote change made by another install, other devices' files come down only, shared content is compared three ways against a last-synced record kept in the local app folder. A file missing on one side is never taken for a deletion: remote deletions come only from an explicit queue (with a confirmation brake) and from "remove device", local ones only from the engine's tombstones. Uploads are atomic (temporary name, then `MOVE`), downloads land by rename and resume with `Range`. Details and the pacing constants: [`docs/impls/webdav-transport.md`](../impls/webdav-transport.md). The app starts it from Settings → 书库与同步: sign-in in [`docs/impls/webdav-settings.md`](../impls/webdav-settings.md), the per-device iCloud / cloud-drive switches and the relay in [`docs/impls/sync-channel-switches.md`](../impls/sync-channel-switches.md), the phone side in [`docs/impls/android-cloud-sync.md`](../impls/android-cloud-sync.md).
 
 ## 6. Boot sequence
 
@@ -511,20 +511,20 @@ Debug builds use `com.klaragraff.lantern-dev` as the runtime bundle identifier f
 | Package | Purpose |
 |---|---|
 | `react` 19 / `react-dom` | UI framework |
-| `react-router-dom` 7 | Client-side routing (Home ↔ Reader) |
+| `react-router` 8 | Client-side routing (Home ↔ Reader) |
 | `tailwindcss` 4 | Utility CSS |
 | `@tauri-apps/api` 2 + plugins | Tauri IPC, dialog, fs, updater, process, opener |
 | `i18next` + `react-i18next` | Internationalization (en, zh) |
-| `lucide-react` | Icon library |
+| `@phosphor-icons/react` | Icon set, imported only through `src/components/icons.ts` |
 | `react-markdown` | Markdown rendering in AI chat responses |
 | `vite` 7 | Build tool + dev server |
 | `typescript` 5.8 | Type safety |
 
-### Submodules
+### Vendored code
 
-| Submodule | Path | Purpose |
+| Vendored copy | Path | Purpose |
 |---|---|---|
-| `foliate-js` | `public/foliate-js/` | EPUB rendering engine |
+| `foliate-js` | `public/foliate-js/` | EPUB rendering engine, edited in place (`LANTERN.md` records how it differs from upstream) |
 
 ## 12. Performance architecture
 

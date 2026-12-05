@@ -37,7 +37,7 @@ function countClass(length: number, softLimit: number, hardLimit: number) {
  * only the copy and the bound command differ. Every rewrite call (initial
  * and re-run with direction) runs from `originalText` fresh; nothing ever
  * layers on top of a previous rewritten draft, per
- * docs/impls/user-profile-mockup.html state ④'s "每次从原文重来" note —
+ * docs/impls/archive/user-profile-mockup.html state ④'s "每次从原文重来" note —
  * repeated rounds would otherwise drift the text unrecognizably. Neither
  * pane writes anywhere until "使用这一版" is pressed.
  */

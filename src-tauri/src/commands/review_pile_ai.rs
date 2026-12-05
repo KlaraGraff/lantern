@@ -1,6 +1,6 @@
 //! AI curation layer on top of the rule-computed review piles in
-//! `commands::review_piles` — see docs/impls/reading-flow-decisions-2026-08-06.md
-//! §6 and docs/impls/reading-driven-mastery-and-review.md §10 (registered as
+//! `commands::review_piles` — see docs/impls/archive/reading-flow-decisions-2026-08-06.md
+//! §6 and docs/impls/archive/reading-driven-mastery-and-review.md §10 (registered as
 //! "复习堆的整理" there, run at most once a day, sending only words and their
 //! provenance, never book text).
 //!

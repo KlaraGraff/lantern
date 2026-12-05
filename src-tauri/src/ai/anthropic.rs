@@ -50,7 +50,7 @@ fn request_body(
     max_tokens: Option<u32>,
     effort: Option<&str>,
     // Explicit per-call cache request (quiz generation's two-phase pipeline —
-    // see docs/impls/cijuan-merge.md §二.6 — and any other multi-turn caller
+    // see docs/impls/archive/cijuan-merge.md §二.6 — and any other multi-turn caller
     // that wants its earlier turns read from cache): marks the last message
     // with `cache_control`, and rides along on the system prompt too when
     // there is one, even if it is below the size-based auto-cache threshold

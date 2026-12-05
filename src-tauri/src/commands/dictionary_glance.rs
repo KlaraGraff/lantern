@@ -6,7 +6,7 @@
 //! a definition was actually *read* is a different question, decided by the
 //! menu long after the lookup returned, and it gets its own call.
 //!
-//! See `docs/impls/dictionary-glance-mastery.md`.
+//! See `docs/impls/archive/dictionary-glance-mastery.md`.
 
 use serde::Deserialize;
 use tauri::State;

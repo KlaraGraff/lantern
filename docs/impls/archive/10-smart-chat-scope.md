@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Impl — Smart Chat Scope (#10)
 
 Feature spec: [10-smart-chat-scope.md](../../features/archive/10-smart-chat-scope.md)

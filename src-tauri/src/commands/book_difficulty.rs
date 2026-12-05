@@ -1,7 +1,7 @@
 //! Local book-difficulty preview: how much of this book's running text is
 //! vocabulary the reader is unlikely to know.
 //!
-//! Design: `docs/impls/book-difficulty.md`. The answer is a distribution, not
+//! Design: `docs/impls/archive/book-difficulty.md`. The answer is a distribution, not
 //! a grade — every word of the book's text is mapped onto the five frequency
 //! bands in [`crate::word_frequency`] plus a sixth "not in the table" bucket,
 //! and that distribution is the conclusion. A CEFR-style label would be a

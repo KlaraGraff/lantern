@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Reader P2.1–P2.5 / P3.1–P3.4 独立复核报告
 
 日期：2026-08-04。性质：只读复核（read-only re-verification）。复核阶段未修改任何代码、未 `git add`、未 commit、未 push、未发布；工作区中他人留下的未跟踪文件全部原样保留。

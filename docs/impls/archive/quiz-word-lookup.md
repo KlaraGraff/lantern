@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 词卷评卷页 · 复用正文查词交互
 
 > 样张：`quiz-word-lookup-mockup.html`（状态 A–D），已拍板：查询界面直接复用阅读界面的那套。

@@ -24,3 +24,5 @@ This directory contains implementation guides for the Lantern ebook reader. Comp
 - [Self-hosted Mac runner](mac-runner.md) — maple's Mac runs the macOS checks; how it stays private
 - [Security notes — local credentials](security.md)
 - [Product screenshots — shot list and brief](screenshots.md)
+- [Checks — what each one holds and how to satisfy it](checks.md)
+- [How the reader's side panel width was chosen](side-panel-width.md) — read before changing the three constants in `useSidePanelResize.ts`

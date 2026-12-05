@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 实施计划：个性化英语学习阅读器
 
 关联：[总执行方针](../../roadmap/personalized-english-reader-master-plan.md)

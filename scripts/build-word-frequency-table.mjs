@@ -18,7 +18,7 @@
  * the caps raised and everything else left as upstream wrote it. The recipe,
  * and the control run proving our output reproduces upstream's published list
  * exactly at upstream's caps, are in
- * docs/impls/word-frequency-data-sources.md.
+ * docs/impls/archive/word-frequency-data-sources.md.
  *
  * What this script deliberately does NOT do: fix upstream's tokenizer. Words
  * the corpus split apart ("cannot" -> "can" + "not") land here with a rank
@@ -56,7 +56,7 @@ const source = process.argv[2];
 if (!source) {
   throw new Error(
     "usage: build-word-frequency-table.mjs <1grams_english-fiction.csv>\n" +
-      "see docs/impls/word-frequency-data-sources.md for how to produce it",
+      "see docs/impls/archive/word-frequency-data-sources.md for how to produce it",
   );
 }
 

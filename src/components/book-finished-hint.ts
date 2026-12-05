@@ -1,5 +1,5 @@
 /**
- * The fallback for §2.2's auto-finish gate (docs/impls/reading-flow-decisions-2026-08-06.md).
+ * The fallback for §2.2's auto-finish gate (docs/impls/archive/reading-flow-decisions-2026-08-06.md).
  * When progress and coverage don't both clear the bar, the book is never
  * auto-marked finished and there is no popup either — "宁可漏标，不可错标" — this
  * one restrained line is the only thing that happens instead: "Read to here?

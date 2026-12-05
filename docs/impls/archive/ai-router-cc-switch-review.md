@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # router.rs 对标 cc-switch 调研报告
 
 > 调研日期：2026-08-04；实施日期：2026-08-05

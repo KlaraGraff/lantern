@@ -72,7 +72,7 @@ impl SyncState {
 }
 
 /// Wire shape for the settings UI. Matches the JSON described in
-/// `docs/impls/sync/31-sync.md` Step 9. Camel-cased on the frontend
+/// `docs/impls/archive/sync/q31-sync.md` Step 9. Camel-cased on the frontend
 /// via serde's default snake_case → the React component reads
 /// `device_uuid`, `last_seen`, etc. directly.
 #[derive(Debug, Serialize)]

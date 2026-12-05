@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q20 — Multi-Window Reader & Enhanced Reader Chrome
 
 > **状态：已上线** — `src/utils/openReaderWindow.ts` 为每本书创建独立 `WebviewWindow`（`reader-${bookId}` 标签），并通过 `WebviewWindow.getByLabel` 防止重复开窗。

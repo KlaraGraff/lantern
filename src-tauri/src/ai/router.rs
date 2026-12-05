@@ -1755,7 +1755,7 @@ async fn stream_once<R: Runtime>(
     effort: Option<&str>,
     // Anthropic-only: mark the system prompt and the last message with
     // `cache_control` so a multi-turn caller (quiz generation's two-phase
-    // pipeline, see docs/impls/cijuan-merge.md §二.6) reads its earlier turns
+    // pipeline, see docs/impls/archive/cijuan-merge.md §二.6) reads its earlier turns
     // from Anthropic's prompt cache instead of paying for them again. Every
     // other provider ignores it — DeepSeek and friends cache automatically.
     cache_last_message: bool,

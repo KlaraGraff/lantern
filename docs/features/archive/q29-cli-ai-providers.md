@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q29 — CLI AI Providers (Claude Code & Codex)
 
 > **状态：继承自上游，未实现** — `src-tauri/src/ai/router.rs` 的 provider 分支只有 `openai`/`anthropic`/`ollama`/`lmstudio`/`custom`/`deepseek`，没有 `claude_cli`/`codex_cli`；仓库里也没有 spec 要求的 `ai/cli.rs` 子进程模块。

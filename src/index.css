@@ -10,7 +10,7 @@
  * than which media feature it consults. There is deliberately no complement:
  * `hover:` is already gated behind `(hover: hover)` by Tailwind 4, and
  * `pointer-fine:` ships for the rare case that needs it explicitly.
- * `docs/impls/responsive-foundation.md` has the full vocabulary.
+ * `docs/impls/archive/responsive-foundation.md` has the full vocabulary.
  */
 @custom-variant touch (@media (pointer: coarse));
 
@@ -1594,7 +1594,7 @@ html[data-reader-page-animation="vertical"][data-reader-page-direction="previous
  * Tailwind drops theme variables no utility references, and the only things
  * that read these are the classes below, which its scanner never sees.
  *
- * `docs/impls/motion-system.md` has the survey this came out of, including
+ * `docs/impls/archive/motion-system.md` has the survey this came out of, including
  * why no animation library is involved.
  * ══════════════════════════════════════════════════════════════════════ */
 :root {

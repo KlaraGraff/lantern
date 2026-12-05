@@ -77,7 +77,7 @@ export interface MasteryPanelProps {
 
 /**
  * Tier, whether the app decided it, the one sentence saying why, a way to
- * overrule it, and the timeline behind it. See docs/impls/review-entry-mockup.html §5.
+ * overrule it, and the timeline behind it. See docs/impls/archive/review-entry-mockup.html §5.
  *
  * The sentence is the point of this panel, not the timeline: it turns "decided
  * automatically" from a black box into a claim the reader can argue with. So

@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 词卷并入单词复习板块 — 实现计划
 
 > 状态：方案已拍板（2026-08-12）：A=复习板块入口+做题全屏；B=**双向联动**（联动规则见 §二.5）；

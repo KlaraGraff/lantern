@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # MCP: context equity
 
 > **状态：已上线** — `src-tauri/src/mcp/tools/*.rs` 实现了 spec 列出的全部 12 个读工具（`query_books`、`query_collections` 等）及 `open_in_reader`，写工具受 `mcp_write_enabled` 开关门控（`src-tauri/src/mcp/state.rs`、`server.rs`）。

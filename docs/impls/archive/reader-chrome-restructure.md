@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 手机端阅读器 chrome 重构（样张 E 落地）
 
 **状态：已上线（Status: shipped）**

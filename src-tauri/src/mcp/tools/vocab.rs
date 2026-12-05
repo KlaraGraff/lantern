@@ -31,7 +31,7 @@ impl LanternMcpHandler {
         let mut words = match (book_id.as_deref(), due_only.unwrap_or(false)) {
             // All three helpers exclude the observation zone
             // (`list_status = 'watchlist'`, see
-            // docs/impls/reading-flow-decisions-2026-08-06.md §1.3/§5.3) on
+            // docs/impls/archive/reading-flow-decisions-2026-08-06.md §1.3/§5.3) on
             // their own, which is what this surface needs: an AI client speaks
             // for the reader here. The `retain` below is the belt to that
             // braces — it also covers the `due_only` branch's own filtering.
@@ -71,7 +71,7 @@ mod tests {
 
     /// One book, one confirmed word, one word still sitting in the
     /// observation zone (`list_status = 'watchlist'`) — see migration 044
-    /// and docs/impls/reading-flow-decisions-2026-08-06.md §1.3/§5.3.
+    /// and docs/impls/archive/reading-flow-decisions-2026-08-06.md §1.3/§5.3.
     fn seed_db() -> (tempfile::TempDir, Db) {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::init(dir.path()).unwrap();

@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 真句锚定 — 让 EPUB 也能跳到那一句
 
 **状态：已上线（Status: shipped）**

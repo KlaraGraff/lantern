@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q31 — Sync
 
 > **状态：已上线** — `src-tauri/src/sync/{device,log,peers,replay,writer}.rs` 实现了按设备的 append-only 事件日志（`logs/<uuid>.jsonl`、`device.json`），与本 spec 设计一致。

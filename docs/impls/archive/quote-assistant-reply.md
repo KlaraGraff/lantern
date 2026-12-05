@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Quote an assistant reply in the chat composer
 
 The composer can already pin a quote from the book — the reader's "Quote" action, or a

@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q23 — Standalone Chat View
 
 > **状态：已上线** — `src/components/ChatDetailView.tsx` 实现主窗口内的完整会话详情视图。

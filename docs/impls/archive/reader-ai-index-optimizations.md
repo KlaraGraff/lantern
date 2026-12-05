@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 阅读器 / AI 助手 / 索引优化 — 实施指导
 
 本文档是 8 项优化的完整实施指导,面向执行者(人或 AI),不依赖原始对话上下文。

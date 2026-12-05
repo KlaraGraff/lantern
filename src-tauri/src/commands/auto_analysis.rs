@@ -101,12 +101,12 @@ pub struct AutoAnalysisJob {
 /// exists (`commands::reading_stats`) and has shipped enabled since before
 /// this registry could express anything else. `review_pile_curation`
 /// (`commands::review_pile_ai`) is the first job that ships *off*: see its
-/// module doc and docs/impls/reading-flow-decisions-2026-08-06.md §6 — its
+/// module doc and docs/impls/archive/reading-flow-decisions-2026-08-06.md §6 — its
 /// value, not just its cost, is still unproven, so the default cannot be
 /// "on" the way every job before it was. `followup_difficulty`
 /// (`commands::followup_difficulty`) ships *on*, the same as `reading_review`
 /// — see its module doc and
-/// docs/impls/reading-driven-mastery-and-review.md §5.5 — because unlike
+/// docs/impls/archive/reading-driven-mastery-and-review.md §5.5 — because unlike
 /// `review_pile_curation` it produces no reader-facing output to judge yet;
 /// it only accumulates data for statistics this registry does not gate.
 /// `grounding_context` (`ai::grounding::context`) is the first `Feature`-layer
@@ -776,7 +776,7 @@ mod tests {
 
     /// `review_pile_curation` is the one job in `JOBS` whose
     /// `default_enabled` is `false` — see its module doc and
-    /// docs/impls/reading-flow-decisions-2026-08-06.md §6. A reader who has
+    /// docs/impls/archive/reading-flow-decisions-2026-08-06.md §6. A reader who has
     /// never touched its switch must get "off", not the "on" every job
     /// before it shipped with.
     #[test]

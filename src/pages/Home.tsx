@@ -132,7 +132,7 @@ export default function Home() {
   const location = useLocation();
   const navigate = useNavigate();
   const [activeFilter, setActiveFilter] = useState(readStoredFilter);
-  // The former `复习`/review sidebar row is gone (docs/impls/home-ia-consolidation.md
+  // The former `复习`/review sidebar row is gone (docs/impls/archive/home-ia-consolidation.md
   // step 1); its only remaining entry points are programmatic — the reader's
   // "review these" hand-off and the reading-stats page's review CTA. Both used
   // to set `activeFilter` to a dedicated "review" id; now they land on the
@@ -743,7 +743,7 @@ export default function Home() {
         <DictionaryContent initialView={vocabInitialView} focusWord={vocabFocusWord} />
       ) : workspace === "qa" ? (
         // "问答" — one time-ordered list holding what used to be two pages,
-        // 对话 and 解释 (docs/impls/home-ia-consolidation.md steps 1 and 7).
+        // 对话 and 解释 (docs/impls/archive/home-ia-consolidation.md steps 1 and 7).
         // Rows dispatch on kind; there is no filter to pick between them.
         <QaContent />
       ) : workspace === "notes" ? (

@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 词卷渐进发卷（Progressive Paper Delivery）
 
 > 前置：按篇流水线重构已落地（e2f5ce7，`docs/impls/` 相关说明见 `src/quiz/generate.ts` 顶注）。

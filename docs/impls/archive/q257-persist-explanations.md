@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q257 — Explain 结果持久化
 
 Status: 全部上线。Phase 1（后端）先行；样张三轮修订获批后，Phase 2（弹层缓存/保存）+ Phase 3（解释列表页）以 7f2bd06 上线（2026-08-07）。

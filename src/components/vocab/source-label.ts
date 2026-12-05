@@ -6,7 +6,7 @@
  * 能力。这里把判定与文案集中一处，免得每个生词本界面各写一遍
  * `book_title || 未知书籍`，把词卷的词印成「未知书籍」。
  *
- * 见 `docs/impls/quiz-word-lookup.md` §五。
+ * 见 `docs/impls/archive/quiz-word-lookup.md` §五。
  */
 
 /** 按书分组的视图里，无书行归的那一组。真书的 id 是 UUID，撞不上。 */

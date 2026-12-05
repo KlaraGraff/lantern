@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 阅读器 P1 后台验收记录
 
 日期：2026-08-04。执行方式：仅 headless Chromium、源代码单测和静态检查；没有启动、聚焦或操作 Tauri/浏览器前台窗口。

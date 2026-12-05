@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # P2–P3.4 后台视觉验收记录
 
 日期：2026-08-04。执行约束：不启动 Tauri GUI、不聚焦或控制用户前台窗口；仅使用无头渲染和已有已确认样张。
