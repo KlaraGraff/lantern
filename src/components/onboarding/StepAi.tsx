@@ -128,7 +128,7 @@ export default function StepAi({ bookTitle, onComplete, onSkip }: StepAiProps) {
         {bookTitle ? t("onboarding.step3.why", { title: bookTitle }) : t("onboarding.step3.whyFallback")}
       </p>
 
-      <div className="mt-5 rounded-lg border border-accent/30 bg-accent-bg p-3.5">
+      <div className="mt-5 rounded-card border border-border p-3.5">
         <div className="flex items-center justify-between gap-2">
           <p className="text-body font-semibold text-accent-text">{t(DEEPSEEK.nameKey)}</p>
           <span className="rounded bg-accent px-1.5 py-0.5 text-micro font-medium text-on-accent">
@@ -160,8 +160,9 @@ export default function StepAi({ bookTitle, onComplete, onSkip }: StepAiProps) {
             }}
             placeholder={t("onboarding.step3.keyPlaceholder")}
           />
+          {/* Secondary: the footer's finish button is the step's one amber button (R1). */}
           <Button
-            variant="primary"
+            variant="secondary"
             size="md"
             disabled={!apiKey.trim() || testState === "testing"}
             onClick={() => void runTest()}

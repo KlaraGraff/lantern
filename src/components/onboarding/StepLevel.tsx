@@ -171,10 +171,10 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
               setConversionResult(null);
               setTouched(true);
             }}
-            className={`h-11 rounded-md border text-body font-semibold transition-colors ${
+            className={`h-11 rounded-item text-body font-semibold transition-colors ${
               level === option
-                ? "border-accent bg-accent-bg text-accent-text"
-                : "border-border bg-bg-surface text-text-secondary hover:border-accent"
+                ? "bg-accent-bg text-accent-text"
+                : "bg-bg-input text-text-secondary hover:text-text-primary"
             }`}
           >
             {option}
@@ -224,7 +224,7 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
                 placeholder={`${examScoreRule.min}–${examScoreRule.max}`}
               />
               <Button
-                variant="primary"
+                variant="secondary"
                 size="md"
                 disabled={converting || score.trim() === ""}
                 onClick={() => void convert()}
@@ -257,12 +257,13 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
             return (
               <div
                 key={mode}
-                className={`overflow-hidden rounded-md border bg-bg-surface ${
-                  selected ? "border-accent" : "border-border"
+                className={`overflow-hidden rounded-item transition-colors ${
+                  selected ? "bg-accent-bg" : "hover:bg-bg-input"
                 }`}
               >
                 <button
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => {
                     setPickedMode(mode);
                     setTouched(true);
@@ -270,17 +271,16 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
                   className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left"
                 >
                   <span
-                    className={`relative size-[15px] flex-none rounded-full border-[1.5px] ${
-                      selected ? "border-accent" : "border-border"
+                    aria-hidden="true"
+                    className={`flex size-[15px] flex-none items-center justify-center rounded-full ${
+                      selected ? "bg-accent" : "border-[1.5px] border-border"
                     }`}
                   >
-                    {selected && (
-                      <span className="absolute inset-[3px] rounded-full bg-accent" />
-                    )}
+                    {selected && <span className="size-1.5 rounded-full bg-on-accent" />}
                   </span>
                   <span className="text-body font-semibold text-text-primary">{t(MODE_NAME_KEY[mode])}</span>
                   {mode === recommendedMode && (
-                    <span className="rounded bg-accent-bg px-1.5 py-0.5 text-caption font-medium text-accent-text">
+                    <span className={`rounded-sm px-1.5 py-0.5 text-caption font-medium text-accent-text ${selected ? "bg-bg-surface" : "bg-accent-bg"}`}>
                       {t("onboarding.step1.recommendedTag")}
                     </span>
                   )}
@@ -288,7 +288,7 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
                 </button>
 
                 {selected && (
-                  <div className="border-t border-dashed border-border bg-bg-muted px-3 py-2.5 pl-[37px]">
+                  <div className="mb-3 ml-9 mr-3 rounded-item bg-bg-surface px-3 py-2.5">
                     <p className="mb-1.5 flex items-center gap-1 text-caption text-text-muted">
                       {mode === "english_by_level"
                         ? t("onboarding.step1.sampleLabelLeveled", { level })
@@ -296,6 +296,7 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
                     </p>
                     <p className="mb-1.5 text-caption italic text-text-muted">
                       {t("onboarding.step1.sampleBefore")}
+                      {/* selection-exempt: the sample word's underline, as the book draws it, not a selection */}
                       <b className="border-b-[1.5px] border-accent font-normal not-italic text-text-secondary">
                         {t("onboarding.step1.sampleWord")}
                       </b>
