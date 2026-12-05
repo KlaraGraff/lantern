@@ -83,7 +83,7 @@ sleep 2
 pressed=""
 for i in $(seq 1 10); do
   dump || { sleep 2; continue; }
-  if tap_label "Import Book|Import more books|导入书籍|导入更多书籍"; then pressed=1; break; fi
+  if tap_label "Add a book|添一本书|Import Book|Import more books|导入书籍|导入更多书籍"; then pressed=1; break; fi
   # The import tile may be below the fold behind other books.
   adb shell -n input swipe 540 1800 540 700 300
   sleep 2
