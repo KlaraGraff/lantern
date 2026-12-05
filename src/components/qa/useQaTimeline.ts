@@ -43,7 +43,9 @@ export function useQaTimeline(search: string, bookId: string) {
   } = useExplanations();
 
   const filteredChats = useMemo(() => {
-    let result = chats;
+    // A discussion that was opened and never spoken in is not a discussion
+    // yet: listing it only showed an empty row ("no messages · unknown book").
+    let result = chats.filter((c) => (c.message_count ?? 0) > 0 || Boolean(c.last_message));
     const q = search.trim().toLowerCase();
     // Title and last message are everything a `ChatSummary` carries of what
     // was said; the rest of the thread isn't in memory and fetching every

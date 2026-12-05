@@ -17,8 +17,8 @@ await i18n.init({
 // Issue #17: a single form read "1 books", "1 notes", "1 sessions".
 test("English counts read as singular at one and plural otherwise", () => {
   const en1 = (key: string, count: number) => i18n.t(key, { lng: "en", count });
-  assert.equal(en1("import.batchFailedCount", 1), "1 book failed to import");
-  assert.equal(en1("import.batchFailedCount", 3), "3 books failed to import");
+  assert.equal(en1("import.batchFailedCount", 1), "1 book couldn't be added");
+  assert.equal(en1("import.batchFailedCount", 3), "3 books couldn't be added");
   assert.equal(en1("readingStats.sessionCount", 1), "1 session");
   assert.equal(en1("readingStats.sessionCount", 0), "0 sessions");
   assert.equal(en1("mcpApproval.remaining", 2), "2 more requests waiting");

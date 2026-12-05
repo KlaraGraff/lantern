@@ -142,7 +142,7 @@ try {
       ["01-library", "Go to Home"],
       ["02-vocab", "Go to Vocabulary"],
       ["03-notes", "Go to Notes"],
-      ["04-qa", "Go to Ask AI"],
+      ["04-qa", "Go to Discuss"],
       ["05-stats", "Go to Reading history"],
     ]) {
       try {
