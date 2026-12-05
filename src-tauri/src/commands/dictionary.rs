@@ -44,12 +44,22 @@ const NAME_POS_MARKER: &str = "名";
 const FALLBACK_SUMMARY_CHARS: usize = 53;
 
 pub(crate) const ERR_NOT_FOUND: &str = "DICTIONARY_NOT_FOUND";
+/// No reply from Youdao at all: no connection, a failed DNS lookup, a refused
+/// or timed-out request. Only this one can mean the reader is offline, and
+/// even then the card asks the webview whether the device has a network
+/// before it says so.
 pub(crate) const ERR_UNAVAILABLE: &str = "DICTIONARY_UNAVAILABLE";
+/// Youdao replied, but with an error status or a body that does not parse —
+/// a rate limit, an outage, a changed endpoint. The connection itself is
+/// fine, and the card must not tell the reader otherwise.
+const ERR_SERVICE: &str = "DICTIONARY_SERVICE_ERROR";
 const ERR_QUERY_INVALID: &str = "DICTIONARY_QUERY_INVALID";
 /// Youdao could not be reached, no local dictionary had the word, and the
-/// offline dictionary is neither installed nor queued — the one failure the
-/// card answers with an offer to download it.
+/// offline dictionary is neither installed nor queued — the failure the card
+/// answers with an offer to download it.
 const ERR_OFFLINE_MISSING: &str = "DICTIONARY_OFFLINE_MISSING";
+/// The same offer after Youdao replied with an error rather than not at all.
+const ERR_SERVICE_OFFLINE_MISSING: &str = "DICTIONARY_SERVICE_ERROR_OFFLINE_MISSING";
 
 #[derive(Deserialize)]
 struct SuggestResponse {
@@ -133,23 +143,55 @@ pub(crate) fn first_sense(explain: &str) -> String {
     String::new()
 }
 
-async fn fetch_explain(query: &str) -> AppResult<String> {
-    let response = crate::ai::http_client()
-        .get(SUGGEST_ENDPOINT)
-        .query(&[("q", query), ("num", "1"), ("doctype", "json")])
+/// Why Youdao gave no usable answer. The card words the two differently: a
+/// request that never got a reply may be the reader's own connection, one
+/// that got an error back cannot be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OnlineFailure {
+    /// No reply, or a reply cut off part-way.
+    Unreachable,
+    /// Youdao replied with an error status or a body that does not parse.
+    Service,
+}
+
+impl OnlineFailure {
+    fn code(self) -> &'static str {
+        match self {
+            Self::Unreachable => ERR_UNAVAILABLE,
+            Self::Service => ERR_SERVICE,
+        }
+    }
+}
+
+/// One request to Youdao, its failure sorted by whose it is: no reply, or a
+/// body that stops arriving, is the connection's; an error status or a body
+/// that is not the JSON expected is Youdao's.
+async fn get_reply<T: serde::de::DeserializeOwned>(
+    request: reqwest::RequestBuilder,
+) -> Result<T, OnlineFailure> {
+    let response = request
         .timeout(REQUEST_TIMEOUT)
         .send()
         .await
-        .map_err(|_| AppError::Other(ERR_UNAVAILABLE.to_string()))?;
-
+        .map_err(|_| OnlineFailure::Unreachable)?;
     if !response.status().is_success() {
-        return Err(AppError::Other(ERR_UNAVAILABLE.to_string()));
+        return Err(OnlineFailure::Service);
     }
-
-    let parsed: SuggestResponse = response
-        .json()
+    let body = response
+        .bytes()
         .await
-        .map_err(|_| AppError::Other(ERR_UNAVAILABLE.to_string()))?;
+        .map_err(|_| OnlineFailure::Unreachable)?;
+    serde_json::from_slice(&body).map_err(|_| OnlineFailure::Service)
+}
+
+async fn fetch_explain(query: &str) -> AppResult<String> {
+    let parsed: SuggestResponse = get_reply(
+        crate::ai::http_client()
+            .get(SUGGEST_ENDPOINT)
+            .query(&[("q", query), ("num", "1"), ("doctype", "json")]),
+    )
+    .await
+    .map_err(|failure| AppError::Other(failure.code().to_string()))?;
     if parsed.result.code != 200 {
         return Err(AppError::Other(ERR_NOT_FOUND.to_string()));
     }
@@ -520,30 +562,20 @@ fn build_entry(query: &str, parsed: JsonApiResponse) -> Option<DictionaryEntry> 
     None
 }
 
-/// The real network call. `Err(())` covers timeout, non-200, and parse
-/// failure alike — all three mean the same thing to the caller: fall back to
-/// `suggest`. `Ok(None)` is different: a clean response that genuinely has
-/// neither `ec` nor `ce`, i.e. the word was looked up and not found.
-async fn jsonapi_lookup(query: &str) -> Result<Option<DictionaryEntry>, ()> {
-    let response = crate::ai::http_client()
-        .get(JSONAPI_ENDPOINT)
-        .query(&[
-            ("q", query),
-            // Scopes the response to just these two dictionaries. Without it
-            // the endpoint returns every dictionary it has (~115KB, ~2.7s);
-            // with it, ~1.4KB and ~0.8s for the same query.
-            ("dicts", r#"{"count":99,"dicts":[["ec","ce"]]}"#),
-        ])
-        .timeout(REQUEST_TIMEOUT)
-        .send()
-        .await
-        .map_err(|_| ())?;
-
-    if !response.status().is_success() {
-        return Err(());
-    }
-
-    let parsed: JsonApiResponse = response.json().await.map_err(|_| ())?;
+/// The real network call. Any `Err` — timeout, non-200, parse failure — means
+/// the same thing to the caller: fall back to `suggest`; which one it was only
+/// matters if `suggest` fails too. `Ok(None)` is different: a clean response
+/// that genuinely has neither `ec` nor `ce`, i.e. the word was looked up and
+/// not found.
+async fn jsonapi_lookup(query: &str) -> Result<Option<DictionaryEntry>, OnlineFailure> {
+    let parsed: JsonApiResponse = get_reply(crate::ai::http_client().get(JSONAPI_ENDPOINT).query(&[
+        ("q", query),
+        // Scopes the response to just these two dictionaries. Without it
+        // the endpoint returns every dictionary it has (~115KB, ~2.7s);
+        // with it, ~1.4KB and ~0.8s for the same query.
+        ("dicts", r#"{"count":99,"dicts":[["ec","ce"]]}"#),
+    ]))
+    .await?;
     Ok(build_entry(query, parsed))
 }
 
@@ -569,20 +601,29 @@ fn fallback_entry(query: &str, explain: &str) -> DictionaryEntry {
 /// - `Ok(Some(entry))` — jsonapi succeeded, used as-is.
 /// - `Ok(None)` — jsonapi genuinely found nothing; this is final, no
 ///   fallback attempt (a real not-found is not what the fallback is for).
-/// - `Err(())` — jsonapi timed out, errored, or failed to parse; `fallback`
-///   (already awaited by the caller) decides the outcome.
+/// - `Err(_)` — jsonapi timed out, errored, or failed to parse; `fallback`
+///   (already awaited by the caller) decides the outcome. If neither got a
+///   usable answer but either got a reply, the connection works, so the
+///   failure is Youdao's.
 fn merge_lookup_outcome(
-    jsonapi_outcome: Result<Option<DictionaryEntry>, ()>,
+    jsonapi_outcome: Result<Option<DictionaryEntry>, OnlineFailure>,
     query: &str,
     fallback: Option<Result<String, AppError>>,
 ) -> Result<DictionaryEntry, String> {
     match jsonapi_outcome {
         Ok(Some(entry)) => Ok(entry),
         Ok(None) => Err(ERR_NOT_FOUND.to_string()),
-        Err(()) => match fallback {
+        Err(failure) => match fallback {
             Some(Ok(explain)) => Ok(fallback_entry(query, &explain)),
-            Some(Err(error)) => Err(error.to_string()),
-            None => Err(ERR_UNAVAILABLE.to_string()),
+            Some(Err(error)) => {
+                let code = error.to_string();
+                if code == ERR_UNAVAILABLE && failure == OnlineFailure::Service {
+                    Err(ERR_SERVICE.to_string())
+                } else {
+                    Err(code)
+                }
+            }
+            None => Err(failure.code().to_string()),
         },
     }
 }
@@ -618,10 +659,10 @@ async fn online_lookup(query: &str) -> Result<DictionaryEntry, String> {
 /// the local one combine, testable without a network or a dictionary file.
 ///
 /// The online answer wins unless it failed, in which case a local hit answers
-/// instead. A failure that only means "no network" becomes
-/// `ERR_OFFLINE_MISSING` when nothing offline could ever have answered — that
-/// is what lets the card offer the download instead of saying the word does
-/// not exist.
+/// instead. A failure to reach Youdao, or an error from it, becomes one of the
+/// `*_OFFLINE_MISSING` codes when nothing offline could ever have answered —
+/// that is what lets the card offer the download instead of saying the word
+/// does not exist.
 fn combine_with_local(
     online: Result<DictionaryEntry, String>,
     local: Option<DictionaryEntry>,
@@ -633,14 +674,21 @@ fn combine_with_local(
         (Err(code), None) if code == ERR_UNAVAILABLE && !offline_dictionary_expected => {
             Err(ERR_OFFLINE_MISSING.to_string())
         }
+        (Err(code), None) if code == ERR_SERVICE && !offline_dictionary_expected => {
+            Err(ERR_SERVICE_OFFLINE_MISSING.to_string())
+        }
         (Err(code), None) => Err(code),
     }
 }
 
-/// Network failures are not cached: the next click after the connection
-/// comes back should reach Youdao, not replay the outage.
+/// Network and service failures are not cached: the next click after the
+/// connection or Youdao comes back should reach it, not replay the outage.
 fn is_cacheable(result: &Result<DictionaryEntry, String>) -> bool {
-    !matches!(result, Err(code) if code == ERR_UNAVAILABLE || code == ERR_OFFLINE_MISSING)
+    !matches!(
+        result,
+        Err(code) if [ERR_UNAVAILABLE, ERR_OFFLINE_MISSING, ERR_SERVICE, ERR_SERVICE_OFFLINE_MISSING]
+            .contains(&code.as_str())
+    )
 }
 
 /// The single-click dictionary layer. By default Youdao answers and the local
@@ -1027,12 +1075,34 @@ mod tests {
         );
     }
 
+    /// Youdao answering with an error is offered the download too, under a code
+    /// that keeps saying the connection works.
+    #[test]
+    fn a_youdao_error_offers_the_download_without_blaming_the_network() {
+        assert_eq!(
+            combine_with_local(Err(ERR_SERVICE.to_string()), None, false).unwrap_err(),
+            ERR_SERVICE_OFFLINE_MISSING
+        );
+        assert_eq!(
+            combine_with_local(Err(ERR_SERVICE.to_string()), None, true).unwrap_err(),
+            ERR_SERVICE
+        );
+        let local = combine_with_local(
+            Err(ERR_SERVICE.to_string()),
+            Some(sample_entry(Some("ECDICT"))),
+            true,
+        );
+        assert_eq!(local.unwrap().source.as_deref(), Some("ECDICT"));
+    }
+
     #[test]
     fn network_failures_are_never_cached() {
         assert!(is_cacheable(&Ok(sample_entry(None))));
         assert!(is_cacheable(&Err(ERR_NOT_FOUND.to_string())));
         assert!(!is_cacheable(&Err(ERR_UNAVAILABLE.to_string())));
         assert!(!is_cacheable(&Err(ERR_OFFLINE_MISSING.to_string())));
+        assert!(!is_cacheable(&Err(ERR_SERVICE.to_string())));
+        assert!(!is_cacheable(&Err(ERR_SERVICE_OFFLINE_MISSING.to_string())));
     }
 
     #[test]
@@ -1065,7 +1135,11 @@ mod tests {
 
     #[test]
     fn merge_falls_back_to_suggest_on_jsonapi_parse_failure() {
-        let result = merge_lookup_outcome(Err(()), "recounted", Some(Ok("详述，叙述".to_string())));
+        let result = merge_lookup_outcome(
+            Err(OnlineFailure::Service),
+            "recounted",
+            Some(Ok("详述，叙述".to_string())),
+        );
         let entry = result.expect("fallback success should still resolve");
         assert_eq!(entry.word, "recounted");
         assert!(entry.groups.is_empty());
@@ -1075,7 +1149,7 @@ mod tests {
     #[test]
     fn merge_surfaces_the_fallbacks_own_error_when_both_fail() {
         let result = merge_lookup_outcome(
-            Err(()),
+            Err(OnlineFailure::Unreachable),
             "zxqwvbnm",
             Some(Err(AppError::Other(ERR_NOT_FOUND.to_string()))),
         );
@@ -1083,9 +1157,99 @@ mod tests {
     }
 
     #[test]
-    fn merge_without_a_fallback_attempt_reports_unavailable() {
-        let result = merge_lookup_outcome(Err(()), "bank", None);
+    fn merge_without_a_fallback_attempt_reports_the_jsonapi_failure() {
+        let result = merge_lookup_outcome(Err(OnlineFailure::Unreachable), "bank", None);
         assert_eq!(result.unwrap_err(), ERR_UNAVAILABLE);
+        let result = merge_lookup_outcome(Err(OnlineFailure::Service), "bank", None);
+        assert_eq!(result.unwrap_err(), ERR_SERVICE);
+    }
+
+    /// A reply from either endpoint proves the connection works, so the pair
+    /// only reports "unreachable" when neither got one.
+    #[test]
+    fn merge_reports_unreachable_only_when_neither_endpoint_replied() {
+        let unavailable = || Some(Err(AppError::Other(ERR_UNAVAILABLE.to_string())));
+        let service = || Some(Err(AppError::Other(ERR_SERVICE.to_string())));
+        assert_eq!(
+            merge_lookup_outcome(Err(OnlineFailure::Unreachable), "bank", unavailable()).unwrap_err(),
+            ERR_UNAVAILABLE
+        );
+        assert_eq!(
+            merge_lookup_outcome(Err(OnlineFailure::Service), "bank", unavailable()).unwrap_err(),
+            ERR_SERVICE
+        );
+        assert_eq!(
+            merge_lookup_outcome(Err(OnlineFailure::Unreachable), "bank", service()).unwrap_err(),
+            ERR_SERVICE
+        );
+    }
+
+    /// Answers the first request with `reply` exactly as written, then hangs
+    /// up. Returns the address to ask.
+    fn serve_once(reply: &'static str) -> String {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let address = format!("http://{}/suggest", listener.local_addr().expect("address"));
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("accept");
+            let mut reader = BufReader::new(stream);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                    break;
+                }
+            }
+            let _ = reader.into_inner().write_all(reply.as_bytes());
+        });
+        address
+    }
+
+    async fn ask(address: &str) -> Result<SuggestResponse, OnlineFailure> {
+        // A client of its own: the shared one keeps pooled connections that
+        // belong to whichever test runtime opened them.
+        get_reply(reqwest::Client::new().get(address)).await
+    }
+
+    #[tokio::test]
+    async fn a_request_that_cannot_be_sent_is_unreachable() {
+        let closed = {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+            format!("http://{}/suggest", listener.local_addr().expect("address"))
+        };
+        assert_eq!(ask(&closed).await.err(), Some(OnlineFailure::Unreachable));
+        assert_eq!(OnlineFailure::Unreachable.code(), ERR_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn an_error_status_from_youdao_is_a_service_failure() {
+        for reply in [
+            "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        ] {
+            assert_eq!(ask(&serve_once(reply)).await.err(), Some(OnlineFailure::Service), "{reply}");
+        }
+        assert_eq!(OnlineFailure::Service.code(), ERR_SERVICE);
+    }
+
+    #[tokio::test]
+    async fn a_reply_that_is_not_the_expected_json_is_a_service_failure() {
+        let page = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 17\r\nConnection: close\r\n\r\n<html>nope</html>";
+        assert_eq!(ask(&serve_once(page)).await.err(), Some(OnlineFailure::Service));
+    }
+
+    #[tokio::test]
+    async fn a_reply_cut_off_part_way_is_unreachable() {
+        let cut = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 400\r\nConnection: close\r\n\r\n{\"result\":";
+        assert_eq!(ask(&serve_once(cut)).await.err(), Some(OnlineFailure::Unreachable));
+    }
+
+    #[tokio::test]
+    async fn a_good_reply_parses() {
+        let good = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 65\r\nConnection: close\r\n\r\n{\"result\":{\"code\":200},\"data\":{\"entries\":[{\"explain\":\"n. 银\"}]}}";
+        let parsed = ask(&serve_once(good)).await.expect("parses");
+        assert_eq!(parsed.result.code, 200);
     }
 
     #[tokio::test]

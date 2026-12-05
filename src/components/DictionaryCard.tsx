@@ -2,7 +2,11 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePronunciation } from "./speech/usePronunciation";
 import { GLANCE_SAFE_ATTR } from "./dictionary-glance";
-import { OFFLINE_DICTIONARY_DOWNLOAD_MB, type DictionaryFailure } from "./dictionary-failure";
+import {
+  OFFLINE_DICTIONARY_DOWNLOAD_MB,
+  type DictionaryFailure,
+  type DictionaryFailureReason,
+} from "./dictionary-failure";
 import { prefersReducedMotion } from "./page-turn-transition";
 import { motionDuration, motionEasing } from "./motion";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";
@@ -28,6 +32,13 @@ interface OfflineOffer {
   onDownload: () => void;
   onDismiss: () => void;
 }
+
+/** What the card says for each failure: alone, and with the download offer. */
+const FAILURE_KEYS: Record<DictionaryFailureReason, { alone: string; offer: string }> = {
+  offline: { alone: "dictionary.offline", offer: "dictionary.offlinePrompt" },
+  unreachable: { alone: "dictionary.unreachable", offer: "dictionary.unreachablePrompt" },
+  service: { alone: "dictionary.serviceDown", offer: "dictionary.serviceDownPrompt" },
+};
 
 /** Parts of speech shown before 展开. A fourth is rare (`light` has one). */
 const COLLAPSED_GROUP_LIMIT = 3;
@@ -115,8 +126,8 @@ export default function DictionaryCard({
    * off — drop the line rather than reword it.
    */
   showAiHint: boolean;
-  /** Set when `entry` is null because there was no network, not no word. */
-  failure?: DictionaryFailure;
+  /** Set when `entry` is null because Youdao could not answer, not because there is no such word. */
+  failure?: DictionaryFailure | null;
   /** Offered when nothing offline could answer; null once declined. */
   offlineOffer?: OfflineOffer | null;
 }) {
@@ -326,7 +337,7 @@ export default function DictionaryCard({
                 <p role="status">{t("dictionary.offlineQueued")}</p>
               ) : (
                 <>
-                  <p>{t("dictionary.offlinePrompt", { size: OFFLINE_DICTIONARY_DOWNLOAD_MB })}</p>
+                  <p>{t(FAILURE_KEYS[failure?.reason ?? "offline"].offer, { size: OFFLINE_DICTIONARY_DOWNLOAD_MB })}</p>
                   <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-caption">
                     <button
                       type="button"
@@ -353,7 +364,7 @@ export default function DictionaryCard({
           ) : !entry ? (
             <p className="text-caption leading-5 text-text-secondary">
               {failure
-                ? t("dictionary.offline")
+                ? t(FAILURE_KEYS[failure.reason].alone)
                 : t("dictionary.notFound", { defaultValue: "词典里没有这个词" })}
             </p>
           ) : entry.fallbackSummary ? (
