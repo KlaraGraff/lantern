@@ -38,7 +38,7 @@ GitHub's `macos-latest` otherwise:
 - the run is not a pull request from a fork;
 - the Mac's last **health probe** passed, no more than an hour ago.
 
-The health probe is `mac-health.yml`: every 15 minutes (GitHub's schedule, which can run hours late) and whenever CI starts, on the Mac, it downloads
+The health probe is `mac-health.yml`: every 15 minutes (GitHub's schedule, which can run hours late) and whenever CI starts (`mac-health-kick.yml`), on the Mac, it downloads
 an action archive from GitHub and passes if it arrives at a usable speed. It
 takes no place in the queue, so it runs beside whatever has the Mac. A bad link
 (2026-12-04: about 10 KB/s for an hour, every job failing in "Set up job"), a
