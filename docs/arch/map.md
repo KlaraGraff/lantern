@@ -82,7 +82,7 @@ Loose files in this directory are one component or one small module each; the su
 | `learning-card/` | The cards that open beside a looked-up word or sentence (explain, pregloss, sentence gloss, weave) |
 | `onboarding/` | First-run steps and the hints that follow them |
 | `profile/` | The learner profile editor and its dialogs |
-| `qa/` | The 问 AI workspace's conversation list and timeline |
+| `qa/` | The 讨论 (Discuss) workspace's conversation list and timeline |
 | `review/` | The review board and its piles |
 | `settings/` | Settings: one file per pane, the shared row/group/notice pieces, `settings-sections.ts` (the homes) |
 | `speech/` | Read-aloud and pronunciation: players, routing, the playback bar |
@@ -97,7 +97,7 @@ Loose files in this directory are one component or one small module each; the su
 | --- | --- |
 | `BookDetails.tsx` | `/book/:id`: one book's facts, coverage and actions |
 | `FlashcardReview.tsx` | `/flashcards`: the review session |
-| `Home.tsx` | `/`: the library and the nav-rail workspaces (生词本, 笔记, 问 AI, 阅读记录) |
+| `Home.tsx` | `/`: the library and the nav-rail workspaces (生词本, 笔记, 讨论, 阅读记录) |
 | `Reader.tsx` | `/reader/:bookId`: the reading surface and its chrome |
 | `ReadingStats.tsx` | The 阅读记录 workspace's page |
 | `book-details/` | Book details' sections (coverage, difficulty) |
