@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::chunk::chunk_sections;
 use super::segment::{segment_for_fts, SegmentMode};
-use super::source::{extract_source_text, resolve_book_source, BookSource};
+use super::source::{extract_source_text, is_readable_format, resolve_grounding_source, BookSource};
 use super::INDEX_VERSION;
 use crate::background_jobs::{BackgroundJobs, JobKind, Priority};
 use crate::commands::books::source_sha256;
@@ -105,6 +105,10 @@ pub fn index_details(db: &Db, book_id: &str) -> AppResult<IndexDetails> {
 /// PDF books may be transparently served from a verified OCR asset. In that
 /// case the asset content hash, rather than the original PDF hash, is the
 /// snapshot that protects citations and follow-up scope inheritance.
+///
+/// A conversion book indexed from the EPUB converted on this device (the
+/// reader's switch, see `source::resolve_grounding_source`) is likewise
+/// identified by that EPUB's hash, which is what `ensure_index` recorded.
 pub fn current_source_sha256(db: &Db, book_id: &str) -> AppResult<Option<String>> {
     let source = {
         let conn = db.reader();
@@ -148,6 +152,12 @@ pub fn current_source_sha256(db: &Db, book_id: &str) -> AppResult<Option<String>
             }
         }
         return Ok(stored_sha256.filter(|hash| !hash.trim().is_empty()));
+    }
+
+    if !is_readable_format(&source_format) {
+        if let BookSource::Ready(source) = resolve_grounding_source(db, book_id)? {
+            return Ok(source.sha256);
+        }
     }
 
     if let Some(hash) = stored_sha256.filter(|hash| !hash.trim().is_empty()) {
@@ -444,7 +454,7 @@ pub fn ensure_index(db: &Db, book_id: &str) -> AppResult<IndexStatus> {
             .map_err(|error| AppError::Other(error.to_string()))?;
         ensure_fts_current(&mut conn)?;
     }
-    let source = match resolve_book_source(db, book_id)? {
+    let source = match resolve_grounding_source(db, book_id)? {
         BookSource::Missing => return Ok(IndexStatus::Missing),
         BookSource::Unsupported { stored_sha256 } => {
             record_state(
@@ -455,6 +465,15 @@ pub fn ensure_index(db: &Db, book_id: &str) -> AppResult<IndexStatus> {
                 0,
                 None,
             )?;
+            // Chunks only exist here if the book was readable once: a
+            // conversion book indexed while the reader's switch was on, now
+            // off. Everything that cites from the index waits for 'ready',
+            // which the row above has just stopped saying, but the
+            // library-wide quote search reads chunks directly
+            // (`quotes::matching_chunks_all_books`) and would go on finding a
+            // book the index says it cannot read. After the state, not
+            // before, so no reader sees a 'ready' row losing its chunks.
+            remove_chunks(db, book_id, &stored_chunks(db, book_id)?)?;
             return Ok(IndexStatus::Unsupported);
         }
         BookSource::Ready(source) => source,
@@ -538,16 +557,7 @@ pub fn ensure_index(db: &Db, book_id: &str) -> AppResult<IndexStatus> {
             )
         })
         .collect();
-    let old: Vec<(String, Option<i64>)> = {
-        let conn = db.reader();
-        let mut statement = conn.prepare(
-            "SELECT id, fts_rowid FROM book_chunks WHERE book_id = ?1 ORDER BY chunk_index",
-        )?;
-        let rows = statement
-            .query_map(params![book_id], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect::<Result<_, _>>()?;
-        rows
-    };
+    let old = stored_chunks(db, book_id)?;
 
     // The swap goes in batches, each its own transaction, so the single write
     // connection is never held for the whole book: a long book used to keep it
@@ -556,22 +566,7 @@ pub fn ensure_index(db: &Db, book_id: &str) -> AppResult<IndexStatus> {
     // everything that reads chunks waits for 'ready' (`index_status`,
     // `ready_source_sha256`), so nobody sees the half-written state; a crash
     // in between leaves a 'building' row that the next call rebuilds.
-    for batch in old.chunks(WRITE_BATCH) {
-        in_write_batch(db, |transaction| {
-            let ids = batch.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();
-            super::vector::park_vectors(transaction, book_id, &ids)?;
-            for (id, fts_rowid) in batch {
-                if let Some(rowid) = fts_rowid {
-                    transaction.execute(
-                        "DELETE FROM book_chunks_fts WHERE rowid = ?1",
-                        params![rowid],
-                    )?;
-                }
-                transaction.execute("DELETE FROM book_chunks WHERE id = ?1", params![id])?;
-            }
-            Ok(())
-        })?;
-    }
+    remove_chunks(db, book_id, &old)?;
     let now = chrono::Utc::now().timestamp_millis();
     for (offset, batch) in prepared.chunks(WRITE_BATCH).enumerate() {
         in_write_batch(db, |transaction| {
@@ -620,6 +615,41 @@ pub fn ensure_index(db: &Db, book_id: &str) -> AppResult<IndexStatus> {
     Ok(IndexStatus::Ready)
 }
 
+/// The book's chunks as they stand, by id and full-text row.
+fn stored_chunks(db: &Db, book_id: &str) -> AppResult<Vec<(String, Option<i64>)>> {
+    let conn = db.reader();
+    let mut statement = conn.prepare(
+        "SELECT id, fts_rowid FROM book_chunks WHERE book_id = ?1 ORDER BY chunk_index",
+    )?;
+    let rows = statement
+        .query_map(params![book_id], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    Ok(rows)
+}
+
+/// Delete `chunks` with their full-text rows, `WRITE_BATCH` at a time.
+/// Vectors are parked rather than dropped (`vector::park_vectors`), so a
+/// rebuild that cuts the same text again gets them back without paying.
+fn remove_chunks(db: &Db, book_id: &str, chunks: &[(String, Option<i64>)]) -> AppResult<()> {
+    for batch in chunks.chunks(WRITE_BATCH) {
+        in_write_batch(db, |transaction| {
+            let ids = batch.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();
+            super::vector::park_vectors(transaction, book_id, &ids)?;
+            for (id, fts_rowid) in batch {
+                if let Some(rowid) = fts_rowid {
+                    transaction.execute(
+                        "DELETE FROM book_chunks_fts WHERE rowid = ?1",
+                        params![rowid],
+                    )?;
+                }
+                transaction.execute("DELETE FROM book_chunks WHERE id = ?1", params![id])?;
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
 /// Chunks per write transaction while a book is rebuilt. Small enough that one
 /// batch holds the write connection for a few milliseconds, large enough that
 /// a three-thousand-chunk book is fifteen commits, not three thousand.
@@ -663,7 +693,7 @@ pub fn force_reindex(db: &Db, book_id: &str) -> AppResult<IndexStatus> {
 /// Queue an opportunistic local rebuild (`background_jobs`). Import and reader
 /// preparation must never wait for extraction, and a failure only affects
 /// grounding. `Priority::Waiting` when a reader is asking about this book now.
-pub fn schedule_index(app: AppHandle, book_id: String, priority: Priority) {
+pub fn schedule_index<R: tauri::Runtime>(app: AppHandle<R>, book_id: String, priority: Priority) {
     let db = app.state::<Db>().inner().clone();
     let jobs = app.state::<BackgroundJobs>();
     let id = book_id.clone();
@@ -938,5 +968,148 @@ mod tests {
         // the guard is what keeps a finished build from wedging its own book.
         drop(claim);
         assert_eq!(ensure_index(&db, "live").unwrap(), IndexStatus::Missing);
+    }
+
+    /// A MOBI book read through the EPUB the conversion pipeline left in the
+    /// local cache: two chapters, the second naming a lighthouse that the
+    /// first never mentions.
+    fn seed_conversion_book(db: &Db, book_id: &str) -> std::path::PathBuf {
+        use std::io::Write;
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO books (
+                     id, title, author, file_path, format, source_format, render_format,
+                     source_file_path, source_sha256, preparation_state, status, progress,
+                     created_at, updated_at
+                 ) VALUES (?1, 'Book', 'Author', 'books/book.mobi', 'mobi', 'mobi', 'epub',
+                           'books/book.mobi', 'mobi-hash', 'ready', 'reading', 0, 1, 1)",
+                params![book_id],
+            )
+            .unwrap();
+        let local_dir = db.local_dir.lock().unwrap().clone();
+        let path = crate::commands::books::converted_document_path(&local_dir, book_id);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        let files = [
+            ("mimetype", "application/epub+zip"),
+            ("META-INF/container.xml", "<?xml version=\"1.0\"?><container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\" version=\"1.0\"><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>"),
+            ("OEBPS/content.opf", "<?xml version=\"1.0\"?><package xmlns=\"http://www.idpf.org/2007/opf\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" version=\"2.0\" unique-identifier=\"id\"><metadata><dc:identifier id=\"id\">test</dc:identifier><dc:title>Test</dc:title></metadata><manifest><item id=\"c1\" href=\"one.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"c2\" href=\"two.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"c1\"/><itemref idref=\"c2\"/></spine></package>"),
+            ("OEBPS/one.xhtml", "<html><body><p>The sisters walked along the shore and talked about the weather.</p></body></html>"),
+            ("OEBPS/two.xhtml", "<html><body><p>At last they reached the old lighthouse on the northern cape.</p></body></html>"),
+        ];
+        for (name, contents) in files {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(contents.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+        path
+    }
+
+    fn switch_converted_books(db: &Db, value: &str) {
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![super::super::source::INDEX_CONVERTED_BOOKS_KEY, value],
+            )
+            .unwrap();
+    }
+
+    fn chunk_rows(db: &Db, book_id: &str) -> (i64, i64) {
+        let conn = db.reader();
+        let chunks = conn
+            .query_row(
+                "SELECT COUNT(*) FROM book_chunks WHERE book_id = ?1",
+                params![book_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let fts = conn
+            .query_row(
+                "SELECT COUNT(*) FROM book_chunks_fts WHERE book_id = ?1",
+                params![book_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        (chunks, fts)
+    }
+
+    /// Off, a conversion book is recorded unsupported exactly as it always
+    /// was. On, it is built from the converted EPUB under that file's hash —
+    /// the hash `ready_source_sha256` then checks against, so the index reads
+    /// as current instead of scheduling a rebuild on every question. Off
+    /// again, it goes back to unsupported and its chunks go with it.
+    #[test]
+    fn a_conversion_book_is_indexed_from_its_converted_epub_only_with_the_switch_on() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let db = Db::init(directory.path()).unwrap();
+        let converted = seed_conversion_book(&db, "converted");
+
+        assert_eq!(ensure_index(&db, "converted").unwrap(), IndexStatus::Unsupported);
+        assert_eq!(chunk_rows(&db, "converted"), (0, 0));
+        assert_eq!(ready_source_sha256(&db, "converted").unwrap(), None);
+
+        switch_converted_books(&db, "true");
+        assert_eq!(ensure_index(&db, "converted").unwrap(), IndexStatus::Ready);
+        let artifact_hash = source_sha256(&converted).unwrap();
+        assert_eq!(
+            current_source_sha256(&db, "converted").unwrap().as_deref(),
+            Some(artifact_hash.as_str())
+        );
+        assert_eq!(
+            ready_source_sha256(&db, "converted").unwrap().as_deref(),
+            Some(artifact_hash.as_str()),
+            "a fresh index must not read as stale"
+        );
+        let (chunks, fts) = chunk_rows(&db, "converted");
+        assert!(chunks > 0 && chunks == fts);
+        {
+            let conn = db.reader();
+            let hits = retrieve(&conn, "converted", "lighthouse", 400, None).unwrap();
+            assert_eq!(hits.first().map(|hit| hit.section_index), Some(1));
+            // Read only up to the first chapter, the second stays out.
+            let guarded = retrieve(
+                &conn,
+                "converted",
+                "lighthouse",
+                400,
+                Some(crate::ai::grounding::retrieve::SpoilerCutoff::Section(0)),
+            )
+            .unwrap();
+            assert!(guarded.iter().all(|hit| hit.section_index == 0));
+        }
+
+        // Unchanged file, nothing to do: the second call keeps the build.
+        let indexed_at = |db: &Db| -> i64 {
+            db.reader()
+                .query_row(
+                    "SELECT indexed_at FROM book_index_state WHERE book_id = 'converted'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap()
+        };
+        let built = indexed_at(&db);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        assert_eq!(ensure_index(&db, "converted").unwrap(), IndexStatus::Ready);
+        assert_eq!(indexed_at(&db), built);
+
+        switch_converted_books(&db, "false");
+        assert_eq!(
+            ready_source_sha256(&db, "converted").unwrap(),
+            None,
+            "with the switch off the converted build is no longer the current source"
+        );
+        assert_eq!(ensure_index(&db, "converted").unwrap(), IndexStatus::Unsupported);
+        assert_eq!(chunk_rows(&db, "converted"), (0, 0));
+        let conn = db.reader();
+        assert!(retrieve(&conn, "converted", "lighthouse", 400, None)
+            .unwrap()
+            .is_empty());
     }
 }
