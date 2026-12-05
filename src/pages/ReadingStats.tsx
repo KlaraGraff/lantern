@@ -1023,7 +1023,7 @@ export default function ReadingStats({
         {/* Title above controls on a phone: the five controls alone are wider
             than 390px and already wrap, and leaving the heading to fight them
             for the same line just squeezed it into three lines of its own. */}
-        <header className={`sticky top-0 z-20 flex flex-col items-stretch justify-between gap-3 border-b border-border bg-bg-surface/95 px-4 pb-3 backdrop-blur md:min-h-[104px] md:flex-row md:items-end md:gap-6 md:px-8 md:pb-4 ${TOP_INSET}`}>
+        <header className={`scroll-edge-header sticky top-0 z-20 flex flex-col items-stretch justify-between gap-3 px-4 pb-3 md:min-h-[104px] md:flex-row md:items-end md:gap-6 md:px-8 md:pb-4 ${TOP_INSET}`}>
           <div className="flex min-w-0 items-start">
             <div className="min-w-0">
             <h1 className="text-title font-semibold md:text-headline">{labels.title}</h1>

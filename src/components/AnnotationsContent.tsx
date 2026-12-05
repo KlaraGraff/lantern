@@ -352,7 +352,7 @@ export default function AnnotationsContent() {
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-bg-surface">
       {isNarrow ? (
-        <header className={`relative shrink-0 border-b border-border px-page pb-5 ${TOP_INSET}`}>
+        <header className={`relative shrink-0 px-page pb-5 ${TOP_INSET}`}>
   {/* macOS only: it is the traffic-light drag strip, and on a phone it
               would be an invisible 44px sheet over the header. Same guard as
               `Home.tsx`. */}

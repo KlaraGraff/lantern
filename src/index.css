@@ -454,6 +454,8 @@
  * `.surface-dialog`  dialogs: opaque, no border, rim + deep shadow.
  * `.scroll-edge`     the soft fade a scroller gets instead of a header line.
  * `.scroll-edge-header` a sticky top row whose page colour fades out below.
+ * `.edge-fade-top` / `.edge-fade-bottom` page colour + blur fading off a screen
+ *                    edge, behind whatever is pinned there (no bar, no rim).
  *
  * Only what floats over content is translucent (toolbar, menus, palette).
  * Content cards stay opaque. Reduced transparency and engines without
@@ -621,11 +623,71 @@
     outline-offset: 1px;
   }
 
-  /* Desktop only (Tailwind's md:): a phone page keeps the rule under its header. */
+  /* A phone page has no rule under its header either: its list fades out over
+     28px, a desktop pane's over 18px. */
+  .scroll-edge {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
+  }
   @media (min-width: 48rem) {
     .scroll-edge {
       -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
       mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+    }
+  }
+
+  /* Edge fades: what sits behind something pinned to a screen edge (the
+     compact title under the status bar, the tab bar, an input at the foot of a
+     sheet) instead of a bar with a hard rim. Two layers: the page colour fading
+     to clear, and under it a blur masked to the half nearest the edge, so text
+     scrolling out goes soft before it goes. The element is a pointer-transparent
+     box the caller sizes and places; its children sit above both layers.
+     `--edge-color` names the page colour where it is not the surface.
+     Android's low tier drops every backdrop filter (`data-glass="solid"`), and
+     reduced transparency drops this one: the gradient alone remains. */
+  .edge-fade-top,
+  .edge-fade-bottom {
+    pointer-events: none;
+    isolation: isolate;
+  }
+  .edge-fade-top > *,
+  .edge-fade-bottom > * {
+    position: relative;
+    z-index: 1;
+  }
+  .edge-fade-top::before,
+  .edge-fade-bottom::before,
+  .edge-fade-top::after,
+  .edge-fade-bottom::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .edge-fade-top::before,
+  .edge-fade-bottom::before {
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+  .edge-fade-top::before {
+    -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 60%);
+    mask-image: linear-gradient(to bottom, #000 45%, transparent 60%);
+  }
+  .edge-fade-bottom::before {
+    -webkit-mask-image: linear-gradient(to top, #000 45%, transparent 60%);
+    mask-image: linear-gradient(to top, #000 45%, transparent 60%);
+  }
+  .edge-fade-top::after {
+    background: linear-gradient(to bottom, var(--edge-color, var(--color-bg-surface)) var(--edge-fade-solid, 0px), transparent);
+  }
+  .edge-fade-bottom::after {
+    background: linear-gradient(to top, var(--edge-color, var(--color-bg-surface)) var(--edge-fade-solid, 0px), transparent);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .edge-fade-top::before,
+    .edge-fade-bottom::before {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
     }
   }
   .scroll-edge-header {
