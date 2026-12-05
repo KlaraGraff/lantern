@@ -865,7 +865,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
         )}
       </div>
 
-      {showHardLimit && (
+      <Presence>{showHardLimit && (
         <HardLimitDialog
           softLimit={softLimit}
           hardLimit={hardLimit}
@@ -875,9 +875,9 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
             setCompareMode("compress");
           }}
         />
-      )}
+      )}</Presence>
 
-      {deleteTarget && (
+      <Presence>{deleteTarget && (
         <DeleteCardDialog
           slotLabel={t(`profile.slot.${deleteTarget}`)}
           onCancel={() => setDeleteTarget(null)}
@@ -888,14 +888,14 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
           }}
           onConfirmDelete={runDeleteCard}
         />
-      )}
+      )}</Presence>
 
-      {confirmingDeleteAll && (
+      <Presence>{confirmingDeleteAll && (
         <DeleteAllDialog
           onCancel={() => setConfirmingDeleteAll(false)}
           onConfirm={runDeleteAll}
         />
-      )}
+      )}</Presence>
 
       <Presence>{errorMessage && (
         <Toast icon={<AlertTriangle size={14} className="shrink-0 text-danger-text" />}>{errorMessage}</Toast>

@@ -8,6 +8,7 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
+import { pushKeyLayer } from "../layer-stack";
 import { presencePortal } from "../presence";
 import { schemeScopeOf, type SchemeScope } from "../color-scheme-scope";
 import { Check } from "../icons.ts";
@@ -81,22 +82,16 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose,
       if (menuRef.current?.contains(event.target as Node)) return;
       onClose();
     };
-    // The menu is a layer of its own: Escape closes it and goes no further, so
-    // the same keypress cannot also dismiss the popover or modal it was opened
-    // from. Capture phase, ahead of every surface that listens on `document`.
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    };
+    // The menu is a layer of its own (layer-stack.ts): Escape closes it and
+    // goes no further, so the same keypress cannot also dismiss the popover or
+    // dialog it was opened from.
+    const popKeyLayer = pushKeyLayer({ onEscape: onClose });
     document.addEventListener("pointerdown", handleClickOutside);
-    document.addEventListener("keydown", handleKeyDown, true);
     window.addEventListener("scroll", handleScroll, true);
     window.addEventListener("resize", onClose);
     return () => {
       document.removeEventListener("pointerdown", handleClickOutside);
-      document.removeEventListener("keydown", handleKeyDown, true);
+      popKeyLayer();
       window.removeEventListener("scroll", handleScroll, true);
       window.removeEventListener("resize", onClose);
     };
@@ -144,7 +139,7 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose,
       // sends after it. Stopping only the later event would leave the ancestor's
       // listener seeing the pointerdown first and closing before this fires.
       onPointerDown={(event) => event.stopPropagation()}
-      className={`motion-pop fixed z-[70] surface-menu overflow-y-auto ${scope.className}`}
+      className={`motion-pop fixed z-(--layer-popover) surface-menu overflow-y-auto ${scope.className}`}
     >
       {items.map((item, index) => {
         const isActive = item.value === value;

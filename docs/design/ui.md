@@ -208,23 +208,61 @@ with the reason.
 | `--spacing-safe-left` | `p-safe-left`, `gap-safe-left`, `h-safe-left` … | `var(--native-safe-left, env(safe-area-inset-left, 0px))` |
 <!-- /generated -->
 
-## Layers and icon sizes
+## Layers
 
-Decided by maple on 2026-12-05 (D1, I1); the code catches up in the next
-pull requests, and a check comes with each.
+How high a floating thing sits. These are the only z-index values outside a
+component's own insides: a class takes `z-(--layer-dialog)`, a style
+`var(--layer-dialog)`. Two things on one layer stack in the order they opened
+(a later portal lands later in `<body>`), which is how a confirm sits over
+another dialog. Order inside one component (`z-10` … `z-40`, the reader's
+bars and scrims) is that component's business. The check fails a number
+(`z-[60]`, `zIndex: 70`).
 
-- **Layers (z-index).** One named table in `src/index.css`, low to high:
-  float (reader overlays, guides) · sheet (bottom sheet, command palette) ·
-  dialog (dialog and its scrim) · popover (menus, context menus, popovers,
-  above a dialog they open from) · toast · system (onboarding, MCP approval).
-  A nested dialog sits on the dialog layer and wins by opening later. Today
-  about sixteen hand-picked numbers (`z-[60]`, `z-[100]` …) stand in; until
-  the table lands, copy the layer of the nearest component of the same kind.
-  In-component stacking (`z-10` … `z-50`) is not a layer.
-- **Icon sizes.** Six steps, following the text beside the icon:
-  12 beside a caption · 14 beside body text · 16–20 in navigation and
-  toolbars · 24–32 for an empty-page picture. Today about twenty-three sizes;
-  13, 15, 17 and 18 fold into the nearest step.
+<!-- generated: tokens-layer -->
+| Token | In a class | Value | For |
+| --- | --- | --- | --- |
+| `--layer-screen` | `z-(--layer-screen)` | 50 | Full-window views over the app: settings, the book's open card. |
+| `--layer-float` | `z-(--layer-float)` | 60 | Floats over the reader and pages: the learning cards. |
+| `--layer-sheet` | `z-(--layer-sheet)` | 70 | The command palette and the reader's chapter palette. |
+| `--layer-dialog` | `z-(--layer-dialog)` | 80 | Dialogs and their backdrop (ui/Dialog). |
+| `--layer-popover` | `z-(--layer-popover)` | 90 | Menus, context menus, popovers, dropdowns and their touch sheet: above the dialog they open from. |
+| `--layer-toast` | `z-(--layer-toast)` | 100 | Toasts: seen over anything the reader is doing. |
+| `--layer-system` | `z-(--layer-system)` | 110 | The few that must cover everything: first-run onboarding, MCP approval. |
+<!-- /generated -->
+
+## Icon sizes
+
+Six steps, following the text beside the icon (maple, 2026-12-05, I1):
+12 beside a caption · 14 beside body text · 16–20 in navigation and
+toolbars · 24–32 for an empty-page picture. Today about twenty-three sizes
+remain; 13, 15, 17 and 18 fold into the nearest step when that pull request
+lands.
+
+## Dialogs
+
+Every dialog is `ui/Dialog` (or `settings/ConfirmDialog`, its yes/no form).
+Settled with maple on 2026-12-05 (D1):
+
+- **Three widths, by purpose.** `sm` 400: a confirmation, a delete. `md` 520:
+  a form, a choice. `lg` 760: a tool or an explanation.
+- **Title top left, no icon.** A dangerous action says so with the red primary
+  (`<Button variant="danger">`), not with a picture.
+- **× only on `lg`.** `sm` and `md` close with 取消 and Escape.
+- **Buttons bottom right**, cancel first, the one primary last (one amber
+  primary per screen; a delete is red).
+- **Escape closes the topmost layer only**, never the one under it
+  (`layer-stack.ts`; menus and sheets are layers too). A click on the backdrop
+  closes as well, except when the form has unsaved changes (`dirty`) or work is
+  running that cannot be stopped (`dismissible={false}`).
+- **Focus** moves in when it opens and back to what opened it when it closes.
+- **Every dialog leaves** with the dialog exit: mount it inside `<Presence>`
+  (or pass `open`).
+- On a phone a dialog stays a centred card; `lg` may take the whole screen
+  (`fullScreenOnPhone`, the AI index does).
+
+Not dialogs, so not the shell: the settings window, the command palettes, the
+phone's bottom sheet, the first-run card and the book's open card. They use
+the layer names.
 
 ## Surfaces
 
@@ -256,12 +294,14 @@ hand-made filled button, switch or native `<select>` outside them.
 | --- | --- |
 | `BottomSheet.tsx` | A sheet rising from the bottom edge: the touch form of a dropdown or any desktop popover. |
 | `bottom-sheet-drag.ts` | The drag-to-dismiss maths behind `BottomSheet`. |
-| `Button.tsx` | Every button: `primary`, `secondary`, `ghost`, `icon`; 32 / 36 / 40px, 44px on touch; capsule. One `primary` per view. |
+| `Button.tsx` | Every button: `primary`, `danger`, `secondary`, `ghost`, `icon`; 32 / 36 / 40px, 44px on touch; capsule. One `primary` per view. |
 | `Chip.tsx` | One option of a multiple choice; tone and a check say it is on. |
 | `ColorControl.tsx` | A colour picker: swatches, hex field, opacity. |
 | `ColorSwatches.tsx` | The quick-pick swatches on their own, for beside a preview. |
 | `ComboField.tsx` | A text field with its known-good values one click away. |
 | `DetailedHint.tsx` | A one-line settings hint with the full explanation behind a disclosure. |
+| `Dialog.tsx` | Every dialog: three widths (`sm` 400 · `md` 520 · `lg` 760), title, body, button row; Escape, backdrop, focus, layer and exit built in. |
+| `Disclosure.tsx` | `DisclosureSummary`: the summary row of a `<details>`, a chevron that turns, never the browser's triangle. |
 | `FitLabel.tsx` | A one-line label that shrinks to fit a fixed slot (rail, phone tab bar) instead of cutting off. |
 | `fit-label.ts` | The measuring behind `FitLabel`. |
 | `Input.tsx` | A text field. |
@@ -282,9 +322,11 @@ hand-made filled button, switch or native `<select>` outside them.
 <!-- /map -->
 
 Outside `ui/`: `PageHeader.tsx` (a page's title row), `settings/SettingsRow.tsx`
-(every settings row; rules S1 to S5 in `CLAUDE.md`), `presence.tsx` (layers that
-leave with an animation), `use-modal-keys.ts` (Escape and Enter in a dialog),
-`icons.ts` (every icon).
+(every settings row; rules S1 to S5 in `CLAUDE.md`), `settings/ConfirmDialog.tsx`
+(a yes/no question on the `sm` dialog), `presence.tsx` (layers that leave with
+an animation), `use-modal-keys.ts` (focus, Tab and Escape in a modal layer),
+`layer-stack.ts` (which open layer the keyboard belongs to), `icons.ts` (every
+icon).
 
 ## Same kind, same look
 
@@ -293,7 +335,8 @@ Two things of the same kind look and move the same, wherever they are.
 | Kind | How |
 | --- | --- |
 | Menu, dropdown | `OptionMenu` or `.surface-menu` + `.motion-pop`; items `rounded-item`. |
-| Dialog | Three widths: small 400 (confirm, delete) · medium 520 (a form, a choice) · large 760 (a tool, an explanation). Title top left, no icon; danger shows in a red primary button. A × only on a large dialog. Buttons bottom right, cancel left of the primary. Escape closes the topmost dialog only; a click on the scrim closes it unless a form in it has changed. Every dialog leaves with an animation. `.surface-dialog` + `.motion-dialog` over a `.motion-scrim` backdrop (`bg-overlay`); keys through `useModalKeys`; leaves through `presencePortal`. A shared dialog shell is coming; until then copy `settings/ConfirmDialog.tsx`. |
+| Dialog | `ui/Dialog`, three widths (`sm` / `md` / `lg`), or `ConfirmDialog`; see «Dialogs». |
+| Disclosure | A native `<details>` with `DisclosureSummary` (a turning chevron, never the browser's triangle). |
 | Reader panel | `.surface-panel` + `.motion-panel` (stays mounted) or `.motion-float` (mounts). |
 | Notice | `Toast` in the stack; a failure through `useFailureToast`. |
 | A choice | S1: `Segmented` / `Select` / `Chip` / `Toggle`. Selection is tone, not a border. |
@@ -340,6 +383,8 @@ from the tokens and shared pieces), the book's typography inside the reader
 | `component-accent-button` | A hand-made filled button | Use <Button variant="primary"> (src/components/ui/Button.tsx); it carries the shape, press feedback and focus ring. |
 | `component-switch` | A switch that is not the shared Toggle | Use <Toggle> (src/components/ui/Toggle.tsx). |
 | `component-select` | A native <select> instead of the shared Select | Use <Select> (src/components/ui/Select.tsx), or <Segmented> for two to five short options. |
+| `component-dialog` | A dialog built by hand instead of the shared shell | Use <Dialog size="sm\|md\|lg"> (src/components/ui/Dialog.tsx), or ConfirmDialog for a yes/no question: it carries the widths, the layer, Escape, the backdrop, focus and the exit. |
+| `z-index` | A layer (z-index) written as a number | Use a named layer: z-(--layer-float / sheet / dialog / popover / toast / system) in a class, var(--layer-…) in a style. Order inside one component (z-10 … z-40) is fine. |
 | `arch-portal` | A portal that skips presencePortal | Use presencePortal() from src/components/presence.tsx: it carries the colour-scheme scope (light/dark) and lets the exit animation play. |
 | `arch-settings` | Settings read or written around useSettings | Go through src/hooks/useSettings.ts (useSettings, or its exported helpers), so every screen sees the same value and change events. |
 | `copy-hardcoded` | Text on screen that is not translated | Put it in src/i18n/en.json and zh.json under one key and render t("…"). |

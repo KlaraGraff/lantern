@@ -18,8 +18,9 @@ interface ReaderZoneGuideProps {
  * Portaled to <body>: the reader shell is a stack of positioned containers
  * (panels, floating bars, the read-aloud overlay), and the guide must sit on
  * the whole screen regardless of which of them exist right now. z-50 puts it
- * above the summoned bars (z-30) and scrims (z-40) but below settings and
- * toasts (z-[60]) — a toast still outranks a tutorial.
+ * above the summoned bars (z-30) and scrims (z-40) but below the app's named
+ * layers (`--layer-float` and up, index.css): a toast still outranks a
+ * tutorial.
  */
 export default function ReaderZoneGuide({ oneHand, onDismiss }: ReaderZoneGuideProps) {
   const { t } = useTranslation();

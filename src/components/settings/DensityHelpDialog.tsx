@@ -1,8 +1,6 @@
-import { useRef, useState } from "react";
-import { presencePortal } from "../presence";
-import { X } from "../icons.ts";
-import { useModalKeys } from "../use-modal-keys";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import Dialog from "../ui/Dialog";
 import Segmented from "../ui/Segmented";
 import { useIsNarrow } from "../../hooks/useIsNarrow";
 import type { LearningCardKind, LearningModuleId } from "../learning-card";
@@ -24,37 +22,15 @@ export default function DensityHelpDialog({ initialKind, onClose }: DensityHelpD
   const { t } = useTranslation();
   const [kind, setKind] = useState(initialKind);
   const narrow = useIsNarrow();
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const titleId = "density-help-title";
 
-  useModalKeys(dialogRef, onClose);
-
-  return presencePortal(
-    <div className="motion-scrim fixed inset-0 z-[90] flex items-center justify-center bg-overlay p-4" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="motion-dialog surface-dialog flex max-h-[calc(100dvh-32px)] w-[min(900px,calc(100vw-32px))] flex-col overflow-hidden"
-      >
-        <header className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-3">
-          <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="text-subhead font-semibold text-text-primary">{t("settings.tools.densityHelp.title")}</h2>
-            <p className="text-caption text-text-muted">{t("settings.tools.densityHelp.subtitle")}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            title={t("common.close")}
-            aria-label={t("common.close")}
-            className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input"
-          >
-            <X size={15} />
-          </button>
-        </header>
-
-        <div className="shrink-0 px-5 pt-3">
+  return (
+    <Dialog
+      size="lg"
+      onClose={onClose}
+      title={t("settings.tools.densityHelp.title")}
+      description={t("settings.tools.densityHelp.subtitle")}
+    >
+        <div className="pb-3">
           <Segmented
             label={t("settings.tools.cardKindLabel")}
             value={kind}
@@ -71,7 +47,7 @@ export default function DensityHelpDialog({ initialKind, onClose }: DensityHelpD
             reading, scrolls away with it. Stacked, each module keeps its name
             over its own three densities and nothing moves horizontally. */}
         {narrow ? (
-          <div className="min-h-0 overflow-auto px-4 py-3">
+          <div>
             {rows[kind].map((moduleId) => (
               <section key={moduleId} className="border-b border-border-light py-3 last:border-b-0">
                 <h3 className="text-caption font-semibold text-text-primary">
@@ -93,7 +69,7 @@ export default function DensityHelpDialog({ initialKind, onClose }: DensityHelpD
             ))}
           </div>
         ) : (
-          <div className="min-h-0 overflow-auto p-5">
+          <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] table-fixed border-collapse text-left">
               <thead>
                 <tr className="border-b border-border">
@@ -122,8 +98,6 @@ export default function DensityHelpDialog({ initialKind, onClose }: DensityHelpD
             </table>
           </div>
         )}
-      </div>
-    </div>,
-    document.body,
+    </Dialog>
   );
 }

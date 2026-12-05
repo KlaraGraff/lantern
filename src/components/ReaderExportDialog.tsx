@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PresenceLayer, usePresence } from "./presence";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
-import { ChevronRight, Download, FileWarning, Loader2, X } from "./icons.ts";
+import { ChevronRight, Download, FileWarning, Loader2 } from "./icons.ts";
+import Button from "./ui/Button";
+import Dialog from "./ui/Dialog";
 import { useTranslation } from "react-i18next";
-import { getFocusableElements, trapTabKey } from "./focus-trap";
 import type { Highlight } from "../hooks/useBookmarks";
 import type { DictionaryWord } from "../hooks/useDictionary";
 import { countExportFields, defaultExportFields, effectiveExportFields, exportCounts, exportFieldBlock, exportFieldGroups, exportFilename, filterExportRecords, isCustomExportFields, previewExport, selectionForFormat, serializeExport, type ExportFieldKey, type ExportFields, type ExportFormat, type ExportRecord, type ExportSelection } from "../pages/reader/reader-export";
@@ -74,10 +74,7 @@ function toExportRecords(highlights: Highlight[], words: DictionaryWord[], bookT
 
 export default function ReaderExportDialog({ open, bookId, bookTitle, onClose, resolveChapter }: ReaderExportDialogProps) {
   const { t, i18n } = useTranslation();
-  const dialogRef = useRef<HTMLElement>(null);
-  const titleRef = useRef<HTMLHeadingElement>(null);
   const statusActionRef = useRef<HTMLButtonElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
   const requestGenerationRef = useRef(0);
   /** The content selection Anki displaced, held so that leaving Anki restores it. */
   const beforeAnkiRef = useRef<ExportSelection | null>(null);
@@ -89,12 +86,6 @@ export default function ReaderExportDialog({ open, bookId, bookTitle, onClose, r
   const [status, setStatus] = useState<Status>("ready");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!open) return;
-    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    titleRef.current?.focus();
-    return () => openerRef.current?.focus();
-  }, [open]);
   useEffect(() => {
     if (open) return;
     requestGenerationRef.current += 1;
@@ -149,12 +140,6 @@ export default function ReaderExportDialog({ open, bookId, bookTitle, onClose, r
   const preview = previewExport(selected, bookTitle, format, chinese, activeFields);
   const empty = selected.length === 0;
 
-  useEffect(() => {
-    if (!open || status !== "ready" || !empty) return;
-    const frame = window.requestAnimationFrame(() => titleRef.current?.focus());
-    return () => window.cancelAnimationFrame(frame);
-  }, [empty, open, status]);
-
   // The field set resets on every format switch; the content selection only
   // moves when Anki forces it (see selectionForFormat).
   const chooseFormat = (next: ExportFormat) => {
@@ -187,32 +172,28 @@ export default function ReaderExportDialog({ open, bookId, bookTitle, onClose, r
       setStatus("error");
     }
   };
-  const onDialogKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === "Escape" && status !== "saving") { event.preventDefault(); onClose(); return; }
-    if (event.key !== "Tab") return;
-    // The heading is `tabIndex={-1}` — deliberately out of the tab order, but
-    // kept at the head of the ring so Shift+Tab off the first control lands on
-    // the title rather than escaping the dialog.
-    const ring = [titleRef.current, ...getFocusableElements(dialogRef.current)].filter(
-      (item): item is HTMLElement => item !== null,
-    );
-    trapTabKey(event, dialogRef.current, { elements: ring, recoverOutsideFocus: true });
-  };
-  const presence = usePresence(open);
-  if (!presence.mounted) return null;
+  const ready = status === "ready" && !empty;
 
-  return <PresenceLayer presence={presence}><div className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4" onKeyDown={onDialogKeyDown} onPointerDown={(event) => { if (event.currentTarget === event.target && status !== "saving") onClose(); }}>
-    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="reader-export-title" className="motion-dialog surface-dialog w-full max-w-3xl overflow-hidden">
-      <header className="flex items-start gap-4 border-b border-border px-6 py-5">
-        <div><h2 id="reader-export-title" ref={titleRef} tabIndex={-1} className="text-title font-semibold outline-none">{format === "anki" ? t("readerExport.ankiTitle") : t("readerExport.title")}</h2><p className="mt-1 text-callout text-text-muted">{t("readerExport.subtitle")}</p></div>
-        <button disabled={status === "saving"} onClick={onClose} aria-label={t("common.close")} className="ml-auto rounded-md p-1 text-text-muted hover:bg-bg-input hover:text-text-primary disabled:cursor-wait disabled:opacity-40"><X size={18} /></button>
-      </header>
+  return <Dialog
+    open={open}
+    size="lg"
+    title={format === "anki" ? t("readerExport.ankiTitle") : t("readerExport.title")}
+    description={t("readerExport.subtitle")}
+    onClose={onClose}
+    dismissible={status !== "saving"}
+    footerStart={ready ? <span className="text-caption text-text-muted">{format === "anki" ? t("readerExport.ankiSummary", counts) : t("readerExport.summary", counts)}</span> : undefined}
+    footer={ready || status === "saving" ? <>
+      <Button variant="secondary" size="sm" disabled={status === "saving"} onClick={onClose}>{t("common.cancel")}</Button>
+      <Button size="sm" disabled={status !== "ready"} onClick={exportFile}>{status === "saving" ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" /> : null}{status === "saving" ? t("readerExport.saving") : t("readerExport.chooseLocation")}</Button>
+      <span className="sr-only" role="status" aria-live="polite">{status === "saving" ? t("readerExport.saving") : ""}</span>
+    </> : undefined}
+  >
       {status === "preparing" ? <div className="grid min-h-80 place-items-center p-8 text-center" role="status" aria-live="polite"><div><Loader2 size={28} className="mx-auto animate-spin text-accent-text motion-reduce:animate-none" /><p className="mt-4 text-callout text-text-muted">{t("readerExport.preparing")}</p></div></div> : status === "success" || status === "error" ? <div className="grid min-h-80 place-items-center p-8 text-center" role={status === "success" ? "status" : undefined} aria-live={status === "success" ? "polite" : undefined}>
         {status === "success" ? <Download size={32} className="text-green-600" /> : <FileWarning size={32} className="text-red-600" />}
-        <div className="-mt-20"><h3 className="text-subhead font-semibold">{status === "success" ? t("readerExport.success") : t("readerExport.failed")}</h3><p role={status === "error" ? "alert" : undefined} className="mt-2 max-w-md text-callout text-text-muted">{status === "success" ? t(format === "anki" ? "readerExport.ankiSuccessDetail" : "readerExport.successDetail") : t("readerExport.failureDetail", { error })}</p><button ref={statusActionRef} onClick={status === "success" ? onClose : records.length ? () => setStatus("ready") : loadRecords} className="mt-5 rounded-lg bg-accent px-4 py-2 text-callout font-medium text-on-accent">{status === "success" ? t("common.close") : t("readerExport.tryAgain")}</button></div>
+        <div className="-mt-20"><h3 className="text-subhead font-semibold">{status === "success" ? t("readerExport.success") : t("readerExport.failed")}</h3><p role={status === "error" ? "alert" : undefined} className="mt-2 max-w-md text-callout text-text-muted">{status === "success" ? t(format === "anki" ? "readerExport.ankiSuccessDetail" : "readerExport.successDetail") : t("readerExport.failureDetail", { error })}</p><Button ref={statusActionRef} size="sm" className="mt-5" onClick={status === "success" ? onClose : records.length ? () => setStatus("ready") : loadRecords}>{status === "success" ? t("common.close") : t("readerExport.tryAgain")}</Button></div>
       </div> : empty ? <div className="grid min-h-80 place-items-center p-8 text-center" role="status" aria-live="polite"><FileWarning size={30} className="text-text-muted" /><div className="-mt-20"><h3 className="font-semibold">{t("readerExport.emptyTitle")}</h3><p className="mt-2 max-w-sm text-callout text-text-muted">{t("readerExport.emptyDetail")}</p></div></div> : <>
-        <div className="grid max-h-[62vh] grid-cols-1 overflow-auto md:grid-cols-[1fr_1fr]">
-          <div className="space-y-5 border-border p-6 md:border-r">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-[1fr_1fr]">
+          <div className="space-y-5">
             <fieldset><legend className="mb-2 text-callout font-medium">{t("readerExport.contents")}</legend><div className="grid grid-cols-2 gap-2">
               {(["highlights", "vocabulary"] as const).map((kind) => <label key={kind} className={`rounded-lg border p-3 ${activeSelection[kind] ? "border-accent bg-accent/5" : "border-border"} ${format === "anki" && kind === "highlights" ? "opacity-50" : ""}`}><input type="checkbox" checked={activeSelection[kind]} disabled={format === "anki"} onChange={() => toggle(kind)} className="mr-2 accent-accent" />{t(`readerExport.${kind}`)}<span className="mt-1 block text-caption text-text-muted">{exportCounts(records)[kind]}</span></label>)}
             </div>
@@ -249,12 +230,11 @@ export default function ReaderExportDialog({ open, bookId, bookTitle, onClose, r
             </section>
             <p className="rounded-lg bg-bg-input p-3 text-caption leading-5 text-text-muted">{t("readerExport.privacy")}</p>
           </div>
-          <div className="bg-bg-muted p-6"><div className="mb-2 flex justify-between text-callout font-medium"><span>{t("readerExport.preview")}</span><span className="font-normal text-text-muted">{t("readerExport.firstTwo")}</span></div><pre className="min-h-60 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-bg-surface p-4 text-caption leading-5 text-text-body">{preview}</pre><div className="mt-2 rounded-md border border-border bg-bg-surface px-3 py-2 text-caption text-text-muted">{exportFilename(bookTitle, format, chinese)}</div></div>
+          <div className="rounded-card bg-bg-muted p-4"><div className="mb-2 flex justify-between text-callout font-medium"><span>{t("readerExport.preview")}</span><span className="font-normal text-text-muted">{t("readerExport.firstTwo")}</span></div><pre className="min-h-60 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-bg-surface p-4 text-caption leading-5 text-text-body">{preview}</pre><div className="mt-2 rounded-md border border-border bg-bg-surface px-3 py-2 text-caption text-text-muted">{exportFilename(bookTitle, format, chinese)}</div></div>
         </div>
         {/* Anki never carries a highlight, so quoting a highlight count of zero
-            is noise that reads like something went wrong. */}
-        <footer className="flex items-center gap-3 border-t border-border px-6 py-4"><span className="text-caption text-text-muted">{format === "anki" ? t("readerExport.ankiSummary", counts) : t("readerExport.summary", counts)}</span><span className="flex-1" /><button disabled={status === "saving"} onClick={onClose} className="rounded-lg border border-border px-4 py-2 text-callout disabled:cursor-wait disabled:opacity-40">{t("common.cancel")}</button><button disabled={status !== "ready"} onClick={exportFile} className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-callout font-medium text-on-accent disabled:opacity-50">{status === "saving" ? <Loader2 size={16} className="animate-spin motion-reduce:animate-none" /> : null}{status === "saving" ? t("readerExport.saving") : t("readerExport.chooseLocation")}</button><span className="sr-only" role="status" aria-live="polite">{status === "saving" ? t("readerExport.saving") : ""}</span></footer>
+            is noise that reads like something went wrong (the summary in the
+            button row says so per format). */}
       </>}
-    </section>
-  </div></PresenceLayer>;
+  </Dialog>;
 }

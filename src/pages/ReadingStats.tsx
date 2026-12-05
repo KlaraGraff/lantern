@@ -8,7 +8,6 @@ import {
   LockKeyhole,
   RefreshCw,
   AiMark,
-  X,
 } from "../components/icons.ts";
 import type {
   AutoReviewOffer,
@@ -36,6 +35,8 @@ import { useIsNarrow } from "../hooks/useIsNarrow";
 import PageHeader from "../components/PageHeader";
 import Select from "../components/ui/Select";
 import Segmented from "../components/ui/Segmented";
+import Button from "../components/ui/Button";
+import Dialog from "../components/ui/Dialog";
 
 /**
  * What the OS puts above the header — traffic lights on macOS, the status bar
@@ -622,34 +623,12 @@ function LearningView({
   );
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose(): void; children: React.ReactNode }) {
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    closeRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
-
+/** An explanation over the stats page: the shared `md` dialog, with its own button row. */
+function Modal({ title, description, onClose, footer, children }: { title: string; description: string; onClose(): void; footer: React.ReactNode; children: React.ReactNode }) {
   return (
-    /* Same halving as the open-book card: 24px of overlay margin plus 20px of
-       card padding is 88px of a phone's 390, spent on air in front of a
-       dialog that has a paragraph of prose in it. */
-    <div className="motion-scrim fixed inset-0 z-50 grid place-items-center bg-overlay p-4 md:p-6" role="presentation" onPointerDown={(event) => {
-      if (event.currentTarget === event.target) onClose();
-    }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="reading-stats-modal-title" className="motion-dialog surface-dialog w-full max-w-md p-4 md:p-5">
-        <div className="flex items-center justify-between gap-4">
-          <h2 id="reading-stats-modal-title" className="text-subhead font-semibold text-text-primary">{title}</h2>
-          <button ref={closeRef} type="button" onClick={onClose} className="grid size-8 place-items-center rounded-full text-text-muted hover:bg-bg-input touch:size-11">
-            <X size={16} aria-hidden="true" />
-          </button>
-        </div>
-        {children}
-      </section>
-    </div>
+    <Dialog size="md" title={title} description={description} onClose={onClose} footer={footer}>
+      {children}
+    </Dialog>
   );
 }
 
@@ -991,27 +970,38 @@ export default function ReadingStats({
     </div>
 
     <Presence>{privacyOpen ? (
-      <Modal title={labels.privacyTitle} onClose={() => setPrivacyOpen(false)}>
-        <p className="mt-2 text-caption leading-5 text-text-muted">{labels.privacyDescription}</p>
-        <ul className="mt-4 divide-y divide-border text-caption leading-5 text-text-secondary">
+      <Modal
+        title={labels.privacyTitle}
+        description={labels.privacyDescription}
+        onClose={() => setPrivacyOpen(false)}
+        footer={<Button size="sm" onClick={() => setPrivacyOpen(false)}>{labels.close}</Button>}
+      >
+        <ul className="divide-y divide-border text-caption leading-5 text-text-secondary">
           {[labels.privacyLocalFacts, labels.privacyAiScope, labels.privacyNoSocial, labels.privacySessionRule].map((item) => (
             <li key={item} className="py-3">{item}</li>
           ))}
         </ul>
-        <button type="button" onClick={() => setPrivacyOpen(false)} className="mt-4 h-8 w-full rounded-full bg-accent text-caption font-medium text-on-accent touch:h-11">{labels.close}</button>
       </Modal>
     ) : null}</Presence>
 
     <Presence>{disclosureOpen ? (
-      <Modal title={labels.aiDisclosureTitle} onClose={() => setDisclosureOpen(false)}>
-        <p className="mt-2 text-caption leading-5 text-text-muted">{labels.aiDisclosureDescription}</p>
-        <dl className="mt-4 space-y-3 rounded-lg bg-bg-input p-4 text-caption leading-5">
+      <Modal
+        title={labels.aiDisclosureTitle}
+        description={labels.aiDisclosureDescription}
+        onClose={() => setDisclosureOpen(false)}
+        footer={(
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setDisclosureOpen(false)}>{labels.close}</Button>
+            <Button size="sm" onClick={() => void confirmDisclosure()}>{labels.aiDisclosureConfirm}</Button>
+          </>
+        )}
+      >
+        <dl className="space-y-3 rounded-lg bg-bg-input p-4 text-caption leading-5">
           <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureProvider}</dt><dd className="text-text-muted">{provider.name} · {provider.model}</dd></div>
           <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureData}</dt><dd className="text-text-muted">{labels.aiDisclosureDataValue}</dd></div>
           <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureExcludes}</dt><dd className="text-text-muted">{labels.aiDisclosureExcludesValue}</dd></div>
           <div><dt className="font-semibold text-text-primary">{labels.aiDisclosureBilling}</dt><dd className="text-text-muted">{provider.billingNotice}</dd></div>
         </dl>
-        <button type="button" onClick={() => void confirmDisclosure()} className="mt-4 h-8 w-full rounded-full bg-accent text-caption font-medium text-on-accent touch:h-11">{labels.aiDisclosureConfirm}</button>
       </Modal>
     ) : null}</Presence>
     </>

@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { AiMark } from "../icons.ts";
 import Button from "../ui/Button";
+import Dialog from "../ui/Dialog";
 
 interface HardLimitDialogProps {
   softLimit: number;
@@ -24,41 +24,25 @@ interface HardLimitDialogProps {
  */
 export default function HardLimitDialog({ softLimit, hardLimit, onBackToEdit, onCompress }: HardLimitDialogProps) {
   const { t } = useTranslation();
-  const dialogRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    dialogRef.current?.querySelector<HTMLElement>("button")?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onBackToEdit();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onBackToEdit]);
-
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-overlay px-4"
-      onPointerDown={(event) => event.target === event.currentTarget && onBackToEdit()}
-    >
-      <div ref={dialogRef} role="dialog" aria-modal="true" className="w-[460px] max-w-full rounded-xl border border-border bg-bg-surface shadow-card">
-        <div className="px-5 pt-[18px]">
-          <h2 className="text-subhead font-semibold text-text-primary">{t("profile.hardLimit.title")}</h2>
-          <p className="mt-1.5 text-body leading-[1.65] text-text-secondary">
-            {t("profile.hardLimit.body", { softLimit, hardLimit })}
-          </p>
-          <p className="mt-3 rounded-lg bg-bg-muted px-3 py-2.5 text-caption leading-[1.6] text-text-secondary">
-            {t("profile.hardLimit.keep")}
-          </p>
-        </div>
-        <div className="mt-3.5 flex items-center gap-2 border-t border-border-light px-5 py-3.5">
-          <Button variant="ghost" size="sm" onClick={onBackToEdit}>{t("profile.hardLimit.backToEdit")}</Button>
-          <span className="flex-1" />
+    <Dialog
+      size="sm"
+      title={t("profile.hardLimit.title")}
+      description={t("profile.hardLimit.body", { softLimit, hardLimit })}
+      onClose={onBackToEdit}
+      footer={(
+        <>
+          <Button variant="secondary" size="sm" onClick={onBackToEdit}>{t("profile.hardLimit.backToEdit")}</Button>
           <Button size="sm" onClick={onCompress}>
             <AiMark size={14} />
             {t("profile.compressNow")}
           </Button>
-        </div>
-      </div>
-    </div>
+        </>
+      )}
+    >
+      <p className="rounded-lg bg-bg-muted px-3 py-2.5 text-caption leading-[1.6] text-text-secondary">
+        {t("profile.hardLimit.keep")}
+      </p>
+    </Dialog>
   );
 }

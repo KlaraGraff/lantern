@@ -344,6 +344,7 @@ export default function CardDesignSettings({
           title={t(pendingDelete.confirmation.titleKey, { name: pendingDelete.confirmation.nameParam })}
           description={pendingDelete.confirmation.descriptionKeys.map((key) => t(key)).join(" ")}
           primaryLabel={t("common.delete")}
+          danger
           onPrimary={() => deleteModule(pendingDelete.id)}
           secondaryLabel={t("common.cancel")}
           onSecondary={() => setPendingDelete(null)}

@@ -84,11 +84,12 @@ test("a layer on its way out lets go of Escape as soon as it starts closing", ()
   assert.equal(calls.length, 0);
 });
 
-test("the dialogs that took inline callbacks go through the shared hook", async () => {
+test("the dialogs that took inline callbacks go through the shared shell, and it through the hook", async () => {
   const { readFileSync } = await import("node:fs");
+  assert.match(readFileSync("src/components/ui/Dialog.tsx", "utf8"), /useModalKeys\(/);
   for (const file of ["src/components/settings/ConfirmDialog.tsx", "src/components/settings/DensityHelpDialog.tsx", "src/components/McpApprovalDialog.tsx"]) {
     const source = readFileSync(file, "utf8");
-    assert.match(source, /useModalKeys\(/, file);
+    assert.match(source, /from "\.{1,2}\/(?:ui\/)?Dialog"|from "\.\/ui\/Dialog"/, file);
     assert.doesNotMatch(source, /focusFirstElement\(/, file);
   }
 });

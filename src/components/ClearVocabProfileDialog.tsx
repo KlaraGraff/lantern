@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Trash2 } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 
 import Button from "./ui/Button";
+import Dialog from "./ui/Dialog";
 import {
   clearVocabProfile,
   CLEAR_PROGRESS_EVENT,
@@ -39,10 +39,6 @@ export default function ClearVocabProfileDialog({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    cancelRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
     let alive = true;
     previewVocabProfileClear()
       .then((rows) => {
@@ -56,24 +52,10 @@ export default function ClearVocabProfileDialog({
     };
   }, []);
 
-  // Escape is the same exit as Cancel, and disappears for the same reason.
-  //
-  // Capture phase, and the key is swallowed either way: this dialog opens on
-  // top of the settings modal, which has its own document-level Escape handler
-  // that closes the whole modal. Left to bubble, Escape would take the settings
-  // modal — and this dialog with it — out from under a delete that had already
-  // started writing.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (!busy) onClose();
-    };
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [busy, onClose]);
-
+  // Escape and the backdrop are the same exit as Cancel, and go away for the
+  // same reason (`dismissible`). Escape is swallowed either way, so it cannot
+  // fall through to the settings modal underneath and take this dialog out
+  // from under a delete that has already started writing.
   useEffect(() => {
     if (!busy) return;
     let alive = true;
@@ -128,49 +110,43 @@ export default function ClearVocabProfileDialog({
   ].filter((line): line is string => line !== null);
 
   return (
-    <div
-      className="motion-scrim fixed inset-0 z-[60] flex items-center justify-center bg-overlay px-4"
-      onPointerDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose();
-      }}
+    <Dialog
+      size="sm"
+      title={busy ? t("vocabProfileClear.busyTitle") : t("vocabProfileClear.title")}
+      description={busy
+        ? progress && progress.total > 0
+          ? t("vocabProfileClear.busyMessage", {
+            total: numbers.format(progress.total),
+            cleared: numbers.format(progress.cleared),
+          })
+          : t("vocabProfileClear.busyMessageUnknown")
+        : t("vocabProfileClear.message")}
+      onClose={onClose}
+      dismissible={!busy}
+      initialFocus={cancelRef}
+      role={busy ? "alertdialog" : "dialog"}
+      aria-busy={busy}
+      footer={(
+        <>
+          <Button ref={cancelRef} type="button" variant="secondary" size="sm" disabled={busy} onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button type="button" variant="danger" size="sm" disabled={busy || preview === null} onClick={() => void start()}>
+            {busy ? t("vocabProfileClear.busyConfirm") : t("vocabProfileClear.confirm")}
+          </Button>
+        </>
+      )}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="clear-vocab-profile-title"
-        className="motion-dialog surface-dialog w-[480px] max-w-full p-5"
-      >
-        <div className="flex items-start gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-danger-bg text-danger-text">
-            <Trash2 size={18} />
-          </div>
-          <div className="min-w-0">
-            <h2 id="clear-vocab-profile-title" className="text-subhead font-semibold text-text-primary">
-              {busy ? t("vocabProfileClear.busyTitle") : t("vocabProfileClear.title")}
-            </h2>
-            <p className="mt-1 text-body leading-5 text-text-secondary">
-              {busy
-                ? progress && progress.total > 0
-                  ? t("vocabProfileClear.busyMessage", {
-                    total: numbers.format(progress.total),
-                    cleared: numbers.format(progress.cleared),
-                  })
-                  : t("vocabProfileClear.busyMessageUnknown")
-                : t("vocabProfileClear.message")}
-            </p>
-          </div>
-        </div>
-
         {busy ? (
           <div
-            className="mt-4 h-[3px] overflow-hidden rounded-full bg-bg-input"
+            className="h-[3px] overflow-hidden rounded-full bg-bg-input"
             role="progressbar"
             aria-valuetext={t("vocabProfileClear.busyTitle")}
           >
             <div className="difficulty-scan h-full w-1/3 rounded-full bg-accent/75" />
           </div>
         ) : (
-          <div className="mt-5 grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-2">
             <ClearColumn
               heading={t("vocabProfileClear.gone.heading")}
               lines={gone}
@@ -191,24 +167,10 @@ export default function ClearVocabProfileDialog({
           </p>
         ) : null}
 
-        <div className="mt-4 flex items-center justify-end gap-2.5">
-          <span className="mr-auto max-w-[250px] text-caption leading-[1.6] text-text-muted">
-            {t("vocabProfileClear.deviceNote")}
-          </span>
-          <Button ref={cancelRef} type="button" variant="ghost" size="md" disabled={busy} onClick={onClose}>
-            {t("common.cancel")}
-          </Button>
-          <button
-            type="button"
-            disabled={busy || preview === null}
-            onClick={() => void start()}
-            className="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-full bg-danger px-3 text-callout font-medium text-on-danger transition-colors hover:bg-danger-hover disabled:pointer-events-none disabled:opacity-60"
-          >
-            {busy ? t("vocabProfileClear.busyConfirm") : t("vocabProfileClear.confirm")}
-          </button>
-        </div>
-      </div>
-    </div>
+        <p className="mt-3 text-caption leading-[1.6] text-text-muted">
+          {t("vocabProfileClear.deviceNote")}
+        </p>
+    </Dialog>
   );
 }
 

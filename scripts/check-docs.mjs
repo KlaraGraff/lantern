@@ -502,6 +502,12 @@ Object.assign(GENERATORS, {
   "tokens-spacing"() {
     return tokenTable("--spacing-", { header: "| Token | In a class | Value |", describe: (n) => `\`p-${n}\`, \`gap-${n}\`, \`h-${n}\` …` });
   },
+  "tokens-layer"() {
+    const css = read("src/index.css");
+    const rows = [...css.matchAll(/^\s*(--layer-([\w-]+))\s*:\s*(\d+);\s*\/\*\s*(.*?)\s*\*\//gm)]
+      .map((m) => `| ${cell(m[1])} | \`z-(${m[1]})\` | ${m[3]} | ${m[4].replace(/\|/g, "\\|")} |`);
+    return ["| Token | In a class | Value | For |", "| --- | --- | --- | --- |", ...rows].join("\n");
+  },
   "tokens-motion"() {
     const vars = cssVars((sel) => sel === ":root");
     const rows = [...vars].filter(([n]) => /^--(?:motion|ease|spring)-/.test(n)).map(([n, v]) => `| ${cell(n)} | ${cell(v.length > 48 ? `${v.slice(0, 45)}…` : v)} |`);

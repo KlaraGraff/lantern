@@ -318,6 +318,7 @@ export default function SelectionMenuSettings({
           title={t(pendingDelete.confirmation.titleKey, { name: pendingDelete.confirmation.nameParam })}
           description={pendingDelete.confirmation.descriptionKeys.map((key) => t(key)).join(" ")}
           primaryLabel={t("common.delete")}
+          danger
           onPrimary={() => deleteAction(pendingDelete.id)}
           secondaryLabel={t("common.cancel")}
           onSecondary={() => setPendingDelete(null)}

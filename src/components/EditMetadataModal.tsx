@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { ImagePlus, Loader2 } from "./icons.ts";
 import Button from "./ui/Button";
+import Dialog from "./ui/Dialog";
 import Input from "./ui/Input";
 import { coverImagePreview, updateBookCover, updateBookMetadata } from "../hooks/useBooks";
 import { pickedFilePath } from "../utils/picked-file";
@@ -39,13 +40,7 @@ export default function EditMetadataModal({
     trimmedTitle === currentTitle && author.trim() === currentAuthor && !coverPath;
   const canSave = trimmedTitle.length > 0 && !unchanged && !saving;
 
-  useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  }, [onClose]);
+  const titleRef = useRef<HTMLInputElement>(null);
 
   const handleSave = async () => {
     if (!canSave) return;
@@ -89,15 +84,29 @@ export default function EditMetadataModal({
   };
 
   return (
-    <div
-      className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+    <Dialog
+      size="md"
+      title={t("editInfo.title")}
+      onClose={onClose}
+      dirty={!unchanged}
+      dismissible={!saving}
+      initialFocus={titleRef}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void handleSave();
+      }}
+      footer={(
+        <>
+          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+            {t("editInfo.cancel")}
+          </Button>
+          <Button type="submit" variant="primary" size="sm" disabled={!canSave}>
+            {saving && <Loader2 size={14} className="animate-spin" />}
+            {t("editInfo.save")}
+          </Button>
+        </>
+      )}
     >
-      <div className="motion-dialog surface-dialog w-[400px] max-w-[calc(100vw-32px)] p-6">
-        <h3 className="text-title font-semibold text-text-primary mb-5">
-          {t("editInfo.title")}
-        </h3>
-
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-4">
             <div className="flex h-[132px] w-[92px] shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-bg-muted">
@@ -109,7 +118,7 @@ export default function EditMetadataModal({
             </div>
             <div className="min-w-0">
               <p className="mb-2 text-body font-medium text-text-secondary">{t("editInfo.cover")}</p>
-              <Button variant="secondary" size="sm" onClick={() => { void chooseCover(); }}>
+              <Button type="button" variant="secondary" size="sm" onClick={() => { void chooseCover(); }}>
                 <ImagePlus size={14} />
                 {t("editInfo.changeCover")}
               </Button>
@@ -121,9 +130,9 @@ export default function EditMetadataModal({
               {t("editInfo.bookTitle")}
             </label>
             <Input
+              ref={titleRef}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              autoFocus
             />
           </div>
           <div>
@@ -138,22 +147,6 @@ export default function EditMetadataModal({
         </div>
 
         {error && <p role="alert" className="mt-3 text-caption text-danger-text">{error}</p>}
-
-        <div className="flex justify-end gap-3 mt-6">
-          <Button variant="ghost" size="md" onClick={onClose}>
-            {t("editInfo.cancel")}
-          </Button>
-          <Button
-            variant="primary"
-            size="md"
-            onClick={handleSave}
-            disabled={!canSave}
-          >
-            {saving && <Loader2 size={14} className="animate-spin" />}
-            {t("editInfo.save")}
-          </Button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

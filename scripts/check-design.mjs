@@ -48,6 +48,20 @@ const COLOUR_DATA = new Set([
   "src/components/ui/ColorControl.tsx",
 ]);
 
+/**
+ * The surfaces that are not dialogs but share a dialog's backdrop or paper:
+ * the shell itself, the settings window, the phone's bottom sheet, the
+ * first-run card and the book's open card (the command palettes are matched
+ * by folder in the rule).
+ */
+const DIALOG_SHELLS = new Set([
+  "src/components/ui/Dialog.tsx",
+  "src/components/SettingsModal.tsx",
+  "src/components/ui/BottomSheet.tsx",
+  "src/components/onboarding/OnboardingCard.tsx",
+  "src/components/BookOpenCard.tsx",
+]);
+
 /** `prop: value;` pairs in a stylesheet, comments masked, with their offset. */
 function* cssDeclarations(text) {
   for (const m of text.matchAll(/([-\w]+)\s*:\s*([^;{}]+);/g)) yield { prop: m[1], value: m[2], index: m.index };
@@ -192,6 +206,32 @@ export const RULES = [
     fix: "Use <Select> (src/components/ui/Select.tsx), or <Segmented> for two to five short options.",
     where: (f) => /\.tsx$/.test(f) && !f.startsWith("src/components/ui/"),
     pattern: /<select\b/g,
+  },
+  {
+    id: "component-dialog",
+    title: "A dialog built by hand instead of the shared shell",
+    spec: "docs/design/ui.md#dialogs",
+    fix: "Use <Dialog size=\"sm|md|lg\"> (src/components/ui/Dialog.tsx), or ConfirmDialog for a yes/no question: it carries the widths, the layer, Escape, the backdrop, focus and the exit.",
+    where: (f) => /\.tsx$/.test(f) && !DIALOG_SHELLS.has(f) && !f.startsWith("src/components/command-palette/"),
+    pattern: /fixed inset-0[^"'`\n]*bg-overlay|bg-overlay[^"'`\n]*fixed inset-0|(?<![\w-])surface-dialog(?![\w-])/g,
+  },
+  {
+    id: "z-index",
+    title: "A layer (z-index) written as a number",
+    spec: "docs/design/ui.md#layers",
+    fix: "Use a named layer: z-(--layer-float / sheet / dialog / popover / toast / system) in a class, var(--layer-…) in a style. Order inside one component (z-10 … z-40) is fine.",
+    where: (f) => /\.tsx?$/.test(f) || f.endsWith(".css"),
+    scan(text, file) {
+      if (file.endsWith(".css")) {
+        return [...cssDeclarations(text)]
+          .filter((d) => d.prop === "z-index" && /^\s*\d+\s*$/.test(d.value) && Number(d.value) >= 50)
+          .map((d) => ({ index: d.index, text: `z-index: ${d.value.trim()}` }));
+      }
+      return [
+        ...text.matchAll(new RegExp(`(?<![\\w-])${V}-?z-\\[\\d+\\]`, "g")),
+        ...[...text.matchAll(/\b(?:zIndex|z-index)\s*[:=]\s*["'`]?(\d+)/g)].filter((m) => Number(m[1]) >= 50),
+      ].map((m) => ({ index: m.index, text: m[0] }));
+    },
   },
   {
     id: "arch-portal",
