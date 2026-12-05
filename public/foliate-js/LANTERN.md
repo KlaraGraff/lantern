@@ -78,3 +78,23 @@ back to its anchor, which used to emit `relocate` every time. When that leaves
 the same text on the same page of the same section, `#afterScroll` now emits
 nothing: no reading position is saved again and the reading-behaviour screen is
 not closed and reopened. A relayout that does move the reader still relocates.
+
+## Scrolled flow across sections
+
+Upstream's scrolled flow shows one section at a time and stops at its end: the
+wheel and a finger did nothing there. `paginator.js` now joins sections end to
+end. A sustained push past either end of a section (wheel 320px, touch 96px;
+three times that with `chapter-join="pause"` on the renderer) calls `next()` or
+`prev()`, which open the adjacent section at its top or its end. The counting
+is the DOM-free `EdgePull` class, tested in `tests/paginator-edge-pull.test.ts`:
+a pause of 400ms or a turn back starts it over, so a fling that merely lands on
+the end does not jump on.
+
+`#justAnchored` is a timestamp, not a flag. As a flag it waited for "the next
+scroll event" to clear it; when navigation landed where the container already
+was, no such event came and the reader's own first scroll was swallowed, so its
+position never reached `relocate`. Now only scroll events within 600ms of the
+anchoring scroll are skipped.
+
+The scrolled container masks a 20px fade at its top and bottom edges
+(`--lantern-scroll-edge-fade`) so lines are not cut mid-glyph.
