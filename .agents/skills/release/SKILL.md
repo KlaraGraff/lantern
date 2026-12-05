@@ -11,6 +11,7 @@ Create a new versioned release for Lantern.
 
 Every release walks these in order; automation does not skip any of them. The numbered steps below say how.
 
+0. Health check and patrol (step 0): `npm run patrol` is green and the user has seen `overview.jpg`.
 1. Notes file, version bump, release-candidate table (steps 2–4).
 2. **The user confirms in words** (`确认发布 v{version}`) — only then the tag is pushed (step 5).
 3. Read the `release-notes` job's asset table on the run page (step 6).
@@ -19,6 +20,12 @@ Every release walks these in order; automation does not skip any of them. The nu
 6. Check `latest.json` (`notes`, both platform `url`s and `signature`s present) and TestFlight (step 10, step 6's TestFlight check).
 
 ## Steps
+
+0. **Health check and patrol** — before anything else, on the commit to be released:
+   - The repo-wide health check (`CLAUDE.md` → Workflow): stale branches, outdated docs, dangling references, prune the issue ledger. Report only the conclusions.
+   - `npm run patrol` (about 10 minutes; `docs/guide/checks.md` → Patrol). It runs every check and photographs every page, settings section and dialog in light/dark × desktop/phone.
+   - Send the user `dist/patrol/overview.jpg` and the conclusions of `dist/patrol/report.md`: which checks passed, how many shots, which shots carry a ⚠, and the dialogs it cannot reach (`NOT_SHOT`) so they can open those by hand if they want.
+   - **Anything red is fixed before step 1**; a ⚠ on a shot is looked at — a broken page is fixed, a step that only stopped finding its button is fixed in `scripts/patrol.mjs`.
 
 1. Ask the user for the version number (e.g. `0.3.0`) if not provided as an argument.
    - **Version-reuse guard:** the version must be brand new. If the tag `v{version}` already exists (`git tag -l`), or that version was ever published on GitHub Releases (even if since deleted), refuse it and propose the next patch version instead. Never reissue a published version number — identically named artifacts with different contents have caused full debugging rounds (see `AGENTS.md` → Release Conventions).

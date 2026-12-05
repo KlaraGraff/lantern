@@ -330,6 +330,7 @@ Generated from `.github/workflows/`. Which ones gate a merge and which run in ba
 | `npm run typecheck:tests` | `tsc --noEmit -p tsconfig.tests.json` |
 | `npm run smoke` | `vite --config vite.config.harness.ts` |
 | `npm run smoke:ci` | `node scripts/smoke-ci.mjs` |
+| `npm run patrol` | `node scripts/patrol.mjs` |
 | `npm run preview` | `vite preview` |
 | `npm run tauri` | `tauri` |
 | `npm run package` | `tauri build` |

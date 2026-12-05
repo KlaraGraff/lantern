@@ -66,6 +66,26 @@ Docs-Unchanged: <rule id> — <why the doc is still right>
 
 A new rule belongs in `doc-drift.json` only when the doc must move whenever the code does; a rule that fires on routine edits trains everyone to write the override without reading.
 
+## Patrol before a release (`npm run patrol`)
+
+`scripts/patrol.mjs`. One command for the pre-release look-over, about 10 minutes:
+
+1. Runs every check above plus the build, test typecheck, unit tests, browser smoke and `cargo test --all-features`, one line each; a failure prints its last lines, the full output is in `dist/patrol/logs/`.
+2. Starts the browser harness (`npm run smoke`, port 1440) and a headless Chrome (`CHROME_BIN` if it is not in a usual place), opens every page, settings section and dialog, and photographs each in four looks: desktop light/dark 1280×800, phone light/dark 390×844 (`?platform=ios`). The shots are tiled into `dist/patrol/overview.jpg`; `dist/patrol/index.html` opens each one; `dist/patrol/report.md` is the verdict.
+
+```
+npm run patrol                          # everything
+npm run patrol -- --no-rust             # skip cargo test
+npm run patrol -- --checks-only         # checks, no shots
+npm run patrol -- --shots-only          # shots, no checks
+npm run patrol -- --only=home,palette   # just these shots (ids are in the overview)
+npm run patrol -- --lang=en             # English UI (default Chinese)
+```
+
+Controls are found by their i18n key, so a copy change does not break it; a restructured page or menu may. After changing how a dialog is opened, run `npm run patrol -- --shots-only --only=<id>`.
+
+`tests/patrol-coverage.test.ts` (in `npm run test:unit`) fails when a route in `src/App.tsx`, a settings section, or a `src/components/**/*{Dialog,Modal,Palette}.tsx` has no shot in `VIEWS` and no reason in `NOT_SHOT`. Shared shells under `src/components/ui/` are not counted. A new dialog gets a view that opens it (`covers: ["Name"]`), or a line in `NOT_SHOT` saying why the harness cannot reach it.
+
 ## When a check catches something already on `main`
 
 Fix it in a small follow-up straight away rather than leaving `main` red, and tell whoever merged it. Do not loosen the check or raise an allowance to make room.

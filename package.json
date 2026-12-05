@@ -13,6 +13,7 @@
     "typecheck:tests": "tsc --noEmit -p tsconfig.tests.json",
     "smoke": "vite --config vite.config.harness.ts",
     "smoke:ci": "node scripts/smoke-ci.mjs",
+    "patrol": "node scripts/patrol.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
     "package": "tauri build",
