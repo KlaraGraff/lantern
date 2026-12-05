@@ -1,4 +1,4 @@
-import { ChevronRight } from "../icons.ts";
+import DisclosureSummary from "./Disclosure";
 import { useTranslation } from "react-i18next";
 
 interface DetailedHintProps {
@@ -29,14 +29,9 @@ export default function DetailedHint({ hint, detail, className = "" }: DetailedH
     <div className={className}>
       {hint && <p className="text-caption leading-[1.55] text-text-muted">{hint}</p>}
       <details className={`group ${hint ? "mt-1" : ""}`}>
-        <summary className="inline-flex cursor-pointer list-none items-center gap-0.5 text-caption text-text-secondary [&::-webkit-details-marker]:hidden">
-          <ChevronRight
-            size={11}
-            aria-hidden="true"
-            className="shrink-0 transition-transform group-open:rotate-90"
-          />
+        <DisclosureSummary className="gap-0.5 text-caption text-text-secondary">
           {t("common.moreDetail")}
-        </summary>
+        </DisclosureSummary>
         <p className="mt-1 whitespace-pre-line text-caption leading-[1.55] text-text-muted">{detail}</p>
       </details>
     </div>

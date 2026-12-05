@@ -390,7 +390,7 @@ export default function BookContextMenu({
       <Presence>{showCollections && (
         <div
           ref={submenuRef}
-          className="motion-pop surface-menu fixed z-[51] w-[200px]"
+          className="motion-pop surface-menu fixed z-(--layer-popover) w-[200px]"
           style={submenuStyle}
           onMouseEnter={coarsePointer ? undefined : () => {
             if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);

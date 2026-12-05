@@ -690,7 +690,8 @@ export default function LearningCardController({
       // pixels' drift, and the same way back.
       className={[
         "motion-pop fixed outline-none transition-[opacity,translate,visibility] duration-[var(--motion-fast)] ease-[var(--ease-out-soft)] motion-reduce:transition-none",
-        elevated ? "z-[61]" : "z-[60]",
+        // The card last touched sits one above its siblings on the float layer.
+        elevated ? "z-[calc(var(--layer-float)+1)]" : "z-(--layer-float)",
         folded ? "invisible pointer-events-none translate-x-3 opacity-0" : "",
       ].join(" ")}
       style={{ left: position.left, top: position.top }}

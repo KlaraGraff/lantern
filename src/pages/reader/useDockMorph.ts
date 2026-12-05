@@ -23,7 +23,7 @@ const pinTo = (element: HTMLElement, rect: MorphRect) => {
     width: `${rect.width}px`,
     height: `${rect.height}px`,
     margin: "0",
-    zIndex: "70",
+    zIndex: "var(--layer-sheet)",
     pointerEvents: "none",
     boxSizing: "border-box",
   });
@@ -107,7 +107,7 @@ export function useDockMorph(targetRef: RefObject<HTMLElement | null>, narrow: b
     const { words, from } = pending;
     pinTo(words, from);
     // Above the box: the answer is read where it was until it has faded.
-    words.style.zIndex = "71";
+    words.style.zIndex = "calc(var(--layer-sheet) + 1)";
     morphLayer(target).append(box, words);
 
     let done = false;

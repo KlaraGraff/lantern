@@ -87,7 +87,7 @@ export default function ReaderChapterPalette({ open, chapters, currentPage, onJu
   return (
     <PresenceLayer presence={presence}>
       <div
-        className="motion-scrim fixed inset-0 z-[70] flex justify-center bg-overlay px-4 pt-[12vh]"
+        className="motion-scrim fixed inset-0 z-(--layer-sheet) flex justify-center bg-overlay px-4 pt-[12vh]"
         onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
       >
         <div

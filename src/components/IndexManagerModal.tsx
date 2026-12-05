@@ -1,10 +1,11 @@
 import { ReactNode, useCallback, useEffect, useState } from "react";
-import { presencePortal } from "./presence";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { Database, Loader2, Save, X } from "./icons.ts";
+import { Loader2, Save } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "./ui/Button";
+import Dialog from "./ui/Dialog";
+import DisclosureSummary from "./ui/Disclosure";
 import PersonAliasesSection from "./PersonAliasesSection";
 import { createUuid } from "../utils/randomUuid";
 import {
@@ -63,6 +64,11 @@ export default function IndexManagerModal({
   const [batch, setBatch] = useState<BatchIndexProgress | null>(null);
   const [confirmRechunk, setConfirmRechunk] = useState(false);
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
+  // Typed into a summary and not saved: a stray click on the backdrop must not throw it away.
+  const dirty = Boolean(details) && (
+    overviewDraft !== (details?.overview?.content ?? "")
+    || (details?.sections ?? []).some((section) => section.sectionIndex != null && (sectionDrafts[section.sectionIndex] ?? "") !== section.content)
+  );
   const hasEditedSummary = Boolean(details?.overview?.userEdited || details?.sections.some((section) => section.userEdited));
 
   const load = useCallback(async () => {
@@ -304,36 +310,49 @@ export default function IndexManagerModal({
 
   const showAdvanced = state != null && state !== "none" && state !== "unsupported" && !running;
 
-  return presencePortal(
-    /* Through the body, not through whatever opened it. This dialog is called
-       up from four places, two of which live inside the reader's covering
-       panel, and a `position: fixed` element is only viewport-positioned while
-       no ancestor has claimed the containing block — an ancestor that is
-       transformed, filtered, or mid-animation claims it. Anchored to the panel
-       instead of the screen, the dialog's top edge — the row holding the only
-       close button — slides up behind the reader's header, which is exactly
-       what a phone reported: a card with no visible way out. The same trap
-       `SortableList` documents for its drag overlay, and the same escape. */
-    <div className="motion-scrim fixed inset-0 z-[70] flex items-center justify-center bg-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
-      {/* Full-bleed on a phone, a centred card above the breakpoint. A 86vh
-          card on a 375px screen leaves margins too thin to aim at and puts the
-          close button a thumb-width from the notch anyway; taking the whole
-          screen costs nothing there, because there is nothing behind it worth
-          seeing. */}
-      <div role="dialog" aria-modal="true" className="motion-dialog flex h-full w-full flex-col overflow-hidden border-border bg-bg-surface md:h-auto md:max-h-[86vh] md:w-[min(760px,calc(100vw-32px))] md:rounded-[var(--radius-dialog)] md:shadow-context">
-        {/* The inset term is what keeps the close button clear of the notch or
-            the Dynamic Island, which sit in front of the page rather than
-            above it. Zero in a desktop window, where this is plain `py-4`. */}
-        <header className="flex items-center justify-between border-b border-border px-5 pb-4 pt-[calc(var(--spacing-safe-top)+1rem)] md:pt-4">
-          <div className="flex min-w-0 items-center gap-2">
-            <Database size={17} className="shrink-0 text-accent-text" />
-            <h3 className="truncate text-subhead font-semibold text-text-primary">
-              {bookTitle ? t("indexManager.titleWithBook", { title: bookTitle }) : t("indexManager.title")}
-            </h3>
-          </div>
-          <button type="button" onClick={onClose} aria-label={t("common.close")} className="flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-bg-input touch:size-11"><X size={15} /></button>
-        </header>
-        <div className="flex-1 overflow-auto px-5 py-4">
+  /* Through the body (Dialog portals there), not through whatever opened it.
+     This dialog is called up from four places, two of which live inside the
+     reader's covering panel, and a `position: fixed` element is only
+     viewport-positioned while no ancestor has claimed the containing block.
+     Full screen on a phone: a card on a 375px screen leaves margins too thin to
+     aim at, and there is nothing behind it worth seeing. */
+  return (
+    <Dialog
+      size="lg"
+      fullScreenOnPhone
+      dirty={dirty}
+      title={bookTitle ? t("indexManager.titleWithBook", { title: bookTitle }) : t("indexManager.title")}
+      onClose={onClose}
+      footerStart={(
+        <span className="text-caption text-text-muted">
+          {outcome === "running" && inLibraryBatch
+            ? t("indexManager.stopAffectsLibraryRun")
+            : state === "ready" && !running ? t("indexManager.readyHint") : ""}
+        </span>
+      )}
+      footer={(
+        <>
+            {/* Only while something is in flight, and outlined rather than
+              filled: stopping is the smaller of the two things on offer and
+              needs no weight to be found. The same shape the whole-library
+              row uses, because it is the same switch underneath. */}
+          {outcome === "running" && (
+            <Button variant="secondary" size="sm" className="text-danger-text" onClick={stopIndexUpdate}>
+              {t("indexManager.stop")}
+            </Button>
+          )}
+          <Button
+            variant={state === "ready" ? "secondary" : "primary"}
+            size="sm"
+            disabled={locked || state === "unsupported" || !details}
+            onClick={startIndexUpdate}
+          >
+            {running && <Loader2 size={13} className="animate-spin" />}
+            {state === "none" ? t("indexManager.build") : t("indexManager.fill")}
+          </Button>
+        </>
+      )}
+    >
           {!details || !state ? <Loader2 size={18} className="animate-spin text-text-muted" /> : (
             <>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -359,8 +378,8 @@ export default function IndexManagerModal({
               {details.error && <p className="mt-3 text-caption text-danger-text">{details.error}</p>}
 
               {showAdvanced && (
-                <details className="mt-3.5 border-t border-border-light pt-3">
-                  <summary className="cursor-pointer text-body text-text-secondary">{t("indexManager.advanced")}</summary>
+                <details className="group mt-3.5 border-t border-border-light pt-3">
+                  <DisclosureSummary className="text-body text-text-secondary">{t("indexManager.advanced")}</DisclosureSummary>
                   <div className="mt-3 flex flex-col gap-3">
                     {confirmRechunk ? (
                       <div className="rounded-md border border-danger-border bg-danger-bg p-3">
@@ -371,17 +390,17 @@ export default function IndexManagerModal({
                         <p className="mb-3 text-caption leading-[1.65] text-text-muted">{t("indexManager.rechunk.confirmNote")}</p>
                         <div className="flex gap-2">
                           <Button size="sm" variant="ghost" disabled={locked} onClick={() => setConfirmRechunk(false)}>{t("common.cancel")}</Button>
-                          <button
-                            type="button"
+                          <Button
+                            variant="danger"
+                            size="sm"
                             disabled={locked}
                             onClick={() => {
                               setConfirmRechunk(false);
                               void run("rechunk", () => invoke("ai_reindex_book", { bookId }));
                             }}
-                            className="h-8 rounded-full bg-danger px-2.5 text-body font-medium text-on-danger disabled:opacity-50"
                           >
                             {t("indexManager.rechunk.title")}
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     ) : (
@@ -421,8 +440,9 @@ export default function IndexManagerModal({
                         <p className="mb-3 text-caption leading-[1.7] text-text-secondary">{t("indexManager.overwriteConfirm")}</p>
                         <div className="flex gap-2">
                           <Button size="sm" variant="ghost" disabled={locked} onClick={() => setConfirmOverwrite(false)}>{t("common.cancel")}</Button>
-                          <button
-                            type="button"
+                          <Button
+                            variant="danger"
+                            size="sm"
                             disabled={locked}
                             onClick={() => {
                               setConfirmOverwrite(false);
@@ -432,10 +452,9 @@ export default function IndexManagerModal({
                                 overwriteEdited: true,
                               }));
                             }}
-                            className="h-8 rounded-full bg-danger px-2.5 text-body font-medium text-on-danger disabled:opacity-50"
                           >
                             {t("indexManager.overwriteEditedAction")}
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     ) : (
@@ -474,55 +493,19 @@ export default function IndexManagerModal({
                   <p className="text-caption text-text-muted">{t("indexManager.sectionsEmpty")}</p>
                 )}
                 {details.sections.map((section) => section.sectionIndex == null ? null : (
-                  <details key={section.sectionIndex} className="rounded-md border border-border p-3">
-                    <summary className="cursor-pointer text-caption font-medium text-text-primary">{section.sectionTitle || t("indexManager.section", { index: section.sectionIndex + 1 })}{section.userEdited ? ` · ${t("indexManager.edited")}` : ""}</summary>
+                  <details key={section.sectionIndex} className="group rounded-md border border-border p-3">
+                    <DisclosureSummary className="text-caption font-medium text-text-primary">{section.sectionTitle || t("indexManager.section", { index: section.sectionIndex + 1 })}{section.userEdited ? ` · ${t("indexManager.edited")}` : ""}</DisclosureSummary>
                     <textarea value={sectionDrafts[section.sectionIndex] ?? ""} onChange={(event) => setSectionDrafts((current) => ({ ...current, [section.sectionIndex!]: event.target.value }))} className="field-soft mt-3 min-h-24 w-full resize-y rounded-md bg-bg-input p-3 text-caption text-text-primary outline-none" />
                     <Button className="mt-2" size="sm" variant="secondary" disabled={locked} onClick={() => void run(`section-${section.sectionIndex}`, () => invoke("update_book_section_summary", { bookId, sectionIndex: section.sectionIndex, content: sectionDrafts[section.sectionIndex!] }))}><Save size={13} />{t("indexManager.saveSection")}</Button>
                   </details>
                 ))}
               </section>
               <PersonAliasesSection bookId={bookId} focusAlias={focusAlias} onLeaveForSettings={onClose} />
-              <details className="mt-5"><summary className="cursor-pointer text-body font-medium text-text-primary">{t("indexManager.chunkPreview")}</summary><div className="mt-2 space-y-2">{details.chunks.map((chunk) => <div key={chunk.index} className="rounded-md bg-bg-input p-3 text-caption leading-5 text-text-secondary"><p className="font-medium text-text-primary">{chunk.sectionTitle || `#${chunk.index + 1}`}</p>{chunk.snippet}</div>)}</div></details>
+              <details className="group mt-5"><DisclosureSummary className="text-body font-medium text-text-primary">{t("indexManager.chunkPreview")}</DisclosureSummary><div className="mt-2 space-y-2">{details.chunks.map((chunk) => <div key={chunk.index} className="rounded-md bg-bg-input p-3 text-caption leading-5 text-text-secondary"><p className="font-medium text-text-primary">{chunk.sectionTitle || `#${chunk.index + 1}`}</p>{chunk.snippet}</div>)}</div></details>
             </>
           )}
           {error && <p role="alert" className="mt-3 text-caption text-danger-text">{error}</p>}
-        </div>
-        {/* Full-bleed means the footer's buttons end up where the home
-            indicator lives, so the bottom inset joins the padding here too. */}
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 pt-3 pb-[calc(var(--spacing-safe-bottom)+0.75rem)] md:pb-3">
-          <span className="text-caption text-text-muted">
-            {outcome === "running" && inLibraryBatch
-              ? t("indexManager.stopAffectsLibraryRun")
-              : state === "ready" && !running ? t("indexManager.readyHint") : ""}
-          </span>
-          <div className="flex items-center gap-2">
-            {/* Only while something is in flight, and outlined rather than
-                filled: stopping is the smaller of the two things on offer and
-                needs no weight to be found. The same shape the whole-library
-                row uses, because it is the same switch underneath. */}
-            {outcome === "running" && (
-              <button
-                type="button"
-                onClick={stopIndexUpdate}
-                className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border border-border px-2.5 text-body font-medium text-danger-text transition-colors hover:bg-bg-input"
-              >
-                {t("indexManager.stop")}
-              </button>
-            )}
-            <Button
-              variant={state === "ready" ? "secondary" : "primary"}
-              size="sm"
-              disabled={locked || state === "unsupported" || !details}
-              onClick={startIndexUpdate}
-            >
-              {running && <Loader2 size={13} className="animate-spin" />}
-              {state === "none" ? t("indexManager.build") : t("indexManager.fill")}
-            </Button>
-          </div>
-        </footer>
-      </div>
-    </div>,
-    document.body,
+    </Dialog>
   );
 }
 

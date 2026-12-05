@@ -3,7 +3,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { FolderOpen, Loader2, Monitor, Smartphone, Laptop, Trash2 } from "../icons.ts";
 import { useTranslation } from "react-i18next";
-import Button from "../ui/Button";
+import Dialog from "../ui/Dialog";
+import { Presence } from "../presence";
+import ConfirmDialog from "./ConfirmDialog";
 import Toggle from "../ui/Toggle";
 import Select from "../ui/Select";
 import { platform } from "../../services/platform";
@@ -658,45 +660,33 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
 
       {/* Remove-device confirmation. Mirrors iOS's destructive alert
           copy so the cross-platform UX matches. */}
-      {pendingRemoval && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-overlay p-4">
-          <div className="bg-bg-surface rounded-xl shadow-lg w-[min(400px,100%)] max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
-            <h3 className="text-title font-semibold text-text-primary mb-2">
-              {t("settings.librarySync.removeDeviceTitle", { name: pendingRemoval.name })}
-            </h3>
-            <p className="text-callout text-text-secondary leading-5 mb-6">
-              {t("settings.librarySync.removeDeviceBody")}
-            </p>
-            <div className="flex justify-end gap-3">
-              <Button variant="ghost" size="md" className="touch:h-11" onClick={() => setPendingRemoval(null)}>
-                {t("common.cancel")}
-              </Button>
-              <button
-                type="button"
-                onClick={onConfirmRemovePeer}
-                className="inline-flex items-center touch:min-h-11 bg-danger hover:bg-danger-hover text-on-danger text-callout font-medium rounded-md px-4 py-2 cursor-pointer"
-              >
-                {t("settings.librarySync.remove")}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Presence>{pendingRemoval && (
+        <ConfirmDialog
+          title={t("settings.librarySync.removeDeviceTitle", { name: pendingRemoval.name })}
+          description={t("settings.librarySync.removeDeviceBody")}
+          primaryLabel={t("settings.librarySync.remove")}
+          danger
+          onPrimary={onConfirmRemovePeer}
+          secondaryLabel={t("common.cancel")}
+          onSecondary={() => setPendingRemoval(null)}
+        />
+      )}</Presence>
 
-      {disableProgress && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-overlay p-4">
-          <div className="bg-bg-surface rounded-xl shadow-lg w-[min(420px,100%)] max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
-            <div className="flex items-center gap-3 mb-4">
-              <Loader2 size={18} className="text-accent-text animate-spin" />
-              <h3 className="text-title font-semibold text-text-primary">
-                {t("settings.librarySync.copyingTitle")}
-              </h3>
-            </div>
-            <p className="text-callout text-text-secondary leading-5 mb-5">
-              {t("settings.librarySync.copyingMsg")}
-            </p>
-            <div className="flex items-center justify-between mb-2">
-              <p className="text-caption font-medium text-text-primary">
+      {/* Copying the library out of iCloud: it cannot be stopped halfway, so
+          the dialog has no way out until it is done. */}
+      <Presence>{disableProgress && (
+        <Dialog
+          size="sm"
+          title={t("settings.librarySync.copyingTitle")}
+          description={t("settings.librarySync.copyingMsg")}
+          onClose={() => {}}
+          dismissible={false}
+          role="alertdialog"
+          aria-busy
+        >
+            <div className="flex items-center justify-between gap-3 mb-2">
+              <p className="flex items-center gap-1.5 text-caption font-medium text-text-primary">
+                <Loader2 size={12} className="text-accent-text animate-spin" />
                 {t(`settings.librarySync.copyPhase.${disableProgress.phase}`)}
               </p>
               <p className="text-caption text-text-muted">
@@ -719,38 +709,27 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
                 {disableProgress.current}
               </p>
             )}
-          </div>
-        </div>
-      )}
+        </Dialog>
+      )}</Presence>
 
       {/* Confirmation dialog — same shape as the legacy iCloud one so
           the UX is identical at the point of decision. */}
-      {confirm && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-overlay p-4">
-          <div className="bg-bg-surface rounded-xl shadow-lg w-[min(400px,100%)] max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
-            <h3 className="text-title font-semibold text-text-primary mb-2">
-              {confirm === "enable"
-                ? t(onDriveAlone ? "settings.librarySync.confirmAddIcloud" : "settings.librarySync.confirmEnable")
-                : t(onDrive ? "settings.librarySync.confirmLeaveIcloud" : "settings.librarySync.confirmDisable")}
-            </h3>
-            <p className="text-callout text-text-secondary leading-5 mb-6">
-              {confirm === "enable"
-                ? t(onDriveAlone ? "settings.librarySync.confirmAddIcloudMsg" : "settings.librarySync.confirmEnableMsg")
-                : t(onDrive ? "settings.librarySync.confirmLeaveIcloudMsg" : "settings.librarySync.confirmDisableMsg")}
-            </p>
-            <div className="flex justify-end gap-3">
-              <Button variant="ghost" size="md" className="touch:h-11" onClick={() => setConfirm(null)}>
-                {t("common.cancel")}
-              </Button>
-              <Button variant="primary" size="md" className="touch:h-11" onClick={onConfirmToggle}>
-                {confirm === "enable"
-                  ? t("settings.librarySync.confirmEnableCta")
-                  : t("settings.librarySync.confirmDisableCta")}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Presence>{confirm && (
+        <ConfirmDialog
+          title={confirm === "enable"
+            ? t(onDriveAlone ? "settings.librarySync.confirmAddIcloud" : "settings.librarySync.confirmEnable")
+            : t(onDrive ? "settings.librarySync.confirmLeaveIcloud" : "settings.librarySync.confirmDisable")}
+          description={confirm === "enable"
+            ? t(onDriveAlone ? "settings.librarySync.confirmAddIcloudMsg" : "settings.librarySync.confirmEnableMsg")
+            : t(onDrive ? "settings.librarySync.confirmLeaveIcloudMsg" : "settings.librarySync.confirmDisableMsg")}
+          primaryLabel={confirm === "enable"
+            ? t("settings.librarySync.confirmEnableCta")
+            : t("settings.librarySync.confirmDisableCta")}
+          onPrimary={onConfirmToggle}
+          secondaryLabel={t("common.cancel")}
+          onSecondary={() => setConfirm(null)}
+        />
+      )}</Presence>
     </>
   );
 }

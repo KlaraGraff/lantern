@@ -76,7 +76,7 @@ pages() {
   palette "Go to Home"; shot "macos-01-library$suffix"
   palette "Go to Vocabulary"; shot "macos-02-vocab$suffix"
   palette "Go to Notes"; shot "macos-03-notes$suffix"
-  palette "Go to Ask AI"; shot "macos-04-qa$suffix"
+  palette "Go to Discuss"; shot "macos-04-qa$suffix"
   palette "Go to Reading history"; shot "macos-05-stats$suffix"
 }
 

@@ -184,7 +184,7 @@ export default function OnboardingCard() {
   return (
     <PresenceLayer presence={presence}>
       {presencePortal(
-        <div className="motion-scrim fixed inset-0 z-[110] flex items-center justify-center bg-overlay pt-[max(1rem,var(--spacing-safe-top))] pr-[max(1rem,var(--spacing-safe-right))] pb-[max(1rem,var(--spacing-safe-bottom))] pl-[max(1rem,var(--spacing-safe-left))]">
+        <div className="motion-scrim fixed inset-0 z-(--layer-system) flex items-center justify-center bg-overlay pt-[max(1rem,var(--spacing-safe-top))] pr-[max(1rem,var(--spacing-safe-right))] pb-[max(1rem,var(--spacing-safe-bottom))] pl-[max(1rem,var(--spacing-safe-left))]">
           <div
             ref={dialogRef}
             role="dialog"

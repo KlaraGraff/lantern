@@ -1,6 +1,6 @@
 import { ButtonHTMLAttributes, forwardRef } from "react";
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "icon";
+type ButtonVariant = "primary" | "danger" | "secondary" | "ghost" | "icon";
 type ButtonSize = "toolbar" | "sm" | "md" | "lg";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -12,6 +12,9 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 const variantStyles: Record<ButtonVariant, string> = {
   primary:
     "bg-accent text-on-accent hover:opacity-90 font-medium",
+  // The primary of a destructive dialog: red says it, not an icon (ui.md, Dialogs).
+  danger:
+    "bg-danger text-on-danger hover:bg-danger-hover font-medium",
   secondary:
     "border border-border text-text-secondary hover:bg-bg-input font-medium",
   ghost:

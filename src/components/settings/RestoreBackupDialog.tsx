@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { presencePortal } from "../presence";
 import { useTranslation } from "react-i18next";
-import { trapTabKey } from "../focus-trap";
 import Button from "../ui/Button";
+import Dialog from "../ui/Dialog";
 
 export interface RestoreVersion {
   name: string;
@@ -34,29 +33,12 @@ interface RestoreBackupDialogProps {
 export default function RestoreBackupDialog({ preview, busy, error, onCancel, onConfirm }: RestoreBackupDialogProps) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
-  const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState(preview.versions[0]?.name ?? "");
 
   useEffect(() => {
-    (cancelRef.current ?? dialogRef.current)?.focus();
+    cancelRef.current?.focus();
   }, [busy]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!busy) onCancel();
-        return;
-      }
-      if (event.key === "Tab") trapTabKey(event, dialog, { stopPropagation: true });
-    };
-    document.addEventListener("keydown", handleKeyDown, true);
-    return () => document.removeEventListener("keydown", handleKeyDown, true);
-  }, [busy, onCancel]);
 
   const dateLabel = (version: RestoreVersion) => {
     const when = version.saved_at ? new Date(version.saved_at) : new Date(`${version.date}T12:00:00`);
@@ -73,35 +55,33 @@ export default function RestoreBackupDialog({ preview, busy, error, onCancel, on
     });
   const selected = preview.versions.find((version) => version.name === name) ?? preview.versions[0];
 
-  return presencePortal(
-    <div
-      className="motion-scrim fixed inset-0 z-[100] flex items-center justify-center bg-overlay p-4"
-      onPointerDown={(event) => !busy && event.target === event.currentTarget && onCancel()}
+  return (
+    <Dialog
+      size="md"
+      title={busy ? t("settings.libraryBackup.restore.workingTitle") : t("settings.libraryBackup.restore.title")}
+      onClose={onCancel}
+      dismissible={!busy}
+      initialFocus={cancelRef}
+      role={busy ? "alertdialog" : "dialog"}
+      aria-busy={busy}
+      footer={busy ? undefined : (
+        <>
+          <Button ref={cancelRef} variant="secondary" size="sm" onClick={onCancel}>
+            {t("settings.libraryBackup.restore.cancel")}
+          </Button>
+          <Button size="sm" onClick={() => selected && onConfirm(selected.name)} disabled={!selected}>
+            {t("settings.libraryBackup.restore.confirm")}
+          </Button>
+        </>
+      )}
     >
-      <div
-        ref={dialogRef}
-        role={busy ? "alertdialog" : "dialog"}
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-busy={busy}
-        tabIndex={-1}
-        className="motion-dialog surface-dialog w-[min(440px,calc(100vw-32px))] p-5 outline-none"
-      >
         {busy ? (
-          <>
-            <h2 id={titleId} className="text-subhead font-semibold text-text-primary">
-              {t("settings.libraryBackup.restore.workingTitle")}
-            </h2>
-            <p className="mt-2 text-body leading-5 text-text-secondary">
-              {error ?? t("settings.libraryBackup.restore.workingBody")}
-            </p>
-          </>
+          <p className="text-body leading-5 text-text-secondary">
+            {error ?? t("settings.libraryBackup.restore.workingBody")}
+          </p>
         ) : (
           <>
-            <h2 id={titleId} className="text-subhead font-semibold text-text-primary">
-              {t("settings.libraryBackup.restore.title")}
-            </h2>
-            <p className="mt-1 text-caption leading-5 text-text-muted font-mono break-all">{preview.dir}</p>
+            <p className="text-caption leading-5 text-text-muted font-mono break-all">{preview.dir}</p>
             <fieldset className="mt-3">
               <legend className="text-body leading-5 text-text-secondary">
                 {t("settings.libraryBackup.restore.versionLabel")}
@@ -137,18 +117,8 @@ export default function RestoreBackupDialog({ preview, busy, error, onCancel, on
                 {error}
               </p>
             )}
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <Button ref={cancelRef} variant="secondary" size="sm" onClick={onCancel}>
-                {t("settings.libraryBackup.restore.cancel")}
-              </Button>
-              <Button size="sm" onClick={() => selected && onConfirm(selected.name)} disabled={!selected}>
-                {t("settings.libraryBackup.restore.confirm")}
-              </Button>
-            </div>
           </>
         )}
-      </div>
-    </div>,
-    document.body,
+    </Dialog>
   );
 }

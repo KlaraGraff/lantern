@@ -255,6 +255,7 @@ export default function OcrSettings() {
             { title: pendingDelete.item.title },
           )}
           primaryLabel={t(pendingDelete.allDevices ? "ocr.storage.deleteAll" : "ocr.storage.deleteLocal")}
+          danger
           onPrimary={() => {
             const { item, allDevices } = pendingDelete;
             setPendingDelete(null);
@@ -270,6 +271,7 @@ export default function OcrSettings() {
           title={t("ocr.package.uninstallTitle")}
           description={t("ocr.package.uninstallDescription")}
           primaryLabel={t("ocr.actions.uninstall")}
+          danger
           onPrimary={() => {
             setConfirmUninstall(false);
             runPackageAction(packageState.uninstall);

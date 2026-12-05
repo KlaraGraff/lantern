@@ -443,6 +443,23 @@
 }
 
 /* ══════════════════════════════════════════════════════════════════════
+ * Layers: how high a floating thing sits. The only z-index values outside a
+ * component's own insides; use them as `z-(--layer-dialog)` (or
+ * `var(--layer-dialog)` in a style). Two things on one layer stack by the
+ * order they opened (later portals land later in <body>), which is how a
+ * confirm sits over another dialog. docs/design/ui.md, «Layers».
+ * ══════════════════════════════════════════════════════════════════════ */
+:root {
+  --layer-screen: 50; /* Full-window views over the app: settings, the book's open card. */
+  --layer-float: 60; /* Floats over the reader and pages: the learning cards. */
+  --layer-sheet: 70; /* The command palette and the reader's chapter palette. */
+  --layer-dialog: 80; /* Dialogs and their backdrop (ui/Dialog). */
+  --layer-popover: 90; /* Menus, context menus, popovers, dropdowns and their touch sheet: above the dialog they open from. */
+  --layer-toast: 100; /* Toasts: seen over anything the reader is doing. */
+  --layer-system: 110; /* The few that must cover everything: first-run onboarding, MCP approval. */
+}
+
+/* ══════════════════════════════════════════════════════════════════════
  * Shared surfaces and controls (desktop macOS-26 look, same shapes on Windows)
  *
  * `.toolbar-group`   a glass capsule holding a page's top-row tools.
