@@ -583,12 +583,8 @@ fn last_imported_id(target: &Target<'_>, peer: &str) -> AppResult<Option<String>
 /// The id in the header of the import file in the sync folder, if one is
 /// there and readable.
 fn published_import_id(shared: &Path, peer: &str) -> Option<String> {
-    #[derive(Deserialize)]
-    struct Header {
-        id: String,
-    }
     let bytes = fs::read(import_snapshot_path(shared, peer)).ok()?;
-    serde_json::from_slice::<Header>(&bytes).ok().map(|h| h.id)
+    snapshot_header_id(&bytes)
 }
 
 fn block_for(target: &Target<'_>, manifest: &TransferManifest) -> AppResult<Option<ImportBlock>> {
@@ -1015,7 +1011,10 @@ pub fn import(target: &Target<'_>, file: &Path) -> AppResult<ImportReport> {
         if let Some(shared) = target.shared_dir {
             let path = import_snapshot_path(shared, &peer);
             fs::create_dir_all(path.parent().unwrap_or(shared))?;
-            snap.write_atomic(&path)?;
+            // The header also names this device, so that a device relaying
+            // between iCloud and a drive carries the file the way this one
+            // syncs.
+            snap.write_import_atomic(&path, target.device)?;
         }
         #[cfg(test)]
         tests::fail_point::before_commit()?;
@@ -1284,6 +1283,50 @@ pub fn owned_sync_files(local_dir: &Path, shared_dir: &Path, device: &str) -> Ve
             .map(|peer| import_snapshot_path(shared_dir, peer)),
     );
     out
+}
+
+/// Copy the import snapshots this device published from one sync folder to
+/// another, when it switches between iCloud and the cloud drive. The records
+/// stay, so in the new folder the files are this device's again and reach
+/// the devices there; the copies in the old folder stay too, for a device
+/// there that has not read them yet. A copy already in the new folder is
+/// replaced only by a newer import. Each file on its own: one that cannot be
+/// read or written is logged and the others are still carried (it stays in
+/// the old channel, and in the database here). Returns how many were copied.
+pub fn carry_imports(local_dir: &Path, from: &Path, to: &Path) -> usize {
+    let mut carried = 0;
+    for peer in owned_import_peers(local_dir) {
+        if validation::validate_peer_device(&peer).is_err() {
+            continue;
+        }
+        let bytes = match fs::read(import_snapshot_path(from, &peer)) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                log::warn!("transfer: could not read an imported export to carry it: {e}");
+                continue;
+            }
+        };
+        let Some(id) = snapshot_header_id(&bytes) else {
+            continue;
+        };
+        if published_import_id(to, &peer).is_some_and(|there| there >= id) {
+            continue;
+        }
+        match crate::platform::icloud::replace_coordinated(&import_snapshot_path(to, &peer), &bytes) {
+            Ok(()) => carried += 1,
+            Err(e) => log::warn!("transfer: could not carry an imported export: {e}"),
+        }
+    }
+    carried
+}
+
+fn snapshot_header_id(bytes: &[u8]) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Header {
+        id: String,
+    }
+    serde_json::from_slice::<Header>(bytes).ok().map(|h| h.id)
 }
 
 /// Remove the import snapshots this device published, and forget them.

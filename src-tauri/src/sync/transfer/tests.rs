@@ -428,6 +428,10 @@ fn standalone_to_group_merges_and_reaches_every_member_with_files() {
     let on_disk =
         Snapshot::read_from(&import_snapshot_path(&icloud, &import_peer_id(A, W))).unwrap();
     assert_eq!(on_disk.device, import_peer_id(A, W));
+    // ... and the device that imported it, for a relay to the drive.
+    let header: serde_json::Value =
+        serde_json::from_slice(&fs::read(import_snapshot_path(&icloud, &import_peer_id(A, W))).unwrap()).unwrap();
+    assert_eq!(header["imported_by"], A);
 }
 
 #[test]
@@ -1245,4 +1249,66 @@ fn review_263_export_from_a_device_that_moved_to_the_drive_is_importable() {
     // The iPhone leaves iCloud for the drive (`disable_current(.., Some("webdav"))`).
     peers::write_moved_manifest(&icloud, A2, "iPhone", "ios", "4.1.0", 2_000, "webdav").unwrap();
     assert_eq!(inspect(&mac.target(), &export).unwrap().block, None);
+}
+
+/// Switching channels (iCloud to the drive or back) carries the imports this
+/// device published into the new folder and keeps their records; the copies
+/// in the old folder stay for its devices that have not read them yet, and
+/// a newer import already in the new folder is not replaced (review of #269).
+#[test]
+fn a_channel_switch_carries_the_imports_along() {
+    let w = world();
+    let icloud = w.dir("icloud");
+    let drive = w.dir("cloud-sync");
+    let a = synced(A, &icloud, w.dir("a"));
+    let win = standalone(W, w.dir("w"));
+    win.write(1_000, book("w1", None));
+    a.import(&win.export_to(&w.dir("out"), false)).unwrap();
+    let peer = import_peer_id(A, W);
+    let published = fs::read(import_snapshot_path(&icloud, &peer)).unwrap();
+
+    assert_eq!(carry_imports(&a.local, &icloud, &drive), 1);
+    assert_eq!(fs::read(import_snapshot_path(&drive, &peer)).unwrap(), published);
+    assert_eq!(fs::read(import_snapshot_path(&icloud, &peer)).unwrap(), published);
+    assert_eq!(owned_import_peers(&a.local), vec![peer.clone()]);
+    // Carried again: the copy there is as new, nothing written.
+    assert_eq!(carry_imports(&a.local, &icloud, &drive), 0);
+
+    // A newer import made on the drive is not replaced by the older
+    // iCloud copy on the way back.
+    let mut newer = Snapshot::read_from(&import_snapshot_path(&drive, &peer)).unwrap();
+    newer.id = Ulid::new().to_string();
+    newer.write_import_atomic(&import_snapshot_path(&drive, &peer), A).unwrap();
+    let newer = fs::read(import_snapshot_path(&drive, &peer)).unwrap();
+    assert_eq!(carry_imports(&a.local, &icloud, &drive), 0);
+    assert_eq!(fs::read(import_snapshot_path(&drive, &peer)).unwrap(), newer);
+    assert_eq!(carry_imports(&a.local, &drive, &icloud), 1);
+    assert_eq!(fs::read(import_snapshot_path(&icloud, &peer)).unwrap(), newer);
+}
+
+/// Review of the cross-channel import patch, L1: carrying is best effort per
+/// file, so one import that cannot be read (here: not a file) does not stop
+/// the imports after it in the record from being carried.
+#[test]
+fn review_xchan_one_unreadable_import_does_not_stop_the_others_from_being_carried() {
+    let w = world();
+    let icloud = w.dir("icloud");
+    let drive = w.dir("cloud-sync");
+    let a = synced(A, &icloud, w.dir("a"));
+    let win = standalone(W, w.dir("w"));
+    win.write(1_000, book("w1", None));
+    a.import(&win.export_to(&w.dir("out1"), false)).unwrap();
+    let win2 = standalone(W2, w.dir("w2"));
+    win2.write(1_000, book("w2", None));
+    a.import(&win2.export_to(&w.dir("out2"), false)).unwrap();
+
+    let first = import_snapshot_path(&icloud, &import_peer_id(A, W));
+    fs::remove_file(&first).unwrap();
+    fs::create_dir_all(&first).unwrap();
+
+    assert_eq!(carry_imports(&a.local, &icloud, &drive), 1);
+    assert!(
+        import_snapshot_path(&drive, &import_peer_id(A, W2)).is_file(),
+        "the second import was not carried"
+    );
 }

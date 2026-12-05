@@ -40,6 +40,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use super::paths::FileKind;
 
@@ -237,6 +238,19 @@ pub fn home_from_manifest(bytes: &[u8]) -> Option<Home> {
         None if matches!(manifest.platform.as_str(), "macos" | "ios") => Some(Home::Icloud),
         None => Some(Home::Drive),
     }
+}
+
+/// The device that imported an export, from the header of the snapshot it
+/// published under a derived id (`Snapshot::imported_by`). `None`: not an
+/// import, from a build before the header, or unreadable.
+pub fn importer_from_snapshot(bytes: &[u8]) -> Option<Uuid> {
+    #[derive(Deserialize)]
+    struct Header {
+        #[serde(default)]
+        imported_by: Option<String>,
+    }
+    let header: Header = serde_json::from_slice(bytes).ok()?;
+    Uuid::parse_str(header.imported_by.as_deref()?).ok()
 }
 
 /// How far one copy of a device file has got, comparable between two copies

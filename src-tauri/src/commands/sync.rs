@@ -566,7 +566,7 @@ pub async fn sync_disable(app: AppHandle) -> AppResult<()> {
     // The drive relays from the iCloud folder; it cannot outlive it. It
     // stops first and is forgotten only once iCloud is off.
     let alongside = super::remote_sync::pause_alongside(&app);
-    let result = disable_current(&app, None).await;
+    let result = disable_current(&app, None, false).await;
     if alongside {
         match &result {
             Ok(()) => super::remote_sync::finish_alongside(&app),
@@ -582,7 +582,11 @@ pub async fn sync_disable(app: AppHandle) -> AppResult<()> {
 /// rewritten as a note that it moved there instead of being deleted, so the
 /// devices left behind can say where it went (switching an Apple device from
 /// iCloud to the cloud drive; `docs/impls/sync-channel-switches.md`).
-pub(crate) async fn disable_current(app: &AppHandle, moved_to: Option<&str>) -> AppResult<()> {
+/// `switching`: sync goes on in another channel at once, which takes the
+/// import snapshots this device published along
+/// ([`sync::transfer::carry_imports`]); they are not removed and their
+/// records are kept.
+pub(crate) async fn disable_current(app: &AppHandle, moved_to: Option<&str>, switching: bool) -> AppResult<()> {
     let local = app.state::<LocalDir>();
     let db = app.state::<Db>();
     let device = app.state::<DeviceIdentity>();
@@ -722,9 +726,11 @@ pub(crate) async fn disable_current(app: &AppHandle, moved_to: Option<&str>) -> 
         log::warn!("sync_disable: failed to update own peer manifest: {e}");
     }
     // The import snapshots this device published are its files too, and no
-    // other device would ever remove them.
-    if let Err(e) = sync::transfer::remove_owned_imports(&local_dir, Some(&ubiquity_dir)) {
-        log::warn!("sync_disable: failed to remove published imports: {e}");
+    // other device would ever remove them. A switch carries them instead.
+    if !switching {
+        if let Err(e) = sync::transfer::remove_owned_imports(&local_dir, Some(&ubiquity_dir)) {
+            log::warn!("sync_disable: failed to remove published imports: {e}");
+        }
     }
 
     // Keep the user-authorized folder after disabling. This lets a user
