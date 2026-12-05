@@ -30,6 +30,7 @@ import { onShelfWorkspace, requestLibraryAction } from "./components/library-act
 import { useCoarsePointer } from "./hooks/useCoarsePointer";
 import { BOOK_TRANSITION_TARGET } from "./utils/book-transition";
 import { getAllSettings } from "./hooks/useSettings";
+import { readingModeDefaultRows } from "./pages/reader/reading-mode-default";
 import {
   installCustomFontFaces,
   loadCustomFonts,
@@ -143,6 +144,18 @@ export default function App() {
         const theme = settings.theme ?? "system";
         applyTheme(theme);
         localStorage.setItem("lantern-theme", theme);
+        // Phones now default to scrolling; keep a reader who never chose on
+        // the page turning they have been reading with. Not urgent (the
+        // reader applies the same rule until it is written), so it waits for
+        // a quiet moment instead of adding to the startup burst.
+        const readingModeRows = isMainWindow ? readingModeDefaultRows(settings) : null;
+        if (readingModeRows) {
+          whenIdle(() => {
+            window.setTimeout(() => {
+              invoke("set_settings_bulk", { settings: readingModeRows }).catch(() => {});
+            }, 5000);
+          });
+        }
       })
       .catch(() => applyTheme("system"));
 

@@ -458,6 +458,8 @@ export function applyReflowLayout(
   // Reflowable books retain Foliate's native slide so direct trackpad gestures
   // animate too. The shared transition layer detects this paginator and does
   // not add a second animation; fixed-layout PDF uses the container fallback.
+  // Scrolled flow only: how hard to push at a chapter's end (paginator.js).
+  view.renderer.setAttribute("chapter-join", settings.scrollChapterJoin);
   view.renderer.toggleAttribute(
     "animated",
     isPaginated

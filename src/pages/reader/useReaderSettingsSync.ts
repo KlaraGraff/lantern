@@ -16,7 +16,11 @@ import type {
   PageTurnAnimation,
   ReaderSettingsState,
   ReadingMode,
+  ScrollChapterJoin,
 } from "../../components/ReaderSettings";
+
+/** Every page-turn animation, in the order the pickers list them. */
+export const PAGE_TURN_ANIMATIONS: readonly PageTurnAnimation[] = ["slide", "cover", "book", "vertical", "fade", "none"];
 import {
   getDefaultReaderTheme,
   isReaderFontAvailable,
@@ -24,6 +28,8 @@ import {
   parseReaderCustomTheme,
   serializeReaderBackground,
 } from "../../components/reader-settings.ts";
+import { defaultReadingModeFor, readingModeDefaultRows } from "./reading-mode-default.ts";
+import { isPhoneFormFactor } from "../../services/platform.ts";
 import { parseLineSpacing } from "../../components/reader-paragraph-settings.ts";
 import {
   DEFAULT_NEXT_PAGE_BINDING,
@@ -57,6 +63,7 @@ export const readerPreferenceSettingKeys = {
   readingMode: "reading_mode",
   pageColumns: "page_columns",
   pageTurnAnimation: "page_turn_animation",
+  scrollChapterJoin: "scroll_chapter_join",
   showChapterProgress: "show_chapter_progress",
   showBookProgress: "show_book_progress",
   showPageNumbers: "show_page_numbers",
@@ -112,9 +119,16 @@ function pageTurnAnimationSetting(
   value: string | undefined,
   fallback: PageTurnAnimation,
 ): PageTurnAnimation {
-  return value === "none" || value === "slide" || value === "fade" || value === "cover"
-    ? value
+  return (PAGE_TURN_ANIMATIONS as readonly string[]).includes(value ?? "")
+    ? value as PageTurnAnimation
     : fallback;
+}
+
+function scrollChapterJoinSetting(
+  value: string | undefined,
+  fallback: ScrollChapterJoin,
+): ScrollChapterJoin {
+  return value === "continuous" || value === "pause" ? value : fallback;
 }
 
 function numberSetting(value: string | undefined): number | undefined {
@@ -164,9 +178,10 @@ export function createDefaultReaderSettings(): ReaderSettingsState {
     cjkFont: "system",
     fontSize: 22,
     narrowFontShrink: true,
-    readingMode: "paginated",
+    readingMode: defaultReadingModeFor(isPhoneFormFactor()),
     pageColumns: 2,
     pageTurnAnimation: "slide",
+    scrollChapterJoin: "continuous",
     showChapterProgress: true,
     showBookProgress: true,
     showPageNumbers: false,
@@ -248,9 +263,14 @@ export function resolveReaderSettings(
     // global behavior that must not vary between books.
     readingMode: readingModeSetting(
       perBookSettings[perBookSettingKeys.readingMode],
-      readingModeSetting(globalSettings.reading_mode, defaults.readingMode),
+      readingModeSetting(
+        globalSettings.reading_mode,
+        // Until App writes it down, a device already reading keeps pages.
+        readingModeSetting(readingModeDefaultRows(globalSettings)?.reading_mode, defaults.readingMode),
+      ),
     ),
     pageTurnAnimation: pageTurnAnimationSetting(globalSettings.page_turn_animation, previous.pageTurnAnimation),
+    scrollChapterJoin: scrollChapterJoinSetting(globalSettings.scroll_chapter_join, previous.scrollChapterJoin),
     showChapterProgress: booleanSetting(globalSettings.show_chapter_progress, previous.showChapterProgress),
     showBookProgress: booleanSetting(globalSettings.show_book_progress, previous.showBookProgress),
     showPageNumbers: booleanSetting(globalSettings.show_page_numbers, previous.showPageNumbers),
@@ -608,6 +628,7 @@ export function useReaderSettingsSync(bookId: string | undefined): ReaderSetting
     // nothing, and the choice is gone at the next restart.
     if (previous.cjkFont !== next.cjkFont) changed[readerPreferenceSettingKeys.cjkFont] = next.cjkFont;
     if (previous.pageTurnAnimation !== next.pageTurnAnimation) changed[readerPreferenceSettingKeys.pageTurnAnimation] = next.pageTurnAnimation;
+    if (previous.scrollChapterJoin !== next.scrollChapterJoin) changed[readerPreferenceSettingKeys.scrollChapterJoin] = next.scrollChapterJoin;
     if (previous.showChapterProgress !== next.showChapterProgress) changed[readerPreferenceSettingKeys.showChapterProgress] = String(next.showChapterProgress);
     if (previous.showBookProgress !== next.showBookProgress) changed[readerPreferenceSettingKeys.showBookProgress] = String(next.showBookProgress);
     if (previous.showPageNumbers !== next.showPageNumbers) changed[readerPreferenceSettingKeys.showPageNumbers] = String(next.showPageNumbers);

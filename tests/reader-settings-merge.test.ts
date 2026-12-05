@@ -24,6 +24,7 @@ const previous: ReaderSettingsState = {
   readingMode: "scrolling",
   pageColumns: 2,
   pageTurnAnimation: "slide",
+  scrollChapterJoin: "continuous",
   showChapterProgress: true,
   showBookProgress: false,
   showPageNumbers: false,
