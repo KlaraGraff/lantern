@@ -1,30 +1,41 @@
 /**
- * Purely local reading-speed estimator (P1.5): a sliding window over the
- * elapsed time between consecutive *ordinary* page turns, used to project
- * "minutes left in this chapter" and "time left in the book". No telemetry,
- * no backend — every sample lives only in memory for the current reading
- * session and resets on every book switch.
+ * Purely local reading-speed estimator (P1.5): a sliding window over the time
+ * between consecutive *ordinary* moves through the book — a page turn, or a
+ * scroll — used to project "minutes left in this section" and "time left in
+ * the book". No telemetry, no backend — every sample lives only in memory for
+ * the current reading session and resets on every book switch.
+ *
+ * Distance is measured in whole-book fraction (0–1, unrounded), the one unit
+ * every layout reports on every move. It used to be pages within a section
+ * plus the integer book percentage, which left the time-left modes on
+ * "calculating…" for good wherever those didn't move: in scrolled mode
+ * (there are no pages), in books whose sections are a page or two long
+ * (every turn crossed a section), and — for book time — in long books, where
+ * eight turns rarely cross a whole percent.
  */
 
-/** One position snapshot, taken on every relocate. */
-export interface PageTurnSnapshot {
-  /** Raw Foliate section index the reader is currently in. */
-  sectionIndex: number;
-  /** Current page within that section (`pageInfo.current`, or the leading
-   * page of a two-column spread). */
-  page: number;
-  /** Whole-book progress, 0-100. */
-  progress: number;
-  /** `Date.now()` at the moment this snapshot was taken. */
+/** Where the reader is, taken on every relocate. */
+export interface PacePosition {
+  /** Whole-book position, 0–1, unrounded. */
+  fraction: number;
+  /** Whole-book fraction at which the current section ends. */
+  sectionEnd: number;
+  /** How much of the whole book one screen shows: the yardstick that tells
+   * an ordinary turn or scroll from a jump (TOC, scrubber, search, link). */
+  screen: number;
+}
+
+export interface PaceSnapshot {
+  fraction: number;
+  screen: number;
+  /** `Date.now()` when the position was reached. */
   timestampMs: number;
 }
 
 export interface PaceSample {
   elapsedMs: number;
-  /** How many pages advanced (1 for a single page, 2 for a two-column spread turn). */
-  pageDelta: number;
-  /** How many whole-book percentage points were covered by this turn. */
-  percentDelta: number;
+  /** Whole-book fraction covered by this move. */
+  fractionDelta: number;
 }
 
 /** Samples kept in the sliding window. Small enough that a change in pace
@@ -38,44 +49,46 @@ export const PACE_WINDOW_SIZE = 8;
  */
 export const PACE_MAX_ELAPSED_MS = 5 * 60 * 1000;
 
-/** Guards against near-zero-duration duplicate relocate events. */
+/** Below this, a move is not yet a sample: the anchor stays put and the next
+ * move is measured from it, so quick successive turns or scroll steps add up
+ * instead of each being thrown away. */
 export const PACE_MIN_ELAPSED_MS = 250;
 
-/** A turn that advances more than this many pages is a jump (TOC, scrubber,
- * search), not an ordinary page turn — two pages covers a two-column spread. */
-export const PACE_MAX_PAGE_ADVANCE = 2;
+/** A move longer than this many screens is a jump, not reading. A two-page
+ * spread is one screen; a long scroll stays under it. */
+export const PACE_MAX_SCREENS = 2.5;
 
 /** Below this many qualifying samples, an estimate would be noise — the
  * caller should show "calculating…" instead of a number. */
 export const PACE_MIN_SAMPLES = 3;
 
 /**
- * Turns a page-turn transition into a pace sample, or `null` when it doesn't
- * qualify: a chapter change, a multi-page jump, a backward turn, or an
- * implausible elapsed time (idle, or a duplicate event) all fall outside what
- * a sliding-window pace average should absorb.
+ * What a move from `previous` to `next` means for the window:
+ * - `sample`: an ordinary forward move — record it and measure from `next`.
+ * - `wait`: too soon after the anchor (a duplicate event, a scroll still
+ *   going) or no movement at all — keep measuring from `previous`.
+ * - `reset`: not reading — a jump, a backward move, an idle gap, or no
+ *   anchor yet — start measuring afresh from `next`.
  */
-export function derivePaceSample(
-  previous: PageTurnSnapshot | null,
-  next: PageTurnSnapshot,
-): PaceSample | null {
-  if (!previous) return null;
-  if (next.sectionIndex !== previous.sectionIndex) return null;
+export type PaceStep =
+  | { kind: "sample"; sample: PaceSample }
+  | { kind: "wait" }
+  | { kind: "reset" };
 
-  const pageDelta = next.page - previous.page;
-  if (pageDelta < 1 || pageDelta > PACE_MAX_PAGE_ADVANCE) return null;
+export function derivePaceStep(previous: PaceSnapshot | null, next: PaceSnapshot): PaceStep {
+  if (!previous) return { kind: "reset" };
+  if (![next.fraction, previous.fraction].every(Number.isFinite)) return { kind: "reset" };
 
+  const fractionDelta = next.fraction - previous.fraction;
   const elapsedMs = next.timestampMs - previous.timestampMs;
-  if (elapsedMs < PACE_MIN_ELAPSED_MS || elapsedMs > PACE_MAX_ELAPSED_MS) return null;
+  if (fractionDelta < 0) return { kind: "reset" };
+  if (elapsedMs > PACE_MAX_ELAPSED_MS) return { kind: "reset" };
 
-  // Zero is a real answer, not a rejection: whole-book progress is an integer
-  // percentage, so in a book long enough that one screen is under 1% most
-  // ordinary turns leave it unchanged. Rejecting those starved the window
-  // and left the time-left modes on "calculating…" for a whole session.
-  const percentDelta = next.progress - previous.progress;
-  if (percentDelta < 0) return null;
+  const screen = Math.max(previous.screen, next.screen);
+  if (!(screen > 0) || fractionDelta > screen * PACE_MAX_SCREENS) return { kind: "reset" };
 
-  return { elapsedMs, pageDelta, percentDelta };
+  if (fractionDelta === 0 || elapsedMs < PACE_MIN_ELAPSED_MS) return { kind: "wait" };
+  return { kind: "sample", sample: { elapsedMs, fractionDelta } };
 }
 
 /** Appends a sample, keeping only the most recent `PACE_WINDOW_SIZE`. */
@@ -88,43 +101,73 @@ export function pushPaceSample(
 }
 
 /**
- * Average seconds per page across the window. Aggregates total time over
- * total pages rather than averaging per-sample ratios, so a two-column spread
- * turn doesn't get the same weight as a single-page one.
+ * Average seconds per whole-book fraction across the window: all the time read
+ * over all the distance moved, so a short move doesn't weigh like a long one.
  */
-export function averageSecondsPerPage(window: readonly PaceSample[]): number | null {
+export function averageSecondsPerFraction(window: readonly PaceSample[]): number | null {
   if (window.length < PACE_MIN_SAMPLES) return null;
   const totalSeconds = window.reduce((sum, sample) => sum + sample.elapsedMs / 1000, 0);
-  const totalPages = window.reduce((sum, sample) => sum + sample.pageDelta, 0);
-  return totalPages > 0 ? totalSeconds / totalPages : null;
+  const totalFraction = window.reduce((sum, sample) => sum + sample.fractionDelta, 0);
+  return totalFraction > 0 ? totalSeconds / totalFraction : null;
+}
+
+/** Minutes to cover `fractionLeft` at the window's pace; `null` when there
+ * isn't yet a usable estimate — the caller shows "calculating…". */
+export function minutesLeft(
+  secondsPerFraction: number | null,
+  fractionLeft: number,
+): number | null {
+  if (secondsPerFraction === null) return null;
+  return Math.max(0, Math.round((Math.max(0, fractionLeft) * secondsPerFraction) / 60));
+}
+
+/** The parts of foliate's renderer (paginator) the screen size is read from. */
+interface PaceRenderer {
+  /** Screen length along the reading direction, in px. */
+  size?: unknown;
+  /** The open section's whole length along it, in px (scrolled mode). */
+  viewSize?: unknown;
+  /** The open section's page count, plus foliate's two blank edge pages
+   * (paginated mode). */
+  pages?: unknown;
 }
 
 /**
- * Average seconds per whole-book percentage point across the window: all the
- * time read over all the percent moved, so turns that left the integer percent
- * unchanged still count their seconds toward the next point.
+ * The position a relocate reports, in the units the pace estimate needs, or
+ * `null` when the section has no measurable extent (a non-linear section, or
+ * a layout that hasn't settled yet).
  */
-export function averageSecondsPerPercent(window: readonly PaceSample[]): number | null {
-  if (window.length < PACE_MIN_SAMPLES) return null;
-  const totalSeconds = window.reduce((sum, sample) => sum + sample.elapsedMs / 1000, 0);
-  const totalPercent = window.reduce((sum, sample) => sum + sample.percentDelta, 0);
-  return totalPercent > 0 ? totalSeconds / totalPercent : null;
-}
+export function paceScreenPosition({
+  fraction,
+  sectionStart,
+  sectionEnd,
+  renderer,
+  reflowable,
+  scrolled,
+}: {
+  fraction: unknown;
+  sectionStart: number | undefined;
+  sectionEnd: number | undefined;
+  renderer: PaceRenderer | null | undefined;
+  /** False for fixed-layout books, where one section is one screen. */
+  reflowable: boolean;
+  scrolled: boolean;
+}): PacePosition | null {
+  if (typeof fraction !== "number" || !Number.isFinite(fraction)) return null;
+  if (sectionStart === undefined || sectionEnd === undefined) return null;
+  if (!Number.isFinite(sectionStart) || !Number.isFinite(sectionEnd)) return null;
+  const span = sectionEnd - sectionStart;
+  if (!(span > 0)) return null;
 
-/** `null` when there isn't yet a usable estimate — the caller shows "calculating…". */
-export function minutesLeftInChapter(
-  secondsPerPage: number | null,
-  pagesLeft: number,
-): number | null {
-  if (secondsPerPage === null) return null;
-  return Math.max(0, Math.round((Math.max(0, pagesLeft) * secondsPerPage) / 60));
-}
-
-/** `null` when there isn't yet a usable estimate — the caller shows "calculating…". */
-export function minutesLeftInBook(
-  secondsPerPercent: number | null,
-  percentLeft: number,
-): number | null {
-  if (secondsPerPercent === null) return null;
-  return Math.max(0, Math.round((Math.max(0, percentLeft) * secondsPerPercent) / 60));
+  let screenInSection = 1;
+  if (reflowable && scrolled) {
+    const size = Number(renderer?.size);
+    const viewSize = Number(renderer?.viewSize);
+    screenInSection = size > 0 && viewSize > 0 ? Math.min(1, size / viewSize) : Number.NaN;
+  } else if (reflowable) {
+    const pages = Number(renderer?.pages) - 2;
+    screenInSection = pages > 0 ? 1 / pages : Number.NaN;
+  }
+  if (!(screenInSection > 0)) return null;
+  return { fraction, sectionEnd, screen: screenInSection * span };
 }

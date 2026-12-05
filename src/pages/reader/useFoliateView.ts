@@ -63,6 +63,7 @@ import type {
   ReaderPageInfo,
   TocChapter,
 } from "./foliate-types";
+import { paceScreenPosition, type PacePosition } from "./reading-pace";
 import { readerOpenKey } from "./reader-open-key";
 import { toReaderOpenError, type ReaderOpenError } from "./reader-open-error";
 import {
@@ -214,6 +215,7 @@ interface UseFoliateViewOptions {
   setProgress: Dispatch<SetStateAction<number>>;
   setChapterProgress: Dispatch<SetStateAction<number>>;
   setPageInfo: Dispatch<SetStateAction<ReaderPageInfo | null>>;
+  setPacePosition: Dispatch<SetStateAction<PacePosition | null>>;
   setActiveVocabCfi: Dispatch<SetStateAction<string | null>>;
   setTracesTab: Dispatch<SetStateAction<TracesTab>>;
   setSidePanel: Dispatch<SetStateAction<SidePanel>>;
@@ -344,6 +346,7 @@ export function useFoliateView({
   setProgress,
   setChapterProgress,
   setPageInfo,
+  setPacePosition,
   setActiveVocabCfi,
   setTracesTab,
   setSidePanel,
@@ -731,6 +734,18 @@ export function useFoliateView({
         currentCfiRef.current = cfi;
 
         const activeSettings = readerSettingsRef.current;
+        // The reading-pace estimate's yardstick: the unrounded position, where
+        // this section ends, and how much of the book one screen shows. All
+        // three exist in every layout — paginated, scrolled, fixed-layout —
+        // so the time-left readouts work in all of them.
+        setPacePosition(paceScreenPosition({
+          fraction,
+          sectionStart,
+          sectionEnd,
+          renderer: view.renderer,
+          reflowable: openedCapabilities.supportsReflowSettings,
+          scrolled: activeSettings.readingMode !== "paginated",
+        }));
         if (openedCapabilities.supportsReflowSettings && activeSettings.readingMode === "paginated") {
           const current = Number(view.renderer?.page);
           // `view.renderer.pages` is foliate's *current-chapter* page count —

@@ -167,6 +167,7 @@ import { logIgnoredError } from "../utils/logIgnoredError";
 import { copyToClipboard } from "../utils/clipboard";
 import { useReaderZoom } from "./reader/useReaderZoom";
 import { useProgressReadout } from "./reader/useProgressReadout";
+import type { PacePosition } from "./reader/reading-pace";
 import { chaptersToTicks, type ScrubberTick } from "./reader/progress-scrubber-math";
 import ProgressScrubber from "../components/ProgressScrubber";
 import ReaderExportDialog from "../components/ReaderExportDialog";
@@ -437,6 +438,8 @@ function ReaderSession({ bookId }: { bookId?: string }) {
   const [progress, setProgress] = useState(0);
   const [chapterProgress, setChapterProgress] = useState(0);
   const [pageInfo, setPageInfo] = useState<ReaderPageInfo | null>(null);
+  // The unrounded position the reading-pace estimate is measured in (EPUB only).
+  const [pacePosition, setPacePosition] = useState<PacePosition | null>(null);
   const currentCfiRef = useRef<string | null>(null);
   // The same location as state, for the views that must follow every move.
   const [liveLocation, setLiveLocation] = useState<string | null>(null);
@@ -804,7 +807,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     supportsScrubber,
     bookReady,
     pageInfo,
-    currentSectionIndex,
+    pacePosition,
     progress,
     readerSettings,
   });
@@ -1833,6 +1836,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     setProgress(0);
     setChapterProgress(0);
     setPageInfo(null);
+    setPacePosition(null);
     setBookReady(false);
     setTextInitialLocation(null);
     resetProgressReadout();
@@ -2147,6 +2151,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     setProgress,
     setChapterProgress,
     setPageInfo,
+    setPacePosition,
     setActiveVocabCfi,
     setTracesTab,
     setSidePanel,

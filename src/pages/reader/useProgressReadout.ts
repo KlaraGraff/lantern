@@ -4,14 +4,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { logIgnoredError } from "../../utils/logIgnoredError";
 import type { ReaderPageInfo } from "./foliate-types";
 import {
-  averageSecondsPerPage,
-  averageSecondsPerPercent,
-  derivePaceSample,
-  minutesLeftInBook,
-  minutesLeftInChapter,
+  averageSecondsPerFraction,
+  derivePaceStep,
+  minutesLeft,
   pushPaceSample,
+  type PacePosition,
   type PaceSample,
-  type PageTurnSnapshot,
+  type PaceSnapshot,
 } from "./reading-pace";
 import {
   nextProgressReadoutMode,
@@ -28,7 +27,8 @@ interface ProgressReadoutOptions {
   supportsScrubber: boolean;
   bookReady: boolean;
   pageInfo: ReaderPageInfo | null;
-  currentSectionIndex: number;
+  /** Unrounded position, set on every relocate — what the pace is measured in. */
+  pacePosition: PacePosition | null;
   progress: number;
   readerSettings: {
     showChapterProgress: boolean;
@@ -41,19 +41,18 @@ interface ProgressReadoutOptions {
  * P1.5's click-cycle progress readout, and the local reading-pace window the
  * time-left modes are computed from.
  *
- * The pace window is fed one snapshot per relocate; `derivePaceSample` rejects
- * anything that isn't an ordinary forward page turn (chapter changes, scrubber
- * and TOC jumps, and idle gaps all drop out there — see `reading-pace.ts`).
- * `pageInfo` is null for scrolled-mode EPUBs, so samples simply never
- * accumulate there and the readout stays on "calculating…", which is the
- * intended degrade rather than a wrong number.
+ * The pace window is fed one snapshot per relocate; `derivePaceStep` keeps
+ * only ordinary forward moves — page turns and scrolls alike, across section
+ * boundaries too — and drops jumps, backward moves and idle gaps (see
+ * `reading-pace.ts`). The readout says "calculating…" only until the first
+ * few moves have been timed.
  */
 export function useProgressReadout({
   bookId,
   supportsScrubber,
   bookReady,
   pageInfo,
-  currentSectionIndex,
+  pacePosition,
   progress,
   readerSettings,
 }: ProgressReadoutOptions) {
@@ -63,7 +62,7 @@ export function useProgressReadout({
   // global "progress display" toggles decide the starting mode — see
   // `defaultProgressReadoutMode`.
   const [progressReadoutSaved, setProgressReadoutSaved] = useState(false);
-  const paceSnapshotRef = useRef<PageTurnSnapshot | null>(null);
+  const paceSnapshotRef = useRef<PaceSnapshot | null>(null);
   // The window is collected on every forward turn but only the two time-left
   // modes read it. Keeping it in a ref and copying it into state only while
   // one of those modes is showing spares the whole reader a second render on
@@ -123,19 +122,19 @@ export function useProgressReadout({
   }, [showsPace]);
 
   useEffect(() => {
-    if (!supportsScrubber || !bookReady || !pageInfo || currentSectionIndex < 0) return;
-    const next: PageTurnSnapshot = {
-      sectionIndex: currentSectionIndex,
-      page: pageInfo.current,
-      progress,
+    if (!supportsScrubber || !bookReady || !pacePosition) return;
+    const next: PaceSnapshot = {
+      fraction: pacePosition.fraction,
+      screen: pacePosition.screen,
       timestampMs: Date.now(),
     };
-    const sample = derivePaceSample(paceSnapshotRef.current, next);
+    const step = derivePaceStep(paceSnapshotRef.current, next);
+    if (step.kind === "wait") return;
     paceSnapshotRef.current = next;
-    if (!sample) return;
-    paceWindowRef.current = pushPaceSample(paceWindowRef.current, sample);
+    if (step.kind === "reset") return;
+    paceWindowRef.current = pushPaceSample(paceWindowRef.current, step.sample);
     if (showsPaceRef.current) setPaceWindow(paceWindowRef.current);
-  }, [supportsScrubber, bookReady, pageInfo, currentSectionIndex, progress]);
+  }, [supportsScrubber, bookReady, pacePosition]);
 
   // `null` means "render nothing" (hidden mode); every other mode always
   // renders *something* — a number once there are enough pace samples,
@@ -163,19 +162,22 @@ export function useProgressReadout({
         ? t("reader.chapterPageRangeOf", { current: pageInfo.current, end: pageInfo.visibleEnd, total: pageInfo.total })
         : t("reader.chapterPageOf", { current: pageInfo.current, total: pageInfo.total });
     }
+    // Both time-left modes read the same pace: seconds per whole-book
+    // fraction, applied to what is left of the section or of the book.
+    const secondsPerFraction = averageSecondsPerFraction(paceWindow);
     if (effectiveProgressReadoutMode === "chapterTime") {
-      if (!pageInfo) return t("reader.progressReadout.calculating");
-      const secondsPerPage = averageSecondsPerPage(paceWindow);
-      const pagesLeft = Math.max(0, pageInfo.total - pageInfo.current);
-      const minutes = minutesLeftInChapter(secondsPerPage, pagesLeft);
+      const minutes = pacePosition
+        ? minutesLeft(secondsPerFraction, pacePosition.sectionEnd - pacePosition.fraction)
+        : null;
       return minutes === null
         ? t("reader.progressReadout.calculating")
         : t("reader.progressReadout.chapterMinutesLeft", { minutes });
     }
     // bookTime — whole-book percentage plus estimated time left.
-    const secondsPerPercent = averageSecondsPerPercent(paceWindow);
-    const percentLeft = Math.max(0, 100 - progress);
-    const minutes = minutesLeftInBook(secondsPerPercent, percentLeft);
+    const minutes = minutesLeft(
+      secondsPerFraction,
+      1 - (pacePosition?.fraction ?? progress / 100),
+    );
     const percentText = t("reader.bookProgress", { progress });
     return minutes === null
       ? `${percentText} · ${t("reader.progressReadout.calculating")}`
