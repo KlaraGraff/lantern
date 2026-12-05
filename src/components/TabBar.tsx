@@ -50,6 +50,11 @@ export default function TabBar({ activeFilter, onFilterChange, dueForReviewCount
   }, []);
 
   return (
+    <>
+    {/* The page fades out behind the bar rather than running into it: the
+        same edge fade as the status bar's (`.edge-fade-bottom`), ~130px with
+        the home indicator. */}
+    <div aria-hidden="true" className="edge-fade-bottom fixed inset-x-0 bottom-0 z-30 h-[calc(var(--spacing-safe-bottom)+96px)] [--edge-fade-solid:calc(var(--spacing-safe-bottom)+12px)]" />
     <div
       className="pointer-events-none fixed inset-x-0 z-30 flex items-end gap-2.5 pl-[max(16px,var(--spacing-safe-left))] pr-[max(16px,var(--spacing-safe-right))]"
       style={{ bottom: BAR_BOTTOM }}
@@ -96,5 +101,6 @@ export default function TabBar({ activeFilter, onFilterChange, dueForReviewCount
         <Search size={22} strokeWidth={1.9} aria-hidden="true" />
       </button>
     </div>
+    </>
   );
 }
