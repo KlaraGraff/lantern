@@ -26,6 +26,17 @@ pub struct Chat {
     pub message_count: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_message: Option<String>,
+    /// The reader's first question — what the discussion list shows in bold.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_question: Option<String>,
+    /// The book passage that first question was asked about, if it quoted
+    /// one (a quote of an earlier reply is not a passage and is left out).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_passage: Option<String>,
+    /// The latest answer, so the list can show what was said back rather
+    /// than whatever message happened to come last.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_answer: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -61,6 +72,9 @@ fn row_to_chat(row: &rusqlite::Row) -> rusqlite::Result<Chat> {
         book_title: None,
         message_count: None,
         last_message: None,
+        first_question: None,
+        first_passage: None,
+        last_answer: None,
     })
 }
 
@@ -81,6 +95,9 @@ fn row_to_chat_with_extras(row: &rusqlite::Row) -> rusqlite::Result<Chat> {
         book_title: row.get("book_title")?,
         message_count: row.get("message_count")?,
         last_message: row.get("last_message")?,
+        first_question: row.get("first_question")?,
+        first_passage: row.get("first_passage")?,
+        last_answer: row.get("last_answer")?,
     })
 }
 
@@ -146,6 +163,9 @@ pub(crate) fn create_chat_inner(
         book_title: None,
         message_count: None,
         last_message: None,
+        first_question: None,
+        first_passage: None,
+        last_answer: None,
     };
 
     Ok(chat)
@@ -236,11 +256,33 @@ pub fn find_chat_by_context_cfi(
 #[tauri::command]
 pub fn list_all_chats(db: State<'_, Db>) -> AppResult<Vec<Chat>> {
     let conn = db.reader();
+    query_all_chats(&conn)
+}
+
+/// Every chat with what the discussion list draws from it: the book's title,
+/// how long it ran, the first question and the passage it was about, and the
+/// latest answer. Subqueries ride `idx_chat_msg_chat_id`, so each costs one
+/// index seek per chat.
+///
+/// A quoted earlier reply is stored the same way a quoted passage is (the
+/// `context` column), told apart only by `"contextKind":"reply"` in the
+/// message's metadata. `serializeMessageMetadata` writes that JSON compactly,
+/// so a substring test finds it without `json_extract`, which would fail the
+/// whole query on one row of malformed metadata.
+pub(crate) fn query_all_chats(conn: &rusqlite::Connection) -> AppResult<Vec<Chat>> {
     let mut stmt = conn.prepare(
         "SELECT c.id, c.book_id, c.title, c.model, c.pinned, c.metadata, c.created_at, c.updated_at,
                 b.title AS book_title,
                 (SELECT COUNT(*) FROM chat_messages WHERE chat_id = c.id) AS message_count,
-                (SELECT content FROM chat_messages WHERE chat_id = c.id ORDER BY created_at DESC, rowid DESC LIMIT 1) AS last_message
+                (SELECT content FROM chat_messages WHERE chat_id = c.id ORDER BY created_at DESC, rowid DESC LIMIT 1) AS last_message,
+                (SELECT content FROM chat_messages WHERE chat_id = c.id AND role = 'user'
+                   ORDER BY created_at ASC, rowid ASC LIMIT 1) AS first_question,
+                (SELECT context FROM chat_messages WHERE chat_id = c.id AND role = 'user'
+                   AND context IS NOT NULL AND context <> ''
+                   AND COALESCE(metadata, '') NOT LIKE '%\"contextKind\":\"reply\"%'
+                   ORDER BY created_at ASC, rowid ASC LIMIT 1) AS first_passage,
+                (SELECT content FROM chat_messages WHERE chat_id = c.id AND role = 'assistant'
+                   AND content <> '' ORDER BY created_at DESC, rowid DESC LIMIT 1) AS last_answer
          FROM chats c LEFT JOIN books b ON c.book_id = b.id
          ORDER BY c.pinned DESC, c.updated_at DESC",
     )?;
@@ -683,24 +725,71 @@ mod tests {
         insert_msg(&db, "c1", "assistant", "Hi there!");
 
         let conn = db.conn.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT c.id, c.book_id, c.title, c.model, c.pinned, c.metadata, c.created_at, c.updated_at,
-                    b.title AS book_title,
-                    (SELECT COUNT(*) FROM chat_messages WHERE chat_id = c.id) AS message_count,
-                    (SELECT content FROM chat_messages WHERE chat_id = c.id ORDER BY created_at DESC, rowid DESC LIMIT 1) AS last_message
-             FROM chats c LEFT JOIN books b ON c.book_id = b.id
-             ORDER BY c.updated_at DESC",
-        ).unwrap();
-        let chats: Vec<Chat> = stmt
-            .query_map([], row_to_chat_with_extras)
-            .unwrap()
-            .collect::<Result<Vec<_>, _>>()
-            .unwrap();
+        let chats = query_all_chats(&conn).unwrap();
 
         assert_eq!(chats.len(), 1);
         assert_eq!(chats[0].book_title, Some("Test Book".to_string()));
         assert_eq!(chats[0].message_count, Some(2));
         assert_eq!(chats[0].last_message, Some("Hi there!".to_string()));
+        assert_eq!(chats[0].first_question, Some("Hello".to_string()));
+        assert_eq!(chats[0].first_passage, None);
+        assert_eq!(chats[0].last_answer, Some("Hi there!".to_string()));
+    }
+
+    /// The list shows the passage the discussion began on, the first
+    /// question, and the latest answer — even when a later question is the
+    /// last message, and never a quoted earlier reply in place of a passage.
+    #[test]
+    fn test_list_all_chats_first_question_passage_and_last_answer() {
+        let (_dir, db) = setup();
+        insert_chat(&db, "c1", "book1", "Chat A");
+        {
+            let conn = db.conn.lock().unwrap();
+            let rows: [(&str, &str, &str, Option<&str>, Option<&str>, i64); 4] = [
+                ("m1", "user", "What does it mean?", Some("messing about in boats"), Some(r#"{"cfi":"epubcfi(/6/4)"}"#), 1),
+                ("m2", "assistant", "It means idling.", None, None, 2),
+                ("m3", "user", "And this?", Some("It means idling."), Some(r#"{"contextKind":"reply"}"#), 3),
+                ("m4", "assistant", "That too.", None, None, 4),
+            ];
+            for (id, role, content, context, metadata, at) in rows {
+                conn.execute(
+                    "INSERT INTO chat_messages (id, chat_id, role, content, context, metadata, created_at, updated_at)
+                     VALUES (?1, 'c1', ?2, ?3, ?4, ?5, ?6, ?6)",
+                    params![id, role, content, context, metadata, at],
+                ).unwrap();
+            }
+            conn.execute(
+                "INSERT INTO chat_messages (id, chat_id, role, content, created_at, updated_at)
+                 VALUES ('m5', 'c1', 'user', 'One more?', 5, 5)",
+                [],
+            ).unwrap();
+        }
+
+        let conn = db.conn.lock().unwrap();
+        let chats = query_all_chats(&conn).unwrap();
+        assert_eq!(chats[0].first_question.as_deref(), Some("What does it mean?"));
+        assert_eq!(chats[0].first_passage.as_deref(), Some("messing about in boats"));
+        assert_eq!(chats[0].last_answer.as_deref(), Some("That too."));
+        assert_eq!(chats[0].last_message.as_deref(), Some("One more?"));
+    }
+
+    /// A discussion whose only quote is an earlier reply has no passage.
+    #[test]
+    fn test_list_all_chats_reply_quote_is_not_a_passage() {
+        let (_dir, db) = setup();
+        insert_chat(&db, "c1", "book1", "Chat A");
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute(
+                "INSERT INTO chat_messages (id, chat_id, role, content, context, metadata, created_at, updated_at)
+                 VALUES ('m1', 'c1', 'user', 'Why?', 'an earlier answer', '{\"contextKind\":\"reply\"}', 1, 1)",
+                [],
+            ).unwrap();
+        }
+        let conn = db.conn.lock().unwrap();
+        let chats = query_all_chats(&conn).unwrap();
+        assert_eq!(chats[0].first_passage, None);
+        assert_eq!(chats[0].last_answer, None);
     }
 
     // --- delete_chat (transaction) ---

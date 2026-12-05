@@ -2423,3 +2423,20 @@ html[data-route-motion="reduced"]::view-transition-new(*) {
   animation-duration: var(--motion-instant);
   animation-timing-function: linear;
 }
+
+/*
+ * Book-page list (笔记, `components/book-page-list/`): a highlight drawn the
+ * way a highlighter leaves it — a band across the lower part of each line,
+ * not a block behind the whole line box. The colour is the mark's own, set
+ * inline as a light/dark pair (`--ink-light`, `--ink-dark`) so one class
+ * serves both sheets; `clone` repeats the band on every wrapped line.
+ */
+.ink-highlight {
+  --ink: var(--ink-light, rgba(251, 191, 36, 0.42));
+  background-image: linear-gradient(transparent 58%, var(--ink) 58%, var(--ink) 92%, transparent 92%);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  @variant dark {
+    --ink: var(--ink-dark, rgba(251, 191, 36, 0.3));
+  }
+}

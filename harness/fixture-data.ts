@@ -413,6 +413,10 @@ export const CHATS = [
     updated_at: ago(4),
     message_count: 2,
     pinned: false,
+    // What `list_all_chats` adds for the discussion list (`query_all_chats`).
+    first_question: "Who is Ratty?",
+    first_passage: "\"Ratty,\" said the Mole suddenly, one bright summer morning, \"if you please, I want to ask you a favour.\"",
+    last_answer: "The **Water Rat** — Mole's companion, and the one who owns the boat [S1].",
   },
 ];
 
