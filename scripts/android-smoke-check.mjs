@@ -151,7 +151,12 @@ function HELPERS() {
       if (/^ResizeObserver loop/.test(message)) return;
       s.errors.push(`${message.slice(0, 300)} @ ${String(event.filename ?? "").split("/").pop()}:${event.lineno ?? "?"}`);
     });
-    addEventListener("unhandledrejection", (event) => s.errors.push(`unhandled: ${String(event.reason?.message ?? event.reason).slice(0, 300)}`));
+    // With the first frames of the stack: a bare message does not say which
+    // of a dozen call sites threw.
+    addEventListener("unhandledrejection", (event) => {
+      const stack = String(event.reason?.stack ?? "").split("\n").slice(1, 5).map((line) => line.trim().replace(/https?:\/\/[^/]+\//, "")).join(" < ");
+      s.errors.push(`unhandled: ${String(event.reason?.message ?? event.reason).slice(0, 300)}${stack ? ` [${stack.slice(0, 500)}]` : ""}`);
+    });
   }
   s.invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
   s.view = () => document.querySelector("foliate-view");
