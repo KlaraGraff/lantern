@@ -17,6 +17,13 @@ on:
   # a pull request runs this only when it changes the check itself or a
   # high-risk path listed here (docs/guide/verification.md).
   workflow_call:
+    inputs:
+      macos:
+        # batch-verify.yml passes false: its macOS half runs in the one-build
+        # job of e2e-mac-windows.yml instead.
+        description: Run the macOS job
+        type: boolean
+        default: true
   pull_request:
     paths:
       - .github/workflows/e2e-pregloss.yml
@@ -41,6 +48,7 @@ jobs:
   # call, 2026-12-04; docs/guide/mac-runner.md). To try the Mac again, pass
   # `want: ${{ vars.MAC_RUNNER_WINDOWS }}` here.
   route:
+    if: format('{0}', inputs.macos) != 'false'  # unset (PR, dispatch) runs it
     uses: ./.github/workflows/mac-route.yml
     with:
       want: hosted
@@ -104,6 +112,7 @@ jobs:
 
   macos:
     needs: route
+    if: format('{0}', inputs.macos) != 'false'  # unset (PR, dispatch) runs it
     runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
     timeout-minutes: 90
     steps:

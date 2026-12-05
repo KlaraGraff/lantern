@@ -44,6 +44,12 @@ sleep 1
   cargo test --lib -- --ignored --exact --nocapture \
     commands::ai::learning_card::tests::e2e_dock_morph_phase)
 
+# Which driver to run, for a build that carries all three
+# (scripts/e2e-select-inject.mjs); a build with only this driver ignores it.
+sqlite3 "$HOME_DIR/Library/Application Support/$IDENTIFIER/lantern.db" \
+  "INSERT INTO settings (key, value, updated_at, updated_by_device) VALUES ('e2e_driver', 'dock-morph', 0, '')
+   ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+
 HOME="$HOME_DIR" "$APP_BIN" >"$WORK/app.out" 2>&1 &
 APP_PID=$!
 for _ in $(seq 1 120); do

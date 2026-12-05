@@ -17,6 +17,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/e2e-window-chrome.yml
+      - scripts/e2e-window-chrome-macos.sh
       - src-tauri/tauri.conf.json
 
 permissions:
@@ -62,22 +63,7 @@ jobs:
       - name: Build debug app
         run: npx tauri build --debug --no-bundle
       - name: Photograph the library window
-        run: |
-          OUT="$RUNNER_TEMP/e2e-window-chrome"
-          mkdir -p "$OUT"
-          HOME_DIR=$(mktemp -d)
-          sw_vers > "$OUT/os.txt"
-          HOME="$HOME_DIR" src-tauri/target/debug/lantern >"$OUT/app.log" 2>&1 &
-          APP_PID=$!
-          sleep 30
-          osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $APP_PID) to true" || true
-          sleep 3
-          screencapture -x "$OUT/macos-window.png"
-          # The light (dark) appearance pass: the rail card has to hold in both.
-          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' || true
-          sleep 4
-          screencapture -x "$OUT/macos-window-dark.png"
-          kill "$APP_PID" || true
+        run: scripts/e2e-window-chrome-macos.sh src-tauri/target/debug/lantern "$RUNNER_TEMP/e2e-window-chrome"
       # Retina screenshots from maple's Mac are several MB each; shrink them
       # before they go into the log and the artifact (scripts/mac-runner/shrink-shots.sh).
       - name: Shrink retina screenshots
