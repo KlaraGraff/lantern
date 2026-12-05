@@ -21,8 +21,14 @@ export interface ReaderOpenError {
  */
 export function fileStatusExplainsFailure(
   status: BookAvailabilityStatus | undefined,
-): status is "icloud_placeholder" | "missing" | "unreadable" {
-  return status === "icloud_placeholder" || status === "missing" || status === "unreadable";
+): status is "icloud_placeholder" | "cloud_drive" | "cloud_drive_failed" | "missing" | "unreadable" {
+  return (
+    status === "icloud_placeholder"
+    || status === "cloud_drive"
+    || status === "cloud_drive_failed"
+    || status === "missing"
+    || status === "unreadable"
+  );
 }
 
 const INVALID_PDF_MESSAGE = /(?:invalid pdf|invalid xref|xref table|trailer dictionary|root reference|file type not supported|unexpected end.*pdf|pdf.*(?:corrupt|damaged))/i;

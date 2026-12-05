@@ -75,7 +75,18 @@ export function useBookAvailability(
           setAvailabilityState("missing");
           return;
         }
-        setAvailabilityState("icloud_placeholder");
+        if (result.status === "cloud_drive_failed") {
+          setAvailabilityState("cloud_drive_failed");
+          return;
+        }
+        if (result.status === "cloud_drive") {
+          // A drive download always ends, as ready, missing or failed: no
+          // clock of our own (a large book on mobile data takes minutes).
+          startTime = Date.now();
+          setAvailabilityState("cloud_drive");
+        } else {
+          setAvailabilityState("icloud_placeholder");
+        }
         await new Promise((resolve) => setTimeout(resolve, 2000));
       }
     };

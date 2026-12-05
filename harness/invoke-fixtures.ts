@@ -1288,6 +1288,12 @@ export const FIXTURES: Record<string, Fixture> = {
            ...(params.get("cloud") === "issues"
              ? [{ device_uuid: "0b5f2a8e-1c3d-4e5f-8a9b-0c1d2e3f4a5b", name: "Office PC", platform: "windows",
                   app_version: "4.0.0", max_event_schema: 1, last_seen: Date.now() - 2 * 86_400_000, pending_events: 0 }]
+             : []),
+           // Both switches on: a drive device relayed into the iCloud list.
+           ...(params.get("both")
+             ? [{ device_uuid: "5d2c7b1a-9e8f-4a6b-8c7d-1e2f3a4b5c6d", name: "Windows PC", platform: "windows",
+                  app_version: "4.1.0", max_event_schema: 1, last_seen: Date.now() - 300_000, pending_events: 0,
+                  relayed: true }]
              : [])]
         : [],
       pending_events: state === "too_large" ? 37 : state === "compaction_failed" ? 5 : 0,
@@ -1295,20 +1301,56 @@ export const FIXTURES: Record<string, Fixture> = {
       upload_paused: state === "too_large" || state === "compaction_failed" ? state : null,
       sync_data_bytes: on ? (state === "too_large" ? 70.2 * MB : 17.8 * MB) : null,
       sync_data_limit_bytes: 64 * MB,
+      // `?cloud=` means this device syncs through the drive (on a Mac or
+      // iPhone too, docs/impls/sync-channel-switches.md), alone or, with
+      // `?both=1` (or `?both=standby`), alongside iCloud; `?moved=1` adds an
+      // Apple device that left iCloud for the drive.
+      channels: params.get("cloud")
+        ? params.get("both") ? ["icloud", "webdav"] : ["webdav"]
+        : on ? ["icloud"] : [],
+      moved_peers: on && params.get("moved") === "1"
+        ? [{ device_uuid: "3c9a1d2e-4b5f-4a6b-9c8d-7e6f5a4b3c2d", name: "maple 的 iPhone", platform: "ios",
+             moved_to: "webdav", moved_at: Date.now() - 3_600_000 }]
+        : [],
     };
   },
+  /**
+   * AI 服务和密钥的设备间同步（credential_sync）。`?cloud=` 时网盘一路也开着：
+   * `?aiPair=1` 这台设备还没配对，否则已配对。苹果平台钥匙串可用，其余没有。
+   */
+  ai_config_sync_status: () => {
+    const params = new URLSearchParams(location.search);
+    const apple = ["macos", "ios"].includes(params.get("platform") ?? "macos");
+    return {
+      enabled: true,
+      available: apple,
+      lastSyncedAt: Date.now() - 60_000,
+      lastError: null,
+      drive: params.get("cloud") ? (params.get("aiPair") === "1" ? "needsPairing" : "ready") : null,
+      driveSyncedAt: params.get("cloud") ? Date.now() - 60_000 : null,
+      driveError: null,
+    };
+  },
+  ai_config_sync_pairing_code: () =>
+    "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567-ABCD-EFGH-IJKL-MNOP-QRST",
+  ai_config_sync_set_enabled: () => null,
+  ai_config_sync_now: () => null,
+  ai_config_sync_pair: () => null,
   /**
    * 网盘同步（Windows，`?platform=windows`）。`?cloud=ok` 已连接且正常，
    * `?cloud=issues` 已连接、每种要用户处理的情况各来一条；不带就是未登录。
    */
   remote_sync_status: () => {
-    const cloud = new URLSearchParams(location.search).get("cloud");
+    const params = new URLSearchParams(location.search);
+    const cloud = params.get("cloud");
     if (cloud !== "ok" && cloud !== "issues") {
       return { signed_in: false, provider: null, server_url: null, username: null, running: false, status: null };
     }
     const issues = cloud === "issues";
+    const both = params.get("both");
     return {
       signed_in: true,
+      alongside_icloud: Boolean(both),
       provider: "nutstore",
       server_url: "https://dav.jianguoyun.com/dav/",
       username: "reader@example.com",
@@ -1325,6 +1367,7 @@ export const FIXTURES: Record<string, Fixture> = {
         remote_only_books: 0,
         last_bytes_up: 0,
         last_bytes_down: 0,
+        relay: both ? { active: both !== "standby", by_name: both === "standby" ? "MacBook Air" : null } : null,
       },
     };
   },
@@ -1332,6 +1375,9 @@ export const FIXTURES: Record<string, Fixture> = {
   remote_sync_enable: () => null,
   remote_sync_disable: () => null,
   remote_sync_now: () => null,
+  remote_sync_set_foreground: () => null,
+  remote_sync_leave_icloud: () => null,
+  remote_sync_add_icloud: () => null,
   remote_sync_confirm_deletions: () => null,
   remote_sync_take_over: () => null,
   remote_sync_retry_failed: () => null,

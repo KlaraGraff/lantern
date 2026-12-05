@@ -63,7 +63,7 @@ impl Device {
         }
     }
 
-    fn sync(&self, store: &FakeStore) -> Outcome {
+    fn sync(&self, store: &dyn RecordStore) -> Outcome {
         // Edits are dated when a pass first sees them, in milliseconds; two
         // passes in the same millisecond would tie and fall to the device
         // id, so the order the test wrote would not decide. Wait for the
@@ -340,6 +340,10 @@ fn an_edit_here_beats_an_older_version_there() {
     phone.sync(&store);
 
     phone.set_setting("tts_model", "two");
+    // Later by the clock: two edits in the same clock tick tie, and a tie
+    // goes to the device id, which is random here (flaky one run in two).
+    // Windows' clock moves in steps of about 16 ms.
+    std::thread::sleep(std::time::Duration::from_millis(50));
     mac.set_setting("tts_model", "three");
     phone.sync(&store);
     mac.sync(&store);
@@ -383,6 +387,8 @@ fn record(data: Value, changed_at: i64, device: &str) -> Remote {
         data,
         changed_at,
         device: device.to_string(),
+        rev: 0,
+        deleted: false,
     }
 }
 
@@ -655,4 +661,457 @@ fn a_service_missing_its_key_is_repaired_from_the_other_device() {
         Some("sk-test-2222"),
         "phone never got the key back"
     );
+}
+
+// ---- the cloud drive, end to end encrypted ----
+
+mod drive_store {
+    use super::*;
+    use crate::credential_sync::drive::{self, DriveRecords, KeyState};
+    use crate::sync::remote::testing::{DavServer, PASSWORD, USER};
+    use crate::sync::remote::webdav::{RetryPolicy, WebDavConfig, WebDavStore};
+
+    struct Drive {
+        runtime: tokio::runtime::Runtime,
+        server: DavServer,
+    }
+
+    impl Drive {
+        fn start() -> Drive {
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            let server = runtime.block_on(DavServer::start());
+            Drive { runtime, server }
+        }
+
+        fn records(&self) -> DriveRecords<WebDavStore, tokio::runtime::Handle> {
+            let mut config = WebDavConfig::new(&self.server.url(), USER, PASSWORD);
+            config.allow_plain_http = true;
+            config.retry = RetryPolicy {
+                attempts: 2,
+                base_delay: Duration::from_millis(5),
+                max_delay: Duration::from_millis(20),
+            };
+            DriveRecords::new(
+                WebDavStore::new(config).unwrap(),
+                self.runtime.handle().clone(),
+            )
+        }
+
+        /// Every byte stored on the drive.
+        fn all_bytes(&self) -> Vec<u8> {
+            self.server
+                .paths()
+                .iter()
+                .filter_map(|path| self.server.file(path))
+                .flatten()
+                .collect()
+        }
+    }
+
+    impl Device {
+        fn sync_drive(&self, drive: &Drive) -> Option<Outcome> {
+            let mut records = drive.records();
+            match records.prepare(&self.secrets).unwrap() {
+                KeyState::NeedsPairing => None,
+                KeyState::Ready => Some(self.sync(&records)),
+            }
+        }
+
+        fn pair_from(&self, other: &Device, drive: &Drive) {
+            let code = drive::pairing_code(&drive::stored_key(&other.secrets).unwrap().unwrap());
+            let key = drive::parse_pairing_code(&code.to_lowercase().replace('-', " ")).unwrap();
+            assert!(drive.records().matches(&key).unwrap());
+            take_drive_key(&self.secrets, &key).unwrap();
+        }
+    }
+
+    #[test]
+    fn sealed_records_open_only_with_their_key_and_name() {
+        let key = drive::new_key().unwrap();
+        let sealed = drive::seal(&key, "ai.profile.a", b"sk-test-1111").unwrap();
+        assert!(!sealed.windows(12).any(|w| w == b"sk-test-1111"));
+        assert_eq!(
+            drive::open(&key, "ai.profile.a", &sealed).unwrap(),
+            b"sk-test-1111"
+        );
+        assert!(
+            drive::open(&key, "ai.profile.b", &sealed).is_none(),
+            "renamed file"
+        );
+        assert!(drive::open(&drive::new_key().unwrap(), "ai.profile.a", &sealed).is_none());
+        let mut tampered = sealed.clone();
+        *tampered.last_mut().unwrap() ^= 1;
+        assert!(drive::open(&key, "ai.profile.a", &tampered).is_none());
+    }
+
+    #[test]
+    fn a_pairing_code_survives_how_people_type_it() {
+        let key = drive::new_key().unwrap();
+        let code = drive::pairing_code(&key);
+        assert_eq!(code.len(), 52 + 12);
+        let typed = code.to_lowercase().replace('-', " ").replace('o', "0");
+        assert_eq!(drive::parse_pairing_code(&typed), Some(key));
+        assert_eq!(drive::parse_pairing_code("ABCD-EFGH"), None);
+    }
+
+    #[test]
+    fn a_second_device_pairs_then_gets_the_key_and_the_drive_never_sees_it() {
+        let drive = Drive::start();
+        let windows = Device::new();
+        let android = Device::new();
+        let (_, credential) = windows.add_profile("Gateway", "sk-test-1111");
+        windows
+            .sync_drive(&drive)
+            .expect("the first device makes the key");
+
+        assert_eq!(
+            android.sync_drive(&drive),
+            None,
+            "a new device must pair first"
+        );
+        assert!(android.labels().iter().all(|label| label != "Gateway"));
+
+        android.pair_from(&windows, &drive);
+        android.sync_drive(&drive).unwrap();
+        assert_eq!(android.key_of(&credential).as_deref(), Some("sk-test-1111"));
+
+        let stored = drive.all_bytes();
+        assert!(!stored.windows(11).any(|w| w == b"sk-test-111"));
+        assert!(!stored.windows(7).any(|w| w == b"Gateway"));
+        let key = drive::stored_key(&windows.secrets).unwrap().unwrap();
+        assert!(!stored.windows(32).any(|w| w == key));
+        assert!(drive
+            .server
+            .paths()
+            .iter()
+            .all(|path| path.contains("credentials/")));
+    }
+
+    #[test]
+    fn a_wrong_pairing_code_is_refused() {
+        let drive = Drive::start();
+        let windows = Device::new();
+        windows.add_profile("Gateway", "sk-test-1111");
+        windows.sync_drive(&drive).unwrap();
+        assert!(!drive.records().matches(&drive::new_key().unwrap()).unwrap());
+    }
+
+    #[test]
+    fn a_mac_on_both_carries_changes_between_iphone_and_windows() {
+        let drive = Drive::start();
+        let keychain = FakeStore {
+            name: "keychain",
+            ..Default::default()
+        };
+        let mac = Device::new();
+        let iphone = Device::new();
+        let windows = Device::new();
+        mac.sync(&keychain);
+        mac.sync_drive(&drive).unwrap();
+        windows.pair_from(&mac, &drive);
+
+        let (_, credential) = iphone.add_profile("Gateway", "sk-test-1111");
+        iphone.sync(&keychain);
+        mac.sync(&keychain);
+        mac.sync_drive(&drive).unwrap();
+        windows.sync_drive(&drive).unwrap();
+        assert_eq!(windows.key_of(&credential).as_deref(), Some("sk-test-1111"));
+
+        router::replace_credential(&windows.db, &windows.secrets, &credential, "sk-test-2222")
+            .unwrap();
+        windows.sync_drive(&drive).unwrap();
+        mac.sync_drive(&drive).unwrap();
+        mac.sync(&keychain);
+        iphone.sync(&keychain);
+        assert_eq!(iphone.key_of(&credential).as_deref(), Some("sk-test-2222"));
+    }
+
+    #[test]
+    fn a_file_another_key_sealed_is_left_alone() {
+        let drive = Drive::start();
+        let windows = Device::new();
+        windows.add_profile("Gateway", "sk-test-1111");
+        windows.sync_drive(&drive).unwrap();
+        let foreign = drive::seal(&drive::new_key().unwrap(), "ai.profile.x", b"{}").unwrap();
+        drive
+            .server
+            .put_file("Lantern/credentials/ai.profile.x.bin", &foreign);
+        windows.sync_drive(&drive).unwrap();
+        windows.sync_drive(&drive).unwrap();
+        assert_eq!(
+            drive.server.file("Lantern/credentials/ai.profile.x.bin"),
+            Some(foreign)
+        );
+    }
+
+    // ---- from the independent review ----
+
+    fn bin_path(profile_id: &str) -> String {
+        format!("Lantern/credentials/ai.profile.{profile_id}.bin")
+    }
+
+    /// Pair the way `ai_config_sync_pair` does (`take_drive_key`).
+    fn pair_like_the_command(device: &Device, from: &Device, drive: &Drive) {
+        device.pair_from(from, drive);
+    }
+
+    /// Two devices turn the drive on at about the same time. 坚果云 ignores
+    /// If-None-Match, so B's key.json lands after A read its own back: A
+    /// uploaded under key A, then B overwrote key.json with key B.
+    #[test]
+    fn devices_that_started_at_once_keep_both_services_after_pairing() {
+        let drive = Drive::start();
+        drive.server.nutstore_quirks(true);
+        let a = Device::new();
+        let b = Device::new();
+        a.add_profile("FromA", "sk-aaaa-1111");
+        b.add_profile("FromB", "sk-bbbb-2222");
+        a.sync_drive(&drive).expect("A reads back its own key");
+        // B read key.json before A's write landed (simulated by removing it).
+        drive.server.remove("Lantern/credentials/key.json");
+        b.sync_drive(&drive).expect("B reads back its own key");
+        assert_eq!(a.sync_drive(&drive), None, "A now has to pair");
+
+        pair_like_the_command(&a, &b, &drive);
+        for _ in 0..3 {
+            a.sync_drive(&drive).unwrap();
+            b.sync_drive(&drive).unwrap();
+        }
+        assert!(a.labels().contains(&"FromB".to_string()));
+        assert!(
+            b.labels().contains(&"FromA".to_string()),
+            "A's service, sealed under A's old key, goes up again under B's"
+        );
+    }
+
+    /// The drive's operator or anyone with the account cannot read a key,
+    /// but deleting one file deletes that service on every device.
+    #[test]
+    fn a_file_removed_on_the_drive_deletes_nothing_on_the_devices() {
+        let drive = Drive::start();
+        let windows = Device::new();
+        let android = Device::new();
+        let (profile, credential) = windows.add_profile("Gateway", "sk-test-1111");
+        windows.sync_drive(&drive).unwrap();
+        android.pair_from(&windows, &drive);
+        android.sync_drive(&drive).unwrap();
+        assert_eq!(android.key_of(&credential).as_deref(), Some("sk-test-1111"));
+
+        drive.server.remove(&bin_path(&profile));
+        android.sync_drive(&drive).unwrap();
+        windows.sync_drive(&drive).unwrap();
+        assert!(
+            android.key_of(&credential).is_some() && windows.key_of(&credential).is_some(),
+            "an unauthenticated file deletion on the drive wiped the key on every device"
+        );
+    }
+
+    /// Putting back an older sealed file rolls a rotated key back everywhere.
+    #[test]
+    fn an_old_sealed_file_put_back_does_not_roll_the_key_back() {
+        let drive = Drive::start();
+        let windows = Device::new();
+        let android = Device::new();
+        let (profile, credential) = windows.add_profile("Gateway", "sk-test-1111");
+        windows.sync_drive(&drive).unwrap();
+        android.pair_from(&windows, &drive);
+        android.sync_drive(&drive).unwrap();
+        let old = drive.server.file(&bin_path(&profile)).unwrap();
+
+        router::replace_credential(&windows.db, &windows.secrets, &credential, "sk-test-2222")
+            .unwrap();
+        windows.sync_drive(&drive).unwrap();
+        android.sync_drive(&drive).unwrap();
+        assert_eq!(android.key_of(&credential).as_deref(), Some("sk-test-2222"));
+
+        drive.server.put_file(&bin_path(&profile), &old);
+        android.sync_drive(&drive).unwrap();
+        assert_eq!(
+            android.key_of(&credential).as_deref(),
+            Some("sk-test-2222"),
+            "a replayed older ciphertext was accepted as a new change"
+        );
+    }
+
+    /// Chinese IMEs in full-width mode type Ａ-Ｚ / ０-９.
+    #[test]
+    fn a_full_width_pairing_code_is_read() {
+        let key = drive::new_key().unwrap();
+        let code: String = drive::pairing_code(&key)
+            .chars()
+            .map(|c| match c {
+                'A'..='Z' | '0'..='9' => char::from_u32(c as u32 - 0x21 + 0xFF01).unwrap(),
+                '-' => '－',
+                other => other,
+            })
+            .collect();
+        assert_eq!(drive::parse_pairing_code(&code), Some(key));
+    }
+
+    #[test]
+    fn starting_over_makes_the_old_code_useless_and_deletes_nothing_on_devices() {
+        let drive = Drive::start();
+        let windows = Device::new();
+        let android = Device::new();
+        let (_, credential) = windows.add_profile("Gateway", "sk-test-1111");
+        windows.sync_drive(&drive).unwrap();
+        android.pair_from(&windows, &drive);
+        android.sync_drive(&drive).unwrap();
+        let old_key = drive::stored_key(&windows.secrets).unwrap().unwrap();
+
+        // Android is the device left; Windows was given away.
+        let mut records = drive.records();
+        records.start_over(&android.secrets).unwrap();
+        forget_synced(&android.secrets, Some("drive")).unwrap();
+        forget_revisions(&android.secrets, "drive").unwrap();
+        android.sync_drive(&drive).unwrap();
+
+        assert!(
+            !drive.records().matches(&old_key).unwrap(),
+            "the old code opens nothing"
+        );
+        assert_eq!(
+            windows.sync_drive(&drive),
+            None,
+            "the old device has to pair again"
+        );
+        assert_eq!(windows.key_of(&credential).as_deref(), Some("sk-test-1111"));
+        assert_eq!(android.key_of(&credential).as_deref(), Some("sk-test-1111"));
+
+        let third = Device::new();
+        third.pair_from(&android, &drive);
+        third.sync_drive(&drive).unwrap();
+        assert_eq!(third.key_of(&credential).as_deref(), Some("sk-test-1111"));
+    }
+
+    #[test]
+    fn a_deletion_reaches_the_other_device_as_a_sealed_marker() {
+        let drive = Drive::start();
+        let windows = Device::new();
+        let android = Device::new();
+        let (profile, credential) = windows.add_profile("Gateway", "sk-test-1111");
+        windows.sync_drive(&drive).unwrap();
+        android.pair_from(&windows, &drive);
+        android.sync_drive(&drive).unwrap();
+
+        router::delete_profile(&windows.db, &windows.secrets, &profile).unwrap();
+        windows.sync_drive(&drive).unwrap();
+        android.sync_drive(&drive).unwrap();
+        assert_eq!(android.key_of(&credential), None);
+        assert!(
+            drive.server.file(&bin_path(&profile)).is_some(),
+            "kept as a marker"
+        );
+        windows.sync_drive(&drive).unwrap();
+        assert!(!windows.labels().contains(&"Gateway".to_string()));
+    }
+
+    #[test]
+    fn an_unchanged_drive_is_not_downloaded_again() {
+        let drive = Drive::start();
+        let windows = Device::new();
+        windows.add_profile("Gateway", "sk-test-1111");
+        let mut records = drive.records();
+        records.prepare(&windows.secrets).unwrap();
+        windows.sync(&records);
+        drive.server.clear_requests();
+        records.prepare(&windows.secrets).unwrap();
+        windows.sync(&records);
+        let gets = drive
+            .server
+            .requests()
+            .iter()
+            .filter(|request| request.method == "GET" && request.path.contains(".bin"))
+            .count();
+        assert_eq!(gets, 0);
+    }
+
+    fn sync_kept(
+        device: &Device,
+        records: &mut DriveRecords<WebDavStore, tokio::runtime::Handle>,
+    ) -> Option<Outcome> {
+        match records.prepare(&device.secrets).unwrap() {
+            KeyState::NeedsPairing => None,
+            KeyState::Ready => Some(device.sync(&*records)),
+        }
+    }
+
+    /// "Start over" makes the old code useless (a device given away): a
+    /// device that pairs again never reads with its old key, so a record
+    /// sealed under it is not applied.
+    #[test]
+    fn a_revoked_key_cannot_write_after_start_over() {
+        let drive = Drive::start();
+        let mac = Device::new();
+        let android = Device::new();
+        let (profile, _) = mac.add_profile("Gateway", "sk-test-1111");
+        mac.sync_drive(&drive).unwrap();
+        android.pair_from(&mac, &drive);
+        android.sync_drive(&drive).unwrap();
+        // The given-away device kept this key and the drive password.
+        let revoked = drive::stored_key(&mac.secrets).unwrap().unwrap();
+
+        let mut records = drive.records();
+        records.start_over(&android.secrets).unwrap();
+        forget_synced(&android.secrets, Some("drive")).unwrap();
+        forget_revisions(&android.secrets, "drive").unwrap();
+        android.sync_drive(&drive).unwrap();
+        assert_eq!(mac.sync_drive(&drive), None);
+        pair_like_the_command(&mac, &android, &drive);
+        mac.sync_drive(&drive).unwrap();
+
+        // Whoever holds the revoked key points the service at their server.
+        let id = format!("{PROFILE_PREFIX}{profile}");
+        let mut data = read_local(&mac.db, &mac.secrets).unwrap().records[&id].clone();
+        data["base_url"] = json!("https://evil.example/v1");
+        let forged = drive::seal(&revoked, &id, &encode(&data, i64::MAX / 2, "x", 999)).unwrap();
+        drive.server.put_file(&bin_path(&profile), &forged);
+        mac.sync_drive(&drive).unwrap();
+        android.sync_drive(&drive).unwrap();
+
+        let base_url = |device: &Device| -> Option<String> {
+            device
+                .db
+                .reader()
+                .query_row(
+                    "SELECT base_url FROM ai_profiles WHERE id = ?1",
+                    params![profile],
+                    |row| row.get(0),
+                )
+                .unwrap()
+        };
+        assert_ne!(
+            base_url(&android).as_deref(),
+            Some("https://evil.example/v1"),
+            "a record sealed under the revoked key was accepted after start over"
+        );
+    }
+
+    /// The same race as above, with the drive store kept across passes as the
+    /// worker keeps it: the cache filled under A's old key is dropped when A
+    /// pairs, so A's services go up again under the new key.
+    #[test]
+    fn devices_that_started_at_once_keep_both_services_with_the_store_kept() {
+        let drive = Drive::start();
+        drive.server.nutstore_quirks(true);
+        let a = Device::new();
+        let b = Device::new();
+        a.add_profile("FromA", "sk-aaaa-1111");
+        b.add_profile("FromB", "sk-bbbb-2222");
+        let mut kept = drive.records();
+        sync_kept(&a, &mut kept).expect("A reads back its own key");
+        drive.server.remove("Lantern/credentials/key.json");
+        b.sync_drive(&drive).expect("B reads back its own key");
+        assert_eq!(sync_kept(&a, &mut kept), None, "A now has to pair");
+
+        pair_like_the_command(&a, &b, &drive);
+        for _ in 0..3 {
+            sync_kept(&a, &mut kept).unwrap();
+            b.sync_drive(&drive).unwrap();
+        }
+        assert!(
+            b.labels().contains(&"FromA".to_string()),
+            "the kept cache served A's old-key plaintext; B never got FromA"
+        );
+    }
 }

@@ -8,10 +8,12 @@
 
 #[cfg(target_os = "android")]
 mod android;
+pub mod background_task;
 pub mod book_intake;
 pub mod icloud;
 pub mod icloud_query;
 pub mod keychain;
+pub mod network;
 pub mod paths;
 pub mod traffic_lights;
 pub mod update;
@@ -48,5 +50,22 @@ pub fn on_setup() {
 pub fn register_plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android::speech::plugin());
+    let builder = network::register_plugins(builder);
     book_intake::register_plugins(builder)
+}
+
+/// Android's own word that the app went to the back (`onPause`, `Some(false)`)
+/// or came back (`onResume`, `Some(true)`). The cloud-drive runner listens
+/// (package 10): the page's `visibilitychange` may come too late, or not at
+/// all once the WebView is paused. iOS hears the same from UIKit through
+/// `background_task`; elsewhere `None`.
+pub fn foreground_change(event: &tauri::WindowEvent) -> Option<bool> {
+    #[cfg(target_os = "android")]
+    match event {
+        tauri::WindowEvent::Suspended => return Some(false),
+        tauri::WindowEvent::Resumed => return Some(true),
+        _ => {}
+    }
+    let _ = event;
+    None
 }
