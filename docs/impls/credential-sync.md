@@ -91,18 +91,52 @@ team identifiers and the keychain access group. `release.yml` checks both are in
 runs `lantern keychain-smoke` through the signed app: it writes, reads back and deletes one item.
 A new signing certificate needs a new profile.
 
-### WebDAV store (PR 3, after #228/#249)
+### WebDAV store (`credential_sync/drive.rs`, PR 3)
 
-Gated by whether *this device* has WebDAV sync on, not by platform: maple decided (2026-12-04)
-that every device has independent iCloud and WebDAV switches, and an Apple device may run both.
-With both on, the keychain and WebDAV stores run one after the other and the per-store views
-bridge them.
+Runs when *this device* syncs through the drive (`commands::remote_sync::drive_mode(..).is_some()`,
+alone or alongside iCloud), not by platform: maple decided (2026-12-04) that every device has
+independent iCloud and drive switches, and an Apple device may run both. With both on, the keychain
+and drive passes run one after the other and the per-store views bridge them, so a Mac carries a
+change from an iPhone to a Windows PC and back.
 
-Files `credentials/<record id>.bin` in the WebDAV sync folder: `LNTK1` magic, sync-key id
-(first 8 bytes of SHA-256 of the key), 12-byte nonce, AES-256-GCM ciphertext with the record id
-as associated data. A device whose key id does not match asks to pair. Crypto comes from
-`aws-lc-rs`, already linked through rustls. This overrides the old rule that no credential, even
-encrypted, enters a sync folder: the WebDAV host sees only ciphertext under a key it never holds.
+On the drive, under `Lantern/credentials/` — outside every folder the library transfer mirrors
+(`sync::remote::paths::SYNC_DIRS`), so none of it reaches the local or iCloud sync folder:
+
+- `key.json` — `{"v":1,"key_id":…}`, the id being a hash of the sync key (not the key);
+- `<record id>.bin` — `1 ‖ nonce(12) ‖ AES-256-GCM(record JSON)`, the record id as associated data.
+
+The **sync key** is 32 random bytes made by the first device that turns the drive on. It is kept
+only in each device's `secrets.db` (`credential_sync.drive_key`). Another device gets it from the
+**pairing code**: the key in base32, in groups of four (`ABCD-EFGH-…`, 52 characters). The reader
+reveals it on a device that syncs ("Pairing code → Show") and types or pastes it on the new one.
+A code is checked against `key.json` before it is kept, so a mistyped one is refused (full-width
+letters from a Chinese input method are read too). Until a device pairs it reads and writes no
+record.
+
+The drive's host can remove or put back files, so this store marks itself
+`RecordStore::host_can_tamper` and reconcile treats it accordingly (review of PR 3):
+
+- **Deletion is a sealed marker** (`"deleted": true`), never a removed file. A file that simply
+  vanishes is put back from this device, not taken for a deletion.
+- **Revisions only go forward.** Every record carries `rev`, one past the highest the writer had
+  seen in any store; each device keeps the highest it has seen per store (`credential_sync_rev`).
+  An older copy put back on the drive is refused and replaced.
+- **Two devices that start at once** both write `key.json`, and 坚果云 ignores "only if absent".
+  The one whose key is not named pairs. A replaced key is never used again, not even to read (that
+  would let a revoked code write records after "start over"). A file the current key does not open
+  belongs to a replaced key and counts as absent, so this device's own copies go up again under the
+  new key. The cache of opened files is dropped whenever the key changes.
+- **Start over** ("New pairing code"): a new key, `key.json` overwritten, every sealed file removed,
+  this device's services uploaded again. The old code then opens nothing; other devices ask to
+  pair; nothing on any device is deleted. For a lost or given-away device or a forgotten code.
+
+The worker keeps one drive store across passes (rebuilt when the account changes). The drive is
+asked on every nudge and on every fifth minute pass, and a file is fetched again only when its etag
+changed (a server without etags is not cached), so a free 坚果云 account's request allowance goes to
+the library. Copying the pairing code is a plain copy; the row says the code unlocks every key. (Clearing it
+from the clipboard later would need a clipboard read, which a WebView may answer with a prompt.)
+
+Crypto comes from `aws-lc-rs`, already linked through rustls.
 
 ## PRs
 
@@ -112,8 +146,11 @@ encrypted, enters a sync folder: the WebDAV host sees only ciphertext under a ke
 
 ## Figma prompt
 
-AI settings, top of the services pane: one settings row "Sync AI services across my devices" with
-a switch, and a one-line hint that states where it syncs ("Through iCloud Keychain, end-to-end
-encrypted" / "Not available in this build"). Under the toggle in error state, a tinted notice with
-the last error. Later (PR 3): a "Pair a device" row opening a sheet that shows a grouped code with
-a copy button, and on a new device an input for that code.
+AI settings, "Sync between devices" block: one row "Sync AI services across my devices" with a
+switch, and a one-line hint that says where it syncs (iCloud Keychain, the drive, or both; or why it
+is not available). When the drive is on and this device is paired, a "Pairing code" row with a
+"Show" button; shown, the grouped code in monospace with Copy and Hide, and a hint that it unlocks
+every key. On a device not yet paired, an "Enter pairing code" row instead: a full-width field and
+a "Pair" button, the hint turning into the error ("does not match") when it is refused. Under
+either, a "New pairing code" row with "Start over", which asks once more in place (Cancel / Start
+over) and says that other devices must enter the new code and nothing on them is deleted.

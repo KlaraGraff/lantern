@@ -1315,6 +1315,28 @@ export const FIXTURES: Record<string, Fixture> = {
     };
   },
   /**
+   * AI 服务和密钥的设备间同步（credential_sync）。`?cloud=` 时网盘一路也开着：
+   * `?aiPair=1` 这台设备还没配对，否则已配对。苹果平台钥匙串可用，其余没有。
+   */
+  ai_config_sync_status: () => {
+    const params = new URLSearchParams(location.search);
+    const apple = ["macos", "ios"].includes(params.get("platform") ?? "macos");
+    return {
+      enabled: true,
+      available: apple,
+      lastSyncedAt: Date.now() - 60_000,
+      lastError: null,
+      drive: params.get("cloud") ? (params.get("aiPair") === "1" ? "needsPairing" : "ready") : null,
+      driveSyncedAt: params.get("cloud") ? Date.now() - 60_000 : null,
+      driveError: null,
+    };
+  },
+  ai_config_sync_pairing_code: () =>
+    "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567-ABCD-EFGH-IJKL-MNOP-QRST",
+  ai_config_sync_set_enabled: () => null,
+  ai_config_sync_now: () => null,
+  ai_config_sync_pair: () => null,
+  /**
    * 网盘同步（Windows，`?platform=windows`）。`?cloud=ok` 已连接且正常，
    * `?cloud=issues` 已连接、每种要用户处理的情况各来一条；不带就是未登录。
    */
