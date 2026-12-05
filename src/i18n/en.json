@@ -2996,6 +2996,7 @@
   "bookDetails.backToLibrary": "Back to library",
   "bookDetails.moreActions": "More actions",
   "bookDetails.continueReading": "Continue reading",
+  "bookDetails.continueWithProgress": "Continue reading · {{percent}}%",
   "bookDetails.startReading": "Start reading",
   "bookDetails.durationHm": "{{hours}} h {{minutes}} m",
   "bookDetails.durationM": "{{minutes}} min",
