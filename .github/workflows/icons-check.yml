@@ -108,9 +108,11 @@ jobs:
 
   macos-app:
     name: Built macOS app carries the icon
-    # No window is opened, so this runs on maple's Mac in the parallel lane
-    # (label lantern-mac-build; maple, 2026-12-04). A fork's PR stays on GitHub.
-    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","lantern-mac-build"]' || '"macos-latest"') }}
+    # Same route as `macos` above: maple's Mac in the build lane while its
+    # health probe passes, GitHub's Mac when it is offline, never a wait on a
+    # Mac that is not there.
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
