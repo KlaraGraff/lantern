@@ -79,6 +79,7 @@ Loose files in this directory are one component or one small module each; the su
 | --- | --- |
 | `ai-markdown/` | Rendering AI answers: Markdown, citation and quote chips, the streaming tail |
 | `command-palette/` | ⌘K: the library palette and the reader's chapter palette |
+| `composer/` | The discussion composer: the floating capsule, its "+" and "…" menus, the rotating prompts, "jump to latest" |
 | `learning-card/` | The cards that open beside a looked-up word or sentence (explain, pregloss, sentence gloss, weave) |
 | `onboarding/` | First-run steps and the hints that follow them |
 | `profile/` | The learner profile editor and its dialogs |
