@@ -16,8 +16,9 @@ import {
   Trash2,
   X,
 } from "./icons.ts";
-import ChatComposer, { MenuButton, MenuHeading, MenuRow, MenuSwitch } from "./composer/ChatComposer";
+import ChatComposer, { MenuButton, MenuHeading, MenuRow } from "./composer/ChatComposer";
 import { useJumpToLatest } from "./composer/useJumpToLatest";
+import { ToggleTrack } from "./ui/Toggle";
 import { emptyTitleKey, placeholderKey, type ComposerScene } from "./composer/composer-prompts";
 import { useAiChat } from "../hooks/useAiChat";
 import { usePinnedQuestionScroll } from "../hooks/usePinnedQuestionScroll";
@@ -374,7 +375,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
         disabled={!bookId}
         icon={<BookOpen size={14} />}
         label={t("ai.spoilerGuard.badge")}
-        trailing={<MenuSwitch on={spoilerGuardEnabled} />}
+        trailing={<ToggleTrack checked={spoilerGuardEnabled} size="sm" />}
         onSelect={() => void setSpoilerGuardEnabled(!spoilerGuardEnabled)}
       />
       <MenuRow

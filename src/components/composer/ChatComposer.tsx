@@ -6,7 +6,7 @@ import GlassCircleButton from "../ui/GlassCircleButton";
 
 /** The composer's most lines before it scrolls instead of growing. */
 const MAX_LINES = 6;
-const LINE_PX = 22;
+const LINE_PX = 20;
 /** How far the fade above the capsule reaches over the transcript. */
 const COMPOSER_FADE_PX = 28;
 
@@ -107,7 +107,7 @@ export default function ChatComposer({
           autoCorrect="off"
           autoCapitalize="off"
           rows={1}
-          className={`min-h-10 min-w-0 flex-1 resize-none bg-transparent py-[9px] text-callout leading-[22px] text-text-primary outline-none placeholder:truncate placeholder:font-serif placeholder:text-text-placeholder ${menu ? "" : "pl-3"}`}
+          className={`min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-callout leading-5 text-text-primary outline-none placeholder:truncate placeholder:font-serif placeholder:text-text-placeholder ${menu ? "" : "pl-3"}`}
         />
         <button
           type="button"
@@ -226,19 +226,3 @@ export function MenuRow({ icon, label, onSelect, trailing, role = "menuitem", ch
   );
 }
 
-/**
- * The on/off look of `ui/Toggle`, shrunk to sit at a menu row's end. Display
- * only: the whole row is the control (`role="menuitemcheckbox"`).
- */
-export function MenuSwitch({ on }: { on: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`relative h-[18px] w-8 shrink-0 rounded-full transition-colors duration-[var(--motion-fast)] ${on ? "bg-accent" : "bg-border"}`}
-    >
-      <span
-        className={`absolute left-0.5 top-0.5 size-3.5 rounded-full bg-white shadow transition-transform duration-[var(--motion-fast)] motion-reduce:transition-none ${on ? "translate-x-3.5" : "translate-x-0"}`}
-      />
-    </span>
-  );
-}

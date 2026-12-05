@@ -1124,21 +1124,21 @@
     box-shadow: 0 0 0 1px var(--field-ring-focus), 0 0 0 4px var(--field-halo-focus);
   }
 
-  /* The send control of a chat composer. It belongs to the field it sits in:
-     no fill of its own, just an arrow that is faint while there is nothing to
-     send and turns to ink when there is. */
   /* The discussion composer's floating capsule (`composer/ChatComposer`):
      paper with a hairline rim and a soft lift, never a boxed field. */
   .composer-capsule {
-    border-radius: 26px;
+    border-radius: var(--radius-dialog);
     background-color: var(--color-bg-surface);
     box-shadow: 0 0 0 0.5px var(--glass-rim), var(--glass-shadow);
-    transition: box-shadow var(--motion-fast, 120ms) ease;
+    transition: box-shadow var(--motion-fast) var(--ease-in-out-soft);
   }
   .composer-capsule:focus-within {
     box-shadow: 0 0 0 1px var(--color-border), var(--glass-shadow);
   }
 
+  /* The send control of a chat composer. It belongs to the field it sits in:
+     no fill of its own, just an arrow that is faint while there is nothing to
+     send and turns to ink when there is. */
   .composer-send {
     display: flex;
     align-items: center;
@@ -1148,7 +1148,7 @@
     border-radius: 9999px;
     color: var(--color-text-primary);
     cursor: pointer;
-    transition: color var(--motion-fast, 120ms) ease, background-color var(--motion-fast, 120ms) ease;
+    transition: color var(--motion-fast) var(--ease-in-out-soft), background-color var(--motion-fast) var(--ease-in-out-soft);
   }
   .composer-send:hover:not(:disabled) {
     background-color: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
