@@ -356,7 +356,15 @@ async function run() {
   shell("svc", "wifi", "enable");
   await launch();
   const unmetered = await waitFor(async () => (await status())?.metered === false, "Wi-Fi", 60_000).catch(() => false);
-  check("reports Wi-Fi as not metered", unmetered);
+  // What Android itself says when this fails: without it a slow emulator
+  // radio and a wrong answer from the app look the same in the log.
+  const wifiState = async () => ({
+    appMetered: await status().then((value) => value?.metered ?? null).catch((error) => String(error).slice(0, 80)),
+    defaultNetwork: (shell("dumpsys", "connectivity").match(/Active default network: (\S+)/) ?? [])[1] ?? "none",
+    wifi: (shell("dumpsys", "wifi").match(/Wi-Fi is (\w+)/) ?? [])[1] ?? "?",
+    networks: shell("dumpsys", "connectivity").split("\n").filter((line) => /NetworkAgentInfo\{/.test(line)).map((line) => line.trim().slice(0, 100)),
+  });
+  check("reports Wi-Fi as not metered", unmetered, unmetered ? null : await wifiState());
   await invoke("remote_sync_now");
   await sleep(20_000);
   check("on Wi-Fi the waiting book goes up", peer("expect", { LANTERN_E2E_WORDS: "orchard", LANTERN_E2E_OTHER_BOOKS: "present" }));
