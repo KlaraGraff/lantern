@@ -1,5 +1,5 @@
 /**
- * Pure logic for the Book Open Card (`docs/impls/book-open-card-mockup.html`).
+ * Pure logic for the Book Open Card (`docs/impls/archive/book-open-card-mockup.html`).
  * No React, no `invoke` — every function here takes plain data and returns a
  * plain answer, so the rules that decide what the card shows can be tested
  * without a database or a component tree.

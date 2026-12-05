@@ -2,7 +2,7 @@ import type { SidePanel } from "./side-panel";
 import type { ReaderPanelState } from "./narrow-panels";
 
 /**
- * The reader's two sides as the 「浮笺」 design sees them (docs/impls/ui-redesign-reader.md):
+ * The reader's two sides as the 「浮笺」 design sees them (docs/impls/archive/ui-redesign-reader.md):
  * each side shows one view in one mode.
  *
  * - `closed` — nothing; the left side leaves only its 3px spine.

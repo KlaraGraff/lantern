@@ -85,7 +85,7 @@ Home
 
 `useDrawerGesture` 只吃指针事件、吐出「当前拉出比例」和「松手后的目标态」，
 不碰 DOM 结构——所以它能脱离浏览器单测，不需要真机。**已实现**，见
-`src/hooks/useDrawerGesture.ts` (removed with the drawer, see [phone-nav-home.md](../phone-nav-home.md))，23 个单测。
+`src/hooks/useDrawerGesture.ts` (removed with the drawer, see [phone-nav-home.md](../archive/phone-nav-home.md))，23 个单测。
 
 ### 接线时唯一容易做错的地方：什么时候 `setPointerCapture`
 

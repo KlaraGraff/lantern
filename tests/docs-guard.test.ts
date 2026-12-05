@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { drift, globToRegExp, overrides } from "../scripts/check-doc-drift.mjs";
+import { drift, globToRegExp, overrides, refsOnly } from "../scripts/check-doc-drift.mjs";
 import { isArchived, mapEntries, mapRows, withArchiveBanner } from "../scripts/check-docs.mjs";
 
 // Paths built in pieces, so the docs check's scan for stale `docs/…` names in code skips these fixtures.
@@ -57,4 +57,12 @@ test("an archived doc gets the history banner once, after an HTML doctype", () =
   assert.equal(isArchived(doc("impls", "archive", "plan.md")), true);
   assert.equal(isArchived(doc("impls", "archive", "README.md")), false);
   assert.equal(isArchived(doc("impls", "plan.md")), false);
+});
+
+test("a diff that only repoints a doc path is not a code change", () => {
+  const moved = (from: string, to: string) => `--- a/x.rs\n+++ b/x.rs\n@@ -1 +1 @@\n-//! see ${from} §2\n+//! see ${to} §2\n`;
+  assert.ok(refsOnly(moved(doc("impls", "plan.md"), doc("impls", "archive", "plan.md"))));
+  assert.ok(!refsOnly(`--- a/x.rs\n+++ b/x.rs\n@@ -1 +1 @@\n-let a = 1;\n+let a = 2;\n`));
+  assert.ok(!refsOnly(`${moved(doc("a.md"), doc("archive", "a.md"))}@@ -9 +9 @@\n-old()\n+new()\n`));
+  assert.ok(!refsOnly(""));
 });

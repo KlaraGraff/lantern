@@ -49,7 +49,7 @@ Other guards that are not `check-*` scripts:
 | --- | --- | --- |
 | `links` | A Markdown link points at a missing file | Repoint it; `--fix` follows files that moved into `archive/` |
 | `code-refs` | A code comment names a `docs/…` file that is not there | Point it at the doc that covers it now; `--fix` follows moves |
-| `paths` | A current doc names a repo path that does not exist (build output that is git-ignored is fine) | Update the path, or drop the mention |
+| `paths` | A current doc names a repo path that does not exist (build output that is git-ignored is fine) | Update the path, or drop the mention; `--fix` follows a doc that moved into `archive/` |
 | `indexes` | `docs/impls`, `docs/guide`, `docs/features`, `docs/roadmap` or `docs/releases` holds a file its README does not list | List it, or archive it with `node scripts/archive-doc.mjs` |
 | `map` | A directory is missing from `docs/arch/map.md`, a row names a gone one, or a row has no description | `--fix` adds or removes rows; write the description yourself |
 | `generated` | A table between `<!-- generated: … -->` markers no longer matches the code | `--fix` regenerates it; never edit those tables by hand |
@@ -63,6 +63,8 @@ Runs on every pull request (again when its description is edited) and on every p
 ```
 Docs-Unchanged: <rule id> — <why the doc is still right>
 ```
+
+A file whose only change is a repointed `docs/…` path (a doc moved into `archive/` and `check-docs --fix` followed it) does not count as a code change.
 
 A new rule belongs in `doc-drift.json` only when the doc must move whenever the code does; a rule that fires on routine edits trains everyone to write the override without reading.
 

@@ -528,14 +528,14 @@ Debug builds use `com.klaragraff.lantern-dev` as the runtime bundle identifier f
 
 ## 12. Performance architecture
 
-The 2026-12 performance round ([review](../reviews/performance-architecture-review-2026-12-02.md)) found that the slow paths shared one habit: on any change, re-read the whole list, repaint the whole chapter, or do the work on the wrong thread. These are the pieces it added; each section says the rule to keep.
+The 2026-12 performance round ([review](../reviews/archive/performance-architecture-review-2026-12-02.md)) found that the slow paths shared one habit: on any change, re-read the whole list, repaint the whole chapter, or do the work on the wrong thread. These are the pieces it added; each section says the rule to keep.
 
 ### 12.1 Reader: mark store and incremental decorations
 
 - **Mark store** (`src/pages/reader/mark-store.ts`, shared through `ReaderMarkStoreContext`). Opening a book reads each mark list once (highlights, vocabulary, lookup marks, word-mark rules and exceptions). After that, a notification that names a word is answered with `reader_marks_for_word` for just that word. Changes that bypass notifications (sync, MCP, another window) are caught by comparing `reader_marks_revision` (per-book versions kept by triggers, migrations 087–088) on window focus and on a chapter load; an unchanged revision means no reads and no repaint.
 - **Incremental drawing.** A chapter is tokenized once into a word index; adding or removing a word touches only its occurrences. Gloss positions are measured before any write, and the overlay re-measures after the last write, so one change costs at most one forced layout.
 - **Fallback switch.** `reader_incremental_decorations = "false"` sends every change down the old whole-chapter repaint. A whole-style change (marker style, theme) takes that path anyway. Scheduled for removal two weeks after v4.0.0 ships without a related report ([roadmap](../roadmap/after-performance-round.md)).
-- **Rules:** never create a `Range` in a loop over marks (live Ranges make every later DOM mutation slower, until GC); in a chapter, do all writes before any position read, because WebKit re-lays out the whole chapter on each forced layout (84 ms on a 220,000-character chapter, against under 1 ms in Chromium). Time-slicing a chapter paint is worse on WebKit for the same reason. Design: [`docs/impls/reader-incremental-decorations.md`](../impls/reader-incremental-decorations.md).
+- **Rules:** never create a `Range` in a loop over marks (live Ranges make every later DOM mutation slower, until GC); in a chapter, do all writes before any position read, because WebKit re-lays out the whole chapter on each forced layout (84 ms on a 220,000-character chapter, against under 1 ms in Chromium). Time-slicing a chapter paint is worse on WebKit for the same reason. Design: [`docs/impls/archive/reader-incremental-decorations.md`](../impls/archive/reader-incremental-decorations.md).
 
 ### 12.2 Background work
 

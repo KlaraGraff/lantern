@@ -79,7 +79,7 @@ interface BookOpenCardProps {
 }
 
 /**
- * The full-screen "book open card" (`docs/impls/book-open-card-mockup.html`).
+ * The full-screen "book open card" (`docs/impls/archive/book-open-card-mockup.html`).
  * `BookOpenGateProvider` decides *whether* this renders at all; everything
  * here is about which of the mockup's states this one book is in and what
  * that state says.

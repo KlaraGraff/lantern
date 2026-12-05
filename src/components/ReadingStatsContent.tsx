@@ -33,7 +33,7 @@ function formatTokens(tokens: number, language: string, t: TFunction): string {
 /**
  * Home's "stats" filter, wearing the same `<ReadingStats>` the standalone
  * route used to. This is the one row in the sidebar whose click used to be a
- * navigation instead of a same-page filter (`docs/impls/sidebar-ia-options-mockup.html`,
+ * navigation instead of a same-page filter (`docs/impls/archive/sidebar-ia-options-mockup.html`,
  * option C) — the route is gone, so this is the only place `<ReadingStats>`
  * still mounts. `flex-1 min-w-0` is what every other same-page content
  * component (`DictionaryContent`, `QaContent`, `AnnotationsContent`) puts

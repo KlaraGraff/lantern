@@ -1,5 +1,5 @@
 //! Aggregates for the reading-stats page's "learning" view
-//! (docs/impls/reading-stats-learning-mockup.html): how much dictionary
+//! (docs/impls/archive/reading-stats-learning-mockup.html): how much dictionary
 //! lookup and vocabulary-mastery activity happened in a period, plus the
 //! reader's current mastery-tier snapshot. Every count is local-only,
 //! computed straight from `lookup_records`, `vocab_words` and

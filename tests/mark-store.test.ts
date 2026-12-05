@@ -3,7 +3,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { build } from "esbuild";
 
-// The reader's mark store (docs/impls/reader-incremental-decorations.md §2).
+// The reader's mark store (docs/impls/archive/reader-incremental-decorations.md §2).
 // Hard gates: a lookup notification that names its word reads none of the
 // four book-wide lists; a focus with nothing changed reads no list at all.
 

@@ -89,7 +89,7 @@
      borders and shadows used to do: page (the ground), muted (the sidebar and
      any tonal panel), surface (cards, the content pane), input (fields and
      segmented controls). Text is ink, warm rather than blue-black, so it sits
-     on the paper instead of floating over it. docs/impls/ui-redesign-paper-lantern.md
+     on the paper instead of floating over it. docs/impls/archive/ui-redesign-paper-lantern.md
      has the rationale; design/lantern-desktop.pen predates this palette. */
   --color-bg-page: #f5f1e8;
   --color-bg-surface: #fdfbf7;
@@ -277,7 +277,7 @@
   --color-band-unlisted: #d6d6dc;
 
   /* Vocabulary mastery tiers, new to mastered — reading-stats' "learning"
-     view (docs/impls/reading-stats-learning-mockup.html). A ramp like the
+     view (docs/impls/archive/reading-stats-learning-mockup.html). A ramp like the
      word-frequency bands above, for the same reason: the tiers are ordered,
      not four unrelated categories. Validated adjacent-pair contrast (ΔE≥14.1
      CVD / ≥15.9 normal vision); the low contrast of the lightest step against

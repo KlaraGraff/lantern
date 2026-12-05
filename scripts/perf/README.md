@@ -1,6 +1,6 @@
 # Performance probes
 
-The measurements behind `docs/reviews/performance-architecture-review-2026-12-02.md`,
+The measurements behind `docs/reviews/archive/performance-architecture-review-2026-12-02.md`,
 kept so every change it proposes can be measured before and after with one command.
 They report numbers; they do not pass or fail on time. The only hard limit is the
 startup command budget, which the Browser smoke check enforces (see below).

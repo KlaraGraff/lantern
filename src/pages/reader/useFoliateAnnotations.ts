@@ -500,7 +500,7 @@ export function useFoliateAnnotations({
   const wordMarkExceptionsRef = useRef(new Set<string>());
   // `reader_incremental_decorations = "false"` sends every change down the
   // whole-chapter path that every change took before; see
-  // docs/impls/reader-incremental-decorations.md §7.4.
+  // docs/impls/archive/reader-incremental-decorations.md §7.4.
   const incrementalRef = useRef(true);
   useEffect(() => {
     incrementalRef.current = true;

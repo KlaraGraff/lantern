@@ -1,5 +1,5 @@
 /**
- * Where a book opens (docs/impls/ui-redesign-single-window.md). The reader is
+ * Where a book opens (docs/impls/archive/ui-redesign-single-window.md). The reader is
  * a route in the window you are in; a window of its own is something you ask
  * for. No Tauri imports, so `tests/reader-open-mode.test.ts` drives it directly.
  */

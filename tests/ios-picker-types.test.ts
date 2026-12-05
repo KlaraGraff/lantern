@@ -90,7 +90,7 @@ test("the MOBI family stays out of the mobile picker", async () => {
   // so no lookup, no vocabulary, none of the AI tools, because all of those
   // sit on the EPUB that Calibre would have produced and no subprocess runs
   // here. Whether to offer that degraded book at all is a product decision
-  // recorded in docs/roadmap/mobile-ios.md; until it is made, the answer is no,
+  // recorded in docs/roadmap/archive/mobile-ios.md; until it is made, the answer is no,
   // and this asserts the answer rather than letting a UTI declaration quietly
   // reverse it.
   for (const ext of ["mobi", "azw", "azw3"]) {

@@ -3,7 +3,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { build } from "esbuild";
 
-// Opening a book and starting the app (docs/reviews/performance-architecture-review-2026-12-02.md,
+// Opening a book and starting the app (docs/reviews/archive/performance-architecture-review-2026-12-02.md,
 // step 7): settings reads issued together share one backend call, and the reader's open
 // breadcrumbs reach the log in one batch instead of one call per line.
 

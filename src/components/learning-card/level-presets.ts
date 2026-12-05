@@ -20,7 +20,7 @@ export const LEARNING_CARD_SOURCE_MANUAL = "manual";
 /**
  * 等级只换「显示哪几块」，从不换密度、也从不换块数。
  *
- * 这条限制来自 `docs/reviews/learner-perspective-design-review-2026-08-09.md`：
+ * 这条限制来自 `docs/reviews/archive/learner-perspective-design-review-2026-08-09.md`：
  * §2.1 说单词卡的 `context_meaning` 配成 `detailed` 是双击存在的唯一理由——
  * 单击查免费词典已经回答了「这个词什么意思」，双击问的是「在这一句里是什么
  * 意思」。§2.2 说打断阅读的是「解释太难读」而不是篇幅，处置方向写死了「改写

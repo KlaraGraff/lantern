@@ -3,7 +3,7 @@ import type { RidgeBar } from "./book-open-card-view";
 
 /**
  * The bar-only half of the Book Open Card's "which chapter is hardest" block
- * (`docs/impls/book-open-card-mockup.html` §6).
+ * (`docs/impls/archive/book-open-card-mockup.html` §6).
  *
  * Deliberately just the bars: which sentence goes above them ("hardest
  * around X" vs "nothing stands out") differs by caller and by

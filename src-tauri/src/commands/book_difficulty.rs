@@ -830,7 +830,7 @@ pub fn set_book_difficulty_override(
 }
 
 // ---------------------------------------------------------------------------
-// Open-card queries (docs/impls/book-open-card-mockup.html). Read-only
+// Open-card queries (docs/impls/archive/book-open-card-mockup.html). Read-only
 // additions for the card that appears before a book is opened: everything
 // below reads existing tables and writes nothing. The card's own combining
 // arithmetic (band share × (1 − pass rate), rounding to a whole percent,

@@ -75,7 +75,7 @@ struct MarkerStyleConfig {
 ///
 /// This deliberately does not call `resolve_app_data_dir()`. That helper
 /// derives paths from `HOME`/`XDG_DATA_HOME` and lands in the wrong place on
-/// iOS — see F-003 in docs/roadmap/mobile-ios.md. `Db.data_dir` comes from
+/// iOS — see F-003 in docs/roadmap/archive/mobile-ios.md. `Db.data_dir` comes from
 /// Tauri's own `app.path().app_data_dir()`.
 fn font_dir(db: &Db) -> AppResult<PathBuf> {
     Ok(db.data_dir()?.join("imported-fonts"))
