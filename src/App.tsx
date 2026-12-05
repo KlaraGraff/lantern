@@ -145,10 +145,16 @@ export default function App() {
         applyTheme(theme);
         localStorage.setItem("lantern-theme", theme);
         // Phones now default to scrolling; keep a reader who never chose on
-        // the page turning they have been reading with.
+        // the page turning they have been reading with. Not urgent (the
+        // reader applies the same rule until it is written), so it waits for
+        // a quiet moment instead of adding to the startup burst.
         const readingModeRows = isMainWindow ? readingModeDefaultRows(settings) : null;
         if (readingModeRows) {
-          invoke("set_settings_bulk", { settings: readingModeRows }).catch(() => {});
+          whenIdle(() => {
+            window.setTimeout(() => {
+              invoke("set_settings_bulk", { settings: readingModeRows }).catch(() => {});
+            }, 5000);
+          });
         }
       })
       .catch(() => applyTheme("system"));

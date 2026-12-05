@@ -28,7 +28,7 @@ import {
   parseReaderCustomTheme,
   serializeReaderBackground,
 } from "../../components/reader-settings.ts";
-import { defaultReadingModeFor } from "./reading-mode-default.ts";
+import { defaultReadingModeFor, readingModeDefaultRows } from "./reading-mode-default.ts";
 import { isPhoneFormFactor } from "../../services/platform.ts";
 import { parseLineSpacing } from "../../components/reader-paragraph-settings.ts";
 import {
@@ -263,7 +263,11 @@ export function resolveReaderSettings(
     // global behavior that must not vary between books.
     readingMode: readingModeSetting(
       perBookSettings[perBookSettingKeys.readingMode],
-      readingModeSetting(globalSettings.reading_mode, defaults.readingMode),
+      readingModeSetting(
+        globalSettings.reading_mode,
+        // Until App writes it down, a device already reading keeps pages.
+        readingModeSetting(readingModeDefaultRows(globalSettings)?.reading_mode, defaults.readingMode),
+      ),
     ),
     pageTurnAnimation: pageTurnAnimationSetting(globalSettings.page_turn_animation, previous.pageTurnAnimation),
     scrollChapterJoin: scrollChapterJoinSetting(globalSettings.scroll_chapter_join, previous.scrollChapterJoin),
