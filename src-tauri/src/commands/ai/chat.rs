@@ -560,7 +560,7 @@ fn alias_disclosure_payload(
 /// measured, for an arm that was already working. Lexical/FTS retrieval is
 /// exact-token matching, so "达西" cannot hit a chunk that only ever spells
 /// the name "Darcy" — that gap is exactly what `expanded_query` was measured
-/// against and exists to close (see docs/impls/person-aliases.md and
+/// against and exists to close (see docs/impls/archive/person-aliases.md and
 /// ai/grounding/aliases.rs's module doc). Resist the urge to hand both arms
 /// the same string "for consistency"; the doc is explicit that the two arms
 /// are not meant to agree here.

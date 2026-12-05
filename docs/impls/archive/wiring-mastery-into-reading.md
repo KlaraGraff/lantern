@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 把掌握度引擎接进阅读流程
 
 `src-tauri/src/mastery/mod.rs` 是一个没有调用者的纯函数。数据在

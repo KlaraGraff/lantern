@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 阅读动线：这一轮的拍板与讲解
 
 > 日期：2026-08-06

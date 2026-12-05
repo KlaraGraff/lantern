@@ -32,7 +32,7 @@ const ChatDetailView = lazy(() => import("../ChatDetailView"));
 /**
  * The unified "问答" list — every saved explanation and every chat thread,
  * across every book, in one list sorted by recency. See
- * `docs/impls/home-ia-consolidation.md` step 7 and `useQaTimeline` for why
+ * `docs/impls/archive/home-ia-consolidation.md` step 7 and `useQaTimeline` for why
  * this can't just be two lists behind a tab: the records aren't
  * shape-compatible, so each row still dispatches on `entry.kind` to decide
  * what it renders and what clicking it does.

@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Apple 公证：事实记录
 
 > 这份文件替代了 2026-08-04 那两份交接文档。它们的核心结论**已经被证伪**，留着比删掉更危险，所以把还成立的部分搬到这里，其余删除。

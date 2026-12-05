@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # macOS 12 Reader WebKit 兼容性升级实施方案
 
 > 状态：**v2.0.2 真机反馈已补齐 Safari 15.1 运行时缺口；v2.0.3 Monterey packaged `.app` 复验待执行**

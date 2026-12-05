@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 格式规整管线（Format Normalization Pipeline）
 
 > **这是一份"活文档"（living doc）。** 它同时记录**计划**与**当前进度**，任何接手者都应先读本文件，再看"进度看板"确认下一步。每完成一项，请更新对应勾选框与"变更日志"。

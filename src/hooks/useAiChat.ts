@@ -89,7 +89,7 @@ export interface SectionContextMetadata {
 }
 
 /** The routing layer's confidence when an alias in the query could mean more
- *  than one person, or matched no one at all — see docs/impls/person-aliases.md's
+ *  than one person, or matched no one at all — see docs/impls/archive/person-aliases.md's
  *  confidence table. Never "high"/"none": the backend only emits
  *  `ai-alias-resolution-*` for medium and low (chat.rs's
  *  `alias_disclosure_payload`), so a cleanly-resolved query carries no

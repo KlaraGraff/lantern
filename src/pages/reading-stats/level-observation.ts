@@ -2,7 +2,7 @@
  * The level observation: the reader's declared CEFR level, held up against
  * what their own lookup record shows, once, at the bottom of the stats page.
  *
- * It is category B in `docs/impls/reading-driven-mastery-and-review.md` §6 —
+ * It is category B in `docs/impls/archive/reading-driven-mastery-and-review.md` §6 —
  * strong evidence, reminder only, never an automatic change. Declared level
  * decides how deeply the AI explains things, which is something the reader
  * feels immediately, so it moves only when they press something.

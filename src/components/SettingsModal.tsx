@@ -445,7 +445,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
     switch (section) {
       case "general": return <GeneralSettings {...settingsProps} />;
       // 用户画像, a tab of AI. Renders the same full-page component it always
-      // has (docs/impls/home-ia-consolidation.md step 2), header included.
+      // has (docs/impls/archive/home-ia-consolidation.md step 2), header included.
       case "personal": return <ProfileContent embedded />;
       case "reading": return (
         <ReadingSettings

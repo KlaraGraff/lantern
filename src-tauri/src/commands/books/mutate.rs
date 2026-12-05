@@ -399,7 +399,7 @@ pub fn update_reading_progress(
 /// total; a book read faithfully through chapter 1 and then dragged to a
 /// three-screen "about the author" back-chapter would clear that
 /// (chapter-scoped) denominator on the very first drag. Per
-/// docs/impls/reading-flow-decisions-2026-08-06.md §2.2, missing or
+/// docs/impls/archive/reading-flow-decisions-2026-08-06.md §2.2, missing or
 /// untrustworthy evidence must break toward NOT auto-finishing, never toward
 /// marking — see `estimate_total_book_screens`'s own doc comment for exactly
 /// which conditions make it return `None`.

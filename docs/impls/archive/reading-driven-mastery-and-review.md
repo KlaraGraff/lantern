@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 从阅读里长出来的掌握度与复习
 
 > 状态：已实现（2026-08-06 全线落地：掌握度引擎 `10c21e7`/`7938b04`，复习堆、三段式标注、书本难度与本地校准 `30e0d09`/`b6bcb09`/`d4a2147`）。原状态行「待实现」已过时。

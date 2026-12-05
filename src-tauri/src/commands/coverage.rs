@@ -1,7 +1,7 @@
 //! Reader-relative coverage: how much of a book's running text is made of
 //! words *this reader* already knows.
 //!
-//! Design: `docs/impls/handoff-coverage-and-aliases.md` §2. The distinction
+//! Design: `docs/impls/archive/handoff-coverage-and-aliases.md` §2. The distinction
 //! from [`crate::commands::book_difficulty`] is the subject of the sentence.
 //! Difficulty bands every word of a book against a frequency table, so its
 //! "cumulative coverage" measures how much of the book our dictionary

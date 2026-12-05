@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Reader P1 quick wins — implementation plan
 
 > **Shipped 2026-08-03.** All seven items landed on `main`: P1.1 `9e492ae`, P1.7 `e7c9aa4`, P1.4 `75ff07a`, P1.3 `91b62f0`, P1.5 + P1.6 `005ba19` (with follow-up `277090f` restoring the progress-display toggles' authority over the new readout), P1.2 `c0630ad`.

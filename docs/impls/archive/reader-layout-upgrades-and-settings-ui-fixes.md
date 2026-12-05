@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 阅读器排版、设置 UI 与凭据 P1 实施记录
 
 > 状态：代码实现完成，自动化检查通过，人工验收待执行

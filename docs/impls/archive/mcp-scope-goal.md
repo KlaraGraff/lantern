@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Lantern MCP 改造目标（执行提示词）
 
 > **Archived — shipped.** This is the goal the MCP rework was executed

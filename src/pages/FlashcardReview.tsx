@@ -1,7 +1,7 @@
 /**
  * 翻卡独立页：从 DictionaryContent 的弹窗复习会话拆出（拍板：弹窗退役，
  * 词表行「复习」、标题行「翻卡」入口与堆卡入口都改为跳转本页）。
- * 样张：docs/impls/cijuan-merge-mockup.html §A3 — "只换容器，不换逻辑"：
+ * 样张：docs/impls/archive/cijuan-merge-mockup.html §A3 — "只换容器，不换逻辑"：
  * 出处行、挖空句、发音、看句子中文、显示答案、四档评分、进度条、合并条目
  * 提示、完成态，全部照搬原弹窗实现，只是外层从 520px 弹层换成整页。
  *

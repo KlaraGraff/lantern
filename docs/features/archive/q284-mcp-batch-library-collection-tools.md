@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q284 - MCP Batch Library and Collection Tools
 
 > **状态：已上线** — `src-tauri/src/mcp/server.rs` 实现了 `import_books`/`delete_books`/`get_collection_books` 等批量工具；spec 正文自述已随 MCP Surface Refresh 上线。

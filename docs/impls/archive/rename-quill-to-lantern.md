@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 把 Quill 的残留改名成 Lantern
 
 > 这份文档是给**新会话**的交接说明。直接把它读完就能开工，不需要追问上下文。

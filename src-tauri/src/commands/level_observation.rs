@@ -2,7 +2,7 @@
 //! against what their own lookup record shows, once, at the bottom of the
 //! reading-stats page.
 //!
-//! Design: `docs/impls/reading-driven-mastery-and-review.md` §6 and §7, plus
+//! Design: `docs/impls/archive/reading-driven-mastery-and-review.md` §6 and §7, plus
 //! the frontend contract in `src/pages/reading-stats/level-observation.ts`.
 //!
 //! Three properties this module owes the rest of the app, in the order they

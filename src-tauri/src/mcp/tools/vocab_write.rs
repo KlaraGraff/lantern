@@ -764,7 +764,7 @@ mod tests {
     /// `lookup_db` plus the write switch and two vocabulary rows: one the
     /// reader saved, one still sitting in the observation zone
     /// (`list_status = 'watchlist'`) — see migration 044 and
-    /// docs/impls/reading-flow-decisions-2026-08-06.md §1.3/§5.3.
+    /// docs/impls/archive/reading-flow-decisions-2026-08-06.md §1.3/§5.3.
     fn mastery_db() -> (TempDir, Db) {
         let (directory, db) = lookup_db();
         {

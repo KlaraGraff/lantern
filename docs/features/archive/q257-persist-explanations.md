@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q257 — Persist Explain results + Explanations tools page
 
 > **状态：已上线** — `src-tauri/src/commands/explanations.rs` 实现了 `save_explanation`/`list_explanations`/`delete_explanation`；spec 正文自述「Status: Shipped (2026-08-07)」。

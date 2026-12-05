@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q220 — App logging (tauri-plugin-log + panic hook + Reveal logs)
 
 > **状态：已上线** — `src-tauri/src/panic_hook.rs` 实现 panic hook，`src-tauri/src/lib.rs` 接入 `tauri_plugin_log::Builder`（含 `RotationStrategy::KeepSome(3)`）。

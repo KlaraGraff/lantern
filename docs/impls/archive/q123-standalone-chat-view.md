@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Standalone Chat View
 
 **Issue:** [#123](https://github.com/yicheng47/quill/issues/123)

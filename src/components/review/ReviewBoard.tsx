@@ -17,7 +17,7 @@ interface ReviewBoardProps {
  * The 回顾/"Review" board: piles built from what the reader actually did
  * (repeat lookups, a word promoted then looked up again, a chapter just
  * finished, words gone quiet) — never a raw due-count. See
- * docs/impls/review-entry-mockup.html §2 for the design of record.
+ * docs/impls/archive/review-entry-mockup.html §2 for the design of record.
  */
 export default function ReviewBoard({ totalWordCount, onSeeAllWords }: ReviewBoardProps) {
   const { t } = useTranslation();

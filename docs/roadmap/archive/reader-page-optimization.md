@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 阅读页优化推荐方案
 
 > 2026-08 调研汇总。方法：5 份代码现状分析（布局/交互/设置主题/面板/引擎能力）× 8 份外部调研（Apple Books、Kindle、微信读书、掌阅、多看、KOReader、Moon+ Reader、Anx Reader、Readest、Thorium、Calibre、Koodo、阅读 UX 研究、中英文用户吐槽）。

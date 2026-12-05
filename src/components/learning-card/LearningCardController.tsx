@@ -56,7 +56,7 @@ interface LearningCardControllerProps {
    * paper's grade view is the only such surface today. The AI call itself never
    * needed a book, so the card still works: what goes away is everything
    * addressed *by* book — the lookup cache, the context notes, the memory hint —
-   * and a save filed under this book (see `docs/impls/quiz-word-lookup.md` §一).
+   * and a save filed under this book (see `docs/impls/archive/quiz-word-lookup.md` §一).
    */
   bookId?: string;
   bookTitle?: string;

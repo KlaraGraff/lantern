@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Home 的侧边栏在窄屏变成抽屉
 
 > P2 第 2 项。样张：[`mobile-home-drawer-mockup.html`](mobile-home-drawer-mockup.html)（8 屏，含跟手中间态）。

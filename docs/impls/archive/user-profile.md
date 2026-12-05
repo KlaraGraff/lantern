@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 用户画像 · 实施计划(第二步:后端)
 
 **状态：已上线（Status: shipped）** —— 后端与前端页面均已落地(本文为第二步后端方案)。

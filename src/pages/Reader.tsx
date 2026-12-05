@@ -614,7 +614,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     viewRef.current?.clearSearch();
   }, [bookId, searchOpen]);
   // Raw dwell/exposure collection for the future mastery/review engine
-  // (docs/impls/reading-driven-mastery-and-review.md) — collection and
+  // (docs/impls/archive/reading-driven-mastery-and-review.md) — collection and
   // persistence only, no scoring happens here. See
   // src-tauri/migrations/037_reading_behavior.sql for the schema and
   // src/pages/reader/reading-behavior.ts for the batching logic. Declared
@@ -921,7 +921,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     setLiveLocation(cfi);
   }, [progressWriter]);
 
-  // The book-finished hint's own action (docs/impls/reading-flow-decisions-2026-08-06.md
+  // The book-finished hint's own action (docs/impls/archive/reading-flow-decisions-2026-08-06.md
   // §2.2's fallback): the exact same command a manual "mark as finished" from
   // the shelf's context menu runs. Optimistic locally for the same reason the
   // auto-finish path above is — waiting on a refetch would leave the hint
@@ -1376,7 +1376,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
     recordReadingOperation("lookup", interaction.normalizedText || undefined);
     // Half a lookup's worth of demotion, plus a lifetime tally that files the
     // word into the watchlist on its fourth glance — see
-    // docs/impls/dictionary-glance-mastery.md.
+    // docs/impls/archive/dictionary-glance-mastery.md.
     invoke<{ entered_watchlist: boolean }>("record_dictionary_glance", {
       input: {
         bookId,

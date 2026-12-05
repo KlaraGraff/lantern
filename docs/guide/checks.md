@@ -1,0 +1,71 @@
+# Checks: what each one holds, and how to satisfy it
+
+Every rule that matters has a check that turns a pull request red. A rule without one drifts. This page lists them; each check's own failure message also says what to do.
+
+All of them run in seconds on any machine, with no network:
+
+```
+npm run lint          # ESLint + every scripts/check-*.mjs that guards source
+npm run check:docs    # docs match the repo (add -- --fix for the mechanical repairs)
+node scripts/check-doc-drift.mjs   # code that a doc explains moved with its doc
+```
+
+## The check scripts
+
+Generated from `scripts/check-*.mjs` (the first line of each one's header) and what runs it. A check that nothing runs is marked; wire it into `package.json` `lint` or `.github/workflows/ci.yaml`.
+
+<!-- generated: checks -->
+| Script | What it holds | Run by |
+| --- | --- | --- |
+| `scripts/check-app-icons.mjs` |  | `icon-composer.yml`, `icons-check.yml` |
+| `scripts/check-color-scheme.mjs` | Every value that changes between the light and the dark sheet lives in a | `npm run lint` |
+| `scripts/check-doc-drift.mjs` | Code that a current doc explains does not change without the doc. | `docs-guard.yml` |
+| `scripts/check-doc-links.mjs` |  | **nothing — wire it up** |
+| `scripts/check-docs.mjs` | The current docs say what the code does, and keep saying it. | `npm run check:docs`, `ci.yaml` |
+| `scripts/check-old-reads-new.mjs` |  | `release-candidate.yml` |
+| `scripts/check-platform-cfg.mjs` | Per-OS branches in the Rust backend live in `src-tauri/src/platform/`. | `npm run lint` |
+| `scripts/check-reader-compat.mjs` |  | `npm run check:reader-compat` |
+| `scripts/check-settings-selection.mjs` | Settings mark a choice by tone, never by an outline | `npm run lint` |
+| `scripts/check-type-scale.mjs` | The type scale holds: no component sets its own pixel size. | `npm run lint` |
+| `scripts/check-workflow-concurrency.mjs` | Every workflow a pull request can start must cancel its own older run. | `npm run lint` |
+<!-- /generated -->
+
+Other guards that are not `check-*` scripts:
+
+| Guard | What it holds | Where |
+| --- | --- | --- |
+| ESLint `no-restricted-imports` / `no-restricted-syntax` | Icons only from `src/components/icons.ts`; the OS only through `src/services/platform.ts`; no hand-made switch in settings | `eslint.config.js`, run by `npm run lint` |
+| `tests/i18n-keys.test.ts` | `en.json` and `zh.json` have the same keys, no duplicates, and every literal `t("…")` key exists | `npm run test:unit` |
+| `npm run smoke:ci` | Every route and control renders without errors in both layouts; text contrast in both colour schemes; settings hints fit one line; startup command budget | `ci.yaml` (Browser smoke) |
+| `scripts/perf/budgets.mjs` | Live `Range`s per page turn and per lookup | `reader-marks-gate.yml` |
+| `compat_fingerprint_matches_the_wire_shape` | A sync wire change raises the schema version | `cargo test` |
+| `scripts/check-doc-drift.mjs` | Code paired with a doc in `scripts/doc-drift.json` does not change without it | `docs-guard.yml` (Docs guard) |
+
+## Docs (`npm run check:docs`)
+
+`scripts/check-docs.mjs`. Which docs count as current is listed in [`../README.md`](../README.md).
+
+| Section | Fails when | Fix |
+| --- | --- | --- |
+| `links` | A Markdown link points at a missing file | Repoint it; `--fix` follows files that moved into `archive/` |
+| `code-refs` | A code comment names a `docs/…` file that is not there | Point it at the doc that covers it now; `--fix` follows moves |
+| `paths` | A current doc names a repo path that does not exist (build output that is git-ignored is fine) | Update the path, or drop the mention |
+| `indexes` | `docs/impls`, `docs/guide`, `docs/features`, `docs/roadmap` or `docs/releases` holds a file its README does not list | List it, or archive it with `node scripts/archive-doc.mjs` |
+| `map` | A directory is missing from `docs/arch/map.md`, a row names a gone one, or a row has no description | `--fix` adds or removes rows; write the description yourself |
+| `generated` | A table between `<!-- generated: … -->` markers no longer matches the code | `--fix` regenerates it; never edit those tables by hand |
+| `facts` | A number a rule states (CLAUDE.md's type scale, `ROW_CONTROL_WIDTH`) differs from the code | Bring the code back, or ask maple to change the rule's words — rule text is maple's |
+| `archive` | A file under an `archive/` lacks the 「历史记录，不要据此改代码」 banner | `--fix` adds it; `archive-doc.mjs` adds it when moving |
+
+## Docs guard (`scripts/check-doc-drift.mjs`)
+
+Runs on every pull request (again when its description is edited) and on every push to `main`. For each rule in `scripts/doc-drift.json` whose code changed while none of its docs did, it fails and names the doc. Either update the doc in the same change, or, if the doc is still accurate, add a line to the PR description or commit message:
+
+```
+Docs-Unchanged: <rule id> — <why the doc is still right>
+```
+
+A new rule belongs in `doc-drift.json` only when the doc must move whenever the code does; a rule that fires on routine edits trains everyone to write the override without reading.
+
+## When a check catches something already on `main`
+
+Fix it in a small follow-up straight away rather than leaving `main` red, and tell whoever merged it. Do not loosen the check or raise an allowance to make room.

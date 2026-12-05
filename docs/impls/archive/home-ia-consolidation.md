@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 主页信息架构收拢 — 实施计划
 
 **状态：已上线（Status: shipped）**

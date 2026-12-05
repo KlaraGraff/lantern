@@ -22,7 +22,7 @@ const PICKER_CHIP = "px-2.5 py-1 rounded-full text-caption font-medium text-text
  *
  *  Two shapes qualify, for two different reasons. A >1-canonical match is
  *  ambiguous — that's what raised the confidence to medium in the first place
- *  (see the confidence table in docs/impls/person-aliases.md). A description
+ *  (see the confidence table in docs/impls/archive/person-aliases.md). A description
  *  match qualifies whatever its canonical count: it was found by comparing the
  *  *meaning* of the question against a phrase the reader taught by hand, so
  *  even a single unambiguous canonical is a guess about what they meant, and
@@ -77,7 +77,7 @@ interface AliasDisclosureLineProps {
 }
 
 /** The line above the answer — states 6 and 7 in
- *  docs/impls/alias-routing-mockup.html. Quiet and informational, not an
+ *  docs/impls/archive/alias-routing-mockup.html. Quiet and informational, not an
  *  alert: a reader who asked a perfectly fine question shouldn't see a
  *  warning color for it. */
 export function AliasDisclosureLine({ resolution, precedingUserContent, bookId, onSwapAlias }: AliasDisclosureLineProps) {

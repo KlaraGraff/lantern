@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q31 — Sync Known Problems
 
 Companion notes for [q31 — Sync (per-device event log)](q31-sync.md).

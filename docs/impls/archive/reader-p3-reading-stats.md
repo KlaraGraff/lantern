@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # P3.1 — 私人阅读统计定稿说明
 
 > 状态：已实现。定稿界面见

@@ -83,7 +83,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: node scripts/check-doc-links.mjs
+      # Current docs match the repo: links, paths, the directory map, generated
+      # tables, archive banners (docs/guide/checks.md).
+      - run: node scripts/check-docs.mjs
       # The version lives in seven files (scripts/bump-version.mjs); a release
       # cut while one of them lags ships mislabelled bundles or an iPhone
       # build under the old number. And every docs/releases/v*.md has to

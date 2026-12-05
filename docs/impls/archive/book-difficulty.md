@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 书籍难度预览
 
 样张（已确认）：`docs/impls/book-difficulty-mockup.html`。样张是**验收基准**——文案、状态、留白、分色一律以它为准，实现时不要自由发挥。

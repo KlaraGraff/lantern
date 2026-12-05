@@ -1,0 +1,31 @@
+name: Docs guard
+
+# Code that a current doc explains does not change without the doc
+# (scripts/doc-drift.json). Its own workflow, not a step of ci.yaml, so that
+# editing a pull request's description — where `Docs-Unchanged: <id> — <why>`
+# goes — reruns this one check in seconds instead of the whole CI.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+concurrency:
+  group: docs-guard-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: Code and its docs move together
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A pull request checks out its merge commit; the first parent is the base.
+          fetch-depth: 2
+      - run: node scripts/check-doc-drift.mjs --event "$GITHUB_EVENT_PATH"

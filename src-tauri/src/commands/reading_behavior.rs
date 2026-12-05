@@ -1,5 +1,5 @@
 //! Raw collection for the future mastery/review engine — see
-//! docs/impls/reading-driven-mastery-and-review.md. This module only writes
+//! docs/impls/archive/reading-driven-mastery-and-review.md. This module only writes
 //! and reads facts (per-screen dwell/operation counts, per-word viewport
 //! exposure counts); no mastery score or display weight is computed here.
 //!
@@ -378,7 +378,7 @@ pub fn list_word_exposures(book_id: String, db: State<'_, Db>) -> AppResult<Vec<
     list_word_exposures_inner(&book_id, &db)
 }
 
-/// The numerator for `docs/impls/reading-flow-decisions-2026-08-06.md` §2.2's
+/// The numerator for `docs/impls/archive/reading-flow-decisions-2026-08-06.md` §2.2's
 /// auto-finish coverage check: how many *distinct* screens of this book were
 /// dwelt at the reader's own normal pace, across its entire local reading
 /// history (not just the current session).

@@ -288,7 +288,7 @@ pub struct GlanceOutcome {
 ///
 /// The frontend owns the hard part of this decision and this function trusts
 /// it: the menu stayed open past the definition rendering, and no other menu
-/// action was taken. See `docs/impls/dictionary-glance-mastery.md` §1 for why
+/// action was taken. See `docs/impls/archive/dictionary-glance-mastery.md` §1 for why
 /// the gate lives there — only the menu knows whether it was still open, and
 /// only it knows what else was clicked.
 ///

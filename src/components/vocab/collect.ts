@@ -8,7 +8,7 @@ export interface SaveVocabWordArgs {
    * The book this word came out of, or `null` when it came from somewhere that
    * is not a book — currently the quiz paper. A null book means the row is
    * deduplicated across the whole table rather than per book, and carries no
-   * CFI to navigate back to (see `docs/impls/quiz-word-lookup.md` §二).
+   * CFI to navigate back to (see `docs/impls/archive/quiz-word-lookup.md` §二).
    */
   bookId: string | null;
   word: string;

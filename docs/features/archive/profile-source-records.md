@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 用户画像 — 查看原始记录
 
 GitHub issue: 尚未开（动工时补一个，并按 `README.md` 的规则把编号写进文件名）

@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q198 — Persist Per-Book Window Size and PDF Zoom
 
 > **状态：已上线** — `src/pages/reader/useReaderZoom.ts`/`useFoliateView.ts` 读写 `reader-zoom-${bookId}`，`src/utils/openReaderWindow.ts`/`useWindowSizePersistence.ts` 读写 `reader-window-${bookId}`，均为 localStorage 键。

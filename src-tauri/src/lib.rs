@@ -872,7 +872,7 @@ pub fn run() {
             commands::book_difficulty::get_reading_pace,
             // Reader-relative coverage — the same book counted against this
             // reader's own known words rather than against the frequency
-            // table (migration 066, docs/impls/handoff-coverage-and-aliases.md §2)
+            // table (migration 066, docs/impls/archive/handoff-coverage-and-aliases.md §2)
             commands::coverage::get_book_coverage,
             commands::coverage::compute_book_coverage,
             commands::coverage::get_vocab_profile,
@@ -1141,7 +1141,7 @@ pub fn run() {
             commands::lookup_history::clear_lookup_records,
             commands::lookup_history::prune_lookup_records,
             // Persisted AI explanations — cache (saved = 0) plus reader-saved
-            // list (saved = 1). See docs/impls/q257-persist-explanations.md.
+            // list (saved = 1). See docs/impls/archive/q257-persist-explanations.md.
             commands::explanations::get_cached_explanation,
             commands::pregloss::pregloss_section,
             commands::pregloss_select::pregloss_visible,

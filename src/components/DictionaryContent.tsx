@@ -354,7 +354,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
       const map = new Map<string, VocabListGroup>();
       for (const row of sorted) {
         // 词卷收藏的词没有书，自成一组「词卷」——不混进任何一本书，也不落到
-        // 「未知书籍」里（docs/impls/quiz-word-lookup.md §五）。
+        // 「未知书籍」里（docs/impls/archive/quiz-word-lookup.md §五）。
         const groupId = vocabGroupId(row);
         let group = map.get(groupId);
         if (!group) {

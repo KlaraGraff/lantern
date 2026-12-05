@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q206 — iCloud Device Management
 
 > **状态：已上线** — `src-tauri/src/sync/peers.rs` 的 `delete_peer` + `src-tauri/src/commands/sync.rs` 的 `sync_remove_peer` 命令均已实现，`LibrarySyncSettings.tsx`（经 `LibrarySettings.tsx` 挂载）提供对应的删除按钮。

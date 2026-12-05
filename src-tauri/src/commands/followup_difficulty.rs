@@ -1,8 +1,8 @@
 //! Offline, batched difficulty classification for the reader's follow-up
 //! questions.
 //!
-//! See docs/impls/reading-flow-decisions-2026-08-06.md §4.4 and the upstream
-//! design docs/impls/reading-driven-mastery-and-review.md §5.5. A "follow-up"
+//! See docs/impls/archive/reading-flow-decisions-2026-08-06.md §4.4 and the upstream
+//! design docs/impls/archive/reading-driven-mastery-and-review.md §5.5. A "follow-up"
 //! is narrow on purpose: a `chat_messages` row the reader typed (`role =
 //! "user"`) that carries a non-empty `context` — the passage they tapped
 //! "ask a follow-up" on. A plain dictionary lookup never touches

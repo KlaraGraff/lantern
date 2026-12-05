@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q236 — Sync Progress Indicator
 
 > **状态：已上线** — `src-tauri/src/sync/replay.rs` 发出 `sync-progress` 事件，`src/pages/Home.tsx` 与 `LibrarySyncSettings.tsx` 均监听该事件展示进度。

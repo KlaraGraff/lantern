@@ -1,4 +1,4 @@
-//! The reader's user profile — see `docs/impls/user-profile.md`.
+//! The reader's user profile — see `docs/impls/archive/user-profile.md`.
 //!
 //! Two segments feed every card-aware follow-up prompt: a free-text segment
 //! the reader writes themselves (`settings.profile.user_text` / `.draft_text`
@@ -2035,7 +2035,7 @@ pub async fn profile_tidy_text<R: Runtime>(
 }
 
 // ---------------------------------------------------------------------------
-// Tests — see docs/impls/user-profile.md §8 for the checklist these mirror.
+// Tests — see docs/impls/archive/user-profile.md §8 for the checklist these mirror.
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]

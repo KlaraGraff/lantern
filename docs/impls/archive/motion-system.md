@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 动效系统调研与升级方案
 
 调研时间：2026-08-10。范围：GitHub 上的高星动画方案，对照 Lantern 现有动效，给出要不要引库的结论和可升级的点。

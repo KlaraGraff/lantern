@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 12 - Reader Settings: Global Layer and Per-Book Overrides
 
 > **状态：已上线** — `src/pages/reader/reader-settings-scope.ts` 的 `perBookSettingKeys`/`promotableBookSettingKeys` 已含 `reading_mode`/`page_columns`/`margins`，`ReaderSettings.tsx` 中的 `readerSettings.scope.followGlobal` 等 i18n key 实现了「恢复全局」/「应用到全局」。

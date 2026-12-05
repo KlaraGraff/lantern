@@ -2,7 +2,7 @@
 //! named — a translation, a shortening, a title — back to the spelling the
 //! book itself uses, so a keyword query in the reader's own words can still
 //! reach a passage that never uses that spelling. See
-//! docs/impls/person-aliases.md.
+//! docs/impls/archive/person-aliases.md.
 //!
 //! Deliberately the cheap half of a two-layer design. The other half —
 //! rewriting an ambiguous question with a model before it hits retrieval —

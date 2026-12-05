@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 11 — 查词卡读得到生词本
 
 > **已实现。** 落地为 `lookup_memory_block`（`src-tauri/src/commands/ai.rs`）加

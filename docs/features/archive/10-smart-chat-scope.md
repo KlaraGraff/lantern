@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 10 — Smart Chat Scope
 
 > **状态：已上线** — `src/components/AiPanel.tsx` 的 `ScopePicker`/`AiChatScope` 实现了 Auto/Selection/Chapter/Book 四态切换。

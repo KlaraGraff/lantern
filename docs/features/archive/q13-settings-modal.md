@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q13 — Settings Modal & User Profile Region
 
 > **状态：已上线** — `src/components/SettingsModal.tsx` 提供居中弹窗设置界面；`src/components/Sidebar.tsx` 底部「User profile」区块（头像/首字母 + `onOpenSettings`）替代了原设置齿轮图标。

@@ -43,7 +43,7 @@ pub fn is_supported_event_schema_version(version: u32) -> bool {
 }
 
 /// The `settings` and `book_settings` tables stay local-only by design --
-/// `docs/impls/archive/sync/31-sync.md` calls them per-screen UI preferences,
+/// `docs/impls/archive/sync/q31-sync.md` calls them per-screen UI preferences,
 /// and that is right for theme, font size, and line height. Font *identity* is
 /// the exception: a font is something the user acquired and chose, so it is
 /// library-shaped rather than screen-shaped, and without it a synced font file
@@ -332,7 +332,7 @@ pub enum EventBody {
     },
     #[serde(rename = "vocab.delete")]
     VocabDelete { id: String },
-    // The observation zone (docs/impls/reading-flow-decisions-2026-08-06.md
+    // The observation zone (docs/impls/archive/reading-flow-decisions-2026-08-06.md
     // §1): 'watchlist' on first lookup, 'confirmed' once the reader saves it
     // or looks it up a 3rd cumulative time in the same book. Modeled on
     // `HighlightColorSet` — a single-field LWW update, not folded into
