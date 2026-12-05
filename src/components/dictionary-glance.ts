@@ -3,7 +3,7 @@
  *
  * The free definition strip at the top of the reader's context menu feeds the
  * mastery engine at half the weight of an AI learning card (migration 069,
- * `docs/impls/dictionary-glance-mastery.md`). Half a demotion is still a
+ * `docs/impls/archive/dictionary-glance-mastery.md`). Half a demotion is still a
  * demotion, so the bar for "the reader actually read it" has to be high: a
  * real entry rendered, the menu stayed open a beat afterwards, and the click
  * was not on its way to some other action.

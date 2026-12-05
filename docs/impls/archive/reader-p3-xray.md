@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Reader P3.4 · 人物 / 术语卡
 
 Status: approved and implemented.

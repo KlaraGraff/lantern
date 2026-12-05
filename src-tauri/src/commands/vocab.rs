@@ -34,7 +34,7 @@ pub struct VocabWord {
     /// from. JSON text, or None when no automatic decision has been made.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mastery_reason: Option<String>,
-    /// The observation zone (docs/impls/reading-flow-decisions-2026-08-06.md
+    /// The observation zone (docs/impls/archive/reading-flow-decisions-2026-08-06.md
     /// §1): 'watchlist' from the first lookup, 'confirmed' once the reader
     /// saves the word or looks it up a 3rd cumulative time in the same book.
     /// Not a new concept shown to the reader — see `default_list_status` and
@@ -1141,7 +1141,7 @@ pub(crate) fn get_vocab_card_snapshot_inner(word_id: &str, db: &Db) -> AppResult
 /// Deliberately narrower than [`observe_lookup_for_vocab`]: it never touches an
 /// existing row, and never promotes watchlist to confirmed. Promotion to
 /// confirmed stays keyed on `lookup_records`, which glances do not enter — see
-/// `docs/impls/dictionary-glance-mastery.md` §4.
+/// `docs/impls/archive/dictionary-glance-mastery.md` §4.
 ///
 /// The row is created at `new` and moved to `learning` by the caller through
 /// [`set_auto_mastery`], rather than being inserted at `learning` directly.
@@ -1211,7 +1211,7 @@ pub(crate) fn create_watchlist_word_from_glance(
 /// Runs on every lookup, inside `save_lookup_record_inner`'s transaction,
 /// before `mastery::store::apply_lookup_to_word` — that function only scores
 /// a word that already has a `vocab_words` row, so the first lookup has to
-/// create one here first. See docs/impls/reading-flow-decisions-2026-08-06.md
+/// create one here first. See docs/impls/archive/reading-flow-decisions-2026-08-06.md
 /// §1 and §5.
 ///
 /// A brand-new word is inserted straight into the observation zone
@@ -1942,7 +1942,7 @@ pub(crate) fn export_vocab_backup_inner(db: &Db) -> AppResult<VocabBackup> {
     // Watchlist words stay out: a backup is something the reader explicitly
     // asked for and may hand to someone else, and a word they only looked up
     // once has no business in it — see the observation zone's invisibility
-    // rule in docs/impls/reading-flow-decisions-2026-08-06.md §1.
+    // rule in docs/impls/archive/reading-flow-decisions-2026-08-06.md §1.
     // `query_all_vocab_words` already excludes them.
     let words = query_all_vocab_words(db)?
         .into_iter()
@@ -3944,7 +3944,7 @@ mod tests {
         assert_eq!(reviewed.mastery_reason, None);
     }
 
-    // --- Observation zone (docs/impls/reading-flow-decisions-2026-08-06.md
+    // --- Observation zone (docs/impls/archive/reading-flow-decisions-2026-08-06.md
     // §1 and §5) -------------------------------------------------------
 
     fn lookup(

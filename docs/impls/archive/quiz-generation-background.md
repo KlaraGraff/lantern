@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 出题后台化 · 返回与完成提醒
 
 > 样张：`quiz-generation-background-mockup.html`（状态 A–C），已拍板。

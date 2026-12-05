@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 自动更新（Tauri Updater）接入方案
 
 > **给谁看：** 负责发 v2.9 的那条线。

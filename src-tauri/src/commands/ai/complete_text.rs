@@ -1,6 +1,6 @@
 //! `ai_complete_text`: a generic multi-turn completion command for features
 //! that orchestrate their own prompts on the frontend (currently quiz
-//! generation's two-phase pipeline — see docs/impls/cijuan-merge.md §二.6)
+//! generation's two-phase pipeline — see docs/impls/archive/cijuan-merge.md §二.6)
 //! rather than going through one of Lantern's purpose-built AI commands.
 //!
 //! Frontend/backend contract (both sides developed in parallel; this must

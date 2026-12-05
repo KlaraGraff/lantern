@@ -2,6 +2,33 @@
 
 Repo-wide guide for every coding assistant (Claude Code, Codex, others). Shared conventions live here; tool-specific files (`CLAUDE.md` etc.) are compatibility entrypoints that point back to this file. Portable workflow skills live under `.agents/skills`.
 
+## Read first: what to read before changing what
+
+Find the row for your change and read those docs before writing code. You do not need to read the whole repository: [`docs/arch/map.md`](docs/arch/map.md) says which file owns what. Only current docs count; anything under an `archive/` (or in `docs/reviews/`, `docs/audits/`, `docs/testing/`) is history, not instructions ([`docs/README.md`](docs/README.md)). Every check below fails with a message that says how to fix it; [`docs/guide/checks.md`](docs/guide/checks.md) lists them all.
+
+| You are changing… | Read first | Checked by |
+| --- | --- | --- |
+| Anything: where does it live? | [`docs/arch/map.md`](docs/arch/map.md) | `npm run check:docs` (the map covers every directory) |
+| How the parts fit (runtime, data model, sync, AI) | [`docs/arch/overview.md`](docs/arch/overview.md) | — |
+| Colours, light and dark | CLAUDE.md "Light and dark are scopes"; [`docs/impls/color-scheme-scope.md`](docs/impls/color-scheme-scope.md); the `@theme` block of `src/index.css` | `scripts/check-color-scheme.mjs`; `npm run smoke:ci` (contrast) |
+| Font sizes | CLAUDE.md "Font sizes"; [`docs/impls/type-scale.md`](docs/impls/type-scale.md) | `scripts/check-type-scale.mjs` |
+| Radius, shadows, menus, dialogs, page headers | the token comments in `src/index.css` (Radius, Shadows, `.surface-*`); `src/components/ui/` | — |
+| Motion: entrances, exits, selection, page changes | the Motion block of `src/index.css`; `src/components/motion.ts`; `src/components/presence.tsx`; [`docs/impls/motion-upgrade.md`](docs/impls/motion-upgrade.md) | — |
+| Settings screens | CLAUDE.md "Settings rows"; [`docs/impls/settings-redesign.md`](docs/impls/settings-redesign.md) | `scripts/check-settings-selection.mjs`; `npm run smoke:ci` (hint overflow) |
+| Icons | `src/components/icons.ts` | ESLint (`no-restricted-imports`) |
+| User-facing text | "Engineering Conventions" below; `src/i18n/en.json` + `zh.json` | `tests/i18n-keys.test.ts` |
+| Code that differs by OS | "Platform differences" below; `src/services/platform.ts`; `src-tauri/src/platform/mod.rs` | ESLint; `scripts/check-platform-cfg.mjs` |
+| Sync wire format, events, snapshots, settings that sync | "Sync format versions" below; `src-tauri/src/sync/compat.rs` | `compat_fingerprint_matches_the_wire_shape`; `sync-compat-fixtures.yml` |
+| Credentials, API keys, AI-service sync | CLAUDE.md "Sensitive data"; [`docs/impls/credential-sync.md`](docs/impls/credential-sync.md) | Docs guard (`scripts/doc-drift.json`) |
+| Database migrations, export files, backups | "Compatibility (from v4.0.0)" below | `cargo test`; `sync-compat-fixtures.yml` |
+| The reader engine (`public/foliate-js/`) | [`public/foliate-js/LANTERN.md`](public/foliate-js/LANTERN.md); the foliate rule below | `reader-marks-gate.yml`; `npm run check:reader-compat`; Docs guard |
+| Reader loops, marks, page turns | "Reader loops create no `Range`" below; [`scripts/perf/README.md`](scripts/perf/README.md) | `reader-marks-gate.yml` (`scripts/perf/budgets.mjs`) |
+| CI workflows, what runs when | [`docs/guide/verification.md`](docs/guide/verification.md) | `scripts/check-workflow-concurrency.mjs`; Docs guard |
+| The self-hosted Mac runner | [`docs/guide/mac-runner.md`](docs/guide/mac-runner.md) | Docs guard |
+| A release | `.agents/skills/release/SKILL.md`; [`docs/guide/macos-distribution.md`](docs/guide/macos-distribution.md); [`docs/releases/README.md`](docs/releases/README.md) | `bump-version.mjs --check`; `release-notes.mjs check` |
+| A check | [`docs/guide/checks.md`](docs/guide/checks.md) | `npm run check:docs` (every check is listed) |
+| Docs, or a doc that is now history | [`docs/README.md`](docs/README.md) | `npm run check:docs`; Docs guard |
+
 ## Product
 
 Lantern is an AI-powered desktop ebook reader: EPUB/PDF reading, a local library, and AI lookup, translation, vocabulary, highlights, bookmarks, collections, and cross-device sync.

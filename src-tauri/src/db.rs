@@ -734,7 +734,7 @@ impl Db {
         fs::create_dir_all(data_dir.join("sources"))?;
         // Imported fonts live beside the other blobs so they replicate through
         // the shared directory rather than the event log, which caps a line well
-        // below a typical font. See docs/impls/syncable-custom-fonts.md.
+        // below a typical font. See docs/impls/archive/syncable-custom-fonts.md.
         fs::create_dir_all(data_dir.join("imported-fonts"))?;
 
         register_sqlite_vec();
@@ -2274,7 +2274,7 @@ mod tests {
     // A table rebuild is the one migration shape that can silently lose a
     // column, a default, a CHECK, or an index, so the machine acceptance for
     // it is these assertions against a database that ran the whole chain —
-    // not a reading of the SQL. See docs/impls/quiz-word-lookup.md §三.
+    // not a reading of the SQL. See docs/impls/archive/quiz-word-lookup.md §三.
     // -----------------------------------------------------------------------
 
     /// (name, type, notnull, dflt_value, pk) for every column, in ordinal

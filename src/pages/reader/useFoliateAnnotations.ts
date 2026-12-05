@@ -995,7 +995,7 @@ export function useFoliateAnnotations({
       });
     }
     // Another pass, same discipline as the one above: §2.2's fallback line
-    // (docs/impls/reading-flow-decisions-2026-08-06.md) only ever belongs on
+    // (docs/impls/archive/reading-flow-decisions-2026-08-06.md) only ever belongs on
     // the book's very last loaded section — `installBookFinishedHint` places
     // it at the end of whatever document it's given, so landing it on the
     // wrong section would put a "finished?" line mid-book. It carries no

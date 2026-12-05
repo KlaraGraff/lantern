@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q285 - Group Chats and Words under Memos
 
 > **状态：已上线** — `src/i18n/en.json` 的 `"sidebar.memos": "Memos"` 被 `src/components/Sidebar.tsx` 使用；spec 正文自述已被三段式侧栏方案吸收上线。

@@ -934,7 +934,7 @@ pub fn set_book_settings_bulk(
 ///
 /// The reader panel is the caller: `useReaderSettingsSync` writes one debounced
 /// batch per settle, with the row's existence standing for "this book overrides
-/// the global setting". See docs/impls/handoff-per-book-font-sync.md.
+/// the global setting". See docs/features/archive/12-reader-settings-layers.md.
 pub(crate) fn do_set_book_settings_bulk(
     book_id: &str,
     settings: &HashMap<String, String>,

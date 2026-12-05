@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 1 — Grounded Book Chat
 
 > **状态：已上线** — `src-tauri/src/ai/grounding/` 实现了 BM25 检索、分段、摘要与引用定位（`mod.rs`/`retrieve.rs`/`context.rs`/`segment.rs`），`src-tauri/src/commands/ai/chat.rs` 接入检索增强的 `ai_chat`。

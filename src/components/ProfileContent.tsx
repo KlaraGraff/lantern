@@ -50,12 +50,12 @@ interface PendingMove {
 
 /**
  * "个人" — a section of the settings modal (`SettingsSection === "personal"`),
- * not a page of its own any more (docs/impls/home-ia-consolidation.md step 2).
+ * not a page of its own any more (docs/impls/archive/home-ia-consolidation.md step 2).
  * Structurally it still follows the full-height pane pattern
  * `ReadingStatsContent.tsx` established, which is why it takes `embedded` to
  * drop the title-bar padding and drag region when it renders inside the modal.
  *
- * Visual/interaction spec: docs/impls/user-profile-mockup.html (v6). States
+ * Visual/interaction spec: docs/impls/archive/user-profile-mockup.html (v6). States
  * ⓪–⑥ all live in this one component plus its `profile/` subcomponents:
  * ⓪ empty · ① default · ② soft-limit hint (inline) · ③ hard-limit block
  * (`HardLimitDialog`) · ④ optimize compare (`OptimizeComparePanel`) ·

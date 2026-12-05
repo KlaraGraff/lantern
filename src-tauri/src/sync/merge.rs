@@ -483,7 +483,7 @@ fn cascade_delete_book(tx: &Transaction, id: &str, ts: i64) -> AppResult<()> {
     // (not wall-clock) — `_tombstones` rows ride along in snapshots and
     // need to be byte-identical across replay runs.
     // Grounding chunks and their FTS index are local-only derived data (see
-    // docs/impls/1-grounded-book-chat-overview.md D2), so they must never be
+    // docs/impls/archive/1-grounded-book-chat-overview.md D2), so they must never be
     // emitted as sync events or snapshots. They still need local cleanup here
     // because this is shared by direct deletes and replayed book deletes.
     let asset_ids: Vec<String> = {

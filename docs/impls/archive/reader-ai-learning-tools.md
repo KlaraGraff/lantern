@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 实施计划：阅读器 AI 学习工具
 
 关联：[对齐规格](../../roadmap/reader-ai-learning-tools-aligned-spec.md)

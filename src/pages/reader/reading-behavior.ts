@@ -1,5 +1,5 @@
 // Pure, framework-free collection logic for
-// docs/impls/reading-driven-mastery-and-review.md. Nothing here computes a
+// docs/impls/archive/reading-driven-mastery-and-review.md. Nothing here computes a
 // mastery score or a display weight — this only turns raw reader signals
 // (the visible text on a settled screen, plus operation/lookup events)
 // into the batches that `record_reading_behavior_batch` persists. See

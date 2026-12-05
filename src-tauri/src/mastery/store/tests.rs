@@ -505,7 +505,7 @@ fn a_lookup_discards_the_credit_reading_had_banked() {
 
 #[test]
 fn a_lookup_on_a_word_the_reader_never_saved_creates_a_watchlist_entry_and_scores_it() {
-    // The observation zone (docs/impls/reading-flow-decisions-2026-08-06.md
+    // The observation zone (docs/impls/archive/reading-flow-decisions-2026-08-06.md
     // §1): a first lookup is no longer a no-op. It creates a `vocab_words`
     // row the reader never consciously sees (`list_status = 'watchlist'`,
     // migration 044), and that row scores mastery exactly like any word the

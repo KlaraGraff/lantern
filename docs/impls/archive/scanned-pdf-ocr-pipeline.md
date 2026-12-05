@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 扫描 PDF OCR 与可同步派生资产 — 实施方案
 
 > 状态：执行中；Phase A、Phase B 已完成，Phase C PoC 进行中

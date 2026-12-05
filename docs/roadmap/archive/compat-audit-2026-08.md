@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 兼容层排查 2026-08
 
 Lantern 从未上线，没有任何真实用户数据。所有为「假想的旧数据 / 旧代码路径」写的兼容

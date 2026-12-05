@@ -274,7 +274,7 @@ export default function ExplainPopover({
   const isTouch = useCoarsePointer();
   // A single word keeps today's "save to vocab" primary action; anything
   // with internal whitespace is a passage, which gets "save explanation"
-  // instead (see docs/impls/q257-persist-explanations.md §2.3).
+  // instead (see docs/impls/archive/q257-persist-explanations.md §2.3).
   const isSingleWordSelection = /^\S+$/.test(text.trim());
   // "Check the local dictionary first" on the AI_NOT_CONFIGURED screen — a
   // fallback path, so a miss (word absent, or the lookup itself failing) is

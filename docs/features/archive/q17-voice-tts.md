@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q17 — Voice (TTS)
 
 > **状态：已上线** — `src/components/speech/ReadingPlaybackBar.tsx` + `player.ts` 实现了选区朗读（比 spec Phase 1 更进一步的连续朗读播放条），`src-tauri/src/commands/speech.rs` 实现了词典发音（Youdao/Edge/自定义三源缓存），覆盖 Phase 2 的发音诉求。

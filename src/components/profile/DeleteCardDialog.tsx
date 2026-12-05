@@ -21,7 +21,7 @@ interface DeleteCardDialogProps {
 
 /**
  * State ⑥ — deleting a single system card. Framed around the watermark
- * mechanic (docs/impls/user-profile.md §7 `profile_delete_card`): deleting
+ * mechanic (docs/impls/archive/user-profile.md §7 `profile_delete_card`): deleting
  * only stops *past* follow-ups from feeding this dimension again, it doesn't
  * blacklist the dimension forever. The dialog leads with "移动" as the
  * better fit for "it's just worded wrong" — deletion is for "stop tracking

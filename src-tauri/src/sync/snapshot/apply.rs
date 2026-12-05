@@ -1911,7 +1911,7 @@ pub(crate) fn dump_state(conn: &Connection) -> AppResult<SnapshotState> {
     drop(stmt);
 
     // Synced summaries. Device-local chunks/index state are intentionally not
-    // enumerated here; see docs/impls/1-grounded-book-chat-overview.md D2.
+    // enumerated here; see docs/impls/archive/1-grounded-book-chat-overview.md D2.
     let mut stmt = conn.prepare(
         "SELECT id, book_id, scope, section_index, section_title, content, language, model,
                 source_sha256, created_at, updated_at, user_edited, updated_by_device FROM book_summaries",

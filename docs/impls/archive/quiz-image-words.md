@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 出卷页图片取词（今天的词 · 粘贴截图 → AI 提词）
 
 样张：`quiz-image-words-mockup.html`（已拍板，五状态 A–E）。本文是代码级实现计划。

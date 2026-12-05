@@ -1,7 +1,7 @@
 //! English word-frequency lookup.
 //!
 //! Three things depend on knowing whether a word is common or rare (design:
-//! `docs/impls/reading-driven-mastery-and-review.md` §5.3, §5.6, §7): scoring
+//! `docs/impls/archive/reading-driven-mastery-and-review.md` §5.3, §5.6, §7): scoring
 //! whether a lookup is a meaningful signal, judging whether a book's
 //! vocabulary matches the reader's level, and flagging when the reader's
 //! declared English level looks wrong. This module is the shared lookup
@@ -57,7 +57,7 @@
 //! 3.0. The fiction subcorpus is the point: this band answers "how hard is
 //! this word in a novel", and a general-English or subtitle-derived corpus
 //! answers a different question (the alternatives, and why they lost, are
-//! in `docs/impls/word-frequency-data-sources.md`).
+//! in `docs/impls/archive/word-frequency-data-sources.md`).
 //!
 //! Google ships that subcorpus as one 940 MB gzip of per-word-per-year
 //! counts, which has to be filtered to a year window, summed, denoised of

@@ -105,7 +105,7 @@ interface TextBookReaderProps {
   onError: (error: string) => void;
   // Returns whether the location actually resolved and was scrolled to. The
   // X-Ray card and citation jumps only dismiss themselves on a real success
-  // (see docs/impls/reader-p3-xray.md), so this must not collapse to void.
+  // (see docs/impls/archive/reader-p3-xray.md), so this must not collapse to void.
   onRegisterNavigation: (navigate: (location: string, flash?: boolean) => boolean) => void;
   onRegisterPageNavigation?: (navigation: TextBookPageNavigation) => void;
   onHighlightClick: (highlight: Highlight, rect: DOMRect, fallbackText?: string) => void;

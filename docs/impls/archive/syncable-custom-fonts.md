@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Syncable custom fonts
 
 Make imported fonts follow the user across their devices: the `custom_fonts` catalog rows sync

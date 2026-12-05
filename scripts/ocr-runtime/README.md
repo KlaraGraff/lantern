@@ -1,7 +1,7 @@
 # Lantern OCR runtime
 
 This directory builds the optional OCR runtime described by
-`docs/impls/scanned-pdf-ocr-v1-parallel-plan.md` W2.
+`docs/impls/archive/scanned-pdf-ocr-v1-parallel-plan.md` W2.
 
 The package is deliberately narrow:
 

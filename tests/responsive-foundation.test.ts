@@ -7,7 +7,7 @@ import test from "node:test";
 // terms of width still compiles, still passes lint, and still renders fine on
 // the machine of whoever changed it — the damage only shows up under a mouse in
 // a narrow window, which is the one configuration nobody opens on purpose.
-// These assertions guard the rule in `docs/impls/responsive-foundation.md`,
+// These assertions guard the rule in `docs/impls/archive/responsive-foundation.md`,
 // not the formatting.
 
 const repoFile = (path: string) => new URL(`../${path}`, import.meta.url);

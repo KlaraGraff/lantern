@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 推理强度、语速控件、TTS 模型列表与免费书源
 
 四处改动的实施计划。已与用户对齐（2026-08-01）。

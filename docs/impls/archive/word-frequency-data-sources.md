@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 英文词频表：数据源调研
 
 > 状态：已拍板并实现（2026-08-06，Google Books Ngram，见文末「拍板」节；实现在 `60589ea`/`3051db8`）。原状态行「调研完成，等待拍板」已过时。

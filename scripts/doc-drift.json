@@ -1,0 +1,60 @@
+{
+  "note": "Code paired with the current doc that explains it. A change to the code without the doc fails `Docs guard` (scripts/check-doc-drift.mjs) unless the PR description or a commit message says `Docs-Unchanged: <id> — <why the doc is still right>`. Only pair code with a doc that must move when it moves; a rule that fires on every routine edit teaches people to write the override without reading the doc.",
+  "rules": [
+    {
+      "id": "verification",
+      "why": "what runs per PR, what runs in batches, and why",
+      "code": [".github/workflows/batch-verify.yml", ".github/scripts/batch-gate.py", ".github/workflows/release-candidate.yml"],
+      "docs": ["docs/guide/verification.md"]
+    },
+    {
+      "id": "mac-runner",
+      "why": "how maple's Mac runs checks, and the guards that keep it private",
+      "code": ["scripts/mac-runner/**", ".github/workflows/mac-route.yml", ".github/workflows/mac-runner-selftest.yml"],
+      "docs": ["docs/guide/mac-runner.md"]
+    },
+    {
+      "id": "perf-budgets",
+      "why": "what each performance budget caps and how it is measured",
+      "code": ["scripts/perf/budgets.mjs"],
+      "docs": ["scripts/perf/README.md"]
+    },
+    {
+      "id": "smoke-gate",
+      "why": "what the browser smoke run fails on",
+      "code": ["harness/smoke-gate.mjs", "scripts/smoke-ci.mjs"],
+      "docs": ["harness/README.md"]
+    },
+    {
+      "id": "credential-sync",
+      "why": "how API keys and AI services cross devices, and what never syncs",
+      "code": ["src-tauri/src/credential_sync.rs", "src-tauri/src/credential_sync/**", "src-tauri/src/platform/keychain.rs"],
+      "docs": ["docs/impls/credential-sync.md"]
+    },
+    {
+      "id": "cloud-drive-sync",
+      "why": "the WebDAV transport and how it relays with iCloud",
+      "code": ["src-tauri/src/sync/remote/**"],
+      "docs": ["docs/impls/webdav-transport.md", "docs/impls/sync-channel-switches.md", "docs/impls/android-cloud-sync.md"]
+    },
+    {
+      "id": "android-shell",
+      "why": "the two halves of the Android bridge talk through one object",
+      "code": ["src/services/android-shell.ts", "src-tauri/gen/android/app/src/main/java/**"],
+      "docs": ["docs/impls/android-shell.md"]
+    },
+    {
+      "id": "foliate-vendor",
+      "why": "every way the vendored reader engine differs from upstream is recorded",
+      "code": ["public/foliate-js/**"],
+      "except": ["public/foliate-js/LANTERN.md", "public/foliate-js/vendor/**", "public/foliate-js/tests/**"],
+      "docs": ["public/foliate-js/LANTERN.md"]
+    },
+    {
+      "id": "release",
+      "why": "the release steps every release follows",
+      "code": ["scripts/bump-version.mjs", "scripts/release-notes.mjs", "scripts/release-assets.mjs", ".github/workflows/release.yml"],
+      "docs": [".agents/skills/release/SKILL.md", "docs/releases/README.md", "docs/guide/macos-distribution.md"]
+    }
+  ]
+}

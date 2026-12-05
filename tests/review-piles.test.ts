@@ -221,12 +221,12 @@ describe("pileKey", () => {
   });
 });
 
-// Regression guard for the RED LINE in docs/impls/review-entry-mockup.html §1:
+// Regression guard for the RED LINE in docs/impls/archive/review-entry-mockup.html §1:
 // the sidebar's 复习/Review row must never show a count, badge, dot, or bubble.
 // There is no DOM in this test runner, so this checks the source directly —
 // the same technique tests/i18n-keys.test.ts uses to check literal t() calls.
 //
-// The row itself is gone as of docs/impls/home-ia-consolidation.md step 1 —
+// The row itself is gone as of docs/impls/archive/home-ia-consolidation.md step 1 —
 // the 回顾 board already sat at the top of the words page, so the sidebar row
 // was a second door onto the same room. That makes the red line easier to
 // hold, not harder: an entry that does not exist cannot grow a badge. What is
@@ -265,7 +265,7 @@ describe("navigation review entry", () => {
 
 // Regression guard, narrowed from the blanket "the whole shared template
 // renders no count" assertion above: that older assertion covered the review
-// row's RED LINE (docs/impls/review-entry-mockup.html §1) only by accident,
+// row's RED LINE (docs/impls/archive/review-entry-mockup.html §1) only by accident,
 // as a side effect of banning every row's count. Now that the words row
 // legitimately carries a due-review badge, the review row's guarantee has to
 // stand on its own — this tests the actual allowlist function the shared
@@ -297,7 +297,7 @@ describe("memoRowBadgeCount", () => {
   });
 });
 
-// Regression guard for the RED LINES in docs/impls/review-entry-mockup.html §3:
+// Regression guard for the RED LINES in docs/impls/archive/review-entry-mockup.html §3:
 // the empty board state must state a fact, not apologize or nag, and must
 // carry no emoji or exclamation mark.
 describe("review board empty-state copy", () => {

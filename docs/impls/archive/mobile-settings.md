@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # Mobile settings — implementation plan
 
 **Scope:** P2 item 4 of [`docs/roadmap/mobile-ios.md`](../../roadmap/mobile-ios.md#5-phases).

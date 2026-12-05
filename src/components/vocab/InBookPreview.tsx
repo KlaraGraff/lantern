@@ -36,7 +36,7 @@ function Sentence({ sentence, children }: { sentence: InBookPreviewSentence; chi
  * A read-only card showing what this word looks like in the reader right now
  * — no legend, no caption explaining the rule. The mastery chip above it and
  * this preview are meant to be read as the same fact stated twice, once as a
- * label and once as a picture; see docs/impls/vocab-in-book-preview-mockup.html.
+ * label and once as a picture; see docs/impls/archive/vocab-in-book-preview-mockup.html.
  */
 export default function InBookPreview({ word, definition, mastery, contextSentence, passiveVocab, cfi }: InBookPreviewProps) {
   const { t } = useTranslation();

@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # CloudKit Sync
 
 **Issue:** [#178](https://github.com/yicheng47/quill/issues/178)

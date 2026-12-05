@@ -1,8 +1,8 @@
 //! The local calibration table: a few numbers about *this reader's* own
 //! habits, measured from their own history, refreshed once a day.
 //!
-//! Design: `docs/impls/reading-driven-mastery-and-review.md` §5.2 and §8;
-//! `docs/impls/reading-flow-decisions-2026-08-06.md` §4.1.
+//! Design: `docs/impls/archive/reading-driven-mastery-and-review.md` §5.2 and §8;
+//! `docs/impls/archive/reading-flow-decisions-2026-08-06.md` §4.1.
 //!
 //! ## What this is not
 //!

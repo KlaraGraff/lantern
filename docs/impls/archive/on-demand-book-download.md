@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # On-demand book download — backend
 
 **Roadmap:** [P5 item 4](../../roadmap/mobile-ios.md#p5--icloud-sync-1218-days),

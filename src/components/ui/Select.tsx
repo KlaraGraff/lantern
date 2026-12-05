@@ -27,7 +27,7 @@ export default function Select({ label, value, onChange, options, className = ""
   const close = useCallback(() => setOpen(false), []);
   // Presentation follows the input device, not the window width — a mouse-driven
   // window narrowed to phone width keeps the dropdown, and a large iPad under a
-  // finger gets the sheet. See docs/impls/mobile-settings-mockup.html "sheet".
+  // finger gets the sheet. See docs/impls/archive/mobile-settings-mockup.html "sheet".
   const isTouch = useCoarsePointer();
 
   const selected = options.find((o) => o.value === value);

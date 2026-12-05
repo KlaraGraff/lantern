@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # q243 — Update Experience: Pill, App-Menu Check, Formal About
 
 Issue: https://github.com/yicheng47/quill/issues/243
