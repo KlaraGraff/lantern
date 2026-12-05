@@ -16,7 +16,8 @@ import {
   Trash2,
   X,
 } from "./icons.ts";
-import ChatComposer, { MenuButton, MenuHeading, MenuRow, useJumpToLatest } from "./composer/ChatComposer";
+import ChatComposer, { MenuButton, MenuHeading, MenuRow, MenuSwitch } from "./composer/ChatComposer";
+import { useJumpToLatest } from "./composer/useJumpToLatest";
 import { emptyTitleKey, placeholderKey, type ComposerScene } from "./composer/composer-prompts";
 import { useAiChat } from "../hooks/useAiChat";
 import { usePinnedQuestionScroll } from "../hooks/usePinnedQuestionScroll";
@@ -56,6 +57,8 @@ interface AiPanelProps {
   onSelectText?: (source: PanelSelectionSource) => void;
   /** Whether an answer is being written — the reader's bookmark ear keeps it in reach while the card is shut. */
   onStreamingChange?: (streaming: boolean) => void;
+  /** The reader is on the last page of a chapter: the composer's prompt turns to the chapter just read. */
+  atChapterEnd?: boolean;
 }
 
 const SCOPE_OPTIONS: AiChatScope[] = ["auto", "selection", "section", "book"];
@@ -75,7 +78,7 @@ function quoteIdentity(quote: ComposerQuote): string {
   return quote.cfi ? `passage:${quote.cfi}` : `${quote.kind ?? "passage"}:${quote.text}`;
 }
 
-function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, currentSectionIndex, currentScopeStartIndex, currentScopeEndIndex, currentScopeAmbiguous, getViewportText, getSelectionQuote, context, initialChatId, onContextConsumed, onNavigateToCfi, onNavigateToSource, onNavigateToQuote, onLookupWord, onSelectText, onStreamingChange }: AiPanelProps) {
+function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, currentSectionIndex, currentScopeStartIndex, currentScopeEndIndex, currentScopeAmbiguous, getViewportText, getSelectionQuote, context, initialChatId, onContextConsumed, onNavigateToCfi, onNavigateToSource, onNavigateToQuote, onLookupWord, onSelectText, onStreamingChange, atChapterEnd = false }: AiPanelProps) {
   const { t } = useTranslation();
   const coarsePointer = useCoarsePointer();
   const isNarrow = useIsNarrow();
@@ -134,6 +137,18 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
     tailSpacerRef, lastQuestionIndex, pinLatestQuestion,
   } = usePinnedQuestionScroll(chatId, messages);
   const { selectionProps } = usePanelTextSelection(onSelectText, messagesScrollRef);
+  const { far: farFromLatest, jump: jumpToLatest } = useJumpToLatest(messagesScrollRef, messageListRef, messages.length);
+  // The clock and a seed for the composer's rotating prompt. Read when the
+  // panel opens and on each new or switched discussion, never while typing,
+  // so the line does not change under the reader's eyes.
+  const [promptClock, setPromptClock] = useState(() => ({ hour: new Date().getHours(), seed: Math.floor(Math.random() * 12) }));
+  const turnPrompt = useCallback(() => {
+    setPromptClock((prev) => ({ hour: new Date().getHours(), seed: prev.seed + 1 }));
+  }, []);
+  const { hour, seed: promptSeed } = promptClock;
+  useEffect(() => {
+    if (active) turnPrompt();
+  }, [active, turnPrompt]);
 
   const currentChat = chats.find((c) => c.id === chatId);
 
@@ -281,6 +296,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
   const quoteChips = autoQuote && !pendingQuotes.some((quote) => quoteIdentity(quote) === quoteIdentity(autoQuote))
     ? [...pendingQuotes, autoQuote]
     : pendingQuotes;
+  const composerScene: ComposerScene = quoteChips.length > 0 ? "selection" : atChapterEnd ? "chapterEnd" : "open";
 
   // The live selection still counts at send time even when the composer
   // never picked it up as a chip.
@@ -333,6 +349,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
       setInput("");
       setScope("auto");
       clearQuotes();
+      turnPrompt();
       setNewChatFlash(true);
       requestAnimationFrame(() => {
         requestAnimationFrame(() => setNewChatFlash(false));
@@ -344,6 +361,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
     loadChat(id);
     setPickerOpen(false);
     setScope("auto");
+    turnPrompt();
   };
 
   // "Don't give away what comes next" and the book index: in the header's "…"
@@ -356,7 +374,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
         disabled={!bookId}
         icon={<BookOpen size={14} />}
         label={t("ai.spoilerGuard.badge")}
-        trailing={<span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${spoilerGuardEnabled ? "bg-accent" : "bg-border"}`} />}
+        trailing={<MenuSwitch on={spoilerGuardEnabled} />}
         onSelect={() => void setSpoilerGuardEnabled(!spoilerGuardEnabled)}
       />
       <MenuRow
@@ -599,7 +617,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
               <AiMark size={28} className="text-text-muted" />
             </div>
             <h3 className="text-subhead font-semibold text-text-primary tracking-[-0.31px]">
-              {t("ai.startChat")}
+              {t(emptyTitleKey(hour))}
             </h3>
             <p className="text-body text-text-muted text-center tracking-[-0.08px] max-w-[215px]">
               {t("ai.startChatSub")}
@@ -632,7 +650,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
 
       {/* Input */}
       <ChatComposer
-        className="px-4 pb-4"
+        className="px-4 pb-4 [--edge-color:var(--color-bg-surface)] md:[--edge-color:var(--color-bg-muted)]"
         value={input}
         onChange={setInput}
         onKeyDown={handleKeyDown}
@@ -666,7 +684,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
             <div className="mx-3 my-1 h-px bg-border-light" aria-hidden="true" />
             {toolRows(close)}
             {!coarsePointer && (
-              <p className="px-3 pb-1.5 pt-1 text-caption text-text-muted">{t(chatSendHintKey(coarsePointer, platform.id))}</p>
+              <p className="px-3 pb-1.5 pt-1 text-caption text-text-muted">{t(chatSendHintKey(platform.id))}</p>
             )}
           </>
         )}

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowUp, Plus, Square } from "../icons.ts";
 import { Presence } from "../presence";
@@ -7,7 +7,7 @@ import { Presence } from "../presence";
 const MAX_LINES = 6;
 const LINE_PX = 22;
 /** How far the fade above the capsule reaches over the transcript. */
-export const COMPOSER_FADE_PX = 28;
+const COMPOSER_FADE_PX = 28;
 
 interface ChatComposerProps {
   value: string;
@@ -138,7 +138,7 @@ export function MenuButton({ label, icon, children, placement = "below", align =
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const triggerId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -149,9 +149,10 @@ export function MenuButton({ label, icon, children, placement = "below", align =
     return () => document.removeEventListener("pointerdown", closeOnOutsidePress);
   }, [open]);
 
+  // Found by id, not a ref: `close` is handed to the menu while it renders.
   const close = () => {
     setOpen(false);
-    triggerRef.current?.focus();
+    document.getElementById(triggerId)?.focus();
   };
 
   return (
@@ -166,7 +167,7 @@ export function MenuButton({ label, icon, children, placement = "below", align =
       }}
     >
       <button
-        ref={triggerRef}
+        id={triggerId}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -224,33 +225,19 @@ export function MenuRow({ icon, label, onSelect, trailing, role = "menuitem", ch
   );
 }
 
-/** Whether the transcript is more than a screen above its newest message, and a way back down. */
-export function useJumpToLatest(
-  scrollerRef: RefObject<HTMLElement | null>,
-  listRef: RefObject<HTMLElement | null>,
-  messageCount: number,
-) {
-  const [far, setFar] = useState(false);
-  useEffect(() => {
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
-    const measure = () => {
-      const list = listRef.current;
-      if (!list) { setFar(false); return; }
-      const below = list.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
-      setFar(below > scroller.clientHeight);
-    };
-    measure();
-    scroller.addEventListener("scroll", measure, { passive: true });
-    return () => scroller.removeEventListener("scroll", measure);
-  }, [scrollerRef, listRef, messageCount]);
-
-  const jump = () => {
-    const scroller = scrollerRef.current;
-    const list = listRef.current;
-    if (!scroller || !list) return;
-    const below = list.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
-    scroller.scrollBy({ top: below + 16, behavior: "smooth" });
-  };
-  return { far, jump };
+/**
+ * The on/off look of `ui/Toggle`, shrunk to sit at a menu row's end. Display
+ * only: the whole row is the control (`role="menuitemcheckbox"`).
+ */
+export function MenuSwitch({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`relative h-[18px] w-8 shrink-0 rounded-full transition-colors duration-[var(--motion-fast)] ${on ? "bg-accent" : "bg-border"}`}
+    >
+      <span
+        className={`absolute left-0.5 top-0.5 size-3.5 rounded-full bg-white shadow transition-transform duration-[var(--motion-fast)] motion-reduce:transition-none ${on ? "translate-x-3.5" : "translate-x-0"}`}
+      />
+    </span>
+  );
 }
