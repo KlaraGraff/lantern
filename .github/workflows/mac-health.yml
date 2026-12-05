@@ -15,6 +15,15 @@ name: Mac health
 on:
   schedule:
     - cron: "7,22,37,52 * * * *"
+  # GitHub runs schedules when it has room: on 2026-12-05 this repository's
+  # nightly ones started eight hours late and this one not at all for hours,
+  # so every Mac job went to GitHub's queue with a healthy Mac idle. So the
+  # probe also runs whenever CI starts, which is whenever anything is pushed:
+  # the result is fresh while there is work. (This file is read from main, so
+  # a pull request cannot change what runs here.)
+  workflow_run:
+    workflows: [CI]
+    types: [requested]
   workflow_dispatch:
 
 permissions:
