@@ -26,6 +26,6 @@ pub mod transfer;
 pub mod webdav;
 
 #[cfg(test)]
-mod testing;
+pub(crate) mod testing;
 #[cfg(test)]
 mod tests;

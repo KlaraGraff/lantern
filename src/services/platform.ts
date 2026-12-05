@@ -301,7 +301,16 @@ const BY_PLATFORM: Record<PlatformId, Capability> = {
   // proves it works there, not inherited from iOS on the assumption that it
   // does. `syncMethod` becomes `webdav` with the WebDAV channel.
   // The shell measures the system bars and answers back (android-shell.ts).
-  android: { ...MOBILE, hasSafeAreaInset: true, hasSystemBackGesture: true, hasUpdater: true },
+  // Syncs through a WebDAV cloud drive, like Windows (package 10:
+  // docs/impls/android-cloud-sync.md).
+  android: {
+    ...MOBILE,
+    hasSafeAreaInset: true,
+    hasSystemBackGesture: true,
+    hasUpdater: true,
+    syncMethod: "webdav",
+    syncChannels: ["webdav"],
+  },
   unknown: ABSENT,
 };
 

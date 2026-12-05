@@ -9,6 +9,7 @@ import Segmented from "../ui/Segmented";
 import Toggle from "../ui/Toggle";
 import SettingsRow, { SettingsGroup, SettingsNotice } from "./SettingsRow";
 import { ROW_CONTROL_WIDTH } from "./types";
+import { platform } from "../../services/platform";
 import {
   cloudSyncNotices,
   remoteErrorKey,
@@ -341,6 +342,39 @@ export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
           }
         />
       </SettingsGroup>
+
+      {/* A phone (package 10): books wait for Wi-Fi unless the reader says
+          otherwise, and stay on the drive until opened. */}
+      {platform.isMobile && (
+        <SettingsGroup label={t("settings.cloudSync.booksGroup")}>
+          <SettingsRow
+            title={t("settings.cloudSync.booksOnMetered")}
+            hint={
+              view.metered && !view.books_on_metered
+                ? t("settings.cloudSync.booksOnMeteredWaiting")
+                : t("settings.cloudSync.booksOnMeteredHint")
+            }
+            control={
+              <Toggle
+                label={t("settings.cloudSync.booksOnMetered")}
+                checked={Boolean(view.books_on_metered)}
+                disabled={busy}
+                onChange={(allowed) => run(() => invoke("remote_sync_set_books_on_metered", { allowed }))}
+              />
+            }
+          />
+          {view.books_on_demand && (
+            <SettingsRow
+              title={t("settings.cloudSync.booksOnDemand")}
+              hint={
+                (status?.remote_only_books ?? 0) > 0
+                  ? t("settings.cloudSync.booksOnDrive", { count: status?.remote_only_books ?? 0 })
+                  : undefined
+              }
+            />
+          )}
+        </SettingsGroup>
+      )}
 
       {/* Alongside iCloud the devices are listed once, in the iCloud block:
           the drive's devices are relayed into that folder. */}

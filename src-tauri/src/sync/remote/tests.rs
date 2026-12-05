@@ -1756,6 +1756,209 @@ async fn a_large_upload_asked_to_wait_is_tried_once_more() {
     server.throttle_next(0, None);
 }
 
+/// The other device in the Android emulator check (scripts/android-sync-check.mjs,
+/// `.github/workflows/android-sync.yml`): a cloud-drive device run on the
+/// runner, through the same transfer code, against the same WebDAV server as
+/// the app in the emulator. Its folder (`$LANTERN_E2E_DIR`) outlives a phase.
+///
+/// - `seed`: a book (`$LANTERN_E2E_EPUB`, titled "Lantern Peer Book") and the
+///   word `$LANTERN_E2E_WORD` in this device's log, its manifest, one pass up;
+/// - `expect`: one pass down, the logs replayed into a fresh database; every
+///   word in `$LANTERN_E2E_WORDS` (comma-separated) must be there. With
+///   `$LANTERN_E2E_OTHER_BOOKS` = `absent` (or `present`), the other device's
+///   book files must not (must) be on the drive: it was on mobile data (Wi-Fi).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "run by scripts/android-sync-check.mjs"]
+async fn e2e_android_drive_peer() {
+    const PEER: &str = "eeeeeeee-0000-4000-8000-0000000000e2";
+    let env = |key: &str| std::env::var(key).unwrap_or_else(|_| panic!("{key}"));
+    let root = PathBuf::from(env("LANTERN_E2E_DIR"));
+    let data = root.join(crate::sync::migration::WEBDAV_DIR_NAME);
+    fs::create_dir_all(&data).unwrap();
+    let mut config = WebDavConfig::new(&env("LANTERN_E2E_DAV_URL"), &env("LANTERN_E2E_DAV_USER"), &env("LANTERN_E2E_DAV_PASSWORD"));
+    config.temp_tag = PEER.to_string();
+    let account = config.account_key();
+    let store = WebDavStore::new(config.clone()).unwrap();
+    let mut transfer = Transfer::new(
+        WebDavStore::new(config).unwrap(),
+        TransferConfig {
+            device_uuid: Uuid::parse_str(PEER).unwrap(),
+            data_dir: data.clone(),
+            state_path: root.join("remote-sync-state.json"),
+            account,
+            download_books: true,
+            upload_books: true,
+            also_owned: None,
+            relay: None,
+        },
+    );
+    let log_path = data.join(format!("logs/{PEER}.jsonl"));
+    fs::create_dir_all(log_path.parent().unwrap()).unwrap();
+    let log = Arc::new(EventLog::open(&log_path, PEER, false).unwrap());
+    let now = chrono::Utc::now().timestamp_millis();
+    match env("LANTERN_E2E_PHASE").as_str() {
+        "seed" => {
+            let book_rel = "books/lantern-peer-book_e2e00001.epub";
+            let book_path = data.join(book_rel);
+            fs::create_dir_all(book_path.parent().unwrap()).unwrap();
+            fs::copy(env("LANTERN_E2E_EPUB"), &book_path).unwrap();
+            let mut book = match import("e2e-peer-book", book_rel) {
+                EventBody::BookImport(payload) => payload,
+                _ => unreachable!(),
+            };
+            book.title = "Lantern Peer Book".into();
+            book.author = "Peer".into();
+            let word = env("LANTERN_E2E_WORD");
+            let vocab: crate::sync::events::VocabPayload = serde_json::from_value(serde_json::json!({
+                "id": "e2e-peer-word",
+                "book_id": "e2e-peer-book",
+                "word": word,
+                "definition": "written on the peer device",
+                "context_sentence": format!("The {word} came from the other device."),
+                "cfi": null,
+                "mastery": "new",
+                "review_count": 0,
+                "next_review_at": null,
+            }))
+            .unwrap();
+            log.append(EventBody::BookImport(book), now).unwrap();
+            log.append(EventBody::VocabAdd(vocab), now + 1).unwrap();
+            crate::sync::peers::write_own_manifest(&data, PEER, "Lantern e2e peer", "linux", env!("CARGO_PKG_VERSION"), 1)
+                .unwrap();
+            let report = transfer.run_pass().await.unwrap();
+            println!("e2e peer: seeded '{word}', uploaded {:?}", report.uploaded);
+            assert!(report.uploaded.iter().any(|rel| rel == book_rel), "{report:?}");
+        }
+        "expect" => {
+            let report = transfer.run_pass().await.unwrap();
+            println!("e2e peer: downloaded {:?}", report.downloaded);
+            let db = test_db(&data);
+            ReplayEngine::new(data.clone(), PEER.to_string(), log).tick(&db).unwrap();
+            let words: Vec<String> = {
+                let conn = db.conn.lock().unwrap();
+                let mut stmt = conn.prepare("SELECT word FROM vocab_words ORDER BY word").unwrap();
+                let rows = stmt.query_map([], |row| row.get::<_, String>(0)).unwrap();
+                rows.map(Result::unwrap).collect()
+            };
+            println!("e2e peer: words {words:?}");
+            for word in env("LANTERN_E2E_WORDS").split(',').filter(|w| !w.is_empty()) {
+                assert!(words.iter().any(|w| w == word), "'{word}' did not arrive: {words:?}");
+            }
+            if let Ok(expected) = std::env::var("LANTERN_E2E_OTHER_BOOKS") {
+                let files: Vec<String> = {
+                    let conn = db.conn.lock().unwrap();
+                    let mut stmt = conn.prepare("SELECT file_path FROM books").unwrap();
+                    let rows = stmt.query_map([], |row| row.get::<_, String>(0)).unwrap();
+                    rows.map(Result::unwrap).collect()
+                };
+                let listed: Vec<String> = store
+                    .list("books")
+                    .await
+                    .unwrap()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|e| e.name)
+                    .collect();
+                println!("e2e peer: books on the drive {listed:?}; in the library {files:?}");
+                let theirs: Vec<&String> = files.iter().filter(|f| !f.contains("e2e00001")).collect();
+                assert!(!theirs.is_empty(), "no book from the other device in the library");
+                for file in theirs {
+                    let name = file.rsplit('/').next().unwrap();
+                    let there = listed.iter().any(|l| l == name);
+                    match expected.as_str() {
+                        "absent" => assert!(!there, "{name} went up on mobile data"),
+                        "present" => assert!(there, "{name} is not on the drive"),
+                        other => panic!("LANTERN_E2E_OTHER_BOOKS={other}"),
+                    }
+                }
+            }
+        }
+        other => panic!("unknown phase {other}"),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Review of PR #273 (package 10): reproductions.
+// ---------------------------------------------------------------------------
+
+/// Review M1: going onto mobile data while a pass is running. The runner only
+/// reads `UploadBooks(false)` between passes, so every book the pass planned
+/// still goes up over the metered connection (the same happens at start-up,
+/// where the transfer starts with `upload_books = true` before the network
+/// plugin has answered).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn review_273_books_stop_going_up_as_soon_as_the_connection_is_metered() {
+    let server = DavServer::start().await;
+    let mut slow = config(&server);
+    // Let the drive's Retry-After hold the pass for a second.
+    slow.retry.max_delay = Duration::from_secs(2);
+    let a = Device::with_config(slow, A, true);
+    for i in 0..5 {
+        a.write(&format!("books/b{i}_1111111{i}.epub"), &vec![i as u8; 64 * 1024]);
+    }
+    let passes = Arc::new(Mutex::new(0usize));
+    let counter = passes.clone();
+    server.throttle_next(1, Some(1));
+    let handle = runner::spawn(
+        &tokio::runtime::Handle::current(),
+        a.transfer,
+        RunnerConfig {
+            foreground_poll: Duration::from_secs(3600),
+            background_poll: None,
+            local_debounce: Duration::from_millis(50),
+            failure_backoff: Duration::from_millis(100),
+            failure_backoff_max: Duration::from_millis(400),
+        },
+        Some(Arc::new(move |report: Option<&_>| {
+            if report.is_some() {
+                *counter.lock().unwrap() += 1;
+            }
+        })),
+    );
+    // The pass is under way (its first request was asked to wait).
+    for _ in 0..200 {
+        if server.requests().iter().any(|r| r.status == 429) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(server.requests().iter().any(|r| r.status == 429), "the pass did not start");
+    // The phone leaves Wi-Fi: `apply_network` → `set_upload_books(false)`.
+    handle.set_upload_books(false);
+    for _ in 0..500 {
+        if *passes.lock().unwrap() >= 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(*passes.lock().unwrap() >= 1, "the pass did not finish");
+    let books_up = server.paths().iter().filter(|p| p.starts_with("Lantern/books/") && p.ends_with(".epub")).count();
+    assert!(books_up <= 1, "{books_up} books went up after the connection became metered");
+}
+
+/// Review L2: a book deleted while its on-demand fetch is under way. The
+/// fetch lands the file after `delete_book` removed it, the queued deletion
+/// then removes it from the drive and drops the record, and the next pass
+/// finds an unrecorded local file and uploads it again: an orphan book file
+/// on the drive, which every desktop then downloads.
+#[tokio::test]
+async fn review_273_a_book_deleted_during_its_fetch_does_not_come_back() {
+    let server = DavServer::start().await;
+    let mut b = Device::new(&server, B, false);
+    let rel = "books/x_11111111.epub";
+    server.put_file(&remote(rel), b"book");
+    b.transfer.run_pass().await.unwrap();
+    // Opened on the phone: the fetch is queued in the runner...
+    // ...and the book is deleted meanwhile: `delete_book` removes the (not
+    // yet present) local file and queues the deletion behind the fetch.
+    assert!(b.transfer.fetch(rel).await.unwrap());
+    b.transfer.queue_remote_delete(rel).unwrap();
+    b.transfer.run_pass().await.unwrap();
+    assert!(server.file(&remote(rel)).is_none(), "the deletion went through");
+    b.transfer.run_pass().await.unwrap();
+    assert!(server.file(&remote(rel)).is_none(), "the deleted book's file went up again");
+}
+
 // ---- Review of PR #269 (imports on a cloud-drive device) -------------------
 
 /// The ownership oracle `commands::remote_sync::start` wires in.

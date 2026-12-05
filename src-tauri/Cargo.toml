@@ -62,6 +62,8 @@ schemars = "1"
 # plain `toml` crate).
 toml_edit = "0.22"
 sha2 = "0.10"
+aws-lc-rs = "1"
+data-encoding = "2"
 base64 = "0.22"
 rand = "0.10"
 ulid = { version = "1", features = ["serde"] }

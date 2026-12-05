@@ -1,0 +1,242 @@
+name: Android cloud-drive sync
+
+# Android package 10 on the emulator (scripts/android-sync-check.mjs): the app
+# in an API 35 emulator and a second device on the runner sync through one
+# WebDAV server (dufs, plain http on the runner, reached from the emulator
+# through `adb reverse`). Sign-in, books on demand, a metered connection
+# (Wi-Fi off) holding book uploads back, going to the back, Wi-Fi back,
+# export through the share sheet, and import of a third device's export
+# through the system picker. docs/impls/android-cloud-sync.md.
+#
+# The second device is the lib's test binary running the ignored test
+# `sync::remote::tests::e2e_android_drive_peer`: the same transfer code on
+# its own folder. A debug APK because only a debug WebView accepts DevTools,
+# which is how the check calls the app's commands and reads the results.
+#
+# Android checks run only here, on GitHub's ubuntu runners (KVM emulator).
+#
+# Caches (key = OS + lock file hash, restore-keys; saved only from main):
+#   - Rust for the debug x86_64 APK: rust-cache, shared key
+#     `android-speech-debug` (the smoke run's, so they warm each other);
+#   - Rust for the runner's test binary: rust-cache, shared key
+#     `android-sync-peer`;
+#   - Gradle (setup-gradle), npm (setup-node), apt packages
+#     (cache-apt-pkgs-action), dufs (by version), the test books
+#     (.github/actions/test-assets), the emulator image and AVD
+#     (android-build.yml's cache, restored only).
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "25 3 * * *"
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/android-sync.yml
+      - scripts/android-sync-check.mjs
+      - src-tauri/src/sync/remote/**
+      - src-tauri/src/commands/remote_sync.rs
+      - src-tauri/src/commands/transfer.rs
+      - src-tauri/src/platform/network.rs
+      - src-tauri/src/platform/book_intake.rs
+      - src-tauri/gen/android/**
+  pull_request:
+    paths:
+      - .github/workflows/android-sync.yml
+      - scripts/android-sync-check.mjs
+      - src-tauri/src/sync/remote/**
+      - src-tauri/src/commands/remote_sync.rs
+      - src-tauri/src/commands/transfer.rs
+      - src-tauri/src/platform/network.rs
+      - src-tauri/src/platform/book_intake.rs
+      - src-tauri/gen/android/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-sync-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  SAVE_CACHE: ${{ github.ref == 'refs/heads/main' }}
+  EMULATOR_API: 35
+  DUFS_VERSION: v0.43.0
+
+jobs:
+  apk:
+    name: Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ env.SAVE_CACHE != 'true' }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: android-speech-debug
+          save-if: ${{ env.SAVE_CACHE == 'true' }}
+      - run: npm ci
+      - name: Build
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npx tauri android build --debug --apk --target x86_64 --ci
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*debug*.apk' | head -1)
+          [ -n "$apk" ] || { find src-tauri/gen/android/app/build/outputs -name '*.apk'; exit 1; }
+          mkdir -p "$RUNNER_TEMP/out" && cp "$apk" "$RUNNER_TEMP/out/lantern-debug.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-sync-apk
+          path: ${{ runner.temp }}/out
+          retention-days: 3
+
+  peer:
+    name: The other device (test binary)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: android-sync-peer
+          save-if: ${{ env.SAVE_CACHE == 'true' }}
+      - name: Install system dependencies (cached)
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.0
+        timeout-minutes: 5
+        with:
+          packages: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+          version: 1.0
+      - name: Build the lib's test binary
+        working-directory: src-tauri
+        run: |
+          exe=$(cargo test --lib --no-run --message-format=json | node -e '
+            let last = "";
+            require("readline").createInterface({ input: process.stdin }).on("line", (line) => {
+              try { const m = JSON.parse(line); if (m.reason === "compiler-artifact" && m.executable && m.profile.test) last = m.executable; } catch {}
+            }).on("close", () => console.log(last));')
+          test -n "$exe" || { echo "no lib test binary was built"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$exe" "$RUNNER_TEMP/out/lantern-lib-test"
+          # pdfium sits next to the binary at build time; the phases that
+          # import a book may load it.
+          find target/debug -maxdepth 2 -name 'libpdfium*.so' -exec cp {} "$RUNNER_TEMP/out/" \; || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-sync-peer
+          path: ${{ runner.temp }}/out
+          retention-days: 3
+
+  sync:
+    name: Sync on the emulator
+    needs: [apk, peer]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: ./.github/actions/test-assets
+        id: assets
+      - name: Install system dependencies (cached)
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.0
+        timeout-minutes: 5
+        with:
+          packages: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+          version: 1.0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: android-sync-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/bin
+      - name: Cache dufs
+        id: dufs-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin/dufs
+          key: dufs-${{ env.DUFS_VERSION }}-x86_64-linux
+      - name: Install dufs
+        if: steps.dufs-cache.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL -o dufs.tgz "https://github.com/sigoden/dufs/releases/download/${DUFS_VERSION}/dufs-${DUFS_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          tar xzf dufs.tgz
+          mkdir -p ~/.local/bin
+          mv dufs ~/.local/bin/dufs
+      - name: WebDAV server
+        run: |
+          chmod +x "$RUNNER_TEMP/bin/lantern-lib-test"
+          mkdir -p "$RUNNER_TEMP/dav"
+          nohup ~/.local/bin/dufs "$RUNNER_TEMP/dav" --bind 127.0.0.1 --port 5065 -A -a 'lantern:ci-only-password@/:rw' > "$RUNNER_TEMP/dufs.log" 2>&1 &
+          for i in $(seq 1 50); do curl -fs -o /dev/null -u lantern:ci-only-password http://127.0.0.1:5065/ && break; sleep 0.2; done
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator image and AVD cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+            /usr/local/lib/android/sdk/system-images/android-${{ env.EMULATOR_API }}/google_apis/x86_64
+          key: avd-${{ runner.os }}-${{ env.EMULATOR_API }}-google_apis-x86_64-pixel_6-v1
+      - name: Sync check
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          LANTERN_E2E_DAV_PORT: "5065"
+          LANTERN_E2E_DAV_USER: lantern
+          LANTERN_E2E_DAV_PASSWORD: ci-only-password
+          LD_LIBRARY_PATH: ${{ runner.temp }}/bin
+        with:
+          api-level: ${{ env.EMULATOR_API }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: node scripts/android-sync-check.mjs "$RUNNER_TEMP/bin/lantern-debug.apk" "$RUNNER_TEMP/bin/lantern-lib-test" "${{ steps.assets.outputs.dir }}/pride.epub" "${{ steps.assets.outputs.dir }}/perf/books/f-scott-fitzgerald_the-great-gatsby.epub" "$RUNNER_TEMP/sync"
+      - name: Server log
+        if: always()
+        run: tail -60 "$RUNNER_TEMP/dufs.log" || true
+      # Artifacts cannot always be downloaded where the result is read, so the
+      # screenshots also go into the log (base64 JPEG between markers).
+      - name: Screenshots into the log
+        if: always()
+        run: |
+          pip install --quiet pillow || true
+          for f in "$RUNNER_TEMP"/sync/*.png; do
+            [ -f "$f" ] || continue
+            name=$(basename "$f" .png)
+            python3 - "$f" <<'PY' || cp "$f" "$f.jpg"
+          import sys
+          from PIL import Image
+          im = Image.open(sys.argv[1]); im.thumbnail((540, 1200)); im.convert("RGB").save(sys.argv[1] + ".jpg", quality=75)
+          PY
+            echo "ANDROID-SCREENSHOT-BEGIN $name"
+            base64 -w 4000 "$f.jpg"
+            echo "ANDROID-SCREENSHOT-END $name"
+          done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-sync
+          path: ${{ runner.temp }}/sync
+          retention-days: 14
