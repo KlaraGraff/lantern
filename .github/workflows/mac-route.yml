@@ -1,0 +1,87 @@
+# Picks where a macOS job runs: maple's Mac or GitHub's macos-latest.
+#
+# Called by every workflow with a macOS check. Each repository that shares the
+# Mac (lantern, moments-photo-memory, XL_Translator) keeps its own copy of this
+# file, so none of them waits on another's merges; only the health result below
+# is shared, and it is read over GitHub's public API.
+#
+#   jobs:
+#     route:
+#       uses: ./.github/workflows/mac-route.yml
+#       with:
+#         want: ${{ vars.MAC_RUNNER }}
+#         label: moments-photo-memory-mac
+#     macos:
+#       needs: route
+#       runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
+#
+# The Mac is chosen when all of these hold, GitHub's otherwise:
+# - `want` is `self` (the caller's switch: its repository variable);
+# - the run is not a pull request from a fork;
+# - the Mac's last health probe (mac-health.yml in this repository, every
+#   15 minutes: a download from GitHub at a usable speed) passed, and no more
+#   than an hour ago. On 2026-12-04 the Mac's link to GitHub dropped to about
+#   10 KB/s for an hour and every job sent to it failed in "Set up job".
+# Before the probe has ever run (not on main yet, or no runs), `want` alone
+# decides. If the probe's result cannot be read, the job goes to GitHub's.
+# See docs/guide/mac-runner.md.
+name: Mac route
+
+on:
+  workflow_call:
+    inputs:
+      want:
+        description: "`self` to use maple's Mac when it is healthy; anything else: GitHub's"
+        type: string
+        required: false
+        default: ""
+      label:
+        description: "The repository's runner label on the Mac"
+        type: string
+        required: false
+        default: lantern-mac
+    outputs:
+      runs-on:
+        description: "JSON for `runs-on`, to pass through fromJSON()"
+        value: ${{ jobs.pick.outputs.runs-on }}
+
+jobs:
+  pick:
+    name: pick
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      runs-on: ${{ steps.pick.outputs.runs-on }}
+    steps:
+      - id: pick
+        shell: bash
+        env:
+          WANT: ${{ inputs.want }}
+          LABEL: ${{ inputs.label }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          MAX_AGE: 3600
+        run: |
+          hosted='"macos-latest"'
+          self="[\"self-hosted\",\"macOS\",\"ARM64\",\"$LABEL\"]"
+          pick() { echo "runs-on=$1" >>"$GITHUB_OUTPUT"; echo "$2"; echo "$2" >>"$GITHUB_STEP_SUMMARY"; exit 0; }
+          [ "$WANT" = self ] || pick "$hosted" "GitHub's Mac: the switch is '${WANT:-unset}', not 'self'."
+          [ "$FORK" = true ] && pick "$hosted" "GitHub's Mac: pull request from a fork."
+          url="https://api.github.com/repos/KlaraGraff/lantern/actions/workflows/mac-health.yml/runs?branch=main&status=completed&per_page=1"
+          # "Healthy" has to be shown, with one exception: before the probe has
+          # ever run (the workflow is not on main yet: 404, or has no runs), there
+          # is nothing to show, and the switch alone decides, as it did before the
+          # probe existed. An answer that cannot be read is not a pass.
+          code=$(curl -sS -m 20 -o runs.json -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "$url" 2>/dev/null) || code=000
+          case "$code" in 200 | 404) ;; *) code=$(curl -sS -m 20 -o runs.json -w '%{http_code}' "$url" 2>/dev/null) || code=000 ;; esac
+          [ "$code" = 404 ] && pick "$self" "maple's Mac: there is no health probe on main yet, so the switch decides."
+          [ "$code" = 200 ] || pick "$hosted" "GitHub's Mac: could not read the Mac's health probe (HTTP $code)."
+          runs=$(cat runs.json)
+          [ "$(echo "$runs" | jq -r '.total_count // "?"')" = 0 ] && pick "$self" "maple's Mac: the health probe has never run yet, so the switch decides."
+          conclusion=$(echo "$runs" | jq -r '.workflow_runs[0].conclusion // empty')
+          at=$(echo "$runs" | jq -r '.workflow_runs[0].updated_at // empty')
+          [ -n "$conclusion" ] && [ -n "$at" ] || pick "$hosted" "GitHub's Mac: the Mac's health probe result could not be understood."
+          age=$(($(date +%s) - $(date -d "$at" +%s)))
+          [ "$conclusion" = success ] || pick "$hosted" "GitHub's Mac: the Mac's last health probe ($at) ended '$conclusion'."
+          [ "$age" -le "$MAX_AGE" ] || pick "$hosted" "GitHub's Mac: the Mac's last good health probe is $((age / 60)) min old (busy, asleep or offline)."
+          pick "$self" "maple's Mac: health probe passed $((age / 60)) min ago."

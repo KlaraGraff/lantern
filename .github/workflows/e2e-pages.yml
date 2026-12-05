@@ -27,6 +27,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Where the macOS job runs: maple's Mac when the switch below is `self` and
+  # the Mac's last health probe passed, GitHub's macos-latest otherwise (always
+  # for fork pull requests). See mac-route.yml and docs/guide/mac-runner.md.
+  # A check that opens a window stays on GitHub's Mac for now, whatever the
+  # variables say: in the Mac CI account the window often never paints (maple's
+  # call, 2026-12-04; docs/guide/mac-runner.md). To try the Mac again, pass
+  # `want: ${{ vars.MAC_RUNNER_WINDOWS }}` here.
+  route:
+    uses: ./.github/workflows/mac-route.yml
+    with:
+      want: hosted
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 90
@@ -100,7 +112,8 @@ jobs:
           path: ${{ runner.temp }}/e2e-pages
 
   macos:
-    runs-on: macos-latest
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -122,6 +135,11 @@ jobs:
         run: npx tauri build --debug --no-bundle
       - name: Photograph the pages
         run: scripts/e2e-pages-macos.sh src-tauri/target/debug/lantern tests/fixtures/reader-compat/minimal-deflated.epub "$RUNNER_TEMP/e2e-pages"
+      # Retina screenshots from maple's Mac are several MB each; shrink them
+      # before they go into the log and the artifact (scripts/mac-runner/shrink-shots.sh).
+      - name: Shrink retina screenshots
+        if: always() && runner.environment == 'self-hosted'
+        run: scripts/mac-runner/shrink-shots.sh "$RUNNER_TEMP/e2e-pages"
       # Artifacts can't always be fetched where the results are read, so the
       # screenshots and report also go into the log, base64 between markers.
       - name: Print the results into the log

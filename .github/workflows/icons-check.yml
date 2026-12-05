@@ -37,12 +37,26 @@ jobs:
       - uses: actions/checkout@v4
       - run: node scripts/check-app-icons.mjs
 
+  # Where the macOS job runs: maple's Mac when the switch below is `self` and
+  # the Mac's last health probe passed, GitHub's macos-latest otherwise (always
+  # for fork pull requests). See mac-route.yml and docs/guide/mac-runner.md.
+  # This job opens no window, so it goes to the Mac's build lane
+  # (`lantern-mac-build`), which runs beside one window job: GitHub's Macs take
+  # five jobs at a time for the whole account and pull requests waited over two
+  # hours there (maple's call, 2026-12-04 18:55; docs/guide/mac-runner.md).
+  # `want: hosted` sends it back to GitHub's.
+  route:
+    uses: ./.github/workflows/mac-route.yml
+    with:
+      want: ${{ vars.MAC_RUNNER }}
+      label: lantern-mac-build
+
   macos:
     name: macOS reads icon.icns
-    # No window is opened, so this runs on maple's Mac in the parallel lane
-    # (label lantern-mac-build; maple, 2026-12-04). A fork's PR stays on GitHub.
-    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","lantern-mac-build"]' || '"macos-latest"') }}
-    timeout-minutes: 5
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
+    # The wait for the Mac's turn (scripts/mac-runner/guard.sh) counts against this.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Unpack with iconutil and check every size
