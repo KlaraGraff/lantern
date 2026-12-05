@@ -10,13 +10,14 @@ Find the row for your change and read those docs before writing code. You do not
 | --- | --- | --- |
 | Anything: where does it live? | [`docs/arch/map.md`](docs/arch/map.md) | `npm run check:docs` (the map covers every directory) |
 | How the parts fit (runtime, data model, sync, AI) | [`docs/arch/overview.md`](docs/arch/overview.md) | — |
-| Colours, light and dark | CLAUDE.md "Light and dark are scopes"; [`docs/impls/color-scheme-scope.md`](docs/impls/color-scheme-scope.md); the `@theme` block of `src/index.css` | `scripts/check-color-scheme.mjs`; `npm run smoke:ci` (contrast) |
-| Font sizes | CLAUDE.md "Font sizes"; [`docs/impls/type-scale.md`](docs/impls/type-scale.md) | `scripts/check-type-scale.mjs` |
-| Radius, shadows, menus, dialogs, page headers | the token comments in `src/index.css` (Radius, Shadows, `.surface-*`); `src/components/ui/` | — |
-| Motion: entrances, exits, selection, page changes | the Motion block of `src/index.css`; `src/components/motion.ts`; `src/components/presence.tsx`; [`docs/impls/motion-upgrade.md`](docs/impls/motion-upgrade.md) | — |
+| Anything a reader sees: a new screen, dialog, menu, button, a new style | [`docs/design/ui.md`](docs/design/ui.md) (tokens, shared components, same kind same look, and «a style the spec does not cover»: ask maple with pictures first) | `npm run check:design` |
+| Colours, light and dark | [`docs/design/ui.md`](docs/design/ui.md#colour); CLAUDE.md "Light and dark are scopes"; [`docs/impls/color-scheme-scope.md`](docs/impls/color-scheme-scope.md) | `npm run check:design`; `scripts/check-color-scheme.mjs`; `npm run smoke:ci` (contrast) |
+| Font sizes | CLAUDE.md "Font sizes"; [`docs/impls/type-scale.md`](docs/impls/type-scale.md); [`docs/design/ui.md`](docs/design/ui.md#type) | `scripts/check-type-scale.mjs` |
+| Radius, shadows, spacing, menus, dialogs, page headers | [`docs/design/ui.md`](docs/design/ui.md) | `npm run check:design` |
+| Motion: entrances, exits, selection, page changes | [`docs/design/motion.md`](docs/design/motion.md) | `npm run check:design` |
 | Settings screens | CLAUDE.md "Settings rows"; [`docs/impls/settings-redesign.md`](docs/impls/settings-redesign.md) | `scripts/check-settings-selection.mjs`; `npm run smoke:ci` (hint overflow) |
 | Icons | `src/components/icons.ts` | ESLint (`no-restricted-imports`) |
-| User-facing text | "Engineering Conventions" below; `src/i18n/en.json` + `zh.json` | `tests/i18n-keys.test.ts` |
+| User-facing text, names of things | [`docs/design/copy.md`](docs/design/copy.md); "Engineering Conventions" below | `npm run check:design`; `tests/i18n-keys.test.ts` |
 | Code that differs by OS | "Platform differences" below; `src/services/platform.ts`; `src-tauri/src/platform/mod.rs` | ESLint; `scripts/check-platform-cfg.mjs` |
 | Sync wire format, events, snapshots, settings that sync | "Sync format versions" below; `src-tauri/src/sync/compat.rs` | `compat_fingerprint_matches_the_wire_shape`; `sync-compat-fixtures.yml` |
 | Credentials, API keys, AI-service sync | CLAUDE.md "Sensitive data"; [`docs/impls/credential-sync.md`](docs/impls/credential-sync.md) | Docs guard (`scripts/doc-drift.json`) |

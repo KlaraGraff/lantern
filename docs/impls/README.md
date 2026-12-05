@@ -114,9 +114,10 @@ Not plans any more: each explains code that is live, so a change to that code up
 - [全应用字号规划：实现交接（给 Opus 5.5 线程）](type-scale.md) — CLAUDE.md's font-size rule points here
 - [网盘同步的设置和登录（安卓包 2）](webdav-settings.md) — the cloud-drive settings and sign-in
 - [WebDAV transport for sync (package 1)](webdav-transport.md) — the WebDAV transport
-- [电脑版动效升级：实现交接（给 Opus 5.5 线程）](motion-upgrade.md) — shipped; its rules move into `docs/design/motion.md`, and it is archived when that spec lands
 
 ## Archived in the 2026-12-05 docs review
+
+[电脑版动效升级：实现交接](archive/motion-upgrade.md) — its rules now live in [`docs/design/motion.md`](../design/motion.md).
 
 Shipped plans, measurement records and mockups, moved here by `scripts/archive-doc.mjs` (the audits, reviews and test plans went to `docs/reviews/archive/`, `docs/audits/archive/` and `docs/testing/archive/`; the evaluation folder to [`archive/automation-review/`](archive/automation-review/00-inventory.md)).
 

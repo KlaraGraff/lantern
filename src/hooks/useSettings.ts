@@ -89,6 +89,17 @@ export function getAllSettings(): Promise<Record<string, string>> {
   return read;
 }
 
+/**
+ * Write global settings from outside a component (startup, a one-time
+ * default): the same write and change broadcast as `useSettings().saveBulk`,
+ * so every open screen sees the new values.
+ */
+export async function saveSettingsBulk(values: Record<string, string>): Promise<void> {
+  sharedRead = null;
+  await invoke("set_settings_bulk", { settings: values });
+  await notifySettingsChanged(values).catch(() => {});
+}
+
 /** One global setting, `null` when unset — answered from `getAllSettings`, so it shares that read. */
 export async function getSetting(key: string): Promise<string | null> {
   const settings = await getAllSettings();

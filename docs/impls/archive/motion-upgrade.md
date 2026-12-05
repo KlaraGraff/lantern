@@ -1,3 +1,5 @@
+> **历史记录，不要据此改代码。** Historical record: do not change code based on this file. The current docs are listed in `docs/README.md`.
+
 # 电脑版动效升级：实现交接（给 Opus 5.5 线程）
 
 状态：**maple 已于 2026-12-01 确认，四项全部按推荐**，可以开工。
