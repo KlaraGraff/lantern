@@ -205,7 +205,7 @@
       const labelled = (...labels) => [...document.querySelectorAll("button")].filter((el) => labels.includes(el.getAttribute("aria-label")));
       labelled("调出控件", "Show controls")[0]?.click();
       await sleep(900);
-      const aiCapsule = labelled("问 AI", "Ask AI").find((el) => el.classList.contains("glass-bar"));
+      const aiCapsule = labelled("讨论", "Discuss").find((el) => el.classList.contains("glass-bar"));
       check("the raised chrome shows the floating capsules", Boolean(aiCapsule && getComputedStyle(aiCapsule).visibility !== "hidden" && !aiCapsule.closest("[inert]")), null);
       await hold("reader-chrome");
       aiCapsule?.click();
