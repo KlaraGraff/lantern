@@ -1225,9 +1225,15 @@ export const FIXTURES: Record<string, Fixture> = {
     // 有道查不到时后端是报错，不是返回空条目 —— 前端的 not-found 卡走的是
     // catch 那一支，所以这里也得抛。
     if (key === DICTIONARY_MISS) throw new Error("harness: 词典里没有这个词");
-    // `?offline=1`：模拟断网且没下离线词典，查词卡走「要不要下载」那一支。
-    if (new URLSearchParams(location.search).get("offline") === "1") {
+    // `?offline=1`：有道没有回应、也没下离线词典，查词卡走「要不要下载」那一支。
+    // 说「没联网」还是「有道连不上」看浏览器是否在线（Playwright 的 setOffline）。
+    // `?youdao=error`：有道回了错误（限流、出故障），网络是通的。
+    const search = new URLSearchParams(location.search);
+    if (search.get("offline") === "1") {
       throw new Error("DICTIONARY_OFFLINE_MISSING");
+    }
+    if (search.get("youdao") === "error") {
+      throw new Error("DICTIONARY_SERVICE_ERROR_OFFLINE_MISSING");
     }
     const entry = DICTIONARY_ENTRIES[key] ?? GENERIC_DICTIONARY_ENTRY;
     return {

@@ -150,7 +150,7 @@ export default function ReaderContextMenu({
     isNarrow || dictionarySettings.double_click_quick_lookup !== "false";
   const [dictionaryEntry, setDictionaryEntry] = useState<DictionaryEntry | null>(null);
   const [dictionaryLoading, setDictionaryLoading] = useState(false);
-  const [dictionaryFailure, setDictionaryFailure] = useState<DictionaryFailure>(null);
+  const [dictionaryFailure, setDictionaryFailure] = useState<DictionaryFailure | null>(null);
   const [offlineQueued, setOfflineQueued] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   // A new word starts folded, whatever the last one was left at.
@@ -184,7 +184,7 @@ export default function ReaderContextMenu({
         // second time, which is the jump the skeleton exists to avoid.
         if (cancelled) return;
         setDictionaryEntry(null);
-        setDictionaryFailure(dictionaryFailureOf(error));
+        setDictionaryFailure(dictionaryFailureOf(error, navigator.onLine));
       })
       .finally(() => {
         if (!cancelled) setDictionaryLoading(false);
@@ -503,7 +503,7 @@ export default function ReaderContextMenu({
           showAiHint={doubleClickLooksUp && (!isNarrow || layout?.lead === "primary")}
           failure={dictionaryFailure}
           offlineOffer={
-            dictionaryFailure === "offline_missing" && !offlinePromptDismissed
+            dictionaryFailure?.offerDownload && !offlinePromptDismissed
               ? {
                   queued: offlineQueued,
                   onDownload: () => {
