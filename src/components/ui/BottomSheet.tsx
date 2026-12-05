@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { pushKeyLayer } from "../layer-stack";
 import { focusFirstElement, trapTabKey } from "../focus-trap";
 import { motionDuration } from "../motion";
 import { HALF_FRACTION, resolveSheetRelease, type SheetDetent } from "./bottom-sheet-drag";
@@ -125,21 +126,12 @@ export default function BottomSheet({
 
   useEffect(() => {
     if (!open || !manageFocus) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      trapTabKey(event, sheetRef.current);
-    };
-    // Capture phase, ahead of any ancestor popover/dialog listening on
-    // `document` — same reasoning as OptionMenu: the sheet is a layer of its
-    // own, and Escape should dismiss it and go no further.
-    document.addEventListener("keydown", handleKeyDown, true);
-    return () => document.removeEventListener("keydown", handleKeyDown, true);
+    // A layer of its own (layer-stack.ts), like OptionMenu: Escape dismisses
+    // the sheet and goes no further; Tab stays inside it.
+    return pushKeyLayer({
+      onEscape: onClose,
+      onTab: (event) => trapTabKey(event, sheetRef.current),
+    });
   }, [open, onClose, manageFocus]);
 
   if (!present && !keepMounted) return null;
@@ -212,7 +204,7 @@ export default function BottomSheet({
     <div
       ref={scrimRef}
       className={visible
-        ? `fixed inset-0 z-[80] bg-overlay transition-opacity duration-[var(--motion-travel)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${raised ? "opacity-100" : "opacity-0"}`
+        ? `fixed inset-0 z-(--layer-popover) bg-overlay transition-opacity duration-[var(--motion-travel)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${raised ? "opacity-100" : "opacity-0"}`
         : "hidden"}
       onPointerDown={(event) => event.target === event.currentTarget && onClose()}
     >

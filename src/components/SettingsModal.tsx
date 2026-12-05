@@ -532,7 +532,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
           aria-modal="true"
           aria-label={t("settings.title")}
           tabIndex={-1}
-          className={`motion-scrim fixed inset-0 z-50 flex flex-col pl-safe-left pr-safe-right ${
+          className={`motion-scrim fixed inset-0 z-(--layer-screen) flex flex-col pl-safe-left pr-safe-right ${
             atRoot ? "bg-bg-page" : "bg-bg-surface"
           }`}
         >
@@ -653,7 +653,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
   return (
     <PresenceLayer presence={presence}>
       <div
-        className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay"
+        className="motion-scrim fixed inset-0 z-(--layer-screen) flex items-center justify-center bg-overlay"
         onClick={(e) => {
           if (e.target === e.currentTarget) requestClose();
         }}

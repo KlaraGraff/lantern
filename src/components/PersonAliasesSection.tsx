@@ -82,9 +82,10 @@ export default function PersonAliasesSection({
    */
   focusAlias?: string;
   /**
-   * Close the index manager. The settings modal sits at `z-50` and this one at
-   * `z-[70]`, so a deep link into 选模型 would otherwise open behind the dialog
-   * the reader is looking at, and read as a dead button.
+   * Close the index manager. The settings modal sits on the `screen` layer and
+   * this dialog on `dialog` above it, so a deep link into 选模型 would
+   * otherwise open behind the dialog the reader is looking at, and read as a
+   * dead button.
    */
   onLeaveForSettings(): void;
 }) {

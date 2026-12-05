@@ -25,7 +25,7 @@ export function ToastStackProvider({ enabled, children }: { enabled: boolean; ch
       {enabled && (
         <div
           ref={setStack}
-          className="pointer-events-none fixed bottom-5 right-5 z-[60] flex max-w-[calc(100vw-2.5rem)] flex-col-reverse items-end gap-2"
+          className="pointer-events-none fixed bottom-5 right-5 z-(--layer-toast) flex max-w-[calc(100vw-2.5rem)] flex-col-reverse items-end gap-2"
         />
       )}
     </ToastStackContext.Provider>

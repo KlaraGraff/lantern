@@ -33,6 +33,8 @@ import {
   AlertCircle,
 } from "./icons.ts";
 import Button from "./ui/Button";
+import Dialog from "./ui/Dialog";
+import ConfirmDialog from "./settings/ConfirmDialog";
 import Toast from "./ui/Toast";
 import { useAllDictionary, useAllLookupHistory, type LookupRecord, type LookupRecordPage } from "../hooks/useDictionary";
 import { timeAgo } from "../utils/timeAgo";
@@ -1456,18 +1458,22 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
       </div>
 
       <Presence>{importPreview && (
-        <div className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={resetImport}>
-          <div className="motion-dialog surface-dialog w-[480px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h2 className="text-subhead font-semibold text-text-primary">{t("vocab.backup.importPreview")}</h2>
-                <p className="mt-1 text-caption text-text-muted">{t("vocab.backup.format", { format: importFormat?.toUpperCase() })}</p>
-              </div>
-              <button type="button" onClick={resetImport} className="size-8 rounded-full flex items-center justify-center text-text-muted hover:bg-bg-input cursor-pointer" aria-label={t("common.cancel")}>
-                <X size={16} />
-              </button>
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-2 text-caption">
+        <Dialog
+          size="md"
+          title={t("vocab.backup.importPreview")}
+          description={t("vocab.backup.format", { format: importFormat?.toUpperCase() })}
+          onClose={resetImport}
+          dismissible={!importing}
+          footer={(
+            <>
+              <Button variant="secondary" size="sm" onClick={resetImport}>{t("common.cancel")}</Button>
+              <Button variant="primary" size="sm" onClick={() => importVocabBackup().catch(() => {})} disabled={importing || importPreview.valid === 0}>
+                {importing ? t("home.loading") : t("vocab.backup.confirmImport")}
+              </Button>
+            </>
+          )}
+        >
+            <div className="grid grid-cols-2 gap-2 text-caption">
               {[
                 ["vocab.backup.valid", importPreview.valid],
                 ["vocab.backup.newWords", importPreview.new_words],
@@ -1491,55 +1497,46 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
               <p className="mt-3 text-caption leading-5 text-text-muted">{t("vocab.backup.importNotice")}</p>
             )}
             {importError && <p className="mt-3 text-caption text-danger-text">{importError}</p>}
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="ghost" size="md" onClick={resetImport}>{t("common.cancel")}</Button>
-              <Button variant="primary" size="md" onClick={() => importVocabBackup().catch(() => {})} disabled={importing || importPreview.valid === 0}>
-                {importing ? t("home.loading") : t("vocab.backup.confirmImport")}
-              </Button>
-            </div>
-          </div>
-        </div>
+        </Dialog>
       )}</Presence>
       <Presence>{importError && !importPreview && (
-        <div className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={() => setImportError(null)}>
-          <div className="motion-dialog surface-dialog w-[400px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
-            <h2 className="text-subhead font-semibold text-text-primary">{t("vocab.backup.import")}</h2>
-            <p className="mt-3 text-body leading-5 text-text-secondary">{importError}</p>
-            <div className="mt-5 flex justify-end"><Button variant="primary" size="md" onClick={() => setImportError(null)}>{t("common.cancel")}</Button></div>
-          </div>
-        </div>
+        <Dialog
+          size="sm"
+          title={t("vocab.backup.import")}
+          description={importError}
+          onClose={() => setImportError(null)}
+          footer={<Button variant="secondary" size="sm" onClick={() => setImportError(null)}>{t("common.close")}</Button>}
+        />
       )}</Presence>
       <Presence>{confirmBulkDelete && (
-        <div className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={() => setConfirmBulkDelete(false)}>
-          <div className="motion-dialog surface-dialog w-[400px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
-            <h2 className="text-subhead font-semibold text-text-primary">{t("vocab.bulk.deleteTitle")}</h2>
-            <p className="mt-2 text-body leading-5 text-text-secondary">{t("vocab.bulk.deleteBody", { count: selectedWordIds.size })}</p>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="ghost" size="md" onClick={() => setConfirmBulkDelete(false)}>{t("common.cancel")}</Button>
-              <button type="button" onClick={() => deleteSelectedWords().catch(() => {})} disabled={bulkBusy} className="h-9 rounded-full bg-danger px-3 text-body font-medium text-on-danger hover:bg-danger-hover disabled:opacity-50 cursor-pointer">{t("common.delete")}</button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog
+          title={t("vocab.bulk.deleteTitle")}
+          description={t("vocab.bulk.deleteBody", { count: selectedWordIds.size })}
+          primaryLabel={t("common.delete")}
+          primaryDisabled={bulkBusy}
+          danger
+          onPrimary={() => deleteSelectedWords().catch(() => {})}
+          secondaryLabel={t("common.cancel")}
+          onSecondary={() => setConfirmBulkDelete(false)}
+        />
       )}</Presence>
       <Presence>{deleteEntry && (
-        <div className="motion-scrim fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4" onClick={() => setDeleteEntry(null)}>
-          <div className="motion-dialog surface-dialog w-[400px] max-w-full p-5" onClick={(event) => event.stopPropagation()}>
-            <h2 className="text-subhead font-semibold text-text-primary">{t("vocab.merged.deleteTitle", { word: deleteEntry.word })}</h2>
-            <p className="mt-2 text-body leading-5 text-text-secondary">
-              {t("vocab.merged.deleteBody", {
-                books: formatBookList(
-                  // 词卷伪书走 source-label 的口径印「词卷 · 卷名」，不落回「未知书籍」
-                  deleteEntry.books.map((book) => mergedVocabBookLabel(book, t)),
-                  i18n.language,
-                ),
-              })}
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="ghost" size="md" onClick={() => setDeleteEntry(null)}>{t("common.cancel")}</Button>
-              <button type="button" onClick={() => deleteMergedEntry(deleteEntry).catch(() => {})} disabled={bulkBusy} className="h-9 rounded-full bg-danger px-3 text-body font-medium text-on-danger hover:bg-danger-hover disabled:opacity-50 cursor-pointer">{t("vocab.merged.deleteAll")}</button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog
+          title={t("vocab.merged.deleteTitle", { word: deleteEntry.word })}
+          description={t("vocab.merged.deleteBody", {
+            books: formatBookList(
+              // 词卷伪书走 source-label 的口径印「词卷 · 卷名」，不落回「未知书籍」
+              deleteEntry.books.map((book) => mergedVocabBookLabel(book, t)),
+              i18n.language,
+            ),
+          })}
+          primaryLabel={t("vocab.merged.deleteAll")}
+          primaryDisabled={bulkBusy}
+          danger
+          onPrimary={() => deleteMergedEntry(deleteEntry).catch(() => {})}
+          secondaryLabel={t("common.cancel")}
+          onSecondary={() => setDeleteEntry(null)}
+        />
       )}</Presence>
       <Presence>{bulkMasteryFailed !== null && (
         <Toast icon={<AlertCircle size={14} className="shrink-0 text-danger-text" />}>

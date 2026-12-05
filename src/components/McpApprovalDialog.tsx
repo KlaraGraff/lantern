@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { CircleDollarSign, Loader2, TriangleAlert } from "./icons.ts";
+import { Loader2 } from "./icons.ts";
 import { useTranslation } from "react-i18next";
-import { Presence, presencePortal } from "./presence";
-import { useModalKeys } from "./use-modal-keys";
+import { Presence } from "./presence";
 import Button from "./ui/Button";
+import Dialog from "./ui/Dialog";
 
 type CostDisclosure =
   | { kind: "estimated"; amount: string }
@@ -50,9 +50,6 @@ export default function McpApprovalDialog() {
   const [requests, setRequests] = useState<ApprovalRequest[]>([]);
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [error, setError] = useState(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const titleId = useId();
-  const descriptionId = useId();
 
   const refresh = useCallback(async () => {
     try {
@@ -112,43 +109,38 @@ export default function McpApprovalDialog() {
     }
   }, [refresh, request]);
 
-  useModalKeys(dialogRef, () => {
-    if (!busy) void resolve("reject");
-  }, { active: Boolean(request) });
-
   if (!request) return <Presence open={false}>{null}</Presence>;
 
   const isPaid = request.confirmation.risk === "paid_api";
   const confirmation = request.confirmation;
-  const Icon = isPaid ? CircleDollarSign : TriangleAlert;
 
   return (
     <Presence open>
-      {presencePortal(
-        <div className="motion-scrim fixed inset-0 z-[110] flex items-center justify-center bg-overlay p-4">
-          <div
-            ref={dialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-            aria-describedby={descriptionId}
-            className="motion-dialog surface-dialog w-[min(480px,calc(100vw-32px))] p-5"
-          >
-            <div className="flex items-start gap-3">
-              <div className={`flex size-9 shrink-0 items-center justify-center rounded-md ${isPaid ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : "bg-danger-bg text-danger-text"}`}>
-                <Icon size={18} />
-              </div>
-              <div className="min-w-0">
-                <h2 id={titleId} className="text-subhead font-semibold text-text-primary">
-                  {t(isPaid ? "mcpApproval.paidTitle" : "mcpApproval.irreversibleTitle")}
-                </h2>
-                <p id={descriptionId} className="mt-1 break-words text-body leading-5 text-text-secondary">
-                  {confirmation.effect}
-                </p>
-              </div>
-            </div>
-
-            <dl className="mt-4 grid gap-2 rounded-md border border-border bg-bg-muted/40 p-3 text-caption leading-5">
+      <Dialog
+        size="md"
+        layer="system"
+        title={t(isPaid ? "mcpApproval.paidTitle" : "mcpApproval.irreversibleTitle")}
+        description={confirmation.effect}
+        // Escape is 拒绝, as it always was; a stray click on the backdrop
+        // must not answer for the reader, so it does nothing here.
+        onClose={() => {
+          if (!busy) void resolve("reject");
+        }}
+        dirty
+        footer={(
+          <>
+            <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => void resolve("reject")}>
+              {busy === "reject" && <Loader2 size={14} className="animate-spin" />}
+              {t("mcpApproval.reject")}
+            </Button>
+            <Button variant={isPaid ? "primary" : "danger"} size="sm" disabled={busy !== null} onClick={() => void resolve("approve")}>
+              {busy === "approve" && <Loader2 size={14} className="animate-spin" />}
+              {t("mcpApproval.approve")}
+            </Button>
+          </>
+        )}
+      >
+            <dl className="grid gap-2 rounded-md border border-border bg-bg-muted/40 p-3 text-caption leading-5">
               <div>
                 <dt className="font-medium text-text-muted">{t("mcpApproval.scope")}</dt>
                 <dd className="break-words text-text-primary">{confirmation.scope}</dd>
@@ -182,20 +174,7 @@ export default function McpApprovalDialog() {
         )}
             {error && <p role="alert" className="mt-3 text-caption text-danger-text">{t("mcpApproval.error")}</p>}
 
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="secondary" size="md" disabled={busy !== null} onClick={() => void resolve("reject")}>
-                {busy === "reject" && <Loader2 size={14} className="animate-spin" />}
-                {t("mcpApproval.reject")}
-              </Button>
-              <Button size="md" disabled={busy !== null} onClick={() => void resolve("approve")}>
-                {busy === "approve" && <Loader2 size={14} className="animate-spin" />}
-                {t("mcpApproval.approve")}
-              </Button>
-            </div>
-          </div>
-        </div>,
-        document.body,
-      )}
+      </Dialog>
     </Presence>
   );
 }

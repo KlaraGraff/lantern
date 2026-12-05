@@ -376,6 +376,7 @@ export default function CustomActionEditor({
           title={t(deleteConfirmation.titleKey, { name: deleteConfirmation.nameParam })}
           description={deleteConfirmation.descriptionKeys.map((key) => t(key)).join(" ")}
           primaryLabel={t("common.delete")}
+          danger
           onPrimary={() => {
             setDeleteConfirmOpen(false);
             onDelete();

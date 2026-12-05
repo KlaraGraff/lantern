@@ -58,7 +58,7 @@ export default function Toast({ children, icon, className = "", variant = "row" 
     <div
       role="status"
       aria-live="polite"
-      className={`fixed top-[calc(var(--spacing-safe-top)+1.25rem)] left-1/2 z-[60] max-w-[calc(100vw-2rem)] -translate-x-1/2 ${className}`}
+      className={`fixed top-[calc(var(--spacing-safe-top)+1.25rem)] left-1/2 z-(--layer-toast) max-w-[calc(100vw-2rem)] -translate-x-1/2 ${className}`}
     >
       {body}
     </div>

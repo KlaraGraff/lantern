@@ -647,6 +647,7 @@ function markerStyleSheet(doc: Document) {
     }
     [${PASSIVE_VOCAB_POPOVER_ATTRIBUTE}] {
       position: fixed;
+      /* design-exempt: inside the book's own page (an iframe), not an app layer */
       z-index: 4;
       max-width: 15em;
       padding: 4px 8px;

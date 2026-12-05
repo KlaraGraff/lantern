@@ -491,7 +491,7 @@ export default function ReaderContextMenu({
       ref={menuRef}
       role="menu"
       aria-label={text}
-      className={`motion-pop surface-menu fixed z-[62] max-w-[calc(100vw-16px)] ${showDictionary ? "w-[300px]" : "w-[220px]"}`}
+      className={`motion-pop surface-menu fixed z-(--layer-popover) max-w-[calc(100vw-16px)] ${showDictionary ? "w-[300px]" : "w-[220px]"}`}
       style={{ left: anchorRect.right, top: anchorRect.bottom + 8 }}
     >
       {showDictionary ? (
