@@ -88,6 +88,7 @@ Loose files in this directory are one component or one small module each; the su
 | `speech/` | Read-aloud and pronunciation: players, routing, the playback bar |
 | `ui/` | The shared controls every screen uses (Button, Input, Select, Segmented, Toggle, Chip, Slider, Stepper, OptionMenu, BottomSheet, Toast, …) |
 | `vocab/` | 生词本: entries, details, mastery, the card snapshot |
+| `book-page-list/` | The 「书页」 list the 笔记 and 讨论 pages share: entries grouped by book, the row menu (long press, right click, hover 「…」) |
 <!-- /map -->
 
 ### Pages: `src/pages/`

@@ -13,6 +13,10 @@ export interface ChatSummary {
   book_title: string | null;
   message_count: number | null;
   last_message: string | null;
+  /** `list_all_chats` only: the first question, its passage, the latest answer. */
+  first_question?: string | null;
+  first_passage?: string | null;
+  last_answer?: string | null;
 }
 
 export function useAllChats() {
