@@ -1021,7 +1021,11 @@ export const FIXTURES: Record<string, Fixture> = {
   list_chat_messages: (a: Args) =>
     isShooting()
       ? (PROMO_CHAT_MESSAGES[String(a.chatId)] ?? []).slice()
-      : CHAT_MESSAGES.slice(),
+      : new URLSearchParams(window.location.search).get("longchat") === "1"
+        // A conversation several screens long, for the composer's "jump to latest".
+        ? Array.from({ length: 8 }, (_, round) =>
+          CHAT_MESSAGES.map((m) => ({ ...m, id: `${m.id}-r${round}` }))).flat()
+        : CHAT_MESSAGES.slice(),
   /**
    * The other half of the merged 问答 list. Without this the shape-guessed
    * stub answers `{}`, `useExplanations` stores an empty page, and every

@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ArrowRight, ArrowUp, Loader2, Pencil, Trash2, AiMark } from "./icons.ts";
+import { ArrowLeft, ArrowRight, Loader2, Pencil, Trash2, AiMark } from "./icons.ts";
+import ChatComposer from "./composer/ChatComposer";
+import { useJumpToLatest } from "./composer/useJumpToLatest";
 import { useAiChat } from "../hooks/useAiChat";
 import { usePinnedQuestionScroll } from "../hooks/usePinnedQuestionScroll";
 import { useOpenBook } from "../hooks/useOpenBook";
@@ -10,7 +12,7 @@ import Button from "./ui/Button";
 import MessageBubble from "./MessageBubble";
 import { TOP_INSET } from "../utils/top-inset";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";
-import { chatSendHintKey, isSendKey } from "./chat-input-keys";
+import { isSendKey } from "./chat-input-keys";
 import { isPaletteRowActivation } from "./command-palette/palette-model";
 import { platform } from "../services/platform";
 
@@ -25,7 +27,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
   const openInReader = useOpenBook();
   const coarsePointer = useCoarsePointer();
   const {
-    messages, streaming, send, initialize, swapAlias,
+    messages, streaming, send, cancel, initialize, swapAlias,
     chatId, chats, titling, initializing, loadChat, deleteChat, renameChat,
   } = useAiChat(chat.book_id, { title: chat.book_title ?? undefined });
 
@@ -37,6 +39,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
   const {
     scrollerRef, listRef, questionAnchorRef, tailSpacerRef, lastQuestionIndex, pinLatestQuestion,
   } = usePinnedQuestionScroll(chatId, messages);
+  const { far: farFromLatest, jump: jumpToLatest } = useJumpToLatest(scrollerRef, listRef, messages.length);
 
   useEffect(() => { initialize(); }, [initialize]);
 
@@ -209,40 +212,22 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
         )}
       </div>
 
-      {/* Input bar. The bottom padding carries the home-indicator inset: this
-        * view fills the screen on a phone, so 16px alone puts the send hint —
-        * and the bottom edge of a 60px-tall composer — inside the swipe strip. */}
-      <div className="flex flex-col gap-2 border-t border-border px-6 pt-[17px] pb-[calc(var(--spacing-safe-bottom)+1rem)]">
-        <div className="relative">
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={t("ai.placeholder")}
-            spellCheck={false}
-            autoCorrect="off"
-            autoCapitalize="off"
-            rows={2}
-            className="field-soft block h-[60px] w-full bg-bg-input rounded-lg py-2 pl-3 pr-12 text-callout text-text-primary placeholder:text-text-placeholder tracking-[-0.15px] leading-5 outline-none resize-none"
-          />
-          <button
-            onClick={handleSend}
-            title={t("ai.send")}
-            aria-label={t("ai.send")}
-            disabled={!input.trim() || streaming || initializing}
-            className="composer-send absolute bottom-1.5 right-1.5"
-          >
-            {streaming ? (
-              <Loader2 size={16} className="animate-spin" />
-            ) : (
-              <ArrowUp size={20} strokeWidth={2} />
-            )}
-          </button>
-        </div>
-        <p className="text-caption text-text-muted">
-          {t(chatSendHintKey(coarsePointer, platform.id))}
-        </p>
-      </div>
+      {/* The same floating capsule as the reader's panel, without the "+":
+        * there is no reading position here for "Answer from" to refer to.
+        * On a phone the bottom padding clears the floating tab bar (or, without
+        * one, the home indicator), so the capsule is never under either. */}
+      <ChatComposer
+        className="px-6 pb-[calc(max(var(--spacing-safe-bottom),var(--tabbar-clearance,0px))+1rem)] [--edge-color:var(--color-bg-muted)]"
+        value={input}
+        onChange={setInput}
+        onKeyDown={handleKeyDown}
+        placeholder={t("ai.placeholder")}
+        canSend={Boolean(input.trim()) && !streaming && !initializing}
+        streaming={streaming}
+        onSend={handleSend}
+        onStop={cancel}
+        jumpToLatest={{ visible: farFromLatest, onJump: jumpToLatest }}
+      />
 
       {/* Delete confirmation */}
       {deleteConfirm && (

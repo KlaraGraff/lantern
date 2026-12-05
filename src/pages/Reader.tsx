@@ -3872,6 +3872,9 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                   onLookupWord={lookupWordInPanel}
                   onSelectText={openPanelSelectionMenu}
                   onStreamingChange={setAiStreaming}
+                  // Last page of a chapter (pages count from 1; a one-page
+                  // section such as a cover is not a chapter's end).
+                  atChapterEnd={book.format !== "pdf" && !!pageInfo && pageInfo.total > 1 && pagesLeftInSection(pageInfo) === 0}
                 />
               </div>
             </div>
