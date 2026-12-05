@@ -158,11 +158,6 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
   const coarsePointer = useCoarsePointer();
   const isNarrow = useIsNarrow();
 
-  const SUGGESTED_PROMPTS = [
-    t("ai.prompt.summarize"),
-    t("ai.prompt.themes"),
-    t("ai.prompt.characters"),
-  ];
   const {
     messages, streaming, send, retryWithWholeBook, retryFailed, swapAlias, cancel, initialize,
     chatId, chats, titling, initializing, groundingStatus, summaryProgress, bookAiState,
@@ -365,8 +360,8 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
     ? [...pendingQuotes, autoQuote]
     : pendingQuotes;
 
-  // The live selection still counts at send time even when the composer was
-  // skipped, which is how a suggested prompt carries it.
+  // The live selection still counts at send time even when the composer
+  // never picked it up as a chip.
   const takeQuotes = (): ComposerQuote[] => {
     if (quoteChips.length > 0) return quoteChips;
     const selected = readSelection();
@@ -638,29 +633,6 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
             <p className="text-body text-text-muted text-center tracking-[-0.08px] max-w-[215px]">
               {t("ai.startChatSub")}
             </p>
-            <div className="flex flex-wrap justify-center gap-2 mt-2">
-              {SUGGESTED_PROMPTS.map((prompt) => (
-                <button
-                  key={prompt}
-                  onClick={() => {
-                    if (initializing || contextRouting) return;
-                    pinLatestQuestion();
-                    const quotes = takeQuotes();
-                    send(prompt, quotes[0]?.text, quotes[0]?.cfi, quotes[0]?.analysis, {
-                      scope,
-                      contextKind: quotes[0]?.kind,
-                      contexts: quotes,
-                      focusWord: takeFocusWord(quotes),
-                    });
-                    clearQuotes();
-                  }}
-                  disabled={initializing || contextRouting}
-                  className="px-3 py-1.5 rounded-full text-caption font-medium text-accent-text bg-accent-bg border border-accent/30 hover:opacity-80 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-default"
-                >
-                  {prompt}
-                </button>
-              ))}
-            </div>
             {bookAiState && !bookAiState.hasSummaries && !summariesAuto && (
               <button
                 type="button"

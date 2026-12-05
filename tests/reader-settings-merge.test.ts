@@ -332,7 +332,7 @@ test("new-reader defaults match the active global reading preferences", () => {
       margins: shippedDefaults.margins,
     },
     {
-      theme: "eye-care-green",
+      theme: "paper",
       customTheme: { color: "#DDE8D8", opacity: 70 },
       font: "times",
       cjkFont: "system",
