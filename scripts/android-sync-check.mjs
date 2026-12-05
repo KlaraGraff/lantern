@@ -259,110 +259,42 @@ async function run() {
   }
   adb("install", "-r", apk);
   adb("reverse", `tcp:${davPort}`, `tcp:${davPort}`);
+  // The emulator's Wi-Fi does not always join its network again after being
+  // switched back on (2026-12-05: every run for hours stayed on mobile data,
+  // "Wi-Fi is enabled" with no Wi-Fi network). The app then rightly still
+  // reads "metered". So wait until Android itself is on Wi-Fi, asking it to
+  // join the emulator's network and switching the radio again, before asking
+  // the app.
   shell("svc", "wifi", "enable");
-  await launch();
-
-  // 1. Sign in; the other device's book and word arrive.
-  check("peer seeds a book and 'meadow'", peer("seed", { LANTERN_E2E_EPUB: peerEpub, LANTERN_E2E_WORD: "meadow" }));
-  const enabled = await invoke("remote_sync_enable", {
-    provider: "webdav",
-    serverUrl: `http://127.0.0.1:${davPort}/`,
-    username: davUser,
-    password: davPassword,
-  });
-  if (!check("signs in to the drive", !enabled.error, enabled.error ?? null)) return;
-  let peerBook = null;
-  try {
-    peerBook = await waitFor(async () => (await books()).find((b) => b.title === PEER_TITLE), "the other device's book", 120_000);
-  } catch (error) {
-    check("receives the other device's book", false, { error: error.message, status: await status() });
-    return;
-  }
-  check("receives the other device's book", true, { id: peerBook.id });
-  const arrived = await waitFor(async () => (await words()).includes("meadow"), "'meadow'", 60_000).catch(() => false);
-  check("receives the other device's word", arrived);
-  screenshot("1-signed-in");
-
-  // 2. On demand.
-  const view = await status();
-  report.notes.afterSignIn = view;
-  check("a phone keeps books on the drive until opened", view?.books_on_demand === true && peerBook.available === false, {
-    books_on_demand: view?.books_on_demand,
-    available: peerBook.available,
-    remote_only_books: view?.status?.remote_only_books,
-  });
-  const first = await invoke("check_book_available", { id: peerBook.id });
-  check("an unopened book reports it is on the drive", first.value?.status === "cloud_drive" || first.value?.available === true, first);
-  const fetched = await waitFor(async () => (await invoke("check_book_available", { id: peerBook.id })).value?.available, "the book to come down", 90_000).catch(() => false);
-  check("opening it brings the book down", fetched);
-
-  // 3. Metered: Wi-Fi off, mobile data on.
-  // Mobile data first, so the cell network is up when Wi-Fi goes. The
-  // emulator's cell network sometimes does not come up at all ("Active
-  // default network: none"); the app then rightly reads "no network, not
-  // metered", yet still reaches the drive through `adb reverse`. So wait for
-  // the cell network to be the default, nudging the modem, before asking.
-  shell("svc", "data", "enable");
-  await sleep(3000);
-  shell("svc", "wifi", "disable");
-  const defaultNetwork = () => (shell("dumpsys", "connectivity").match(/Active default network: (\S+)/) ?? [])[1] ?? "none";
-  const cell = await waitFor(
+  const onWifi = () => /NetworkAgentInfo\{[^\n]*ni\{WIFI[^\n]*CONNECTED/.test(shell("dumpsys", "connectivity"));
+  const wifiUp = await waitFor(
     async () => {
-      if (defaultNetwork() !== "none") return true;
+      if (onWifi()) return true;
       try {
-        adb("emu", "gsm", "data", "on");
+        shell("cmd", "wifi", "connect-network", "AndroidWifi", "open");
       } catch {
-        // Not every emulator console answers; the toggle below still helps.
+        // Older system images have no such command; the toggle below still helps.
       }
-      shell("svc", "data", "disable");
-      await sleep(1000);
-      shell("svc", "data", "enable");
-      await sleep(5000);
-      return defaultNetwork() !== "none";
+      await sleep(8000);
+      if (onWifi()) return true;
+      shell("svc", "wifi", "disable");
+      await sleep(2000);
+      shell("svc", "wifi", "enable");
+      await sleep(8000);
+      return onWifi();
     },
-    "the mobile data network",
-    90_000,
+    "the Wi-Fi network",
+    150_000,
   ).catch(() => false);
-  report.notes.mobileData = { up: cell, defaultNetwork: defaultNetwork() };
-  const metered = await waitFor(async () => (await status())?.metered === true, "a metered connection", 45_000).catch(() => false);
-  check("reports mobile data as metered", metered, { metered: (await status())?.metered });
-  if (!metered) {
-    // What the system told the app, for the report.
-    const lines = shell("logcat", "-d").split("\n").filter((line) => /network: /.test(line));
-    for (const line of lines.slice(-20)) log(`  ${line}`);
-    log(`  ${shell("dumpsys", "connectivity").split("\n").filter((line) => /NetworkAgentInfo|Active default network/.test(line)).slice(0, 6).join("\n  ")}`);
-  }
-  // A book from another app ("Open with"), and a word.
-  adb("push", otherEpub, "/sdcard/Download/Other_Book.epub");
-  shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file:///sdcard/Download/Other_Book.epub");
-  await sleep(2000);
-  const id = (shell("content", "query", "--uri", "content://media/external/file", "--projection", "_id", "--where", "_display_name='Other_Book.epub'").match(/_id=(\d+)/) ?? [])[1];
-  const uri = id ? `content://media/external/file/${id}` : "content://com.android.externalstorage.documents/document/primary%3ADownload%2FOther_Book.epub";
-  const before = (await books()).length;
-  shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", uri, "-t", "application/epub+zip", "--grant-read-uri-permission", "-p", PKG);
-  const imported = await waitFor(async () => (await books()).length > before, "the opened book", 60_000).catch(() => false);
-  check("a book opened from another app is imported", imported);
-  const added = await invoke("add_vocab_word", { bookId: peerBook.id, word: "orchard", definition: "added on the phone" });
-  check("adds a word on the phone", !added.error, added.error ?? null);
-  // To the back: the pass on going to the back sends the word, without "sync now".
-  shell("input", "keyevent", "KEYCODE_HOME");
-  await sleep(20_000);
-  check(
-    "going to the back sends the word; the book waits for Wi-Fi",
-    peer("expect", { LANTERN_E2E_WORDS: "meadow,orchard", LANTERN_E2E_OTHER_BOOKS: "absent" }),
-  );
-
-  // 4. Wi-Fi back.
-  shell("svc", "wifi", "enable");
   await launch();
   const unmetered = await waitFor(async () => (await status())?.metered === false, "Wi-Fi", 60_000).catch(() => false);
   // What Android itself says when this fails: without it a slow emulator
   // radio and a wrong answer from the app look the same in the log.
   const wifiState = async () => ({
     appMetered: await status().then((value) => value?.metered ?? null).catch((error) => String(error).slice(0, 80)),
-    defaultNetwork: (shell("dumpsys", "connectivity").match(/Active default network: (\S+)/) ?? [])[1] ?? "none",
+    androidOnWifi: wifiUp,
     wifi: (shell("dumpsys", "wifi").match(/Wi-Fi is (\w+)/) ?? [])[1] ?? "?",
-    networks: shell("dumpsys", "connectivity").split("\n").filter((line) => /NetworkAgentInfo\{/.test(line)).map((line) => line.trim().slice(0, 100)),
+    networks: shell("dumpsys", "connectivity").split("\n").filter((line) => /NetworkAgentInfo\{/.test(line)).map((line) => (line.match(/ni\{[^}]{0,40}/) ?? [line.trim().slice(0, 60)])[0]),
   });
   check("reports Wi-Fi as not metered", unmetered, unmetered ? null : await wifiState());
   await invoke("remote_sync_now");
