@@ -131,8 +131,30 @@ export const READING_AID_SETTING_KEYS = [
   "auto_analysis_enabled_weave",
 ] as const;
 
+export type ReadingAidSettingKey = (typeof READING_AID_SETTING_KEYS)[number];
+
 /** This device has shown the reading-aids card (local only, never synced). */
 export const READING_AIDS_OFFERED_STORAGE_KEY = "lantern-reading-aids-offered";
+
+/**
+ * What to write when the reading-aids card closes, so the aids the reader left
+ * as they were read as chosen from then on, not as never seen (the 12-05 audit,
+ * item 6): every switch still unwritten gets the value it showed. All five show
+ * on until switched off. A switch moved on the card already wrote its own value;
+ * writing what it shows again is the same value, so the two writes cannot
+ * disagree whichever lands first.
+ */
+export function readingAidValuesToKeep(
+  settings: Record<string, string>,
+  choices: Partial<Record<ReadingAidSettingKey, boolean>>,
+): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const key of READING_AID_SETTING_KEYS) {
+    if (settings[key] !== undefined) continue;
+    values[key] = String(choices[key] ?? true);
+  }
+  return values;
+}
 
 /**
  * Whether someone who finished onboarding before the reading-aids card existed

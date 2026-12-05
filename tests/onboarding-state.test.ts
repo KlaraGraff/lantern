@@ -7,6 +7,7 @@ import {
   afterAdvance,
   shouldIntroduceAutoAnalysis,
   shouldOfferReadingAids,
+  readingAidValuesToKeep,
   READING_AID_SETTING_KEYS,
   groupBookSources,
   isAiConfigured,
@@ -124,6 +125,29 @@ test("the reading-aids card is offered once, to finished readers who never switc
   }
   // Onboarding itself still to come: the card arrives as its last step instead.
   assert.equal(shouldOfferReadingAids({}, false), false);
+});
+
+test("closing the reading-aids card writes what each untouched switch showed, so it is not offered again", () => {
+  const done = { [ONBOARDING_STATE_KEY]: ONBOARDING_DONE };
+  // Nothing moved: all five were showing on, and are now written as on.
+  const kept = readingAidValuesToKeep(done, {});
+  assert.deepEqual(Object.keys(kept).sort(), [...READING_AID_SETTING_KEYS].sort());
+  for (const key of READING_AID_SETTING_KEYS) assert.equal(kept[key], "true", key);
+  // Even on a device that lost its "offered" mark, the card stays away.
+  assert.equal(shouldOfferReadingAids({ ...done, ...kept }, false), false);
+});
+
+test("a switch moved on the card keeps the value the reader chose", () => {
+  const kept = readingAidValuesToKeep({}, { auto_analysis_enabled_weave: false, book_open_card_enabled: true });
+  assert.equal(kept.auto_analysis_enabled_weave, "false");
+  assert.equal(kept.book_open_card_enabled, "true");
+});
+
+test("a switch already written is left alone", () => {
+  const kept = readingAidValuesToKeep({ passive_vocab_enabled: "false", book_open_card_enabled: "true" }, { passive_vocab_enabled: true });
+  assert.equal(kept.passive_vocab_enabled, undefined);
+  assert.equal(kept.book_open_card_enabled, undefined);
+  assert.equal(Object.keys(kept).length, 3);
 });
 
 test("the reading-aid keys are the ones Settings writes", async () => {

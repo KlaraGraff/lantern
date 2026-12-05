@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import Button from "../ui/Button";
@@ -14,16 +13,27 @@ import {
 } from "../reading-assistance-events";
 import { SENTENCE_GLOSS_ENABLED_SETTING_KEY, SENTENCE_GLOSS_JOB_ID } from "../sentence-gloss";
 import { useAiConfigured } from "./ai-configured";
+import type { ReadingAidSettingKey } from "./onboarding-state";
 
 const PASSIVE_VOCAB_ENABLED_KEY = "passive_vocab_enabled";
 const BOOK_OPEN_CARD_ENABLED_KEY = "book_open_card_enabled";
 
 /** The three AI aids are auto-analysis jobs: switched through the job registry, as Settings does. */
-const AI_JOBS: Record<"pregloss" | "sentenceGloss" | "weave", { jobId: string; key: string }> = {
+const AI_JOBS: Record<"pregloss" | "sentenceGloss" | "weave", { jobId: string; key: ReadingAidSettingKey }> = {
   pregloss: { jobId: "pregloss", key: PREGLOSS_ENABLED_SETTING_KEY },
   sentenceGloss: { jobId: SENTENCE_GLOSS_JOB_ID, key: SENTENCE_GLOSS_ENABLED_SETTING_KEY },
   weave: { jobId: "weave", key: WEAVE_ENABLED_SETTING_KEY },
 };
+
+/** Each row's settings key. */
+const SETTING_KEY: Record<ReadingAidKey, ReadingAidSettingKey> = {
+  bookOpenCard: BOOK_OPEN_CARD_ENABLED_KEY,
+  pregloss: AI_JOBS.pregloss.key,
+  sentenceGloss: AI_JOBS.sentenceGloss.key,
+  weave: AI_JOBS.weave.key,
+};
+
+export type ReadingAidChoices = Partial<Record<ReadingAidSettingKey, boolean>>;
 
 /**
  * 「读书时要哪些辅助？」 — the last card of onboarding, and the one-time card an
@@ -33,47 +43,49 @@ const AI_JOBS: Record<"pregloss" | "sentenceGloss" | "weave", { jobId: string; k
  * unless already switched off, each switch saved the moment it moves. Without an
  * AI service the three AI rows stay visible but cannot be changed, and keep
  * their stored values so they simply start working once one is set up.
+ *
+ * A switch shows what the reader chose here, else what settings hold. The AI
+ * switches write through the job registry, which tells no settings reader the
+ * new value, so the choice must outrank a settings snapshot that has not heard
+ * of it. The card that holds this step keeps `choices`, because it writes down
+ * every switch's value when the card closes (`readingAidValuesToKeep`).
  */
 export default function ReadingAidsStep({
   titleId,
+  choices,
+  onChoose,
   onDone,
   onConfigureAi,
 }: {
   titleId?: string;
+  choices: ReadingAidChoices;
+  onChoose: (key: ReadingAidSettingKey, enabled: boolean) => void;
   onDone: () => void;
   onConfigureAi: () => void;
 }) {
   const { t } = useTranslation();
   const { settings, save } = useSettings();
   const aiConfigured = useAiConfigured();
-  const [vocab, setVocab] = useState(true);
-  const [values, setValues] = useState<ReadingAidValues>({
-    bookOpenCard: true,
-    pregloss: true,
-    sentenceGloss: true,
-    weave: true,
-  });
-
-  useEffect(() => {
-    setVocab(settings[PASSIVE_VOCAB_ENABLED_KEY] !== "false");
-    setValues({
-      bookOpenCard: settings[BOOK_OPEN_CARD_ENABLED_KEY] !== "false",
-      pregloss: readingAidEnabled(settings[PREGLOSS_ENABLED_SETTING_KEY]),
-      sentenceGloss: readingAidEnabled(settings[SENTENCE_GLOSS_ENABLED_SETTING_KEY]),
-      weave: readingAidEnabled(settings[WEAVE_ENABLED_SETTING_KEY]),
-    });
-  }, [settings]);
+  const shows = (key: ReadingAidSettingKey) => choices[key] ?? readingAidEnabled(settings[key]);
+  const vocab = shows(PASSIVE_VOCAB_ENABLED_KEY);
+  const values: ReadingAidValues = {
+    bookOpenCard: shows(SETTING_KEY.bookOpenCard),
+    pregloss: shows(SETTING_KEY.pregloss),
+    sentenceGloss: shows(SETTING_KEY.sentenceGloss),
+    weave: shows(SETTING_KEY.weave),
+  };
 
   const setVocabEnabled = (enabled: boolean) => {
-    setVocab(enabled);
+    onChoose(PASSIVE_VOCAB_ENABLED_KEY, enabled);
     save(PASSIVE_VOCAB_ENABLED_KEY, String(enabled))
       .then(() => notifyReadingAssistanceSettingsChanged([PASSIVE_VOCAB_ENABLED_KEY]))
-      .catch(() => setVocab(!enabled));
+      .catch(() => onChoose(PASSIVE_VOCAB_ENABLED_KEY, !enabled));
   };
 
   const onChange = (key: ReadingAidKey, enabled: boolean) => {
-    setValues((current) => ({ ...current, [key]: enabled }));
-    const revert = () => setValues((current) => ({ ...current, [key]: !enabled }));
+    const settingKey = SETTING_KEY[key];
+    onChoose(settingKey, enabled);
+    const revert = () => onChoose(settingKey, !enabled);
     if (key === "bookOpenCard") {
       save(BOOK_OPEN_CARD_ENABLED_KEY, String(enabled)).catch(revert);
       return;
