@@ -2,13 +2,14 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { ImagePlus, Loader2 } from "./icons.ts";
+import { ImagePlus } from "./icons.ts";
 import Button from "./ui/Button";
 import Dialog from "./ui/Dialog";
 import Input from "./ui/Input";
 import { coverImagePreview, updateBookCover, updateBookMetadata } from "../hooks/useBooks";
 import { pickedFilePath } from "../utils/picked-file";
 import { COVER_IMAGE_EXTENSIONS, needsConvertedPreview } from "../utils/cover-image";
+import Spinner from "./ui/Spinner";
 
 interface EditMetadataModalProps {
   bookId: string;
@@ -101,7 +102,7 @@ export default function EditMetadataModal({
             {t("editInfo.cancel")}
           </Button>
           <Button type="submit" variant="primary" size="sm" disabled={!canSave}>
-            {saving && <Loader2 size={14} className="animate-spin" />}
+            {saving && <Spinner size="md" />}
             {t("editInfo.save")}
           </Button>
         </>

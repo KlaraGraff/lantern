@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import Toggle from "../ui/Toggle";
 import { installEnhancedFontFace } from "../enhanced-fonts";
 import SettingsRow from "./SettingsRow";
+import ProgressBar from "../ui/ProgressBar";
 
 type FontStatus = {
   state: "not_downloaded" | "downloading" | "verifying" | "enabled" | "disabled_retained" | "failed";
@@ -85,9 +86,7 @@ export default function EnhancedFontSettings() {
       {(downloading || failed || status?.state === "disabled_retained") && (
         <div className="settings-row-extra pb-1">
           {downloading && (
-            <div role="status" aria-label={hint} className="h-1.5 overflow-hidden rounded-full bg-bg-input">
-              <div className="h-full bg-accent" style={{ width: `${status?.state === "verifying" ? 100 : progress}%` }} />
-            </div>
+            <ProgressBar value={status?.state === "verifying" ? 1 : progress / 100} label={hint} />
           )}
           {failed && <p role="alert" className="mt-2 text-caption text-danger-text">{t("settings.enhancedFonts.failed")}</p>}
           {status?.state === "disabled_retained" && <div className="mt-2 rounded-lg bg-bg-input p-3">

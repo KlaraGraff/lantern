@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { FolderOpen, Loader2, Monitor, Smartphone, Laptop, Trash2 } from "../icons.ts";
+import { FolderOpen, Monitor, Smartphone, Laptop, Trash2 } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import Dialog from "../ui/Dialog";
 import { Presence } from "../presence";
@@ -13,6 +13,8 @@ import { SETTINGS_ROW_TEXT, SETTINGS_ROW, ROW_CONTROL_WIDTH, type SettingsProps 
 import { CELLULAR_CONSENT_SETTING_KEY, type CellularDownloadConsent } from "../../hooks/useBooks";
 import { createSettingsSaveFeedback, runSettingsSave } from "./settings-save-feedback";
 import { syncDataView, type UploadPausedReason } from "./sync-upload-status";
+import Spinner from "../ui/Spinner";
+import ProgressBar from "../ui/ProgressBar";
 
 interface PeerInfo {
   device_uuid: string;
@@ -384,7 +386,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
         <div className={SETTINGS_ROW}>
           {busy || initialStatusLoading ? (
             <div className="flex items-center gap-2">
-              <Loader2 size={16} className="text-text-muted animate-spin" />
+              <Spinner size="md" className="text-text-muted" />
               <p className="text-body text-text-muted">
                 {t("settings.librarySync.working")}
               </p>
@@ -686,7 +688,7 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
         >
             <div className="flex items-center justify-between gap-3 mb-2">
               <p className="flex items-center gap-1.5 text-caption font-medium text-text-primary">
-                <Loader2 size={12} className="text-accent-text animate-spin" />
+                <Spinner size="sm" className="text-accent-text" />
                 {t(`settings.librarySync.copyPhase.${disableProgress.phase}`)}
               </p>
               <p className="text-caption text-text-muted">
@@ -698,12 +700,11 @@ export default function LibrarySyncSettings({ settings, save, showSavedToast }: 
                   : t("settings.librarySync.working")}
               </p>
             </div>
-            <div className="h-2 rounded-full bg-bg-muted overflow-hidden">
-              <div
-                className="h-full bg-accent transition-[width] duration-200"
-                style={{ width: `${disableProgress.total > 0 ? disableProgressValue : 12}%` }}
-              />
-            </div>
+            <ProgressBar
+              delay={0}
+              value={disableProgress.total > 0 ? disableProgressValue / 100 : null}
+              label={t(`settings.librarySync.copyPhase.${disableProgress.phase}`)}
+            />
             {disableProgress.current && (
               <p className="text-caption text-text-muted truncate mt-3">
                 {disableProgress.current}

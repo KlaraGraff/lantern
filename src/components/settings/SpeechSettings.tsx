@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronRight, Loader2, Trash2 } from "../icons.ts";
+import { ChevronRight, Trash2 } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "../ui/Button";
 import ComboField from "../ui/ComboField";
@@ -34,6 +34,7 @@ import {
   type SpeechSourceId,
 } from "../speech/types";
 import { ROW_CONTROL_WIDTH, SETTINGS_ROW } from "./types";
+import Spinner from "../ui/Spinner";
 
 interface SpeechCacheStats {
   bytes: number;
@@ -532,7 +533,7 @@ export default function SpeechSettings({
                   .finally(() => setClearing(false));
               }}
             >
-              {clearing ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+              {clearing ? <Spinner size="sm" fallback={<Trash2 size={13} />} /> : <Trash2 size={13} />}
               {t("settings.speech.cacheClear")}
             </Button>
           )}

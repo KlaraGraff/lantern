@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2 } from "../icons.ts";
 import type {
   EvidencePayload,
   ExampleSourceEvidence,
@@ -11,6 +10,7 @@ import type {
   ReplyPacingEvidence,
 } from "../../hooks/useProfile";
 import { timeAgo } from "../../utils/timeAgo";
+import Spinner from "../ui/Spinner";
 
 /**
  * The destination for a card's 「查看原始记录」 — the records the conclusion
@@ -62,7 +62,7 @@ export default function CardEvidencePanel({ slot, load }: CardEvidencePanelProps
   if (loading) {
     return (
       <div className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-bg-muted px-2.5 py-2 text-caption text-text-muted">
-        <Loader2 size={12} className="animate-spin" />
+        <Spinner size="sm" />
         {t("profile.evidence.loading")}
       </div>
     );

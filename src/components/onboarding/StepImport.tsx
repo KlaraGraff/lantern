@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronRight,
   Check,
-  Loader2,
   Upload,
   ExternalLink,
 } from "../icons.ts";
@@ -14,6 +13,7 @@ import Button from "../ui/Button";
 import { importBookDialog, type Book, type ImportBatchResult } from "../../hooks/useBooks";
 import { groupBookSources } from "./onboarding-state";
 import { BOOK_SOURCES_KEY, resolveBookSources, type BookSourceKind } from "../book-sources";
+import Spinner from "../ui/Spinner";
 
 interface StepImportProps {
   settings: Record<string, string>;
@@ -104,7 +104,7 @@ export default function StepImport({
           className="mt-5 flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-text-muted/40 py-8 text-center transition-colors hover:border-accent hover:text-accent-text disabled:opacity-60"
         >
           {importing ? (
-            <Loader2 size={22} className="animate-spin text-accent-text" />
+            <Spinner size="lg" className="text-accent-text" />
           ) : (
             <Upload size={22} className="text-text-secondary" />
           )}

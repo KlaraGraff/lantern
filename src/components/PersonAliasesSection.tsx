@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronUp,
   Info,
-  Loader2,
   Plus,
   Search,
   AiMark,
@@ -41,6 +40,8 @@ import {
   type AliasGroupView,
   type PersonAliasRow,
 } from "./person-aliases";
+import Spinner from "./ui/Spinner";
+import ProgressBar from "./ui/ProgressBar";
 
 /** The shape `ai_vector_retrieval_status` returns; only `available` is used here. */
 interface VectorAvailability {
@@ -646,14 +647,12 @@ export default function PersonAliasesSection({
           <p className="mt-1 text-caption leading-[1.65] text-text-muted">
             {t("indexManager.aliases.buildingHint")}
           </p>
-          <div className="mt-3 h-[3px] overflow-hidden rounded-full bg-bg-input">
-            <div className="h-full w-1/3 animate-pulse rounded-full bg-accent" />
-          </div>
+          <ProgressBar className="mt-3" label={t("indexManager.aliases.building")} />
         </div>
       )}
 
       {groups === null ? (
-        <Loader2 size={16} className="animate-spin text-text-muted" />
+        <Spinner size="md" className="text-text-muted" />
       ) : rows.length === 0 ? (
         !building && (
           <>

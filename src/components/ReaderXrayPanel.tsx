@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   CircleHelp,
-  Loader2,
   RefreshCw,
   Route,
   Settings,
@@ -33,6 +32,7 @@ import {
   xrayCacheKey,
   type XrayCardResult,
 } from "./xray-card";
+import Spinner from "./ui/Spinner";
 
 /** Sentinel fed through the same `classifyXrayLoadError` path a real backend
  * failure takes, so the proactive "no AI provider configured" gate below
@@ -404,7 +404,7 @@ export default function ReaderXrayPanel({
         ) : loading ? (
           <div role="status" aria-live="polite" className="empty-state gap-2.5 px-10">
             <div className="grid size-[46px] place-items-center rounded-full bg-accent-bg">
-              <Loader2 size={20} className="animate-spin text-accent-text" />
+              <Spinner size="lg" className="text-accent-text" />
             </div>
             <p className="text-body font-semibold text-text-secondary">{t("readerXray.loading")}</p>
             <p className="max-w-[270px] text-caption leading-relaxed text-text-muted">{t("readerXray.loadingHint")}</p>
@@ -413,8 +413,7 @@ export default function ReaderXrayPanel({
           <div role="alert" aria-live="assertive" className="empty-state gap-2.5 px-10">
             <div className={`grid size-[46px] place-items-center rounded-full ${errorPresentation.kind === "indexBuilding" ? "bg-bg-input text-text-muted" : "bg-danger/10 text-danger-text"}`}>
               {errorPresentation.kind === "indexBuilding"
-                ? <Loader2 size={20} className="animate-spin" />
-                : <AlertTriangle size={20} />}
+                ? <Spinner size="lg" fallback={<AlertTriangle size={20} />} /> : <AlertTriangle size={20} />}
             </div>
             {errorPresentation.kind === "ai" && errorPresentation.aiErrorCode ? (
               <>

@@ -34,6 +34,7 @@ import {
   type CoverageBand,
 } from "./coverage-view";
 import { markEmphasis, splitEmphasis } from "../../i18n/emphasis";
+import ProgressBar from "../../components/ui/ProgressBar";
 
 /**
  * "这本书对你" — the same book counted against this reader's own known words
@@ -943,15 +944,7 @@ function StateNote({
 }
 
 function ScanBar({ className = "", label }: { className?: string; label: string }) {
-  return (
-    <span
-      className={`block h-[3px] overflow-hidden rounded-full bg-bg-input ${className}`}
-      role="progressbar"
-      aria-valuetext={label}
-    >
-      <span className="difficulty-scan block h-full w-1/3 rounded-full bg-accent/75" />
-    </span>
-  );
+  return <ProgressBar className={className} label={label} />;
 }
 
 function Footnote({ children, links }: { children: React.ReactNode; links?: React.ReactNode }) {

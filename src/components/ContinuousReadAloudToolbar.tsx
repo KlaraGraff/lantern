@@ -160,6 +160,7 @@ export default function ContinuousReadAloudToolbar({ state, labels, onStart, onP
       </div>
       <div className="mt-1.5 flex items-center gap-2.5">
         <span
+          // design-exempt: a value (how far the voice is through the chapter), not a wait
           role="progressbar"
           aria-label={labels.chapterProgress}
           aria-valuemin={0}

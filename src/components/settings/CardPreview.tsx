@@ -6,7 +6,6 @@ import {
   Copy,
   Highlighter,
   Languages,
-  Loader2,
   MessageSquareMore,
   RotateCcw,
   Volume2,
@@ -26,6 +25,7 @@ import {
   type SelectionMenuActionId,
   type SelectionMenuKind,
 } from "../learning-card";
+import Spinner from "../ui/Spinner";
 
 interface CardPreviewProps {
   kind: LearningCardKind;
@@ -482,7 +482,7 @@ export default function CardPreview({
             title={t("settings.tools.generateRealPreviewHint")}
             className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-bg-surface px-2.5 text-caption font-medium text-text-secondary hover:border-accent disabled:opacity-50 touch:h-11"
           >
-            {realLoading ? <Loader2 size={13} className="animate-spin" /> : <AiMark size={13} />}
+            {realLoading ? <Spinner size="sm" fallback={<AiMark size={13} />} /> : <AiMark size={13} />}
             {t("settings.tools.generateRealPreview")}
           </button>
         </div>
@@ -567,7 +567,7 @@ export default function CardPreview({
           <div className="w-full max-w-[520px] rounded-md border border-border bg-bg-surface shadow-context">
             <div className="flex h-10 items-center gap-2 border-b border-border-light bg-accent-bg px-3 text-caption font-medium text-accent-text">
               <AiMark size={13} />{customActionTest.name}
-              {customActionLoading && <Loader2 size={12} className="ml-auto animate-spin" />}
+              {customActionLoading && <Spinner size="sm" className="ml-auto" />}
             </div>
             <p className="max-h-[180px] overflow-y-auto whitespace-pre-wrap px-3 py-3 text-caption leading-5 text-text-primary">
               {customActionResult || t("explain.thinking")}

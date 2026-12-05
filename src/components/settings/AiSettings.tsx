@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { AlertCircle, ChevronDown, Loader2, Plus } from "../icons.ts";
+import { AlertCircle, ChevronDown, Plus } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "../ui/Button";
 import Select from "../ui/Select";
@@ -26,6 +26,7 @@ import { platform } from "../../services/platform";
 import { useSettings } from "../../hooks/useSettings";
 import AutoAnalysisIntro from "../onboarding/AutoAnalysisIntro";
 import { AUTO_ANALYSIS_INTRO_KEY, shouldIntroduceAutoAnalysis } from "../onboarding/onboarding-state";
+import Spinner from "../ui/Spinner";
 
 interface AiSettingsProps extends SettingsProps {
   onSaveRef?: (save: (() => void) | null) => void;
@@ -908,7 +909,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
   if (loading) {
     return (
       <div className="flex items-center gap-2 py-8 text-body text-text-muted">
-        <Loader2 size={16} className="animate-spin" />
+        <Spinner size="md" />
         {t("settings.ai.loadingServices")}
       </div>
     );
@@ -997,7 +998,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
             disabled={busyId != null || saving}
             aria-expanded={catalogOpen}
           >
-            {busyId === "new" ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+            {busyId === "new" ? <Spinner size="md" fallback={<Plus size={14} />} /> : <Plus size={14} />}
             {t("settings.ai.addModel")}
           </Button>
         )}

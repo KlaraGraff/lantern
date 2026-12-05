@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
-import { Loader2 } from "./icons.ts";
 import { invoke } from "@tauri-apps/api/core";
 import type { AliasDecision, AliasMatch, AliasResolutionMetadata, ChatMessage } from "../hooks/useAiChat";
 import { serializeMessageMetadata } from "../hooks/useAiChat";
 import IndexManagerModal from "./IndexManagerModal";
 import { referringPhrase } from "./alias-phrase";
+import Spinner from "./ui/Spinner";
 
 // Mirrors the camelCase fields of AliasGroupView (person_aliases.rs) — only
 // `canonical` is needed here, the picker just lists names.
@@ -321,7 +321,7 @@ export function AliasResolutionFooter({ message, precedingUserContent }: AliasRe
             className={CONFIRM_BUTTON}
           >
             {busy
-              ? <Loader2 size={12} className="icon-inline animate-spin" />
+              ? <Spinner size="sm" className="icon-inline" />
               : t("ai.aliasDisclosure.low.confirm", { canonical: detectedCanonical })}
           </button>
         )}
@@ -339,7 +339,7 @@ export function AliasResolutionFooter({ message, precedingUserContent }: AliasRe
           <span className="text-caption text-text-muted">{t("ai.aliasDisclosure.low.pickerPrompt")}</span>
           {canonicals === null ? (
             <span className="flex items-center gap-1.5 text-caption text-text-muted">
-              <Loader2 size={11} className="animate-spin" />
+              <Spinner size="sm" />
               {t("ai.aliasDisclosure.low.pickerLoading")}
             </span>
           ) : canonicals.length === 0 ? (

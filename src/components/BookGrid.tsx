@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Presence } from "./presence";
 import { isReadingOnlyBook } from "./reader-settings";
-import { AlertCircle, Loader2 } from "./icons.ts";
+import { AlertCircle } from "./icons.ts";
 import type { Book } from "../hooks/useBooks";
 import { useBookOpenGate } from "./BookOpenGateProvider";
 import { deleteBook, markFinished, isPendingPreparation, needsPreparation, retryPreparation, updateBookStatus } from "../hooks/useBooks";
@@ -20,6 +20,7 @@ import { platform } from "../services/platform";
 import { wantsNewWindow } from "../utils/reader-open-mode";
 import { nameBookCover } from "../utils/book-transition";
 import { bookCoverSrc } from "../utils/book-cover";
+import Spinner from "./ui/Spinner";
 
 /** The cover, loaded lazily by address, or the title when there is none yet
  * (or it fails to load). */
@@ -202,7 +203,7 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
               )}
               {isPendingPreparation(book) && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/45 px-3 text-center">
-                  {book.preparation_state === "failed" ? <AlertCircle size={26} className="text-white" /> : <Loader2 size={26} className="animate-spin text-white" />}
+                  {book.preparation_state === "failed" ? <AlertCircle size={26} className="text-white" /> : <Spinner size="lg" className="text-white" />}
                   <span className="text-caption font-medium text-white leading-4">
                     {book.preparation_state === "failed" ? t("book.preparationFailed") : t("book.preparing")}
                   </span>

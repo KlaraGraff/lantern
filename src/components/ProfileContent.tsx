@@ -7,7 +7,6 @@ import {
   ChevronDown,
   ChevronUp,
   Info,
-  Loader2,
   Pencil,
   RefreshCw,
   Trash2,
@@ -30,6 +29,7 @@ import { TOP_INSET } from "../utils/top-inset";
 import { useIsNarrow } from "../hooks/useIsNarrow";
 import PageHeader from "./PageHeader";
 import { platform } from "../services/platform";
+import Spinner from "./ui/Spinner";
 
 function countClass(length: number, softLimit: number, hardLimit: number) {
   if (length > hardLimit) return "text-danger-text";
@@ -491,7 +491,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
                 title={state.enabled ? undefined : t("profile.summarizeNowOffHint")}
                 onClick={() => void runSummarizeNow()}
               >
-                {summarizing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                {summarizing ? <Spinner size="md" fallback={<RefreshCw size={14} />} /> : <RefreshCw size={14} />}
                 {t("profile.summarizeNow")}
               </Button>
               <Button variant="ghost" size="sm" onClick={toggleEnabled}>
@@ -518,7 +518,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
               title={state.enabled ? undefined : t("profile.summarizeNowOffHint")}
               onClick={() => void runSummarizeNow()}
             >
-              {summarizing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+              {summarizing ? <Spinner size="md" fallback={<RefreshCw size={14} />} /> : <RefreshCw size={14} />}
               {t("profile.summarizeNow")}
             </Button>
             <Button variant="ghost" size="sm" onClick={toggleEnabled}>
@@ -637,7 +637,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
               {saveFailed && <p className="mt-1.5 text-caption text-danger-text">{t("profile.yourText.saveFailed")}</p>}
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <Button size="sm" disabled={saving} onClick={() => void attemptSave()}>
-                  {saving && <Loader2 size={14} className="animate-spin" />}
+                  {saving && <Spinner size="md" />}
                   {t("common.save")}
                 </Button>
                 {/* "整理" only reorders (never merges or drops a requirement) and
@@ -730,7 +730,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
                           {expanded ? t("profile.collapse") : t("profile.expand")}
                         </Button>
                         <Button variant="ghost" size="sm" disabled={busy} onClick={() => void runUndo(card.slot)}>
-                          {busy ? <Loader2 size={13} className="animate-spin" /> : <Undo2 size={13} />}
+                          {busy ? <Spinner size="sm" fallback={<Undo2 size={13} />} /> : <Undo2 size={13} />}
                           {t("common.undo")}
                         </Button>
                       </div>

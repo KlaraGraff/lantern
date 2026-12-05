@@ -89,6 +89,8 @@ for engines without `linear()` (macOS 12). Both are below.
 | Cards arriving one after another | `.motion-stagger-in` with `--motion-stagger-index` | First cold start only. |
 | Switching workspace without a view transition | `.motion-workspace` | |
 | A small confirmation tick | `.motion-check-pop` | The one strong bounce. |
+| A progress bar with no known end | `.motion-progress-sweep` (worn by `ProgressBar`) | A segment sweeps to the far end and back on `--ease-in-out-soft`; still, at half strength, under reduced motion. |
+| A spinner | `Spinner` (`animate-spin`, linear) | Stops turning under reduced motion. |
 | Streaming AI text | `.ai-ink` | Each word or character comes out of a short blur; no movement. |
 | Selection moving between options | `SlidingIndicator` | Used by `Segmented`, `PanelTabs`, the rail. |
 | Page turns in the reader | the reader's page-turn classes and `--page-turn*` | Chosen by the reader in settings. |
@@ -105,6 +107,7 @@ for engines without `linear()` (macOS 12). Both are below.
 | `.motion-drop-in` | Something dropping in from the top. |
 | `.motion-float` | A reader popover that mounts and unmounts. |
 | `.motion-palette` | The command palette. |
+| `.motion-progress-sweep` | An indeterminate progress bar's segment sweeping back and forth. |
 | `.motion-panel` | A reader side panel sliding on `data-open`. |
 | `.motion-pop` | A popover growing out of its anchor. |
 | `.motion-scrim` | A dialog's backdrop fading. |

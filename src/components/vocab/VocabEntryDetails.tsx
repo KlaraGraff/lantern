@@ -11,6 +11,7 @@ import { vocabSourceText } from "./source-label";
 import PronounceButton from "../speech/PronounceButton";
 import VocabCardSnapshot from "./VocabCardSnapshot";
 import { canRegenerateCard, regenerateVocabCard } from "./regenerateCard";
+import Spinner from "../ui/Spinner";
 
 interface WordNote {
   id: string;
@@ -194,7 +195,7 @@ export default function VocabEntryDetails({
             aria-label={t("vocab.detail.regenerate")}
             className="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-caption font-medium text-accent-text hover:bg-accent-bg disabled:cursor-default disabled:text-text-muted disabled:hover:bg-transparent"
           >
-            <RefreshCw size={11} className={regenerating ? "animate-spin" : ""} />
+            {regenerating ? <Spinner size="sm" fallback={<RefreshCw size={11} />} /> : <RefreshCw size={11} />}
             {regenerating ? t("vocab.detail.regenerating") : t("vocab.detail.regenerate")}
           </button>
         </div>

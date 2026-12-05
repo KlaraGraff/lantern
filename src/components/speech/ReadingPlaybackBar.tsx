@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, Pause, Play, Square, Volume2 } from "../icons.ts";
+import { Pause, Play, Square, Volume2 } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -11,6 +11,7 @@ import {
   subscribeToProgress,
   type SpeechPlayerState,
 } from "./player";
+import Spinner from "../ui/Spinner";
 
 /**
  * Below this, progress says nothing worth the space: a clip of a few seconds is
@@ -65,8 +66,7 @@ export default function ReadingPlaybackBar() {
       className="pointer-events-auto absolute bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-border-light bg-bg-elevated/95 px-3 py-1.5 shadow-lg backdrop-blur"
     >
       {loading
-        ? <Loader2 size={14} className="animate-spin text-text-muted" />
-        : <Volume2 size={14} className={paused ? "text-text-muted" : "animate-pulse text-accent-text"} />}
+        ? <Spinner size="md" className="text-text-muted" fallback={<Volume2 size={14} className={paused ? "text-text-muted" : "animate-pulse text-accent-text"} />} /> : <Volume2 size={14} className={paused ? "text-text-muted" : "animate-pulse text-accent-text"} />}
       <span className="text-caption leading-none text-text-secondary">
         {paused
           ? t("speech.playback.paused")

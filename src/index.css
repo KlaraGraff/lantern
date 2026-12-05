@@ -2160,6 +2160,30 @@ html[data-reader-page-animation="vertical"][data-reader-page-direction="previous
   }
 }
 
+/*
+ * A progress bar that does not know how far along it is (`ui/ProgressBar`).
+ * A segment two fifths of the track sweeps to the far end and back, on the
+ * curve that looks the same both ways, so it reads as "working" without
+ * pretending to a fraction. Transform only. Under reduced motion it holds
+ * still across the whole track, half strength.
+ */
+.motion-progress-sweep {
+  animation: motion-progress-sweep calc(var(--motion-travel) * 3) var(--ease-in-out-soft) infinite alternate;
+}
+
+@keyframes motion-progress-sweep {
+  from { transform: translateX(0); }
+  to { transform: translateX(150%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-progress-sweep {
+    animation: none;
+    width: 100%;
+    opacity: 0.5;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .reader-page-viewport,
   .reader-page-fade-out,

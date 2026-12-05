@@ -8,13 +8,14 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Loader2,
   X,
 } from "./icons.ts";
 import Toast from "./ui/Toast";
 import { platform } from "../services/platform";
 import { useUpdater } from "../hooks/useUpdater";
 import { extractLocaleNotes } from "../services/updateNotes";
+import Spinner from "./ui/Spinner";
+import ProgressBar from "./ui/ProgressBar";
 
 // Release notes go through react-markdown, which has no business in the
 // startup bundle: the toast only exists once an update has been found.
@@ -73,7 +74,7 @@ function useUpdateToastToast() {
 
   if (state.kind === "checking") {
     return (
-      <Toast icon={<Loader2 size={14} className="shrink-0 animate-spin text-text-muted" />}>
+      <Toast icon={<Spinner size="md" className="text-text-muted" />}>
         {t("update.toast.checking")}
       </Toast>
     );
@@ -85,7 +86,7 @@ function useUpdateToastToast() {
 
   if (state.kind === "installing") {
     return (
-      <Toast icon={<Loader2 size={14} className="shrink-0 animate-spin text-text-muted" />}>
+      <Toast icon={<Spinner size="md" className="text-text-muted" />}>
         {t("update.toast.installing")}
       </Toast>
     );
@@ -100,14 +101,12 @@ function useUpdateToastToast() {
               ? t("update.toast.downloadingIndeterminate")
               : t("update.toast.downloading", { progress: state.progress })}
           </span>
-          <span className="block h-1 w-full overflow-hidden rounded-full bg-bg-input">
-            <span
-              className={`block h-full rounded-full bg-accent ${
-                state.progress === null ? "w-1/3 animate-pulse" : "transition-[width] duration-200"
-              }`}
-              style={state.progress === null ? undefined : { width: `${state.progress}%` }}
-            />
-          </span>
+          <ProgressBar
+            className="w-full"
+            delay={0}
+            value={state.progress === null ? null : state.progress / 100}
+            label={t("update.toast.downloadingIndeterminate")}
+          />
         </span>
       </Toast>
     );

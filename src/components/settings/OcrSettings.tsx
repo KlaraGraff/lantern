@@ -7,7 +7,6 @@ import {
   Copy,
   Download,
   HardDrive,
-  Loader2,
   RotateCcw,
   Trash2,
 } from "../icons.ts";
@@ -16,6 +15,8 @@ import { formatOcrBytes, type OcrAssetItem, type OcrPackageStatus } from "../../
 import { COPIED_FEEDBACK_MS } from "../../utils/clipboard";
 import Button from "../ui/Button";
 import ConfirmDialog from "./ConfirmDialog";
+import Spinner from "../ui/Spinner";
+import ProgressBar from "../ui/ProgressBar";
 
 type Translate = ReturnType<typeof useTranslation>["t"];
 
@@ -75,7 +76,7 @@ export default function OcrSettings() {
     if (packageState.loading || packageState.action) {
       return (
         <div className="flex justify-end">
-          <Loader2 size={16} className="animate-spin text-text-muted" aria-label={t("ocr.common.working")} />
+          <Spinner size="md" className="text-text-muted" label={t("ocr.common.working")} />
         </div>
       );
     }
@@ -148,12 +149,10 @@ export default function OcrSettings() {
 
         {packageState.status?.state === "downloading" && (
           <div className="py-3">
-            <div className="h-1.5 overflow-hidden rounded-full bg-bg-muted">
-              <div
-                className={`h-full bg-accent transition-[width] duration-200 ${progress === null ? "w-[18%] animate-pulse" : ""}`}
-                style={progress === null ? undefined : { width: `${progress}%` }}
-              />
-            </div>
+            <ProgressBar
+              value={progress === null ? null : progress / 100}
+              label={packageStateLabel(packageState.status, packageState.errorCode, t)}
+            />
           </div>
         )}
 
@@ -218,8 +217,7 @@ export default function OcrSettings() {
                 className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-danger-text disabled:opacity-50"
               >
                 {assets.deletingAssetId === item.assetId
-                  ? <Loader2 size={14} className="animate-spin" />
-                  : <Trash2 size={14} />}
+                  ? <Spinner size="md" fallback={<Trash2 size={14} />} /> : <Trash2 size={14} />}
               </button>
               )}
               <button

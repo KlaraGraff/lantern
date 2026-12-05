@@ -12,7 +12,6 @@ import {
   Check,
   Copy,
   Database,
-  Loader2,
 } from "../icons.ts";
 import { COPIED_FEEDBACK_MS } from "../../utils/clipboard";
 import LanternLogo from "../LanternLogo";
@@ -20,6 +19,8 @@ import { platform as platformCaps, platformLabel } from "../../services/platform
 import { useUpdater } from "../../hooks/useUpdater";
 import Button from "../ui/Button";
 import { SETTINGS_ROW } from "./types";
+import Spinner from "../ui/Spinner";
+import ProgressBar from "../ui/ProgressBar";
 
 const CURRENT_REPOSITORY_URL = "https://github.com/KlaraGraff/lantern";
 const CURRENT_RELEASES_URL = `${CURRENT_REPOSITORY_URL}/releases`;
@@ -154,16 +155,12 @@ export default function AboutSettings() {
             {/* The bar is the only place this row can show progress; the
                 button is busy saying what happens next. */}
             {update.kind === "downloading" && (
-              <span className="mt-2 block h-1 w-full max-w-[220px] overflow-hidden rounded-full bg-bg-input">
-                <span
-                  className={`block h-full rounded-full bg-accent ${
-                    update.progress === null
-                      ? "w-1/3 animate-pulse"
-                      : "transition-[width] duration-200"
-                  }`}
-                  style={update.progress === null ? undefined : { width: `${update.progress}%` }}
-                />
-              </span>
+              <ProgressBar
+                className="mt-2 w-full max-w-[220px]"
+                delay={0}
+                value={update.progress === null ? null : update.progress / 100}
+                label={t("update.toast.downloadingIndeterminate")}
+              />
             )}
           </div>
           <Button
@@ -177,7 +174,7 @@ export default function AboutSettings() {
               else void check(true);
             }}
           >
-            {updateBusy && <Loader2 size={14} className="shrink-0 animate-spin" />}
+            {updateBusy && <Spinner size="md" />}
             {updateAction === "restart"
               ? t("update.toast.restartNow")
               : updateAction === "update"

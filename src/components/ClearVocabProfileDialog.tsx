@@ -11,6 +11,7 @@ import {
   type VocabProfileClearPreview,
 } from "../hooks/useBookCoverage";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import ProgressBar from "./ui/ProgressBar";
 
 /**
  * 09 / 09b — clearing the automatically-derived vocabulary profile.
@@ -138,13 +139,7 @@ export default function ClearVocabProfileDialog({
       )}
     >
         {busy ? (
-          <div
-            className="h-[3px] overflow-hidden rounded-full bg-bg-input"
-            role="progressbar"
-            aria-valuetext={t("vocabProfileClear.busyTitle")}
-          >
-            <div className="difficulty-scan h-full w-1/3 rounded-full bg-accent/75" />
-          </div>
+          <ProgressBar label={t("vocabProfileClear.busyTitle")} />
         ) : (
           <div className="grid grid-cols-2 gap-2">
             <ClearColumn
