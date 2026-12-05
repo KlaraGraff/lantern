@@ -745,10 +745,33 @@ mod tests {
         insert_chat(&db, "c1", "book1", "Chat A");
         {
             let conn = db.conn.lock().unwrap();
-            let rows: [(&str, &str, &str, Option<&str>, Option<&str>, i64); 4] = [
-                ("m1", "user", "What does it mean?", Some("messing about in boats"), Some(r#"{"cfi":"epubcfi(/6/4)"}"#), 1),
+            // id, role, content, context, metadata, created_at
+            type Row<'a> = (
+                &'a str,
+                &'a str,
+                &'a str,
+                Option<&'a str>,
+                Option<&'a str>,
+                i64,
+            );
+            let rows: [Row; 4] = [
+                (
+                    "m1",
+                    "user",
+                    "What does it mean?",
+                    Some("messing about in boats"),
+                    Some(r#"{"cfi":"epubcfi(/6/4)"}"#),
+                    1,
+                ),
                 ("m2", "assistant", "It means idling.", None, None, 2),
-                ("m3", "user", "And this?", Some("It means idling."), Some(r#"{"contextKind":"reply"}"#), 3),
+                (
+                    "m3",
+                    "user",
+                    "And this?",
+                    Some("It means idling."),
+                    Some(r#"{"contextKind":"reply"}"#),
+                    3,
+                ),
                 ("m4", "assistant", "That too.", None, None, 4),
             ];
             for (id, role, content, context, metadata, at) in rows {
@@ -762,13 +785,20 @@ mod tests {
                 "INSERT INTO chat_messages (id, chat_id, role, content, created_at, updated_at)
                  VALUES ('m5', 'c1', 'user', 'One more?', 5, 5)",
                 [],
-            ).unwrap();
+            )
+            .unwrap();
         }
 
         let conn = db.conn.lock().unwrap();
         let chats = query_all_chats(&conn).unwrap();
-        assert_eq!(chats[0].first_question.as_deref(), Some("What does it mean?"));
-        assert_eq!(chats[0].first_passage.as_deref(), Some("messing about in boats"));
+        assert_eq!(
+            chats[0].first_question.as_deref(),
+            Some("What does it mean?")
+        );
+        assert_eq!(
+            chats[0].first_passage.as_deref(),
+            Some("messing about in boats")
+        );
         assert_eq!(chats[0].last_answer.as_deref(), Some("That too."));
         assert_eq!(chats[0].last_message.as_deref(), Some("One more?"));
     }
