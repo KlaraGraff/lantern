@@ -19,10 +19,14 @@ export interface RemoteStatus {
   remote_only_books: number;
   last_bytes_up: number;
   last_bytes_down: number;
+  /** Relaying between iCloud and the drive: this device, or which one. */
+  relay?: { active: boolean; by_name: string | null } | null;
 }
 
 export interface RemoteSyncView {
   signed_in: boolean;
+  /** The drive runs alongside iCloud on this device (both switches on). */
+  alongside_icloud?: boolean;
   provider: CloudProvider | null;
   server_url: string | null;
   username: string | null;
@@ -60,6 +64,16 @@ export function cloudSyncNotices(view: RemoteSyncView, peers: PeerLite[], now: n
   const status = view.status;
   if (!view.running || !status) {
     notices.push({ key: "settings.cloudSync.status.notRunning", tone: "warn" });
+    return notices;
+  }
+  if (status.relay && !status.relay.active) {
+    // Another Apple device carries the changes; this one leaves the drive
+    // alone, so there is nothing else to report.
+    notices.push({
+      key: "settings.cloudSync.status.relayedBy",
+      values: { name: status.relay.by_name ?? "" },
+      tone: "neutral",
+    });
     return notices;
   }
 
@@ -111,6 +125,9 @@ export function cloudSyncNotices(view: RemoteSyncView, peers: PeerLite[], now: n
     const recent = status.last_success_ms != null && now - status.last_success_ms < 10 * 60_000;
     notices.push({ key: recent ? "settings.cloudSync.status.ok" : "settings.cloudSync.status.waiting", tone: recent ? "ok" : "neutral" });
   }
+  if (status.relay?.active) {
+    notices.push({ key: "settings.cloudSync.status.relaying", tone: "neutral" });
+  }
   return notices;
 }
 
@@ -153,6 +170,9 @@ export function remoteErrorKey(error: string): string {
       return "settings.cloudSync.error.peerStillWriting";
     case "SYNC_ALREADY_ON":
       return "settings.cloudSync.error.alreadyOn";
+    case "REMOTE_NOT_ALONGSIDE":
+    case "REMOTE_NOT_ALONE":
+      return "settings.cloudSync.error.switchStale";
     default:
       return "settings.cloudSync.error.generic";
   }

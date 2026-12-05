@@ -18,6 +18,7 @@
 #![allow(dead_code)] // parts are wired by later packages
 
 pub mod paths;
+pub mod relay;
 pub mod runner;
 pub mod state;
 pub mod store;

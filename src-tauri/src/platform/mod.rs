@@ -8,6 +8,7 @@
 
 #[cfg(target_os = "android")]
 mod android;
+pub mod background_task;
 pub mod book_intake;
 pub mod icloud;
 pub mod icloud_query;

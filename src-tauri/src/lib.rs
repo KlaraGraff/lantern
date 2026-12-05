@@ -693,6 +693,19 @@ pub fn run() {
             app.manage(SyncState::new(None, None));
             app.manage(commands::transfer::PendingImport::default());
             app.manage(commands::remote_sync::RemoteSyncState::default());
+            // iOS: the cloud-drive runner hears of going to the back and
+            // coming back from UIKit itself; the last pass then starts before
+            // the page is frozen.
+            {
+                let handle = app.handle().clone();
+                platform::background_task::on_enter_background(move || {
+                    commands::remote_sync::remote_sync_set_foreground(handle.clone(), false);
+                });
+                let handle = app.handle().clone();
+                platform::background_task::on_enter_foreground(move || {
+                    commands::remote_sync::remote_sync_set_foreground(handle.clone(), true);
+                });
+            }
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             app.manage(ocr_manager);
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -763,8 +776,8 @@ pub fn run() {
                         ) {
                             Ok(()) => {
                                 log::info!("sync: engine booted (replay + watcher active)");
-                                if sync::migration::is_webdav(&bg_handle.state::<LocalDir>().0) {
-                                    if let Err(e) = commands::remote_sync::start(&bg_handle) {
+                                if commands::remote_sync::drive_mode(&bg_handle.state::<LocalDir>().0).is_some() {
+                                    if let Err(e) = commands::remote_sync::start(&bg_handle, false) {
                                         log::error!("sync: cloud-drive transfer did not start: {e}");
                                     }
                                 }
@@ -1178,6 +1191,9 @@ pub fn run() {
             commands::remote_sync::remote_sync_enable,
             commands::remote_sync::remote_sync_disable,
             commands::remote_sync::remote_sync_now,
+            commands::remote_sync::remote_sync_set_foreground,
+            commands::remote_sync::remote_sync_leave_icloud,
+            commands::remote_sync::remote_sync_add_icloud,
             commands::remote_sync::remote_sync_confirm_deletions,
             commands::remote_sync::remote_sync_take_over,
             commands::remote_sync::remote_sync_retry_failed,

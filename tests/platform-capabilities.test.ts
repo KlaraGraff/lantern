@@ -97,6 +97,17 @@ test("iCloud sync is the macOS ↔ iOS pair, and nothing else", () => {
   }
 });
 
+test("Apple devices offer both sync switches; Windows only the cloud drive", () => {
+  // maple 2026-12-04: one switch per channel, so an iPhone can sync with a
+  // Windows PC through the same cloud drive (docs/impls/sync-channel-switches.md).
+  assert.deepEqual(capabilitiesFor("macos").syncChannels, ["icloud", "webdav"]);
+  assert.deepEqual(capabilitiesFor("ios").syncChannels, ["icloud", "webdav"]);
+  assert.deepEqual(capabilitiesFor("windows").syncChannels, ["webdav"]);
+  for (const id of ["linux", "android", "unknown"] as PlatformId[]) {
+    assert.deepEqual(capabilitiesFor(id).syncChannels, [], `no sync switch on ${id}`);
+  }
+});
+
 test("Android switches on only what its shell has proven", () => {
   // Each one is switched on as the Android build proves it there, rather than
   // inherited from iOS. `isMobile` is identity, not a capability. The safe

@@ -1,5 +1,13 @@
-//! Cloud-drive (WebDAV) sync, for devices without iCloud: the account, the
-//! transfer runner and the settings commands.
+//! Cloud-drive (WebDAV) sync: the account, the transfer runner and the
+//! settings commands.
+//!
+//! The drive runs in one of two ways (`docs/impls/sync-channel-switches.md`):
+//! - **alone**: the device's sync folder is `<local>/cloud-sync` and the
+//!   drive is its only channel (Windows, Android, or an Apple device with
+//!   only the drive switch on);
+//! - **alongside iCloud** (an Apple device with both switches on): the
+//!   transfer runs on the iCloud folder and relays between the two
+//!   (`sync::remote::relay`). [`RemoteAccount::alongside_icloud`] says which.
 //!
 //! The engine is the iCloud one, unchanged. A cloud-drive device keeps its
 //! sync folder at `<local>/cloud-sync` ([`migration::webdav_data_dir`]) and a
@@ -28,9 +36,10 @@ use crate::error::{AppError, AppResult};
 use crate::secrets::Secrets;
 use crate::sync::device::DeviceIdentity;
 use crate::sync::migration;
+use crate::sync::remote::relay;
 use crate::sync::remote::runner::{self, RemoteStatus, RemoteSyncHandle, RunnerConfig};
 use crate::sync::remote::store::{Expect, RemoteError, RemoteStore};
-use crate::sync::remote::transfer::{PassReport, Transfer, TransferConfig};
+use crate::sync::remote::transfer::{PassReport, RelayConfig, Transfer, TransferConfig};
 use crate::sync::remote::webdav::{WebDavConfig, WebDavStore};
 use crate::sync::transfer;
 use crate::sync::writer::SyncWriter;
@@ -58,12 +67,56 @@ pub struct RemoteAccount {
     /// start does not upload the first replacement twice.
     #[serde(default)]
     pub move_overwrite_refused: bool,
+    /// The drive runs alongside iCloud on this device (both switches on).
+    #[serde(default)]
+    pub alongside_icloud: bool,
+}
+
+/// How the drive runs on this device, if it does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DriveMode {
+    Alone,
+    AlongsideIcloud,
+}
+
+/// The drive's mode from what is recorded: an account, and sync on in the
+/// matching folder.
+pub fn drive_mode(local_dir: &Path) -> Option<DriveMode> {
+    let account = read_account(local_dir)?;
+    if !migration::is_sync_enabled(local_dir) {
+        return None;
+    }
+    match (migration::is_webdav(local_dir), account.alongside_icloud) {
+        (true, false) => Some(DriveMode::Alone),
+        (false, true) => Some(DriveMode::AlongsideIcloud),
+        _ => None,
+    }
+}
+
+/// The folder the transfer carries: the cloud-drive folder, or the iCloud
+/// folder when relaying.
+fn transfer_dir(local_dir: &Path) -> Option<PathBuf> {
+    match drive_mode(local_dir)? {
+        DriveMode::Alone => Some(migration::webdav_data_dir(local_dir)),
+        DriveMode::AlongsideIcloud => migration::recorded_usable_sync_dir(local_dir),
+    }
 }
 
 /// The running transfer, when this device syncs through a cloud drive.
 #[derive(Default)]
 pub struct RemoteSyncState {
     handle: Mutex<Option<RemoteSyncHandle>>,
+    /// Held while a pass started on going to the back finishes (iOS).
+    background_task: Mutex<Option<HeldTask>>,
+    /// Numbers each background task, so that a timer ends only its own.
+    background_generation: std::sync::atomic::AtomicU64,
+}
+
+struct HeldTask {
+    task: crate::platform::background_task::BackgroundTask,
+    /// Finished passes that mean the pass it waits for has run.
+    needed: u64,
+    generation: u64,
 }
 
 impl RemoteSyncState {
@@ -142,11 +195,17 @@ async fn check_account(config: WebDavConfig) -> AppResult<()> {
 
 /// Start the transfer for the recorded account. Called after sign-in and at
 /// launch once the engine is up. Does nothing when no account or password is
-/// stored.
-pub fn start(app: &AppHandle) -> AppResult<()> {
+/// stored. `take_over`: the device just switched channel, so its own files
+/// on the drive are older copies to replace
+/// ([`Transfer::take_over_on_first_pass`]).
+pub fn start(app: &AppHandle, take_over: bool) -> AppResult<()> {
     let local_dir = app.state::<LocalDir>().0.clone();
     let device = app.state::<DeviceIdentity>().device_uuid.clone();
     let Some(account) = read_account(&local_dir) else {
+        return Ok(());
+    };
+    let (Some(mode), Some(data_dir)) = (drive_mode(&local_dir), transfer_dir(&local_dir)) else {
+        log::warn!("remote sync: account recorded but sync is not on for it; not starting");
         return Ok(());
     };
     let Some(password) = app.state::<Secrets>().get(PASSWORD_KEY)? else {
@@ -157,7 +216,7 @@ pub fn start(app: &AppHandle) -> AppResult<()> {
     let device_uuid = Uuid::parse_str(&device).map_err(|e| AppError::Other(e.to_string()))?;
     let config = TransferConfig {
         device_uuid,
-        data_dir: migration::webdav_data_dir(&local_dir),
+        data_dir,
         state_path: state_path(&local_dir),
         account: webdav_config(&account, "", &device).account_key(),
         // Desktop: every book comes down. On-demand books are package 10.
@@ -166,16 +225,30 @@ pub fn start(app: &AppHandle) -> AppResult<()> {
         // Wiring convention (package 12): this device's import snapshots
         // go up like its own files.
         also_owned: Some(transfer::imports_owned_by(&local_dir)),
+        relay: (mode == DriveMode::AlongsideIcloud).then(|| RelayConfig {
+            name: crate::sync::peers::device_name(),
+            platform: crate::sync::peers::current_platform().to_string(),
+        }),
     };
-    let transfer = Transfer::new(store, config);
+    let mut transfer = Transfer::new(store, config);
+    if take_over {
+        transfer.take_over_on_first_pass();
+    }
     let after_pass = {
         let app = app.clone();
-        Arc::new(move |report: &PassReport| after_pass(&app, report)) as runner::AfterPass
+        Arc::new(move |report: Option<&PassReport>| after_pass(&app, report)) as runner::AfterPass
+    };
+    let runner_config = RunnerConfig {
+        // A hidden desktop window keeps running: keep fetching other
+        // devices' changes, less often. A phone is suspended in the back.
+        background_poll: (!matches!(crate::sync::peers::current_platform(), "ios" | "android"))
+            .then_some(std::time::Duration::from_secs(5 * 60)),
+        ..RunnerConfig::default()
     };
     let handle = runner::spawn(
         tauri::async_runtime::handle().inner(),
         transfer,
-        RunnerConfig::default(),
+        runner_config,
         Some(after_pass),
     );
     let state = app.state::<RemoteSyncState>();
@@ -187,7 +260,7 @@ pub fn start(app: &AppHandle) -> AppResult<()> {
     app.state::<SyncWriter>().set_on_published(Some(Arc::new(move || {
         hook_app.state::<RemoteSyncState>().local_changed();
     })));
-    log::info!("remote sync: transfer started");
+    log::info!("remote sync: transfer started ({mode:?})");
     Ok(())
 }
 
@@ -199,13 +272,19 @@ fn stop(app: &AppHandle) {
     }
 }
 
-fn after_pass(app: &AppHandle, report: &PassReport) {
+fn after_pass(app: &AppHandle, report: Option<&PassReport>) {
+    let Some(report) = report else {
+        // A failed pass still ends a background task waiting for it.
+        let _ = app.emit(STATUS_EVENT, ());
+        end_background_task_if_done(app);
+        return;
+    };
     // Files removed from the drive: a local copy goes only once nothing in
     // the library uses it (the book's deletion has replayed here). Until then
     // it stays, as the transfer never deletes a local file.
-    if !report.removed_on_drive.is_empty() {
+    let data_dir = transfer_dir(&app.state::<LocalDir>().0);
+    if let (false, Some(data_dir)) = (report.removed_on_drive.is_empty(), data_dir) {
         let db = app.state::<Db>().inner().clone();
-        let data_dir = migration::webdav_data_dir(&app.state::<LocalDir>().0);
         let mut removed = Vec::new();
         for rel in &report.removed_on_drive {
             match blob_in_use(&db, rel) {
@@ -221,7 +300,21 @@ fn after_pass(app: &AppHandle, report: &PassReport) {
             app.state::<RemoteSyncState>().with(|h| h.forget_removed(removed));
         }
     }
+    // Relaying: files iCloud removed from its folder (a book removed on
+    // another Apple device) leave the drive too, once the library no longer
+    // uses them, through the deletion queue and its brake.
+    if !report.removed_here.is_empty() {
+        let db = app.state::<Db>().inner().clone();
+        let gone: Vec<String> = report
+            .removed_here
+            .iter()
+            .filter(|rel| matches!(blob_in_use(&db, rel), Ok(false)))
+            .cloned()
+            .collect();
+        queue_remote_deletes(app, gone);
+    }
     let _ = app.emit(STATUS_EVENT, ());
+    end_background_task_if_done(app);
 }
 
 /// Whether a book, its source or its cover still points at `rel`. Fonts are
@@ -251,7 +344,14 @@ fn blob_in_use(db: &Db, rel: &str) -> AppResult<bool> {
 /// remove them from the drive too (wiring convention: every kind of file
 /// goes through the deletion queue). Not on a cloud-drive device: nothing.
 pub fn queue_deleted_blobs<R: tauri::Runtime>(app: &AppHandle<R>, rels: Vec<String>) {
-    if !migration::is_webdav(&app.state::<LocalDir>().0) || rels.is_empty() {
+    if drive_mode(&app.state::<LocalDir>().0).is_none() {
+        return;
+    }
+    queue_remote_deletes(app, rels);
+}
+
+fn queue_remote_deletes<R: tauri::Runtime>(app: &AppHandle<R>, rels: Vec<String>) {
+    if rels.is_empty() {
         return;
     }
     let state = app.state::<RemoteSyncState>();
@@ -278,15 +378,19 @@ pub struct RemoteSyncView {
     pub username: Option<String>,
     /// The transfer is running in this session.
     pub running: bool,
+    /// The drive runs alongside iCloud (both switches on).
+    pub alongside_icloud: bool,
     pub status: Option<RemoteStatus>,
 }
 
 #[tauri::command]
 pub fn remote_sync_status(local: State<'_, LocalDir>, state: State<'_, RemoteSyncState>) -> RemoteSyncView {
-    let account = read_account(&local.0).filter(|_| migration::is_webdav(&local.0));
+    let mode = drive_mode(&local.0);
+    let account = read_account(&local.0).filter(|_| mode.is_some());
     let status = state.with(RemoteSyncHandle::status);
     RemoteSyncView {
-        signed_in: account.is_some() && migration::is_sync_enabled(&local.0),
+        signed_in: account.is_some(),
+        alongside_icloud: mode == Some(DriveMode::AlongsideIcloud),
         provider: account.as_ref().map(|a| a.provider.clone()),
         server_url: account.as_ref().map(|a| a.server_url.clone()),
         username: account.as_ref().map(|a| a.username.clone()),
@@ -309,11 +413,20 @@ pub async fn remote_sync_test(
         provider,
         username: username.trim().to_string(),
         move_overwrite_refused: false,
+        alongside_icloud: false,
     };
     check_account(webdav_config(&account, &password, &device.device_uuid)).await
 }
 
-/// Sign in and turn sync on through the drive.
+/// Sign in and turn the drive on.
+///
+/// `keep_icloud`: an Apple device that syncs through iCloud keeps it, and
+/// relays between iCloud and the drive (both switches on;
+/// `docs/impls/sync-channel-switches.md`). Nothing moves: the transfer runs
+/// on the iCloud folder. Otherwise sync must be off, and the drive becomes
+/// this device's only channel; with any sync already on it refuses with
+/// `SYNC_ALREADY_ON`. The account is checked first, so a wrong password
+/// changes nothing.
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn remote_sync_enable(
@@ -322,68 +435,203 @@ pub async fn remote_sync_enable(
     server_url: String,
     username: String,
     password: String,
+    keep_icloud: Option<bool>,
     local: State<'_, LocalDir>,
-    db: State<'_, Db>,
     device: State<'_, DeviceIdentity>,
-    secrets: State<'_, Secrets>,
-    sync_writer: State<'_, SyncWriter>,
     sync_state: State<'_, SyncState>,
 ) -> AppResult<()> {
-    if sync_state.engine_snapshot()?.is_some() || migration::is_sync_enabled(&local.0) {
-        return Err(AppError::Other("SYNC_ALREADY_ON".into()));
-    }
+    let alongside = enable_alongside_icloud(
+        migration::is_sync_enabled(&local.0),
+        migration::is_webdav(&local.0),
+        sync_state.engine_snapshot()?.is_some(),
+        keep_icloud.unwrap_or(false),
+    )?;
     let account = RemoteAccount {
         server_url: server_url_for(&provider, &server_url)?,
         provider,
         username: username.trim().to_string(),
         move_overwrite_refused: false,
+        alongside_icloud: alongside,
     };
     let config = webdav_config(&account, &password, &device.device_uuid);
     let account = RemoteAccount { move_overwrite_refused: config.move_overwrite_refused, ..account };
     check_account(config).await?;
 
-    // A record from an earlier account or session describes another state
-    // of the drive: start from none (wiring convention: before data_dir).
-    let _ = fs::remove_file(state_path(&local.0));
-    secrets.set(PASSWORD_KEY, &password)?;
-    write_account(&local.0, &account)?;
-    let local_dir = local.0.clone();
-    let enabled = {
-        let _transition = sync_writer.begin_transition()?;
-        let dir = migration::set_webdav_dir(&local_dir)?;
-        super::sync::enable_in_folder(
-            &app,
-            &local_dir,
-            &db,
-            &device,
-            &sync_writer,
-            &sync_state,
-            dir,
-            |_| Ok(()),
-        )
-    };
-    if let Err(e) = enabled {
-        let _ = secrets.delete(PASSWORD_KEY);
-        let _ = fs::remove_file(account_path(&local_dir));
-        return Err(e);
+    if alongside {
+        save_account(&app, &account, &password)?;
+        // This device's own files may be on the drive from an earlier stint
+        // there, or relayed there from iCloud by another device: its iCloud
+        // log is the one that counts now.
+        start(&app, true)?;
+    } else {
+        enable_drive_only(&app, &account, &password)?;
+        start(&app, false)?;
     }
-    start(&app)?;
     let _ = app.emit(STATUS_EVENT, ());
     Ok(())
 }
 
+/// Whether the drive goes on alongside iCloud, or alone, or is refused
+/// because sync already runs: only an iCloud device that asked to keep it
+/// adds the drive to a running sync.
+fn enable_alongside_icloud(sync_on: bool, on_webdav: bool, engine_running: bool, keep_icloud: bool) -> AppResult<bool> {
+    if sync_on && !on_webdav && keep_icloud {
+        return Ok(true);
+    }
+    if sync_on || engine_running {
+        return Err(AppError::Other("SYNC_ALREADY_ON".into()));
+    }
+    Ok(false)
+}
+
+/// Record the account and its password, with no transfer record (one from
+/// an earlier account or mode describes another state of the drive; wiring
+/// convention: before data_dir).
+fn save_account(app: &AppHandle, account: &RemoteAccount, password: &str) -> AppResult<()> {
+    let local_dir = app.state::<LocalDir>().0.clone();
+    let _ = fs::remove_file(state_path(&local_dir));
+    app.state::<Secrets>().set(PASSWORD_KEY, password)?;
+    write_account(&local_dir, account)
+}
+
+fn forget_account(app: &AppHandle) {
+    let local_dir = app.state::<LocalDir>().0.clone();
+    let _ = fs::remove_file(state_path(&local_dir));
+    let _ = app.state::<Secrets>().delete(PASSWORD_KEY);
+    let _ = fs::remove_file(account_path(&local_dir));
+}
+
+/// Save the account and turn sync on in the cloud-drive folder. On failure
+/// the account is forgotten again and sync stays off.
+fn enable_drive_only(app: &AppHandle, account: &RemoteAccount, password: &str) -> AppResult<()> {
+    let local_dir = app.state::<LocalDir>().0.clone();
+    let sync_writer = app.state::<SyncWriter>();
+    let enabled = (|| {
+        save_account(app, account, password)?;
+        let _transition = sync_writer.begin_transition()?;
+        let dir = migration::set_webdav_dir(&local_dir)?;
+        super::sync::enable_in_folder(
+            app,
+            &local_dir,
+            &app.state::<Db>(),
+            &app.state::<DeviceIdentity>(),
+            &sync_writer,
+            &app.state::<SyncState>(),
+            dir,
+            |_| Ok(()),
+        )
+        .map(|_| ())
+    })();
+    if enabled.is_err() {
+        forget_account(app);
+    }
+    enabled
+}
+
+/// Turn iCloud sync on, as its own switch does.
+fn icloud_on(app: &AppHandle) -> AppResult<()> {
+    super::sync::sync_enable(app.clone(), app.state(), app.state(), app.state(), app.state(), app.state())
+}
+
+/// The recorded account and password, for a channel switch that keeps the
+/// drive on.
+fn recorded_sign_in(app: &AppHandle) -> AppResult<(RemoteAccount, String)> {
+    let account = read_account(&app.state::<LocalDir>().0).ok_or_else(|| AppError::Other("REMOTE_NOT_RUNNING".into()))?;
+    let password = app
+        .state::<Secrets>()
+        .get(PASSWORD_KEY)?
+        .ok_or_else(|| AppError::Other("REMOTE_NOT_RUNNING".into()))?;
+    Ok((account, password))
+}
+
+/// The iCloud switch went off while both were on: this device moves to the
+/// drive alone. Its books come back from the iCloud folder (as when iCloud is
+/// turned off), a note in its iCloud manifest says where it went (a relay, if
+/// any, replaces the note with its drive manifest), and the drive takes over
+/// in the cloud-drive folder. If the drive does not come on, iCloud and the
+/// drive alongside it are turned back on.
+#[tauri::command]
+pub async fn remote_sync_leave_icloud(app: AppHandle) -> AppResult<()> {
+    let local_dir = app.state::<LocalDir>().0.clone();
+    if drive_mode(&local_dir) != Some(DriveMode::AlongsideIcloud) {
+        return Err(AppError::Other("REMOTE_NOT_ALONGSIDE".into()));
+    }
+    let (account, password) = recorded_sign_in(&app)?;
+    // Wiring convention: stop the runner before touching data_dir.
+    stop(&app);
+    let icloud_dir = migration::recorded_usable_sync_dir(&local_dir);
+    if let Some(dir) = &icloud_dir {
+        relay::remove_heartbeat(dir, &app.state::<DeviceIdentity>().device_uuid);
+    }
+    if let Err(e) = super::sync::disable_current(&app, Some(migration::METHOD_WEBDAV)).await {
+        // Still on iCloud: relay again.
+        let _ = start(&app, false);
+        return Err(e);
+    }
+    let alone = RemoteAccount { alongside_icloud: false, ..account.clone() };
+    if let Err(e) = enable_drive_only(&app, &alone, &password) {
+        match icloud_on(&app).and_then(|()| save_account(&app, &account, &password)) {
+            Ok(()) => {
+                let _ = start(&app, true);
+                log::warn!("remote sync: the drive did not take over; back on iCloud with the drive: {e}");
+            }
+            Err(back) => log::error!("remote sync: the drive did not take over ({e}), nor iCloud again ({back})"),
+        }
+        return Err(e);
+    }
+    start(&app, true)?;
+    let _ = app.emit(STATUS_EVENT, ());
+    let _ = app.emit("sync-status-changed", ());
+    Ok(())
+}
+
+/// The iCloud switch went on while the drive was on alone: this device joins
+/// iCloud and keeps the drive, relaying between them. Its books come back
+/// from the cloud-drive folder and go into the iCloud folder, as when sync is
+/// turned off and iCloud on. If iCloud does not come on, the drive alone is
+/// turned back on.
+#[tauri::command]
+pub async fn remote_sync_add_icloud(app: AppHandle) -> AppResult<()> {
+    let local_dir = app.state::<LocalDir>().0.clone();
+    if drive_mode(&local_dir) != Some(DriveMode::Alone) {
+        return Err(AppError::Other("REMOTE_NOT_ALONE".into()));
+    }
+    let (account, password) = recorded_sign_in(&app)?;
+    stop(&app);
+    if let Err(e) = super::sync::disable_current(&app, None).await {
+        let _ = start(&app, false);
+        return Err(e);
+    }
+    if let Err(e) = icloud_on(&app) {
+        let alone = RemoteAccount { alongside_icloud: false, ..account };
+        match enable_drive_only(&app, &alone, &password) {
+            Ok(()) => {
+                let _ = start(&app, true);
+                log::warn!("remote sync: iCloud did not turn on; back on the drive: {e}");
+            }
+            Err(back) => log::error!("remote sync: iCloud did not turn on ({e}), nor the drive again ({back})"),
+        }
+        return Err(e);
+    }
+    let alongside = RemoteAccount { alongside_icloud: true, ..account };
+    save_account(&app, &alongside, &password)?;
+    start(&app, true)?;
+    let _ = app.emit(STATUS_EVENT, ());
+    let _ = app.emit("sync-status-changed", ());
+    Ok(())
+}
+
 /// Sign out: stop the transfer, take this device off the drive's device
-/// list, copy the books back to the local library, and forget the account.
+/// list, and forget the account. Alone, sync turns off (books copied back to
+/// the local library); alongside iCloud, iCloud carries on as before.
 #[tauri::command]
 pub async fn remote_sync_disable(
     app: AppHandle,
     local: State<'_, LocalDir>,
-    db: State<'_, Db>,
     device: State<'_, DeviceIdentity>,
     secrets: State<'_, Secrets>,
-    sync_writer: State<'_, SyncWriter>,
-    sync_state: State<'_, SyncState>,
 ) -> AppResult<()> {
+    let mode = drive_mode(&local.0);
     // Wiring convention: stop the runner first, then drop the record, and
     // only then touch data_dir.
     stop(&app);
@@ -409,11 +657,48 @@ pub async fn remote_sync_disable(
         }
     }
     let _ = fs::remove_file(state_path(&local.0));
-    super::sync::sync_disable(app.clone(), local.clone(), db, device, sync_writer, sync_state).await?;
-    secrets.delete(PASSWORD_KEY)?;
-    let _ = fs::remove_file(account_path(&local.0));
+    if mode == Some(DriveMode::AlongsideIcloud) {
+        if let Some(dir) = migration::recorded_usable_sync_dir(&local.0) {
+            relay::remove_heartbeat(&dir, &device.device_uuid);
+        }
+    } else {
+        super::sync::disable_current(&app, None).await?;
+    }
+    forget_account(&app);
     let _ = app.emit(STATUS_EVENT, ());
     Ok(())
+}
+
+/// iCloud is being turned off by its own command while the drive runs
+/// alongside it: the drive goes off too (the settings screen moves to the
+/// drive with [`remote_sync_leave_icloud`] instead). First the transfer
+/// stops ([`pause_alongside`]); once iCloud is off the account is forgotten
+/// ([`finish_alongside`]), and if iCloud stays on it starts again
+/// ([`resume_alongside`]). Local only. Returns whether the drive ran
+/// alongside iCloud.
+pub(crate) fn pause_alongside(app: &AppHandle) -> bool {
+    let local_dir = app.state::<LocalDir>().0.clone();
+    if drive_mode(&local_dir) != Some(DriveMode::AlongsideIcloud) {
+        return false;
+    }
+    stop(app);
+    if let Some(dir) = migration::recorded_usable_sync_dir(&local_dir) {
+        relay::remove_heartbeat(&dir, &app.state::<DeviceIdentity>().device_uuid);
+    }
+    true
+}
+
+/// iCloud is off: the drive that ran alongside it is forgotten.
+pub(crate) fn finish_alongside(app: &AppHandle) {
+    forget_account(app);
+    let _ = app.emit(STATUS_EVENT, ());
+}
+
+/// iCloud could not be turned off: the drive alongside it carries on.
+pub(crate) fn resume_alongside(app: &AppHandle) {
+    if let Err(e) = start(app, false) {
+        log::warn!("remote sync: could not start again beside iCloud: {e}");
+    }
 }
 
 fn running<'a>(state: &'a State<'_, RemoteSyncState>) -> AppResult<std::sync::MutexGuard<'a, Option<RemoteSyncHandle>>> {
@@ -422,6 +707,76 @@ fn running<'a>(state: &'a State<'_, RemoteSyncState>) -> AppResult<std::sync::Mu
         return Err(AppError::Other("REMOTE_NOT_RUNNING".into()));
     }
     Ok(guard)
+}
+
+/// The app came to the front or went to the back (the page's
+/// `visibilitychange`). Going to the back runs a pass at once; on iOS it is
+/// held open with a background task until that pass reports, or for at most
+/// [`BACKGROUND_GRACE`], so the last edits leave the phone before it is
+/// suspended. Nothing to do when the drive is not in use.
+#[tauri::command]
+pub fn remote_sync_set_foreground(app: AppHandle, foreground: bool) {
+    let state = app.state::<RemoteSyncState>();
+    // The pass this asks for is the first to start after now: one already
+    // running may have missed the last edits.
+    let Some(started) = state.with(|h| h.status().passes_started) else {
+        return;
+    };
+    let previous = if foreground {
+        state.background_task.lock().unwrap_or_else(|e| e.into_inner()).take()
+    } else {
+        let task = crate::platform::background_task::begin("Lantern cloud-drive sync");
+        let generation = state
+            .background_generation
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1;
+        let previous = state
+            .background_task
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .replace(HeldTask { task, needed: started + 1, generation });
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(BACKGROUND_GRACE).await;
+            end_background_task(&app, generation);
+        });
+        previous
+    };
+    state.with(|h| h.set_foreground(foreground));
+    if let Some(held) = previous {
+        held.task.end();
+    }
+}
+
+/// How long a pass on going to the back may hold the app awake. iOS grants
+/// about 30 seconds; ending first keeps the app from being killed.
+const BACKGROUND_GRACE: std::time::Duration = std::time::Duration::from_secs(25);
+
+/// The grace period of background task `generation` ran out. A later task
+/// (the app came back and went to the back again) keeps its own time.
+fn end_background_task(app: &AppHandle, generation: u64) {
+    let state = app.state::<RemoteSyncState>();
+    let mut slot = state.background_task.lock().unwrap_or_else(|e| e.into_inner());
+    if slot.as_ref().is_some_and(|held| held.generation == generation) {
+        if let Some(held) = slot.take() {
+            held.task.end();
+        }
+    }
+}
+
+/// After a pass: end the background task once the pass it was waiting for
+/// (the first to start after going to the back) has finished.
+fn end_background_task_if_done(app: &AppHandle) {
+    let state = app.state::<RemoteSyncState>();
+    let Some(finished) = state.with(|h| h.status().passes) else {
+        return;
+    };
+    let mut slot = state.background_task.lock().unwrap_or_else(|e| e.into_inner());
+    if slot.as_ref().is_some_and(|held| finished >= held.needed) {
+        if let Some(held) = slot.take() {
+            held.task.end();
+        }
+    }
 }
 
 #[tauri::command]
@@ -519,6 +874,7 @@ mod tests {
             server_url: NUTSTORE_URL.into(),
             username: "reader@example.com".into(),
             move_overwrite_refused: true,
+            alongside_icloud: false,
         };
         write_account(local.path(), &account).unwrap();
         assert_eq!(read_account(local.path()), Some(account));
@@ -535,10 +891,53 @@ mod tests {
             server_url: "https://dav.example.com/".into(),
             username: "u".into(),
             move_overwrite_refused: true,
+            alongside_icloud: false,
         };
         let config = webdav_config(&account, "secret", "dev-123");
         assert_eq!(config.temp_tag, "dev-123");
         assert!(config.move_overwrite_refused);
+    }
+
+    #[test]
+    fn the_drive_mode_needs_an_account_and_sync_on_in_the_matching_folder() {
+        let local = TempDir::new().unwrap();
+        let account = |alongside_icloud| RemoteAccount {
+            provider: PROVIDER_NUTSTORE.into(),
+            server_url: NUTSTORE_URL.into(),
+            username: "u".into(),
+            move_overwrite_refused: false,
+            alongside_icloud,
+        };
+        assert_eq!(drive_mode(local.path()), None);
+        migration::set_webdav_dir(local.path()).unwrap();
+        migration::set_sync_enabled(local.path(), true).unwrap();
+        assert_eq!(drive_mode(local.path()), None, "no account");
+        write_account(local.path(), &account(false)).unwrap();
+        assert_eq!(drive_mode(local.path()), Some(DriveMode::Alone));
+        // An account saying "alongside iCloud" while the folder is the
+        // drive's is a half-done switch: not running either way.
+        write_account(local.path(), &account(true)).unwrap();
+        assert_eq!(drive_mode(local.path()), None);
+        let icloud = TempDir::new().unwrap();
+        migration::set_shared_dir(local.path(), icloud.path()).unwrap();
+        migration::set_sync_enabled(local.path(), true).unwrap();
+        assert_eq!(drive_mode(local.path()), Some(DriveMode::AlongsideIcloud));
+        migration::set_sync_enabled(local.path(), false).unwrap();
+        assert_eq!(drive_mode(local.path()), None, "sync off");
+    }
+
+    #[test]
+    fn only_an_icloud_device_that_asked_keeps_icloud_alongside() {
+        // Off: the drive goes on alone, whatever was asked.
+        assert!(!enable_alongside_icloud(false, false, false, false).unwrap());
+        assert!(!enable_alongside_icloud(false, false, false, true).unwrap());
+        // On iCloud: alongside only when asked; otherwise refused.
+        assert_eq!(enable_alongside_icloud(true, false, true, false).unwrap_err().to_string(), "SYNC_ALREADY_ON");
+        assert!(enable_alongside_icloud(true, false, true, true).unwrap());
+        // Already on the drive: refused either way.
+        assert_eq!(enable_alongside_icloud(true, true, true, true).unwrap_err().to_string(), "SYNC_ALREADY_ON");
+        // An engine still booting counts as on.
+        assert_eq!(enable_alongside_icloud(false, false, true, false).unwrap_err().to_string(), "SYNC_ALREADY_ON");
     }
 
     #[test]

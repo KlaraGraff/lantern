@@ -17,6 +17,8 @@ import { ToastStackProvider } from "./components/toast-stack";
 import { UpdaterProvider } from "./hooks/useUpdater";
 import { reconcileLanguage } from "./i18n";
 import { useAppZoom } from "./hooks/useAppZoom";
+import { useRemoteSyncLifecycle } from "./hooks/useRemoteSyncLifecycle";
+import { platform } from "./services/platform";
 import { useIsNarrow } from "./hooks/useIsNarrow";
 import { useOpenBook } from "./hooks/useOpenBook";
 import LargeTitleBar from "./components/LargeTitleBar";
@@ -125,6 +127,8 @@ function applyTheme(theme: string) {
 
 export default function App() {
   useAppZoom();
+  // Only the main window: one report per app, not one per open window.
+  useRemoteSyncLifecycle(isMainWindow && platform.syncChannels.includes("webdav"), platform.isIOS);
 
   useEffect(() => {
     // The main window starts hidden. Reveal it before any potentially slow

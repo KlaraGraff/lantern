@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
 import Segmented from "../ui/Segmented";
+import Toggle from "../ui/Toggle";
 import SettingsRow, { SettingsGroup, SettingsNotice } from "./SettingsRow";
 import { ROW_CONTROL_WIDTH } from "./types";
 import {
@@ -23,23 +24,39 @@ interface PeerInfo {
   app_version: string;
   last_seen: number;
   newer_than_this?: boolean;
+  /** Synced through the other channel and relayed here: removing it would not hold. */
+  relayed?: boolean;
 }
 
 interface SyncStatusLite {
   peers: PeerInfo[];
+  /** The channels sync runs through: iCloud, the drive, or both. */
+  channels?: ("icloud" | "webdav")[];
+}
+
+interface Props {
+  /**
+   * Show the cloud drive as a switch beside iCloud (macOS, iOS). Off on
+   * Windows, where the drive is the only channel and the block is the whole
+   * story (docs/impls/sync-channel-switches.md).
+   */
+  switchRow?: boolean;
 }
 
 /** Refresh while the pane is open, in case no pass event arrives (offline). */
 const REFRESH_MS = 30_000;
 
 /**
- * 网盘同步 (Windows; Android later): sign in to 坚果云 or another WebDAV
- * server, and see and act on what the transfer reports. The transfer's rules
+ * 网盘同步 (Windows, and beside iCloud on macOS and iOS; Android later): sign
+ * in to 坚果云 or another WebDAV server, and see and act on what the transfer
+ * reports. On an Apple device it is a switch: turning it on opens the sign-in
+ * rows, and signing in while iCloud is on keeps iCloud and relays between the
+ * two (docs/impls/sync-channel-switches.md). The transfer's rules
  * and what this screen owes them are in docs/impls/webdav-transport.md
  * ("Wiring conventions"): held deletions, own-file conflicts and files that
  * cannot sync are each shown with the one action that resolves them.
  */
-export default function CloudDriveSyncSettings() {
+export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
   const { t } = useTranslation();
   const [view, setView] = useState<RemoteSyncView | null>(null);
   const [peers, setPeers] = useState<PeerInfo[]>([]);
@@ -48,6 +65,9 @@ export default function CloudDriveSyncSettings() {
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<PeerInfo | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  /** The switch is on but this device has not signed in yet. */
+  const [formOpen, setFormOpen] = useState(false);
+  const [icloudOn, setIcloudOn] = useState(false);
 
   const [provider, setProvider] = useState<CloudProvider>("nutstore");
   const [serverUrl, setServerUrl] = useState("");
@@ -58,9 +78,10 @@ export default function CloudDriveSyncSettings() {
     try {
       const next = await invoke<RemoteSyncView>("remote_sync_status");
       setView(next);
-      if (next.signed_in) {
+      if (next.signed_in || switchRow) {
         const status = await invoke<SyncStatusLite>("sync_status");
-        setPeers(status.peers);
+        setPeers(next.signed_in ? status.peers : []);
+        setIcloudOn(status.channels?.includes("icloud") ?? false);
       } else {
         setPeers([]);
       }
@@ -68,15 +89,20 @@ export default function CloudDriveSyncSettings() {
     } catch (err) {
       setError(String(err));
     }
-  }, []);
+  }, [switchRow]);
 
   useEffect(() => {
     void refresh();
     const timer = window.setInterval(() => void refresh(), REFRESH_MS);
     const unlisten = listen("remote-sync-status", () => void refresh());
+    // iCloud turned on or off in the block above changes what signing in does.
+    const unlistenSync = listen("sync-status-changed", () => void refresh());
+    const unlistenTick = listen("sync-initial-tick-done", () => void refresh());
     return () => {
       window.clearInterval(timer);
       void unlisten.then((stop) => stop());
+      void unlistenSync.then((stop) => stop());
+      void unlistenTick.then((stop) => stop());
     };
   }, [refresh]);
 
@@ -93,10 +119,15 @@ export default function CloudDriveSyncSettings() {
     }
   };
 
+  // Signing in while iCloud is on keeps it: this device relays between the
+  // two.
+  const keepsIcloud = switchRow && icloudOn;
+
   const signIn = () =>
     run(async () => {
-      await invoke("remote_sync_enable", { provider, serverUrl, username, password });
+      await invoke("remote_sync_enable", { provider, serverUrl, username, password, keepIcloud: keepsIcloud });
       setPassword("");
+      setFormOpen(false);
     });
 
   const signOut = () => {
@@ -118,7 +149,36 @@ export default function CloudDriveSyncSettings() {
     </SettingsNotice>
   );
 
+  const switchOn = Boolean(view?.signed_in) || formOpen;
+  const onSwitch = (next: boolean) => {
+    if (next) {
+      setFormOpen(true);
+    } else if (view?.signed_in) {
+      setConfirmSignOut(true);
+    } else {
+      setFormOpen(false);
+      setError(null);
+    }
+  };
+  const switchBlock = switchRow && (
+    <SettingsGroup>
+      <SettingsRow
+        title={t("settings.cloudSync.switchTitle")}
+        hint={t("settings.cloudSync.switchHint")}
+        control={
+          <Toggle
+            label={t("settings.cloudSync.switchTitle")}
+            checked={switchOn}
+            onChange={onSwitch}
+            disabled={busy || !view}
+          />
+        }
+      />
+    </SettingsGroup>
+  );
+
   if (!view) {
+    if (switchRow) return switchBlock;
     return (
       <div className="flex items-center gap-2 py-3 text-body text-text-muted">
         <Loader2 size={16} className="animate-spin" />
@@ -128,11 +188,19 @@ export default function CloudDriveSyncSettings() {
   }
 
   if (!view.signed_in) {
+    if (switchRow && !formOpen) return switchBlock;
     const canSubmit =
       !busy && username.trim() !== "" && password !== "" && (provider === "nutstore" || serverUrl.trim() !== "");
     return (
+      <>
+      {switchBlock}
       <SettingsGroup footnote={t("settings.cloudSync.signedOutFootnote")}>
         {errorNotice}
+        {keepsIcloud && (
+          <SettingsNotice tone="neutral">
+            <p className="text-body">{t("settings.cloudSync.alongsideIcloud")}</p>
+          </SettingsNotice>
+        )}
         <SettingsRow
           title={t("settings.cloudSync.provider")}
           control={
@@ -198,6 +266,7 @@ export default function CloudDriveSyncSettings() {
           }
         />
       </SettingsGroup>
+      </>
     );
   }
 
@@ -208,6 +277,7 @@ export default function CloudDriveSyncSettings() {
 
   return (
     <>
+      {switchBlock}
       <SettingsGroup footnote={t("settings.cloudSync.signedInFootnote")}>
         {errorNotice}
         {notices.map((notice) => (
@@ -272,7 +342,9 @@ export default function CloudDriveSyncSettings() {
         />
       </SettingsGroup>
 
-      <SettingsGroup label={t("settings.cloudSync.otherDevices")}>
+      {/* Alongside iCloud the devices are listed once, in the iCloud block:
+          the drive's devices are relayed into that folder. */}
+      {!view.alongside_icloud && <SettingsGroup label={t("settings.cloudSync.otherDevices")}>
         {peers.length === 0 ? (
           <SettingsRow title={t("settings.cloudSync.noPeers")} />
         ) : (
@@ -307,7 +379,7 @@ export default function CloudDriveSyncSettings() {
                     : t("settings.cloudSync.lastSeen", { time: relative(peer.last_seen, now, t) })
                 }
                 control={
-                  <Button
+                  peer.relayed ? undefined : <Button
                     variant="icon"
                     size="sm"
                     disabled={busy || !view.running}
@@ -322,7 +394,7 @@ export default function CloudDriveSyncSettings() {
             ),
           )
         )}
-      </SettingsGroup>
+      </SettingsGroup>}
     </>
   );
 }
