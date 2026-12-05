@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
+import { presencePortal } from "../presence";
 import { useTranslation } from "react-i18next";
 import { MoreHorizontal } from "../icons.ts";
 import { useLongPress } from "../../hooks/useLongPress";
@@ -59,7 +59,7 @@ export function BookPageGroup({ bookId, title: carried, untitled, countLabel, ch
 /** 30×42, a book's proportions. The letter tile stands in until (or instead of) a cover. */
 function BookTile({ title, cover, outside }: { title: string; cover: string | null; outside: boolean }) {
   const [failed, setFailed] = useState<string | null>(null);
-  const frame = "h-[42px] w-[30px] shrink-0 overflow-hidden rounded-[3px] shadow-[0_1px_2px_rgb(0_0_0/0.18)]";
+  const frame = "h-[42px] w-[30px] shrink-0 overflow-hidden rounded-sm shadow-card";
   if (cover && failed !== cover) {
     return <img src={cover} alt="" aria-hidden="true" loading="lazy" decoding="async" onError={() => setFailed(cover)} className={`${frame} object-cover`} />;
   }
@@ -230,7 +230,7 @@ function RowMenu({ x, y, actions, focusFirst, onClose }: {
     items[next]?.focus();
   };
 
-  return createPortal(
+  return presencePortal(
     <div
       ref={menuRef}
       role="menu"
