@@ -792,6 +792,20 @@ fn recorded_sign_in(app: &AppHandle) -> AppResult<(RemoteAccount, String)> {
     Ok((account, password))
 }
 
+/// After a channel switch: the import snapshots this device published in the
+/// folder it left go into the one sync now runs in ([`transfer::carry_imports`]).
+/// Best effort: one that does not arrive is still in the database here, and
+/// in the old channel.
+fn carry_imports(local_dir: &Path, from: Option<&Path>) {
+    let (Some(from), Some(to)) = (from, migration::recorded_usable_sync_dir(local_dir)) else {
+        return;
+    };
+    let carried = transfer::carry_imports(local_dir, from, &to);
+    if carried > 0 {
+        log::info!("remote sync: carried {carried} imported export(s) into the new channel");
+    }
+}
+
 /// The iCloud switch went off while both were on: this device moves to the
 /// drive alone. Its books come back from the iCloud folder (as when iCloud is
 /// turned off), a note in its iCloud manifest says where it went (a relay, if
@@ -811,7 +825,7 @@ pub async fn remote_sync_leave_icloud(app: AppHandle) -> AppResult<()> {
     if let Some(dir) = &icloud_dir {
         relay::remove_heartbeat(dir, &app.state::<DeviceIdentity>().device_uuid);
     }
-    if let Err(e) = super::sync::disable_current(&app, Some(migration::METHOD_WEBDAV)).await {
+    if let Err(e) = super::sync::disable_current(&app, Some(migration::METHOD_WEBDAV), true).await {
         // Still on iCloud: relay again.
         let _ = start(&app, false);
         return Err(e);
@@ -827,6 +841,7 @@ pub async fn remote_sync_leave_icloud(app: AppHandle) -> AppResult<()> {
         }
         return Err(e);
     }
+    carry_imports(&local_dir, icloud_dir.as_deref());
     start(&app, true)?;
     let _ = app.emit(STATUS_EVENT, ());
     let _ = app.emit("sync-status-changed", ());
@@ -846,7 +861,8 @@ pub async fn remote_sync_add_icloud(app: AppHandle) -> AppResult<()> {
     }
     let (account, password) = recorded_sign_in(&app)?;
     stop(&app);
-    if let Err(e) = super::sync::disable_current(&app, None).await {
+    let drive_dir = migration::recorded_usable_sync_dir(&local_dir);
+    if let Err(e) = super::sync::disable_current(&app, None, true).await {
         let _ = start(&app, false);
         return Err(e);
     }
@@ -861,6 +877,7 @@ pub async fn remote_sync_add_icloud(app: AppHandle) -> AppResult<()> {
         }
         return Err(e);
     }
+    carry_imports(&local_dir, drive_dir.as_deref());
     let alongside = RemoteAccount { alongside_icloud: true, ..account };
     save_account(&app, &alongside, &password)?;
     start(&app, true)?;
@@ -890,13 +907,7 @@ pub async fn remote_sync_disable(
             if let Err(e) = store.delete(&manifest, Expect::Any).await {
                 log::warn!("remote sync: could not remove this device from the drive: {}", e.code());
             }
-            // The imports this device published go with it, as on iCloud
-            // (`sync_disable` removes the local copies): nobody else would
-            // ever clean them up.
-            for peer in transfer::owned_import_peers(&local.0) {
-                if crate::sync::validation::validate_peer_device(&peer).is_err() {
-                    continue;
-                }
+            for peer in imports_leaving_the_drive(mode, &local.0) {
                 let snapshot = format!("logs/{peer}.snapshot.json");
                 if let Err(e) = store.delete(&snapshot, Expect::Any).await {
                     log::warn!("remote sync: could not remove an imported export from the drive: {}", e.code());
@@ -910,11 +921,26 @@ pub async fn remote_sync_disable(
             relay::remove_heartbeat(&dir, &device.device_uuid);
         }
     } else {
-        super::sync::disable_current(&app, None).await?;
+        super::sync::disable_current(&app, None, false).await?;
     }
     forget_account(&app);
     let _ = app.emit(STATUS_EVENT, ());
     Ok(())
+}
+
+/// The import snapshots that leave the drive with this device at sign-out.
+/// Alone, all it published go with it, as on iCloud (`sync_disable` removes
+/// the local copies): nobody else would ever clean them up. Alongside
+/// iCloud none do: this device still syncs, and a device on the drive that
+/// has not read one yet would miss it for good (`sync::transfer`).
+fn imports_leaving_the_drive(mode: Option<DriveMode>, local_dir: &Path) -> Vec<String> {
+    if mode == Some(DriveMode::AlongsideIcloud) {
+        return Vec::new();
+    }
+    transfer::owned_import_peers(local_dir)
+        .into_iter()
+        .filter(|peer| crate::sync::validation::validate_peer_device(peer).is_ok())
+        .collect()
 }
 
 /// iCloud is being turned off by its own command while the drive runs
@@ -1106,6 +1132,28 @@ mod tests {
                 rusqlite::params![id, file_path, cover_path],
             )
             .unwrap();
+    }
+
+    #[test]
+    fn imports_leave_the_drive_only_with_the_last_channel() {
+        let local = TempDir::new().unwrap();
+        let peer = crate::sync::transfer::import_peer_id(
+            "aaaaaaaa-0000-4000-8000-00000000000a",
+            "bbbbbbbb-0000-4000-8000-00000000000b",
+        );
+        fs::write(
+            local.path().join("transfer-imports.json"),
+            serde_json::json!([{
+                "peer": peer, "source": "bbbbbbbb-0000-4000-8000-00000000000b",
+                "source_name": "PC", "snapshot_id": "01A", "imported_at": 1
+            }])
+            .to_string(),
+        )
+        .unwrap();
+        assert_eq!(crate::sync::transfer::owned_import_peers(local.path()), vec![peer.clone()]);
+        assert_eq!(imports_leaving_the_drive(Some(DriveMode::Alone), local.path()), vec![peer.clone()]);
+        assert_eq!(imports_leaving_the_drive(None, local.path()), vec![peer]);
+        assert!(imports_leaving_the_drive(Some(DriveMode::AlongsideIcloud), local.path()).is_empty());
     }
 
     #[test]

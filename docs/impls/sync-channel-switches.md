@@ -114,6 +114,13 @@ Rules (transfer.rs, "Relay")
     that just joined iCloud sends its new manifest up before iCloud brings it here). Home
     unknown (a manifest evicted or unreadable, none anywhere, or the two disagreeing) → the
     device's files are left alone that pass.
+  - An imported export (`sync::transfer`: a snapshot under an id derived from importer and
+    source, with no manifest) is at home where its importer is: the import writes
+    `imported_by` in the snapshot's header (`Snapshot::write_import_atomic`; header only,
+    older readers ignore it), and the relay reads it from the copy here, else from the
+    drive's, once per version of the file. No header (an older build) or an importer whose
+    home cannot be told → left alone. The relay's own imports are its own files
+    (`also_owned`).
   - iCloud home: up to the drive only, when the iCloud copy has got further. Never written
     into the iCloud folder, also when iCloud has not brought this device the owner's latest
     yet; it is carried once it has.
@@ -164,6 +171,21 @@ A standby device does this one pass too (own files only), so that the relay find
 iCloud and drive copies in step. Turning iCloud off with both on stops the relay first and
 forgets the drive account only once iCloud is off (on failure the relay starts again).
 
+Imports and the switches
+- Drive off with both on: the import snapshots this device published stay on the drive
+  (`imports_leaving_the_drive`); a drive device that has not read one yet would otherwise
+  miss it for good. Signing out of the drive alone removes them, as before.
+- Moving between channels (`remote_sync_leave_icloud`, `remote_sync_add_icloud`):
+  `disable_current(.., switching: true)` keeps the import records and files, and once the
+  new channel is on `transfer::carry_imports` copies each into the new folder (a newer
+  copy already there is kept). The old folder's copies stay for its devices that have not
+  read them. Turning sync off entirely removes the copies in the folder sync ran in; with
+  both on, turning off iCloud (which takes the drive with it) leaves the drive's copies
+  there (harmless, only space; not yet cleaned up).
+- A relay reads a whole import snapshot (up to 64 MB) for its header, once per version per
+  run, and downloads it first when only the drive has it. Imports made before the header
+  existed are never relayed until the same source is imported again.
+
 Known limits
 - An iPhone relays only while open; a Mac that is asleep relays when it wakes.
 - A relay downloads every book (as desktop drive devices do), also on an iPhone relay.
@@ -175,7 +197,8 @@ Tests: `sync::remote::relay` (election, heartbeats, progress) and `sync::remote:
 (an iCloud device and a drive device syncing through a relay end to end with the real
 engine; an iCloud device's files only go up and a drive device's only come down, the
 reviewer's two hazards (owner writing in iCloud, stale iCloud copy); a moved device is at
-home on the drive; a standby device takes over its own files once after joining; removed
+home on the drive; imports go the way their importer syncs, an unknown importer's are
+left alone; a standby device takes over its own files once after joining; removed
 books reported until queued; nothing deleted, nothing fetched back; placeholders; only one
 device relays; election handover and clock skew); `peers` (`via`); `drive_mode`; frontend
 notices.
