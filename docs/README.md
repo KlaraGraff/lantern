@@ -4,7 +4,7 @@ Docs come in three layers. Which layer a file is in decides whether you may act 
 
 | Layer | What it is | Where | Act on it? |
 | --- | --- | --- | --- |
-| **Current** | What the code does now, and the rules it follows | `AGENTS.md`, `CLAUDE.md`, `docs/arch/`, `docs/guide/`, and the READMEs beside code (`harness/README.md`, `scripts/perf/README.md`, `public/foliate-js/LANTERN.md`) | **Yes.** Checked by `npm run check:docs`: paths must exist, generated tables must match the code. If one is wrong, fix it in the same change. |
+| **Current** | What the code does now, and the rules it follows | `AGENTS.md`, `CLAUDE.md`, `docs/arch/`, `docs/design/` (the interface, motion and copy specs), `docs/guide/`, and the READMEs beside code (`harness/README.md`, `scripts/perf/README.md`, `public/foliate-js/LANTERN.md`) | **Yes.** Checked by `npm run check:docs`: paths must exist, generated tables must match the code. If one is wrong, fix it in the same change. |
 | **In progress** | Plans, specs and roadmaps for work not finished | `docs/impls/`, `docs/features/`, `docs/roadmap/` (each directory's README lists what is still open) | As a plan. Where it disagrees with the code, the code and the current docs win; say so in the plan. |
 | **History** | Shipped plans, audits, reviews, acceptance and test records | every `archive/` directory, `docs/reviews/`, `docs/audits/`, `docs/testing/` | **No.** Each archived file opens with 「历史记录，不要据此改代码」. Read it for why something was done; never change code because of it. |
 
