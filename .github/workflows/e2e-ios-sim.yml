@@ -24,6 +24,7 @@ on:
       - .github/workflows/e2e-ios-sim.yml
       - scripts/e2e-ios-*
       - src-tauri/gen/apple/**
+      - src-tauri/icons/AppIcon.icon/**
       - src-tauri/tauri.conf.json
 
 permissions:
@@ -86,8 +87,22 @@ jobs:
           grep -q 'UIAppearanceDark' <<<"$info" || { echo "e2e: no dark app icon in Assets.car"; exit 1; }
           grep -qi 'tint' <<<"$info" || { echo "e2e: no tinted app icon in Assets.car"; exit 1; }
           echo "e2e: dark and tinted app icons present"
+          # The layered icon (src-tauri/icons/AppIcon.icon) compiles to an icon
+          # stack; a build that only has the flat PNG set has none.
+          grep -q '"AssetType" : "IconImageStack"' <<<"$info" || { echo "e2e: the layered app icon is not in Assets.car"; exit 1; }
+          echo "e2e: layered app icon present"
       - name: Run the app on an iPhone Simulator
         run: scripts/e2e-ios-smoke.sh "$APP" "${{ steps.assets.outputs.dir }}/pride.epub" "$RUNNER_TEMP/e2e-ios"
+      # For a person to look at, not a check: the home screen with the icon the
+      # Simulator drew. The app's page may not be the one showing.
+      - name: Photograph the home screen
+        if: always()
+        continue-on-error: true
+        run: |
+          xcrun simctl terminate booted com.klaragraff.lantern 2>/dev/null || true
+          xcrun simctl io booted screenshot "$RUNNER_TEMP/home.png"
+          sips -Z 900 "$RUNNER_TEMP/home.png" --out "$RUNNER_TEMP/home-small.png" >/dev/null
+          echo "BEGIN-PNG ios-home.png"; base64 -b 120 -i "$RUNNER_TEMP/home-small.png"; echo "END-PNG ios-home.png"
       - name: Print the results into the log
         if: always()
         shell: bash

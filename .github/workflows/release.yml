@@ -361,6 +361,21 @@ jobs:
           prerelease: ${{ env.PRERELEASE }}
           args: --features ocr-pipeline
 
+  # The Android APKs: android-build.yml as-is (build, Kotlin tests, manifest
+  # check, then install and launch on an emulator), so a release APK has
+  # passed the same checks a pull request's does. A pushed tag signs with the
+  # release key; a rehearsal signs with a throwaway key but still opens the
+  # release keystore, so a broken secret fails here, before any tag.
+  # The APK is attached to the release by `release-notes` below, after the
+  # desktop jobs have created the draft; nothing here touches their signing.
+  build-android:
+    needs: prepare
+    uses: ./.github/workflows/android-build.yml
+    with:
+      release_key: ${{ github.event_name == 'push' }}
+      check_release_key: true
+    secrets: inherit
+
   # Both build jobs write release notes into the same release, so whichever
   # finishes last wins -- and the Windows job cannot know how macOS was
   # signed. That is how the v2.9.0 draft ended up claiming "signed with a
@@ -374,12 +389,37 @@ jobs:
   # needs notes that say so. If this job itself fails, the release keeps the
   # build-time body: less information, never a false claim.
   release-notes:
-    needs: [prepare, build-macos, build-windows]
+    needs: [prepare, build-macos, build-windows, build-android]
     if: always() && needs.prepare.result == 'success'
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
+
+      # Only an APK whose whole android-build.yml run passed (emulator launch
+      # included) is attached; anything less and the notes say the release
+      # has no Android installer. The file name is fixed: the Android update
+      # prompt links to it (platform/update/mod.rs → apk_url).
+      - uses: actions/download-artifact@v4
+        if: needs.build-android.result == 'success'
+        with:
+          pattern: lantern-android-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/apk
+      - name: Attach the Android APK
+        id: android
+        if: needs.build-android.result == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          name=$(node -e 'import("./scripts/release-assets.mjs").then(m => console.log(m.androidApkName(process.argv[1])))' "$VERSION")
+          cp "$RUNNER_TEMP/apk/lantern-arm64.apk" "$RUNNER_TEMP/$name"
+          gh release upload "$TAG" "$RUNNER_TEMP/$name" --clobber
+          echo "attached $name ($(du -h "$RUNNER_TEMP/$name" | cut -f1))"
 
       - name: Write the signing and completeness notes
         env:
@@ -388,12 +428,16 @@ jobs:
           MACOS_RESULT: ${{ needs.build-macos.result }}
           MACOS_SIGNED: ${{ needs.build-macos.outputs.signed }}
           WINDOWS_RESULT: ${{ needs.build-windows.result }}
+          # The APK counts as built only once it is on the release.
+          ANDROID_RESULT: ${{ steps.android.outcome == 'success' && 'success' || 'failure' }}
+          ANDROID_KEY: ${{ needs.build-android.outputs.key_kind || 'release' }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
           node scripts/release-notes.mjs body "$TAG" --version "$VERSION" \
             --macos-result "$MACOS_RESULT" --macos-signed "${MACOS_SIGNED:-false}" \
-            --windows-result "$WINDOWS_RESULT" > notes.md
+            --windows-result "$WINDOWS_RESULT" \
+            --android-result "$ANDROID_RESULT" --android-key "$ANDROID_KEY" > notes.md
           cat notes.md
           gh release edit "$TAG" --notes-file notes.md
 
@@ -421,7 +465,8 @@ jobs:
 
       # The asset list a release must carry, checked by name and size only
       # (never downloaded), and the display names GitHub shows in place of the
-      # file names: "macOS 安装包（Apple Silicon）", "Windows 安装包", and
+      # file names: "macOS 安装包（Apple Silicon）", "Windows 安装包",
+      # "Android 安装包", and
       # "自动更新用，无需下载" for the updater's files. File names never change.
       # A rehearsal deletes its draft here unless asked to keep it.
       - name: Check the assets and label them

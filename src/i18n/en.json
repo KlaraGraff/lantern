@@ -2952,6 +2952,7 @@
   "settings.general.hapticsHint": "A light tap from the phone when you press buttons and switches",
   "update.toast.available": "Lantern v{{version}} is available",
   "update.toast.update": "Update",
+  "update.toast.downloadInstaller": "Download",
   "update.toast.ready": "Lantern v{{version}} is downloaded and ready to install",
   "update.toast.restartNow": "Restart",
   "update.toast.installing": "Installing update…",

@@ -181,7 +181,9 @@ export default function AboutSettings() {
             {updateAction === "restart"
               ? t("update.toast.restartNow")
               : updateAction === "update"
-                ? t("update.toast.update")
+                ? platformCaps.hasInAppInstall
+                  ? t("update.toast.update")
+                  : t("update.toast.downloadInstaller")
                 : t("settings.about.checkForUpdatesButton")}
           </Button>
         </div>
