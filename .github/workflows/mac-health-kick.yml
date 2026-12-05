@@ -1,0 +1,43 @@
+# Starts the Mac's health probe (mac-health.yml) whenever CI starts, which is
+# whenever anything is pushed, so mac-route.yml finds a fresh result while
+# there is work to route. The probe's own 15-minute schedule is not enough:
+# GitHub runs schedules when it has room, and on 2026-12-05 it did not run
+# this one for hours, so every Mac job went to GitHub's queue with a healthy
+# Mac idle.
+#
+# Why a second workflow instead of a `workflow_run` trigger on the probe: the
+# Mac's guard (scripts/mac-runner/guard.sh) only lets pushes, pull requests
+# from this repository, schedules and hand-started runs onto the Mac, and
+# refuses `workflow_run`. This job runs on GitHub and starts the probe as a
+# hand-started run on main. `workflow_run` reads this file from main, so a
+# pull request cannot change what it does.
+name: Mac health kick
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [requested]
+
+permissions:
+  actions: write # to start mac-health.yml
+
+jobs:
+  kick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start the probe unless one ran in the last 10 minutes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          last=$(gh api "repos/$REPO/actions/workflows/mac-health.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0].created_at // empty')
+          if [ -n "$last" ]; then
+            age=$(($(date +%s) - $(date -d "$last" +%s)))
+            if [ "$age" -lt 600 ]; then
+              echo "The last probe started $((age / 60)) min ago; not starting another."
+              exit 0
+            fi
+          fi
+          gh api -X POST "repos/$REPO/actions/workflows/mac-health.yml/dispatches" -f ref=main
+          echo "Started the probe."
