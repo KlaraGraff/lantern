@@ -29,7 +29,7 @@ import { installAndroidShell } from "./services/android-shell";
 import { onShelfWorkspace, requestLibraryAction } from "./components/library-actions";
 import { useCoarsePointer } from "./hooks/useCoarsePointer";
 import { BOOK_TRANSITION_TARGET } from "./utils/book-transition";
-import { getAllSettings } from "./hooks/useSettings";
+import { getAllSettings, saveSettingsBulk } from "./hooks/useSettings";
 import { readingModeDefaultRows } from "./pages/reader/reading-mode-default";
 import {
   installCustomFontFaces,
@@ -152,7 +152,7 @@ export default function App() {
         if (readingModeRows) {
           whenIdle(() => {
             window.setTimeout(() => {
-              invoke("set_settings_bulk", { settings: readingModeRows }).catch(() => {});
+              saveSettingsBulk(readingModeRows).catch(() => {});
             }, 5000);
           });
         }

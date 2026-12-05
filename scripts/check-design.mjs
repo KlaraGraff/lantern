@@ -81,6 +81,7 @@ export const RULES = [
         const hits = [];
         for (const d of cssDeclarations(text)) {
           if (d.prop.startsWith("--")) continue; // a token's own definition
+          if (/^(?:-webkit-)?mask(?:-image)?$/.test(d.prop)) continue; // a mask reads only opacity: #000 there means "shown", not black
           for (const m of d.value.matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch)\(/g)) hits.push({ index: d.index, text: `${d.prop}: ${m[0]}` });
         }
         return hits;
@@ -113,9 +114,9 @@ export const RULES = [
     id: "shadow",
     title: "A shadow that is not one of the three",
     spec: "docs/design/ui.md#shadow",
-    fix: "Use shadow-card, shadow-popover or shadow-context, or the surface classes (.surface-menu, .surface-dialog, .surface-panel) that carry their own.",
+    fix: "Use shadow-card, shadow-popover or shadow-context, or the surface classes (.surface-menu, .surface-dialog, .surface-panel) that carry their own; a control floating alone over content borrows the toolbar's, shadow-[var(--toolbar-shadow)].",
     where: (f) => /\.tsx?$/.test(f),
-    pattern: new RegExp(`(?<![\\w-])${V}shadow(?:-(?:sm|md|lg|xl|2xl|inner)|-\\[[^\\]]+\\])?(?![\\w-])`, "g"),
+    pattern: new RegExp(`(?<![\\w-])${V}shadow(?:-(?:sm|md|lg|xl|2xl|inner)|-\\[(?!var\\(--toolbar-shadow\\)\\])[^\\]]+\\])?(?![\\w-])`, "g"),
   },
   {
     id: "spacing",

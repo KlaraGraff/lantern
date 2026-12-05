@@ -68,12 +68,12 @@ export default function LargeTitleBar() {
   return (
     <div
       aria-hidden="true"
-      className={`edge-fade-top fixed inset-x-0 top-0 z-40 flex h-[calc(var(--spacing-safe-top)+71px)] items-start justify-center px-16 pt-[calc(var(--spacing-safe-top)+10px)] transition-opacity duration-200 ease-out [--edge-fade-solid:calc(var(--spacing-safe-top)+22px)] ${
+      className={`edge-fade-top fixed inset-x-0 top-0 z-40 flex h-[calc(var(--spacing-safe-top)+71px)] items-start justify-center px-16 pt-[calc(var(--spacing-safe-top)+10px)] transition-opacity duration-[var(--motion-fast)] ease-[var(--ease-in-out-soft)] [--edge-fade-solid:calc(var(--spacing-safe-top)+22px)] ${
         shown ? "opacity-100" : "opacity-0"
       }`}
     >
       <span
-        className={`truncate text-subhead font-semibold text-text-primary transition-[opacity,transform] duration-200 ease-out ${
+        className={`truncate text-subhead font-semibold text-text-primary transition-[opacity,transform] duration-[var(--motion-fast)] ease-[var(--ease-in-out-soft)] ${
           title ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0"
         }`}
       >

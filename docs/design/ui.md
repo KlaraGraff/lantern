@@ -50,7 +50,8 @@ Ask before you invent. In order:
 
 Colours are the `@theme` tokens: `bg-…`, `text-…`, `border-…` with the names
 below. Tailwind's own palette (`bg-gray-100`, `text-white`, `bg-black/40`) and
-hand-written colours (`bg-[#…]`, `rgba(…)` in a style) are off the spec.
+hand-written colours (`bg-[#…]`, `rgba(…)` in a style) are off the spec. A
+mask's `#000` is not a colour (a mask reads only opacity) and is fine.
 
 - Light and dark are scopes. A variable that differs in the dark sheet is set in
   `.dark, .scheme-dark` and, at its light value, in `.scheme-light`
@@ -172,7 +173,9 @@ code that has not moved yet; new code names the kind (`rounded-item`,
 
 Three levels and nothing else. Floating surfaces (`.surface-menu`,
 `.surface-dialog`, `.surface-panel`, `.toolbar-group`) carry their own shadow;
-do not add one on top.
+do not add one on top. A control floating alone over content, like the phone's
+reading button on a book's page, borrows the toolbar's:
+`shadow-[var(--toolbar-shadow)]`.
 
 <!-- generated: tokens-shadow -->
 | Token | In a class | Value |
@@ -330,7 +333,7 @@ from the tokens and shared pieces), the book's typography inside the reader
 | `color-palette` | Tailwind's own colours instead of the 纸灯 tokens | Use a token: bg-bg-page/surface/muted/input, text-text-primary/body/secondary/muted, border-border, bg-overlay, text-on-accent, the danger/success/warning tokens. |
 | `color-literal` | A colour written by hand | Use a colour token, or add one to @theme (with its dark value in `.dark, .scheme-dark` and `.scheme-light`) after maple approves it. |
 | `radius` | A radius off the ladder (item 8 · field 10 · menu 14 · card 16 · panel 20 · dialog 24) | Use rounded-item / -field / -menu / -card / -panel / -dialog / -full (or rounded-sm for a 4px mark). Tailwind's rounded-md/lg/xl and pixel values are the old way. |
-| `shadow` | A shadow that is not one of the three | Use shadow-card, shadow-popover or shadow-context, or the surface classes (.surface-menu, .surface-dialog, .surface-panel) that carry their own. |
+| `shadow` | A shadow that is not one of the three | Use shadow-card, shadow-popover or shadow-context, or the surface classes (.surface-menu, .surface-dialog, .surface-panel) that carry their own; a control floating alone over content borrows the toolbar's, shadow-[var(--toolbar-shadow)]. |
 | `spacing` | Padding, margin or gap off the 4px grid | Use the Tailwind scale (p-1 = 4px, p-1.5 = 6px, p-2 = 8px, p-3 = 12px …); page and section gaps are p-page / gap-section. |
 | `motion-duration` | A duration written by hand | Use var(--motion-instant / exit / fast / base / travel) in CSS, duration-[var(--motion-fast)] in a class, motionDuration('fast') in JS. |
 | `motion-easing` | A curve written by hand | Use var(--ease-out-soft / in-out-soft / exit) or var(--spring-smooth / bouncy); in JS, motionEasing('spring-bouncy'). linear is fine for spinners, fades of a scrim and progress. |

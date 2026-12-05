@@ -22,6 +22,9 @@ test("colours: Tailwind's palette and hand-written colours are hits, tokens are 
   assert.deepEqual(rulesHit("src/x.tsx", `<div className="bg-gray-100 text-white" />`), ["color-palette"]);
   assert.deepEqual(rulesHit("src/x.tsx", `<div className="bg-[#fff]" />`), ["color-literal"]);
   assert.deepEqual(rulesHit("src/x.tsx", `<div className="bg-bg-surface text-text-primary border-border" />`), []);
+  // A mask reads only opacity, so its #000 is not a colour; the same value as a fill is.
+  assert.deepEqual(rulesHit("src/x.css", `.a { mask-image: linear-gradient(#000 45%, transparent); -webkit-mask-image: linear-gradient(#000, transparent); }`), []);
+  assert.deepEqual(rulesHit("src/x.css", `.a { background-image: linear-gradient(#000 45%, transparent); }`), ["color-literal"]);
 });
 
 test("radius, shadow, spacing: the ladder passes, the old steps and pixels do not", () => {
@@ -29,6 +32,8 @@ test("radius, shadow, spacing: the ladder passes, the old steps and pixels do no
   assert.deepEqual(rulesHit("src/x.tsx", `<div className="rounded-lg" />`), ["radius"]);
   assert.deepEqual(rulesHit("src/x.tsx", `<div className="rounded-[13px]" />`), ["radius"]);
   assert.deepEqual(rulesHit("src/x.tsx", `<div className="shadow-lg" />`), ["shadow"]);
+  assert.deepEqual(rulesHit("src/x.tsx", `<div className="shadow-[var(--toolbar-shadow)]" />`), []);
+  assert.deepEqual(rulesHit("src/x.tsx", `<div className="shadow-[var(--my-shadow)]" />`), ["shadow"]);
   assert.deepEqual(rulesHit("src/x.tsx", `<div className="p-[13px]" />`), ["spacing"]);
 });
 
