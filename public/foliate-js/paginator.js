@@ -1005,7 +1005,10 @@ export class Paginator extends HTMLElement {
             atEnd: this.viewSize - this.end <= 2,
             hasPrev: this.#adjacentIndex(-1) != null,
             hasNext: this.#adjacentIndex(1) != null,
-            threshold: source === 'touch' ? 96 : 320,
+            // `chapter-join="pause"`: the reader asked to stop at a chapter's
+            // end, so it takes a deliberate push, about three times as far.
+            threshold: (source === 'touch' ? 96 : 320)
+                * (this.getAttribute('chapter-join') === 'pause' ? 3 : 1),
             now: performance.now(),
         })
         if (dir > 0) this.next()

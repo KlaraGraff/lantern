@@ -1311,7 +1311,8 @@ html::view-transition-new(reader-page) {
 }
 
 /*
- * Page turns. Three styles, the same three with or without view transitions:
+ * Page turns. Five styles (with "book" and "vertical" below), the same with
+ * or without view transitions:
  *
  *   slide  both pages move together, 340ms on the smooth spring
  *   fade   a 200ms crossfade, old out and new in at once
@@ -1400,6 +1401,135 @@ html[data-reader-page-animation="cover"][data-reader-page-direction="next"]::vie
 html[data-reader-page-animation="cover"][data-reader-page-direction="previous"]::view-transition-new(reader-page) {
   animation: reader-page-cover-previous var(--page-turn) var(--spring-smooth) both;
   box-shadow: 12px 0 24px rgb(0 0 0 / 0.14);
+}
+
+/* book: the page swings around the spine like a leaf of paper — out to the
+ * left on "next", back in from the left on "previous" — over the page that
+ * stays put, which shades as it is covered. Longer than a slide: a leaf has
+ * further to travel. vertical: the slide, on the other axis. */
+:root {
+  --page-turn-book: 560ms;
+}
+
+html[data-reader-page-animation="book"]::view-transition-image-pair(reader-page) {
+  perspective: 2200px;
+}
+
+html[data-reader-page-animation="book"][data-reader-page-direction="next"]::view-transition-old(reader-page) {
+  z-index: 1;
+  transform-origin: left center;
+  backface-visibility: hidden;
+  animation: reader-page-book-leave var(--page-turn-book) var(--ease-in-out-soft) both;
+}
+
+html[data-reader-page-animation="book"][data-reader-page-direction="next"]::view-transition-new(reader-page) {
+  animation: reader-page-book-uncover var(--page-turn-book) linear both;
+}
+
+html[data-reader-page-animation="book"][data-reader-page-direction="previous"]::view-transition-new(reader-page) {
+  z-index: 1;
+  transform-origin: left center;
+  backface-visibility: hidden;
+  animation: reader-page-book-return var(--page-turn-book) var(--ease-in-out-soft) both;
+}
+
+html[data-reader-page-animation="book"][data-reader-page-direction="previous"]::view-transition-old(reader-page) {
+  animation: reader-page-book-cover var(--page-turn-book) linear both;
+}
+
+html[data-reader-page-animation="vertical"][data-reader-page-direction="next"]::view-transition-old(reader-page) {
+  animation: reader-page-vertical-out-next var(--page-turn) var(--spring-smooth) both;
+}
+
+html[data-reader-page-animation="vertical"][data-reader-page-direction="next"]::view-transition-new(reader-page) {
+  animation: reader-page-vertical-in-next var(--page-turn) var(--spring-smooth) both;
+}
+
+html[data-reader-page-animation="vertical"][data-reader-page-direction="previous"]::view-transition-old(reader-page) {
+  animation: reader-page-vertical-out-previous var(--page-turn) var(--spring-smooth) both;
+}
+
+html[data-reader-page-animation="vertical"][data-reader-page-direction="previous"]::view-transition-new(reader-page) {
+  animation: reader-page-vertical-in-previous var(--page-turn) var(--spring-smooth) both;
+}
+
+/* Fallbacks without view transitions (older WebKit), timed from
+ * `page-turn-transition.ts`: the leaf swings away (or back) on the viewport
+ * itself; vertical runs the slide's two halves on the other axis. */
+.reader-page-book-out-next {
+  transform-origin: left center;
+  animation: reader-page-book-leave-half calc(var(--page-turn-book) / 2) var(--ease-exit) both;
+}
+
+.reader-page-book-in-previous {
+  transform-origin: left center;
+  animation: reader-page-book-return-half calc(var(--page-turn-book) / 2) var(--spring-smooth) both;
+}
+
+.reader-page-vertical-out-next {
+  animation: reader-page-vertical-out-next calc(var(--page-turn) / 3) var(--ease-exit) both;
+}
+
+.reader-page-vertical-out-previous {
+  animation: reader-page-vertical-out-previous calc(var(--page-turn) / 3) var(--ease-exit) both;
+}
+
+.reader-page-vertical-in-next {
+  animation: reader-page-vertical-in-next calc(var(--page-turn) * 2 / 3) var(--spring-smooth) both;
+}
+
+.reader-page-vertical-in-previous {
+  animation: reader-page-vertical-in-previous calc(var(--page-turn) * 2 / 3) var(--spring-smooth) both;
+}
+
+@keyframes reader-page-book-leave {
+  from { transform: rotateY(0); }
+  to { transform: rotateY(-180deg); }
+}
+
+@keyframes reader-page-book-return {
+  from { transform: rotateY(-180deg); }
+  to { transform: rotateY(0); }
+}
+
+@keyframes reader-page-book-uncover {
+  from { filter: brightness(0.9); }
+  to { filter: brightness(1); }
+}
+
+@keyframes reader-page-book-cover {
+  from { filter: brightness(1); }
+  to { filter: brightness(0.9); }
+}
+
+@keyframes reader-page-book-leave-half {
+  from { transform: perspective(2200px) rotateY(0); }
+  to { transform: perspective(2200px) rotateY(-90deg); }
+}
+
+@keyframes reader-page-book-return-half {
+  from { transform: perspective(2200px) rotateY(-90deg); }
+  to { transform: perspective(2200px) rotateY(0); }
+}
+
+@keyframes reader-page-vertical-out-next {
+  from { transform: translateY(0); }
+  to { transform: translateY(-100%); }
+}
+
+@keyframes reader-page-vertical-out-previous {
+  from { transform: translateY(0); }
+  to { transform: translateY(100%); }
+}
+
+@keyframes reader-page-vertical-in-next {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes reader-page-vertical-in-previous {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(0); }
 }
 
 @keyframes reader-page-fade-out {

@@ -54,7 +54,10 @@ import {
   type PageTurnAnimation,
   type ParagraphSpacing,
   type ReadingMode,
+  type ScrollChapterJoin,
 } from "../ReaderSettings";
+import { PAGE_TURN_ANIMATIONS } from "../../pages/reader/useReaderSettingsSync";
+import { pageTurnAnimationOptions, scrollChapterJoinOptions } from "../reading-mode-options";
 import { DEFAULT_NEXT_PAGE_BINDING, DEFAULT_PREVIOUS_PAGE_BINDING } from "../reader-bindings";
 import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import PassiveVocabSettings from "./PassiveVocabSettings";
@@ -245,6 +248,7 @@ export default function ReadingSettings({
   const [readingMode, setReadingMode] = useState<ReadingMode>(() => createDefaultReaderSettings().readingMode);
   const [pageLayout, setPageLayout] = useState<"1" | "2">("2");
   const [pageTurnAnimation, setPageTurnAnimation] = useState<PageTurnAnimation>("slide");
+  const [scrollChapterJoin, setScrollChapterJoin] = useState<ScrollChapterJoin>("continuous");
   const [oneHandMode, setOneHandMode] = useState(false);
   const [edgePeek, setEdgePeek] = useState(true);
   const [showChapterProgress, setShowChapterProgress] = useState(true);
@@ -347,13 +351,11 @@ export default function ReadingSettings({
           if (values.page_columns === "1" || values.page_columns === "2") {
             setPageLayout(values.page_columns);
           }
-          if (
-            values.page_turn_animation === "none"
-            || values.page_turn_animation === "slide"
-            || values.page_turn_animation === "fade"
-            || values.page_turn_animation === "cover"
-          ) {
-            setPageTurnAnimation(values.page_turn_animation);
+          if ((PAGE_TURN_ANIMATIONS as readonly string[]).includes(values.page_turn_animation)) {
+            setPageTurnAnimation(values.page_turn_animation as PageTurnAnimation);
+          }
+          if (values.scroll_chapter_join === "continuous" || values.scroll_chapter_join === "pause") {
+            setScrollChapterJoin(values.scroll_chapter_join);
           }
           if (values.one_hand_mode !== undefined) {
             setOneHandMode(values.one_hand_mode === "true");
@@ -620,26 +622,39 @@ export default function ReadingSettings({
               />
             )}
           />
-          <Row
-            title={t("settings.layout.pageTurnAnimation")}
-            control={(
-              <Select
-                className={ROW_CONTROL_WIDTH}
-                value={pageTurnAnimation}
-                onChange={(value) => {
-                  const next = value as PageTurnAnimation;
-                  setPageTurnAnimation(next);
-                  void persist({ page_turn_animation: next }, { toast: true });
-                }}
-                options={[
-                  { value: "slide", label: t("readerSettings.animationSlide") },
-                  { value: "fade", label: t("readerSettings.animationFade") },
-                  { value: "cover", label: t("readerSettings.animationCover") },
-                  { value: "none", label: t("readerSettings.animationNone") },
-                ]}
-              />
-            )}
-          />
+          {readingMode === "paginated" ? (
+            <Row
+              title={t("settings.layout.pageTurnAnimation")}
+              control={(
+                <Select
+                  className={ROW_CONTROL_WIDTH}
+                  value={pageTurnAnimation}
+                  onChange={(value) => {
+                    const next = value as PageTurnAnimation;
+                    setPageTurnAnimation(next);
+                    void persist({ page_turn_animation: next }, { toast: true });
+                  }}
+                  options={pageTurnAnimationOptions(t)}
+                />
+              )}
+            />
+          ) : (
+            <Row
+              title={t("readerSettings.chapterJoin")}
+              control={(
+                <Select
+                  className={ROW_CONTROL_WIDTH}
+                  value={scrollChapterJoin}
+                  onChange={(value) => {
+                    const next = value as ScrollChapterJoin;
+                    setScrollChapterJoin(next);
+                    void persist({ scroll_chapter_join: next }, { toast: true });
+                  }}
+                  options={scrollChapterJoinOptions(t)}
+                />
+              )}
+            />
+          )}
           {/* One-handed mode — phone tap zones only, so the row shows where the
               binding rows below hide: under a coarse pointer. A mouse reader has
               no tap zones to redirect. */}

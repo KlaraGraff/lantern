@@ -343,6 +343,20 @@ export function detectPlatform(): PlatformId {
   return "unknown";
 }
 
+/**
+ * A phone, as opposed to a tablet or a computer. The platform id cannot say:
+ * iOS and Android both run on tablets too. The user agent can, on both: an
+ * iPhone's web view says "iPhone" where an iPad's says "iPad" or passes for a
+ * Mac, and Android phones say "Mobile" where Android tablets do not.
+ */
+export function isPhoneUserAgent(userAgent: string): boolean {
+  return /iPhone|iPod/.test(userAgent) || /Android.*Mobile/.test(userAgent);
+}
+
+export function isPhoneFormFactor(): boolean {
+  return typeof navigator !== "undefined" && isPhoneUserAgent(navigator.userAgent);
+}
+
 /** Exported for tests; prefer the frozen `platform` singleton below. */
 export function capabilitiesFor(id: PlatformId): PlatformCapabilities {
   return Object.freeze({

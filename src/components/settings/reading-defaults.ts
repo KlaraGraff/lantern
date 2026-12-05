@@ -43,6 +43,7 @@ export const READING_DEFAULT_SETTING_KEYS = [
   "reading_mode",
   "page_columns",
   "page_turn_animation",
+  "scroll_chapter_join",
   "one_hand_mode",
   "reader_edge_peek",
   "show_chapter_progress",
@@ -84,6 +85,7 @@ export function buildReadingDefaultSettings(
     reading_mode: defaults.readingMode,
     page_columns: String(defaults.pageColumns),
     page_turn_animation: defaults.pageTurnAnimation,
+    scroll_chapter_join: defaults.scrollChapterJoin,
     // App-level like the three at the bottom: not per-book reader state, so no
     // `createDefaultReaderSettings()` field. Off is the shipped arrangement —
     // the outer thirds page in opposite directions.
