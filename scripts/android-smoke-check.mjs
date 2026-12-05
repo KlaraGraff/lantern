@@ -244,7 +244,9 @@ async function run() {
   check("the shelf shows the book", shown);
   screenshot("smoke-1-shelf");
 
-  // 2. Open it.
+  // 2. Open it. A phone now reads in continuous scroll by default (#291);
+  // this run checks page turns by touch, so it asks for pages first.
+  await page(() => window.__smoke.invoke("set_setting", { key: "reading_mode", value: "paginated" }));
   await page((id) => window.__smoke.navigate(`/reader/${id}`), pride.id);
   await waitFor(() => page(() => window.__smoke.pageText().length > 200 && window.__smoke.where()), "the chapter text", 90_000);
   await sleep(2500);
