@@ -76,9 +76,8 @@ test("no other key sends", () => {
   }
 });
 
-test("the hint changes by input type and desktop platform", () => {
-  assert.equal(chatSendHintKey(false, "macos"), "ai.sendHintMac");
-  assert.equal(chatSendHintKey(false, "windows"), "ai.sendHint");
-  assert.equal(chatSendHintKey(false, "linux"), "ai.sendHint");
-  assert.equal(chatSendHintKey(true, "ios"), "ai.sendHintTouch");
+test("the desktop hint changes by platform", () => {
+  assert.equal(chatSendHintKey("macos"), "ai.sendHintMac");
+  assert.equal(chatSendHintKey("windows"), "ai.sendHint");
+  assert.equal(chatSendHintKey("linux"), "ai.sendHint");
 });

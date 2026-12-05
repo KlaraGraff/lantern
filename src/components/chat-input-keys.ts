@@ -36,10 +36,10 @@ export function isSendKey(
   return !event.shiftKey;
 }
 
-export function chatSendHintKey(
-  coarsePointer: boolean,
-  platformId: PlatformId,
-): "ai.sendHint" | "ai.sendHintMac" | "ai.sendHintTouch" {
-  if (coarsePointer) return "ai.sendHintTouch";
+/**
+ * The send-key hint, shown only with a mouse and real keys (at the foot of the
+ * composer's "+" menu). Under a finger the arrow beside the box says it all.
+ */
+export function chatSendHintKey(platformId: PlatformId): "ai.sendHint" | "ai.sendHintMac" {
   return platformId === "macos" ? "ai.sendHintMac" : "ai.sendHint";
 }

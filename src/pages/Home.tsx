@@ -13,7 +13,6 @@ import {
   Plus,
   Upload,
   BookOpen,
-  Loader,
   AlertCircle,
   X,
   RefreshCw,
@@ -43,6 +42,7 @@ import { useCollections } from "../hooks/useCollections";
 import { useIsNarrow } from "../hooks/useIsNarrow";
 import { platform } from "../services/platform";
 import { TOP_INSET } from "../utils/top-inset";
+import Spinner from "../components/ui/Spinner";
 
 // The shelf is the first paint. The other library tabs (and the markdown
 // renderer the Q&A list pulls in) load when the reader first switches to one.
@@ -808,7 +808,7 @@ export default function Home() {
           whole window. On a desktop they share the bottom-right stack; a
           phone shows them at the top, clear of the tab bar. */}
       <Presence>{importing && (
-        <Toast icon={<Loader size={14} className="shrink-0 animate-spin text-accent-text" />}>
+        <Toast icon={<Spinner size="md" className="text-accent-text" />}>
           <span className="flex flex-col">
             <span className="text-text-primary">{t("home.importing")}</span>
             {importSlow && <span className="whitespace-normal text-caption text-text-muted">{t("home.importingSlow")}</span>}
@@ -817,7 +817,7 @@ export default function Home() {
       )}</Presence>
 
       <Presence>{syncProgress && (
-        <Toast icon={<RefreshCw size={14} className="shrink-0 animate-spin text-accent-text" />}>
+        <Toast icon={<Spinner size="md" className="text-accent-text" fallback={<RefreshCw size={14} className="shrink-0 text-accent-text" />} />}>
           {syncProgress.total > 0
             ? t("shelf.syncingCount", { applied: syncProgress.applied, total: syncProgress.total })
             : t("shelf.syncing")}

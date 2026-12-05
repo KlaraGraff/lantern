@@ -1141,6 +1141,18 @@
     box-shadow: 0 0 0 1px var(--field-ring-focus), 0 0 0 4px var(--field-halo-focus);
   }
 
+  /* The discussion composer's floating capsule (`composer/ChatComposer`):
+     paper with a hairline rim and a soft lift, never a boxed field. */
+  .composer-capsule {
+    border-radius: var(--radius-dialog);
+    background-color: var(--color-bg-surface);
+    box-shadow: 0 0 0 0.5px var(--glass-rim), var(--glass-shadow);
+    transition: box-shadow var(--motion-fast) var(--ease-in-out-soft);
+  }
+  .composer-capsule:focus-within {
+    box-shadow: 0 0 0 1px var(--color-border), var(--glass-shadow);
+  }
+
   /* The send control of a chat composer. It belongs to the field it sits in:
      no fill of its own, just an arrow that is faint while there is nothing to
      send and turns to ink when there is. */
@@ -1153,7 +1165,7 @@
     border-radius: 9999px;
     color: var(--color-text-primary);
     cursor: pointer;
-    transition: color var(--motion-fast, 120ms) ease, background-color var(--motion-fast, 120ms) ease;
+    transition: color var(--motion-fast) var(--ease-in-out-soft), background-color var(--motion-fast) var(--ease-in-out-soft);
   }
   .composer-send:hover:not(:disabled) {
     background-color: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
@@ -2135,28 +2147,6 @@ html[data-reader-page-animation="vertical"][data-reader-page-direction="previous
     :where(button, [role="button"], [data-pressable]):active {
       scale: none;
     }
-  }
-}
-
-/*
- * The word-frequency pass reports completion, not progress, so the bar it
- * fills has no fraction to show. It sweeps instead — honest about the fact
- * that something is running and honest about not knowing how far along.
- */
-.difficulty-scan {
-  animation: difficulty-scan 1.4s ease-in-out infinite;
-}
-
-@keyframes difficulty-scan {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(300%); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .difficulty-scan {
-    animation: none;
-    width: 100%;
-    opacity: 0.5;
   }
 }
 

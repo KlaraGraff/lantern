@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import {
   ArrowRightFromLine,
   BookOpen,
-  Loader2,
   MessageSquare,
   Search,
   Trash2,
@@ -25,6 +24,7 @@ import { TOP_INSET } from "../../utils/top-inset";
 import { useIsNarrow } from "../../hooks/useIsNarrow";
 import PageHeader from "../PageHeader";
 import { platform } from "../../services/platform";
+import Spinner from "../ui/Spinner";
 
 // A chat thread is opened by explicit click, never on first paint of this
 // tab — so the markdown renderer it pulls in for message bubbles waits
@@ -255,7 +255,7 @@ export default function QaContent() {
             {hasMore && (
               <div className="flex justify-center py-5">
                 <button type="button" disabled={loadingMore} onClick={() => loadMore(search, bookId).catch(() => {})} className="flex h-9 items-center gap-2 rounded-full border border-border px-3.5 text-caption text-text-muted hover:bg-bg-input disabled:opacity-50">
-                  {loadingMore && <Loader2 size={14} className="animate-spin" />}
+                  {loadingMore && <Spinner size="md" />}
                   {t("annotations.loadMore")}
                 </button>
               </div>
