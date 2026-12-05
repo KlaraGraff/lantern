@@ -214,10 +214,10 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
 
       {/* The same floating capsule as the reader's panel, without the "+":
         * there is no reading position here for "Answer from" to refer to.
-        * The bottom padding carries the home-indicator inset: this view fills
-        * the screen on a phone. */}
+        * On a phone the bottom padding clears the floating tab bar (or, without
+        * one, the home indicator), so the capsule is never under either. */}
       <ChatComposer
-        className="px-6 pb-[calc(var(--spacing-safe-bottom)+1rem)] [--edge-color:var(--color-bg-muted)]"
+        className="px-6 pb-[calc(max(var(--spacing-safe-bottom),var(--tabbar-clearance,0px))+1rem)] [--edge-color:var(--color-bg-muted)]"
         value={input}
         onChange={setInput}
         onKeyDown={handleKeyDown}

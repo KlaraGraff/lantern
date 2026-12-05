@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowUp, Plus, Square } from "../icons.ts";
 import { Presence } from "../presence";
+import GlassCircleButton from "../ui/GlassCircleButton";
 
 /** The composer's most lines before it scrolls instead of growing. */
 const MAX_LINES = 6;
@@ -53,6 +54,9 @@ export default function ChatComposer({
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
+    // Empty, it stays one line: a long placeholder wraps in a narrow panel,
+    // and the box should not grow for words nobody typed.
+    if (!value) return;
     el.style.height = `${Math.min(el.scrollHeight, LINE_PX * MAX_LINES + 20)}px`;
   }, [value, ref]);
 
@@ -68,17 +72,14 @@ export default function ChatComposer({
       }}
     >
       {jumpToLatest && (
-        <div className="pointer-events-none absolute inset-x-0 top-[-22px] z-10 flex justify-center">
+        <div className="pointer-events-none absolute inset-x-0 top-[-26px] z-10 flex justify-center">
           <Presence>{jumpToLatest.visible && (
-            <button
-              type="button"
+            <GlassCircleButton
               onClick={jumpToLatest.onJump}
-              aria-label={t("ai.jumpToLatest")}
-              title={t("ai.jumpToLatest")}
-              className="motion-pop composer-capsule pointer-events-auto flex size-10 cursor-pointer items-center justify-center rounded-full text-text-primary"
-            >
-              <ArrowDown size={18} strokeWidth={1.9} aria-hidden="true" />
-            </button>
+              label={t("ai.jumpToLatest")}
+              icon={<ArrowDown size={20} strokeWidth={1.9} aria-hidden="true" />}
+              className="motion-pop pointer-events-auto"
+            />
           )}</Presence>
         </div>
       )}
@@ -106,7 +107,7 @@ export default function ChatComposer({
           autoCorrect="off"
           autoCapitalize="off"
           rows={1}
-          className={`min-h-10 min-w-0 flex-1 resize-none bg-transparent py-[9px] text-callout leading-[22px] text-text-primary outline-none placeholder:font-serif placeholder:text-text-placeholder ${menu ? "" : "pl-3"}`}
+          className={`min-h-10 min-w-0 flex-1 resize-none bg-transparent py-[9px] text-callout leading-[22px] text-text-primary outline-none placeholder:truncate placeholder:font-serif placeholder:text-text-placeholder ${menu ? "" : "pl-3"}`}
         />
         <button
           type="button"
