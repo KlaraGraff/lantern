@@ -699,50 +699,7 @@ fn naive_append(path: &Path, bytes: &[u8]) -> io::Result<()> {
 // -------------------------------------------------------------------------
 #[cfg(target_vendor = "apple")]
 fn coordinated_append(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    use block2::StackBlock;
-    use objc2_foundation::{NSFileCoordinator, NSFileCoordinatorWritingOptions, NSString, NSURL};
-    use std::cell::RefCell;
-    use std::ptr::NonNull;
-
-    let path_str = path.to_string_lossy();
-    let ns_path = NSString::from_str(&path_str);
-    let url = NSURL::fileURLWithPath(&ns_path);
-    let coord = NSFileCoordinator::new();
-
-    // The accessor runs synchronously on the calling thread before
-    // coordinateWriting… returns, so a RefCell is sufficient (no cross-thread
-    // sharing, no locking overhead).
-    let inner_result: RefCell<io::Result<()>> = RefCell::new(Ok(()));
-
-    let writer_block = StackBlock::new(|coordinated_url: NonNull<NSURL>| {
-        let url_ref: &NSURL = unsafe { coordinated_url.as_ref() };
-        let p_ns = url_ref.path();
-        let target = match p_ns {
-            Some(s) => PathBuf::from(s.to_string()),
-            None => {
-                *inner_result.borrow_mut() = Err(io::Error::other(
-                    "NSFileCoordinator: coordinated URL has no .path",
-                ));
-                return;
-            }
-        };
-        *inner_result.borrow_mut() = naive_append(&target, bytes);
-    });
-
-    let mut nserror: Option<objc2::rc::Retained<objc2_foundation::NSError>> = None;
-    coord.coordinateWritingItemAtURL_options_error_byAccessor(
-        &url,
-        NSFileCoordinatorWritingOptions::empty(),
-        Some(&mut nserror),
-        &writer_block,
-    );
-
-    if let Some(err) = nserror {
-        return Err(io::Error::other(format!(
-            "NSFileCoordinator writing error: {err:?}"
-        )));
-    }
-    inner_result.into_inner()
+    crate::platform::icloud::coordinated_write(path, false, |target| naive_append(target, bytes))
 }
 
 #[cfg(test)]

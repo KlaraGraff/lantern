@@ -149,8 +149,8 @@ and the planner's general rules that followed. Each has a test in `tests.rs`.
 - Package 2: sign-in screen, password in `secrets.db`, starting the runner from app start
   and calling `local_changed` from the outbox flush, showing `RemoteStatus` (including
   `own_conflict` and refused files). Version prompts go through `sync::compat` (G1).
-- Package 10: Android lifecycle (`set_foreground`), metered networks
-  (`set_upload_books`), opening a book that is not downloaded (`fetch`).
+- Package 10 (done, `docs/impls/android-cloud-sync.md`): Android lifecycle (`set_foreground`),
+  metered networks (`set_upload_books`), opening a book that is not downloaded (`fetch`).
 - Not done: downloading only the appended tail of a peer log (whole files are re-fetched;
   logs are compacted near 2 MB); servers without etags fall back to size + modification time,
   which can miss two same-size writes within one second.

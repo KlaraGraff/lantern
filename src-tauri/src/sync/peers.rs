@@ -61,6 +61,40 @@ pub struct Peer {
     pub max_snapshot_schema: Option<u32>,
     /// Unix millis when the peer last successfully ran a sync tick.
     pub last_seen: i64,
+    /// Set when the device left this folder for another channel (`"webdav"`:
+    /// it now syncs through a cloud drive). Its manifest stays as a note so
+    /// the devices still here can say where it went; it is not a peer of
+    /// this folder any more. Older versions ignore the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved_to: Option<String>,
+    /// The channel the device writes its files through: `"icloud"` or
+    /// `"webdav"` (the cloud drive). A device with both on writes `"icloud"`.
+    /// A relay carries each device's files away from this channel only,
+    /// never back into it (`docs/impls/sync-channel-switches.md`). Absent in
+    /// manifests from older versions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
+}
+
+/// The channel a peer writes through: its [`Peer::via`], or for a manifest
+/// from before that field its platform's (an Apple device then synced
+/// through iCloud only).
+pub fn peer_channel(peer: &Peer) -> &str {
+    match peer.via.as_deref() {
+        Some(via) => via,
+        None if matches!(peer.platform.as_str(), "macos" | "ios") => "icloud",
+        None => "webdav",
+    }
+}
+
+/// [`Peer::via`] for a device writing into `shared_dir`: the cloud-drive
+/// folder is the drive's, any other sync folder is iCloud's.
+pub fn folder_via(shared_dir: &Path) -> &'static str {
+    if shared_dir.file_name().and_then(|n| n.to_str()) == Some(crate::sync::migration::WEBDAV_DIR_NAME) {
+        "webdav"
+    } else {
+        "icloud"
+    }
 }
 
 /// Compile-time platform tag. Matches the strings iOS ships in its
@@ -106,6 +140,34 @@ pub fn write_own_manifest(
     app_version: &str,
     now_ms: i64,
 ) -> AppResult<()> {
+    write_manifest(shared_dir, device_uuid, name, platform, app_version, now_ms, None)
+}
+
+/// Replace this device's manifest with a note that it left this folder for
+/// `moved_to` (a channel name, `"webdav"`). Written instead of deleting the
+/// manifest when the device switches channel, so the devices left behind can
+/// tell the user where it went (`docs/impls/sync-channel-switches.md`).
+pub fn write_moved_manifest(
+    shared_dir: &Path,
+    device_uuid: &str,
+    name: &str,
+    platform: &str,
+    app_version: &str,
+    now_ms: i64,
+    moved_to: &str,
+) -> AppResult<()> {
+    write_manifest(shared_dir, device_uuid, name, platform, app_version, now_ms, Some(moved_to))
+}
+
+fn write_manifest(
+    shared_dir: &Path,
+    device_uuid: &str,
+    name: &str,
+    platform: &str,
+    app_version: &str,
+    now_ms: i64,
+    moved_to: Option<&str>,
+) -> AppResult<()> {
     let dir = shared_dir.join(DEVICES_SUBDIR);
     fs::create_dir_all(&dir)?;
 
@@ -117,6 +179,8 @@ pub fn write_own_manifest(
         max_event_schema: EVENT_SCHEMA_VERSION,
         max_snapshot_schema: Some(SNAPSHOT_SCHEMA_VERSION),
         last_seen: now_ms,
+        moved_to: moved_to.map(str::to_string),
+        via: Some(folder_via(shared_dir).to_string()),
     };
 
     let path = dir.join(format!("{device_uuid}.json"));
@@ -126,6 +190,22 @@ pub fn write_own_manifest(
     fs::write(&tmp, &json)?;
     fs::rename(&tmp, &path)?;
     Ok(())
+}
+
+/// Whether `device_uuid` is a member of this sync folder: its manifest is
+/// here (or evicted by iCloud, which counts) and is not a note that the
+/// device moved to another channel. A moved device no longer syncs with this
+/// folder, so its export file is how the devices left here catch up.
+pub fn is_active_peer(shared_dir: &Path, device_uuid: &str) -> bool {
+    let path = manifest_path(shared_dir, device_uuid);
+    if !crate::icloud::exists_or_placeholder(&path) {
+        return false;
+    }
+    match fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice::<Peer>(&bytes).map_or(true, |peer| peer.moved_to.is_none()),
+        // Evicted or unreadable: assume it is still here.
+        Err(_) => true,
+    }
 }
 
 /// Delete this device's manifest from `<shared>/devices/`. Safe no-op
@@ -448,6 +528,8 @@ mod tests {
             max_event_schema: EVENT_SCHEMA_VERSION,
             max_snapshot_schema: Some(SNAPSHOT_SCHEMA_VERSION),
             last_seen: 1_000,
+            moved_to: None,
+            via: None,
         };
         let dir = shared.join(DEVICES_SUBDIR);
         fs::create_dir_all(&dir).unwrap();
@@ -483,6 +565,8 @@ mod tests {
             max_event_schema: EVENT_SCHEMA_VERSION,
             max_snapshot_schema: Some(SNAPSHOT_SCHEMA_VERSION),
             last_seen: 1_000,
+            moved_to: None,
+            via: None,
         };
         fs::write(
             dir.join("not-a-uuid.json"),
@@ -620,6 +704,8 @@ mod tests {
             max_event_schema: EVENT_SCHEMA_VERSION,
             max_snapshot_schema: Some(SNAPSHOT_SCHEMA_VERSION),
             last_seen: 1_000,
+            moved_to: None,
+            via: None,
         };
         fs::write(&upper_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
         // Plus one real peer so we know discovery still works.
@@ -742,5 +828,39 @@ mod tests {
 
         let peers = list_peers(shared, SELF_UUID).unwrap();
         assert_eq!(peers.len(), 1);
+    }
+
+    #[test]
+    fn moved_manifest_round_trips_and_old_manifests_read_as_not_moved() {
+        let tmp = TempDir::new().unwrap();
+        let shared = tmp.path();
+        write_own_manifest(shared, PEER_A_UUID, "Mac A", "macos", "4.1.0", 1_000).unwrap();
+        write_moved_manifest(shared, PEER_B_UUID, "iPhone", "ios", "4.1.0", 2_000, "webdav").unwrap();
+
+        let peers = list_peers(shared, SELF_UUID).unwrap();
+        let a = peers.iter().find(|p| p.device_uuid == PEER_A_UUID).unwrap();
+        let b = peers.iter().find(|p| p.device_uuid == PEER_B_UUID).unwrap();
+        assert_eq!(a.moved_to, None);
+        assert_eq!(b.moved_to.as_deref(), Some("webdav"));
+
+        // A manifest without the field (any version before it) is not moved,
+        // and a plain manifest does not carry the key at all.
+        let plain = fs::read_to_string(manifest_path(shared, PEER_A_UUID)).unwrap();
+        assert!(!plain.contains("moved_to"));
+    }
+
+    #[test]
+    fn a_manifest_names_the_channel_its_folder_belongs_to() {
+        let tmp = TempDir::new().unwrap();
+        let icloud = tmp.path().join("Documents");
+        let drive = tmp.path().join(crate::sync::migration::WEBDAV_DIR_NAME);
+        write_own_manifest(&icloud, PEER_A_UUID, "Mac", "macos", "4.1.0", 1).unwrap();
+        write_own_manifest(&drive, PEER_B_UUID, "PC", "windows", "4.1.0", 1).unwrap();
+        let read = |dir: &Path, id: &str| -> Peer { serde_json::from_slice(&fs::read(manifest_path(dir, id)).unwrap()).unwrap() };
+        assert_eq!(read(&icloud, PEER_A_UUID).via.as_deref(), Some("icloud"));
+        assert_eq!(read(&drive, PEER_B_UUID).via.as_deref(), Some("webdav"));
+        // Older manifests have none.
+        let old: Peer = serde_json::from_str(r#"{"device_uuid":"x","name":"n","platform":"ios","app_version":"4","last_seen":1}"#).unwrap();
+        assert_eq!(old.via, None);
     }
 }

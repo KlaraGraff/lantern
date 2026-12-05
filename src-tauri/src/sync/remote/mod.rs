@@ -18,6 +18,7 @@
 #![allow(dead_code)] // parts are wired by later packages
 
 pub mod paths;
+pub mod relay;
 pub mod runner;
 pub mod state;
 pub mod store;
@@ -25,6 +26,6 @@ pub mod transfer;
 pub mod webdav;
 
 #[cfg(test)]
-mod testing;
+pub(crate) mod testing;
 #[cfg(test)]
 mod tests;

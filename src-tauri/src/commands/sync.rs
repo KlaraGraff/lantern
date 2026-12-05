@@ -99,6 +99,23 @@ pub struct SyncStatus {
     /// paused for size, the size of the snapshot that was refused.
     pub sync_data_bytes: Option<u64>,
     pub sync_data_limit_bytes: u64,
+    /// The channels this device syncs through: `"icloud"`, `"webdav"` (a
+    /// cloud drive), both (relaying between them), or none while sync is off.
+    pub channels: Vec<&'static str>,
+    /// Devices that left this folder for another channel (their manifest
+    /// says `moved_to`). Not in `peers`.
+    pub moved_peers: Vec<MovedPeer>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct MovedPeer {
+    pub device_uuid: String,
+    pub name: String,
+    pub platform: String,
+    /// The channel it moved to: `"webdav"`.
+    pub moved_to: String,
+    /// When it left (Unix millis).
+    pub moved_at: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -127,6 +144,10 @@ pub struct PeerInfo {
     pub snapshot_problem: Option<String>,
     /// When the current `snapshot_problem` started (unix millis).
     pub snapshot_problem_since: Option<i64>,
+    /// The peer syncs through the other channel and a relay carries its
+    /// files into this folder. Removing it here does not hold: the relay
+    /// brings it back with its next change, so the list offers no removal.
+    pub relayed: bool,
 }
 
 /// JSON-friendly mirror of `ReplayReport`. We keep it explicit (rather
@@ -210,7 +231,7 @@ pub async fn sync_status(
             (None, None)
         };
 
-        let (peer_infos, pending_events, last_replay_at) = if sync_enabled {
+        let (peer_infos, moved_peers, pending_events, last_replay_at) = if sync_enabled {
             let peers = match usable_shared_dir.as_ref() {
                 Some(dir) => peers::list_peers(dir, &device_uuid).unwrap_or_else(|e| {
                     log::warn!("sync_status: list_peers failed: {e}");
@@ -218,12 +239,26 @@ pub async fn sync_status(
                 }),
                 None => Vec::new(),
             };
+            let folder_channel = usable_shared_dir.as_deref().map(peers::folder_via);
+            let (moved, peers): (Vec<_>, Vec<_>) =
+                peers.into_iter().partition(|p| p.moved_to.is_some());
+            let moved: Vec<MovedPeer> = moved
+                .into_iter()
+                .map(|p| MovedPeer {
+                    device_uuid: p.device_uuid,
+                    name: p.name,
+                    platform: p.platform,
+                    moved_to: p.moved_to.unwrap_or_default(),
+                    moved_at: p.last_seen,
+                })
+                .collect();
             let problems = read_snapshot_problems(&db).unwrap_or_default();
             let infos: Vec<PeerInfo> = peers
                 .into_iter()
                 .map(|p| PeerInfo {
                     snapshot_problem: problems.get(&p.device_uuid).map(|(w, _)| w.clone()),
                     snapshot_problem_since: problems.get(&p.device_uuid).map(|(_, t)| *t),
+                    relayed: folder_channel.is_some_and(|channel| peers::peer_channel(&p) != channel),
                     device_uuid: p.device_uuid,
                     name: p.name,
                     platform: p.platform,
@@ -243,9 +278,21 @@ pub async fn sync_status(
                 .collect();
             let pending = count_local_outbox(&db).unwrap_or(0);
             let last = read_last_replay_at(&db).unwrap_or(None);
-            (infos, pending, last)
+            (infos, moved, pending, last)
         } else {
-            (Vec::new(), 0, None)
+            (Vec::new(), Vec::new(), 0, None)
+        };
+        let channels: Vec<&'static str> = if !sync_enabled {
+            Vec::new()
+        } else {
+            match super::remote_sync::drive_mode(&local_dir) {
+                Some(super::remote_sync::DriveMode::Alone) => vec![sync::migration::METHOD_WEBDAV],
+                Some(super::remote_sync::DriveMode::AlongsideIcloud) => {
+                    vec!["icloud", sync::migration::METHOD_WEBDAV]
+                }
+                None if sync::migration::is_webdav(&local_dir) => vec![sync::migration::METHOD_WEBDAV],
+                None => vec!["icloud"],
+            }
         };
 
         Ok(SyncStatus {
@@ -262,6 +309,8 @@ pub async fn sync_status(
             upload_paused,
             sync_data_bytes,
             sync_data_limit_bytes: snapshot::MAX_SNAPSHOT_BYTES,
+            channels,
+            moved_peers,
         })
     })
     .await
@@ -513,14 +562,32 @@ pub(crate) fn enable_in_folder(
 }
 
 #[tauri::command]
-pub async fn sync_disable(
-    app: AppHandle,
-    local: State<'_, LocalDir>,
-    db: State<'_, Db>,
-    device: State<'_, DeviceIdentity>,
-    sync_writer: State<'_, SyncWriter>,
-    sync_state: State<'_, SyncState>,
-) -> AppResult<()> {
+pub async fn sync_disable(app: AppHandle) -> AppResult<()> {
+    // The drive relays from the iCloud folder; it cannot outlive it. It
+    // stops first and is forgotten only once iCloud is off.
+    let alongside = super::remote_sync::pause_alongside(&app);
+    let result = disable_current(&app, None).await;
+    if alongside {
+        match &result {
+            Ok(()) => super::remote_sync::finish_alongside(&app),
+            Err(_) => super::remote_sync::resume_alongside(&app),
+        }
+    }
+    result
+}
+
+/// Turn sync off in whichever folder it runs: copy the books back to the
+/// local library, stop the engine, and take this device off the folder's
+/// device list. With `moved_to` (a channel name) the device's manifest is
+/// rewritten as a note that it moved there instead of being deleted, so the
+/// devices left behind can say where it went (switching an Apple device from
+/// iCloud to the cloud drive; `docs/impls/sync-channel-switches.md`).
+pub(crate) async fn disable_current(app: &AppHandle, moved_to: Option<&str>) -> AppResult<()> {
+    let local = app.state::<LocalDir>();
+    let db = app.state::<Db>();
+    let device = app.state::<DeviceIdentity>();
+    let sync_writer = app.state::<SyncWriter>();
+    let sync_state = app.state::<SyncState>();
     let _transition = sync_writer.begin_transition()?;
     let engine = sync_state.engine_snapshot()?;
     let local_dir = local.0.clone();
@@ -639,8 +706,20 @@ pub async fn sync_disable(
     // Remove the manifest so other peers don't see a stuck "Last
     // seen" — they'll just see this device drop off the list. Best-
     // effort; failure is logged but doesn't block disable.
-    if let Err(e) = peers::delete_own_manifest(&ubiquity_dir, &device.device_uuid) {
-        log::warn!("sync_disable: failed to remove own peer manifest: {e}");
+    let manifest = match moved_to {
+        None => peers::delete_own_manifest(&ubiquity_dir, &device.device_uuid),
+        Some(channel) => peers::write_moved_manifest(
+            &ubiquity_dir,
+            &device.device_uuid,
+            &peers::device_name(),
+            peers::current_platform(),
+            env!("CARGO_PKG_VERSION"),
+            chrono::Utc::now().timestamp_millis(),
+            channel,
+        ),
+    };
+    if let Err(e) = manifest {
+        log::warn!("sync_disable: failed to update own peer manifest: {e}");
     }
     // The import snapshots this device published are its files too, and no
     // other device would ever remove them.

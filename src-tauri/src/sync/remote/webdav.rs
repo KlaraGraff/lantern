@@ -222,9 +222,21 @@ impl WebDavStore {
         }
         let base = Url::parse(&base)
             .map_err(|_| RemoteError::Config("server address is not a valid URL".into()))?;
+        // Plain http to this device itself never crosses a network: a WebDAV
+        // server running on the same phone or computer (and the Android
+        // emulator check, which reaches the runner's server through
+        // `adb reverse`).
+        let loopback = base.host_str().is_some_and(|host| {
+            host.eq_ignore_ascii_case("localhost")
+                || host
+                    .trim_start_matches('[')
+                    .trim_end_matches(']')
+                    .parse::<std::net::IpAddr>()
+                    .is_ok_and(|ip| ip.is_loopback())
+        });
         match base.scheme() {
             "https" => {}
-            "http" if config.allow_plain_http => {}
+            "http" if config.allow_plain_http || loopback => {}
             "http" => {
                 return Err(RemoteError::Config(
                     "plain http needs the user's consent".into(),
@@ -1014,6 +1026,16 @@ mod tests {
         assert!(matches!(WebDavStore::new(config), Err(RemoteError::Config(_))));
         let config = WebDavConfig::new("ftp://dav.example.com/", "me", "pw");
         assert!(matches!(WebDavStore::new(config), Err(RemoteError::Config(_))));
+    }
+
+    #[test]
+    fn plain_http_to_this_device_needs_no_consent() {
+        for url in ["http://127.0.0.1:5065/", "http://localhost/dav/", "http://[::1]:8080/"] {
+            assert!(WebDavStore::new(WebDavConfig::new(url, "me", "pw")).is_ok(), "{url}");
+        }
+        for url in ["http://192.168.1.2/", "http://localhost.example.com/", "http://127.0.0.1.example.com/"] {
+            assert!(WebDavStore::new(WebDavConfig::new(url, "me", "pw")).is_err(), "{url}");
+        }
     }
 
     #[test]

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- NetworkPlugin.kt: is the connection metered (mobile data)? The
+         cloud-drive sync keeps book files on the phone until Wi-Fi. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Read aloud (SpeechPlugin.kt): from Android 11 an app sees only the
          services it declares, and without this the system TTS engine is

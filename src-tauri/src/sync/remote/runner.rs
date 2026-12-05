@@ -6,7 +6,9 @@
 //!   ([`RemoteSyncHandle::local_changed`], called by the outbox flush), so a
 //!   burst of writes goes up as one pass;
 //! - at once when the app comes to the front, when it is about to go to the
-//!   back (a last flush), and when the user presses "sync now".
+//!   back (a last flush), and when the user presses "sync now";
+//! - in the back, every [`RunnerConfig::background_poll`] when set (desktop,
+//!   where a hidden window keeps running; a phone is suspended anyway).
 //!
 //! After a failure it waits [`RunnerConfig::failure_backoff`] doubled per
 //! failure in a row, up to [`RunnerConfig::failure_backoff_max`], or longer
@@ -24,11 +26,14 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
 use super::store::{RemoteError, RemoteResult, RemoteStore};
-use super::transfer::{PassReport, Transfer};
+use super::transfer::{PassReport, RelayRole, Transfer};
 
 #[derive(Debug, Clone)]
 pub struct RunnerConfig {
     pub foreground_poll: Duration,
+    /// Poll while in the back too, this often. `None`: only on local
+    /// changes.
+    pub background_poll: Option<Duration>,
     pub local_debounce: Duration,
     pub failure_backoff: Duration,
     pub failure_backoff_max: Duration,
@@ -38,6 +43,7 @@ impl Default for RunnerConfig {
     fn default() -> Self {
         RunnerConfig {
             foreground_poll: Duration::from_secs(60),
+            background_poll: None,
             local_debounce: Duration::from_secs(8),
             failure_backoff: Duration::from_secs(15),
             failure_backoff_max: Duration::from_secs(10 * 60),
@@ -48,7 +54,11 @@ impl Default for RunnerConfig {
 /// What the settings screen shows. No secrets, no server address.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct RemoteStatus {
+    /// Passes finished (successful or not).
     pub passes: u64,
+    /// Passes started, including one running now. A pass that finishes with
+    /// `passes` past a value read from here began after that read.
+    pub passes_started: u64,
     /// Unix millis of the last pass that finished without error.
     pub last_success_ms: Option<i64>,
     /// [`RemoteError::code`] of the last failure, cleared by a success.
@@ -68,10 +78,21 @@ pub struct RemoteStatus {
     pub remote_only_books: usize,
     pub last_bytes_up: u64,
     pub last_bytes_down: u64,
+    /// Relaying between iCloud and the drive: whether this device carries
+    /// the changes, or which device does.
+    pub relay: Option<RelayStatus>,
 }
 
-/// Called after every pass that finished.
-pub type AfterPass = Arc<dyn Fn(&PassReport) + Send + Sync>;
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RelayStatus {
+    pub active: bool,
+    /// The device that relays, when it is another one.
+    pub by_name: Option<String>,
+}
+
+/// Called after every pass that finished: with its report, or `None` when it
+/// failed.
+pub type AfterPass = Arc<dyn Fn(Option<&PassReport>) + Send + Sync>;
 
 enum Command {
     LocalChanged,
@@ -93,6 +114,9 @@ pub struct RemoteSyncHandle {
     tx: mpsc::UnboundedSender<Command>,
     status: Arc<Mutex<RemoteStatus>>,
     task: tokio::task::JoinHandle<()>,
+    /// [`Transfer::books_up_switch`]: read before every book upload, so
+    /// going onto mobile data stops them within the pass under way.
+    books_up: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// A cheap copy of the handle's command channel, for awaiting a reply
@@ -122,6 +146,19 @@ impl RemoteSyncClient {
             .await
             .map_err(|_| RemoteError::Config("sync stopped".into()))?
     }
+
+    /// [`RemoteSyncHandle::fetch`], from a caller that must not hold the
+    /// handle's lock while it waits (opening a book that is only on the
+    /// drive).
+    pub async fn fetch(&self, rel: &str) -> RemoteResult<bool> {
+        let (reply, answer) = oneshot::channel();
+        self.tx
+            .send(Command::Fetch(rel.to_string(), reply))
+            .map_err(|_| RemoteError::Config("sync stopped".into()))?;
+        answer
+            .await
+            .map_err(|_| RemoteError::Config("sync stopped".into()))?
+    }
 }
 
 impl RemoteSyncHandle {
@@ -144,7 +181,9 @@ impl RemoteSyncHandle {
     }
 
     /// Whether book files may be uploaded (off on a metered connection).
+    /// Takes effect at once, also inside a pass under way.
     pub fn set_upload_books(&self, allowed: bool) {
+        self.books_up.store(allowed, std::sync::atomic::Ordering::SeqCst);
         let _ = self.tx.send(Command::UploadBooks(allowed));
     }
 
@@ -228,8 +267,9 @@ where
 {
     let (tx, rx) = mpsc::unbounded_channel();
     let status = Arc::new(Mutex::new(RemoteStatus::default()));
+    let books_up = transfer.books_up_switch();
     let task = runtime.spawn(run(transfer, config, rx, status.clone(), after_pass));
-    RemoteSyncHandle { tx, status, task }
+    RemoteSyncHandle { tx, status, task, books_up }
 }
 
 async fn run<S: RemoteStore>(
@@ -270,7 +310,12 @@ async fn run<S: RemoteStore>(
                         foreground = front;
                         due = Some(now);
                     }
-                    Some(Command::UploadBooks(allowed)) => transfer.set_upload_books(allowed),
+                    Some(Command::UploadBooks(allowed)) => {
+                        // Back on Wi-Fi: send the books that waited now.
+                        if transfer.set_upload_books(allowed) {
+                            due = Some(now);
+                        }
+                    }
                     Some(Command::TakeOverOwnFiles) => {
                         if let Err(e) = transfer.take_over_own_files() {
                             log::warn!("[sync/remote] could not reset own-file record: {e}");
@@ -312,6 +357,7 @@ async fn run<S: RemoteStore>(
             }
             _ = sleep_until(wake), if wake.is_some() => {
                 due = None;
+                update(&mut |s| s.passes_started += 1);
                 let result = transfer.run_pass().await;
                 let now = Instant::now();
                 match result {
@@ -330,12 +376,20 @@ async fn run<S: RemoteStore>(
                             s.remote_only_books = report.remote_only_books;
                             s.last_bytes_up = report.bytes_up;
                             s.last_bytes_down = report.bytes_down;
+                            s.relay = report.relay.as_ref().map(|role| match role {
+                                RelayRole::Active => RelayStatus { active: true, by_name: None },
+                                RelayRole::Standby { name, .. } => {
+                                    RelayStatus { active: false, by_name: Some(name.clone()) }
+                                }
+                            });
                         });
                         if let Some(callback) = &after_pass {
-                            callback(&report);
+                            callback(Some(&report));
                         }
                         if foreground {
                             due = Some(now + config.foreground_poll);
+                        } else if let Some(poll) = config.background_poll {
+                            due = Some(now + poll);
                         }
                     }
                     Err(error) => {
@@ -358,6 +412,9 @@ async fn run<S: RemoteStore>(
                         });
                         not_before = Some(now + wait);
                         due = not_before;
+                        if let Some(callback) = &after_pass {
+                            callback(None);
+                        }
                     }
                 }
             }
