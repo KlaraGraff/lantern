@@ -899,7 +899,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
       )}
 
       {isNarrow && (
-        <div className="flex items-center gap-1 px-page pb-3 border-b border-border">
+        <div className="flex items-center gap-1 px-page pb-3">
           <Button variant="ghost" size="sm" active={contentTab === "vocab"} onClick={() => setContentTab("vocab")}>
             <Languages size={14} />
             {t("vocab.savedTab")}
@@ -938,7 +938,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
 
       {/* Book filter pills + sort */}
       {(contentTab === "vocab" ? !isEmpty : records.length > 0) && (
-        <div className="flex items-center gap-2 px-page pt-2 pb-4 overflow-x-auto border-b border-border md:border-b-0">
+        <div className="flex items-center gap-2 px-page pt-2 pb-4 overflow-x-auto">
           {contentTab === "vocab" && <button
             type="button"
             onClick={() => setReviewOnly((value) => !value)}

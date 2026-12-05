@@ -29,7 +29,7 @@ export function prefersReducedMotion(view: Window | null = window): boolean {
 }
 
 /** A page-turn token (`--page-turn`, `--page-turn-fade` in index.css) in milliseconds. */
-function turnMs(viewport: HTMLElement, name: "--page-turn" | "--page-turn-fade", fallback: number): number {
+function turnMs(viewport: HTMLElement, name: "--page-turn" | "--page-turn-fade" | "--page-turn-book", fallback: number): number {
   const view = viewport.ownerDocument.defaultView;
   const raw = view?.getComputedStyle(viewport.ownerDocument.documentElement).getPropertyValue(name).trim() ?? "";
   const value = Number.parseFloat(raw);
@@ -44,13 +44,10 @@ async function runManualSlide(
   viewport: HTMLElement,
   direction: "previous" | "next",
   turn: () => void | Promise<void>,
+  axis: "slide" | "vertical" = "slide",
 ): Promise<void> {
-  const outClass = direction === "next"
-    ? "reader-page-slide-out-next"
-    : "reader-page-slide-out-previous";
-  const inClass = direction === "next"
-    ? "reader-page-slide-in-next"
-    : "reader-page-slide-in-previous";
+  const outClass = `reader-page-${axis}-out-${direction}`;
+  const inClass = `reader-page-${axis}-in-${direction}`;
   // The out half is a third of `--page-turn`, the in half the rest (index.css).
   const total = turnMs(viewport, "--page-turn", 340);
   viewport.classList.add(outClass);
@@ -109,6 +106,12 @@ async function performPageTurnTransition({
       "reader-page-slide-out-previous",
       "reader-page-slide-in-next",
       "reader-page-slide-in-previous",
+      "reader-page-vertical-out-next",
+      "reader-page-vertical-out-previous",
+      "reader-page-vertical-in-next",
+      "reader-page-vertical-in-previous",
+      "reader-page-book-out-next",
+      "reader-page-book-in-previous",
     );
   };
 
@@ -135,6 +138,25 @@ async function performPageTurnTransition({
       viewport.classList.remove("reader-page-fade-out");
       viewport.classList.add("reader-page-fade-in");
       await wait(half);
+      return;
+    }
+    if (animation === "book") {
+      // The leaf swings away and the next page is simply there; turning back,
+      // the previous page swings in over this one.
+      const half = turnMs(viewport, "--page-turn-book", 560) / 2;
+      if (direction === "next") {
+        viewport.classList.add("reader-page-book-out-next");
+        await wait(half);
+        await turn();
+      } else {
+        await turn();
+        viewport.classList.add("reader-page-book-in-previous");
+        await wait(half);
+      }
+      return;
+    }
+    if (animation === "vertical") {
+      await runManualSlide(viewport, direction, turn, "vertical");
       return;
     }
     // Without View Transitions, cover deliberately shares the slide fallback

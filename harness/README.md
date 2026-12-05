@@ -76,7 +76,7 @@ throwaway foreground tab for that pass. The separate reader pass keeps its
 page visible and never relies on the hidden-tab ResizeObserver filter.
 
 **What fails the build:** `error`, `unhandledrejection`, `click-threw`,
-`resource`, `render-boundary`, and anything flagged `fatal`. Also a sweep that
+`resource`, `render-boundary`, `off-center`, `centering-setup`, and anything flagged `fatal`. Also a sweep that
 visited no routes, or a foreground reader pass without verified body layout.
 
 **What does not:** `console.warn`. It is printed and worth fixing, but a build
@@ -88,6 +88,19 @@ the existing `log_webview_warning` diagnostic (`reader.diag`, `ui.boundary.*`).
 This fails CI even when only a settings region or a silent boundary disappears
 and the React root remains populated. Console text and component stacks are
 not used to decide whether a boundary crashed.
+
+**Centring (`?smoke=centering`, both layouts):** `harness/centering.ts` walks
+every workspace, a book's page, flashcard review, the reader with its controls,
+the discussion panel and typography, and on each screen lists the buttons with a
+visible shape whose layout centres their content. The driver screenshots the
+page at 2x and `harness/centering-pixels.mjs` finds the strokes inside each
+button by their distance from the button's own fill; strokes more than 1.5px off
+the button's centre fail as `off-center`. A label is held to the horizontal only
+(its vertical position is the font's metrics); an icon alone to both. Each run
+starts with a button drawn 4px off on purpose, and fails as `centering-setup` if
+that one is not caught. The report's notes list every button measured.
+`node scripts/smoke-ci.mjs --centering-only` runs just this. A button that is
+off on purpose takes `data-centering-exempt` and says why.
 
 **Startup budget:** before the sweeps, the driver builds the harness for
 production (seconds), opens it in a foreground tab, and counts the backend

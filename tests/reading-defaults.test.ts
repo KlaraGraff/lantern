@@ -22,6 +22,7 @@ const defaults = {
   readingMode: "scrolling",
   pageColumns: 2,
   pageTurnAnimation: "slide",
+  scrollChapterJoin: "pause",
   showChapterProgress: true,
   showBookProgress: false,
   showPageNumbers: false,

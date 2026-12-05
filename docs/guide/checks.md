@@ -36,7 +36,7 @@ Other guards that are not `check-*` scripts:
 | --- | --- | --- |
 | ESLint `no-restricted-imports` / `no-restricted-syntax` | Icons only from `src/components/icons.ts`; the OS only through `src/services/platform.ts`; no hand-made switch in settings | `eslint.config.js`, run by `npm run lint` |
 | `tests/i18n-keys.test.ts` | `en.json` and `zh.json` have the same keys, no duplicates, and every literal `t("…")` key exists | `npm run test:unit` |
-| `npm run smoke:ci` | Every route and control renders without errors in both layouts; text contrast in both colour schemes; settings hints fit one line; startup command budget | `ci.yaml` (Browser smoke) |
+| `npm run smoke:ci` | Every route and control renders without errors in both layouts; text contrast in both colour schemes; settings hints fit one line; button icons and labels visually centred, measured on screenshot pixels (`harness/centering.ts`, `harness/centering-pixels.mjs`; `--centering-only` runs just this); startup command budget | `ci.yaml` (Browser smoke) |
 | `scripts/perf/budgets.mjs` | Live `Range`s per page turn and per lookup | `reader-marks-gate.yml` |
 | `compat_fingerprint_matches_the_wire_shape` | A sync wire change raises the schema version | `cargo test` |
 | `scripts/check-doc-drift.mjs` | Code paired with a doc in `scripts/doc-drift.json` does not change without it | `docs-guard.yml` (Docs guard) |

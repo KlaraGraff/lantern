@@ -23,7 +23,7 @@ const settings: ReaderSettingsState = {
   theme: "paper", customTheme: { color: "#DDE8D8", opacity: 70 }, background: null, font: "palatino",
   cjkFont: "system",
   fontSize: 26, narrowFontShrink: true, readingMode: "scrolling", pageColumns: 2,
-  pageTurnAnimation: "slide", showChapterProgress: true, showBookProgress: false,
+  pageTurnAnimation: "slide", scrollChapterJoin: "continuous", showChapterProgress: true, showBookProgress: false,
   showPageNumbers: false, previousPageBinding: "key:ArrowLeft", nextPageBinding: "key:ArrowRight",
   lineSpacing: 1.8, charSpacing: 0, wordSpacing: 0, textJustification: false,
   paragraphSpacing: "original", firstLineIndent: false, margins: 0,

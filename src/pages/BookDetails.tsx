@@ -38,6 +38,7 @@ import { useIsNarrow } from "../hooks/useIsNarrow";
 import { useEdgeSwipeBack } from "../hooks/useEdgeSwipeBack";
 import { RAIL_LESS_TOP_ROW, TOP_INSET } from "../utils/top-inset";
 import Button from "../components/ui/Button";
+import GlassCircleButton from "../components/ui/GlassCircleButton";
 import { platform } from "../services/platform";
 import { bookCoverSrc, withCoverThumbs } from "../utils/book-cover";
 import { useCoverThumbsReady } from "../hooks/useCoverThumbsReady";
@@ -237,35 +238,23 @@ export default function BookDetails() {
         {...(isNarrow ? swipeBackPointerHandlers : null)}
       >
         {isNarrow ? (
-          <header className={`sticky top-0 z-20 flex min-h-[72px] items-end justify-between gap-3 border-b border-border bg-bg-surface/95 px-4 pb-2.5 ${TOP_INSET} backdrop-blur md:min-h-[96px] md:gap-5 md:px-7 md:pb-3.5`}>
-            <button
-              type="button"
-              onClick={() => navigate("/")}
-              aria-label={t("bookDetails.backToLibrary")}
-              className="flex h-11 min-w-11 shrink-0 items-center gap-1.5 text-body text-text-secondary hover:text-text-primary md:h-auto md:min-w-0"
-            >
-              <ArrowLeft size={20} aria-hidden="true" />
-              <span className="hidden md:inline">{t("bookDetails.backToLibrary")}</span>
-            </button>
-            <div className="flex min-w-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => requestOpen(book)}
-                className="inline-flex h-11 min-w-0 items-center gap-1.5 rounded-lg bg-accent px-4 text-callout font-medium text-on-accent md:h-8 md:px-3 md:text-caption"
-              >
-                <BookOpen size={14} aria-hidden="true" className="shrink-0" />
-                <span className="truncate">
-                  {book.progress > 0 ? t("bookDetails.continueReading") : t("bookDetails.startReading")}
-                </span>
-              </button>
-              <button
-                type="button"
+          /* No bar: the page fades off under the status bar and the two
+             buttons float on it as glass circles. Reading itself is the one
+             big button, centred at the foot of the screen (below). */
+          <header className={`edge-fade-top sticky top-0 z-20 ${TOP_INSET} [--edge-fade-solid:var(--spacing-safe-top)]`}>
+            <div className="flex items-center justify-between px-4 pt-1.5 pb-5">
+              <GlassCircleButton
+                className="pointer-events-auto"
+                onClick={() => navigate("/")}
+                label={t("bookDetails.backToLibrary")}
+                icon={<ArrowLeft size={20} aria-hidden="true" />}
+              />
+              <GlassCircleButton
+                className="pointer-events-auto"
                 onClick={() => setMoreOpen(true)}
-                aria-label={t("bookDetails.moreActions")}
-                className="grid size-11 shrink-0 place-items-center rounded-lg text-text-muted hover:bg-bg-input"
-              >
-                <MoreHorizontal size={20} aria-hidden="true" />
-              </button>
+                label={t("bookDetails.moreActions")}
+                icon={<MoreHorizontal size={20} aria-hidden="true" />}
+              />
             </div>
           </header>
         ) : (
@@ -324,8 +313,9 @@ export default function BookDetails() {
         {/* The bottom pad carries the home indicator's inset. Without it the
             last file row ends 20px off the screen edge, which on a phone is
             underneath the indicator — the page still scrolled to its true end,
-            but it reads as one that refuses to go the last centimetre. */}
-        <div className="mx-auto w-full max-w-[1000px] px-4 pt-5 pb-[calc(var(--spacing-safe-bottom)+1.25rem)] md:px-7 md:pt-6 md:pb-6">
+            but it reads as one that refuses to go the last centimetre. On a
+            phone it also clears the floating reading button. */}
+        <div className="mx-auto w-full max-w-[1000px] px-4 pt-1 pb-[calc(var(--spacing-safe-bottom)+6rem)] md:px-7 md:pt-6 md:pb-6">
           <section className="grid grid-cols-[96px_1fr] gap-4 border-b border-border pb-5 md:grid-cols-[120px_1fr] md:gap-[22px] md:pb-[22px]">
             <div className="aspect-[3/4] w-full overflow-hidden rounded-md bg-bg-muted shadow-card md:w-[120px]">
               {bookCoverSrc(book) ? (
@@ -409,6 +399,24 @@ export default function BookDetails() {
             </div>
           </section>
         </div>
+
+        {isNarrow && (
+          <div className="edge-fade-bottom fixed inset-x-0 bottom-0 z-20 flex justify-center px-6 pt-10 pb-[calc(var(--spacing-safe-bottom)+16px)] [--edge-fade-solid:calc(var(--spacing-safe-bottom)+16px)]">
+            <button
+              type="button"
+              data-haptic="light"
+              onClick={() => requestOpen(book)}
+              className="pressable pointer-events-auto inline-flex h-[52px] min-w-0 max-w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-text-primary px-7 text-subhead font-semibold text-bg-page shadow-[var(--toolbar-shadow)]"
+            >
+              <BookOpen size={18} aria-hidden="true" className="shrink-0" />
+              <span className="truncate">
+                {book.progress > 0
+                  ? t("bookDetails.continueWithProgress", { percent: Math.round(book.progress) })
+                  : t("bookDetails.startReading")}
+              </span>
+            </button>
+          </div>
+        )}
 
         <Presence>{editing ? (
           <EditMetadataModal

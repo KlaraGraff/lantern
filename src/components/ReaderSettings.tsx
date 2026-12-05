@@ -17,6 +17,8 @@ import { useIsNarrow } from "../hooks/useIsNarrow";
 import BottomSheet from "./ui/BottomSheet";
 import type { PassiveVocabSettings } from "./passive-vocab";
 import Select from "./ui/Select";
+import Segmented from "./ui/Segmented";
+import { pageTurnAnimationOptions, scrollChapterJoinOptions } from "./reading-mode-options";
 import {
   bindingFromKeyboardEvent,
   bindingFromMouseEvent,
@@ -66,7 +68,9 @@ const sliderClass =
 
 export type ReadingMode = "scrolling" | "paginated";
 export type PageColumns = 1 | 2;
-export type PageTurnAnimation = "none" | "slide" | "fade" | "cover";
+export type PageTurnAnimation = "none" | "slide" | "fade" | "cover" | "book" | "vertical";
+/** Scrolled flow at a chapter's end: run straight on, or want a firmer push. */
+export type ScrollChapterJoin = "continuous" | "pause";
 export type ParagraphSpacing = "original" | "none" | "compact" | "comfortable" | "loose";
 
 export interface ReaderSettingsState {
@@ -92,6 +96,7 @@ export interface ReaderSettingsState {
   readingMode: ReadingMode;
   pageColumns: PageColumns; // 1 = single page, 2 = two pages side by side
   pageTurnAnimation: PageTurnAnimation;
+  scrollChapterJoin: ScrollChapterJoin;
   showChapterProgress: boolean;
   showBookProgress: boolean;
   showPageNumbers: boolean;
@@ -822,6 +827,40 @@ function ReaderSettings({
           <span><strong className="block text-caption font-medium text-text-primary">{t("readerSettings.scope.followingAll")}</strong><span className="mt-0.5 block text-caption leading-4 text-text-muted">{t("readerSettings.scope.followingAllHint")}</span></span>
         </div>
       )}
+      {/* How the book moves: pages or one long scroll, and under it the
+          effect that suits the choice (maple, 2026-12-05: a switch first, a
+          dropdown below it). Only where the renderer can scroll at all. */}
+      {capabilities.supportsContinuousScroll && (
+        <div className="flex flex-col gap-2 border-b border-border-light px-4 py-3">
+          <Segmented
+            fill
+            label={t("settings.layout.readingMode")}
+            value={settings.readingMode}
+            onChange={(value) => update({ readingMode: value })}
+            options={[
+              { value: "paginated", label: t("readerSettings.pageTurning") },
+              { value: "scrolling", label: t("readerSettings.scrolling") },
+            ]}
+          />
+          {settings.readingMode === "paginated" ? (
+            <Select
+              label={t("readerSettings.pageTurnAnimation")}
+              value={settings.pageTurnAnimation}
+              onChange={(value) => update({ pageTurnAnimation: value as PageTurnAnimation })}
+              options={pageTurnAnimationOptions(t)}
+            />
+          ) : (
+            <Select
+              label={t("readerSettings.chapterJoin")}
+              value={settings.scrollChapterJoin}
+              onChange={(value) => update({ scrollChapterJoin: value as ScrollChapterJoin })}
+              options={scrollChapterJoinOptions(t)}
+            />
+          )}
+          {overrideNote("readingMode")}
+        </div>
+      )}
+
       {/* Font size toggle */}
       {capabilities.supportsReflowSettings && (<div className="border-b border-border-light px-4 py-2">
         <div className="flex h-[44px] items-center">
@@ -899,11 +938,10 @@ function ReaderSettings({
       </div>
       )}
 
-      {/* Reading mode, page layout, page-turn animation, progress display,
-          and page-turn key bindings all moved out to 设置 → 阅读 — the
-          "set once and forget" rows that used to be duplicated here as
-          per-book overrides. Aa keeps only what benefits from being changed
-          while looking at the actual page. */}
+      {/* Page layout, progress display and page-turn key bindings live in
+          设置 → 阅读 — "set once and forget" rows. Aa keeps what benefits from
+          being changed while looking at the actual page; how the page moves
+          came back to the top of it on 2026-12-05. */}
 
       {capabilities.supportsReflowSettings && (<div className="px-4 py-3 flex flex-col gap-4">
         <p className="text-caption font-medium text-text-muted tracking-[0.5px] uppercase">{t("readerSettings.layout")}</p>
