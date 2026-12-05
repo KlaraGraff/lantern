@@ -49,8 +49,9 @@ function candidates(fileDir, target) {
   const parent = posix.dirname(path);
   const name = posix.basename(path);
   const tries = [];
-  // The doc itself moved one level deeper, so its own `../` counts short.
-  if (path.startsWith("../")) tries.push(`../${path}`);
+  // The doc itself moved one level deeper (into `archive/`), so a relative
+  // link to anything that stayed behind now counts one `../` short.
+  if (path.startsWith("../") || posix.basename(fileDir) === "archive") tries.push(`../${path}`);
   // The target moved into `archive/`.
   const archived = parent === "." ? `archive/${name}` : `${parent}/archive/${name}`;
   tries.push(archived);

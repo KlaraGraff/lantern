@@ -11,7 +11,7 @@ const inStandaloneReader = getCurrentWebviewWindow().label.startsWith("reader-")
 /**
  * "Open this book, at this place."
  *
- * The reader is a route in the window you are in (docs/impls/ui-redesign-single-window.md):
+ * The reader is a route in the window you are in (docs/impls/archive/ui-redesign-single-window.md):
  * the library steps aside and the cover grows into the page (`route-history.ts`). A window of its
  * own is something the caller asks for with `target.newWindow` — ⌘-click, the
  * cover's context menu, ⌘↵ in the palette — and only where windows exist

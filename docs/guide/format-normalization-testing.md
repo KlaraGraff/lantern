@@ -14,7 +14,7 @@
 
 - macOS 真机，能构建并运行 app（`npm run tauri dev` 或打包产物）。
 - **Calibre**（含命令行工具 `ebook-convert`）。标准安装到 `/Applications/calibre.app` 即可，探测顺序：`PATH` → `/opt/homebrew/bin` → `/usr/local/bin` → `/Applications/calibre.app/Contents/MacOS` → `~/Applications/calibre.app/Contents/MacOS`。
-- 测试文件（见原始审计 `docs/reviews/test-files-format-compatibility-audit-2026-07-16.md`）：
+- 测试文件（见原始审计 `docs/reviews/archive/test-files-format-compatibility-audit-2026-07-16.md`）：
   - `西学三书.azw3`（KF8 v8，HUFF/CDIC 压缩 — 较难样本）
   - `重读20世纪中国小说.mobi`（MOBI6 v6）
   - 任一普通 EPUB / PDF / TXT（回归用）

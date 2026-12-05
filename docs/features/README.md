@@ -8,11 +8,11 @@ A spec's number is its issue number here. A `q` prefix marks a number inherited 
 
 - [q14 — Notes (AI-Assisted)](q14-notes.md)
 - [q25 — Collection Folders](q25-collection-folders.md)
-- [q32 — Library Backup](q32-library-backup.md)
-- [q276 - Reset All App Data](q276-reset-all-data.md)
 
 ## Archive
 
+- [q32 — Library Backup](archive/q32-library-backup.md) — 已上线（#80）
+- [q276 - Reset All App Data](archive/q276-reset-all-data.md) — 已上线
 - [用户画像 — 查看原始记录](archive/profile-source-records.md) — 已实现（`src/components/profile/CardEvidencePanel.tsx`）
 - [q21 — AI Auto-Sort Books into Collections](archive/q21-ai-auto-sort-collections.md) — 继承自上游，未实现
 - [q22 — AI Book Recommendations](archive/q22-book-recommendations.md) — 继承自上游，未实现

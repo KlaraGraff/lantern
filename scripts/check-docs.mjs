@@ -214,11 +214,19 @@ function checkPaths() {
       .replace(/<!--[\s\S]*?(?:-->|$)/g, (m) => m.replace(/[^\n]/g, " "));
     const docDir = posix.dirname(file) === "." ? "" : posix.dirname(file);
     const seen = new Set();
+    let next = text;
     const consider = (token, index) => {
       const path = cleanPath(token);
       if (!looksLikePath(path) || seen.has(path)) return;
       seen.add(path);
       if (resolvesFrom(docDir, path)) return;
+      // A doc that moved (into `archive/`, usually) is followed, like a link.
+      const moved = FIX && /^docs\/.+\.(?:md|html)$/.test(path) ? relocate(path) : null;
+      if (moved) {
+        next = next.split(path).join(moved);
+        repaired += 1;
+        return;
+      }
       report("paths", `${file}:${lineOf(text, index)}`, `names \`${path}\`, which is not in the repo`,
         "Update it to the file's current path, or remove the mention if the file is gone.");
     };
@@ -229,6 +237,7 @@ function checkPaths() {
     for (const match of bare.matchAll(/(?<![\w./-])(?:src|src-tauri|docs|scripts|harness|public|tests|\.github)\/[A-Za-z0-9_.\/*-]+/g)) {
       consider(match[0], match.index);
     }
+    if (next !== text) writeFileSync(join(ROOT, file), next);
   }
 }
 
@@ -264,7 +273,12 @@ export function mapEntries(path, options, dirs = DIR_SET, files = FILES) {
   const wanted = new Set();
   const opts = (options ?? "dirs").split(",").map((s) => s.trim()).filter(Boolean);
   for (const opt of opts) {
-    if (opt === "dirs") {
+    if (opt.startsWith("classes:")) {
+      // `<!-- map: src/index.css (classes:motion-) -->`: every `.motion-…` class the stylesheet defines.
+      const prefix = opt.slice("classes:".length);
+      const css = readFileSync(join(ROOT, path), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const m of css.matchAll(new RegExp(`\\.(${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\w-]*)`, "g"))) wanted.add(`.${m[1]}`);
+    } else if (opt === "dirs") {
       for (const dir of dirs) {
         if (!dir.startsWith(base)) continue;
         const rest = dir.slice(base.length);
@@ -304,7 +318,7 @@ function checkMap() {
   for (const match of text.matchAll(MAP_BLOCK)) {
     const [block, path, options, body] = match;
     const where = `${MAP}:${lineOf(text, match.index)}`;
-    if (!DIR_SET.has(path) && path !== ".") {
+    if (!DIR_SET.has(path) && path !== "." && !FILE_SET.has(path)) {
       report("map", where, `maps ${path}/, which no longer exists`, "Remove the block, or point it at where that code went.");
       continue;
     }
@@ -426,15 +440,91 @@ const GENERATORS = {
         ...Object.entries(pkg).filter(([, cmd]) => cmd.includes(name)).map(([k]) => `\`npm run ${k}\``),
         ...workflows.filter(([, text]) => text.includes(name)).map(([f]) => `\`${posix.basename(f)}\``),
       ];
+      // A check that is a library of another runs wherever that one does.
+      if (!by.length) {
+        const host = FILES.filter((f) => /^scripts\/check-[^/]+\.mjs$/.test(f) && f !== file).find((f) => read(f).includes(`./${name}`));
+        if (host) by.push(`imported by \`${posix.basename(host)}\``);
+      }
       return `| \`${file}\` | ${header.replace(/\|/g, "\\|")} | ${by.join(", ") || "**nothing — wire it up**"} |`;
     });
     return ["| Script | What it holds | Run by |", "| --- | --- | --- |", ...rows].join("\n");
   },
 };
 
+/** `--name: value;` declarations inside the blocks of src/index.css whose selector matches. */
+function cssVars(selectorTest) {
+  const css = read("src/index.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const vars = new Map();
+  for (const block of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selector = block[1].trim().split("\n").map((l) => l.trim()).filter(Boolean).join(" ");
+    if (!selectorTest(selector)) continue;
+    for (const d of block[2].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) if (!vars.has(d[1])) vars.set(d[1], d[2].replace(/\s+/g, " ").trim());
+  }
+  return vars;
+}
+const themeVars = () => cssVars((sel) => /^@theme\b/.test(sel) || sel === ":root");
+const darkVars = () => cssVars((sel) => /^\.dark,? \.scheme-dark$/.test(sel.replace(/\s+/g, " ")));
+const cell = (v) => `\`${v.replace(/\|/g, "\\|")}\``;
+
+function tokenTable(prefix, { header, describe = (name) => name, dark = false }) {
+  const light = themeVars();
+  const night = dark ? darkVars() : new Map();
+  const rows = [...light].filter(([name]) => name.startsWith(prefix) && !name.includes("--line-height"))
+    .map(([name, value]) => {
+      const cols = [cell(name), describe(name.slice(prefix.length), name), cell(value)];
+      if (dark) cols.push(night.has(name) ? cell(night.get(name)) : "same");
+      return `| ${cols.join(" | ")} |`;
+    });
+  const separator = `|${" --- |".repeat(header.split("|").length - 2)}`;
+  return [header, separator, ...rows].join("\n");
+}
+
+Object.assign(GENERATORS, {
+  "tokens-color"() {
+    const use = (n) => (/^bg-|^overlay$|^progress-|^reader-.*-bg$/.test(n) ? [`bg-${n}`]
+      : /^text-|^on-|-text$|^link/.test(n) ? [`text-${n}`]
+      : /^border|-border$/.test(n) ? [`border-${n}`]
+      : [`bg-${n}`, `text-${n}`, `border-${n}`]);
+    return tokenTable("--color-", { header: "| Token | In a class | Light | Dark |", dark: true, describe: (n) => use(n).map((c) => `\`${c}\``).join(" / ") });
+  },
+  "tokens-type"() {
+    const vars = themeVars();
+    const rows = [...vars].filter(([n]) => /^--text-[a-z]+$/.test(n)).map(([n, v]) =>
+      `| \`text-${n.slice(7)}\` | ${v} | ${vars.get(`${n}--line-height`) ?? "—"} |`);
+    return ["| Class | Size | Line height |", "| --- | --- | --- |", ...rows].join("\n");
+  },
+  "tokens-radius"() {
+    return tokenTable("--radius-", { header: "| Token | In a class | Value |", describe: (n) => `\`rounded-${n}\`` });
+  },
+  "tokens-shadow"() {
+    return tokenTable("--shadow-", { header: "| Token | In a class | Value |", describe: (n) => `\`shadow-${n}\`` });
+  },
+  "tokens-spacing"() {
+    return tokenTable("--spacing-", { header: "| Token | In a class | Value |", describe: (n) => `\`p-${n}\`, \`gap-${n}\`, \`h-${n}\` …` });
+  },
+  "tokens-motion"() {
+    const vars = cssVars((sel) => sel === ":root");
+    const rows = [...vars].filter(([n]) => /^--(?:motion|ease|spring)-/.test(n)).map(([n, v]) => `| ${cell(n)} | ${cell(v.length > 48 ? `${v.slice(0, 45)}…` : v)} |`);
+    return ["| Token | Value (springs: the fallback for engines without `linear()`) |", "| --- | --- |", ...rows].join("\n");
+  },
+  async "design-rules"() {
+    const { RULES } = await import("./check-design.mjs");
+    const rows = RULES.map((r) => `| \`${r.id}\` | ${r.title} | ${r.fix.replace(/\|/g, "\\|")} |`);
+    return ["| Rule | Fails on | Do instead |", "| --- | --- | --- |", ...rows].join("\n");
+  },
+  terms() {
+    const { terms } = JSON.parse(read("docs/design/terms.json"));
+    const rows = terms.map((t) => {
+      const retired = [...(t.retired?.zh ?? []), ...(t.retired?.en ?? [])];
+      return `| ${t.zh} | ${t.en} | ${t.what} | ${retired.length ? retired.join("、") : "—"} |`;
+    });
+    return ["| 中文 | English | What it names | Retired names (the check rejects them) |", "| --- | --- | --- | --- |", ...rows].join("\n");
+  },
+});
+
 const GENERATED_BLOCK = /<!-- generated: ([\w-]+) -->\n([\s\S]*?)\n?<!-- \/generated -->/g;
 
-function checkGenerated() {
+async function checkGenerated() {
   for (const file of FILES.filter((f) => f.endsWith(".md"))) {
     const text = read(file);
     if (!text.includes("<!-- generated: ")) continue;
@@ -448,7 +538,7 @@ function checkGenerated() {
           `Use one of: ${Object.keys(GENERATORS).join(", ")}.`);
         continue;
       }
-      const fresh = generate();
+      const fresh = await generate();
       if (fresh.trim() === body.trim()) continue;
       if (FIX) {
         next = next.replace(block, `<!-- generated: ${name} -->\n${fresh}\n<!-- /generated -->`);

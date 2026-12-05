@@ -7,7 +7,7 @@
 //! `list_lookup_occurrence_marks`, `list_notes` with `anchor_kind =
 //! "selection"`, `list_word_marks`, `list_word_mark_exceptions`), so a row
 //! returned here is exactly the row the list would hold. See
-//! docs/impls/reader-incremental-decorations.md §2 and §7.
+//! docs/impls/archive/reader-incremental-decorations.md §2 and §7.
 
 use std::collections::BTreeSet;
 

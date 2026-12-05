@@ -458,7 +458,7 @@ export function aliasBuildError(error: unknown, action?: string | null): AliasBu
       // small model returned a usable table 6/6 on the first ask, the larger
       // configured one lost 3 builds in 18, and raising reasoning effort was
       // the only knob that made things reliably worse. See
-      // docs/impls/grounding-retrieval-validation.md §2.
+      // docs/impls/archive/grounding-retrieval-validation.md §2.
       return {
         tone: "danger",
         titleKey: `${K}unusableTitle`,

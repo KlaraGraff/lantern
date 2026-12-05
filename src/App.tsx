@@ -29,7 +29,7 @@ import { installAndroidShell } from "./services/android-shell";
 import { onShelfWorkspace, requestLibraryAction } from "./components/library-actions";
 import { useCoarsePointer } from "./hooks/useCoarsePointer";
 import { BOOK_TRANSITION_TARGET } from "./utils/book-transition";
-import { getAllSettings } from "./hooks/useSettings";
+import { getAllSettings, saveSettingsBulk } from "./hooks/useSettings";
 import { readingModeDefaultRows } from "./pages/reader/reading-mode-default";
 import {
   installCustomFontFaces,
@@ -58,7 +58,7 @@ installAndroidShell({
 // longer pays to parse the reader, the AI chat markdown renderer, and
 // drag-and-drop before a single book cover appears. Reading stats used to be
 // a third lazy route; it is a same-page filter of Home now
-// (docs/impls/sidebar-ia-options-mockup.html, option C), so it ships in
+// (docs/impls/archive/sidebar-ia-options-mockup.html, option C), so it ships in
 // Home's own chunk instead.
 const Reader = preloadableLazy(() => import("./pages/Reader"));
 const BookDetails = lazy(() => import("./pages/BookDetails"));
@@ -152,7 +152,7 @@ export default function App() {
         if (readingModeRows) {
           whenIdle(() => {
             window.setTimeout(() => {
-              invoke("set_settings_bulk", { settings: readingModeRows }).catch(() => {});
+              saveSettingsBulk(readingModeRows).catch(() => {});
             }, 5000);
           });
         }

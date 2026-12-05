@@ -265,6 +265,7 @@ Loose files in `scripts/`: `check-*.mjs` are the checks (listed in [../guide/che
 | `releases/` | Release notes, one file per version (the release page and update prompt are built from them) |
 | `reviews/` | History: audits, acceptance reports and reviews |
 | `roadmap/` | Milestones and direction |
+| `design/` | Current: the interface, motion and copy specs, and the glossary (`terms.json`) |
 | `testing/` | History: manual test plans for past releases |
 <!-- /map -->
 
@@ -327,12 +328,14 @@ Generated from `.github/workflows/`. Which ones gate a merge and which run in ba
 | `npm run build:reader-assets` | `node scripts/build-reader-assets.mjs` |
 | `npm run check:reader-compat` | `node scripts/check-reader-compat.mjs` |
 | `npm run check:docs` | `node scripts/check-docs.mjs` |
+| `npm run check:design` | `node scripts/check-design.mjs` |
 | `npm run test:unit` | `node --experimental-strip-types --test tests/*.test.ts` |
 | `npm run typecheck:tests` | `tsc --noEmit -p tsconfig.tests.json` |
 | `npm run smoke` | `vite --config vite.config.harness.ts` |
 | `npm run smoke:ci` | `node scripts/smoke-ci.mjs` |
+| `npm run patrol` | `node scripts/patrol.mjs` |
 | `npm run preview` | `vite preview` |
 | `npm run tauri` | `tauri` |
 | `npm run package` | `tauri build` |
-| `npm run lint` | `eslint src/ harness/ && node scripts/check-type-scale.mjs && node scripts/check-settings-selection.mjs && node scripts/check-color-scheme.mjs && node scripts/check-platform-cfg.mjs && node scripts/check-workflow-concurrency.mjs` |
+| `npm run lint` | `eslint src/ harness/ && node scripts/check-type-scale.mjs && node scripts/check-settings-selection.mjs && node scripts/check-color-scheme.mjs && node scripts/check-platform-cfg.mjs && node scripts/check-workflow-concurrency.mjs && node scripts/check-design.mjs` |
 <!-- /generated -->

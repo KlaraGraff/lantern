@@ -1,6 +1,6 @@
 // The large-library fixture the perf probes share. The smoke harness's own fixture
 // (harness/fixture-data.ts) has four books and small chapters, on which none of the
-// problems in docs/reviews/performance-architecture-review-2026-12-02.md show up.
+// problems in docs/reviews/archive/performance-architecture-review-2026-12-02.md show up.
 //
 // Everything here is injected through the harness's `__PERF_OVERRIDES__` hook
 // (harness/tauri/core.ts): a value or `(args, standard) => value` per command, where

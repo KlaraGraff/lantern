@@ -1,6 +1,6 @@
 # Left over from the 2026-12 performance round
 
-**Status:** deferred. Each item below was found during the performance round ([review](../reviews/performance-architecture-review-2026-12-02.md)) and deliberately left out of v4.0.0. Each entry says what the problem is, when it becomes worth doing, and where the evidence is. There is no implementation plan here on purpose: plan an item when it is picked up, from the data that exists then. Snapshot chunking has its own page: [sync-snapshot-chunking.md](sync-snapshot-chunking.md). Where maple decides otherwise after the round's summary, that decision wins.
+**Status:** deferred. Each item below was found during the performance round ([review](../reviews/archive/performance-architecture-review-2026-12-02.md)) and deliberately left out of v4.0.0. Each entry says what the problem is, when it becomes worth doing, and where the evidence is. There is no implementation plan here on purpose: plan an item when it is picked up, from the data that exists then. Snapshot chunking has its own page: [sync-snapshot-chunking.md](sync-snapshot-chunking.md). Where maple decides otherwise after the round's summary, that decision wins.
 
 Evidence paths below are in the project folder `/mnt/project-files/perf-review-2026-12-01/` (`执行包.md` is the work-package book, `results/` the per-package results).
 

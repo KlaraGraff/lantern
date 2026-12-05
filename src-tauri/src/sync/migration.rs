@@ -118,7 +118,7 @@ pub fn is_usable_icloud_dir(path: &Path) -> bool {
 
 /// The app's own ubiquity container on this Mac — the same container the phone
 /// syncs through, which is the only way the two ever meet
-/// ([D-015](../../../docs/roadmap/mobile-ios.md)). Built from `HOME` rather
+/// ([D-015](../../../docs/roadmap/archive/mobile-ios.md)). Built from `HOME` rather
 /// than probed, so it answers for a path that does not exist yet.
 ///
 /// Spelled out by hand instead of resolved through
@@ -218,7 +218,7 @@ fn create_default_dir_in(root: &Path) -> AppResult<PathBuf> {
 ///
 /// Checked against this app's container rather than `Library/Mobile Documents`
 /// at large, which is what it used to accept. Since
-/// [D-015](../../../docs/roadmap/mobile-ios.md) there is exactly one legal sync
+/// [D-015](../../../docs/roadmap/archive/mobile-ios.md) there is exactly one legal sync
 /// folder, and the wider test would pass a path in some other app's container —
 /// as unreachable from the phone as a path outside iCloud entirely.
 #[cfg(not(target_os = "ios"))]

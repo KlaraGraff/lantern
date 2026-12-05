@@ -6,8 +6,8 @@
 
 - **作者/发起:** Claude Code 会话（2026-07-16）
 - **状态:** 🟡 进行中（Phase 0/1 完成；Phase 2 路线 A 代码完成，待真机验收；Phase 3 未开始）
-- **关联审计:** [`docs/reviews/test-files-format-compatibility-audit-2026-07-16.md`](../../reviews/test-files-format-compatibility-audit-2026-07-16.md)
-- **验收报告:** [`docs/reviews/format-normalization-acceptance-report-2026-07-16.md`](../../reviews/format-normalization-acceptance-report-2026-07-16.md)（部分执行——静态基线/无 Calibre 降级/TXT 通过；Calibre 与双设备用例因环境缺失未执行；隔离打包环境出现待复测的 `READER_INIT_TIMEOUT`，代码侧分析见变更日志 2026-07-16（续3））
+- **关联审计:** [`docs/reviews/test-files-format-compatibility-audit-2026-07-16.md`](../../reviews/archive/test-files-format-compatibility-audit-2026-07-16.md)
+- **验收报告:** [`docs/reviews/format-normalization-acceptance-report-2026-07-16.md`](../../reviews/archive/format-normalization-acceptance-report-2026-07-16.md)（部分执行——静态基线/无 Calibre 降级/TXT 通过；Calibre 与双设备用例因环境缺失未执行；隔离打包环境出现待复测的 `READER_INIT_TIMEOUT`，代码侧分析见变更日志 2026-07-16（续3））
 
 ## 1. 背景与目标
 
