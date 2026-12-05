@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { CircleDollarSign, Loader2, TriangleAlert } from "lucide-react";
+import { CircleDollarSign, Loader2, TriangleAlert } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import { Presence, presencePortal } from "./presence";
 import { useModalKeys } from "./use-modal-keys";

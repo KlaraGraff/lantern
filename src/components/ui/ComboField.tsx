@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { Presence } from "../presence";
-import { ChevronDown, RefreshCw } from "lucide-react";
+import { ChevronDown, RefreshCw } from "../icons.ts";
 import Input from "./Input";
 import OptionMenu, { type OptionMenuItem } from "./OptionMenu";
 

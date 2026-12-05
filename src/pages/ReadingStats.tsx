@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Presence } from "../components/presence";
-import { AlertCircle, ArrowRight, BookOpen, CalendarDays, LockKeyhole, RefreshCw, Sparkles, X } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  BookOpen,
+  CalendarDays,
+  LockKeyhole,
+  RefreshCw,
+  AiMark,
+  X,
+} from "../components/icons.ts";
 import type {
   AutoReviewOffer,
   CachedReadingReview,
@@ -120,7 +129,7 @@ function ReviewPanel({
       <div className="flex flex-col items-start gap-3 md:flex-row md:justify-between md:gap-5">
         <div>
           <div className="flex items-center gap-2">
-            <Sparkles size={15} className="text-accent-text" aria-hidden="true" />
+            <AiMark size={15} className="text-accent-text" aria-hidden="true" />
             <h2 id="reading-review-heading" className="text-body font-semibold text-text-primary">
               {labels.aiReviewHeading}
             </h2>

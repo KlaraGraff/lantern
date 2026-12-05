@@ -10,7 +10,7 @@ import {
   Loader2,
   RotateCcw,
   Trash2,
-} from "lucide-react";
+} from "../icons.ts";
 import { useOcrAssetsOverview, useOcrPackage } from "../../hooks/useOcrPackage";
 import { formatOcrBytes, type OcrAssetItem, type OcrPackageStatus } from "../../ocr/types";
 import { COPIED_FEEDBACK_MS } from "../../utils/clipboard";

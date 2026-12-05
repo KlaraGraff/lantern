@@ -1,4 +1,4 @@
-import { Keyboard, Plus, Trash2 } from "lucide-react";
+import { Keyboard, Plus, Trash2 } from "../icons.ts";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SettingsGroup } from "./SettingsRow";

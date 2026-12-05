@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 
 interface DetailedHintProps {

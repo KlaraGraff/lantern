@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Check } from "lucide-react";
+import { Check } from "../icons.ts";
 import { useToastStack } from "../toast-stack";
 import { presencePortal } from "../presence";
 

@@ -31,7 +31,7 @@ import {
   ClipboardList,
   Loader2,
   AlertCircle,
-} from "lucide-react";
+} from "./icons.ts";
 import Button from "./ui/Button";
 import Toast from "./ui/Toast";
 import { useAllDictionary, useAllLookupHistory, type LookupRecord, type LookupRecordPage } from "../hooks/useDictionary";

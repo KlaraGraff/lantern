@@ -1,4 +1,4 @@
-import { Check, Loader2, Pencil, Trash2, X } from "lucide-react";
+import { Check, Loader2, Pencil, Trash2, X } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import type { LearningCardNote } from "./types";
 

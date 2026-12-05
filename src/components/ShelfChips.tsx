@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ArrowRight, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Pencil, Plus, Trash2 } from "./icons.ts";
 import { useLongPress } from "../hooks/useLongPress";
 import type { Collection } from "../hooks/useCollections";
 

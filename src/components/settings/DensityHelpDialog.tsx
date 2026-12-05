@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { presencePortal } from "../presence";
-import { X } from "lucide-react";
+import { X } from "../icons.ts";
 import { useModalKeys } from "../use-modal-keys";
 import { useTranslation } from "react-i18next";
 import Segmented from "../ui/Segmented";

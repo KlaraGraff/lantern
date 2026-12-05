@@ -1,16 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { Presence } from "../presence";
-import {
-  Import,
-  Loader2,
-  Redo2,
-  RotateCw,
-  Save,
-  Trash2,
-  Undo2,
-  Wand2,
-  X,
-} from "lucide-react";
+import { Import, Loader2, Redo2, RotateCw, Save, Trash2, Undo2, AiMark, X } from "../icons.ts";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -253,7 +243,7 @@ export default function CustomActionEditor({
             aria-label={optimizing ? t("common.cancel") : t("settings.tools.custom.optimize")}
             className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text disabled:opacity-30 touch:size-11"
           >
-            {optimizing ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
+            {optimizing ? <Loader2 size={14} className="animate-spin" /> : <AiMark size={14} />}
           </button>
         </span>
         <span className="mt-1 block text-right text-micro text-text-muted">{draft.prompt.length}/{MAX_CUSTOM_PROMPT_LENGTH}</span>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PresenceLayer, presencePortal, usePresence } from "../presence";
 import { focusFirstElement, trapTabKey } from "../focus-trap";
-import { Check } from "lucide-react";
+import { Check } from "../icons.ts";
 import { useSettings } from "../../hooks/useSettings";
 import { useOpenBook } from "../../hooks/useOpenBook";
 import { type Book, type ImportBatchResult, IMPORT_SLOW_HINT_MS } from "../../hooks/useBooks";

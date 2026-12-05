@@ -2,7 +2,21 @@ import { useState, useEffect, useRef, useCallback, memo } from "react";
 import { Presence } from "./presence";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { BookOpen, Check, Database, Sparkles, Send, Loader2, Pencil, Plus, ChevronDown, ChevronUp, Trash2, X, Square } from "lucide-react";
+import {
+  BookOpen,
+  Check,
+  Database,
+  AiMark,
+  ArrowUp,
+  Loader2,
+  Pencil,
+  Plus,
+  ChevronDown,
+  ChevronUp,
+  Trash2,
+  X,
+  Square,
+} from "./icons.ts";
 import { useAiChat } from "../hooks/useAiChat";
 import { usePinnedQuestionScroll } from "../hooks/usePinnedQuestionScroll";
 import { timeAgo } from "../utils/timeAgo";
@@ -465,7 +479,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
       {/* Header */}
       <div className="flex items-center justify-between px-4 h-[63px] shrink-0 relative">
         <div className="flex items-center gap-2.5 min-w-0">
-          <Sparkles size={20} className="text-text-muted shrink-0" />
+          <AiMark size={20} className="text-text-muted shrink-0" />
           {editingTitle ? (
             <input
               ref={titleInputRef}
@@ -625,7 +639,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
           /* Empty state */
           <div className={`empty-state gap-3 transition-opacity duration-300 ${newChatFlash ? "opacity-0" : "opacity-100"}`}>
             <div className="size-14 rounded-full bg-bg-input flex items-center justify-center">
-              <Sparkles size={28} className="text-text-muted" />
+              <AiMark size={28} className="text-text-muted" />
             </div>
             <h3 className="text-subhead font-semibold text-text-primary tracking-[-0.31px]">
               {t("ai.startChat")}
@@ -693,14 +707,12 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
             title={streaming ? t("ai.stop") : t("ai.send")}
             aria-label={streaming ? t("ai.stop") : t("ai.send")}
             disabled={!streaming && (!input.trim() || initializing || contextRouting)}
-            className={`absolute bottom-2 right-2 flex size-8 items-center justify-center rounded-full bg-accent text-on-accent shadow-sm cursor-pointer ${
-              !streaming && (!input.trim() || initializing || contextRouting) ? "opacity-50" : ""
-            }`}
+            className="composer-send absolute bottom-2 right-2"
           >
             {streaming ? (
-              <Square size={14} fill="currentColor" />
+              <Square size={16} fill="currentColor" />
             ) : (
-              <Send size={16} />
+              <ArrowUp size={20} strokeWidth={2} />
             )}
           </button>
         </div>

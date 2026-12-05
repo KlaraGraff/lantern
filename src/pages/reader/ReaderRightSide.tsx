@@ -1,7 +1,7 @@
 import type { PointerEvent as ReactPointerEvent, ReactNode, Ref } from "react";
 import SlidingIndicator from "../../components/ui/SlidingIndicator";
 import { useTranslation } from "react-i18next";
-import { Pin, PinOff, X } from "lucide-react";
+import { Pin, PinOff, X } from "../../components/icons.ts";
 import Button from "../../components/ui/Button";
 import { isOpen, type RightView, type Side, type SideMode } from "./reader-sides";
 

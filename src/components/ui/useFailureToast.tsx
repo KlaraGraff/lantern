@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "../icons.ts";
 import Toast from "./Toast";
 import { Presence } from "../presence";
 

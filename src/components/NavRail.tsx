@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Search } from "lucide-react";
+import { Search } from "./icons.ts";
 import LanternLogo from "./LanternLogo";
 import { platform } from "../services/platform";
 import { avatarInitials } from "../utils/avatar-initials";

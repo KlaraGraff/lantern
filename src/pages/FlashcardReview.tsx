@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft, BookOpen, CheckCircle2, Eye, RotateCcw } from "lucide-react";
+import { ArrowLeft, BookOpen, CheckCircle2, Eye, RotateCcw } from "../components/icons.ts";
 
 import Button from "../components/ui/Button";
 import PronounceButton from "../components/speech/PronounceButton";

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Presence } from "../presence";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ExternalLink, Library, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { ExternalLink, Library, Pencil, Plus, RotateCcw, Trash2, X } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "../ui/Button";
 import Input from "../ui/Input";

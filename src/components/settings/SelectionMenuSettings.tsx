@@ -1,4 +1,13 @@
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Plus, RotateCcw, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  GripVertical,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from "../icons.ts";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { createUuid } from "../../utils/randomUuid";

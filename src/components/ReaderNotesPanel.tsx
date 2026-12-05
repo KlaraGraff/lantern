@@ -11,7 +11,7 @@ import {
   SearchCheck,
   Trash2,
   Undo2,
-} from "lucide-react";
+} from "./icons.ts";
 import { useHighlights } from "../hooks/useBookmarks";
 import { useAutoHighlights } from "../hooks/useAutoHighlights";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";

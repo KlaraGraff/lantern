@@ -13,7 +13,7 @@ import {
   Copy,
   Database,
   Loader2,
-} from "lucide-react";
+} from "../icons.ts";
 import { COPIED_FEEDBACK_MS } from "../../utils/clipboard";
 import LanternLogo from "../LanternLogo";
 import { platform as platformCaps, platformLabel } from "../../services/platform";

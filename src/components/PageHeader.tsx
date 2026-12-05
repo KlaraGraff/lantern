@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Search } from "lucide-react";
+import { Search } from "./icons.ts";
 import { platform } from "../services/platform";
 import TitlebarActions from "./TitlebarActions";
 

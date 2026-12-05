@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { RotateCcw, Sparkles } from "lucide-react";
+import { RotateCcw, AiMark } from "../icons.ts";
 import type { DictionaryWord } from "../../hooks/useDictionary";
 import { useSettings } from "../../hooks/useSettings";
 import { timeAgo } from "../../utils/timeAgo";
@@ -115,7 +115,7 @@ export default function MasteryPanel({ word, onSetMastery, sharedBookCount, shar
         </span>
         {word.mastery_source === "auto" && (
           <span className="inline-flex items-center gap-1 rounded-full bg-bg-input px-2 py-0.5 text-caption text-text-muted">
-            <Sparkles size={11} className="shrink-0" />
+            <AiMark size={11} className="shrink-0" />
             {t("vocab.mastery.autoBadge")}
           </span>
         )}

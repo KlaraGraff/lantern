@@ -2,7 +2,7 @@ import { ReactNode, useCallback, useEffect, useState } from "react";
 import { presencePortal } from "./presence";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { Database, Loader2, Save, X } from "lucide-react";
+import { Database, Loader2, Save, X } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "./ui/Button";
 import PersonAliasesSection from "./PersonAliasesSection";

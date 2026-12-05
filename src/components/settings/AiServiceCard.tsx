@@ -15,7 +15,7 @@ import {
   RefreshCw,
   Shield,
   Trash2,
-} from "lucide-react";
+} from "../icons.ts";
 import {
   useEffect,
   useMemo,

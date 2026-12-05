@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BookOpen, Search, Download } from "lucide-react";
+import { BookOpen, Search, Download } from "./icons.ts";
 import { useDictionary } from "../hooks/useDictionary";
 import VocabEntry from "./vocab/VocabEntry";
 

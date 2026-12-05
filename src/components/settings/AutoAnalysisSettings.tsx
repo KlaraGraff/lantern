@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink } from "../icons.ts";
 import Toggle from "../ui/Toggle";
 import Stepper from "../ui/Stepper";
 import Button from "../ui/Button";

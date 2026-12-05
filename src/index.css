@@ -1062,7 +1062,30 @@
     box-shadow: 0 0 0 1px var(--field-ring-focus), 0 0 0 4px var(--field-halo-focus);
   }
 
-  /* A lucide icon sitting in a line of text. An SVG's box bottom sits on the
+  /* The send control of a chat composer. It belongs to the field it sits in:
+     no fill of its own, just an arrow that is faint while there is nothing to
+     send and turns to ink when there is. */
+  .composer-send {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 9999px;
+    color: var(--color-text-primary);
+    cursor: pointer;
+    transition: color var(--motion-fast, 120ms) ease, background-color var(--motion-fast, 120ms) ease;
+  }
+  .composer-send:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  }
+  .composer-send:disabled {
+    color: var(--color-text-muted);
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  /* An icon sitting in a line of text. An SVG's box bottom sits on the
      baseline, so a 1em icon floats a few pixels above the x-height; pulling it
      down an eighth of the font size centres it on the letters around it. */
   .icon-inline {

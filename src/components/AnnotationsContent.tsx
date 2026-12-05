@@ -9,7 +9,7 @@ import {
   Plus,
   Search,
   Trash2,
-} from "lucide-react";
+} from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import Input from "./ui/Input";
 import Select from "./ui/Select";

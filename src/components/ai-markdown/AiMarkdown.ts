@@ -10,7 +10,7 @@
 // rearrange mdast nodes, so no marker can smuggle markup in.
 import { createElement as h, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, Info } from "lucide-react";
+import { AlertTriangle, Info } from "../icons.ts";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { CitedSource, QuotedSource } from "../../hooks/useAiChat.ts";

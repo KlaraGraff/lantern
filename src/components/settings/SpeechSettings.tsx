@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronRight, Loader2, Trash2 } from "lucide-react";
+import { ChevronRight, Loader2, Trash2 } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "../ui/Button";
 import ComboField from "../ui/ComboField";

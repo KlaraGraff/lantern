@@ -1,5 +1,5 @@
 import { lazy, Suspense, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, Copy, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, Trash2 } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import type { DictionaryWord } from "../../hooks/useDictionary";
 import PronounceButton from "../speech/PronounceButton";

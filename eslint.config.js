@@ -22,17 +22,16 @@ const PLATFORM_SNIFF_SELECTORS = [
     message: "Read the platform from src/services/platform.ts instead of sniffing navigator.",
   },
 ];
-const PLATFORM_IMPORT_RULE = [
-  "error",
-  {
-    paths: [
-      {
-        name: "@tauri-apps/plugin-os",
-        message: "Only src/services/platform.ts calls the OS plugin; ask it for a capability instead.",
-      },
-    ],
-  },
-];
+const OS_PLUGIN_IMPORT = {
+  name: "@tauri-apps/plugin-os",
+  message: "Only src/services/platform.ts calls the OS plugin; ask it for a capability instead.",
+};
+// Every icon comes through `src/components/icons.ts`, which gives the whole
+// app one line weight. An icon package imported anywhere else is a second look.
+const ICON_PACKAGE_IMPORTS = ["@phosphor-icons/react", "lucide-react"].map((name) => ({
+  name,
+  message: "Import icons from src/components/icons.ts; add a missing one there.",
+}));
 
 export default tseslint.config(
   { ignores: ["dist", "src-tauri"] },
@@ -56,8 +55,22 @@ export default tseslint.config(
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/services/platform.ts"],
     rules: {
-      "no-restricted-imports": PLATFORM_IMPORT_RULE,
+      "no-restricted-imports": ["error", { paths: [OS_PLUGIN_IMPORT, ...ICON_PACKAGE_IMPORTS] }],
       "no-restricted-syntax": ["error", ...PLATFORM_SNIFF_SELECTORS],
+    },
+  },
+  {
+    // Flat config replaces a rule's options per file, so each exception
+    // restates the half that still applies to it.
+    files: ["src/services/platform.ts"],
+    rules: { "no-restricted-imports": ["error", { paths: ICON_PACKAGE_IMPORTS }] },
+  },
+  {
+    files: ["src/components/icons.ts"],
+    rules: {
+      "no-restricted-imports": ["error", { paths: [OS_PLUGIN_IMPORT] }],
+      // Every export is a component, built by `ink()`; the rule can't see that.
+      "react-refresh/only-export-components": "off",
     },
   },
   {

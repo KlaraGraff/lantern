@@ -119,9 +119,11 @@ test("library navigation and pane copy match the platform's actual sync capabili
     const hasSync = syncMethod === "icloud";
     const result = await build({
       entryPoints: ["src/components/settings/settings-sections.ts"],
-      bundle: true, write: false, format: "cjs", platform: "node", external: ["lucide-react"],
+      bundle: true, write: false, format: "cjs", platform: "node",
       plugins: [{ name: "platform-capability", setup(builder) {
         builder.onResolve({ filter: /services\/platform\.ts$/ }, () => ({ path: "platform", namespace: "mock" }));
+        // The icons are not under test; left external they resolve to the stub `require` below.
+        builder.onResolve({ filter: /\/icons\.ts$/ }, () => ({ path: "icons", external: true }));
         builder.onLoad({ filter: /.*/, namespace: "mock" }, () => ({ contents: `export const platform = { syncMethod: "${syncMethod}" };` }));
       } }],
     });

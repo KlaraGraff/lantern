@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ArrowRight, Send, Loader2, Pencil, Trash2, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUp, Loader2, Pencil, Trash2, AiMark } from "./icons.ts";
 import { useAiChat } from "../hooks/useAiChat";
 import { usePinnedQuestionScroll } from "../hooks/usePinnedQuestionScroll";
 import { useOpenBook } from "../hooks/useOpenBook";
@@ -169,7 +169,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
         {messages.length === 0 ? (
           <div className="empty-state gap-3">
             <div className="size-14 rounded-full bg-bg-input flex items-center justify-center">
-              <Sparkles size={28} className="text-text-muted" />
+              <AiMark size={28} className="text-text-muted" />
             </div>
             <h3 className="text-subhead font-semibold text-text-primary tracking-[-0.31px]">
               {t("chats.detailEmpty")}
@@ -213,7 +213,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
         * view fills the screen on a phone, so 16px alone puts the send hint —
         * and the bottom edge of a 60px-tall composer — inside the swipe strip. */}
       <div className="flex flex-col gap-2 border-t border-border px-6 pt-[17px] pb-[calc(var(--spacing-safe-bottom)+1rem)]">
-        <div className="flex gap-2 items-start">
+        <div className="relative">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -223,19 +223,19 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
             autoCorrect="off"
             autoCapitalize="off"
             rows={2}
-            className="field-soft flex-1 h-[60px] bg-bg-input rounded-lg px-3 py-2 text-callout text-text-primary placeholder:text-text-placeholder tracking-[-0.15px] leading-5 outline-none resize-none"
+            className="field-soft block h-[60px] w-full bg-bg-input rounded-lg py-2 pl-3 pr-12 text-callout text-text-primary placeholder:text-text-placeholder tracking-[-0.15px] leading-5 outline-none resize-none"
           />
           <button
             onClick={handleSend}
+            title={t("ai.send")}
+            aria-label={t("ai.send")}
             disabled={!input.trim() || streaming || initializing}
-            className={`size-[60px] shrink-0 rounded-lg flex items-center justify-center cursor-pointer bg-accent text-on-accent ${
-              !input.trim() || streaming || initializing ? "opacity-50" : ""
-            }`}
+            className="composer-send absolute bottom-1.5 right-1.5"
           >
             {streaming ? (
               <Loader2 size={16} className="animate-spin" />
             ) : (
-              <Send size={16} />
+              <ArrowUp size={20} strokeWidth={2} />
             )}
           </button>
         </div>

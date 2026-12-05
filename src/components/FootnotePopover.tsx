@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "./icons.ts";
 import { usePopoverPosition } from "./use-popover-position";
 
 // Total bubble width and the width handed to the nested foliate-view's

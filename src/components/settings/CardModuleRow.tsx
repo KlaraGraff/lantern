@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Trash2 } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import Select from "../ui/Select";
 import Toggle from "../ui/Toggle";

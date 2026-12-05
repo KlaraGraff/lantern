@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Presence } from "../presence";
-import { PanelRightOpen } from "lucide-react";
+import { PanelRightOpen } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import { defaultExplanationMode } from "../../i18n";
 import {

@@ -1,4 +1,12 @@
-import { BookMarked, Languages, MessagesSquare, PenLine, ScanSearch, Sparkles, Timer } from "lucide-react";
+import {
+  BookMarked,
+  Languages,
+  MessagesSquare,
+  PenLine,
+  ScanSearch,
+  AiMark,
+  Timer,
+} from "../icons.ts";
 import { PROFILE_SLOTS, type ProfileSlot } from "../../hooks/useProfile";
 
 /**
@@ -9,13 +17,13 @@ import { PROFILE_SLOTS, type ProfileSlot } from "../../hooks/useProfile";
  * Display names live in i18n under `profile.slot.<key>`, never here — the
  * zh names are pinned exactly by the spec and must not drift.
  */
-export const PROFILE_SLOT_ICONS: Record<ProfileSlot, typeof Sparkles> = {
+export const PROFILE_SLOT_ICONS: Record<ProfileSlot, typeof AiMark> = {
   vocab_explain: Languages,
   syntax_explain: PenLine,
   reference_explain: MessagesSquare,
   cultural_context: BookMarked,
   lookup_pattern: ScanSearch,
-  example_source: Sparkles,
+  example_source: AiMark,
   reply_pacing: Timer,
 };
 

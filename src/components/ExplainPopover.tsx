@@ -3,7 +3,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { platform } from "../services/platform";
-import { X, Loader2, WandSparkles, BookmarkPlus, Check, Copy, Settings, MessageSquareMore, BookOpenCheck, RotateCcw } from "lucide-react";
+import {
+  X,
+  Loader2,
+  AiMark,
+  BookmarkPlus,
+  Check,
+  Copy,
+  Settings,
+  MessageSquareMore,
+  BookOpenCheck,
+  RotateCcw,
+} from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import { usePopoverPosition } from "./use-popover-position";
 import AiMarkdown from "./ai-markdown/AiMarkdown";
@@ -559,7 +570,7 @@ export default function ExplainPopover({
       <BottomSheet open onClose={onClose}>
         <div className="sticky top-0 z-10 flex items-center justify-between bg-accent-bg px-4 py-3 border-b border-border/40">
           <div className="flex items-center gap-2">
-            <WandSparkles size={16} className="text-accent-text" />
+            <AiMark size={16} className="text-accent-text" />
             <span className="text-subhead font-medium text-accent-text tracking-[-0.15px]">
               {customAction?.name ?? t("explain.title")}
             </span>
@@ -606,7 +617,7 @@ export default function ExplainPopover({
       {/* Header */}
       <div className="flex items-center justify-between px-4 pt-3 pb-2.5 bg-accent-bg rounded-t-xl border-b border-border/40">
         <div className="flex items-center gap-2">
-          <WandSparkles size={16} className="text-accent-text" />
+          <AiMark size={16} className="text-accent-text" />
           <span className="text-callout font-medium text-accent-text tracking-[-0.15px]">
             {customAction?.name ?? t("explain.title")}
           </span>

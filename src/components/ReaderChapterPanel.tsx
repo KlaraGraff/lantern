@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { Bookmark, MessageCircleQuestion } from "lucide-react";
+import { Bookmark, MessageCircleQuestion } from "./icons.ts";
 import { useDictionary } from "../hooks/useDictionary";
 import { useHighlights } from "../hooks/useBookmarks";
 import { loadReaderNotes } from "../pages/reader/load-reader-notes";

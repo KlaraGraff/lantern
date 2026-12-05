@@ -1,4 +1,4 @@
-import { CircleHelp, Plus, RotateCcw } from "lucide-react";
+import { CircleHelp, Plus, RotateCcw } from "../icons.ts";
 import { Presence } from "../presence";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, Pause, Play, Square, Volume2 } from "lucide-react";
+import { Loader2, Pause, Play, Square, Volume2 } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 
 import {

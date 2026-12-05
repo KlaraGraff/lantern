@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { PresenceLayer, usePresence } from "./presence";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { X, Copy, Check, FolderOpen, RefreshCw } from "lucide-react";
+import { X, Copy, Check, FolderOpen, RefreshCw } from "./icons.ts";
 import { COPIED_FEEDBACK_MS } from "../utils/clipboard";
 import { getReaderDiagnosticReport } from "../utils/readerDiagnostics";
 import { platform } from "../services/platform";

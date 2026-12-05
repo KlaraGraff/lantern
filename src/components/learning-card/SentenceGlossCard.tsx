@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAnchoredPlacement } from "../use-anchored-placement";
 import { useTranslation } from "react-i18next";
-import { X } from "lucide-react";
+import { X } from "../icons.ts";
 import type { ReaderInteraction } from "../reader-interaction";
 import type { SentenceGlossCardItem } from "../sentence-gloss";
 

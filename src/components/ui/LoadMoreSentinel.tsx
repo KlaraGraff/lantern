@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "../icons.ts";
 
 /**
  * The end of a list that grows as it is scrolled: calls `loadMore` when it

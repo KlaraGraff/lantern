@@ -2,7 +2,18 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { AlertCircle, ChevronDown, ChevronRight, GripHorizontal, History, Loader2, RotateCw, Settings, Sparkles, X } from "lucide-react";
+import {
+  AlertCircle,
+  ChevronDown,
+  ChevronRight,
+  GripHorizontal,
+  History,
+  Loader2,
+  RotateCw,
+  Settings,
+  AiMark,
+  X,
+} from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import { platform } from "../../services/platform";
 import { usePanelTextSelection, type PanelSelectionSource } from "../../hooks/usePanelTextSelection";
@@ -205,7 +216,7 @@ export default function LearningCardView({
           onDragPointerDown ? "touch-none cursor-grab select-none active:cursor-grabbing" : ""
         }`}
       >
-        <Sparkles size={15} className="shrink-0 text-accent-text" aria-hidden="true" />
+        <AiMark size={15} className="shrink-0 text-accent-text" aria-hidden="true" />
         <h2 id={titleId} className="min-w-0 flex-1 break-words text-body font-semibold leading-5 text-accent-text">
           {title}
         </h2>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Volume2, VolumeX } from "lucide-react";
+import { Loader2, Volume2, VolumeX } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import { useSpeech } from "../../hooks/useSpeech";
 import type { SpeechAccent, SpeechKind } from "./types";

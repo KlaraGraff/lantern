@@ -15,7 +15,7 @@ import {
   ChevronRight,
   Plus,
   Check,
-} from "lucide-react";
+} from "./icons.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { useCollections } from "../hooks/useCollections";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";

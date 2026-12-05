@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowRightFromLine, BookOpen, Loader2, MessageSquare, Search, Sparkles, Trash2 } from "lucide-react";
+import {
+  ArrowRightFromLine,
+  BookOpen,
+  Loader2,
+  MessageSquare,
+  Search,
+  AiMark,
+  Trash2,
+} from "../icons.ts";
 import Input from "../ui/Input";
 import Select from "../ui/Select";
 import LoadingNote from "../ui/LoadingNote";
@@ -413,7 +421,7 @@ function ChatBody({ chat }: { chat: ChatSummary }) {
   return (
     <>
       <div className="flex items-center gap-1.5">
-        <Sparkles size={12} className="shrink-0 text-accent-text" />
+        <AiMark size={12} className="shrink-0 text-accent-text" />
         <p className="truncate text-callout font-semibold leading-5 tracking-[-0.08px] text-text-primary">
           {chat.title}
         </p>

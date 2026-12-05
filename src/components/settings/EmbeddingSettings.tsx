@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { Activity, AlertCircle, Check, Loader2 } from "lucide-react";
+import { Activity, AlertCircle, Check, Loader2 } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "../ui/Button";
 import DetailedHint from "../ui/DetailedHint";

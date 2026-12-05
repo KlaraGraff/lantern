@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Trash2 } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 
 import Button from "./ui/Button";

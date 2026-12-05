@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { AlertCircle, ChevronDown, ChevronUp, Loader2, X } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronUp, Loader2, X } from "./icons.ts";
 import Button from "./ui/Button";
 import RidgeChart from "./RidgeChart";
 import type { Book } from "../hooks/useBooks";

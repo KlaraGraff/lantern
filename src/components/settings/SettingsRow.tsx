@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft } from "../icons.ts";
 import { SETTINGS_ROW, SETTINGS_ROW_STACKED } from "./types";
 
 interface SettingsRowProps {

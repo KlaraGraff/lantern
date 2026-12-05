@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Presence } from "./presence";
 import { listen } from "@tauri-apps/api/event";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import Toast from "./ui/Toast";
 

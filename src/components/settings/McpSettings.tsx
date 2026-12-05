@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { Check, Copy, MessageSquareText, ShieldAlert, PenLine } from "lucide-react";
+import { Check, Copy, MessageSquareText, ShieldAlert, PenLine } from "../icons.ts";
 import { COPIED_FEEDBACK_MS } from "../../utils/clipboard";
 import Toggle from "../ui/Toggle";
 import type { SettingsProps } from "./types";

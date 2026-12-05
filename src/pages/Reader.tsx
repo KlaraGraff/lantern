@@ -13,7 +13,7 @@ import {
   ArrowLeft,
   BookOpen,
   List,
-  Sparkles,
+  AiMark,
   Layers,
   Loader2,
   Minus,
@@ -22,7 +22,7 @@ import {
   Search,
   Type,
   Volume2,
-} from "lucide-react";
+} from "../components/icons.ts";
 import BottomSheet from "../components/ui/BottomSheet";
 import Button from "../components/ui/Button";
 import Toast from "../components/ui/Toast";
@@ -3200,7 +3200,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 sidePanel === "ai" ? "text-accent-text" : "text-text-muted"
               }`}
             >
-              <Sparkles size={18} />
+              <AiMark size={18} />
             </button>
           </div>
         ) : (
@@ -3409,7 +3409,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
             title={t("reader.aiAssistant")}
             onClick={toggleAiPanel}
           >
-            <Sparkles size={16} />
+            <AiMark size={16} />
           </Button>
         </div>
           </>
@@ -3989,7 +3989,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 sidePanel === "ai" ? "text-accent-text" : "text-text-primary"
               }`}
             >
-              <Sparkles size={18} />
+              <AiMark size={18} />
             </button>
           </div>
 

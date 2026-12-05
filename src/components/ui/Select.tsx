@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { Presence } from "../presence";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "../icons.ts";
 import OptionMenu, { type OptionMenuItem } from "./OptionMenu";
 import BottomSheet from "./BottomSheet";
 import { useCoarsePointer } from "../../hooks/useCoarsePointer";

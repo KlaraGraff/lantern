@@ -1,11 +1,18 @@
-import { BarChart3, GraduationCap, House, MessageCircleQuestion, NotebookPen, type LucideIcon } from "lucide-react";
+import {
+  BarChart3,
+  GraduationCap,
+  House,
+  MessageCircleQuestion,
+  NotebookPen,
+  type IconComponent,
+} from "./icons.ts";
 import { isShelfFilter } from "./library-actions";
 
 export interface Workspace {
   /** The filter a click selects. */
   filter: string;
   labelKey: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   /** Whether a filter belongs to this workspace — the library owns every shelf filter. */
   owns: (filter: string) => boolean;
 }
