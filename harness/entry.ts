@@ -64,6 +64,16 @@ if (params.get("smoke") === "contrast") {
   });
 }
 
+if (params.get("smoke") === "centering") {
+  // Every main screen: do the strokes in each button sit in its middle?
+  // The driver takes the pictures (scripts/smoke-ci.mjs, harness/centering-pixels.mjs).
+  window.addEventListener("load", () => {
+    void import("./centering")
+      .then(({ runCentering }) => runCentering())
+      .catch((error: unknown) => console.error("[harness] centring check crashed", error));
+  });
+}
+
 // Convenience for a human driving the harness by hand from devtools.
 Object.defineProperty(window, "__harnessCalls", {
   get: () => harness.calls.map((c) => c.command),

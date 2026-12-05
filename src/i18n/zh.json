@@ -2991,6 +2991,7 @@
   "bookDetails.backToLibrary": "返回书架",
   "bookDetails.moreActions": "更多操作",
   "bookDetails.continueReading": "继续阅读",
+  "bookDetails.continueWithProgress": "继续阅读 · {{percent}}%",
   "bookDetails.startReading": "开始阅读",
   "bookDetails.durationHm": "{{hours}} 小时 {{minutes}} 分",
   "bookDetails.durationM": "{{minutes}} 分钟",

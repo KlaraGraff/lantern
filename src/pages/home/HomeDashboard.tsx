@@ -10,6 +10,8 @@ import { useReadingPace } from "../../hooks/useOpenCardData";
 import { useBookDifficulty } from "../../hooks/useBookDifficulty";
 import { openCommandPalette } from "../../components/library-actions";
 import TitlebarActions from "../../components/TitlebarActions";
+import GlassCircleButton from "../../components/ui/GlassCircleButton";
+import { useIsNarrow } from "../../hooks/useIsNarrow";
 import { platform } from "../../services/platform";
 import { openSettings } from "../../components/settings-open";
 import { avatarInitials } from "../../utils/avatar-initials";
@@ -98,6 +100,7 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
     return () => { alive = false; };
   }, [refreshKey]);
 
+  const isNarrow = useIsNarrow();
   const greeting = t(`home.greeting.${greetingFor(now.getHours())}`);
   const date = new Intl.DateTimeFormat(i18n.language, { month: "long", day: "numeric", weekday: "short" }).format(now);
 
@@ -122,25 +125,31 @@ export default function HomeDashboard({ userName, dueForReviewCount, refreshKey,
               {platform.id === "macos" ? "⌘K" : "Ctrl K"}
             </kbd>
           </button>
-          <button
-            type="button"
-            data-haptic="light"
-            onClick={onImport}
-            aria-label={t("home.import")}
-            className="flex size-10 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent text-body font-semibold text-on-accent shadow-sm transition-colors duration-[var(--motion-instant)] hover:bg-accent-hover md:size-auto md:h-9 md:px-4"
-          >
-            <Plus size={14} strokeWidth={2.4} className="size-[18px] md:size-[14px]" />
-            <span className="hidden md:inline">{t("home.import")}</span>
-          </button>
-          <button
-            type="button"
-            data-haptic="light"
-            onClick={() => openSettings()}
-            aria-label={t("settings.title")}
-            className="flex size-10 cursor-pointer items-center justify-center rounded-full bg-text-primary font-serif text-callout font-semibold text-bg-page md:hidden"
-          >
-            {avatarInitials(userName || t("settings.general.displayNameDefault"))}
-          </button>
+          {isNarrow ? (
+            <>
+              <GlassCircleButton
+                data-haptic="light"
+                onClick={onImport}
+                label={t("home.import")}
+                icon={<Plus size={20} strokeWidth={2} aria-hidden="true" />}
+              />
+              <GlassCircleButton
+                data-haptic="light"
+                onClick={() => openSettings()}
+                label={t("settings.title")}
+                icon={<span aria-hidden="true" className="font-serif text-callout font-semibold leading-none">{avatarInitials(userName || t("settings.general.displayNameDefault"))}</span>}
+              />
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onImport}
+              className="flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent px-4 text-body font-semibold text-on-accent shadow-sm transition-colors duration-[var(--motion-instant)] hover:bg-accent-hover"
+            >
+              <Plus size={14} strokeWidth={2.4} />
+              <span>{t("home.import")}</span>
+            </button>
+          )}
         </TitlebarActions>
       </header>
 

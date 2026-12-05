@@ -28,6 +28,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gate, startupGate, STARTUP_WINDOW_MS } from "../harness/smoke-gate.mjs";
+import { decodePng, measureButton, offCentre } from "../harness/centering-pixels.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 1440;
@@ -400,6 +401,12 @@ async function runSweep(layout, mode = "sweep", { path = "/", query = "" } = {})
     // document rather than seeing the boot frames as visible.
     if (!foreground) await backgroundTheSweepTab(port);
     else await cdp.send("Page.bringToFront");
+    // The centring check reads strokes off the screenshot; at 2x a 1.5px
+    // tolerance is three device pixels rather than one and a half.
+    if (mode === "centering") {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: 0, height: 0, deviceScaleFactor: 2, mobile: false });
+    }
+    const centring = mode === "centering" ? { findings: [], buttons: 0, screens: [], selfTestCaught: false } : null;
 
     await cdp.send("Page.navigate", { url: `${ORIGIN}${path}?smoke=${mode === "sweep" ? "1" : mode}${query}` });
 
@@ -430,7 +437,7 @@ async function runSweep(layout, mode = "sweep", { path = "/", query = "" } = {})
       );
     }
     console.log(
-      `· ${{ sweep: "sweeping", reader: "reader proof", settings: "settings hints", contrast: `contrast${query}` }[mode]} ${layout.name} (${width}x${height}, tab hidden: ${hidden}) …`,
+      `· ${{ sweep: "sweeping", reader: "reader proof", settings: "settings hints", contrast: `contrast${query}`, centering: "centring" }[mode]} ${layout.name} (${width}x${height}, tab hidden: ${hidden}) …`,
     );
 
     const startedAt = Date.now();
@@ -468,6 +475,11 @@ async function runSweep(layout, mode = "sweep", { path = "/", query = "" } = {})
         console.log(`  … ${((Date.now() - startedAt) / 1000).toFixed(0)}s  ${what}`);
       }
 
+      if (centring) {
+        const shot = await cdp.evaluate("JSON.stringify(window.__CENTERING_SHOT__ ?? null)").catch(() => null);
+        if (shot && shot !== "null") await takeCentringShot(cdp, JSON.parse(shot), centring);
+      }
+
       if (step !== lastStep) {
         lastStep = step;
         lastStepChangeAt = Date.now();
@@ -484,10 +496,56 @@ async function runSweep(layout, mode = "sweep", { path = "/", query = "" } = {})
 
     const raw = await cdp.evaluate("JSON.stringify(window.__SMOKE__ ?? null)");
     if (!raw) throw new Error("sweep reported done but left no window.__SMOKE__");
-    return JSON.parse(raw);
+    const report = JSON.parse(raw);
+    if (centring) finishCentring(report, centring);
+    return report;
   } finally {
     await close();
   }
+}
+
+/* ------------------------------------------------------------------ *
+ * Centring (harness/centering.ts lists the buttons, we take the picture)
+ * ------------------------------------------------------------------ */
+
+async function takeCentringShot(cdp, shot, centring) {
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
+  const image = decodePng(Buffer.from(data, "base64"));
+  const scale = image.width / (await cdp.evaluate("innerWidth"));
+  centring.screens.push(`${shot.where}: ${shot.buttons.map((b) => b.label).join(" · ") || "(none)"}`);
+  for (const button of shot.buttons) {
+    const off = offCentre(measureButton(image, button, scale), button.axes);
+    centring.buttons += 1;
+    if (button.label === "centring self-test") {
+      if (off) centring.selfTestCaught = true;
+      continue;
+    }
+    if (off) centring.findings.push({ where: shot.where, label: button.label, off });
+  }
+  await cdp.evaluate(`window.__CENTERING_ACK__ = ${Number(shot.id)}`);
+}
+
+function finishCentring(report, centring) {
+  const seen = new Set();
+  for (const finding of centring.findings) {
+    const key = `${finding.label}|${finding.off}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    report.errors.push({
+      route: finding.where,
+      element: finding.label,
+      kind: "off-center",
+      message: `strokes sit ${finding.off} from the button's centre (tolerance 1.5px)`,
+      stack: null,
+      stubsInFlight: [],
+      fatal: false,
+    });
+  }
+  if (!centring.selfTestCaught) {
+    report.errors.push({ route: "self-test", element: null, kind: "centering-setup", message: "a button drawn 4px off was not caught: the check is looking at nothing", stack: null, stubsInFlight: [], fatal: false });
+  }
+  report.notes.push(`${centring.buttons} buttons measured`, ...centring.screens.map((line) => `  ${line}`));
+  report.ok = report.errors.length === 0;
 }
 
 /* ------------------------------------------------------------------ *
@@ -624,7 +682,7 @@ let exitCode = 0;
 
 try {
   mkdirSync(dirname(reportPath(LAYOUTS[0])), { recursive: true });
-  if (!process.argv.includes("--reader-only") && !process.argv.includes("--settings-only") && !process.argv.includes("--contrast-only") && !only) {
+  if (!process.argv.includes("--reader-only") && !process.argv.includes("--settings-only") && !process.argv.includes("--contrast-only") && !process.argv.includes("--centering-only") && !only) {
     const startup = await runStartupBudget();
     if (startup.ok) {
       console.log("✓ startup budget PASSED\n");
@@ -649,9 +707,11 @@ try {
         ? ["settings"]
         : process.argv.includes("--contrast-only")
           ? (layout.wantsNarrow ? [] : CONTRAST_RUNS)
-          : layout.wantsNarrow
-            ? ["sweep", "reader"]
-            : ["sweep", "reader", "settings", ...CONTRAST_RUNS];
+          : process.argv.includes("--centering-only")
+            ? ["centering"]
+            : layout.wantsNarrow
+              ? ["sweep", "reader", "centering"]
+              : ["sweep", "reader", "settings", "centering", ...CONTRAST_RUNS];
     for (const run of modes) {
       const [mode, theme] = run.split(":");
       const report = await runSweep(layout, mode, theme === "app"
@@ -677,7 +737,7 @@ try {
         console.error(`\n✗ ${layout.name} FAILED — the sweep visited no routes at all`);
         exitCode = 1;
       } else {
-        console.log(`✓ ${layout.name} ${{ sweep: "browser exception check", reader: "foreground reader layout", settings: "settings hints fit (zh + en)", contrast: theme === "app" ? "text contrast, whole app (light + dark)" : `text contrast, ${theme} reading theme (light + dark app)` }[mode]} PASSED`);
+        console.log(`✓ ${layout.name} ${{ sweep: "browser exception check", reader: "foreground reader layout", settings: "settings hints fit (zh + en)", contrast: theme === "app" ? "text contrast, whole app (light + dark)" : `text contrast, ${theme} reading theme (light + dark app)`, centering: "buttons visually centred" }[mode]} PASSED`);
         if (report.coverageGaps?.length) console.log("  Coverage remains INCOMPLETE; unmodeled backend operations above are not accepted as tested.");
       }
       console.log("");
