@@ -409,7 +409,7 @@ export default function AnnotationsContent() {
         {loading && !loaded ? (
           <LoadingNote className="text-body text-text-muted">{t("home.loading")}</LoadingNote>
         ) : items.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+          <div className="empty-state gap-3 px-6">
             <div className="flex size-14 items-center justify-center rounded-full bg-accent-bg text-accent-text">
               {filtersActive ? <Search size={22} /> : <Bookmark size={22} />}
             </div>

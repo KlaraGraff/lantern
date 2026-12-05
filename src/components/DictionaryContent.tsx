@@ -1057,7 +1057,9 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
       )}
 
       {/* Content */}
-      <div className="scroll-edge flex-1 overflow-auto p-page pb-[max(5rem,calc(var(--tabbar-clearance)+var(--spacing-page)))]">
+      {/* A flex column while it shows an empty state, so that state takes
+          only the height left under the 今日复习 row (see `.empty-state`). */}
+      <div className={`scroll-edge flex-1 overflow-auto p-page pb-[max(5rem,calc(var(--tabbar-clearance)+var(--spacing-page)))] ${(contentTab === "history" ? historyTotal === 0 : isEmpty && wordsLoaded) ? "flex flex-col" : ""}`}>
         {contentTab === "vocab" && (
           <LearnTodayRow
             dueCount={dueEntries.length}
@@ -1069,7 +1071,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
         )}
         {contentTab === "history" ? (
           historyTotal === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full">
+            <div className="empty-state">
               <div className="size-16 rounded-full bg-bg-input flex items-center justify-center mb-4">
                 <History size={28} className="text-text-muted" />
               </div>
@@ -1196,7 +1198,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
           // and be replaced by the list a frame later.
           null
         ) : isEmpty ? (
-          <div className="flex flex-col items-center justify-center h-full">
+          <div className="empty-state">
             <div className="size-16 rounded-full bg-bg-input flex items-center justify-center mb-4">
               <Languages size={28} className="text-text-muted" />
             </div>

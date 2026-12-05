@@ -73,7 +73,7 @@ function DictionaryPanel({ bookId, bookTitle, onNavigate, initialWordCfi, onWord
       {/* Word list */}
       <div className="flex-1 overflow-auto">
         {filteredWords.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full px-4">
+          <div className="empty-state px-4">
             <div className="size-12 rounded-full bg-bg-input flex items-center justify-center mb-3">
               <BookOpen size={20} className="text-text-muted" />
             </div>

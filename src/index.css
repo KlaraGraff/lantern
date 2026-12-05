@@ -1069,6 +1069,47 @@
     display: inline-block;
     vertical-align: -0.125em;
   }
+
+  /* An empty state — "nothing here yet", "no results" — in the space the
+     missing content would have filled. Not the window's middle and not the
+     scroller's: whatever sits above it (a review card, a filter row) is
+     already spent, so it takes only what is left below, the way
+     ContentUnavailableView does on Apple platforms.
+
+     In that space it sits at the optical centre, two fifths of the way
+     down (spacers 2 : 3), because a block at the true middle of a tall
+     pane reads as sinking. The top spacer stops growing at 240px, so a
+     very tall window doesn't push it back down into the bottom half.
+
+     When the space is shorter than the block (a phone's half-height AI
+     sheet), the spacers shrink away and the block overflows at
+     the bottom, where the scroller can reach it. `justify-content: center`
+     overflowed at both ends, and the top half was cut off for good.
+
+     Fills its parent on its own when it is the only child. With siblings
+     above it the parent must be a flex column, and it takes the rest. */
+  .empty-state {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .empty-state:only-child {
+    min-height: 100%;
+  }
+  .empty-state::before,
+  .empty-state::after {
+    content: "";
+    min-height: 0;
+  }
+  .empty-state::before {
+    flex: 2 1 0;
+    max-height: 240px;
+  }
+  .empty-state::after {
+    flex: 3 1 0;
+  }
 }
 
 /* Both rules below sit in `@layer base` rather than loose at the end of the

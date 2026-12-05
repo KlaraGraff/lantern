@@ -167,7 +167,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
       {/* Messages */}
       <div ref={scrollerRef} className="flex-1 overflow-auto px-6 py-4">
         {messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full gap-3">
+          <div className="empty-state gap-3">
             <div className="size-14 rounded-full bg-bg-input flex items-center justify-center">
               <Sparkles size={28} className="text-text-muted" />
             </div>

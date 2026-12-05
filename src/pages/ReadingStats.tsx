@@ -903,8 +903,8 @@ export default function ReadingStats({
 
   if (loadError && !dashboard) {
     return (
-      <div className="relative grid h-full place-items-center bg-bg-surface">
-        <div className="text-center" role="alert">
+      <div className="relative empty-state h-full bg-bg-surface">
+        <div role="alert">
           <AlertCircle size={24} className="mx-auto text-danger-text" aria-hidden="true" />
           <p className="mt-3 text-caption text-text-secondary">{labels.loadFailed}</p>
           <button type="button" onClick={() => setReloadKey((value) => value + 1)} className="mt-3 h-8 rounded-full bg-accent px-3 text-caption text-on-accent touch:h-11 touch:px-4">{labels.retry}</button>
@@ -915,7 +915,7 @@ export default function ReadingStats({
 
   if (!dashboard || firstUse) {
     return (
-      <div className="relative grid h-full place-items-center bg-bg-surface px-6 text-center">
+      <div className="relative empty-state h-full bg-bg-surface px-6">
         <div className="max-w-md">
           <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-accent-bg text-accent-text"><BookOpen size={27} aria-hidden="true" /></span>
           <h1 className="mt-5 font-serif text-headline font-semibold text-text-primary">{labels.emptyTitle}</h1>

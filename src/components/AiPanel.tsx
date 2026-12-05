@@ -628,7 +628,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
       >
         {messages.length === 0 ? (
           /* Empty state */
-          <div className={`flex flex-col items-center justify-center h-full gap-3 transition-opacity duration-300 ${newChatFlash ? "opacity-0" : "opacity-100"}`}>
+          <div className={`empty-state gap-3 transition-opacity duration-300 ${newChatFlash ? "opacity-0" : "opacity-100"}`}>
             <div className="size-14 rounded-full bg-bg-input flex items-center justify-center">
               <Sparkles size={28} className="text-text-muted" />
             </div>
