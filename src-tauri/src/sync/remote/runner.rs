@@ -114,6 +114,9 @@ pub struct RemoteSyncHandle {
     tx: mpsc::UnboundedSender<Command>,
     status: Arc<Mutex<RemoteStatus>>,
     task: tokio::task::JoinHandle<()>,
+    /// [`Transfer::books_up_switch`]: read before every book upload, so
+    /// going onto mobile data stops them within the pass under way.
+    books_up: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// A cheap copy of the handle's command channel, for awaiting a reply
@@ -143,6 +146,19 @@ impl RemoteSyncClient {
             .await
             .map_err(|_| RemoteError::Config("sync stopped".into()))?
     }
+
+    /// [`RemoteSyncHandle::fetch`], from a caller that must not hold the
+    /// handle's lock while it waits (opening a book that is only on the
+    /// drive).
+    pub async fn fetch(&self, rel: &str) -> RemoteResult<bool> {
+        let (reply, answer) = oneshot::channel();
+        self.tx
+            .send(Command::Fetch(rel.to_string(), reply))
+            .map_err(|_| RemoteError::Config("sync stopped".into()))?;
+        answer
+            .await
+            .map_err(|_| RemoteError::Config("sync stopped".into()))?
+    }
 }
 
 impl RemoteSyncHandle {
@@ -165,7 +181,9 @@ impl RemoteSyncHandle {
     }
 
     /// Whether book files may be uploaded (off on a metered connection).
+    /// Takes effect at once, also inside a pass under way.
     pub fn set_upload_books(&self, allowed: bool) {
+        self.books_up.store(allowed, std::sync::atomic::Ordering::SeqCst);
         let _ = self.tx.send(Command::UploadBooks(allowed));
     }
 
@@ -249,8 +267,9 @@ where
 {
     let (tx, rx) = mpsc::unbounded_channel();
     let status = Arc::new(Mutex::new(RemoteStatus::default()));
+    let books_up = transfer.books_up_switch();
     let task = runtime.spawn(run(transfer, config, rx, status.clone(), after_pass));
-    RemoteSyncHandle { tx, status, task }
+    RemoteSyncHandle { tx, status, task, books_up }
 }
 
 async fn run<S: RemoteStore>(
@@ -291,7 +310,12 @@ async fn run<S: RemoteStore>(
                         foreground = front;
                         due = Some(now);
                     }
-                    Some(Command::UploadBooks(allowed)) => transfer.set_upload_books(allowed),
+                    Some(Command::UploadBooks(allowed)) => {
+                        // Back on Wi-Fi: send the books that waited now.
+                        if transfer.set_upload_books(allowed) {
+                            due = Some(now);
+                        }
+                    }
                     Some(Command::TakeOverOwnFiles) => {
                         if let Err(e) = transfer.take_over_own_files() {
                             log::warn!("[sync/remote] could not reset own-file record: {e}");

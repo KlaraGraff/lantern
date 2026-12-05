@@ -705,6 +705,11 @@ pub fn run() {
                 platform::background_task::on_enter_foreground(move || {
                     commands::remote_sync::remote_sync_set_foreground(handle.clone(), true);
                 });
+                // Android: book files wait for Wi-Fi unless the reader allowed
+                // mobile data (package 10); the OS reports every change.
+                platform::network::watch(app.handle(), |app| {
+                    commands::remote_sync::apply_network(app);
+                });
             }
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             app.manage(ocr_manager);
@@ -1197,6 +1202,7 @@ pub fn run() {
             commands::remote_sync::remote_sync_confirm_deletions,
             commands::remote_sync::remote_sync_take_over,
             commands::remote_sync::remote_sync_retry_failed,
+            commands::remote_sync::remote_sync_set_books_on_metered,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -1234,6 +1240,15 @@ pub fn run() {
         // On non-macOS, closing the main window quits the app (close-all-windows
         // convention). On macOS the main window is hidden instead (handled above
         // in on_window_event), so this branch is a no-op there.
+        // Android: onPause / onResume reach the cloud-drive runner from the
+        // OS itself (`platform::foreground_change`), like iOS through UIKit.
+        tauri::RunEvent::WindowEvent { label, event: window_event, .. }
+            if label == "main" && platform::foreground_change(window_event).is_some() =>
+        {
+            if let Some(foreground) = platform::foreground_change(window_event) {
+                commands::remote_sync::remote_sync_set_foreground(app_handle.clone(), foreground);
+            }
+        }
         tauri::RunEvent::WindowEvent {
             label,
             event: tauri::WindowEvent::Destroyed,

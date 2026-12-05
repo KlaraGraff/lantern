@@ -32,6 +32,12 @@ export interface RemoteSyncView {
   username: string | null;
   running: boolean;
   status: RemoteStatus | null;
+  /** The connection is metered (mobile data) right now. */
+  metered?: boolean;
+  /** 使用流量时也同步书籍, this device only. */
+  books_on_metered?: boolean;
+  /** Books stay on the drive until opened (a phone). */
+  books_on_demand?: boolean;
 }
 
 export interface PeerLite {
