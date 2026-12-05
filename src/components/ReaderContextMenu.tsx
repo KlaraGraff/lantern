@@ -326,7 +326,7 @@ export default function ReaderContextMenu({
       run: primaryIsLookup ? onLookup : onExplain,
     },
     "ask-ai": {
-      label: t("contextMenu.askAi", { defaultValue: "问 AI" }),
+      label: t("contextMenu.askAi", { defaultValue: "讨论这句" }),
       icon: MessageCircleQuestion,
       run: onQuote,
     },
