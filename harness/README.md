@@ -49,6 +49,7 @@ URL knobs, all optional and additive:
 | `?onboarding=1` | clear `onboarding_state` so onboarding shows |
 | `?lang=zh` | boot in Chinese |
 | `?platform=ios` | make the platform mock report iOS instead of macOS |
+| `?longchat=1` | every discussion is several screens long (the composer's "jump to latest") |
 
 ## In CI
 

@@ -75,7 +75,7 @@ export default function ChatComposer({
               onClick={jumpToLatest.onJump}
               aria-label={t("ai.jumpToLatest")}
               title={t("ai.jumpToLatest")}
-              className="motion-pop glass-bar pointer-events-auto flex size-10 cursor-pointer items-center justify-center rounded-full text-text-primary"
+              className="motion-pop composer-capsule pointer-events-auto flex size-10 cursor-pointer items-center justify-center rounded-full text-text-primary"
             >
               <ArrowDown size={18} strokeWidth={1.9} aria-hidden="true" />
             </button>
