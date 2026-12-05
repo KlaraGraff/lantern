@@ -396,6 +396,7 @@ export default function TranslationPopover({
               onAskFollowUp(quote, cfi, focusWordFor(text));
               onClose();
             }}
+            data-testid="ask-follow-up"
             className="flex items-center gap-1.5 text-body font-medium cursor-pointer text-text-secondary hover:text-accent-text touch:min-h-11 touch:text-callout"
           >
             <MessageSquareMore size={14} />
