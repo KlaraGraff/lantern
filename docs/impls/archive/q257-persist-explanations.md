@@ -251,7 +251,7 @@ explain.reexplain
 
 三条理由：
 
-1. [`docs/roadmap/product-ux-audit-2026-08.md`](../../roadmap/product-ux-audit-2026-08.md)
+1. [`docs/roadmap/product-ux-audit-2026-08.md`](../../roadmap/archive/product-ux-audit-2026-08.md)
    §四把「侧边栏两套导航模型并存」列为 P1 摩擦：记录段里只有阅读统计是
    `navigate("/reading-stats")`，其余全是同页 filter，审计的原话是留一个路由做例外，
    将来加第二个统计类页面时会再破一次。解释就是那个「将来」。新增一条路由等于把

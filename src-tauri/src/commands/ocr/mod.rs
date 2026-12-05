@@ -9,7 +9,7 @@
 // Read half — ships on every platform. A scanned PDF is OCR'd on the desktop
 // and syncs to the phone as a replacement asset; without `resolver` the phone
 // would silently open the original un-OCR'd scan instead of the text layer it
-// was given (docs/roadmap/mobile-ios.md, D-003). Both modules are plain SQLite
+// was given (docs/roadmap/archive/mobile-ios.md, D-003). Both modules are plain SQLite
 // reads over the assets table, so there is nothing platform-specific to gate.
 pub(crate) mod assets;
 pub(crate) mod resolver;

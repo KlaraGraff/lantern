@@ -1,7 +1,7 @@
 # iPhone builds on TestFlight
 
 How the iPhone app reaches people outside the developer team: a public TestFlight link.
-The App Store is out of scope for now ([D-014](../roadmap/mobile-ios.md#d-014--first-ios-release-is-testflight-not-the-app-store)).
+The App Store is out of scope for now ([D-014](../roadmap/archive/mobile-ios.md#d-014--first-ios-release-is-testflight-not-the-app-store)).
 
 ## One-time setup (account holder, in App Store Connect)
 

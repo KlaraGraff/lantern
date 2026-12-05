@@ -1,4 +1,4 @@
-// Builds the AI-output typography mockup (docs/impls/ai-output-typography.mockup.html)
+// Builds the AI-output typography mockup (docs/impls/archive/ai-output-typography.mockup.html)
 // through the REAL rendering pipeline: the actual AiMarkdown / LearningCardModules /
 // CitationChip components rendered with react-dom/server, and the CSS compiled by the
 // actual Tailwind 4 engine from src/index.css against the produced markup. Nothing in
@@ -362,6 +362,6 @@ ${bodyHtml}
 </html>
 `;
 
-const out = path.join(root, "docs/impls/ai-output-typography.mockup.html");
+const out = path.join(root, "docs/impls/archive/ai-output-typography.mockup.html");
 writeFileSync(out, html);
 console.log(`wrote ${out} (${(html.length / 1024).toFixed(0)} KB, ${candidates.length} candidates)`);

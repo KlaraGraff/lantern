@@ -19,7 +19,7 @@ export function gate(report) {
  * excluded). Pinned at what startup issues today (2026-12-02: 29; 2026-12-03: 20,
  * after concurrent settings reads were shared and the dashboard stopped reading
  * twice on mount); it may only go down. Lowering it is the point of the startup work in
- * docs/reviews/performance-architecture-review-2026-12-02.md — when a change
+ * docs/reviews/archive/performance-architecture-review-2026-12-02.md — when a change
  * removes calls, lower this number in the same change.
  */
 export const STARTUP_CALL_BUDGET = 20;

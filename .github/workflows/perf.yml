@@ -1,6 +1,6 @@
 name: Perf probes
 
-# The probes behind docs/reviews/performance-architecture-review-2026-12-02.md,
+# The probes behind docs/reviews/archive/performance-architecture-review-2026-12-02.md,
 # run by hand (before a release, or to compare a branch with main). They report
 # numbers and gate nothing: times on a shared runner only mean something next to
 # another run on the same kind of machine. The one hard limit that does gate,

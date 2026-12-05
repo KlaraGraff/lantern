@@ -10,7 +10,7 @@
 //!
 //! The model only answers what word frequency cannot: the meaning *in this
 //! sentence*, uncommon senses of common words, and idioms. Whether a plain
-//! word is hard is the local prior's job (see docs/impls/mixed-reading-pregloss.md).
+//! word is hard is the local prior's job (see docs/impls/archive/mixed-reading-pregloss.md).
 //!
 //! Every item must quote text that is really in its chunk; anything the
 //! model invents is dropped before it reaches the cache.

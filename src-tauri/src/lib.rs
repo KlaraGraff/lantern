@@ -866,7 +866,7 @@ pub fn run() {
             commands::book_difficulty::get_book_difficulty,
             commands::book_difficulty::compute_book_difficulty,
             commands::book_difficulty::set_book_difficulty_override,
-            // Open-card read-only queries (docs/impls/book-open-card-mockup.html)
+            // Open-card read-only queries (docs/impls/archive/book-open-card-mockup.html)
             commands::book_difficulty::get_vocab_pass_rates,
             commands::book_difficulty::get_book_difficulty_sections,
             commands::book_difficulty::get_reading_pace,

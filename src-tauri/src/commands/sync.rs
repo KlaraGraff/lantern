@@ -321,7 +321,7 @@ pub async fn sync_status(
 ///
 /// This is what replaced choosing the folder. Sync lives in a location
 /// Lantern picks and the user cannot move
-/// ([D-015](../../../docs/roadmap/mobile-ios.md)), which removes the reason a
+/// ([D-015](../../../docs/roadmap/archive/mobile-ios.md)), which removes the reason a
 /// picker existed but not the question it happened to answer — "where are my
 /// books?". A button that opens the folder answers that directly, and unlike a
 /// picker it cannot leave sync pointing somewhere the phone can never reach.
@@ -365,7 +365,7 @@ pub fn sync_enable(
     // off" and the user can retry with a clean slate.
 
     // There is exactly one folder sync can use and Lantern is the one that
-    // created it ([D-015](../../../docs/roadmap/mobile-ios.md)), so anything
+    // created it ([D-015](../../../docs/roadmap/archive/mobile-ios.md)), so anything
     // recorded that no longer holds up is stale rather than a decision worth
     // protecting: recreate the folder instead of asking the user to go find it.
     // `create_default_icloud_dir` is idempotent, and reports the failures that

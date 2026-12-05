@@ -541,7 +541,7 @@ function LearningMasteryDistribution({
 
 /**
  * The reading-stats page's third view, alongside history/calendar
- * (`docs/impls/reading-stats-learning-mockup.html`): what the reader's
+ * (`docs/impls/archive/reading-stats-learning-mockup.html`): what the reader's
  * lookups and vocabulary show for the selected period. Every number here is
  * computed on-device — no AI involved, see `labels.learningFootnote`.
  *

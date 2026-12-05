@@ -22,7 +22,7 @@ Detailed implementation plans for features and bug fixes. Numbers match the corr
 
 Reference, not a plan: [lantern-feature-flow-map.html](lantern-feature-flow-map.html) —
 six diagrams of how the shipped features hand off to each other, the companion picture to
-[`roadmap/feature-linkage-analysis-2026-08.md`](../roadmap/feature-linkage-analysis-2026-08.md).
+[`roadmap/feature-linkage-analysis-2026-08.md`](../roadmap/archive/feature-linkage-analysis-2026-08.md).
 
 ## Archive
 
@@ -99,65 +99,70 @@ six diagrams of how the shipped features hand off to each other, the companion p
   Accepted, users no longer hit Gatekeeper. The current pipeline is documented in
   [`guide/macos-distribution.md`](../guide/macos-distribution.md).
 
-## Not yet sorted
+## Current references — shipped, and still the doc for that code
 
-Listed here so the index is complete (`npm run check:docs` checks it). Each one is either a current reference for code that shipped, a plan that still owes work, or history waiting to be archived; the 2026-12 docs review sorts them.
+Not plans any more: each explains code that is live, so a change to that code updates it (several are paired with their code in `scripts/doc-drift.json`).
 
-- [AI 缓存优化补测（2026-10-01）](ai-cache-batch-followup-2026-10-01.md)
-- [OpenAI / DeepSeek 对话缓存优化与实测（2026-10-01）](ai-cache-openai-deepseek-optimization-2026-10-01.md)
-- [Lantern · 模型分工与人物关系样张](ai-model-roles-and-clues-mockup.html)
-- [AI 输出排版层（ai-output-typography）](ai-output-typography.md)
-- [Lantern · AI 输出排版层样张](ai-output-typography.mockup.html)
-- [别名建表 · 失败态样张](alias-build-error-states-mockup.html)
-- [人物别名表 · 界面样张](alias-management-mockup.html)
-- [Android: importing books (content:// picker, Open with, Share)](android-book-intake.md)
-- [Android: cloud-drive sync (package 10)](android-cloud-sync.md)
-- [Android shell: safe area, keyboard, back, bar icons (package 7)](android-shell.md)
-- [Android emulator smoke run (package 9)](android-smoke.md)
-- [书籍元数据读取与 AI 清洗 · 详情页样张](book-metadata-ai-mockup.html)
-- [Lantern 开书卡 · 样张](book-open-card-mockup.html)
-- [收藏时的卡片 · 展示样张](card-snapshot-display-mockup.html)
-- [章末微复盘 · 样张](chapter-end-recap-mockup.html)
-- [Colour-scheme scopes](color-scheme-scope.md)
-- [上下文行对关键词检索的实测](contextual-retrieval-ab-jane-eyre.md)
-- [上下文行对关键词检索的实测](contextual-retrieval-ab-moby-dick.md)
-- [上下文行对关键词检索的实测](contextual-retrieval-ab-pnp.md)
-- [段落上下文标注 · 设置面板样张](contextual-retrieval-mockup.html)
-- [AI service and key sync across devices](credential-sync.md)
-- [每日复习入口 · 样张](daily-review-entry-mockup.html)
-- [Lantern — 错误边界样张 / Error boundary sample](error-boundary-mockup.html)
-- [详解 / 简答 — 两种解释风格并排样张](explanation-readability-samples.html)
-- [检索接地：验证记录](grounding-retrieval-validation.md)
-- [索引入口与命名 · 样张](index-entry-points-mockup.html)
-- [iPhone 学习与记录页修整（包 D）](iphone-learn-pages-polish.md)
-- [iPhone reader: floating capsules + bottom sheets (package B)](iphone-reader-sheets.md)
-- [iPhone 升级 · 包 C：设置、手感、震动、图标](iphone-settings-feel.md)
-- [水平对照 · 题材词筛除（topical-word screening）](level-observation-topical-words.md)
-- [书库备份与重置样张 — Lantern](library-backup-and-reset-mockup.html)
-- [样张 · 查过的词高亮随熟悉度褪到消失](lookup-highlight-fade-mockup.html)
-- [中英参杂阅读 · 第一块：英文书难词预注](mixed-reading-pregloss.md)
-- [中英参杂阅读 · 第三块：英文书难句译文](mixed-reading-sentence-gloss.md)
-- [中英参杂阅读 · 第二块：中文书里换英文词](mixed-reading-weave.md)
-- [电脑版动效升级：实现交接（给 Opus 5.5 线程）](motion-upgrade.md)
-- [Offline dictionary (ECDICT download + MDict import)](offline-dictionary.md)
-- [样张 · 引导第一步加入「讲解语言」](onboarding-explanation-language-mockup.html)
-- [Phone navigation and home (iPhone redesign, package A)](phone-nav-home.md)
-- [词卷生成中屏 · 按篇流水线进度 · 样张](quiz-pipeline-progress-mockup.html)
-- [Lantern 检索调参 · 站在巨人肩膀上](rag-tuning-research.html)
-- [连续朗读条 — 浮层样张](read-aloud-overlay-mockup.html)
-- [阅读器装饰改成增量：实现计划（性能包 5）](reader-incremental-decorations.md)
-- [Lantern · 按读者已知词算覆盖率 — 静态样张](reader-relative-coverage-mockup.html)
-- [Lantern · 搜索命中样章（五种方案）](reader-search-highlight-five-options.html)
-- [工具栏 9→6 与 Aa 面板分流 — 样张](reader-toolbar-aa-mockup.html)
-- [阅读统计 × 学习数据 — 样张](reading-stats-learning-mockup.html)
-- [Settings redesign (2026-12-03)](settings-redesign.md)
-- [侧边栏信息架构 — 两个方案对比样张](sidebar-ia-options-mockup.html)
-- [Sync channel switches: iCloud and cloud drive on Apple devices](sync-channel-switches.md)
-- [全应用字号规划：实现交接（给 Opus 5.5 线程）](type-scale.md)
-- [UI redesign v2, step 2: home and learn](ui-redesign-home.md)
-- [UI redesign: 「纸灯」 (paper lantern)](ui-redesign-paper-lantern.md)
-- [UI redesign v3: the reader 「浮笺」](ui-redesign-reader.md)
-- [UI redesign v2, step 1: the shell](ui-redesign-shell.md)
-- [UI redesign v2: the reader opens in the library window](ui-redesign-single-window.md)
-- [网盘同步的设置和登录（安卓包 2）](webdav-settings.md)
-- [WebDAV transport for sync (package 1)](webdav-transport.md)
+- [Android: importing books (content:// picker, Open with, Share)](android-book-intake.md) — how a book gets in on Android
+- [Android: cloud-drive sync (package 10)](android-cloud-sync.md) — cloud-drive sync on Android
+- [Android shell: safe area, keyboard, back, bar icons (package 7)](android-shell.md) — safe area, keyboard, back, bar icons
+- [Android emulator smoke run (package 9)](android-smoke.md) — the emulator smoke run
+- [Colour-scheme scopes](color-scheme-scope.md) — CLAUDE.md's colour rule points here
+- [AI service and key sync across devices](credential-sync.md) — CLAUDE.md's credential rule points here
+- [Settings redesign (2026-12-03)](settings-redesign.md) — CLAUDE.md's settings rules S1–S5 point here
+- [Sync channel switches: iCloud and cloud drive on Apple devices](sync-channel-switches.md) — which channel syncs on which device
+- [全应用字号规划：实现交接（给 Opus 5.5 线程）](type-scale.md) — CLAUDE.md's font-size rule points here
+- [网盘同步的设置和登录（安卓包 2）](webdav-settings.md) — the cloud-drive settings and sign-in
+- [WebDAV transport for sync (package 1)](webdav-transport.md) — the WebDAV transport
+- [电脑版动效升级：实现交接（给 Opus 5.5 线程）](motion-upgrade.md) — shipped; its rules move into `docs/design/motion.md`, and it is archived when that spec lands
+
+## Archived in the 2026-12-05 docs review
+
+Shipped plans, measurement records and mockups, moved here by `scripts/archive-doc.mjs` (the audits, reviews and test plans went to `docs/reviews/archive/`, `docs/audits/archive/` and `docs/testing/archive/`; the evaluation folder to [`archive/automation-review/`](archive/automation-review/00-inventory.md)).
+
+[AI 缓存优化补测（2026-10-01）](archive/ai-cache-batch-followup-2026-10-01.md) ·
+[OpenAI / DeepSeek 对话缓存优化与实测（2026-10-01）](archive/ai-cache-openai-deepseek-optimization-2026-10-01.md) ·
+[Lantern · 模型分工与人物关系样张](archive/ai-model-roles-and-clues-mockup.html) ·
+[AI 输出排版层（ai-output-typography）](archive/ai-output-typography.md) ·
+[Lantern · AI 输出排版层样张](archive/ai-output-typography.mockup.html) ·
+[别名建表 · 失败态样张](archive/alias-build-error-states-mockup.html) ·
+[人物别名表 · 界面样张](archive/alias-management-mockup.html) ·
+[书籍元数据读取与 AI 清洗 · 详情页样张](archive/book-metadata-ai-mockup.html) ·
+[Lantern 开书卡 · 样张](archive/book-open-card-mockup.html) ·
+[收藏时的卡片 · 展示样张](archive/card-snapshot-display-mockup.html) ·
+[章末微复盘 · 样张](archive/chapter-end-recap-mockup.html) ·
+[上下文行对关键词检索的实测](archive/contextual-retrieval-ab-jane-eyre.md) ·
+[上下文行对关键词检索的实测](archive/contextual-retrieval-ab-moby-dick.md) ·
+[上下文行对关键词检索的实测](archive/contextual-retrieval-ab-pnp.md) ·
+[段落上下文标注 · 设置面板样张](archive/contextual-retrieval-mockup.html) ·
+[每日复习入口 · 样张](archive/daily-review-entry-mockup.html) ·
+[Lantern — 错误边界样张 / Error boundary sample](archive/error-boundary-mockup.html) ·
+[详解 / 简答 — 两种解释风格并排样张](archive/explanation-readability-samples.html) ·
+[检索接地：验证记录](archive/grounding-retrieval-validation.md) ·
+[索引入口与命名 · 样张](archive/index-entry-points-mockup.html) ·
+[iPhone 学习与记录页修整（包 D）](archive/iphone-learn-pages-polish.md) ·
+[iPhone reader: floating capsules + bottom sheets (package B)](archive/iphone-reader-sheets.md) ·
+[iPhone 升级 · 包 C：设置、手感、震动、图标](archive/iphone-settings-feel.md) ·
+[水平对照 · 题材词筛除（topical-word screening）](archive/level-observation-topical-words.md) ·
+[书库备份与重置样张 — Lantern](archive/library-backup-and-reset-mockup.html) ·
+[样张 · 查过的词高亮随熟悉度褪到消失](archive/lookup-highlight-fade-mockup.html) ·
+[中英参杂阅读 · 第一块：英文书难词预注](archive/mixed-reading-pregloss.md) ·
+[中英参杂阅读 · 第三块：英文书难句译文](archive/mixed-reading-sentence-gloss.md) ·
+[中英参杂阅读 · 第二块：中文书里换英文词](archive/mixed-reading-weave.md) ·
+[Offline dictionary (ECDICT download + MDict import)](archive/offline-dictionary.md) ·
+[样张 · 引导第一步加入「讲解语言」](archive/onboarding-explanation-language-mockup.html) ·
+[Phone navigation and home (iPhone redesign, package A)](archive/phone-nav-home.md) ·
+[词卷生成中屏 · 按篇流水线进度 · 样张](archive/quiz-pipeline-progress-mockup.html) ·
+[Lantern 检索调参 · 站在巨人肩膀上](archive/rag-tuning-research.html) ·
+[连续朗读条 — 浮层样张](archive/read-aloud-overlay-mockup.html) ·
+[阅读器装饰改成增量：实现计划（性能包 5）](archive/reader-incremental-decorations.md) ·
+[Lantern · 按读者已知词算覆盖率 — 静态样张](archive/reader-relative-coverage-mockup.html) ·
+[Lantern · 搜索命中样章（五种方案）](archive/reader-search-highlight-five-options.html) ·
+[工具栏 9→6 与 Aa 面板分流 — 样张](archive/reader-toolbar-aa-mockup.html) ·
+[阅读统计 × 学习数据 — 样张](archive/reading-stats-learning-mockup.html) ·
+[侧边栏信息架构 — 两个方案对比样张](archive/sidebar-ia-options-mockup.html) ·
+[UI redesign v2, step 2: home and learn](archive/ui-redesign-home.md) ·
+[UI redesign: 「纸灯」 (paper lantern)](archive/ui-redesign-paper-lantern.md) ·
+[UI redesign v3: the reader 「浮笺」](archive/ui-redesign-reader.md) ·
+[UI redesign v2, step 1: the shell](archive/ui-redesign-shell.md) ·
+[UI redesign v2: the reader opens in the library window](archive/ui-redesign-single-window.md)

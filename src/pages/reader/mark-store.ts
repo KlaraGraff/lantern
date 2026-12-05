@@ -13,7 +13,7 @@ import type { Highlight } from "../../hooks/useBookmarks";
  * caught by comparing a cheap revision stamp on focus and on a chapter load.
  *
  * Every read goes through one queue, so an older full read can never land on
- * top of a newer word read. See docs/impls/reader-incremental-decorations.md.
+ * top of a newer word read. See docs/impls/archive/reader-incremental-decorations.md.
  */
 
 export interface WordMarkRule {

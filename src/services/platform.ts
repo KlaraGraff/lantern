@@ -1,7 +1,7 @@
 /**
  * The one place that answers "what can this platform do".
  *
- * Per [D-005](../../docs/roadmap/mobile-ios.md#d-005--capability-flags-not-platform-checks),
+ * Per [D-005](../../docs/roadmap/archive/mobile-ios.md#d-005--capability-flags-not-platform-checks),
  * components ask `hasWindow`, never `isIOS`. The point is that "mobile is a
  * strict subset of desktop" becomes a concrete set of `false` values here
  * rather than a platform check scattered across the component that happens to
@@ -96,7 +96,7 @@ export interface PlatformCapabilities {
   /**
    * Which sync channel this platform uses — see {@link SyncMethod}. For
    * `icloud`, nothing is picked — Lantern owns the folder
-   * ([D-015](../../docs/roadmap/mobile-ios.md)); the value says this platform
+   * ([D-015](../../docs/roadmap/archive/mobile-ios.md)); the value says this platform
    * can reach it at all. See D-006, D-007.
    */
   readonly syncMethod: SyncMethod;
@@ -173,7 +173,7 @@ export interface PlatformCapabilities {
    * platform cannot" (no subprocess, no window manager, no updater plugin),
    * while this one says the feature it serves is not on the phone. The index
    * exists for AI chat's retrieval augmentation, and chat is not on the phone
-   * ([D-012](../../docs/roadmap/mobile-ios.md#d-012--the-phone-gets-ai-contextual-glosses-not-ai-chat)).
+   * ([D-012](../../docs/roadmap/archive/mobile-ios.md#d-012--the-phone-gets-ai-contextual-glosses-not-ai-chat)).
    * Contextual gloss reads the selected sentence directly — it never queries an
    * index. It is a named flag rather than an `isMobile` check at the call site
    * so that the reason lives here (D-005).
@@ -188,7 +188,7 @@ export interface PlatformCapabilities {
   readonly hasEmbeddingIndex: boolean;
   /**
    * The device has a cellular radio the OS can report on, so a book download
-   * can ask before spending its data ([D-016](../../docs/roadmap/mobile-ios.md)).
+   * can ask before spending its data ([D-016](../../docs/roadmap/archive/mobile-ios.md)).
    * Reachability is read through `SCNetworkReachability`, which only exists on
    * iOS — Android is deferred (D-010) and every desktop target Lantern ships
    * on has no cellular radio at all.

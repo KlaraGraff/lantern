@@ -368,7 +368,7 @@ test("after a reset the next focus refresh paints", () => {
 });
 
 /* ------------------------------------------------------------------ *
- * The incremental word layer (docs/impls/reader-incremental-decorations.md §3.2)
+ * The incremental word layer (docs/impls/archive/reader-incremental-decorations.md §3.2)
  *
  * Whatever sequence of changes reaches `syncWordMarks`, the chapter must read
  * exactly as a whole-chapter paint of the final word list would leave it.

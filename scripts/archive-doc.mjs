@@ -54,8 +54,14 @@ for (const input of files) {
 
 if (!dryRun && moved) {
   // Repoint links into and out of the moved files, and code comments naming them.
-  execFileSync(process.execPath, [join(ROOT, "scripts/check-docs.mjs"), "--fix", "--only=links,code-refs,archive"], {
-    cwd: ROOT,
-    stdio: "inherit",
-  });
+  try {
+    execFileSync(process.execPath, [join(ROOT, "scripts/check-docs.mjs"), "--fix", "--only=links,code-refs,archive"], {
+      cwd: ROOT,
+      stdio: "inherit",
+    });
+  } catch {
+    // The files are moved and what could be repointed is; the rest is listed above.
+    console.error("\nMoved. The references listed above need a hand: fix them, then run `npm run check:docs`.");
+    process.exitCode = 1;
+  }
 }

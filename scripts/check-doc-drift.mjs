@@ -69,6 +69,28 @@ export function drift(rules, changed, excused) {
   return out;
 }
 
+const DOC_REF = /docs\/[A-Za-z0-9_.\/-]+?\.(?:md|html)\b/g;
+
+/**
+ * Whether a diff does nothing but repoint `docs/…` paths (a doc moved into
+ * `archive/` and `check-docs --fix` followed it). That is not a change to the
+ * code, so it owes its paired doc nothing.
+ */
+export function refsOnly(diff) {
+  const removed = [];
+  const added = [];
+  for (const line of (diff ?? "").split("\n")) {
+    if (line.startsWith("---") || line.startsWith("+++")) continue;
+    if (line.startsWith("-")) removed.push(line.slice(1));
+    else if (line.startsWith("+")) added.push(line.slice(1));
+  }
+  if (!removed.length || removed.length !== added.length) return false;
+  const norm = (l) => l.replace(DOC_REF, "docs/…").trim();
+  const a = removed.map(norm).sort();
+  const b = added.map(norm).sort();
+  return a.every((l, i) => l === b[i]) && removed.some((l, i) => l !== added[i]);
+}
+
 function fromEvent(path) {
   const event = JSON.parse(readFileSync(path, "utf8"));
   if (event.pull_request) {
@@ -77,6 +99,7 @@ function fromEvent(path) {
     return {
       label: `PR #${event.pull_request.number}`,
       changed: lines(git("diff", "--name-only", base, "HEAD")),
+      range: [base, "HEAD"],
       notes: `${event.pull_request.title ?? ""}\n${event.pull_request.body ?? ""}`,
     };
   }
@@ -86,6 +109,7 @@ function fromEvent(path) {
   return {
     label: `push ${before.slice(0, 7)}..${(event.after ?? "HEAD").slice(0, 7)}`,
     changed: lines(git("diff", "--name-only", before, event.after ?? "HEAD")),
+    range: [before, event.after ?? "HEAD"],
     notes: (event.commits ?? []).map((c) => c.message).join("\n"),
   };
 }
@@ -100,6 +124,7 @@ function fromWorkingTree() {
       ...lines(tryGit("ls-files", "--others", "--exclude-standard")),
     ])],
     notes: tryGit("log", `${base}..HEAD`, "--format=%B") ?? "",
+    range: [base],
   };
 }
 
@@ -114,7 +139,12 @@ if (isMain) {
       ? { label: "given files", changed: args.slice(filesAt + 1), notes: "" }
       : fromWorkingTree();
   const { rules } = JSON.parse(readFileSync(join(ROOT, "scripts/doc-drift.json"), "utf8"));
-  const found = drift(rules, change.changed, overrides(change.notes));
+  // Paired code whose only change is a repointed doc path has not changed.
+  const paired = (file) => rules.some((r) => matchesAny(file, r.code) && !matchesAny(file, r.except));
+  const changed = change.range
+    ? change.changed.filter((file) => !(paired(file) && refsOnly(tryGit("diff", "-U0", ...change.range, "--", file))))
+    : change.changed;
+  const found = drift(rules, changed, overrides(change.notes));
   if (!found.length) {
     console.log(`doc drift: ${change.label} — ${change.changed.length} file(s) changed, every paired doc moved with its code.`);
   } else {

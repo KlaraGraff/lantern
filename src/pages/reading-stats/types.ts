@@ -81,7 +81,7 @@ export interface VocabMasteryDistribution {
   masteredCount: number;
 }
 
-/** The reading-stats page's "learning" view (`docs/impls/reading-stats-learning-mockup.html`):
+/** The reading-stats page's "learning" view (`docs/impls/archive/reading-stats-learning-mockup.html`):
  * how much dictionary-lookup and vocabulary-mastery activity happened in the
  * selected period, computed entirely on-device. */
 export interface VocabLearningStats {

@@ -17,7 +17,7 @@
  * filled — a hardcoded fill would clash with a reader-chosen paper colour),
  * and a link that still does what the old click used to do. There is no
  * flashcard mechanic in here: no right/wrong, no progress, nothing to score.
- * See docs/impls/chapter-end-recap-mockup.html for the full design record.
+ * See docs/impls/archive/chapter-end-recap-mockup.html for the full design record.
  */
 
 const SVG_NS = "http://www.w3.org/2000/svg";

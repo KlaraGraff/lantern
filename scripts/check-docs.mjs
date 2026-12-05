@@ -214,11 +214,19 @@ function checkPaths() {
       .replace(/<!--[\s\S]*?(?:-->|$)/g, (m) => m.replace(/[^\n]/g, " "));
     const docDir = posix.dirname(file) === "." ? "" : posix.dirname(file);
     const seen = new Set();
+    let next = text;
     const consider = (token, index) => {
       const path = cleanPath(token);
       if (!looksLikePath(path) || seen.has(path)) return;
       seen.add(path);
       if (resolvesFrom(docDir, path)) return;
+      // A doc that moved (into `archive/`, usually) is followed, like a link.
+      const moved = FIX && /^docs\/.+\.(?:md|html)$/.test(path) ? relocate(path) : null;
+      if (moved) {
+        next = next.split(path).join(moved);
+        repaired += 1;
+        return;
+      }
       report("paths", `${file}:${lineOf(text, index)}`, `names \`${path}\`, which is not in the repo`,
         "Update it to the file's current path, or remove the mention if the file is gone.");
     };
@@ -229,6 +237,7 @@ function checkPaths() {
     for (const match of bare.matchAll(/(?<![\w./-])(?:src|src-tauri|docs|scripts|harness|public|tests|\.github)\/[A-Za-z0-9_.\/*-]+/g)) {
       consider(match[0], match.index);
     }
+    if (next !== text) writeFileSync(join(ROOT, file), next);
   }
 }
 

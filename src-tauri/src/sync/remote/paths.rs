@@ -68,7 +68,7 @@ impl FileKind {
     }
 
     /// Book blobs are fetched on demand unless the transfer is set to fetch
-    /// them eagerly (the iPhone rule, `docs/roadmap/mobile-ios.md` D-013).
+    /// them eagerly (the iPhone rule, `docs/roadmap/archive/mobile-ios.md` D-013).
     pub fn is_book_blob(self) -> bool {
         matches!(self, FileKind::Book | FileKind::Source)
     }
