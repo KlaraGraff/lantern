@@ -1,5 +1,5 @@
 import { forwardRef, useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 
 interface ApiKeyFieldProps {

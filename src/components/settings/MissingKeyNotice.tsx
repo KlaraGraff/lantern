@@ -1,4 +1,4 @@
-import { KeyRound, RefreshCw } from "lucide-react";
+import { KeyRound, RefreshCw } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "../ui/Button";
 import type { MissingKeyState } from "./missing-key";

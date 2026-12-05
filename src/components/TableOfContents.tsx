@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "./icons.ts";
 import { logIgnoredError } from "../utils/logIgnoredError";
 import {
   mergeExpandedPages,

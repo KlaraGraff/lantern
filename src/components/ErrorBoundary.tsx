@@ -1,5 +1,5 @@
 import { Component, Fragment, type ErrorInfo, type ReactNode } from "react";
-import { AlertTriangle, RotateCw } from "lucide-react";
+import { AlertTriangle, RotateCw } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 
 import Button from "./ui/Button";

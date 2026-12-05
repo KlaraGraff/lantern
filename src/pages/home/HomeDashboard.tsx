@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { invoke } from "@tauri-apps/api/core";
-import { BarChart3, BookA, GraduationCap, Plus, Search, Sparkles } from "lucide-react";
+import { BarChart3, BookA, GraduationCap, Plus, Search, AiMark } from "../../components/icons.ts";
 import type { Book } from "../../hooks/useBooks";
 import type { LookupRecord } from "../../hooks/useDictionary";
 import { useOpenBook } from "../../hooks/useOpenBook";
@@ -277,7 +277,7 @@ function ContinueCard({ book, now }: { book: Book; now: Date }) {
           className="hidden w-[320px] shrink-0 flex-col gap-2 border-l border-border-light bg-bg-page px-5 py-5 md:flex"
         >
           <div className="flex items-center gap-1.5 text-caption font-semibold tracking-[0.06em] text-text-muted">
-            <Sparkles size={12} className="text-accent-text" />
+            <AiMark size={12} className="text-accent-text" />
             {t("home.continue.chapterLabel")}
           </div>
           <p className="line-clamp-2 font-serif text-callout leading-snug text-text-primary">{chapterWords.chapter}</p>

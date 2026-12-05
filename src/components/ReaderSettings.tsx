@@ -2,7 +2,16 @@ import { useState, useRef, useEffect, useCallback, useLayoutEffect, memo, type R
 import { PresenceLayer, usePresence } from "./presence";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { Check, ChevronLeft, ChevronRight, Keyboard, Loader2, MousePointer2, Search, Trash2 } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Keyboard,
+  Loader2,
+  MousePointer2,
+  Search,
+  Trash2,
+} from "./icons.ts";
 import Toggle from "./ui/Toggle";
 import { useIsNarrow } from "../hooks/useIsNarrow";
 import BottomSheet from "./ui/BottomSheet";

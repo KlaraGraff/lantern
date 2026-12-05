@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { AlertCircle, ChevronDown, ChevronRight, Check, Loader2, Upload, ExternalLink } from "lucide-react";
+import {
+  AlertCircle,
+  ChevronDown,
+  ChevronRight,
+  Check,
+  Loader2,
+  Upload,
+  ExternalLink,
+} from "../icons.ts";
 import Button from "../ui/Button";
 import { importBookDialog, type Book, type ImportBatchResult } from "../../hooks/useBooks";
 import { groupBookSources } from "./onboarding-state";

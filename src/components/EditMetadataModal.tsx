@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { ImagePlus, Loader2 } from "lucide-react";
+import { ImagePlus, Loader2 } from "./icons.ts";
 import Button from "./ui/Button";
 import Input from "./ui/Input";
 import { coverImagePreview, updateBookCover, updateBookMetadata } from "../hooks/useBooks";

@@ -11,7 +11,7 @@ import {
   Settings,
   UserRound,
   X,
-} from "lucide-react";
+} from "./icons.ts";
 import { useTranslation } from "react-i18next";
 
 import type { CitedSource } from "../hooks/useAiChat";

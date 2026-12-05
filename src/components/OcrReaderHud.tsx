@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AlertCircle, Download, Loader2, RotateCcw, ScanText, X } from "lucide-react";
+import { AlertCircle, Download, Loader2, RotateCcw, ScanText, X } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "./ui/Button";
 import type { OcrJobView, OcrPackageStatus } from "../ocr/types";

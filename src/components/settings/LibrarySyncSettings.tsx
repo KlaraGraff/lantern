@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { FolderOpen, Loader2, Monitor, Smartphone, Laptop, Trash2 } from "lucide-react";
+import { FolderOpen, Loader2, Monitor, Smartphone, Laptop, Trash2 } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "../ui/Button";
 import Toggle from "../ui/Toggle";

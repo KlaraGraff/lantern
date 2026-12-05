@@ -6,7 +6,7 @@ import { PresenceLayer, usePresence } from "./presence";
 import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { X, ChevronLeft, ChevronRight } from "lucide-react";
+import { X, ChevronLeft, ChevronRight } from "./icons.ts";
 import GeneralSettings from "./settings/GeneralSettings";
 import ProfileContent from "./ProfileContent";
 import ReadingSettings from "./settings/ReadingSettings";

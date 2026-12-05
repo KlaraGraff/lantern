@@ -1,4 +1,4 @@
-import { RotateCcw } from "lucide-react";
+import { RotateCcw } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 
 /**

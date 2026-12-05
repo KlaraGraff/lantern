@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Presence } from "./presence";
 import { isReadingOnlyBook } from "./reader-settings";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, Loader2 } from "./icons.ts";
 import type { Book } from "../hooks/useBooks";
 import { useBookOpenGate } from "./BookOpenGateProvider";
 import { deleteBook, markFinished, isPendingPreparation, needsPreparation, retryPreparation, updateBookStatus } from "../hooks/useBooks";
@@ -9,7 +9,7 @@ import { useNavigate } from "react-router";
 import BookContextMenu from "./BookContextMenu";
 import EditMetadataModal from "./EditMetadataModal";
 import { useTranslation } from "react-i18next";
-import { CloudDownload } from "lucide-react";
+import { CloudDownload } from "./icons.ts";
 import DeleteBookDialog, { type DeleteBookNotePolicy } from "./DeleteBookDialog";
 import IndexManagerModal from "./IndexManagerModal";
 import LoadMoreSentinel from "./ui/LoadMoreSentinel";

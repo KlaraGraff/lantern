@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Presence } from "./presence";
-import { StickyNote, Trash2 } from "lucide-react";
+import { StickyNote, Trash2 } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import { savedHighlightColor } from "./mark-palette";
 import { pointBox } from "./anchored-placement";

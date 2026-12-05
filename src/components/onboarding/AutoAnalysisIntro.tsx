@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { Check } from "lucide-react";
+import { Check } from "../icons.ts";
 import Button from "../ui/Button";
 import { openSettings } from "../settings-open";
 import type { AutoAnalysisConsoleData } from "../settings/auto-analysis";

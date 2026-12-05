@@ -1,4 +1,4 @@
-import { Book, History, BookOpen, Clock } from "lucide-react";
+import { Book, History, BookOpen, Clock } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import { timeAgo } from "../../utils/timeAgo";
 import { capPileChips, pileCopyText, pileReasonKey, pileTitleKey, type ReviewPile } from "./review-piles";

@@ -12,8 +12,8 @@ import {
   RefreshCw,
   Trash2,
   Undo2,
-  WandSparkles,
-} from "lucide-react";
+  AiMark,
+} from "./icons.ts";
 import Button from "./ui/Button";
 import Toast from "./ui/Toast";
 import { useProfile, type ProfileCard, type ProfileSlot } from "../hooks/useProfile";
@@ -649,7 +649,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
                     so this one steps aside instead of showing alongside it. */}
                 {!overHard && !pendingMove && (
                   <Button variant="secondary" size="sm" onClick={() => setCompareMode("tidy")}>
-                    <WandSparkles size={14} />
+                    <AiMark size={14} />
                     {t("profile.tidyNow")}
                   </Button>
                 )}

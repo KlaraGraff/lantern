@@ -5,7 +5,19 @@ import { Presence } from "../components/presence";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { Search, LayoutGrid, Grid2x2, List, Plus, Upload, BookOpen, Loader, AlertCircle, X, RefreshCw } from "lucide-react";
+import {
+  Search,
+  LayoutGrid,
+  Grid2x2,
+  List,
+  Plus,
+  Upload,
+  BookOpen,
+  Loader,
+  AlertCircle,
+  X,
+  RefreshCw,
+} from "../components/icons.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { Loader2, RefreshCw, Search, Sparkles, X } from "lucide-react";
+import { Loader2, RefreshCw, Search, AiMark, X } from "../icons.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { createUuid } from "../../utils/randomUuid";
@@ -118,7 +118,7 @@ export default function WordFormsManager() {
             for (const requestId of requestsRef.current) void invoke("ai_cancel", { requestId });
           }} className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input"><X size={14} /></button>
         </> : (
-          <button type="button" title={t("settings.tools.wordForms.fetchAll")} onClick={() => void fetchAll()} disabled={!entries.some((entry) => entry.updated_at == null)} className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text disabled:opacity-30"><Sparkles size={14} /></button>
+          <button type="button" title={t("settings.tools.wordForms.fetchAll")} onClick={() => void fetchAll()} disabled={!entries.some((entry) => entry.updated_at == null)} className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text disabled:opacity-30"><AiMark size={14} /></button>
         )}
       </div>
       {progress.failed > 0 && !running && <p className="mt-2 text-caption text-danger-text">{t("settings.tools.wordForms.failed", { count: progress.failed })}</p>}

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { List, Pin, PinOff, Search } from "lucide-react";
+import { List, Pin, PinOff, Search } from "../../components/icons.ts";
 import Button from "../../components/ui/Button";
 import type { SpineSegment } from "./reader-spine";
 import { LEFT_CARD_WIDTH, isOpen, type LeftView, type Side } from "./reader-sides";

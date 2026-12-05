@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "./icons.ts";
 import { invoke } from "@tauri-apps/api/core";
 import type { AliasDecision, AliasMatch, AliasResolutionMetadata, ChatMessage } from "../hooks/useAiChat";
 import { serializeMessageMetadata } from "../hooks/useAiChat";

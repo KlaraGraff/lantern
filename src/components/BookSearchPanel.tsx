@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { Search, SearchX } from "lucide-react";
+import { Search, SearchX } from "./icons.ts";
 import { useHighlights } from "../hooks/useBookmarks";
 import { useDictionary } from "../hooks/useDictionary";
 import { logIgnoredError } from "../utils/logIgnoredError";

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "../icons.ts";
 import Button from "../ui/Button";
 
 interface DeleteCardDialogProps {

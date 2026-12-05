@@ -10,7 +10,7 @@ import {
 } from "react";
 import { presencePortal } from "../presence";
 import { schemeScopeOf, type SchemeScope } from "../color-scheme-scope";
-import { Check } from "lucide-react";
+import { Check } from "../icons.ts";
 
 export interface OptionMenuItem {
   value: string;

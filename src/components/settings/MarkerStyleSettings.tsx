@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Presence } from "../presence";
 import { invoke } from "@tauri-apps/api/core";
-import { AlertTriangle, ChevronDown, ChevronRight, Info, Pipette } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, Info, Pipette } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import Row, { SettingsGroup } from "./SettingsRow";
 import Segmented from "../ui/Segmented";

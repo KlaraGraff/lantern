@@ -12,7 +12,7 @@
 - **Frontend:** React 19, TypeScript, Tailwind CSS 4, Vite, React Router
 - **EPUB rendering:** foliate-js (vendored in `/public/foliate-js/` — edit in place, see its `LANTERN.md`)
 - **i18n:** i18next + react-i18next (`src/i18n/en.json`, `src/i18n/zh.json`)
-- **Icons:** lucide-react
+- **Icons:** Phosphor, imported only through `src/components/icons.ts` (thin ink lines, one weight; `AiMark` is the assistant's mark, not sparkles)
 - **CI:** GitHub Actions — `ci.yaml` (runs on pushes to `main` and on PRs), `release.yml` (tag-triggered builds)
 
 ## Project Layout

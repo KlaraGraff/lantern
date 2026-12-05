@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import Row, { SettingsGroup, SettingsSubPageHeader } from "./SettingsRow";
-import { PanelRightOpen } from "lucide-react";
+import { PanelRightOpen } from "../icons.ts";
 import Toggle from "../ui/Toggle";
 import Stepper from "../ui/Stepper";
 import { nextRadioIndex } from "../ui/radio-group";

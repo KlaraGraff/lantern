@@ -3,7 +3,7 @@ import { Presence } from "../presence";
 import { useCallback, useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Trash2 } from "../icons.ts";
 import i18n, { defaultExplanationMode } from "../../i18n";
 import Select from "../ui/Select";
 import Toggle from "../ui/Toggle";

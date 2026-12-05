@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PresenceLayer, usePresence } from "../presence";
 import { useTranslation } from "react-i18next";
-import { BookOpen, Search } from "lucide-react";
+import { BookOpen, Search } from "../icons.ts";
 import { chapterMatches, initialChapterIndex, isPaletteRowActivation, splitMatch, wrapIndex, type PaletteChapter } from "./palette-model";
 
 interface ReaderChapterPaletteProps {

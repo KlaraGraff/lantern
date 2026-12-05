@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Minus, Plus } from "lucide-react";
+import { Minus, Plus } from "../icons.ts";
 import { acceptedNumberDraft } from "../settings/number-draft";
 
 interface StepperProps {

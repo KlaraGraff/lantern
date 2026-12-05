@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { CheckCircle2, ChevronDown, ChevronRight, ExternalLink, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronRight, ExternalLink, Loader2, XCircle } from "../icons.ts";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
 import { AI_PRESETS, presetFor } from "../settings/aiPresets";

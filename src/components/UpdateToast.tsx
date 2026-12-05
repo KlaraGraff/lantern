@@ -2,7 +2,15 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { AlertTriangle, ArrowDownToLine, CheckCircle2, ChevronDown, ChevronUp, Loader2, X } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowDownToLine,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+  X,
+} from "./icons.ts";
 import Toast from "./ui/Toast";
 import { platform } from "../services/platform";
 import { useUpdater } from "../hooks/useUpdater";

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { ArrowRight, RefreshCw } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import type { DictionaryWord } from "../../hooks/useDictionary";
 import { notifyReaders } from "../../utils/notifyReaders";

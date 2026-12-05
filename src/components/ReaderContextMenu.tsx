@@ -9,9 +9,9 @@ import {
   Highlighter,
   Languages,
   MessageCircleQuestion,
-  Sparkles,
+  AiMark,
   StickyNote,
-} from "lucide-react";
+} from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import {
   READER_CONTEXT_MENU_KEY_EVENT,
@@ -314,7 +314,7 @@ export default function ReaderContextMenu({
   useAnchoredPlacement(menuRef, anchorRect, { side: "right", growFromAnchor: true });
 
   const primaryIsLookup = kind !== "passage";
-  const definitions: Record<string, { label: string; icon: typeof Sparkles; run: () => void }> = {
+  const definitions: Record<string, { label: string; icon: typeof AiMark; run: () => void }> = {
     primary: {
       // One label for all three kinds now: word/phrase/passage used to say
       // 查词/释义/解读, which read as three different actions. They were
@@ -322,7 +322,7 @@ export default function ReaderContextMenu({
       // whether the reader has a selection) — 查词 itself now names the new,
       // free, single-click dictionary layer below instead.
       label: t("contextMenu.explain", { defaultValue: "解释" }),
-      icon: Sparkles,
+      icon: AiMark,
       run: primaryIsLookup ? onLookup : onExplain,
     },
     "ask-ai": {
@@ -358,7 +358,7 @@ export default function ReaderContextMenu({
     },
     ...Object.fromEntries(customActions.map((action) => [action.id, {
       label: action.name,
-      icon: Sparkles,
+      icon: AiMark,
       run: () => onCustomAction?.(action.id),
     }])),
   };

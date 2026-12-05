@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
-import { BookOpen, ClipboardList } from "lucide-react";
+import { BookOpen, ClipboardList } from "../icons.ts";
 import type { DictionaryWord } from "../../hooks/useDictionary";
 import { timeAgo } from "../../utils/timeAgo";
 import { contextualReviewAnswer } from "./contextual-review";

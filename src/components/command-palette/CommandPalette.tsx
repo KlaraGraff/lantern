@@ -13,7 +13,7 @@ import {
   Settings,
   StickyNote,
   Sun,
-} from "lucide-react";
+} from "../icons.ts";
 import type { Book } from "../../hooks/useBooks";
 import type { DictionaryWord } from "../../hooks/useDictionary";
 import { useOpenBook } from "../../hooks/useOpenBook";

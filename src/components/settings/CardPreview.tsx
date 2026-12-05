@@ -1,7 +1,17 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { Bookmark, Copy, Highlighter, Languages, Loader2, MessageSquareMore, RotateCcw, Volume2, WandSparkles } from "lucide-react";
+import {
+  Bookmark,
+  Copy,
+  Highlighter,
+  Languages,
+  Loader2,
+  MessageSquareMore,
+  RotateCcw,
+  Volume2,
+  AiMark,
+} from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import { createUuid } from "../../utils/randomUuid";
 import {
@@ -33,9 +43,9 @@ interface CardPreviewProps {
 
 type PreviewMarkState = "unmarked" | "current" | "book";
 
-const actionIcons: Record<SelectionMenuActionId, typeof WandSparkles> = {
-  define: WandSparkles,
-  explain: WandSparkles,
+const actionIcons: Record<SelectionMenuActionId, typeof AiMark> = {
+  define: AiMark,
+  explain: AiMark,
   speak: Volume2,
   ask_ai: MessageSquareMore,
   collect: Bookmark,
@@ -472,7 +482,7 @@ export default function CardPreview({
             title={t("settings.tools.generateRealPreviewHint")}
             className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-bg-surface px-2.5 text-caption font-medium text-text-secondary hover:border-accent disabled:opacity-50 touch:h-11"
           >
-            {realLoading ? <Loader2 size={13} className="animate-spin" /> : <WandSparkles size={13} />}
+            {realLoading ? <Loader2 size={13} className="animate-spin" /> : <AiMark size={13} />}
             {t("settings.tools.generateRealPreview")}
           </button>
         </div>
@@ -515,7 +525,7 @@ export default function CardPreview({
               {menuItems.map((item) => {
                 const definition = definitions.get(item.id);
                 const custom = item.id.startsWith("custom_") && item.name;
-                const Icon = custom ? WandSparkles : actionIcons[item.id];
+                const Icon = custom ? AiMark : actionIcons[item.id];
                 if (!definition && !custom) return null;
                 const label = item.id === "highlight"
                   ? !previewMarked
@@ -556,7 +566,7 @@ export default function CardPreview({
         {showMenu && customActionTest && (
           <div className="w-full max-w-[520px] rounded-md border border-border bg-bg-surface shadow-context">
             <div className="flex h-10 items-center gap-2 border-b border-border-light bg-accent-bg px-3 text-caption font-medium text-accent-text">
-              <WandSparkles size={13} />{customActionTest.name}
+              <AiMark size={13} />{customActionTest.name}
               {customActionLoading && <Loader2 size={12} className="ml-auto animate-spin" />}
             </div>
             <p className="max-h-[180px] overflow-y-auto whitespace-pre-wrap px-3 py-3 text-caption leading-5 text-text-primary">

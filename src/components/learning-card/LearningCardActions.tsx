@@ -1,4 +1,4 @@
-import { Bookmark, Check, Copy, MessageSquareMore, StickyNote } from "lucide-react";
+import { Bookmark, Check, Copy, MessageSquareMore, StickyNote } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import type { LearningCardActionId, LearningCardActionState } from "./types";
 

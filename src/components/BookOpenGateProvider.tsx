@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
-import { Check } from "lucide-react";
+import { Check } from "./icons.ts";
 import type { Book } from "../hooks/useBooks";
 import { useOpenBook } from "../hooks/useOpenBook";
 import { useSettings } from "../hooks/useSettings";

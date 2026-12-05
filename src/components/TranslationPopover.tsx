@@ -14,7 +14,7 @@ import {
   ChevronUp,
   Settings,
   MessageSquareMore,
-} from "lucide-react";
+} from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import { usePopoverPosition } from "./use-popover-position";
 import { aiErrorMessageKey, getAiErrorCode, isAiRetryableError, isAiSettingsError, type AiErrorCode } from "../utils/aiError";

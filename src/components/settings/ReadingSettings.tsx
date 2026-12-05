@@ -2,7 +2,7 @@ import { createSettingsSaveFeedback, runSettingsSave } from "./settings-save-fee
 import { Presence } from "../presence";
 import { useCallback, useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, ChevronRight, Download, Minus, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Check, ChevronRight, Download, Minus, Plus, RotateCcw, Trash2 } from "../icons.ts";
 import { invoke } from "@tauri-apps/api/core";
 import Select from "../ui/Select";
 import Toggle from "../ui/Toggle";

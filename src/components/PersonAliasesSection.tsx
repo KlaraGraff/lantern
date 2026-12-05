@@ -9,11 +9,11 @@ import {
   Loader2,
   Plus,
   Search,
-  Sparkles,
+  AiMark,
   Split,
   UserPlus,
   X,
-} from "lucide-react";
+} from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "./ui/Button";
 import Input from "./ui/Input";
@@ -667,7 +667,7 @@ export default function PersonAliasesSection({
                 disabled={busy != null}
                 onClick={() => void run("build", () => invoke("build_person_aliases", { bookId }))}
               >
-                <Sparkles size={13} />{t("indexManager.aliases.build")}
+                <AiMark size={13} />{t("indexManager.aliases.build")}
               </Button>
             </div>
             <p className="mt-3 max-w-[520px] border-l-2 border-border pl-3 text-caption leading-5 text-text-secondary">

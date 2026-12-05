@@ -1,4 +1,15 @@
-import { AlertTriangle, ChevronDown, ChevronUp, Pause, Play, RotateCcw, SkipBack, SkipForward, Square, Volume2 } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  Pause,
+  Play,
+  RotateCcw,
+  SkipBack,
+  SkipForward,
+  Square,
+  Volume2,
+} from "./icons.ts";
 import { continuousReadReadout, type ContinuousReadState } from "./continuous-read-aloud";
 import Select from "./ui/Select";
 

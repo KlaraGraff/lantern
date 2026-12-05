@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw } from "../icons.ts";
 import Button from "../ui/Button";
 import PileCard from "./PileCard";
 import { pileKey, splitReviewPiles, type ReviewPile } from "./review-piles";

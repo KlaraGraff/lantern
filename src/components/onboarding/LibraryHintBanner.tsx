@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getAllSettings } from "../../hooks/useSettings";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle } from "../icons.ts";
 import { openSettings } from "../settings-open";
 import { isCefrLevelUnset } from "./onboarding-state";
 import { fetchAiConfigured } from "./ai-configured";

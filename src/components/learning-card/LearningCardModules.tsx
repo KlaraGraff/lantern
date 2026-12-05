@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import AiMarkdown, { AlertStrip } from "../ai-markdown/AiMarkdown";
 import { leadingAlertTag } from "../ai-markdown/plugins";

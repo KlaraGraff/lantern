@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ImagePlus, Trash2 } from "lucide-react";
+import { ImagePlus, Trash2 } from "../icons.ts";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import Slider from "../ui/Slider";
 import Button from "../ui/Button";

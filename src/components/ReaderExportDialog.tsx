@@ -3,7 +3,7 @@ import { PresenceLayer, usePresence } from "./presence";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
-import { ChevronRight, Download, FileWarning, Loader2, X } from "lucide-react";
+import { ChevronRight, Download, FileWarning, Loader2, X } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import { getFocusableElements, trapTabKey } from "./focus-trap";
 import type { Highlight } from "../hooks/useBookmarks";

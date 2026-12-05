@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { WandSparkles } from "lucide-react";
+import { AiMark } from "../icons.ts";
 import Button from "../ui/Button";
 
 interface HardLimitDialogProps {
@@ -54,7 +54,7 @@ export default function HardLimitDialog({ softLimit, hardLimit, onBackToEdit, on
           <Button variant="ghost" size="sm" onClick={onBackToEdit}>{t("profile.hardLimit.backToEdit")}</Button>
           <span className="flex-1" />
           <Button size="sm" onClick={onCompress}>
-            <WandSparkles size={14} />
+            <AiMark size={14} />
             {t("profile.compressNow")}
           </Button>
         </div>

@@ -2,7 +2,7 @@ import { useState, useRef } from "react";
 import { Presence } from "./presence";
 import { isReadingOnlyBook } from "./reader-settings";
 import { useBookOpenGate } from "./BookOpenGateProvider";
-import { AlertCircle, Check, CloudDownload, Loader2 } from "lucide-react";
+import { AlertCircle, Check, CloudDownload, Loader2 } from "./icons.ts";
 import type { Book } from "../hooks/useBooks";
 import { deleteBook, markFinished, isPendingPreparation, needsPreparation, retryPreparation, updateBookStatus } from "../hooks/useBooks";
 import { useNavigate } from "react-router";

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BookX, FileText, Loader2, Trash2 } from "lucide-react";
+import { BookX, FileText, Loader2, Trash2 } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "./ui/Button";
 

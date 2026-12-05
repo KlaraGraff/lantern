@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Presence } from "./presence";
 import { listen } from "@tauri-apps/api/event";
-import { ArrowRightLeft } from "lucide-react";
+import { ArrowRightLeft } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import { formatDuration } from "./settings/aiDuration";
 import { presetFor } from "./settings/aiPresets";

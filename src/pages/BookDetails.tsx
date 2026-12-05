@@ -3,7 +3,7 @@ import { Presence } from "../components/presence";
 import { useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft, BookOpen, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, BookOpen, MoreHorizontal, Pencil, Trash2 } from "../components/icons.ts";
 
 import {
   deleteBook,

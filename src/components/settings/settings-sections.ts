@@ -1,13 +1,12 @@
 import {
   Globe,
   BookOpen,
-  Bot,
+  AiMark,
   GraduationCap,
   Highlighter,
   Library,
   Info,
   Terminal,
-  Sparkles,
   SlidersHorizontal,
   Volume2,
   UserRound,
@@ -18,8 +17,8 @@ import {
   Keyboard,
   Type,
   Lightbulb,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "../icons.ts";
 import type { SettingsSection, SettingsView } from "../settings-destination";
 import { platform } from "../../services/platform.ts";
 
@@ -47,14 +46,14 @@ export interface SettingsPane {
   readonly view?: SettingsView;
   /** The pane's name inside its home (tab label, or 高级 row title). */
   readonly labelKey: string;
-  readonly icon: LucideIcon;
+  readonly icon: IconComponent;
   /** 高级's list shows one line under each title. */
   readonly subtitleKey?: string;
 }
 
 export interface SettingsHome {
   readonly id: SettingsHomeId;
-  readonly icon: LucideIcon;
+  readonly icon: IconComponent;
   /**
    * The colour of the rounded tile the icon sits on in the narrow root list
    * (white glyph on it). Muted earth tones so the list stays inside 纸灯's
@@ -116,13 +115,13 @@ export const SETTINGS_HOMES: readonly SettingsHome[] = [
   },
   {
     id: "ai",
-    icon: Bot,
+    icon: AiMark,
     tile: "#8A6A1F",
     labelKey: "settings.services.shortTitle",
     subtitleKey: "settings.services.shortSubtitle",
     layout: "tabs",
     panes: [
-      { section: "services", view: "models", labelKey: "settings.services.views.models", icon: Bot },
+      { section: "services", view: "models", labelKey: "settings.services.views.models", icon: AiMark },
       { section: "services", view: "speech", labelKey: "settings.services.views.speech", icon: Volume2 },
       // AI reads it before every answer, so it lives with the AI settings.
       { section: "personal", labelKey: "settings.personal.title", icon: UserRound },
@@ -155,7 +154,7 @@ export const SETTINGS_HOMES: readonly SettingsHome[] = [
         section: "autoAnalysis",
         labelKey: "settings.autoAnalysis.title",
         subtitleKey: "settings.autoAnalysis.subtitle",
-        icon: Sparkles,
+        icon: AiMark,
       },
       {
         section: "tools",
@@ -286,7 +285,7 @@ export function availableHomes(
  * the desktop pane header.
  */
 export interface SettingsSectionMeta {
-  readonly icon: LucideIcon;
+  readonly icon: IconComponent;
   readonly labelKey: string;
   readonly subtitleKey: string;
 }
@@ -311,8 +310,8 @@ export const SETTINGS_SECTIONS: Record<SettingsSection, SettingsSectionMeta> = {
   reading: { icon: BookOpen, labelKey: "settings.reading.title", subtitleKey: "settings.reading.subtitle" },
   learning: { icon: GraduationCap, labelKey: "settings.learning.title", subtitleKey: "settings.learning.subtitle" },
   tools: { icon: Highlighter, labelKey: "settings.tools.title", subtitleKey: "settings.tools.subtitle" },
-  services: { icon: Bot, labelKey: "settings.services.shortTitle", subtitleKey: "settings.services.shortSubtitle" },
-  autoAnalysis: { icon: Sparkles, labelKey: "settings.autoAnalysis.title", subtitleKey: "settings.autoAnalysis.subtitle" },
+  services: { icon: AiMark, labelKey: "settings.services.shortTitle", subtitleKey: "settings.services.shortSubtitle" },
+  autoAnalysis: { icon: AiMark, labelKey: "settings.autoAnalysis.title", subtitleKey: "settings.autoAnalysis.subtitle" },
   library: {
     icon: Library,
     labelKey: platform.syncMethod !== "none" ? "settings.library.title" : "settings.library.titleNoSync",

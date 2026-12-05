@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Presence } from "./presence";
 import { invoke } from "@tauri-apps/api/core";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { AlertTriangle, RotateCw } from "lucide-react";
+import { AlertTriangle, RotateCw } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 
 import Button from "./ui/Button";

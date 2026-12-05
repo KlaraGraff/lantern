@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronUp, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronUp, AiMark } from "../icons.ts";
 import Button from "../ui/Button";
 import type { InjectionPreview } from "../../hooks/useProfile";
 
@@ -37,7 +37,7 @@ export default function InjectionPreviewBlock({ preview, enabled }: InjectionPre
   return (
     <section className="mb-6 rounded-xl bg-bg-muted p-3.5">
       <div className="flex flex-wrap items-center gap-2">
-        <Sparkles size={14} className="shrink-0 text-text-secondary" />
+        <AiMark size={14} className="shrink-0 text-text-secondary" />
         <h2 className="text-body font-semibold tracking-tight text-text-primary">
           {t("profile.injection.heading")}
         </h2>

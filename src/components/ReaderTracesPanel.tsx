@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "./icons.ts";
 import DictionaryPanel from "./DictionaryPanel";
 import ReaderChapterPanel from "./ReaderChapterPanel";
 import ReaderNotesPanel from "./ReaderNotesPanel";

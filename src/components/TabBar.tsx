@@ -1,7 +1,7 @@
 import { useLayoutEffect } from "react";
 import SlidingIndicator from "./ui/SlidingIndicator";
 import { useTranslation } from "react-i18next";
-import { Search } from "lucide-react";
+import { Search } from "./icons.ts";
 import { memoRowBadgeCount } from "./sidebar-badges";
 import { openCommandPalette } from "./library-actions";
 import { WORKSPACES } from "./workspaces";
