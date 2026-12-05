@@ -3,6 +3,29 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 export const isTargetFrameDocument = (doc, src) =>
     Boolean(doc) && doc.URL === src
 
+// LANTERN: how far the reader has pushed past either end of a section in
+// scrolled flow. Only a sustained push counts: the tail of a fling that lands
+// on the end adds little, and a pause of 400ms or a turn back starts over, so
+// reaching the end never jumps on by itself. DOM-free, so it can be tested.
+export class EdgePull {
+    #total = 0
+    #at = -Infinity
+    /** Returns 1 / -1 once the push past the end / start is far enough, else 0. */
+    push(delta, { atStart, atEnd, hasPrev, hasNext, threshold, now }) {
+        const dir = delta > 0 ? 1 : delta < 0 ? -1 : 0
+        if (!dir || !(dir > 0 ? atEnd && hasNext : atStart && hasPrev)) {
+            this.#total = 0
+            return 0
+        }
+        if (now - this.#at > 400 || Math.sign(this.#total) !== dir) this.#total = 0
+        this.#at = now
+        this.#total += delta
+        if (Math.abs(this.#total) < threshold) return 0
+        this.#total = 0
+        return dir
+    }
+}
+
 export class PageTurnQueue {
     #tail
     run(task) {
@@ -540,7 +563,16 @@ export class Paginator extends HTMLElement {
     #margin = 0
     #index = -1
     #anchor = 0 // anchor view to a fraction (0-1), Range, or Element
-    #justAnchored = false
+    // LANTERN: when the last anchoring scroll happened (performance.now()),
+    // not a flag. A flag waited for "the next scroll event" to clear it, and
+    // when navigation landed where the container already was (a section opened
+    // at its top) no scroll event came — so the reader's own first scroll was
+    // the one swallowed, and its position never reached `relocate`.
+    #justAnchored = -Infinity
+    // LANTERN: scrolled flow joins sections end to end — pushing past the end
+    // of one (wheel, trackpad or finger) opens the next at its top, and past
+    // the start opens the previous one at its end. How far the push has gone.
+    #edgePull = new EdgePull()
     #locked = false // while true, prevent any further navigation
     #turnQueue = new PageTurnQueue()
     #styles
@@ -615,6 +647,11 @@ export class Paginator extends HTMLElement {
             grid-column: 1 / -1;
             grid-row: 1 / -1;
             overflow: auto;
+            /* LANTERN: lines fade out at the top and bottom edges instead of
+               being cut mid-glyph. Fixed to the viewport, not the text. */
+            --_edge-fade: var(--lantern-scroll-edge-fade, 20px);
+            -webkit-mask-image: linear-gradient(transparent, #000 var(--_edge-fade), #000 calc(100% - var(--_edge-fade)), transparent);
+            mask-image: linear-gradient(transparent, #000 var(--_edge-fade), #000 calc(100% - var(--_edge-fade)), transparent);
         }
         ::-webkit-scrollbar { width: 12px; height: 12px; }
         ::-webkit-scrollbar-track { background: transparent; }
@@ -666,12 +703,17 @@ export class Paginator extends HTMLElement {
         this.#container.addEventListener('scroll', () => this.dispatchEvent(new Event('scroll')))
         this.#container.addEventListener('scroll', debounce(() => {
             if (this.scrolled) {
-                if (this.#justAnchored) this.#justAnchored = false
+                if (performance.now() - this.#justAnchored < 600)
+                    this.#justAnchored = -Infinity
                 else this.#afterScroll('scroll')
             }
         }, 250))
 
         const opts = { passive: false }
+        const onWheel = e => this.#pullAtEdge(e.deltaY * (e.deltaMode === 1 ? 16 : 1), 'wheel')
+        this.#container.addEventListener('wheel', onWheel, { passive: true })
+        this.addEventListener('load', ({ detail: { doc } }) =>
+            doc.addEventListener('wheel', onWheel, { passive: true }))
         this.addEventListener('touchstart', this.#onTouchStart.bind(this), opts)
         this.addEventListener('touchmove', this.#onTouchMove.bind(this), opts)
         this.addEventListener('touchend', this.#onTouchEnd.bind(this))
@@ -955,6 +997,20 @@ export class Paginator extends HTMLElement {
             })
         })
     }
+    // LANTERN: see #edgePull / EdgePull.
+    #pullAtEdge(delta, source) {
+        if (!this.scrolled || this.#locked || !this.#view || !delta) return
+        const dir = this.#edgePull.push(delta, {
+            atStart: this.start <= 0,
+            atEnd: this.viewSize - this.end <= 2,
+            hasPrev: this.#adjacentIndex(-1) != null,
+            hasNext: this.#adjacentIndex(1) != null,
+            threshold: source === 'touch' ? 96 : 320,
+            now: performance.now(),
+        })
+        if (dir > 0) this.next()
+        else if (dir < 0) this.prev()
+    }
     #onTouchStart(e) {
         const touch = e.changedTouches[0]
         this.#touchState = {
@@ -969,7 +1025,18 @@ export class Paginator extends HTMLElement {
         const state = this.#touchState
         if (state.pinched) return
         state.pinched = globalThis.visualViewport.scale > 1
-        if (this.scrolled || state.pinched) return
+        if (state.pinched) return
+        if (this.scrolled) {
+            // LANTERN: the container scrolls natively; only watch for a push
+            // past either end of the section.
+            const y = e.changedTouches[0]?.screenY
+            if (e.touches.length === 1 && Number.isFinite(y) && Number.isFinite(state.y)) {
+                const dy = state.y - y
+                state.y = y
+                this.#pullAtEdge(dy, 'touch')
+            }
+            return
+        }
         if (e.touches.length > 1) {
             if (this.#touchScrolled) e.preventDefault()
             return
@@ -1152,7 +1219,7 @@ export class Paginator extends HTMLElement {
         // don't set new anchor if relocation was to scroll to anchor
         if (reason !== 'selection' && reason !== 'navigation' && reason !== 'anchor')
             this.#anchor = range
-        else this.#justAnchored = true
+        else this.#justAnchored = performance.now()
 
         if (unmoved) return
         const index = this.#index
