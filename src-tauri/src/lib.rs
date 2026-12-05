@@ -693,6 +693,24 @@ pub fn run() {
             app.manage(SyncState::new(None, None));
             app.manage(commands::transfer::PendingImport::default());
             app.manage(commands::remote_sync::RemoteSyncState::default());
+            // iOS: the cloud-drive runner hears of going to the back and
+            // coming back from UIKit itself; the last pass then starts before
+            // the page is frozen.
+            {
+                let handle = app.handle().clone();
+                platform::background_task::on_enter_background(move || {
+                    commands::remote_sync::remote_sync_set_foreground(handle.clone(), false);
+                });
+                let handle = app.handle().clone();
+                platform::background_task::on_enter_foreground(move || {
+                    commands::remote_sync::remote_sync_set_foreground(handle.clone(), true);
+                });
+                // Android: book files wait for Wi-Fi unless the reader allowed
+                // mobile data (package 10); the OS reports every change.
+                platform::network::watch(app.handle(), |app| {
+                    commands::remote_sync::apply_network(app);
+                });
+            }
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             app.manage(ocr_manager);
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -763,8 +781,8 @@ pub fn run() {
                         ) {
                             Ok(()) => {
                                 log::info!("sync: engine booted (replay + watcher active)");
-                                if sync::migration::is_webdav(&bg_handle.state::<LocalDir>().0) {
-                                    if let Err(e) = commands::remote_sync::start(&bg_handle) {
+                                if commands::remote_sync::drive_mode(&bg_handle.state::<LocalDir>().0).is_some() {
+                                    if let Err(e) = commands::remote_sync::start(&bg_handle, false) {
                                         log::error!("sync: cloud-drive transfer did not start: {e}");
                                     }
                                 }
@@ -948,6 +966,9 @@ pub fn run() {
             credential_sync::ai_config_sync_status,
             credential_sync::ai_config_sync_set_enabled,
             credential_sync::ai_config_sync_now,
+            credential_sync::ai_config_sync_pairing_code,
+            credential_sync::ai_config_sync_pair,
+            credential_sync::ai_config_sync_start_over,
             commands::settings::ai_test_credential,
             commands::settings::get_setting,
             commands::settings::set_setting,
@@ -1178,9 +1199,13 @@ pub fn run() {
             commands::remote_sync::remote_sync_enable,
             commands::remote_sync::remote_sync_disable,
             commands::remote_sync::remote_sync_now,
+            commands::remote_sync::remote_sync_set_foreground,
+            commands::remote_sync::remote_sync_leave_icloud,
+            commands::remote_sync::remote_sync_add_icloud,
             commands::remote_sync::remote_sync_confirm_deletions,
             commands::remote_sync::remote_sync_take_over,
             commands::remote_sync::remote_sync_retry_failed,
+            commands::remote_sync::remote_sync_set_books_on_metered,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -1218,6 +1243,15 @@ pub fn run() {
         // On non-macOS, closing the main window quits the app (close-all-windows
         // convention). On macOS the main window is hidden instead (handled above
         // in on_window_event), so this branch is a no-op there.
+        // Android: onPause / onResume reach the cloud-drive runner from the
+        // OS itself (`platform::foreground_change`), like iOS through UIKit.
+        tauri::RunEvent::WindowEvent { label, event: window_event, .. }
+            if label == "main" && platform::foreground_change(window_event).is_some() =>
+        {
+            if let Some(foreground) = platform::foreground_change(window_event) {
+                commands::remote_sync::remote_sync_set_foreground(app_handle.clone(), foreground);
+            }
+        }
         tauri::RunEvent::WindowEvent {
             label,
             event: tauri::WindowEvent::Destroyed,

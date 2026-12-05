@@ -89,6 +89,14 @@ impl Secrets {
              CREATE TABLE IF NOT EXISTS credential_sync_meta (
                  key TEXT PRIMARY KEY,
                  value TEXT NOT NULL
+             );
+             -- Highest revision of each record seen in a store whose host
+             -- can put back old files (the cloud drive).
+             CREATE TABLE IF NOT EXISTS credential_sync_rev (
+                 store TEXT NOT NULL,
+                 id TEXT NOT NULL,
+                 rev INTEGER NOT NULL,
+                 PRIMARY KEY (store, id)
              );",
         )?;
         let journal_mode =

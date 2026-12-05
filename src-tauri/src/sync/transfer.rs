@@ -599,7 +599,7 @@ fn block_for(target: &Target<'_>, manifest: &TransferManifest) -> AppResult<Opti
         return Ok(Some(ImportBlock::OwnExport));
     }
     if let Some(shared) = target.shared_dir {
-        if crate::icloud::exists_or_placeholder(&peers::manifest_path(shared, &manifest.device)) {
+        if peers::is_active_peer(shared, &manifest.device) {
             return Ok(Some(ImportBlock::SameSyncGroup));
         }
     }

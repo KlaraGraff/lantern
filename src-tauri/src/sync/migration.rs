@@ -41,8 +41,11 @@ pub const METHOD_WEBDAV: &str = "webdav";
 /// The local folder a cloud-drive device syncs through: fixed, inside the
 /// app's own data folder, laid out like the iCloud one.
 pub fn webdav_data_dir(local_dir: &Path) -> PathBuf {
-    local_dir.join("cloud-sync")
+    local_dir.join(WEBDAV_DIR_NAME)
 }
+
+/// The name of [`webdav_data_dir`].
+pub const WEBDAV_DIR_NAME: &str = "cloud-sync";
 
 /// Whether the recorded sync channel is the cloud drive.
 pub fn is_webdav(local_dir: &Path) -> bool {

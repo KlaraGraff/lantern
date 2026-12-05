@@ -38,6 +38,13 @@ export type PlatformId = "macos" | "windows" | "linux" | "ios" | "android" | "un
 export type SyncMethod = "icloud" | "webdav" | "none";
 
 /**
+ * A way the library can reach other devices, each with its own switch in
+ * Settings (docs/impls/sync-channel-switches.md). An Apple device offers both
+ * and the reader picks; Windows offers the cloud drive only.
+ */
+export type SyncChannel = "icloud" | "webdav";
+
+/**
  * How the build reached the user. An App Store build and a sideload of the same
  * OS differ on what they may touch on disk, so this is deliberately not derived
  * from `PlatformId`.
@@ -93,6 +100,11 @@ export interface PlatformCapabilities {
    * can reach it at all. See D-006, D-007.
    */
   readonly syncMethod: SyncMethod;
+  /**
+   * The channels this platform offers a switch for. `syncMethod` is the one a
+   * new install starts from; this is every one the reader may turn on.
+   */
+  readonly syncChannels: readonly SyncChannel[];
   /**
    * AI services and their keys can sync through iCloud Keychain
    * (`src-tauri/src/credential_sync.rs`). Apple platforms only; whether this
@@ -225,6 +237,7 @@ const ABSENT: Capability = {
   hasMcpIntegration: false,
   hasFormatConvert: false,
   syncMethod: "none",
+  syncChannels: [],
   hasKeychainSync: false,
   hasUpdater: false,
   hasInAppInstall: false,
@@ -264,10 +277,12 @@ const MOBILE: Capability = {
 
 const BY_PLATFORM: Record<PlatformId, Capability> = {
   // Traffic lights overlap the content; iCloud Drive backs folder sync (D-006).
-  macos: { ...DESKTOP, hasTitleBarInset: true, syncMethod: "icloud", hasKeychainSync: true },
+  // The cloud drive is offered beside iCloud so a Mac can sync with Windows
+  // and Android too (docs/impls/sync-channel-switches.md).
+  macos: { ...DESKTOP, hasTitleBarInset: true, syncMethod: "icloud", syncChannels: ["icloud", "webdav"], hasKeychainSync: true },
   // iCloud sync is macOS ↔ iOS only (D-007). Windows syncs through a WebDAV
   // cloud drive (坚果云 or any WebDAV server; docs/impls/webdav-settings.md).
-  windows: { ...DESKTOP, syncMethod: "webdav" },
+  windows: { ...DESKTOP, syncMethod: "webdav", syncChannels: ["webdav"] },
   // Not a shipping target — `bundle.targets` is dmg/app/nsis. Reachable only
   // from a development run, and treated as a desktop for that purpose.
   linux: DESKTOP,
@@ -278,6 +293,7 @@ const BY_PLATFORM: Record<PlatformId, Capability> = {
     hasSafeAreaInset: true,
     hasHaptics: true,
     syncMethod: "icloud",
+    syncChannels: ["icloud", "webdav"],
     hasKeychainSync: true,
     hasCellularReachability: true,
   },
@@ -285,7 +301,16 @@ const BY_PLATFORM: Record<PlatformId, Capability> = {
   // proves it works there, not inherited from iOS on the assumption that it
   // does. `syncMethod` becomes `webdav` with the WebDAV channel.
   // The shell measures the system bars and answers back (android-shell.ts).
-  android: { ...MOBILE, hasSafeAreaInset: true, hasSystemBackGesture: true, hasUpdater: true },
+  // Syncs through a WebDAV cloud drive, like Windows (package 10:
+  // docs/impls/android-cloud-sync.md).
+  android: {
+    ...MOBILE,
+    hasSafeAreaInset: true,
+    hasSystemBackGesture: true,
+    hasUpdater: true,
+    syncMethod: "webdav",
+    syncChannels: ["webdav"],
+  },
   unknown: ABSENT,
 };
 

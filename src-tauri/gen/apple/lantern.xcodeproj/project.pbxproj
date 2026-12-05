@@ -13,6 +13,7 @@
 		5087433DCE9F81A3032F2D14 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 5236ED7F288D522ECC141C5C /* assets */; };
 		73E9A4D19C1DC29DBFF47DDD /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = 121402447BE5CA2AA689E2B9 /* main.mm */; };
 		821B9DFA753154902B46F631 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D3DB1C9D2D0A288149A8A81D /* Metal.framework */; };
+		2D1B8C2F6E3A5B4C0D9E8F7A /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 1C0A7B1E5D2F4A3B9C8D7E6F /* AppIcon.icon */; };
 		85978102CAA047D63395C30E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 51A3E4E77EB1D917060606E3 /* Assets.xcassets */; };
 		891F387A0AD617B40E0F1033 /* SystemConfiguration.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E670029C576682201ECCA2C7 /* SystemConfiguration.framework */; };
 		9252B7FB49132AE18DA20B53 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = C806FEC376CD72FC5DAE8D58 /* LaunchScreen.storyboard */; };
@@ -83,6 +84,7 @@
 		4DED79D1BAA780E453BE3A10 /* explanations.rs */ = {isa = PBXFileReference; path = explanations.rs; sourceTree = "<group>"; };
 		502205012F88BFEE99B5ED81 /* review_piles.rs */ = {isa = PBXFileReference; path = review_piles.rs; sourceTree = "<group>"; };
 		5119A920E55D467E9775EB28 /* epub.rs */ = {isa = PBXFileReference; path = epub.rs; sourceTree = "<group>"; };
+		1C0A7B1E5D2F4A3B9C8D7E6F /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = AppIcon.icon; path = ../../icons/AppIcon.icon; sourceTree = SOURCE_ROOT; };
 		51A3E4E77EB1D917060606E3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5236ED7F288D522ECC141C5C /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
 		53B470FD47AD5538B7508103 /* panic_hook.rs */ = {isa = PBXFileReference; path = panic_hook.rs; sourceTree = "<group>"; };
@@ -348,6 +350,7 @@
 		74EB56976CD587C64E2424B6 = {
 			isa = PBXGroup;
 			children = (
+				1C0A7B1E5D2F4A3B9C8D7E6F /* AppIcon.icon */,
 				5236ED7F288D522ECC141C5C /* assets */,
 				51A3E4E77EB1D917060606E3 /* Assets.xcassets */,
 				C806FEC376CD72FC5DAE8D58 /* LaunchScreen.storyboard */,
@@ -692,6 +695,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2D1B8C2F6E3A5B4C0D9E8F7A /* AppIcon.icon in Resources */,
 				85978102CAA047D63395C30E /* Assets.xcassets in Resources */,
 				9252B7FB49132AE18DA20B53 /* LaunchScreen.storyboard in Resources */,
 				5087433DCE9F81A3032F2D14 /* assets in Resources */,
