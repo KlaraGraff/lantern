@@ -96,6 +96,20 @@ export function goneFromChatGptSignIn(profile: { auth_mode: string; model: strin
 /** How far ahead of a retirement the model page starts saying so. */
 export const RETIREMENT_NOTICE_DAYS = 31;
 
+/**
+ * OpenAI's speech models, for the read-aloud custom service at OpenAI's own
+ * address. OpenAI retires every model its `/audio/speech` serves on the same
+ * day. The replacement it names, gpt-realtime-2.1-mini, is a realtime model
+ * that does not answer there, so there is nothing to switch to: the reader
+ * can only go back to the free sources, or to another service. Source as
+ * above (the deprecations page, checked 2026-12-06).
+ */
+export const SPEECH_MODEL_RETIREMENT = {
+  host: "api.openai.com",
+  models: ["tts-1", "tts-1-hd", "gpt-4o-mini-tts", "gpt-4o-mini-tts-2025-03-20", "gpt-4o-mini-tts-2025-12-15"],
+  date: "2027-01-06",
+} as const;
+
 function sameAddress(provider: string, baseUrl: string | null | undefined): boolean {
   const official = presetFor(provider)?.baseUrl;
   const given = (baseUrl ?? "").trim().replace(/\/+$/, "").replace(/\/v1$/, "");
