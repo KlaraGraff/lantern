@@ -70,18 +70,13 @@ fn request_body(
         if !variable.is_empty() {
             let variable_message =
                 serde_json::json!({ "role": instruction_role.unwrap(), "content": variable });
-            if input
-                .last()
-                .is_some_and(|message| message["role"] == "user")
-            {
-                let last = input.pop().unwrap();
-                input.push(variable_message);
-                input.push(last);
-            } else {
-                input.push(variable_message);
-            }
+            let at = crate::ai::continuation::variable_slot(&input);
+            input.insert(at, variable_message);
         }
     }
+    // The Responses API has no prefix completion: a cut-off answer carries on
+    // from the prompt form.
+    crate::ai::continuation::finish(&mut input, false);
 
     let mut body = serde_json::json!({
         "model": model,
@@ -451,6 +446,35 @@ fn process_data<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_continuation_keeps_the_scoped_context_before_the_question() {
+        let message = |role: &str, content: &str| ChatMessage {
+            role: role.into(),
+            content: content.into(),
+        };
+        let original = [
+            message("system", "stable"),
+            message("system_cache_variable", "book context"),
+            message("user", "question"),
+        ];
+        let mut continued = original.to_vec();
+        continued.push(message(crate::ai::continuation::ASSISTANT_PREFIX, "The answer so fa"));
+        let first = request_body("gpt-6-luna", &original, None, None, None);
+        let first = first["input"].as_array().unwrap();
+        let next = request_body("gpt-6-luna", &continued, None, None, None);
+        let next = next["input"].as_array().unwrap();
+        assert_eq!(&next[..first.len()], &first[..]);
+        assert_eq!(
+            next[first.len()],
+            serde_json::json!({ "role": "assistant", "content": "The answer so fa" })
+        );
+        assert_eq!(next[first.len() + 1]["role"], "user");
+        assert_eq!(
+            next[first.len() + 1]["content"],
+            crate::ai::continuation::CONTINUE_INSTRUCTION
+        );
+    }
 
     #[test]
     fn separated_system_content_is_concatenated_into_instructions() {

@@ -51,6 +51,7 @@ URL knobs, all optional and additive:
 | `?platform=ios` | make the platform mock report iOS instead of macOS |
 | `?longchat=1` | every discussion is several screens long (the composer's "jump to latest") |
 | `?cutoff=dropped` | the discussion ends on a cut-off answer and its 接着写 row (also `stopped`, `interrupted`) |
+| `?cutoff=waiting` | the discussion's answer is half written and waits for its service (the row under it; emulate offline for 「网断了」) |
 
 ## In CI
 

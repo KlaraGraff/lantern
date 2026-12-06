@@ -386,6 +386,8 @@
   "ai.answer.interrupted": "上次没写完",
   "ai.answer.continue": "接着写",
   "ai.answer.too_long": "回答太长，后面的没能存下",
+  "ai.answer.waitingOffline": "网断了，连上后自动接着写",
+  "ai.answer.waitingService": "连不上{{service}}，连上后自动接着写",
   "ai.failure.allFailed_one": "{{count}} 个 AI 服务都用不了",
   "ai.failure.allFailed_other": "{{count}} 个 AI 服务都用不了",
   "ai.failure.allFailedInline_one": "{{count}} 个 AI 服务都用不了：",

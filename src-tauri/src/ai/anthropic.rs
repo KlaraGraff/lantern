@@ -122,6 +122,9 @@ fn request_body(
             serde_json::json!({ "role": "user", "content": blocks })
         })
         .collect();
+    // A cut-off answer carries on from the prompt form: a prefilled assistant
+    // turn is refused while the model thinks.
+    crate::ai::continuation::finish(&mut api_messages, false);
     if cache_last_message {
         let len = api_messages.len();
         if len > 0 {
@@ -385,6 +388,35 @@ mod tests {
             role: role.to_string(),
             content,
         }
+    }
+
+    #[test]
+    fn a_continuation_is_the_answers_turn_then_the_instruction() {
+        let body = request_body(
+            "model",
+            0.2,
+            &[
+                system("stable".into(), "system"),
+                system("question".into(), "user"),
+                system(
+                    "The answer so fa".into(),
+                    crate::ai::continuation::ASSISTANT_PREFIX,
+                ),
+            ],
+            None,
+            None,
+            true,
+        );
+        let messages = body["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 3);
+        assert_eq!(messages[1]["role"], "assistant");
+        // Marked as the prefix the next continuation shares.
+        assert_eq!(messages[1]["content"][0]["text"], "The answer so fa");
+        assert_eq!(messages[1]["content"][0]["cache_control"]["type"], "ephemeral");
+        assert!(messages[1].get("prefix").is_none());
+        assert_eq!(messages[2]["role"], "user");
+        let instruction = serde_json::to_string(&messages[2]["content"]).unwrap();
+        assert!(instruction.contains("Continue it from the exact point"));
     }
 
     #[test]

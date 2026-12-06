@@ -556,6 +556,74 @@ pub fn route_failure_kind(error: &AppError) -> Option<&'static str> {
         .map(AiErrorKind::as_str)
 }
 
+/// Whether `error` is a broken connection rather than an answer from the
+/// service: never connected, cut part-way, timed out, or the service failing on
+/// its side. The same request may succeed once the service can be reached
+/// again, so a discussion answer picks itself up after these
+/// (`commands/ai/answer.rs`); anything else is a reason to stop and say so.
+pub(crate) fn is_connection_failure(error: &AppError) -> bool {
+    matches!(
+        classify_error(error),
+        AiErrorKind::Network
+            | AiErrorKind::Interrupted
+            | AiErrorKind::Timeout
+            | AiErrorKind::Provider5xx
+    )
+}
+
+/// The service the next request for `purpose` goes to when the reader asks
+/// again (cooldowns set aside): the model pinned to that purpose, or the head
+/// of the reader's route. Named as a failure would name it, with kind
+/// `network`: a discussion answer waiting for it probes its `site` and tells
+/// the reader whom it is waiting for.
+pub(crate) fn next_service(db: &Db, purpose: AiRequestPurpose) -> Option<ServiceFailure> {
+    let pinned = role_profile_id(db, purpose).ok()?;
+    let enabled = pin_profile(profiles(db, true).ok()?, pinned.as_deref()).ok()?;
+    let (route, _) = route_for_request(db, &enabled, AiRetryMode::Manual).ok()?;
+    let profile = route.into_iter().next()?;
+    Some(ServiceFailure {
+        profile_id: profile.view.id.clone(),
+        label: profile.view.label.clone(),
+        provider: profile.view.provider.clone(),
+        model: profile.view.model.clone(),
+        site: service_site(&profile.view),
+        kind: AiErrorKind::Network.as_str().to_string(),
+        status: None,
+        retry_at: None,
+    })
+}
+
+/// The failure of a request that cannot reach `service` (or no service at
+/// all), in the form the webview reads: `AI_ROUTE_FAILED` with kind `network`.
+pub(crate) fn unreachable_error(service: Option<ServiceFailure>) -> AppError {
+    let failure = RouteFailure {
+        kind: AiErrorKind::Network.as_str().to_string(),
+        services: service.into_iter().collect(),
+    };
+    match serde_json::to_string(&failure) {
+        Ok(payload) => AppError::Ai(format!("{ROUTE_FAILED} {payload}")),
+        Err(_) => AppError::Ai("AI_STREAM_INTERRUPTED: unreachable".to_string()),
+    }
+}
+
+/// How long a look at a service's address may take.
+const SITE_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Whether anything answers at `site` (a service's scheme and host, as
+/// `service_site` gives it): any HTTP response counts, whatever its status.
+/// That says nothing about the service working, only that the network reaches
+/// it — which is what tells a dead network, or a service that is down, from a
+/// service that ended a stream itself. No key is sent; the shared client's
+/// proxy settings apply.
+pub(crate) async fn site_answers(site: &str) -> bool {
+    crate::ai::http_client()
+        .get(site)
+        .timeout(SITE_PROBE_TIMEOUT)
+        .send()
+        .await
+        .is_ok()
+}
+
 /// Codes that mean this key is not a key any more. Matched on `code=` only:
 /// Anthropic also sends `type=authentication_error` for a transient auth
 /// failure, and marking a working key permanently invalid is worse than the
