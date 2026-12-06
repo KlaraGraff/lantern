@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { invoke } from "@tauri-apps/api/core";
 import Button from "../ui/Button";
 import Toggle from "../ui/Toggle";
 import Row from "../settings/SettingsRow";
 import ReadingAidRows, { type ReadingAidKey, type ReadingAidValues } from "../settings/ReadingAidRows";
+import { setAutoAnalysisJobEnabled } from "../settings/auto-analysis-switch";
 import { useSettings } from "../../hooks/useSettings";
 import {
   notifyReadingAssistanceSettingsChanged,
@@ -45,10 +45,10 @@ export type ReadingAidChoices = Partial<Record<ReadingAidSettingKey, boolean>>;
  * their stored values so they simply start working once one is set up.
  *
  * A switch shows what the reader chose here, else what settings hold. The AI
- * switches write through the job registry, which tells no settings reader the
- * new value, so the choice must outrank a settings snapshot that has not heard
- * of it. The card that holds this step keeps `choices`, because it writes down
- * every switch's value when the card closes (`readingAidValuesToKeep`).
+ * switches write through the job registry by way of `setAutoAnalysisJobEnabled`,
+ * which also tells every settings snapshot the new value. The card that holds
+ * this step keeps `choices`, because it writes down every switch's value when
+ * the card closes (`readingAidValuesToKeep`).
  */
 export default function ReadingAidsStep({
   titleId,
@@ -90,10 +90,7 @@ export default function ReadingAidsStep({
       save(BOOK_OPEN_CARD_ENABLED_KEY, String(enabled)).catch(revert);
       return;
     }
-    const job = AI_JOBS[key];
-    invoke("set_auto_analysis_enabled", { jobId: job.jobId, enabled })
-      .then(() => notifyReadingAssistanceSettingsChanged([job.key]))
-      .catch(revert);
+    setAutoAnalysisJobEnabled(AI_JOBS[key].jobId, enabled).catch(revert);
   };
 
   return (
