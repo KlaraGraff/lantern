@@ -30,7 +30,8 @@ jobs:
       - run: npm ci
       # Gates on what ships in the app bundle. Build tooling (vite, postcss,
       # tailwind, eslint) never reaches users, and a fresh advisory in it used
-      # to stop every push; Dependabot raises those as PRs instead.
+      # to stop every push; dependency-audit.yml holds the whole tree (and the
+      # Rust one) to zero whenever a lock file changes, and weekly.
       - run: npm audit --omit=dev --audit-level=high
       - run: npx tsc --noEmit
       - run: npm run typecheck:tests
@@ -94,21 +95,6 @@ jobs:
         run: node scripts/bump-version.mjs --check
       - name: Release notes are well-formed
         run: node scripts/release-notes.mjs check
-
-  dependency-security:
-    name: Dependency Security
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: src-tauri
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      # Prebuilt binary instead of compiling cargo-audit from source each run.
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-audit
-      - run: cargo audit
 
   backend:
     name: Backend
