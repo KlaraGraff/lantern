@@ -62,6 +62,10 @@ Guards (from the independent review):
   device, so it cannot delete the key on other devices. A copy in the store, key included, is
   applied over it, which repairs it; a choice of that profile as discussion/lookup/background model stays.
 - A record this pass cannot read (damaged, or written by a newer Lantern) is left alone both ways.
+- Fields of a record this build does not know (a newer Lantern added them) are kept in
+  `secrets.db` (`credential_sync_unknown`) when the record is applied, and go back out with it
+  unchanged, so an older and a newer device do not rewrite the record every pass. Fields inside
+  a credential entry are not kept.
 - Every store carries a `sync.meta` marker. A store without it was reset (iCloud signed out,
   keychain wiped) and is re-filled from local data, never read as "delete everything here". With
   the marker present, deleting the last service propagates normally.

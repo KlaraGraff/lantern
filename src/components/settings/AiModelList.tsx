@@ -168,8 +168,6 @@ function Grip({ handle, label }: { handle?: SortableHandleProps; label: string }
   return (
     <span
       {...handle}
-      role="button"
-      tabIndex={-1}
       aria-label={label}
       title={label}
       className="flex size-6 shrink-0 cursor-grab items-center justify-center text-text-muted active:cursor-grabbing touch:size-9"

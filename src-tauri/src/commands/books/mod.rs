@@ -36,6 +36,7 @@ mod pdf;
 mod query;
 #[cfg(test)]
 mod perf_probe;
+mod source_hash_backfill;
 mod text_headings;
 mod text_prepare;
 pub(crate) mod thumbs;
@@ -66,6 +67,7 @@ pub use convert_prepare::{
     schedule_pending_book_conversions,
 };
 pub(crate) use format::source_sha256;
+pub(crate) use source_hash_backfill::spawn_on_start as spawn_source_hash_backfill;
 #[allow(unused_imports)]
 pub(crate) use import::{
     announce_open_request, do_import_epub, do_import_from_path, do_import_pdf, do_import_text,
