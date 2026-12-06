@@ -3,7 +3,7 @@
 > **状态（2026-12-05 核对）：** 代码 2026-07-16 就合进了主线，运行时验收**只做了一部分，Mac 上还欠三条**。
 >
 > - 2026-07-16 第一次验收（[报告](../reviews/archive/format-normalization-acceptance-report-2026-07-16.md)）：Calibre 9.11 把真实的 AZW3（KF8）和 MOBI6 都转成了有效 EPUB，但所有 foliate 格式都打不开（`READER_INIT_TIMEOUT`）。次日 `043d0a05` 查明是 CSP 里的 `frame-ancestors`，修好；那次提交说明写了真机上 EPUB、PDF 和转换后的 MOBI / AZW3 都能打开。T4–T8、T10 之后一直没跑。
-> - 2026-12-05 在 Linux 上用真应用补跑了能跑的，结果见第 0 节：T1–T5、T8、T9 通过，T6 作废，**T10 没过**。
+> - 2026-12-05 在 Linux 上用真应用补跑了能跑的，结果见第 0 节：T1–T5、T8、T9 通过，T6 作废，T10 没过，12-06 修好后在 Linux 真应用上复验通过。
 > - 还欠的：第 0 节「Mac 上要验的」三条，进 4.0.0 最终整批。都跑完后用 `node scripts/archive-doc.mjs` 归档本文和[验收说明](format-normalization-acceptance-brief.md)，没过的项转 issue。
 >
 > 计划与设计背景见 [`docs/impls/archive/format-normalization-pipeline.md`](../impls/archive/format-normalization-pipeline.md)。
@@ -25,7 +25,7 @@ Linux 上跑的是真应用：`main` 的 `a6e1afb5` 加上同一天的 CSP 改�
 | T7 两台设备 | 同步推导只有文本书的测试（`text_book_snapshot_upsert_preserves_active_preparation_for_same_source`） | 没跑 | 第 3 条，要两台装了 Calibre 的 Mac |
 | T8 产物丢了 | `resolve_paths_repends_ready_converted_book_with_missing_artifact` | 通过：删掉产物再启动，自动重转，产物回来 | 不用 |
 | T9 回归 | `delete_book_removes_the_converted_epub_artifact`；EPUB 打开由整批的 `e2e-pages` 覆盖 | 通过：EPUB、TXT 能开；删转换书连产物一起删。PDF、FB2 / FBZ / CBZ 没跑 | 不用 |
-| T10 坏的阅读位置 | — | **没过**：存的位置指到最后一章之后，打开一直是空白页，不报错也不回到开头；章节对但章内路径坏，报「This book could not be opened: Argument 1 ('node') to Range.setStart must be an instance of Node」，点重试还是同一个错。7 月加的「清位置重试」只管 `READER_INIT_TIMEOUT` | 修好后再验 |
+| T10 坏的阅读位置 | `tests/restorable-location.test.ts`、`tests/paginator-stale-anchor.test.ts` | 12-05 没过：存的位置指到最后一章之后，打开一直是空白页；章节对但章内路径坏，报「Range.setStart must be an instance of Node」，点重试还是同一个错。12-06 修好后复验通过：指到书外的从正文开头打开，章内路径坏的从那一章开头打开并记诊断日志，坏位置都被新位置覆盖；正常的位置照常恢复 | 不用（和平台无关） |
 
 ### Mac 上要验的（4.0.0 最终整批）
 
@@ -116,6 +116,8 @@ cd .. && npx tsc --noEmit && npm run lint
 
 ### T10 · Phase 0 遗留验收（顺带）
 Layer A/B（阅读器 init 超时自愈）当时也没条件真机复现：拿一本带失效 saved CFI 的 EPUB 验证打开不再永久卡死（`useFoliateView` 清位置重试 + paginator 15s iframe 超时 fallback）。
+
+2026-12-06 起，存的位置对不上这本书时也不会卡住：节号超出这本书或那一节没了，开书前就丢掉（`src/pages/reader/restorable-location.ts`）；节还在、节里的路径坏了，`paginator.js` 的 `anchorTarget` 退回这一节开头并发 `stale-anchor`；`init` 带着存的位置失败时，不带位置从正文开头再开一次（`showTextStart: true`）。
 
 ## 5. 已知限制（设计内，测试时勿当 bug 报）
 

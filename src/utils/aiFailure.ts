@@ -201,6 +201,15 @@ export function isLocalSite(site: string | null): boolean {
   return IPV4_PRIVATE.some((pattern) => pattern.test(host));
 }
 
+/**
+ * A model on this machine or the local network: a local model server, or any
+ * service at such an address. It keeps working when the device goes offline.
+ * Mirrors `is_local_service` in `ai/router.rs` — keep the two in step.
+ */
+export function isLocalService(service: Pick<AiServiceFailure, "provider" | "site">): boolean {
+  return isLocalModelServerProvider(service.provider) || isLocalSite(service.site);
+}
+
 function originOf(url: string | null): string | null {
   if (!url) return null;
   try {
@@ -217,7 +226,7 @@ function originOf(url: string | null): string | null {
  * (a relay's console usually lives there), and nowhere for a local model.
  */
 export function rechargeUrlFor(service: Pick<AiServiceFailure, "provider" | "site">): string | null {
-  if (isLocalModelServerProvider(service.provider) || isLocalSite(service.site)) return null;
+  if (isLocalService(service)) return null;
   const preset = AI_PRESETS.find((item) => item.provider === service.provider);
   const site = originOf(service.site);
   if (preset?.rechargePage && (!site || site === originOf(preset.baseUrl))) {
@@ -228,7 +237,7 @@ export function rechargeUrlFor(service: Pick<AiServiceFailure, "provider" | "sit
 
 function lineFor(service: AiServiceFailure, name: string, deviceOnline: boolean): AiFailureLine {
   const values = { service: name, model: service.model || name };
-  const local = isLocalModelServerProvider(service.provider) || isLocalSite(service.site);
+  const local = isLocalService(service);
   switch (service.kind) {
     case "quota": {
       const url = rechargeUrlFor(service);
@@ -300,10 +309,13 @@ function codeLine(code: AiErrorCode, aiErrorMessageKey: (code: AiErrorCode) => s
     "AI_NO_USABLE_KEYS",
     "AI_PROFILE_NOT_AVAILABLE",
   ];
+  // A discussion still writing another answer, or one (or the answer asked
+  // about) that is gone: asking again now gets the same answer.
+  const final: AiErrorCode[] = ["AI_CHAT_ANSWER_BUSY", "AI_CHAT_NOT_FOUND", "AI_CHAT_MESSAGE_NOT_FOUND"];
   return {
     key: aiErrorMessageKey(code),
     values: {},
-    action: settings.includes(code) ? { type: "settings" } : { type: "retry" },
+    action: settings.includes(code) ? { type: "settings" } : final.includes(code) ? null : { type: "retry" },
   };
 }
 

@@ -22,6 +22,8 @@ interface StepImportProps {
   importing: boolean;
   importSlow: boolean;
   importedBooks: Book[];
+  /** `importedBooks` were on the shelf already, not imported now. */
+  importedOnShelf: boolean;
   importError: string | null;
   onImportStart: () => void;
   onImportDone: (result: ImportBatchResult) => void;
@@ -54,6 +56,7 @@ export default function StepImport({
   importing,
   importSlow,
   importedBooks,
+  importedOnShelf,
   importError,
   onImportStart,
   onImportDone,
@@ -96,9 +99,13 @@ export default function StepImport({
             <Check size={16} />
           </div>
           <p className="min-w-0 truncate text-body font-medium text-text-primary">
-            {importedBooks.length === 1
-              ? t("onboarding.step2.importedTitle", { title: importedBooks[0].title })
-              : t("onboarding.step2.importedCount", { count: importedBooks.length })}
+            {importedOnShelf
+              ? importedBooks.length === 1
+                ? t("import.alreadyOnShelf", { title: importedBooks[0].title })
+                : t("import.alreadyOnShelfCount", { count: importedBooks.length })
+              : importedBooks.length === 1
+                ? t("onboarding.step2.importedTitle", { title: importedBooks[0].title })
+                : t("onboarding.step2.importedCount", { count: importedBooks.length })}
           </p>
         </div>
       ) : (

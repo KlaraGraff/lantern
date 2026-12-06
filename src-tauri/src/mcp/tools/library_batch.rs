@@ -133,13 +133,21 @@ impl LanternMcpHandler {
 
         for file_path in file_paths {
             match books::do_import_from_path(&file_path, &self.state.db, sync) {
-                Ok(book) => {
+                Ok(books::Imported::New(book)) => {
                     let book_id = book.id.clone();
                     let projected = McpBook::project(book, &self.state.db)
                         .map_err(|error| ErrorData::internal_error(error.to_string(), None))?;
                     imported.push(projected);
                     results.push(BatchItemResult::new(file_path, "ok", None, Some(book_id)));
                 }
+                // The same file made a book that is still on the shelf; the
+                // app does not import it a second time either.
+                Ok(books::Imported::OnShelf(book)) => results.push(BatchItemResult::new(
+                    file_path,
+                    "already_on_shelf",
+                    None,
+                    Some(book.id),
+                )),
                 Err(error) => results.push(failed_item(file_path, error)),
             }
         }
@@ -271,7 +279,7 @@ impl LanternMcpHandler {
 #[tool_router(router = library_batch_router, vis = "pub(crate)")]
 impl LanternMcpHandler {
     #[tool(
-        description = "Import one or more local ebook files. Continues after per-file failures and reports ok, unsupported, or error for each input.",
+        description = "Import one or more local ebook files. Continues after per-file failures and reports ok, already_on_shelf (the same file is already a book on the shelf; its book_id is given and nothing is imported), unsupported, or error for each input.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,

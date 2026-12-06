@@ -63,6 +63,19 @@ test("keeps the configuration codes it always knew", () => {
   assert.equal(aiFailureOf("sqlite: database is locked").code, "AI_STREAM_FAILED");
 });
 
+test("a discussion that is busy or gone says so, with nothing to retry", () => {
+  for (const [code, key] of [
+    ["AI_CHAT_ANSWER_BUSY", "ai.answerBusy"],
+    ["AI_CHAT_NOT_FOUND", "ai.chatNotFound"],
+    ["AI_CHAT_MESSAGE_NOT_FOUND", "ai.chatMessageNotFound"],
+  ]) {
+    assert.equal(aiFailureContent(`AI error: ${code}`), code);
+    const view = describe(aiFailureOf(code));
+    assert.equal(view.lines[0].key, key);
+    assert.equal(view.lines[0].action, null);
+  }
+});
+
 test("a broken payload is not mistaken for a failure it cannot describe", () => {
   assert.equal(parseAiFailure("AI_ROUTE_FAILED {not json"), null);
   assert.equal(isAiFailureContent("AI_ROUTE_FAILED {not json"), false);

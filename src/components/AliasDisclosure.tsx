@@ -3,7 +3,7 @@ import { Presence } from "./presence";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import type { AliasDecision, AliasMatch, AliasResolutionMetadata, ChatMessage } from "../hooks/useAiChat";
-import { serializeMessageMetadata } from "../hooks/useAiChat";
+import { serializeAnswerMetadata } from "../hooks/useAiChat";
 import IndexManagerModal from "./IndexManagerModal";
 import { referringPhrase } from "./alias-phrase";
 import Spinner from "./ui/Spinner";
@@ -211,18 +211,7 @@ export function AliasResolutionFooter({ message, precedingUserContent }: AliasRe
     setSaveFailed(false);
     try {
       const nextResolution: AliasResolutionMetadata = { ...resolution, decision: next };
-      const metadata = serializeMessageMetadata({
-        reasoning: message.reasoning,
-        sources: message.sources,
-        spoilerGuard: message.spoilerGuard,
-        route: message.route,
-        sectionIndex: message.sectionIndex,
-        sectionEndIndex: message.sectionEndIndex,
-        sectionContext: message.sectionContext,
-        sourceHash: message.sourceHash,
-        contextBudget: message.contextBudget,
-        aliasResolution: nextResolution,
-      });
+      const metadata = serializeAnswerMetadata({ ...message, aliasResolution: nextResolution });
       await invoke("replace_chat_message", {
         messageId: message.dbId,
         content: message.content,

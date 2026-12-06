@@ -75,15 +75,24 @@ fn joined_creators(doc: &EpubDoc<std::io::BufReader<std::fs::File>>) -> String {
         .iter()
         .filter(|item| item.property == "creator")
         .map(|item| item.value.trim())
-        .filter(|value| !value.is_empty())
+        .collect();
+    join_author_names(&names)
+}
+
+/// One author line from a book's author names (EPUB `dc:creator`, MOBI EXTH
+/// 100), or "Unknown Author" when there are none. "、" is the enumeration
+/// comma CJK typography uses between names; a Latin-script book wants ", ".
+/// Picking by the names themselves rather than by the book's language keeps
+/// this right on the files whose metadata is missing or wrong.
+pub(crate) fn join_author_names(names: &[&str]) -> String {
+    let names: Vec<&str> = names
+        .iter()
+        .map(|name| name.trim())
+        .filter(|name| !name.is_empty())
         .collect();
     if names.is_empty() {
         return "Unknown Author".to_string();
     }
-    // "、" is the enumeration comma CJK typography uses between names; a
-    // Latin-script book wants ", ". Picking by the names themselves rather
-    // than by `dc:language` keeps this right on the files that prompted all
-    // of this — the ones whose metadata is missing or wrong.
     let separator = if names.iter().any(|name| name.chars().any(is_cjk)) {
         "、"
     } else {

@@ -36,7 +36,8 @@ import LibraryHintBanner from "../components/onboarding/LibraryHintBanner";
 import Button from "../components/ui/Button";
 import LoadingNote from "../components/ui/LoadingNote";
 import Input from "../components/ui/Input";
-import { useBooks, moveBook, importBookDialog, IMPORT_SLOW_HINT_MS, type ImportFailure } from "../hooks/useBooks";
+import { useBooks, moveBook, importBookDialog, IMPORT_SLOW_HINT_MS, type Book, type ImportFailure, type ImportFinished } from "../hooks/useBooks";
+import { prefersReducedMotion } from "../components/motion";
 import { summarizeImportFailures } from "../hooks/import-batch";
 import { useCollections } from "../hooks/useCollections";
 import { useIsNarrow } from "../hooks/useIsNarrow";
@@ -51,6 +52,18 @@ const DictionaryContent = lazy(() => import("../components/DictionaryContent"));
 const QaContent = lazy(() => import("../components/qa/QaContent"));
 const AnnotationsContent = lazy(() => import("../components/AnnotationsContent"));
 const ReadingStatsContent = lazy(() => import("../components/ReadingStatsContent"));
+
+/** How long the shelf says a book was there already. */
+const ON_SHELF_NOTICE_MS = 5000;
+/** How long a book found on the shelf keeps its hover look, to be seen. */
+const LOCATED_HOLD_MS = 2000;
+
+/** What the shelf says about books an import found already there, or null for none. */
+function onShelfMessage(books: readonly Book[], t: TFunction): string | null {
+  if (books.length === 0) return null;
+  if (books.length === 1) return t("import.alreadyOnShelf", { title: books[0].title });
+  return t("import.alreadyOnShelfCount", { count: books.length });
+}
 
 /** What the import toast says about a batch's failures, or null for none. */
 function importFailureMessage(failures: readonly ImportFailure[], t: TFunction): string | null {
@@ -154,6 +167,13 @@ export default function Home() {
   const [importing, setImporting] = useState(false);
   const [importSlow, setImportSlow] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  // A book picked or dropped again: the shelf says it is already there and
+  // shows where (`locating`, then `located`).
+  const [onShelfNotice, setOnShelfNotice] = useState<string | null>(null);
+  const [locating, setLocating] = useState<string | null>(null);
+  const [located, setLocated] = useState<string | null>(null);
+  // How many books were listed when the search last asked for a page.
+  const locateAskedAt = useRef<number | null>(null);
   const [syncProgress, setSyncProgress] = useState<{ applied: number; total: number } | null>(null);
   const [userName, setUserName] = useState("");
   const collections = useCollections();
@@ -309,6 +329,52 @@ export default function Home() {
     return () => clearTimeout(timer);
   }, [importError]);
 
+  useEffect(() => {
+    if (!onShelfNotice) return;
+    const timer = setTimeout(() => setOnShelfNotice(null), ON_SHELF_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [onShelfNotice]);
+
+  // A book an import found on the shelf: pages in until it is listed (the
+  // shelf loads a page at a time), then held in its hover look while it
+  // scrolls into view. A filter or search that leaves it out, or a page that
+  // fails to load, ends the search with the notice alone.
+  useEffect(() => {
+    if (!locating) return;
+    if (books.some((book) => book.id === locating)) {
+      setLocating(null);
+      setLocated(locating);
+      return;
+    }
+    if (loading || loadingMore) return;
+    if (hasMore && locateAskedAt.current !== books.length) {
+      locateAskedAt.current = books.length;
+      void loadMore();
+    } else {
+      setLocating(null);
+    }
+  }, [locating, books, loading, loadingMore, hasMore, loadMore]);
+  useEffect(() => {
+    if (!located) return;
+    document.querySelector("[data-located]")?.scrollIntoView({
+      block: "center",
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
+    const timer = setTimeout(() => setLocated(null), LOCATED_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [located]);
+  const showOnShelf = useCallback((found: readonly Book[]) => {
+    const message = onShelfMessage(found, t);
+    if (!message) return;
+    setOnShelfNotice(message);
+    // One book is pointed at; for several the count says enough.
+    if (found.length === 1) {
+      locateAskedAt.current = null;
+      setLocated(null);
+      setLocating(found[0].id);
+    }
+  }, [t]);
+
   // After 5s of any import, hint that things are slower than usual so the
   // user knows the app hasn't frozen. Healthy imports finish in 1–5s; past
   // that, either pdf.js is stalled (PDF_METADATA_TIMEOUT_MS) or the Rust
@@ -416,17 +482,18 @@ export default function Home() {
       refreshRef.current();
       countsRefreshRef.current();
     });
-    const unlistenFinished = listen<ImportFailure[]>("book-import-finished", (event) => {
+    const unlistenFinished = listen<ImportFinished>("book-import-finished", (event) => {
       setImporting(false);
-      const message = importFailureMessage(event.payload, t);
+      const message = importFailureMessage(event.payload.failures, t);
       if (message) setImportError(message);
+      showOnShelf(event.payload.on_shelf);
     });
     return () => {
       unlistenStarted.then((fn) => fn());
       unlistenSuccess.then((fn) => fn());
       unlistenFinished.then((fn) => fn());
     };
-  }, [t]);
+  }, [t, showOnShelf]);
 
   const displayBooks = books;
   const canMoveBooks = activeFilter === "all" && !searchQuery && !debouncedSearchQuery && !loading && !sortSaving;
@@ -479,6 +546,7 @@ export default function Home() {
         }
         const failureMessage = importFailureMessage(result.failures, t);
         if (failureMessage) setImportError(failureMessage);
+        showOnShelf(result.on_shelf);
       } finally {
         setImporting(false);
       }
@@ -677,13 +745,13 @@ export default function Home() {
   ) : (
     <BookSortContext ids={displayBooks.map((book) => book.id)} enabled={canMoveBooks} list={viewMode === "list"} arranging={arranging} onMove={(from, to) => { void handleMoveBook(from, to); }}>
     {viewMode === "list" ? (
-    <BookList books={displayBooks} hasMore={hasMore} loadMore={loadMore} loadingMore={loadingMore} sortable={canMoveBooks} activeCollectionId={activeCollectionId} onBooksChanged={onBooksChanged} onArrange={() => setArranging(true)} />
+    <BookList books={displayBooks} hasMore={hasMore} loadMore={loadMore} loadingMore={loadingMore} sortable={canMoveBooks} activeCollectionId={activeCollectionId} onBooksChanged={onBooksChanged} onArrange={() => setArranging(true)} locatedBookId={located} />
     ) : (
     // The column count only ever narrows the grid on a narrow screen —
     // a wide window always gets the auto-fill grid, whichever of
     // grid2/grid3 happens to be stored, because the button that sets it
     // isn't even on screen there.
-    <BookGrid books={displayBooks} hasMore={hasMore} loadMore={loadMore} loadingMore={loadingMore} sortable={canMoveBooks} activeCollectionId={activeCollectionId} onBooksChanged={onBooksChanged} onArrange={() => setArranging(true)} columns={isNarrow ? (viewMode === "grid2" ? 2 : 3) : undefined} trailing={isNarrow ? undefined : importTile} />
+    <BookGrid books={displayBooks} hasMore={hasMore} loadMore={loadMore} loadingMore={loadingMore} sortable={canMoveBooks} activeCollectionId={activeCollectionId} onBooksChanged={onBooksChanged} onArrange={() => setArranging(true)} columns={isNarrow ? (viewMode === "grid2" ? 2 : 3) : undefined} trailing={isNarrow ? undefined : importTile} locatedBookId={located} />
     )}
     </BookSortContext>
   );
@@ -853,6 +921,10 @@ export default function Home() {
             ? t("shelf.syncingCount", { applied: syncProgress.applied, total: syncProgress.total })
             : t("shelf.syncing")}
         </Toast>
+      )}</Presence>
+
+      <Presence>{onShelfNotice && (
+        <Toast>{onShelfNotice}</Toast>
       )}</Presence>
 
       <Presence>{importError && (
