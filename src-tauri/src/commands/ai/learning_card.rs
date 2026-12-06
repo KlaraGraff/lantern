@@ -1057,7 +1057,7 @@ pub async fn ai_learning_card(
         // the same normalized text twice, and it never carries a mastery row.
         let memory = (kind == "word")
             .then(|| {
-                learning_card_memory_block(&conn, &text, chrono::Utc::now().timestamp_millis())
+                learning_card_memory_block(&conn, &text, crate::time::now_ms())
             })
             .flatten();
         (

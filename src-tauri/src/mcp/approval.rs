@@ -254,7 +254,7 @@ impl ApprovalStore {
             ));
         }
 
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         let mut conn = self.connection()?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let request = get_with_connection(&tx, id)?;
@@ -331,7 +331,7 @@ impl ApprovalStore {
     fn resolve(&self, id: &str, target: ApprovalStatus) -> AppResult<ApprovalRequest> {
         validate_id(id)?;
         debug_assert!(target != ApprovalStatus::Pending);
-        let resolved_at = chrono::Utc::now().timestamp_millis();
+        let resolved_at = crate::time::now_ms();
         let conn = self.connection()?;
         ensure_channel(&conn, id, ApprovalChannel::Application)?;
         let changed = conn.execute(
@@ -419,7 +419,7 @@ fn insert_request(
     channel: ApprovalChannel,
 ) -> AppResult<ApprovalRequest> {
     let id = uuid::Uuid::new_v4().to_string();
-    let requested_at = chrono::Utc::now().timestamp_millis();
+    let requested_at = crate::time::now_ms();
     let confirmation_json = serde_json::to_string(&input.confirmation)
         .map_err(|error| AppError::Other(format!("serialize MCP approval: {error}")))?;
     let arguments_json = serde_json::to_string(&input.arguments)
@@ -514,7 +514,7 @@ fn consume_with_connection(
     conn: &Connection,
     mut request: ApprovalRequest,
 ) -> AppResult<ApprovalRequest> {
-    let consumed_at = chrono::Utc::now().timestamp_millis();
+    let consumed_at = crate::time::now_ms();
     let changed = conn.execute(
         "UPDATE approval_requests SET consumed_at = ?1
          WHERE id = ?2 AND consumed_at IS NULL",

@@ -215,7 +215,7 @@ fn write_alias_vector(
             embedding_blob(vector),
             source.dimensions as i64,
             source.model,
-            chrono::Utc::now().timestamp_millis(),
+            crate::time::now_ms(),
         ],
     )?;
     // DELETE then INSERT, as `ensure_embeddings` does for chunks: vec0 has no
@@ -527,7 +527,7 @@ fn record_capability(db: &Db, source: &EmbeddingSource, available: bool, reason:
             source.model,
             available as i64,
             reason,
-            chrono::Utc::now().timestamp_millis(),
+            crate::time::now_ms(),
         ],
     );
 }
@@ -800,7 +800,7 @@ fn write_chunk_vector(
             source.model,
             source_sha256,
             context_sha256,
-            chrono::Utc::now().timestamp_millis(),
+            crate::time::now_ms(),
         ],
     )?;
     Ok(())
@@ -924,7 +924,7 @@ pub(crate) fn park_vectors(
             })?
             .collect::<Result<Vec<_>, _>>()?;
         drop(statement);
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         for (text, context_line, stored_context, model, dimensions, blob) in rows {
             if stored_context != context_sha256_hex(&context_line) {
                 continue;
@@ -1072,7 +1072,7 @@ pub async fn probe_and_save(
          VALUES ('explicit', ?1, ?2, 1, NULL, ?3)
          ON CONFLICT(profile_id) DO UPDATE SET endpoint=excluded.endpoint, model=excluded.model,
            available=1, reason=NULL, checked_at=excluded.checked_at",
-        params![endpoint, model, chrono::Utc::now().timestamp_millis()],
+        params![endpoint, model, crate::time::now_ms()],
     )?;
     tx.commit()?;
     Ok(EmbeddingProbeResult {

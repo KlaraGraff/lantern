@@ -88,7 +88,7 @@ fn prune_lookup_records_conn(
     let Some(days) = retention_days else {
         return Ok(0);
     };
-    let cutoff = chrono::Utc::now().timestamp_millis() - days.saturating_mul(24 * 60 * 60 * 1000);
+    let cutoff = crate::time::now_ms() - days.saturating_mul(24 * 60 * 60 * 1000);
     conn.execute(
         "DELETE FROM lookup_records WHERE last_looked_up_at < ?1",
         params![cutoff],

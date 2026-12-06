@@ -1493,7 +1493,7 @@ async fn a_standby_device_takes_over_its_own_files_once_after_joining_icloud() {
     let server = DavServer::start().await;
     let mut phone = Device::relay(&server, PHONE, "ios");
     // The Mac relays.
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     relay::write_heartbeat(
         &phone.data,
         &relay::RelayCandidate { device_uuid: MAC.into(), name: "Mac".into(), platform: "macos".into(), last_seen: now, active: true },
@@ -1618,7 +1618,7 @@ async fn review_263_relay_does_not_write_over_a_log_its_owner_writes_in_icloud()
     let icloud_copy = line("01A");
     mac.write(&rel, icloud_copy.as_bytes());
     // It has both switches on: its heartbeat is in the iCloud folder.
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     relay::write_heartbeat(
         &mac.data,
         &relay::RelayCandidate { device_uuid: PHONE.into(), name: "iPhone".into(), platform: "ios".into(), last_seen: now, active: false },
@@ -1647,7 +1647,7 @@ async fn review_263_relay_does_not_write_into_icloud_for_an_icloud_member() {
     let server = DavServer::start().await;
     let mut mac = Device::relay(&server, MAC, "macos");
     let rel = format!("logs/{PHONE}.jsonl");
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     crate::sync::peers::write_own_manifest(&mac.data, PHONE, "iPad", "ios", "4.1.0", now).unwrap();
     let stale = line("01A");
     mac.write(&rel, stale.as_bytes());
@@ -1795,7 +1795,7 @@ async fn e2e_android_drive_peer() {
     let log_path = data.join(format!("logs/{PEER}.jsonl"));
     fs::create_dir_all(log_path.parent().unwrap()).unwrap();
     let log = Arc::new(EventLog::open(&log_path, PEER, false).unwrap());
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     match env("LANTERN_E2E_PHASE").as_str() {
         "seed" => {
             let book_rel = "books/lantern-peer-book_e2e00001.epub";
@@ -2150,7 +2150,7 @@ async fn an_import_made_on_a_drive_device_comes_down() {
 async fn an_import_made_on_a_standby_relay_goes_up() {
     let server = DavServer::start().await;
     let mut mac = Device::relay(&server, MAC, "macos");
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     relay::write_heartbeat(
         &mac.data,
         &relay::RelayCandidate { device_uuid: PHONE.into(), name: "iPhone".into(), platform: "ios".into(), last_seen: now, active: false },

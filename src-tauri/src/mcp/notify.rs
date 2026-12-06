@@ -79,7 +79,7 @@ pub fn write_sentinel(path: &Path, domain: &str, action: &str, id: &str) {
         "domain": domain,
         "action": action,
         "id": id,
-        "ts": chrono::Utc::now().timestamp_millis(),
+        "ts": crate::time::now_ms(),
     });
     match serde_json::to_vec(&payload) {
         Ok(payload) => {

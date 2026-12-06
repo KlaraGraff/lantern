@@ -605,7 +605,7 @@ pub async fn generate_book_summaries<R: Runtime>(
         )
         .await?
     };
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let mut rows = sections
         .iter()
         .map(|section| {

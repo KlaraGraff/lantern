@@ -41,6 +41,7 @@ use crate::commands::ai::ChatMessage;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::secrets::Secrets;
+use crate::time::now_ms;
 use crate::word_frequency::{lookup_with, FormIndex};
 
 /// This job's id — and, by the auto-analysis registry's rule, the exact
@@ -394,10 +395,6 @@ fn hard_limit(conn: &Connection) -> i64 {
 
 fn enabled(conn: &Connection) -> bool {
     read_setting(conn, ENABLED_KEY).as_deref() != Some("false")
-}
-
-fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
 }
 
 // ---------------------------------------------------------------------------
@@ -2048,7 +2045,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let db = Db::init(dir.path()).unwrap();
         let conn = db.conn.lock().unwrap();
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         conn.execute(
             "INSERT INTO books (id, title, author, file_path, status, progress, created_at, updated_at)
              VALUES ('book1', 'Test Book', 'Author', 'books/test.epub', 'reading', 0, ?1, ?1)",

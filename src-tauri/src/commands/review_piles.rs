@@ -84,7 +84,7 @@ fn kind_book_id(kind: &ReviewPileKind) -> &str {
 
 #[tauri::command]
 pub fn list_review_piles(db: State<'_, Db>) -> AppResult<Vec<ReviewPile>> {
-    list_review_piles_at(&db, chrono::Utc::now().timestamp_millis())
+    list_review_piles_at(&db, crate::time::now_ms())
 }
 
 pub(crate) fn list_review_piles_at(db: &Db, now_ms: i64) -> AppResult<Vec<ReviewPile>> {

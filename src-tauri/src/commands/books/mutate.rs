@@ -1021,7 +1021,7 @@ mod cover_tests {
                         .unwrap()
                         .execute(
                             "UPDATE vocab_words SET next_review_at = ?1 WHERE id = ?2",
-                            params![chrono::Utc::now().timestamp_millis() - 3_600_000, saved.id],
+                            params![crate::time::now_ms() - 3_600_000, saved.id],
                         )
                         .unwrap();
                 }

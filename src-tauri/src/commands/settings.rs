@@ -283,11 +283,12 @@ pub fn set_settings_bulk(
 /// never reach the log at all, so the event stream stays clean rather than being
 /// filtered on read.
 ///
-/// The clock is the writer's logical clock (`with_tx_now`), not `Utc::now`, and that matters now
-/// that a global setting can be deleted: the delete stamps a tombstone from the
-/// logical clock, which is `max(wall_clock, previous + 1)` and so can run ahead
-/// of the wall clock. A write taking the raw wall clock could land *behind* a
-/// tombstone written moments earlier and lose to it.
+/// The clock is the writer's logical clock (`with_tx_now`), not the wall clock
+/// (`time::now_ms`), and that matters now that a global setting can be
+/// deleted: the delete stamps a tombstone from the logical clock, which is
+/// `max(wall_clock, previous + 1)` and so can run ahead of the wall clock. A
+/// write taking the raw wall clock could land *behind* a tombstone written
+/// moments earlier and lose to it.
 fn set_settings_bulk_inner(
     settings: &HashMap<String, String>,
     db: &Db,

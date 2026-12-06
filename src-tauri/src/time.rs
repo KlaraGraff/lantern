@@ -11,7 +11,8 @@
 //! and sort the same: [`rfc3339_from_ms`] for the RFC 3339 columns
 //! (`computed_at`), [`ymd`] for `YYYY-MM-DD`, [`local_stamp`] for folder names.
 //! [`parse_ymd`] accepts exactly what chrono's `%Y-%m-%d` accepted. `tests.rs`
-//! checks each one against chrono itself while chrono is still in the tree.
+//! holds chrono's own answers, written down before it left (tables, and
+//! digests of long runs), and checks each function against them.
 //!
 //! **The device's time zone** is the part that can go quietly wrong: a date
 //! library that cannot find it carries on in UTC, and every per-day count is

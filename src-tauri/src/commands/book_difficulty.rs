@@ -1000,7 +1000,7 @@ pub(crate) fn compute_vocab_pass_rates(db: &Db, now: i64) -> AppResult<VocabPass
 /// weighted "unfamiliar" share.
 #[tauri::command(async)]
 pub fn get_vocab_pass_rates(db: State<'_, Db>) -> AppResult<VocabPassRates> {
-    compute_vocab_pass_rates(&db, chrono::Utc::now().timestamp_millis())
+    compute_vocab_pass_rates(&db, crate::time::now_ms())
 }
 
 /// One book's per-section band tallies, in `section_order`. Empty for a book

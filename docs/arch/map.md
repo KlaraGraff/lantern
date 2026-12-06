@@ -147,7 +147,7 @@ The router's pages, generated from `src/App.tsx`:
 | `mcp/` | The MCP server (`lantern mcp`) and its tools |
 | `platform/` | Everything that differs by OS, behind ordinary functions (the only place a platform `cfg` may go) |
 | `sync/` | The event-log sync engine |
-| `time/` | Tests for `time.rs`, checked against chrono's own output while chrono is in the tree |
+| `time/` | Tests for `time.rs`: chrono's answers written down before it left, and the device's zone against the C library |
 | `word_frequency/` | The English word-frequency bands |
 | `background_jobs.rs` | One queue for heavy per-book work behind the reader |
 | `backup.rs` | Keeping regenerable files out of the phone's backup |

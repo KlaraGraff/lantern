@@ -475,7 +475,7 @@ pub(crate) fn enable_in_folder(
         &peers::device_name(),
         peers::current_platform(),
         env!("CARGO_PKG_VERSION"),
-        chrono::Utc::now().timestamp_millis(),
+        crate::time::now_ms(),
     )?;
 
     record(&icloud_dir)?;
@@ -718,7 +718,7 @@ pub(crate) async fn disable_current(app: &AppHandle, moved_to: Option<&str>, swi
             &peers::device_name(),
             peers::current_platform(),
             env!("CARGO_PKG_VERSION"),
-            chrono::Utc::now().timestamp_millis(),
+            crate::time::now_ms(),
             channel,
         ),
     };

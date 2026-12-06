@@ -235,7 +235,7 @@ pub(crate) fn get_vocab_learning_dashboard_inner(
         params![query.period_start, query.period_end, book],
         |row| row.get(0),
     )?;
-    let now_ms = chrono::Utc::now().timestamp_millis();
+    let now_ms = crate::time::now_ms();
     let due_for_review_count: i64 = conn.query_row(
         "SELECT COUNT(*) FROM vocab_words
           WHERE next_review_at IS NOT NULL AND next_review_at <= ?1
@@ -331,25 +331,34 @@ pub fn get_vocab_learning_dashboard(
 mod tests {
     use super::*;
 
-    /// Weekly buckets against the chrono code they came from (J5c): every
-    /// day 1990–2040 (year ends, leap days, ISO weeks that straddle a year),
-    /// and strings that are not dates. Daily and monthly buckets never
-    /// touched chrono's output.
+    /// Weekly buckets, pinned to the answers of the chrono code they came
+    /// from (J5c checked them case by case): every day 1990–2040 (year ends,
+    /// leap days, ISO weeks that straddle a year), and strings that are not
+    /// dates. Daily and monthly buckets never touched chrono's output.
     #[test]
     fn week_buckets_match_the_chrono_code_they_replaced() {
-        use crate::time::tests::{chrono_reference, days};
+        use crate::time::tests::{days, Digest};
+        let mut digest = Digest::new();
         for day in days(jiff::civil::date(1990, 1, 1), jiff::civil::date(2040, 12, 31)) {
-            let text = crate::time::ymd(day);
-            assert_eq!(
-                bucket_key(&text, VocabTrendGranularity::Week),
-                chrono_reference::week_bucket(&text),
-                "{text}"
-            );
+            digest.add(bucket_key(&crate::time::ymd(day), VocabTrendGranularity::Week));
         }
-        for text in ["2024-1-5", " 2024-01-05", "2024-13-01", "garbage", "", "0000-01-03", "-0001-12-31"] {
-            assert_eq!(bucket_key(text, VocabTrendGranularity::Week), chrono_reference::week_bucket(text), "{text:?}");
+        assert_eq!(digest.finish(), WEEK_BUCKETS);
+        for (text, expected) in [
+            ("2024-12-31", "2024-12-30"),
+            ("2027-01-01", "2026-12-28"),
+            ("2024-02-29", "2024-02-26"),
+            ("2024-1-5", "2024-01-01"),
+            (" 2024-01-05", "2024-01-01"),
+            ("2024-13-01", "2024-13-01"),
+            ("garbage", "garbage"),
+            ("", ""),
+            ("0000-01-03", "0000-01-03"),
+            ("-0001-12-31", "-0001-12-27"),
+        ] {
+            assert_eq!(bucket_key(text, VocabTrendGranularity::Week), expected, "{text:?}");
         }
     }
+    const WEEK_BUCKETS: u64 = 0x666a_fade_9d4c_daa4;
 
     fn test_db() -> (tempfile::TempDir, Db) {
         let dir = tempfile::tempdir().unwrap();
@@ -549,7 +558,7 @@ mod tests {
         let (_dir, db) = test_db();
         insert_book(&db, "b1");
         insert_book(&db, "b2");
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         insert_vocab_word(
             &db,
             "v1",
@@ -661,10 +670,10 @@ mod tests {
     fn granularity_is_chosen_from_actual_activity_not_the_nominal_period_start() {
         let (_dir, db) = test_db();
         insert_book(&db, "b1");
-        let recent = chrono::Utc::now().timestamp_millis() - 5 * DAY_MS;
+        let recent = crate::time::now_ms() - 5 * DAY_MS;
         insert_lookup(&db, "l1", "b1", recent);
 
-        let query = base_query(946_684_800_000, chrono::Utc::now().timestamp_millis()); // 2000-01-01 .. now
+        let query = base_query(946_684_800_000, crate::time::now_ms()); // 2000-01-01 .. now
         let dashboard = get_vocab_learning_dashboard_inner(&db, &query).unwrap();
         assert_eq!(dashboard.trend_granularity, VocabTrendGranularity::Day);
         assert!(
@@ -678,7 +687,7 @@ mod tests {
     fn no_activity_at_all_yields_an_empty_trend_rather_than_an_error() {
         let (_dir, db) = test_db();
         insert_book(&db, "b1");
-        let query = base_query(946_684_800_000, chrono::Utc::now().timestamp_millis());
+        let query = base_query(946_684_800_000, crate::time::now_ms());
         let dashboard = get_vocab_learning_dashboard_inner(&db, &query).unwrap();
         assert!(dashboard.trend.is_empty());
         assert_eq!(dashboard.lookup_count, 0);
@@ -704,7 +713,7 @@ mod tests {
             None,
         );
 
-        let query = base_query(946_684_800_000, chrono::Utc::now().timestamp_millis());
+        let query = base_query(946_684_800_000, crate::time::now_ms());
         let dashboard = get_vocab_learning_dashboard_inner(&db, &query).unwrap();
         assert_eq!(dashboard.new_words_count, 1);
         assert!(

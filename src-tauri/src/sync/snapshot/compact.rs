@@ -319,7 +319,7 @@ pub fn should_compact(shared_dir: &Path, device: &str) -> bool {
     // staying out of the way is the right move (compacting an empty
     // pre-bootstrap state would just publish a snapshot of nothing).
     if let Ok(snap) = Snapshot::read_from(&snap_path) {
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         if now - snap.generated_at > COMPACT_AGE_THRESHOLD_MS {
             return true;
         }
@@ -563,7 +563,7 @@ fn fold_log_into_snapshot(
             v: SNAPSHOT_SCHEMA_VERSION,
             device: device.clone(),
             id: Ulid::new().to_string(),
-            generated_at: chrono::Utc::now().timestamp_millis(),
+            generated_at: crate::time::now_ms(),
             truncated_before: None,
             state: local_state,
             min_reader: None,
@@ -608,7 +608,7 @@ fn fold_log_into_snapshot(
             id: new_truncated
                 .clone()
                 .unwrap_or_else(|| Ulid::new().to_string()),
-            generated_at: chrono::Utc::now().timestamp_millis(),
+            generated_at: crate::time::now_ms(),
             truncated_before: new_truncated,
             state,
             min_reader: None,

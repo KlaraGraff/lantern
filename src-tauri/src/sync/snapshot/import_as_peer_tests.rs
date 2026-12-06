@@ -159,7 +159,7 @@ impl Dev {
             v: SNAPSHOT_SCHEMA_VERSION,
             device: self.id.to_string(),
             id: Ulid::new().to_string(),
-            generated_at: chrono::Utc::now().timestamp_millis(),
+            generated_at: crate::time::now_ms(),
             truncated_before: None,
             min_reader: None,
             writer_v: None,
