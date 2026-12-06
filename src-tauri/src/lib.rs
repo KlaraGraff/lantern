@@ -735,6 +735,10 @@ pub fn run() {
             commands::offline_dictionary::resume_pending(app.handle());
             commands::books::resume_interrupted_book_conversions(app.handle().clone());
             commands::book_difficulty::resume_interrupted_book_difficulty(app.handle().clone());
+            // A discussion answer the app quit in the middle of keeps what it
+            // wrote, marked 上次没写完. Before the webview can ask a new
+            // question in that discussion, so the kept text stays above it.
+            commands::ai::resume_interrupted_chat_answers(app.handle().clone());
 
             // Books opened from other apps ("Open with", "Share") on Android.
             // Started only now, with the library's state managed, so the book
@@ -1076,6 +1080,8 @@ pub fn run() {
             commands::collections::list_books_in_collection,
             // AI
             commands::ai::ai_chat,
+            commands::ai::ai_chat_answer_snapshot,
+            commands::ai::ai_chat_stop,
             commands::ai::ai_prepare_book,
             commands::ai::get_book_ai_state,
             commands::ai::ai_learning_card,

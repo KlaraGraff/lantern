@@ -29,6 +29,8 @@ interface MessageBubbleProps {
   onRetryWithWholeBook?: (assistantId: string) => void;
   /** Ask the same question again, looking past any cooldown. */
   onRetry?: (assistantId: string) => void;
+  /** 接着写: carry a cut-off answer on from where it stops. */
+  onContinue?: (assistantId: string) => void;
   onQuoteReply?: (text: string) => void;
   /** Re-asks the current turn's question naming a specific person — wires the
    *  medium-confidence "try X instead" link (state 6). Left unwired by both
@@ -127,7 +129,7 @@ function SectionContextNotice({
   );
 }
 
-function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateToSource, onNavigateToQuote, onRetryWithWholeBook, onRetry, onQuoteReply, onSwapAlias }: MessageBubbleProps) {
+function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateToSource, onNavigateToQuote, onRetryWithWholeBook, onRetry, onContinue, onQuoteReply, onSwapAlias }: MessageBubbleProps) {
   const { t } = useTranslation();
   const isLast = msg === messages[messages.length - 1];
   const [reasoningExpanded, setReasoningExpanded] = useState<boolean | null>(null);
@@ -290,6 +292,26 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
             )}
           </div>
         ) : null}
+        {/* An answer that ended before the model finished it says so, in
+            the same quiet row as the reading-protection notice. Only the
+            last answer can be continued, so the text stays in order. */}
+        {msg.incomplete && !(streaming && isLast) && (
+          <div className={`${msg.content || showReasoning ? "mt-3 " : ""}flex flex-wrap items-center justify-between gap-2 text-caption text-text-muted`}>
+            <span>{t(`ai.answer.${msg.incomplete}`)}</span>
+            {/* A stored answer carries on; an empty one (the app quit before
+                its first word) asks the question again. One cut for length
+                has no room to carry on. */}
+            {onContinue && msg.incomplete !== "too_long" && (msg.dbId || !msg.content) && isLast && !streaming && (
+              <button
+                type="button"
+                onClick={() => onContinue(msg.id)}
+                className="font-medium text-accent-text hover:opacity-75"
+              >
+                {t("ai.answer.continue")}
+              </button>
+            )}
+          </div>
+        )}
         {settled && msg.aliasResolution?.confidence === "low" && (
           <AliasResolutionFooter message={msg} precedingUserContent={precedingUserContent} />
         )}

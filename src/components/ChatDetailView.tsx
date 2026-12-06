@@ -28,7 +28,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
   const openInReader = useOpenBook();
   const coarsePointer = useCoarsePointer();
   const {
-    messages, streaming, send, cancel, initialize, swapAlias,
+    messages, streaming, send, cancel, continueAnswer, initialize, swapAlias,
     chatId, chats, titling, initializing, loadChat, deleteChat, renameChat,
   } = useAiChat(chat.book_id, { title: chat.book_title ?? undefined });
 
@@ -58,7 +58,12 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
   const handleSend = () => {
     if (!input.trim() || streaming || initializing) return;
     pinLatestQuestion();
-    send(input.trim());
+    const question = input;
+    void send(input.trim()).then((taken) => {
+      // Not taken: the discussion is still writing an answer another view
+      // started. The question waits in the composer.
+      if (!taken) setInput((current) => current || question);
+    });
     setInput("");
   };
 
@@ -192,6 +197,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
                     messages={messages}
                     streaming={streaming}
                     onSwapAlias={swapAlias}
+                    onContinue={continueAnswer}
                     onNavigateToSource={(source) => {
                       const cfi = source.charStart != null
                         ? textLocation(source.charStart, source.charEnd ?? source.charStart)

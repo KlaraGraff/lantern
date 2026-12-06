@@ -5,6 +5,7 @@
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
+use super::answer::{self, AnswerKind, AnswerWork};
 use super::intent;
 use super::prompt::{book_reference_block, truncate_utf8, MARKUP_GUIDE};
 use super::routing::*;
@@ -694,10 +695,59 @@ pub async fn ai_chat(
     // ("Text: … / Context: … / Explanation: …") and reading the word back out
     // of it in Rust would be parsing our own presentation layer.
     focus_word: Option<String>,
+    // The discussion this answer belongs to. With it the answer is the
+    // backend's (`answer.rs`): saved as it arrives, kept when the panel
+    // closes, and stored with one sync event once it settles.
+    chat_id: Option<String>,
+    // The answer this request rewrites in place (ask again, another person,
+    // the whole book) instead of adding a new one.
+    replace_message_id: Option<String>,
+    // The cut-off answer this request picks up where it stops (接着写).
+    continue_message_id: Option<String>,
     app: AppHandle,
     db: State<'_, Db>,
     secrets: State<'_, Secrets>,
 ) -> AppResult<AiChatResult> {
+    // Claimed before any routing work, so a second question in the same
+    // discussion is refused while this one is still being answered.
+    let mut answer_slot = chat_id
+        .as_deref()
+        .map(|chat_id| {
+            answer::begin(
+                &db,
+                chat_id,
+                &request_id,
+                replace_message_id.as_deref(),
+                continue_message_id.as_deref(),
+            )
+        })
+        .transpose()?;
+    // 接着写 on the device that wrote the answer: the same request, so the
+    // continuation reads the same sources the cut-off text cites.
+    if let Some(stored) = answer_slot
+        .as_mut()
+        .and_then(answer::AnswerSlot::take_stored_request)
+    {
+        ensure_stream_credentials_ready(&db, &secrets)?;
+        if let Some(slot) = answer_slot.take() {
+            answer::launch(
+                app,
+                db.inner().clone(),
+                secrets.inner().clone(),
+                slot,
+                None,
+                AnswerWork::Stream {
+                    messages: stored.messages,
+                    retry: crate::ai::router::retry_mode(retry),
+                    cache_last_message: stored.cache_last_message,
+                },
+            );
+        }
+        return Ok(continuation_result());
+    }
+    // What the reader was told about an uncertain name, kept for the
+    // answer's metadata (the webview may not be listening any more).
+    let mut alias_disclosure: Option<AliasDisclosurePayload> = None;
     // The visible reading area, captured by the reader at send time. Used as
     // the implicit passage for viewport routes and as partial evidence for
     // ungrounded answers. Never persisted with the message.
@@ -1046,7 +1096,8 @@ pub async fn ai_chat(
                             };
                             if let Some(payload) = alias_disclosure_payload(&alias_resolution) {
                                 let event_name = format!("ai-alias-resolution-{request_id}");
-                                let _ = app.emit(&event_name, payload);
+                                let _ = app.emit(&event_name, &payload);
+                                alias_disclosure = Some(payload);
                             }
                             let (vector_query, mut lexical_query) =
                                 retrieval_queries(&query, &alias_resolution);
@@ -1188,7 +1239,8 @@ pub async fn ai_chat(
                                 // round trip to the UI.
                                 if let Some(payload) = alias_disclosure_payload(&alias_resolution) {
                                     let event_name = format!("ai-alias-resolution-{request_id}");
-                                    let _ = app.emit(&event_name, payload);
+                                    let _ = app.emit(&event_name, &payload);
+                                    alias_disclosure = Some(payload);
                                 }
                             }
                             // `vector_query` fed the embedding call above; `lexical_query`
@@ -1438,12 +1490,59 @@ pub async fn ai_chat(
     }
     api_messages.extend(history);
 
+    let result = AiChatResult {
+        sources,
+        quotes,
+        spoiler_guard: SpoilerGuardMetadata {
+            active: spoiler_guard_active,
+            whole_book_intent,
+            progress: reading_progress,
+        },
+        route: route_name(route).to_string(),
+        section_index: effective_section_index,
+        section_end_index: effective_section_end_index,
+        section_context,
+        source_hash: current_source_hash,
+        context_budget: ContextBudgetMetadata {
+            history_omitted,
+            excerpts_omitted,
+        },
+    };
+
+    ensure_stream_credentials_ready(&db, &secrets)?;
+    if let Some(slot) = answer_slot {
+        let metadata = answer_metadata(&result, alias_disclosure.as_ref());
+        // A continuation always streams: a vocabulary list is written whole,
+        // so there is no half of one to continue.
+        let work = match vocabulary_scan_plan {
+            Some(plan) if slot.kind() != AnswerKind::Continue => AnswerWork::Vocabulary {
+                plan,
+                language,
+                question: latest_instruction,
+            },
+            _ => AnswerWork::Stream {
+                messages: api_messages,
+                retry: crate::ai::router::retry_mode(retry),
+                // Cache the last assistant turn as a shared prefix (see below).
+                cache_last_message: has_chat_history,
+            },
+        };
+        answer::launch(
+            app,
+            db.inner().clone(),
+            secrets.inner().clone(),
+            slot,
+            Some(metadata),
+            work,
+        );
+        return Ok(result);
+    }
+
     let event_name = format!("ai-stream-chunk-{request_id}");
     // Ungrounded routes (`*_unavailable`) also go to the provider: the route
     // instructions above require an honest disclosure instead of the old
     // hardcoded local refusal.
     if let Some(plan) = vocabulary_scan_plan {
-        ensure_stream_credentials_ready(&db, &secrets)?;
         spawn_vocabulary_scan_stream(
             app,
             db.inner().clone(),
@@ -1455,7 +1554,6 @@ pub async fn ai_chat(
             request_id,
         );
     } else {
-        ensure_stream_credentials_ready(&db, &secrets)?;
         spawn_routed_stream(
             app,
             db.inner().clone(),
@@ -1476,24 +1574,96 @@ pub async fn ai_chat(
         );
     }
 
-    Ok(AiChatResult {
-        sources,
-        quotes,
+    Ok(result)
+}
+
+/// What `ai_chat` returns for a continuation that reuses its stored request:
+/// nothing was routed, and the message already carries its metadata.
+fn continuation_result() -> AiChatResult {
+    AiChatResult {
+        sources: Vec::new(),
+        quotes: Vec::new(),
         spoiler_guard: SpoilerGuardMetadata {
-            active: spoiler_guard_active,
-            whole_book_intent,
-            progress: reading_progress,
+            active: false,
+            whole_book_intent: false,
+            progress: 0,
         },
-        route: route_name(route).to_string(),
-        section_index: effective_section_index,
-        section_end_index: effective_section_end_index,
-        section_context,
-        source_hash: current_source_hash,
-        context_budget: ContextBudgetMetadata {
-            history_omitted,
-            excerpts_omitted,
-        },
-    })
+        route: route_name(ChatRoute::Generic).to_string(),
+        section_index: None,
+        section_end_index: None,
+        section_context: None,
+        source_hash: None,
+        context_budget: ContextBudgetMetadata::default(),
+    }
+}
+
+/// The answer's stored metadata as `ai_chat` decided it, in the shape the
+/// webview has always written (`serializeMessageMetadata` in `useAiChat.ts`):
+/// only what is there, and a budget only when something was left out.
+/// Reasoning, streamed sources and `incomplete` are added as the answer
+/// settles (`answer.rs`).
+fn answer_metadata(
+    result: &AiChatResult,
+    alias: Option<&AliasDisclosurePayload>,
+) -> serde_json::Map<String, serde_json::Value> {
+    use serde_json::{to_value, Value};
+    let mut metadata = serde_json::Map::new();
+    let mut put = |key: &str, value: Option<Value>| {
+        if let Some(value) = value {
+            metadata.insert(key.to_string(), value);
+        }
+    };
+    put(
+        "sources",
+        (!result.sources.is_empty())
+            .then(|| to_value(&result.sources).ok())
+            .flatten(),
+    );
+    put(
+        "quotes",
+        (!result.quotes.is_empty())
+            .then(|| to_value(&result.quotes).ok())
+            .flatten(),
+    );
+    put("spoilerGuard", to_value(&result.spoiler_guard).ok());
+    put("route", Some(Value::String(result.route.clone())));
+    put(
+        "sectionIndex",
+        result
+            .section_index
+            .filter(|index| *index >= 0)
+            .map(Value::from),
+    );
+    put(
+        "sectionEndIndex",
+        result
+            .section_end_index
+            .filter(|index| *index >= 0)
+            .map(Value::from),
+    );
+    put(
+        "sectionContext",
+        result
+            .section_context
+            .as_ref()
+            .and_then(|context| to_value(context).ok()),
+    );
+    put(
+        "sourceHash",
+        result.source_hash.clone().map(Value::String),
+    );
+    let budget = result.context_budget;
+    put(
+        "contextBudget",
+        (budget.history_omitted > 0 || budget.excerpts_omitted > 0)
+            .then(|| to_value(budget).ok())
+            .flatten(),
+    );
+    put(
+        "aliasResolution",
+        alias.and_then(|alias| to_value(alias).ok()),
+    );
+    metadata
 }
 
 #[cfg(test)]

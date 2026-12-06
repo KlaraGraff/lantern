@@ -6,6 +6,7 @@ pub struct ChatMessage {
     pub content: String,
 }
 
+mod answer;
 mod book_index;
 mod chat;
 mod complete_text;
@@ -28,6 +29,7 @@ mod xray;
 // Command modules are re-exported whole: `#[tauri::command]` generates companion
 // items next to each function, and `tauri::generate_handler!` in lib.rs resolves
 // all of them through `commands::ai::<name>`.
+pub use answer::*;
 pub use book_index::*;
 pub use chat::*;
 pub use complete_text::*;

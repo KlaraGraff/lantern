@@ -1,4 +1,4 @@
--- Migration 091 — what each AI service listed the last time Lantern asked.
+-- Migration 092 — what each AI service listed the last time Lantern asked.
 --
 -- Read right after a connection test passes and once a day after that
 -- (`ai::model_check`), so the settings card can say a model is gone before a
