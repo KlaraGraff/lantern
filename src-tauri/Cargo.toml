@@ -230,8 +230,9 @@ tauri = { version = "=2.13.0", features = ["test"] }
 # table, so a panic in the wild still names the functions it came through.
 strip = "debuginfo"
 
-# Xcode 27 link fix until swift-rs releases upstream PR #80: 1.0.9 plus that
-# change (vendor/swift-rs/LANTERN.md says what and how to update it).
+# swift-rs 1.0.9 plus the Xcode 27 link fix of upstream PR #80. Probably
+# unneeded now that 1.0.9 fixes it on the Swift side; it goes once an iOS build
+# on Xcode 27 links without it (vendor/swift-rs/LANTERN.md).
 [patch.crates-io]
 swift-rs = { path = "vendor/swift-rs" }
 
