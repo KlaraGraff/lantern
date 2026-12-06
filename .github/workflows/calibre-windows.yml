@@ -1,0 +1,118 @@
+name: Calibre on Windows
+
+# Lantern finds Calibre on Windows where its installer puts it, converts with
+# it, and reads a Kindle book's own metadata (audit 2026-12-05, finding d).
+# Until 2026-12 Lantern looked only for `ebook-convert` without `.exe`, so a
+# Windows reader with Calibre installed never got a conversion.
+#
+# Calibre is installed from its own MSI and kept off PATH for the tests: the
+# install folder is what this checks, the way a Lantern that was running when
+# Calibre went in sees it (src-tauri/src/platform/calibre.rs). The same
+# `calibre_` tests run on Linux, with Calibre on PATH, in ci.yaml (Backend).
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  # Product code changes are covered by the batch run (batch-verify.yml);
+  # a pull request runs this only when it changes the check itself or a
+  # file that finds, starts or reads what Calibre makes.
+  pull_request:
+    paths:
+      - .github/workflows/calibre-windows.yml
+      - .github/windows-test.manifest
+      - src-tauri/src/platform/calibre.rs
+      - src-tauri/src/platform/process.rs
+      - src-tauri/src/commands/books/convert_prepare.rs
+      - src-tauri/src/commands/books/mobi_meta.rs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: calibre-windows-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  calibre:
+    name: Calibre tests (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/test-assets
+        id: assets
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          # Shared with warm-caches.yml, which saves it on main for every PR.
+          shared-key: e2e-debug
+          # Only reads it, as cover-decode.yml does: saving the test binary
+          # under the shared key would leave the app build out of it.
+          save-if: false
+
+      # Calibre's own 64-bit MSI, cached by version: downloaded once per release.
+      # It comes from Calibre's GitHub release, the alternate link on its
+      # Windows download page: calibre-ebook.com's own hosts fail the runner's
+      # certificate check ("PartialChain", 2026-12-06).
+      - name: Calibre version
+        id: calibre
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = gh api repos/kovidgoyal/calibre/releases/latest --jq .tag_name
+          if ($LASTEXITCODE -ne 0) { throw "Calibre's latest release could not be read" }
+          if ($tag -match '^v(\d+\.\d+\.\d+)$') { "version=$($Matches[1])" >> $env:GITHUB_OUTPUT }
+          else { throw "unexpected Calibre release tag '$tag'" }
+      - uses: actions/cache@v4
+        id: msi
+        with:
+          path: ${{ runner.temp }}/calibre-msi
+          key: calibre-msi-${{ runner.os }}-${{ steps.calibre.outputs.version }}
+      - if: steps.msi.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.calibre.outputs.version }}
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/calibre-msi" | Out-Null
+          Invoke-WebRequest "https://github.com/kovidgoyal/calibre/releases/download/v$env:VERSION/calibre-64bit-$env:VERSION.msi" `
+            -OutFile "$env:RUNNER_TEMP/calibre-msi/calibre.msi"
+      - name: Install Calibre
+        shell: pwsh
+        run: |
+          $install = Start-Process msiexec.exe -Wait -PassThru `
+            -ArgumentList '/i', "`"$env:RUNNER_TEMP\calibre-msi\calibre.msi`"", '/qn', '/norestart'
+          if ($install.ExitCode -ne 0) { throw "msiexec failed ($($install.ExitCode))" }
+          $exe = Join-Path $env:ProgramFiles 'Calibre2\ebook-convert.exe'
+          if (-not (Test-Path $exe)) { throw "Calibre is not where its installer puts it: $exe" }
+          & $exe --version
+
+      # The lib's test binary needs Common Controls v6 through Tauri, which
+      # Windows resolves only for an executable with a manifest asking for it
+      # (see cover-decode.yml): build it, give it Tauri's default manifest, run.
+      - name: Calibre tests, Calibre off PATH
+        shell: pwsh
+        env:
+          LANTERN_TEST_EPUB: ${{ steps.assets.outputs.dir }}/pride.epub
+        run: |
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and $_ -notmatch 'Calibre' }) -join ';'
+          if (Get-Command ebook-convert -ErrorAction SilentlyContinue) { throw 'ebook-convert is still on PATH' }
+          $exe = cargo test --lib --no-run --message-format=json |
+            ForEach-Object { $_ | ConvertFrom-Json } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.executable -and $_.profile.test } |
+            Select-Object -Last 1 -ExpandProperty executable
+          if (-not $exe) { throw 'no lib test binary was built' }
+          $mt = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" |
+            Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+          if (-not $mt) { throw 'mt.exe not found' }
+          & $mt -nologo -manifest ..\.github\windows-test.manifest "-outputresource:$exe;#1"
+          if ($LASTEXITCODE -ne 0) { throw "mt.exe failed ($LASTEXITCODE)" }
+          & $exe calibre_ --ignored --nocapture
+          if ($LASTEXITCODE -ne 0) { throw "Calibre tests failed ($LASTEXITCODE)" }

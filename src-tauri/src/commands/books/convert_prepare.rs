@@ -17,7 +17,7 @@
 use super::*;
 use std::ffi::OsStr;
 use std::io::Read;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 /// Pluggable conversion backend. Implementations read the synced source file
@@ -72,7 +72,7 @@ fn run_command_with_timeout(
     args: &[&OsStr],
     timeout: Duration,
 ) -> AppResult<CommandOutput> {
-    let mut child = Command::new(executable)
+    let mut child = crate::platform::process::background_command(executable)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -121,29 +121,31 @@ fn run_command_with_timeout(
 }
 
 /// Locate a working `ebook-convert`, validating each candidate with a version
-/// probe (a stray non-Calibre binary of the same name is rejected). GUI apps
-/// launch with a minimal PATH on macOS, so the standard install locations are
-/// probed alongside it.
+/// probe (a stray non-Calibre binary of the same name is rejected). The
+/// candidates are PATH and Calibre's usual install folders on this OS
+/// (`platform::calibre`): a GUI app on macOS launches with a minimal PATH, and
+/// a Lantern started before Calibre was installed on Windows does not see the
+/// folder the installer added to PATH.
 pub(super) fn detect_ebook_convert() -> Option<PathBuf> {
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Ok(path_var) = std::env::var("PATH") {
-        candidates.extend(std::env::split_paths(&path_var).map(|dir| dir.join("ebook-convert")));
-    }
-    candidates.push(PathBuf::from("/opt/homebrew/bin/ebook-convert"));
-    candidates.push(PathBuf::from("/usr/local/bin/ebook-convert"));
-    candidates.push(PathBuf::from(
-        "/Applications/calibre.app/Contents/MacOS/ebook-convert",
-    ));
-    if let Ok(home) = std::env::var("HOME") {
-        candidates
-            .push(Path::new(&home).join("Applications/calibre.app/Contents/MacOS/ebook-convert"));
-    }
-    candidates.into_iter().find(|path| {
-        path.is_file()
-            && run_command_with_timeout(path, &[OsStr::new("--version")], VERSION_PROBE_TIMEOUT)
-                .map(|output| output.success && output.stdout.contains("calibre"))
-                .unwrap_or(false)
-    })
+    crate::platform::calibre::ebook_convert_candidates()
+        .into_iter()
+        .find(|path| {
+            path.is_file()
+                && run_command_with_timeout(path, &[OsStr::new("--version")], VERSION_PROBE_TIMEOUT)
+                    .map(|output| output.success && output.stdout.contains("calibre"))
+                    .unwrap_or(false)
+        })
+}
+
+/// Whether this computer has Calibre's `ebook-convert` where Lantern looks.
+/// Only whether the file is there, without starting it, so a settings page
+/// can ask without waiting; converting still checks it is really Calibre.
+/// Off the main thread: a PATH folder can be a slow network drive.
+#[tauri::command(async)]
+pub fn book_conversion_available() -> bool {
+    crate::platform::calibre::ebook_convert_candidates()
+        .iter()
+        .any(|path| path.is_file())
 }
 
 /// Import-time gate: route a fresh import through the conversion pipeline
@@ -925,6 +927,26 @@ mod tests {
             app.state::<SyncWriter>(),
         )
         .unwrap();
+    }
+
+    /// Calibre is found where it is installed, on PATH or not, and the
+    /// settings row's question agrees. `calibre-windows.yml` installs it into
+    /// Program Files and keeps it off PATH, as a Lantern that was already
+    /// running when Calibre went in sees it; Linux CI has the distribution's
+    /// package on PATH.
+    /// `cargo test --lib calibre_ -- --ignored`
+    #[test]
+    #[ignore = "needs Calibre's ebook-convert"]
+    fn calibre_is_found_where_it_is_installed() {
+        let found = detect_ebook_convert().expect("Calibre's ebook-convert is found");
+        assert!(book_conversion_available(), "the settings row sees it too");
+        if std::env::consts::OS == "windows" {
+            assert!(
+                found.ends_with(Path::new("Calibre2").join("ebook-convert.exe")),
+                "the installer's folder: {}",
+                found.display()
+            );
+        }
     }
 
     /// The whole road a MOBI book takes, against a real Calibre: the check

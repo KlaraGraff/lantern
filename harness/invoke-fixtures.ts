@@ -1028,6 +1028,9 @@ export const FIXTURES: Record<string, Fixture> = {
     return added;
   },
   ai_list_models: (a: Args) => demoModels() ? demoModelList(String(a.provider ?? "")) : ["harness-model-large", "harness-model-small"],
+  // A desktop with Calibre installed, so the converted-books switch in
+  // Settings › Advanced › Search model is on screen to look at.
+  book_conversion_available: true,
   ai_reasoning_effort_options: { supported: false, options: [] },
   // The alias shots show a taught description alias (matched by meaning), which
   // only works with an embedding model behind it — so the promo shelf has one.
