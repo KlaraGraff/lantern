@@ -18,10 +18,16 @@
 #    them a window job. The
 #    lane comes from the runner the job landed on (its `runs-on` label), never
 #    from the job itself, so there is nothing a job has to declare.
-#    - Within a lane, repositories take turns: of the jobs waiting, the one
-#      whose repository was served longest ago goes first. A repository has
-#      at most as many jobs waiting here as it has runners in that lane; the
-#      rest of its queue stays on GitHub and cannot crowd the others out.
+#    - Repositories named in the file `first` (default: lantern) go first:
+#      while one of their jobs waits, no other repository's job takes the
+#      place it could use, in its own lane or the other. A job already
+#      running is never stopped. Repositories listed earlier in `first` go
+#      before those listed later.
+#    - Within a lane, repositories of the same rank take turns: of the jobs
+#      waiting, the one whose repository was served longest ago goes first.
+#      A repository has at most as many jobs waiting here as it has runners
+#      in that lane; the rest of its queue stays on GitHub and cannot crowd
+#      the others out.
 #    - CAP drops to 1 while the Mac is busy (load at `busy` percent of the
 #      cores, default 67; `busy-typing`, default 33, while maple is at the
 #      keyboard, input in the last five minutes) or throttling for heat.
@@ -156,6 +162,21 @@ pct() { # file default -> a load figure, or nothing for `off`
   echo "$p"
 }
 BUSY_AT=$(pct busy 67)
+# first: the repositories that go ahead of the others, best first, by their
+# name without the owner (`lantern`), so a transfer to another owner keeps it.
+# Missing means lantern; `none` turns it off.
+FIRST=$(limit first)
+[ -n "$FIRST" ] || FIRST=lantern
+FIRST=$(printf %s "$FIRST" | tr 'A-Z,' 'a-z ')
+rank() { # queue key (owner_name) -> 0, 1, ... for the repositories in `first`, 99 for the rest
+  local short i=0 r
+  short=$(printf %s "${1#*_}" | tr 'A-Z' 'a-z')
+  for r in $FIRST; do
+    [ "$r" = "$short" ] && { echo "$i"; return; }
+    i=$((i + 1))
+  done
+  echo 99
+}
 BUSY_AT_ACTIVE=$(pct busy-typing 33)
 # Typing may only make the check stricter, never looser.
 if [ -n "$BUSY_AT" ] && { [ -z "$BUSY_AT_ACTIVE" ] || [ "$BUSY_AT_ACTIVE" -gt "$BUSY_AT" ]; }; then BUSY_AT_ACTIVE=$BUSY_AT; fi
@@ -262,16 +283,36 @@ tally() {
   [ -d "$LOCK" ] && N_ALONE=$((N_ALONE + 1))
 }
 num() { local v; v=$(cat "$1" 2>/dev/null); case "$v" in '' | *[!0-9]*) v=0 ;; esac; echo "$v"; }
-# Of the jobs waiting in this lane, is it this repository's turn? The one
-# served longest ago goes; a tie goes to the name that sorts first.
+MY_RANK=$(rank "$KEY")
+# How many jobs wait in a lane whose repository ranks better than this one
+# (`better`) or at least as well (`noworse`)? Local turns are not counted:
+# they have their own rules above.
+waiting() { # better|noworse lane
+  local f other r n=0
+  for f in "$STATE"/want."$2".[0-9u]*; do
+    [ "$f" = "$WANT" ] && continue
+    live "$f" || continue
+    other=$(cat "$f" 2>/dev/null)
+    [ -n "$other" ] || continue
+    r=$(rank "$other")
+    if [ "$1" = better ]; then [ "$r" -lt "$MY_RANK" ] && n=$((n + 1)); else [ "$r" -le "$MY_RANK" ] && n=$((n + 1)); fi
+  done
+  echo "$n"
+}
+# Of the jobs waiting in this lane, is it this repository's turn? A better
+# ranked repository goes first; among equals the one served longest ago goes,
+# and a tie goes to the name that sorts first.
 my_turn() {
-  local f other mine theirs
+  local f other mine theirs r
   mine=$(num "$STATE/turn.$LANE.$KEY")
   for f in "$STATE"/want."$LANE".[0-9u]*; do
     [ "$f" = "$WANT" ] && continue
     live "$f" || continue
     other=$(cat "$f" 2>/dev/null)
     [ -n "$other" ] && [ "$other" != "$KEY" ] || continue
+    r=$(rank "$other")
+    [ "$r" -lt "$MY_RANK" ] && return 1
+    [ "$r" -gt "$MY_RANK" ] && continue
     theirs=$(num "$STATE/turn.$LANE.$other")
     [ "$theirs" -lt "$mine" ] && return 1
     [ "$theirs" = "$mine" ] && [ "$other" \< "$KEY" ] && return 1
@@ -291,8 +332,9 @@ free_now() {
   if [ "$(count "$STATE"/want.alone.* "$STATE"/want-excl.*)" != 0 ]; then
     WAITING_FOR="a run that needs the whole Mac, ahead in the queue"; return 1
   fi
-  window_waiting=$(count "$STATE"/want.window.*)
-  build_waiting=$(count "$STATE"/want.build.*)
+  # Only jobs that rank at least as well as this one can hold it back.
+  window_waiting=$(($(count "$STATE"/want.window.L*) + $(waiting noworse window)))
+  build_waiting=$(waiting noworse build)
   last=$(cat "$STATE/turn.lane" 2>/dev/null)
   if [ "$LANE" = window ]; then
     if [ "$(count "$STATE"/want.window.L*)" != 0 ]; then WAITING_FOR="a local run (mac-ci-turn) ahead in the queue"; return 1; fi
@@ -315,6 +357,15 @@ free_now() {
     fi
   fi
   if ! my_turn; then WAITING_FOR="another repository's turn in the $LANE lane"; return 1; fi
+  # A repository that goes first waits in the other lane and could use the
+  # last free place: leave it that place. (A window job cannot use it while
+  # the window lane is taken.)
+  local other_lane=build
+  [ "$LANE" = build ] && other_lane=window
+  if [ $((running + 1)) -ge "$CAP_NOW" ] && [ "$(waiting better "$other_lane")" != 0 ] &&
+    { [ "$other_lane" = build ] || [ "$N_WINDOW" = 0 ]; }; then
+    WAITING_FOR="a $other_lane job of a repository that goes first"; return 1
+  fi
   # Nothing of ours is running and the Mac is busy anyway: someone is working
   # it by hand. Give it time, but not for ever.
   [ -n "$BUSY" ] || busy_since=
