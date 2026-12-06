@@ -87,7 +87,7 @@ export function needsUnit(tokens: number, scale: TokenScale): boolean {
  * a book's life first. Also the tie-break the console sorts rows by, and the
  * i18n key for the "when does this run" label each row carries.
  */
-export const TRIGGER_ORDER = ["book_imported", "chapter_opened", "book_finished", "daily", "batch"] as const;
+export const TRIGGER_ORDER = ["book_imported", "chapter_opened", "discussion_started", "book_finished", "daily", "batch"] as const;
 
 /**
  * Console groups: by *what a job is for*, not by when it runs.
@@ -107,6 +107,7 @@ const JOB_FAMILY: Record<string, string> = {
   pregloss: "reading",
   sentence_gloss: "reading",
   weave: "reading",
+  book_summary: "retrieval",
   grounding_context: "retrieval",
   person_aliases: "retrieval",
   reading_review: "review",

@@ -19,7 +19,7 @@ import {
 } from "../reading-assistance-events";
 import { SENTENCE_GLOSS_ENABLED_SETTING_KEY, SENTENCE_GLOSS_JOB_ID } from "../sentence-gloss";
 import { useAiConfigured } from "./ai-configured";
-import type { ReadingAidSettingKey } from "./onboarding-state";
+import { AUTO_JOBS_ALL_ON_KEY, type ReadingAidSettingKey } from "./onboarding-state";
 
 const PASSIVE_VOCAB_ENABLED_KEY = "passive_vocab_enabled";
 const BOOK_OPEN_CARD_ENABLED_KEY = "book_open_card_enabled";
@@ -62,15 +62,15 @@ export default function ReadingAidsStep({
   onChoose,
   onDone,
   onConfigureAi,
-  grouped = new URLSearchParams(location.search).has("h3grouped"), // MOCKUP-ONLY
+  turnAllAutoJobsOn = false,
 }: {
   titleId?: string;
   choices: ReadingAidChoices;
   onChoose: (key: ReadingAidSettingKey, enabled: boolean) => void;
   onDone: () => void;
   onConfigureAi: () => void;
-  /** One switch per group (option B of the H3 mockup). */
-  grouped?: boolean;
+  /** A new reader: switch every automatic job on before showing them (once). */
+  turnAllAutoJobsOn?: boolean;
 }) {
   const { t } = useTranslation();
   const { settings, save } = useSettings();
@@ -98,7 +98,19 @@ export default function ReadingAidsStep({
       .then((console_) => setJobs(console_.jobs))
       .catch(() => {});
   }, []);
-  useEffect(loadJobs, [loadJobs]);
+  // Read at mount only: the all-on write lands in settings and would flip the prop mid-step.
+  const [allOnFirst] = useState(turnAllAutoJobsOn);
+  useEffect(() => {
+    if (!allOnFirst) {
+      loadJobs();
+      return;
+    }
+    setAllAutoAnalysisJobsEnabled(true)
+      .then(() => save(AUTO_JOBS_ALL_ON_KEY, "true"))
+      .catch(() => {})
+      .finally(loadJobs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount
+  }, [allOnFirst, loadJobs]);
   const toggleJobs = async (ids: string[], enabled: boolean) => {
     setJobs((current) => current?.map((job) => (ids.includes(job.id) ? { ...job, enabled } : job)) ?? current);
     for (const id of ids) await setAutoAnalysisJobEnabled(id, enabled).catch(() => {});
@@ -153,7 +165,7 @@ export default function ReadingAidsStep({
             jobs={jobs}
             backgroundModel={backgroundModel}
             disabled={aiConfigured === false}
-            grouped={grouped}
+            grouped
             notice={<LunaSuggestion backgroundModel={backgroundModel} onSwitch={onConfigureAi} />}
             onToggle={(ids, enabled) => void toggleJobs(ids, enabled)}
             onToggleAll={(enabled) => void toggleAll(enabled)}
