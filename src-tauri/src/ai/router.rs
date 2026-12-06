@@ -2573,7 +2573,9 @@ async fn stream_once_with_effort_fallback<R: Runtime>(
                 if background {
                     // Waits out the pause in `acquire`. Not a failure: the
                     // provider refused before doing any work, so nothing was
-                    // billed and nothing is sent twice.
+                    // billed and nothing is sent twice. The 自动分析 page says
+                    // it slowed down (R3).
+                    crate::ai::rate_limit::note_slowed(&profile.view.id, crate::time::now_ms());
                     continue;
                 }
                 match retry_after {
@@ -8891,7 +8893,7 @@ mod tests {
     #[tokio::test]
     async fn background_waits_out_a_rate_limit_and_sends_again_without_a_cooldown() {
         let directory = tempfile::TempDir::new().unwrap();
-        let (db, secrets, seen, _) = throttled_setup(
+        let (db, secrets, seen, profile_id) = throttled_setup(
             &directory,
             vec![
                 (RATE_LIMITED, RATE_LIMIT_BODY.to_string()),
@@ -8903,6 +8905,8 @@ mod tests {
         throttled_route(&db, &secrets, true).await.unwrap();
         assert_eq!(seen.load(Ordering::Relaxed), 3);
         assert_eq!(credential_state(&db), ("active".to_string(), None));
+        // R3: the 自动分析 page can say it slowed down.
+        assert!(crate::ai::rate_limit::slowed_at(&profile_id, crate::time::now_ms()).is_some());
     }
 
     /// A relay's bare 429 — no retry-after, its own body — is a limit too.

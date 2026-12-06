@@ -155,9 +155,14 @@ export function spaceCjkLatin(text: string): string {
   return text.replace(CJK_THEN_LATIN, "$1 $2").replace(LATIN_THEN_CJK, "$1 $2");
 }
 
-/** One thing the reader can do about a failure. */
+/**
+ * One thing the reader can do about a failure. `recharge` opens the service's
+ * top-up page; `unsure` is set when the service only kept saying it was busy,
+ * so a balance or a spending cap may be why, and the button says 去看看
+ * instead of 去充值 (`rechargeLabelKey`).
+ */
 export type AiFailureAction =
-  | { type: "recharge"; url: string }
+  | { type: "recharge"; url: string; unsure?: true }
   | { type: "settings" }
   | { type: "model" }
   | { type: "retry" };
@@ -285,7 +290,7 @@ function lineFor(
       return {
         key: "ai.failure.stillBusy",
         values,
-        action: url ? { type: "recharge", url } : { type: "settings" },
+        action: url ? { type: "recharge", url, unsure: true } : { type: "settings" },
       };
     }
     case "credential_invalid":
@@ -437,6 +442,11 @@ export function aiFailureSentence(
   const lines = view.lines.map((line) => spaceCjkLatin(t(line.key, line.values)));
   if (view.serviceCount !== null) lines.unshift(t("ai.failure.allFailedInline", { count: view.serviceCount }));
   return lines.join(" ");
+}
+
+/** What a button that opens the top-up page says: 去充值, or 去看看 when unsure. */
+export function rechargeLabelKey(action: { unsure?: true }): string {
+  return action.unsure ? "ai.failure.action.look" : "ai.failure.action.recharge";
 }
 
 /** The kinds of action a failure offers, for a surface with its own buttons. */

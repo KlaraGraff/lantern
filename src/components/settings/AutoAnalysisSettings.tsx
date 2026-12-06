@@ -10,7 +10,7 @@ import AutoAnalysisChecklist from "./AutoAnalysisChecklist";
 import { useBackgroundModel } from "../../hooks/useBackgroundModel";
 import BackgroundLunaNotice from "./BackgroundLunaNotice";
 import BackgroundStartCard from "./BackgroundStartCard";
-import BackgroundHoldNotice from "./BackgroundHoldNotice";
+import BackgroundStatusNotice from "./BackgroundStatusNotice";
 import { openSettings } from "../settings-open";
 import {
   compactTokens,
@@ -111,9 +111,9 @@ export default function AutoAnalysisSettings() {
 
   return (
     <div className="flex flex-col">
-      {/* Why background work stopped, if it did: first, because nothing
-          below runs until it is dealt with (E2b). */}
-      <BackgroundHoldNotice className="mb-4" />
+      {/* Whether background work stopped or slowed down right now (E2b, R3):
+          first, because it says why the jobs below are not running as usual. */}
+      <BackgroundStatusNotice className="mb-4" />
       <p className="settings-footnote mb-4">{t("settings.autoAnalysis.pacing")}</p>
 
       <BackgroundStartCard />

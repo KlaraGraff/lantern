@@ -1,7 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
 import { useSettings } from "../hooks/useSettings";
-import { spaceCjkLatin } from "../utils/aiFailure";
+import { rechargeLabelKey, spaceCjkLatin } from "../utils/aiFailure";
 import { routeSwitchLine, type AiRouteSwitch } from "../utils/aiSwitch";
 import { openAiSettings } from "../utils/openAiSettings";
 
@@ -32,7 +32,7 @@ export default function AiSwitchNote({
   if (!line) return null;
   const action = line.action;
   const actionLabel = action?.type === "recharge"
-    ? t("ai.failure.action.recharge")
+    ? t(rechargeLabelKey(action))
     : action?.type === "model"
       ? t("ai.failure.action.model")
       : action?.type === "settings"

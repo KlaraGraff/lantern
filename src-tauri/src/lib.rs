@@ -968,6 +968,7 @@ pub fn run() {
             commands::settings::set_ai_api_key,
             commands::settings::ai_active_profile,
             commands::settings::ai_list_profiles,
+            commands::settings::ai_slowed_at,
             commands::settings::ai_create_profile,
             commands::settings::ai_add_service_models,
             commands::settings::ai_set_service_key,

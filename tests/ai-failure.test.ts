@@ -8,6 +8,7 @@ import {
   isAiFailureContent,
   isLocalSite,
   parseAiFailure,
+  rechargeLabelKey,
   rechargePageKey,
   rechargeUrlFor,
   serviceNameOf,
@@ -118,6 +119,17 @@ test("each kind says which service and offers its one action", () => {
     assert.equal(view.lines[0].action?.type ?? null, action, kind);
     assert.equal(view.lines[0].values.service, "DeepSeek", kind);
   }
+});
+
+test("an empty balance says 去充值; a service that only kept saying it was busy says 去看看", () => {
+  const quota = describe({ kind: "quota", code: null, services: [service({ kind: "quota" })] }).lines[0].action;
+  const busy = describe({ kind: "still_busy", code: null, services: [service({ kind: "still_busy" })] }).lines[0].action;
+  assert.equal(quota?.type, "recharge");
+  assert.equal(busy?.type, "recharge");
+  // The same page either way; only how sure the button sounds differs.
+  assert.equal(quota?.type === "recharge" && busy?.type === "recharge" && quota.url === busy.url, true);
+  assert.equal(quota?.type === "recharge" ? rechargeLabelKey(quota) : null, "ai.failure.action.recharge");
+  assert.equal(busy?.type === "recharge" ? rechargeLabelKey(busy) : null, "ai.failure.action.look");
 });
 
 test("a dropped connection and a dead network are told apart", () => {

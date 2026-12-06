@@ -367,6 +367,14 @@ pub fn ai_list_profiles(db: State<'_, Db>) -> AppResult<Vec<AiProfileView>> {
     router::list_profiles(&db)
 }
 
+/// When background work on this model last slowed down because its provider
+/// said it was too busy, while that is recent (R3). The 自动分析 page says so
+/// until it has run a few minutes without waiting.
+#[tauri::command]
+pub fn ai_slowed_at(profile_id: String) -> Option<i64> {
+    crate::ai::rate_limit::slowed_at(&profile_id, crate::time::now_ms())
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn ai_create_profile(

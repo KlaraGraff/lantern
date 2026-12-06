@@ -47,3 +47,40 @@ export function backgroundHold(
     retryAt: model.cooldown_until,
   };
 }
+
+/**
+ * What the 自动分析 page says about background work right now: held for the
+ * reader (E2b), or slowed down because the service said it was too busy and
+ * still going (R3, `slowedAt` from `ai_slowed_at`), or nothing. A hold comes
+ * first: it is the one that needs the reader, and while it lasts nothing is
+ * sent to be slowed down.
+ */
+export type BackgroundStatus =
+  | { kind: "held"; failure: AiServiceFailure }
+  | { kind: "slowed"; service: AiServiceFailure }
+  | null;
+
+export function backgroundStatus(
+  models: readonly HoldableModel[],
+  backgroundId: string | null | undefined,
+  slowedAt: number | null,
+): BackgroundStatus {
+  const held = backgroundHold(models, backgroundId);
+  if (held) return { kind: "held", failure: held };
+  if (slowedAt == null) return null;
+  const model = models.find((item) => item.id === backgroundId?.trim());
+  if (!model) return null;
+  return {
+    kind: "slowed",
+    service: {
+      profileId: model.id,
+      label: model.label,
+      provider: model.provider,
+      model: model.model,
+      site: serviceSiteOf(model.provider, model.base_url),
+      kind: "rate_limit",
+      status: null,
+      retryAt: null,
+    },
+  };
+}

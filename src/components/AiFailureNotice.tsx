@@ -5,6 +5,7 @@ import { aiErrorMessageKey } from "../utils/aiError";
 import {
   describeAiFailure,
   failureOffersRetry,
+  rechargeLabelKey,
   serviceNameOf,
   spaceCjkLatin,
   type AiFailure,
@@ -130,7 +131,7 @@ export default function AiFailureNotice({
       case "recharge":
         return button(
           <ExternalLink size={style.icon} />,
-          t("ai.failure.action.recharge"),
+          t(rechargeLabelKey(action)),
           () => {
             // Back from topping up, the request tries once more by itself.
             openUrl(action.url).then(armReturnRetry, () => {});

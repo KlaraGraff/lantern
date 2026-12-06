@@ -12,7 +12,7 @@ import {
   serviceSite,
   type AiService,
 } from "../src/components/settings/ai-service-view.ts";
-import { backgroundHold } from "../src/utils/backgroundHold.ts";
+import { backgroundHold, backgroundStatus } from "../src/utils/backgroundHold.ts";
 
 /**
  * Audit item 1, E2b: a service a request found a problem with says so on the
@@ -141,4 +141,18 @@ test("background work waits while its model needs the reader, and only then", ()
   assert.equal(backgroundHold([{ ...spent, state: "active", last_error_kind: null }], spent.id), null);
   assert.equal(backgroundHold([spent], "another"), null);
   assert.equal(backgroundHold([spent], ""), null);
+});
+
+test("the page says background work slowed down only when nothing holds it", () => {
+  const running = model({ id: "bg", label: "中转站 A", provider: "custom", base_url: "https://relay.example.com/v1", model: "gpt-6-luna" });
+  const slowed = backgroundStatus([running], "bg", 1_000);
+  assert.equal(slowed?.kind, "slowed");
+  assert.deepEqual(slowed?.kind === "slowed" ? [slowed.service.label, slowed.service.site] : null, ["中转站 A", "https://relay.example.com"]);
+  // Nothing to say without a recent slowdown, or without the model.
+  assert.equal(backgroundStatus([running], "bg", null), null);
+  assert.equal(backgroundStatus([running], "other", 1_000), null);
+  assert.equal(backgroundStatus([running], "", 1_000), null);
+  // A stop needs the reader, so it wins over a slowdown.
+  const spent = { ...running, state: "quota", last_error_kind: "quota", cooldown_until: 99 };
+  assert.equal(backgroundStatus([spent], "bg", 1_000)?.kind, "held");
 });

@@ -118,6 +118,8 @@ export default function AiModelList({
             : null;
         const kind = service.provider === "custom" ? t("settings.models.compatible") : null;
         const topUp = TOP_UP_PROBLEMS.has(problem) ? topUpUrl(service) : null;
+        // 一直说太忙 may be a spending cap as much as a balance: 去看看.
+        const topUpLabel = t(problem === "stillBusy" ? "ai.failure.action.look" : "settings.models.topUp");
         // A problem a request ran into says when, and can be checked again;
         // the next answer from the service clears it either way.
         const foundAt = serviceProblemFoundAt(service, problem);
@@ -168,7 +170,7 @@ export default function AiModelList({
                 <div className="flex shrink-0 items-center gap-1 max-md:order-last max-md:basis-full max-md:pl-5 max-md:touch:pl-8">
                   {topUp && (
                     <Button variant="ghost" size="sm" onClick={() => onTopUp(service, topUp)}>
-                      {t("settings.models.topUp")}
+                      {topUpLabel}
                       <ExternalLink size={14} />
                     </Button>
                   )}
