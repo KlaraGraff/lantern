@@ -653,6 +653,61 @@ fn modules_object_start(text: &str) -> Option<usize> {
     None
 }
 
+/// One module's JSON with the two slips models make most, mended: a quote
+/// inside a string left unescaped (`"主人公说"我们终于又在一起了"的那一刻"`)
+/// and a comma left before a closing bracket. A raw line break inside a string
+/// is escaped as well. A quote ends its string only where JSON can go on after
+/// a string — a comma, a colon, a closing bracket, or the end — so a quote
+/// with words after it is taken as part of the text. Anything still not JSON
+/// after this stays lost. `mendJson` in the stream parser does the same, char
+/// for char, so the two readers mend the same modules.
+fn mended_json(written: &str) -> String {
+    let chars: Vec<char> = written.chars().collect();
+    let next_after = |index: usize| {
+        chars[index + 1..]
+            .iter()
+            .copied()
+            .find(|character| !is_json_gap(*character))
+    };
+    let mut mended = String::with_capacity(written.len() + 8);
+    let mut in_string = false;
+    let mut escaped = false;
+    for (index, &character) in chars.iter().enumerate() {
+        if in_string {
+            if escaped {
+                escaped = false;
+                mended.push(character);
+                continue;
+            }
+            match character {
+                '\\' => {
+                    escaped = true;
+                    mended.push(character);
+                }
+                '"' if matches!(next_after(index), None | Some(',' | ':' | '}' | ']')) => {
+                    in_string = false;
+                    mended.push(character);
+                }
+                '"' => mended.push_str("\\\""),
+                '\n' => mended.push_str("\\n"),
+                '\r' => mended.push_str("\\r"),
+                '\t' => mended.push_str("\\t"),
+                _ => mended.push(character),
+            }
+        } else {
+            match character {
+                '"' => {
+                    in_string = true;
+                    mended.push(character);
+                }
+                ',' if matches!(next_after(index), Some('}' | ']')) => {}
+                _ => mended.push(character),
+            }
+        }
+    }
+    mended
+}
+
 /// The card's modules, read exactly the way the reader's stream parser
 /// (`src/components/learning-card/streaming.ts`) reads them as they arrive.
 ///
@@ -691,9 +746,12 @@ fn scan_card_modules(text: &str) -> Option<ScannedCard> {
             modules.push(ScannedModule { id, value: None });
             break false;
         };
+        let written = &text[start..end];
         modules.push(ScannedModule {
             id,
-            value: serde_json::from_str(&text[start..end]).ok(),
+            value: serde_json::from_str(written)
+                .or_else(|_| serde_json::from_str(&mended_json(written)))
+                .ok(),
         });
         at = end;
     };
@@ -739,36 +797,42 @@ fn lenient_examples(value: Option<&serde_json::Value>) -> Vec<LearningExample> {
         .collect()
 }
 
+fn lenient_item(entry: &serde_json::Value) -> Option<LearningContentItem> {
+    match entry {
+        serde_json::Value::String(title) if !title.trim().is_empty() => Some(LearningContentItem {
+            title: title.trim().to_string(),
+            text: None,
+            meta: Vec::new(),
+            examples: Vec::new(),
+        }),
+        serde_json::Value::Object(fields) => {
+            // A row with only prose is still a row: dropping it because the
+            // model forgot the title loses the one thing it wrote. The prose
+            // becomes the row, once — not a title and the same words under it.
+            let (title, text) = match (
+                text_field(fields.get("title")),
+                text_field(fields.get("text")),
+            ) {
+                (Some(title), text) => (title, text),
+                (None, Some(text)) => (text, None),
+                (None, None) => return None,
+            };
+            Some(LearningContentItem {
+                title,
+                text,
+                meta: text_list(fields.get("meta")),
+                examples: lenient_examples(fields.get("examples")),
+            })
+        }
+        _ => None,
+    }
+}
+
 fn lenient_items(value: Option<&serde_json::Value>) -> Vec<LearningContentItem> {
     let Some(serde_json::Value::Array(entries)) = value else {
         return Vec::new();
     };
-    entries
-        .iter()
-        .filter_map(|entry| match entry {
-            serde_json::Value::String(title) if !title.trim().is_empty() => {
-                Some(LearningContentItem {
-                    title: title.trim().to_string(),
-                    text: None,
-                    meta: Vec::new(),
-                    examples: Vec::new(),
-                })
-            }
-            serde_json::Value::Object(fields) => {
-                let text = text_field(fields.get("text"));
-                // A row with only prose is still a row; dropping it because the
-                // model forgot the title loses the one thing it wrote.
-                let title = text_field(fields.get("title")).or_else(|| text.clone())?;
-                Some(LearningContentItem {
-                    title,
-                    text: text_field(fields.get("text")),
-                    meta: text_list(fields.get("meta")),
-                    examples: lenient_examples(fields.get("examples")),
-                })
-            }
-            _ => None,
-        })
-        .collect()
+    entries.iter().filter_map(lenient_item).collect()
 }
 
 /// One module, read as generously as it can be without inventing content —
@@ -789,8 +853,15 @@ fn module_from_value(value: &serde_json::Value) -> Option<LearningModuleContent>
                 ..LearningModuleContent::default()
             })
         }
-        serde_json::Value::Array(_) => Some(LearningModuleContent {
+        // A list of points is the module's details, and a list of rows its
+        // items: a model that skips the object around them still meant them.
+        serde_json::Value::Array(entries) => Some(LearningModuleContent {
             details: text_list(Some(value)),
+            items: entries
+                .iter()
+                .filter(|entry| entry.is_object())
+                .filter_map(lenient_item)
+                .collect(),
             ..LearningModuleContent::default()
         }),
         serde_json::Value::Object(fields) => Some(LearningModuleContent {

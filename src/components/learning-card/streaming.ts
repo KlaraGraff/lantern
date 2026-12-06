@@ -27,11 +27,14 @@ function parseExample(value: unknown): LearningExample | null {
 function parseItem(value: unknown): LearningContentItem | null {
   if (typeof value === "string") return text(value) ? { title: text(value)! } : null;
   if (!isObject(value)) return null;
-  const title = text(value.title) ?? text(value.text);
-  if (!title) return null;
+  const title = text(value.title);
+  const prose = text(value.text);
+  if (!title && !prose) return null;
+  // A row with only prose is that prose, once — not a title and the same
+  // words again under it.
   return {
-    title,
-    text: text(value.text),
+    title: title ?? prose!,
+    text: title ? prose : undefined,
     meta: textList(value.meta),
     examples: Array.isArray(value.examples)
       ? value.examples.flatMap((entry) => {
@@ -42,12 +45,86 @@ function parseItem(value: unknown): LearningContentItem | null {
   };
 }
 
+/**
+ * One module's JSON with the slips models make most mended: a quote inside a
+ * string left unescaped, a comma left before a closing bracket, a raw line
+ * break inside a string. The same mending as `mended_json` in
+ * learning_card.rs, character for character, so the finished card keeps what
+ * this showed.
+ */
+export function mendJson(written: string): string {
+  const nextAfter = (index: number): string | undefined => {
+    for (let at = index + 1; at < written.length; at += 1) {
+      if (!/\s/.test(written[at])) return written[at];
+    }
+    return undefined;
+  };
+  let mended = "";
+  let inString = false;
+  let escaped = false;
+  for (let index = 0; index < written.length; index += 1) {
+    const char = written[index];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+        mended += char;
+      } else if (char === "\\") {
+        escaped = true;
+        mended += char;
+      } else if (char === '"') {
+        // A quote ends its string only where JSON can go on after one.
+        const next = nextAfter(index);
+        if (next === undefined || next === "," || next === ":" || next === "}" || next === "]") {
+          inString = false;
+          mended += char;
+        } else {
+          mended += '\\"';
+        }
+      } else if (char === "\n") {
+        mended += "\\n";
+      } else if (char === "\r") {
+        mended += "\\r";
+      } else if (char === "\t") {
+        mended += "\\t";
+      } else {
+        mended += char;
+      }
+    } else if (char === '"') {
+      inString = true;
+      mended += char;
+    } else if (char === ",") {
+      const next = nextAfter(index);
+      if (next !== "}" && next !== "]") mended += char;
+    } else {
+      mended += char;
+    }
+  }
+  return mended;
+}
+
+function parseModuleJson(written: string): unknown {
+  try {
+    return JSON.parse(written);
+  } catch {
+    return JSON.parse(mendJson(written));
+  }
+}
+
 // The same reading as `module_from_value` in learning_card.rs, field for field:
 // the finished card replaces the streamed one, and the two must agree on what
 // a module says.
 function parseModuleContent(value: unknown): LearningModuleContent | null {
   if (typeof value === "string") return text(value) ? { summary: text(value)! } : null;
-  if (Array.isArray(value)) return { details: textList(value) };
+  // A list of points is the module's details, and a list of rows its items.
+  if (Array.isArray(value)) {
+    return {
+      details: textList(value),
+      items: value.filter(isObject).flatMap((entry) => {
+        const item = parseItem(entry);
+        return item ? [item] : [];
+      }),
+    };
+  }
   if (!isObject(value)) return null;
   return {
     heading: text(value.heading),
@@ -209,7 +286,7 @@ export class LearningCardStreamParser {
   private finishValue(raw: string, completed: Partial<Record<LearningModuleId, LearningModuleContent>>) {
     if (this.pendingKey) {
       try {
-        const content = parseModuleContent(JSON.parse(raw));
+        const content = parseModuleContent(parseModuleJson(raw));
         if (content && (
           content.heading || content.summary || content.quote
           || content.meta?.length || content.details?.length || content.items?.length
