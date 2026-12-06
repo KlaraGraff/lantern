@@ -3516,6 +3516,7 @@ pub fn add_service_models(
             Ok((
                 credential.view.label.clone(),
                 secrets.get(&credential.secret_ref)?,
+                credential.view.enabled,
             ))
         })
         .collect::<AppResult<Vec<_>>>()?;
@@ -3538,15 +3539,20 @@ pub fn add_service_models(
                 true,
             )?;
             created.push(profile.clone());
-            for (label, value) in &credentials {
+            // In the source's order, each switched on or off as it is there:
+            // a spare key the reader switched off stays off.
+            for (label, value, enabled) in &credentials {
                 if let Some(value) = value {
-                    add_credential(
+                    let added = add_credential(
                         db,
                         secrets,
                         profile.id.clone(),
                         label.clone(),
                         value.clone(),
                     )?;
+                    if !enabled {
+                        set_credential_enabled(db, &added.id, false)?;
+                    }
                 }
             }
         }
@@ -5683,6 +5689,15 @@ mod tests {
         let db = Db::init(directory.path()).unwrap();
         let secrets = Secrets::init_in_memory().unwrap();
         let first = keyed_service_model(&db, &secrets, "Gateway", "sk-gateway");
+        let spare = add_credential(
+            &db,
+            &secrets,
+            first.clone(),
+            "Spare".to_string(),
+            "sk-spare".to_string(),
+        )
+        .unwrap();
+        set_credential_enabled(&db, &spare.id, false).unwrap();
         let other = keyed_service_model(&db, &secrets, "Other", "sk-other");
         let second = add_service_models(&db, &secrets, &first, &["model-b".to_string()])
             .unwrap()
@@ -5725,7 +5740,16 @@ mod tests {
                 profile.base_url.as_deref(),
                 Some("https://gateway.example/v1/")
             );
-            assert_eq!(keys_of(&db, &secrets, &profile.id), vec!["sk-gateway"]);
+            assert_eq!(
+                keys_of(&db, &secrets, &profile.id),
+                vec!["sk-gateway", "sk-spare"]
+            );
+            let switched: Vec<bool> = list_credentials(&db, Some(&profile.id))
+                .unwrap()
+                .into_iter()
+                .map(|credential| credential.enabled)
+                .collect();
+            assert_eq!(switched, vec![true, false], "the spare key came back on");
         }
         assert_eq!(keys_of(&db, &secrets, &other), vec!["sk-other"]);
     }

@@ -223,8 +223,8 @@ const MIGRATIONS: &[(i64, &str)] = &[
         include_str!("../migrations/090_replay_skipped_marks.sql"),
     ),
     (
-        92,
-        include_str!("../migrations/092_summary_model_into_background.sql"),
+        91,
+        include_str!("../migrations/091_summary_model_into_background.sql"),
     ),
 ];
 
@@ -1595,7 +1595,7 @@ mod tests {
     /// Book summaries join background work: the summary choice goes where a
     /// background model is chosen, and stays where it is the only choice.
     #[test]
-    fn test_migration_092_summary_model_joins_background() {
+    fn test_migration_091_summary_model_joins_background() {
         type Seeded<'a> = &'a [(&'a str, &'a str)];
         let cases: [(Seeded, Option<&str>); 5] = [
             (&[], None),
@@ -1641,7 +1641,7 @@ mod tests {
                     |row| row.get(0),
                 )
                 .ok();
-            Db::run_migrations_up_to(&conn, 92).unwrap();
+            Db::run_migrations_up_to(&conn, 91).unwrap();
             let summary: Option<String> = conn
                 .query_row(
                     "SELECT value FROM settings WHERE key = 'ai_summary_profile_id'",

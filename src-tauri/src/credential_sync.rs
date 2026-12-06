@@ -463,6 +463,21 @@ fn apply_settings(
             None => tx.execute("DELETE FROM settings WHERE key = ?1", params![setting])?,
         };
     }
+    // A background model chosen on another device takes over book summaries
+    // here too, as choosing it here does (`set_settings_bulk`); otherwise the
+    // old summary model would come back here, and only here, if background
+    // work were later switched off.
+    let background_chosen = keys.contains(&router::BACKGROUND_PROFILE_KEY)
+        && data
+            .and_then(|data| data.get(router::BACKGROUND_PROFILE_KEY))
+            .and_then(Value::as_str)
+            .is_some_and(|id| !id.trim().is_empty());
+    if background_chosen {
+        tx.execute(
+            "DELETE FROM settings WHERE key = ?1",
+            params![router::LEGACY_SUMMARY_PROFILE_KEY],
+        )?;
+    }
     tx.commit()?;
     Ok(())
 }

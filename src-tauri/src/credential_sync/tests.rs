@@ -1232,3 +1232,21 @@ fn every_model_added_to_a_service_arrives_with_its_key() {
         );
     }
 }
+
+#[test]
+fn a_background_model_chosen_elsewhere_takes_over_summaries_here() {
+    let store = FakeStore::default();
+    let mac = Device::new();
+    let phone = Device::new();
+    let (profile, _) = mac.add_profile("Gateway", "sk-test-1111");
+    mac.sync(&store);
+    phone.sync(&store);
+    phone.set_setting("ai_summary_profile_id", &profile);
+
+    mac.set_setting("ai_background_profile_id", &profile);
+    mac.sync(&store);
+    phone.sync(&store);
+
+    assert_eq!(phone.setting("ai_background_profile_id"), Some(profile));
+    assert_eq!(phone.setting("ai_summary_profile_id"), None);
+}
