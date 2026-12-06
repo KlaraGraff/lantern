@@ -6,6 +6,7 @@ import {
   closestCenter,
   useSensor,
   useSensors,
+  type DraggableAttributes,
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
@@ -27,10 +28,17 @@ import { createPortal } from "react-dom";
  * the 8px activation distance is met, so the handle would be a control that
  * does nothing. Confining that opt-out to the grip is also why the rest of the
  * row still scrolls the page under a finger.
+ *
+ * It also carries dnd-kit's `attributes` (role="button", tabIndex, aria-*) and
+ * the keyboard listener. They belong to the grip alone: spread on the whole
+ * row they wrapped every real button inside it (a nested interactive element,
+ * and `aria-disabled` on an undraggable row made a screen reader announce its
+ * buttons as unavailable).
  */
-export interface SortableHandleProps {
+export interface SortableHandleProps extends Partial<DraggableAttributes> {
   ref: (node: HTMLElement | null) => void;
   onPointerDown: (event: SyntheticEvent) => void;
+  onKeyDown?: (event: SyntheticEvent) => void;
   style: CSSProperties;
   "data-drag-handle": string;
 }
@@ -97,8 +105,10 @@ function SortableItem<T>({
     zIndex: isDragging ? 1 : undefined,
   };
   const handleProps: SortableHandleProps = {
+    ...attributes,
     ref: setActivatorNodeRef,
     onPointerDown: (event) => listeners?.onPointerDown?.(event),
+    onKeyDown: (event) => listeners?.onKeyDown?.(event),
     style: { touchAction: "none" },
     "data-drag-handle": "",
   };
@@ -107,7 +117,6 @@ function SortableItem<T>({
     <div
       ref={setNodeRef}
       style={style}
-      {...attributes}
       onPointerDown={(event) => {
         if (isInteractiveTarget(event)) return;
         // The grip forwarded it already; forwarding again from the row would
@@ -118,11 +127,6 @@ function SortableItem<T>({
         // A mouse keeps whole-row dragging — it has nothing to scroll with.
         if (event.pointerType === "touch") return;
         listeners?.onPointerDown?.(event);
-      }}
-      onKeyDown={(event) => {
-        if (!(event.target as Element | null)?.closest("button,input,textarea,select,a,[contenteditable='true'],[data-no-drag]")) {
-          listeners?.onKeyDown?.(event);
-        }
       }}
       className={`relative outline-none ${disabled ? "" : "cursor-grab active:cursor-grabbing"} ${isDragging ? "opacity-35" : "opacity-100"}`}
     >
