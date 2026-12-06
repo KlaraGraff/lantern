@@ -85,7 +85,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
   const isNarrow = useIsNarrow();
 
   const {
-    messages, streaming, send, retryWithWholeBook, retryFailed, swapAlias, cancel, initialize,
+    messages, streaming, send, retryWithWholeBook, retryFailed, continueAnswer, swapAlias, cancel, initialize,
     chatId, chats, titling, initializing, groundingStatus, summaryProgress, bookAiState,
     newPassageStartsNewChat, newPassageStartsNewChatWhileOpen, resumeChatAtSamePassage,
     summariesAuto, spoilerGuardEnabled, setSpoilerGuardEnabled, prepareBookOverview, loadChat, findChatIdByContextCfi, deleteChat, renameChat, reset,
@@ -639,7 +639,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
             <div ref={messageListRef} className="flex flex-col gap-3">
               {messages.map((msg, index) => (
                 <div key={msg.id} ref={index === lastQuestionIndex ? questionAnchorRef : undefined}>
-                  <MessageBubble msg={msg} messages={messages} streaming={streaming} onNavigateToCfi={onNavigateToCfi} onNavigateToSource={onNavigateToSource} onNavigateToQuote={onNavigateToQuote} onRetryWithWholeBook={retryWithWholeBook} onRetry={retryFailed} onQuoteReply={quoteReply} onSwapAlias={swapAlias} />
+                  <MessageBubble msg={msg} messages={messages} streaming={streaming} onNavigateToCfi={onNavigateToCfi} onNavigateToSource={onNavigateToSource} onNavigateToQuote={onNavigateToQuote} onRetryWithWholeBook={retryWithWholeBook} onRetry={retryFailed} onContinue={continueAnswer} onQuoteReply={quoteReply} onSwapAlias={swapAlias} />
                 </div>
               ))}
             </div>

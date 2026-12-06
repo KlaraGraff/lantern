@@ -19,6 +19,9 @@ Detailed implementation plans for features and bug fixes. Numbers match the corr
   [auto-analysis-console-mockup.html](auto-analysis-console-mockup.html).
 - [Contextual retrieval](contextual-retrieval.md) — phase 1 shipped; phase 2 (the manual
   "regenerate identity sentences" entry and the 3-segment progress display) is not built.
+- [Discussion answers that survive a cut](chat-answer-resume.md) — F1 (the backend owns the
+  answer: kept as it arrives, picked up after the panel reopens, 接着写) in progress; F2
+  (continue by itself once the network is back) waits for the error classes (E1).
 
 Reference, not a plan: [lantern-feature-flow-map.html](lantern-feature-flow-map.html) —
 six diagrams of how the shipped features hand off to each other, the companion picture to

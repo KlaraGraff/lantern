@@ -23,7 +23,7 @@ pub struct AiStreamChunk {
     pub error: Option<String>,
 }
 
-fn public_stream_error_code(error: &AppError) -> &'static str {
+pub(super) fn public_stream_error_code(error: &AppError) -> &'static str {
     const CONFIGURATION_ERRORS: [&str; 7] = [
         "AI_NOT_CONFIGURED",
         "AI_BACKGROUND_NOT_CONFIGURED",

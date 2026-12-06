@@ -32,6 +32,10 @@ export interface ChatMessage {
   sourceHash?: string;
   contextBudget?: ContextBudgetMetadata;
   aliasResolution?: AliasResolutionMetadata;
+  /** Set on an answer that ended before the model finished it: the stream
+   *  broke (`dropped`), the reader pressed Stop (`stopped`), or the app quit
+   *  while it was being written (`interrupted`). The bubble then offers 接着写. */
+  incomplete?: AnswerIncomplete;
   /** The book this turn belongs to. Set at construction time from the hook's
    *  own `bookId` argument, not persisted in `metadata` — it lets alias-teaching
    *  UI in MessageBubble call `add_person_alias`/`list_person_aliases` without
@@ -42,6 +46,8 @@ export interface ChatMessage {
 }
 
 export type ContextKind = "passage" | "reply";
+
+export type AnswerIncomplete = "dropped" | "stopped" | "interrupted";
 
 export interface QuotedContext {
   text: string;
@@ -208,6 +214,48 @@ interface AiStreamChunk {
   sources?: CitedSource[];
   done: boolean;
   error?: string;
+  /** A discussion answer's events are numbered, so a panel that picks one
+   *  up from a snapshot applies only what came after it. */
+  seq?: number;
+  /** On an answer's last event: how it settled and what was stored. */
+  answer?: SettledAnswer;
+}
+
+/** How a discussion answer ended (`commands/ai/answer.rs`). */
+interface SettledAnswer {
+  outcome: "finished" | "dropped" | "stopped" | "discarded";
+  /** The stored message, or null when this request stored nothing (the
+   *  answer it replaced or continued is then unchanged). */
+  messageId: string | null;
+  content: string;
+  metadata: string | null;
+}
+
+/** An answer the backend is still writing: what a reopened panel shows
+ *  before it applies the events that follow. */
+interface AnswerSnapshot {
+  /** False for a question the app quit on before its answer wrote anything:
+   *  nothing is being written, and 接着写 asks it again. */
+  writing: boolean;
+  requestId: string;
+  messageId: string;
+  kind: "new" | "replace" | "continue";
+  content: string;
+  reasoning: string;
+  metadata: string | null;
+  seq: number;
+}
+
+/** One answer this hook is showing as it is written. */
+interface LiveTurn {
+  requestId: string;
+  chatId: string;
+  /** The bubble's id in `messages`. */
+  assistantId: string;
+  /** What the bubble showed before (an answer being replaced or continued),
+   *  put back when the request stores nothing. */
+  original?: ChatMessage;
+  lastSeq: number;
 }
 
 interface GroundingStatusEvent {
@@ -242,6 +290,13 @@ interface ChatMessageMetadata {
   sourceHash?: string;
   contextBudget?: ContextBudgetMetadata;
   aliasResolution?: AliasResolutionMetadata;
+  incomplete?: AnswerIncomplete;
+}
+
+function parseIncomplete(value: unknown): AnswerIncomplete | undefined {
+  return value === "dropped" || value === "stopped" || value === "interrupted"
+    ? value
+    : undefined;
 }
 
 function parseAiChatRoute(value: unknown): AiChatRoute | undefined {
@@ -468,6 +523,7 @@ function parseMessageMetadata(metadata: string | null): ChatMessageMetadata {
       sourceHash: typeof value.sourceHash === "string" ? value.sourceHash : undefined,
       contextBudget: parseContextBudget(value.contextBudget),
       aliasResolution: parseAliasResolution(value.aliasResolution),
+      incomplete: parseIncomplete(value.incomplete),
     };
   } catch {
     return {};
@@ -493,7 +549,77 @@ export function serializeMessageMetadata(metadata: ChatMessageMetadata): string 
   if (metadata.sourceHash) compact.sourceHash = metadata.sourceHash;
   if (metadata.contextBudget) compact.contextBudget = metadata.contextBudget;
   if (metadata.aliasResolution) compact.aliasResolution = metadata.aliasResolution;
+  if (metadata.incomplete) compact.incomplete = metadata.incomplete;
   return Object.keys(compact).length > 0 ? JSON.stringify(compact) : null;
+}
+
+/** The metadata an assistant message is stored with, from what it shows.
+ *  For a caller that rewrites a stored answer (an alias decision), so that
+ *  nothing it does not mean to change is dropped. */
+export function serializeAnswerMetadata(message: ChatMessage): string | null {
+  return serializeMessageMetadata({
+    reasoning: message.reasoning,
+    sources: message.sources,
+    quotes: message.quotes,
+    spoilerGuard: message.spoilerGuard,
+    route: message.route,
+    sectionIndex: message.sectionIndex,
+    sectionEndIndex: message.sectionEndIndex,
+    sectionContext: message.sectionContext,
+    sourceHash: message.sourceHash,
+    contextBudget: message.contextBudget,
+    aliasResolution: message.aliasResolution,
+    incomplete: message.incomplete,
+  });
+}
+
+/** An assistant message as stored: its text and what its metadata says. */
+function withAnswerMetadata(message: ChatMessage, content: string, metadata: string | null): ChatMessage {
+  const parsed = parseMessageMetadata(metadata);
+  return {
+    ...message,
+    content,
+    reasoning: parsed.reasoning,
+    sources: parsed.sources,
+    quotes: parsed.quotes,
+    spoilerGuard: parsed.spoilerGuard,
+    route: parsed.route,
+    sectionIndex: parsed.sectionIndex,
+    sectionEndIndex: parsed.sectionEndIndex,
+    sectionContext: parsed.sectionContext,
+    sourceHash: parsed.sourceHash,
+    contextBudget: parsed.contextBudget,
+    aliasResolution: parsed.aliasResolution,
+    incomplete: parsed.incomplete,
+  };
+}
+
+function messageFromRecord(record: ChatMsgRecord, bookId: string | undefined): ChatMessage {
+  const metadata = parseMessageMetadata(record.metadata);
+  return {
+    id: record.id,
+    role: record.role as "user" | "assistant",
+    content: record.content,
+    context: record.context ?? undefined,
+    contextKind: metadata.contextKind,
+    contextCfi: metadata.cfi,
+    contexts: metadata.contexts,
+    contextAnalysis: metadata.analysis,
+    reasoning: metadata.reasoning,
+    sources: metadata.sources,
+    quotes: metadata.quotes,
+    spoilerGuard: metadata.spoilerGuard,
+    route: metadata.route,
+    sectionIndex: metadata.sectionIndex,
+    sectionEndIndex: metadata.sectionEndIndex,
+    sectionContext: metadata.sectionContext,
+    sourceHash: metadata.sourceHash,
+    contextBudget: metadata.contextBudget,
+    aliasResolution: metadata.aliasResolution,
+    incomplete: metadata.incomplete,
+    bookId,
+    dbId: record.id,
+  };
 }
 
 // A quoted reply must not carry the passage marker: the backend routes on
@@ -513,6 +639,11 @@ function messageQuotes(message: ChatMessage): QuotedContext[] {
 }
 
 function messageContentForApi(message: ChatMessage): string {
+  // The model should know its earlier answer stops mid-way rather than read
+  // the cut as where it meant to end.
+  if (message.role === "assistant" && message.incomplete) {
+    return `${message.content}\n\n[This reply was cut off before it was finished.]`;
+  }
   const context: string[] = messageQuotes(message).map(quotedContextBlock);
   if (message.contextAnalysis) {
     context.push(
@@ -599,6 +730,106 @@ async function generateAiTitle(
   }
 }
 
+/** Applies one answer's events to its bubble: the text as it comes (one
+ *  React update a frame), and on the last event the answer as stored. */
+function createTurnHandler(
+  turn: LiveTurn,
+  isActive: () => boolean,
+  finish: () => void,
+  updateMessages: (updater: (prev: ChatMessage[]) => ChatMessage[]) => void,
+) {
+  let pendingContent = "";
+  let pendingReasoning = "";
+  let frame: number | null = null;
+  const discard = () => {
+    if (frame !== null) {
+      cancelAnimationFrame(frame);
+      frame = null;
+    }
+    pendingContent = "";
+    pendingReasoning = "";
+  };
+  const flush = () => {
+    if (frame !== null) {
+      cancelAnimationFrame(frame);
+      frame = null;
+    }
+    if (!pendingContent && !pendingReasoning) return;
+    const contentDelta = pendingContent;
+    const reasoningDelta = pendingReasoning;
+    pendingContent = "";
+    pendingReasoning = "";
+    if (!isActive()) return;
+    updateMessages((prev) => prev.map((message) => (
+      message.id === turn.assistantId
+        ? {
+            ...message,
+            content: message.content + contentDelta,
+            reasoning: `${message.reasoning ?? ""}${reasoningDelta}` || undefined,
+          }
+        : message
+    )));
+  };
+  const settle = (payload: AiStreamChunk) => {
+    const settled = payload.answer;
+    const errorCode = payload.error
+      ? getAiErrorCode(payload.error) ?? "AI_STREAM_FAILED"
+      : undefined;
+    updateMessages((prev) => prev.flatMap((message) => {
+      if (message.id !== turn.assistantId) return [message];
+      if (settled?.messageId) {
+        return [{
+          ...withAnswerMetadata(message, settled.content, settled.metadata),
+          dbId: settled.messageId,
+        }];
+      }
+      // Nothing was stored. A stored answer this one replaced or continued
+      // is as it was; one that wrote nothing shows why, or goes back to what
+      // was there (an earlier failure, or a question still to answer).
+      if (turn.original?.dbId) return [turn.original];
+      if (!settled && !errorCode) return [turn.original ?? message];
+      if (settled?.outcome === "stopped" || settled?.outcome === "discarded") {
+        return turn.original ? [turn.original] : [];
+      }
+      return [{ ...message, content: errorCode ?? "AI_STREAM_FAILED" }];
+    }));
+  };
+  const handle = (payload: AiStreamChunk) => {
+    if (!isActive()) return;
+    if (payload.seq !== undefined) {
+      // Already shown: it came before the snapshot this turn started from.
+      if (payload.seq <= turn.lastSeq) return;
+      turn.lastSeq = payload.seq;
+    }
+    if (payload.done) {
+      flush();
+      settle(payload);
+      finish();
+      return;
+    }
+    const sources = parseCitedSources(payload.sources);
+    if (sources) {
+      updateMessages((prev) => prev.map((message) => (
+        message.id === turn.assistantId ? { ...message, sources } : message
+      )));
+    }
+    pendingContent += payload.delta || "";
+    pendingReasoning += payload.reasoning_delta || "";
+    if (frame === null && (pendingContent || pendingReasoning)) {
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        if (!isActive()) {
+          pendingContent = "";
+          pendingReasoning = "";
+          return;
+        }
+        flush();
+      });
+    }
+  };
+  return { handle, discard };
+}
+
 let msgIdCounter = 0;
 function nextMsgId() {
   return `local-${Date.now()}-${++msgIdCounter}`;
@@ -608,6 +839,9 @@ function nextMsgId() {
 export type AiChatScope = "auto" | "selection" | "section" | "book";
 
 const VIEWPORT_TEXT_MAX_CHARS = 6_000;
+/** After Stop, how long to wait for the stopped answer to come back before
+ *  reading the discussion from storage instead. */
+const STOP_SETTLE_TIMEOUT_MS = 5_000;
 
 interface BookContext {
   title?: string;
@@ -653,7 +887,10 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
   const streamingRef = useRef(false);
   const activeRequestIdRef = useRef<string | null>(null);
   const activeAssistantIdRef = useRef<string | null>(null);
-  const activeReplacementRef = useRef<ChatMessage | null>(null);
+  /** The discussion the answer on screen belongs to. */
+  const activeChatIdRef = useRef<string | null>(null);
+  const activeTurnRef = useRef<LiveTurn | null>(null);
+  const stopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initializingRef = useRef(true);
   const loadingChatRef = useRef(false);
   const chatLoadGenerationRef = useRef(0);
@@ -669,8 +906,10 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     bookIdRef.current = bookId;
   }, [bookId]);
 
-  const stopActiveStream = useCallback((cancelBackend = true) => {
-    const requestId = activeRequestIdRef.current;
+  /** Stops showing the answer being written, without stopping it: the
+   *  backend goes on writing and storing it (closing is not stopping), and
+   *  the next look at that discussion picks it up again. */
+  const detachActiveStream = useCallback(() => {
     streamGenerationRef.current += 1;
     streamFrameCleanupRef.current?.();
     streamFrameCleanupRef.current = null;
@@ -680,15 +919,18 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     groundingUnlistenRef.current = null;
     aliasResolutionUnlistenRef.current?.();
     aliasResolutionUnlistenRef.current = null;
+    if (stopTimerRef.current !== null) {
+      clearTimeout(stopTimerRef.current);
+      stopTimerRef.current = null;
+    }
     activeRequestIdRef.current = null;
     activeAssistantIdRef.current = null;
+    activeChatIdRef.current = null;
+    activeTurnRef.current = null;
     streamingRef.current = false;
     if (mountedRef.current) {
       setStreaming(false);
       setGroundingStatus(null);
-    }
-    if (cancelBackend && requestId) {
-      invoke("ai_cancel", { requestId }).catch(() => {});
     }
   }, []);
 
@@ -704,9 +946,9 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      stopActiveStream();
+      detachActiveStream();
     };
-  }, [stopActiveStream]);
+  }, [detachActiveStream]);
 
   // Reset initialization when bookId changes
   useEffect(() => {
@@ -716,8 +958,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     setLoadingChat(false);
     titleGenerationRef.current += 1;
     if (bookId && initializedBookRef.current && initializedBookRef.current !== bookId) {
-      stopActiveStream();
-      activeReplacementRef.current = null;
+      detachActiveStream();
       initializedBookRef.current = null;
       chatIdRef.current = null;
       setChatId(null);
@@ -726,7 +967,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
       setInitializingSynced(true);
       setTitling(false);
     }
-  }, [bookId, stopActiveStream]);
+  }, [bookId, detachActiveStream]);
 
   const refreshBookAiState = useCallback(async () => {
     if (!bookId) {
@@ -812,26 +1053,122 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     }
   }, []);
 
+  /** Picks up an answer the backend is still writing in `chatId` (the panel
+   *  was closed, or this is another view of the discussion): shows what it
+   *  has written and follows the rest. `first` is the look that found it,
+   *  taken before the transcript was shown, so sending stays blocked. */
+  const attachLiveAnswer = useCallback(async (chatId: string, first: AnswerSnapshot) => {
+    if (!mountedRef.current || chatIdRef.current !== chatId) return;
+    if (streamingRef.current || activeRequestIdRef.current) return;
+    const requestId = first.requestId;
+    const generation = streamGenerationRef.current + 1;
+    streamGenerationRef.current = generation;
+    activeRequestIdRef.current = requestId;
+    activeChatIdRef.current = chatId;
+    streamingRef.current = true;
+    setStreaming(true);
+    const isActive = () => (
+      mountedRef.current
+      && activeRequestIdRef.current === requestId
+      && streamGenerationRef.current === generation
+    );
+    const original = first.kind === "new"
+      ? undefined
+      : messagesRef.current.find((message) => message.dbId === first.messageId);
+    const assistantId = original?.id ?? nextMsgId();
+    activeAssistantIdRef.current = assistantId;
+    const turn: LiveTurn = { requestId, chatId, assistantId, original, lastSeq: 0 };
+    activeTurnRef.current = turn;
+    let unlisten: UnlistenFn | null = null;
+    const finish = () => {
+      if (!isActive()) return;
+      unlisten?.();
+      if (unlistenRef.current === unlisten) unlistenRef.current = null;
+      detachActiveStream();
+    };
+    const handler = createTurnHandler(turn, isActive, finish, updateMessages);
+    streamFrameCleanupRef.current = handler.discard;
+    let ready = false;
+    const early: AiStreamChunk[] = [];
+    try {
+      unlisten = await listen<AiStreamChunk>(`ai-stream-chunk-${requestId}`, (event) => {
+        if (ready) handler.handle(event.payload);
+        else early.push(event.payload);
+      });
+    } catch {
+      if (isActive()) detachActiveStream();
+      return;
+    }
+    if (!isActive()) {
+      unlisten();
+      return;
+    }
+    unlistenRef.current = unlisten;
+    // Looked at again now that no event can be missed: the events that
+    // matter are the ones after this.
+    const current = await invoke<AnswerSnapshot | null>("ai_chat_answer_snapshot", { chatId })
+      .catch(() => null);
+    if (!isActive()) return;
+    if (!current?.writing || current.requestId !== requestId) {
+      // It settled in between, so storage already has it.
+      detachActiveStream();
+      try {
+        const records = await invoke<ChatMsgRecord[]>("list_chat_messages", { chatId });
+        if (mountedRef.current && chatIdRef.current === chatId && !streamingRef.current) {
+          updateMessages(records.map((record) => messageFromRecord(record, bookIdRef.current ?? undefined)));
+        }
+      } catch {
+        // The transcript on screen stays.
+      }
+      return;
+    }
+    updateMessages((prev) => {
+      const base: ChatMessage = original ?? {
+        id: assistantId,
+        role: "assistant",
+        content: "",
+        bookId: bookIdRef.current ?? undefined,
+      };
+      const bubble: ChatMessage = {
+        ...withAnswerMetadata(base, current.content, current.metadata),
+        reasoning: current.reasoning || undefined,
+        dbId: original?.dbId,
+      };
+      return original
+        ? prev.map((message) => (message.id === assistantId ? bubble : message))
+        : [...prev, bubble];
+    });
+    turn.lastSeq = current.seq;
+    ready = true;
+    for (const payload of early) handler.handle(payload);
+  }, [detachActiveStream]);
+
   const loadChat = useCallback(async (id: string) => {
     const generation = ++chatLoadGenerationRef.current;
     loadingChatRef.current = true;
     setLoadingChat(true);
-    // A cancelled replacement must not leave the old chat showing half an answer
-    // if loading the next chat fails.
-    const replacement = activeReplacementRef.current;
-    activeReplacementRef.current = null;
-    if (replacement) {
+    // Stop showing the answer being written. It is not stopped: if it
+    // belongs to the discussion being opened, it is picked up again below.
+    // An answer it was replacing goes back on screen meanwhile, as it is
+    // stored, in case the next transcript fails to load.
+    const following = activeTurnRef.current;
+    if (following?.original) {
+      const original = following.original;
       updateMessages((previous) => previous.map((message) => (
-        message.id === replacement.id ? replacement : message
+        message.id === following.assistantId ? original : message
       )));
     }
-    // Stop any active stream
-    if (streamingRef.current || activeRequestIdRef.current) stopActiveStream();
+    if (streamingRef.current || activeRequestIdRef.current) detachActiveStream();
     titleGenerationRef.current += 1;
     setTitling(false);
     const targetBookId = bookIdRef.current;
 
     try {
+      // The answer being written is looked at before the transcript is
+      // read: an answer is stored before it stops being live, so one that
+      // ends between the two reads is in the transcript, never in neither.
+      const live = await invoke<AnswerSnapshot | null>("ai_chat_answer_snapshot", { chatId: id })
+        .catch(() => null);
       const msgs = await invoke<ChatMsgRecord[]>("list_chat_messages", { chatId: id });
 
       // Stale check: if user switched to another chat while we were loading, bail
@@ -841,37 +1178,24 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         || bookIdRef.current !== targetBookId
       ) return;
 
-      const mapped: ChatMessage[] = msgs.map((m) => {
-        const metadata = parseMessageMetadata(m.metadata);
-        return {
-          id: m.id,
-          role: m.role as "user" | "assistant",
-          content: m.content,
-          context: m.context ?? undefined,
-          contextKind: metadata.contextKind,
-          contextCfi: metadata.cfi,
-          contexts: metadata.contexts,
-          contextAnalysis: metadata.analysis,
-          reasoning: metadata.reasoning,
-          sources: metadata.sources,
-          quotes: metadata.quotes,
-          spoilerGuard: metadata.spoilerGuard,
-          route: metadata.route,
-          sectionIndex: metadata.sectionIndex,
-          sectionEndIndex: metadata.sectionEndIndex,
-          sectionContext: metadata.sectionContext,
-          sourceHash: metadata.sourceHash,
-          contextBudget: metadata.contextBudget,
-          aliasResolution: metadata.aliasResolution,
-          bookId: bookIdRef.current ?? undefined,
-          dbId: m.id,
-        };
-      });
+      const mapped = msgs.map((m) => messageFromRecord(m, bookIdRef.current ?? undefined));
       // Publish the identity and its transcript together. Until then the
       // previous chat remains selected, with sending blocked by loadingChat.
+      // The app quit before the last question's answer wrote anything: an
+      // empty answer says so, and its 接着写 asks the question again.
+      const unanswered: ChatMessage[] = live && !live.writing && mapped[mapped.length - 1]?.role === "user"
+        ? [{
+            id: nextMsgId(),
+            role: "assistant",
+            content: "",
+            bookId: bookIdRef.current ?? undefined,
+            incomplete: "interrupted",
+          }]
+        : [];
       setChatId(id);
       chatIdRef.current = id;
-      updateMessages(mapped);
+      updateMessages([...mapped, ...unanswered]);
+      if (live?.writing) void attachLiveAnswer(id, live);
     } catch (err) {
       console.error("Failed to load chat messages:", err);
     } finally {
@@ -880,7 +1204,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         setLoadingChat(false);
       }
     }
-  }, [stopActiveStream]);
+  }, [attachLiveAnswer, detachActiveStream]);
 
   const createChat = useCallback(async (bid: string) => {
     const generation = chatLoadGenerationRef.current;
@@ -960,6 +1284,8 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
       options?: {
         spoilerOverride?: boolean;
         replaceAssistantId?: string;
+        /** 接着写: carry this cut-off answer on from where it stops, in place. */
+        continueAssistantId?: string;
         scope?: AiChatScope;
         contextKind?: ContextKind;
         /** Every quote attached to this turn, first one first. */
@@ -981,7 +1307,8 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     ) => {
       // Refuse while the session chat is still loading — otherwise the lazy
       // chat-creation path below would spawn a *new* chat and miss the
-      // existing one. Belt-and-suspenders alongside the UI gate.
+      // existing one. Belt-and-suspenders alongside the UI gate. One answer
+      // at a time: the backend refuses a second in the same discussion.
       if (initializingRef.current || loadingChatRef.current || streamingRef.current) return;
 
       setGroundingStatus(null);
@@ -1008,30 +1335,33 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         const chat = await createChat(currentBookId);
         if (!isRequestActive()) return;
         if (!chat) {
-          stopActiveStream(false);
+          detachActiveStream();
           return;
         }
         currentChatId = chat.id;
       }
       if (!currentChatId) {
-        stopActiveStream(false);
+        detachActiveStream();
         return;
       }
+      activeChatIdRef.current = currentChatId;
 
-      const replacingAssistant = options?.replaceAssistantId
-        ? messagesRef.current.find((message) => message.id === options.replaceAssistantId && message.role === "assistant")
+      // The answer this request rewrites (ask again) or carries on (接着写).
+      const continuing = Boolean(options?.continueAssistantId);
+      const targetId = options?.continueAssistantId ?? options?.replaceAssistantId;
+      const targetAssistant = targetId
+        ? messagesRef.current.find((message) => message.id === targetId && message.role === "assistant")
         : undefined;
-      const replacementIndex = replacingAssistant
-        ? messagesRef.current.findIndex((message) => message.id === replacingAssistant.id)
+      const targetIndex = targetAssistant
+        ? messagesRef.current.findIndex((message) => message.id === targetAssistant.id)
         : -1;
-      const previousUser = replacementIndex > 0 && messagesRef.current[replacementIndex - 1]?.role === "user"
-        ? messagesRef.current[replacementIndex - 1]
+      const previousUser = targetIndex > 0 && messagesRef.current[targetIndex - 1]?.role === "user"
+        ? messagesRef.current[targetIndex - 1]
         : undefined;
-      if (options?.replaceAssistantId && (!replacingAssistant || !previousUser)) {
-        stopActiveStream(false);
+      if (targetId && (!targetAssistant || !previousUser || (continuing && !targetAssistant.dbId))) {
+        detachActiveStream();
         return;
       }
-      activeReplacementRef.current = replacingAssistant ?? null;
 
       // New chat: generate the title from the user's message, concurrently with
       // the response stream (not after it), showing a loading state until it
@@ -1075,27 +1405,30 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         bookId: bookId ?? undefined,
       };
 
-      const assistantId = replacingAssistant?.id ?? nextMsgId();
-      const assistantMessage: ChatMessage = {
-        id: assistantId,
-        role: "assistant",
-        content: "",
-        dbId: replacingAssistant?.dbId,
-        bookId: bookId ?? undefined,
-      };
+      const assistantId = targetAssistant?.id ?? nextMsgId();
+      const assistantMessage: ChatMessage = continuing && targetAssistant
+        // The cut-off text stays on screen; what follows is added to it.
+        ? { ...targetAssistant, incomplete: undefined }
+        : {
+            id: assistantId,
+            role: "assistant",
+            content: "",
+            dbId: targetAssistant?.dbId,
+            bookId: bookId ?? undefined,
+          };
       activeAssistantIdRef.current = assistantId;
 
-      const apiHistory = replacingAssistant
-        ? messagesRef.current.slice(0, replacementIndex).map((message) => (
-            message.id === previousUser?.id ? { ...message, content } : message
+      const apiHistory = targetAssistant
+        ? messagesRef.current.slice(0, targetIndex).map((message) => (
+            message.id === previousUser?.id && !continuing ? { ...message, content } : message
           ))
         : [...messagesRef.current, userMessage];
-      updateMessages((prev) => replacingAssistant
+      updateMessages((prev) => targetAssistant
         ? prev.map((message) => message.id === assistantId ? assistantMessage : message)
         : [...prev, userMessage, assistantMessage]);
 
       // Persist user message
-      if (!replacingAssistant) {
+      if (!targetAssistant) {
         try {
           const meta = serializeMessageMetadata({
             cfi: contextCfi,
@@ -1122,93 +1455,29 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
       }
       if (!isRequestActive()) return;
 
-      // Accumulate full assistant content for persistence
-      let fullContent = "";
-      let fullReasoning = "";
-      let citedSources: CitedSource[] = [];
-      let quotedSources: QuotedSource[] = [];
-      let spoilerGuard: SpoilerGuardMetadata | undefined;
-      let route: AiChatRoute | undefined;
-      let sectionIndex: number | undefined;
-      let sectionEndIndex: number | undefined;
-      let sectionContext: SectionContextMetadata | undefined;
-      let sourceHash: string | undefined;
-      let contextBudget: ContextBudgetMetadata | undefined;
-      let aliasResolution: AliasResolutionMetadata | undefined;
-      let chatResultPromise: Promise<AiChatResult> | null = null;
-      let pendingContent = "";
-      let pendingReasoning = "";
-      let updateFrame: number | null = null;
+      if (!isRequestActive()) return;
 
-      const flushStreamUpdate = () => {
-        if (updateFrame !== null) {
-          cancelAnimationFrame(updateFrame);
-          updateFrame = null;
-        }
-        if (!pendingContent && !pendingReasoning) return;
-        const contentDelta = pendingContent;
-        const reasoningDelta = pendingReasoning;
-        pendingContent = "";
-        pendingReasoning = "";
-        if (!isRequestActive()) return;
-        updateMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId
-              ? {
-                  ...m,
-                  content: m.content + contentDelta,
-                  reasoning: `${m.reasoning ?? ""}${reasoningDelta}` || undefined,
-                }
-              : m,
-          ),
-        );
+      // The backend writes and stores the answer (`commands/ai/answer.rs`);
+      // this follows it on screen until its last event.
+      const turn: LiveTurn = {
+        requestId,
+        chatId: currentChatId,
+        assistantId,
+        original: targetAssistant,
+        lastSeq: 0,
       };
-
-      const scheduleStreamUpdate = () => {
-        if (updateFrame !== null) return;
-        updateFrame = requestAnimationFrame(() => {
-          updateFrame = null;
-          if (!isRequestActive()) {
-            pendingContent = "";
-            pendingReasoning = "";
-            return;
-          }
-          flushStreamUpdate();
-        });
-      };
-
-      const discardStreamUpdate = () => {
-        if (updateFrame !== null) {
-          cancelAnimationFrame(updateFrame);
-          updateFrame = null;
-        }
-        pendingContent = "";
-        pendingReasoning = "";
-      };
-      streamFrameCleanupRef.current = discardStreamUpdate;
-
+      activeTurnRef.current = turn;
       let streamUnlisten: UnlistenFn | null = null;
       const finishRequest = () => {
         if (!isRequestActive()) return false;
-        if (streamFrameCleanupRef.current === discardStreamUpdate) {
-          streamFrameCleanupRef.current = null;
-        }
         if (unlistenRef.current === streamUnlisten) unlistenRef.current = null;
-        groundingUnlistenRef.current?.();
-        groundingUnlistenRef.current = null;
-        aliasResolutionUnlistenRef.current?.();
-        aliasResolutionUnlistenRef.current = null;
         streamUnlisten?.();
         streamUnlisten = null;
-        activeRequestIdRef.current = null;
-        if (activeAssistantIdRef.current === assistantId) activeAssistantIdRef.current = null;
-        streamingRef.current = false;
-        if (mountedRef.current) {
-          setStreaming(false);
-          setGroundingStatus(null);
-        }
+        detachActiveStream();
         return true;
       };
+      const handler = createTurnHandler(turn, isRequestActive, () => { finishRequest(); }, updateMessages);
+      streamFrameCleanupRef.current = handler.discard;
 
       try {
         const registeredGroundingUnlisten = await listen<GroundingStatusEvent>(
@@ -1227,9 +1496,9 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
       }
 
       // Unlike grounding status, this must survive on the message afterward
-      // (state 6/7's disclosure has to reappear when the chat is reopened),
-      // so it's written into the assistant message here, and folded into
-      // this turn's persisted metadata below once the stream settles.
+      // (state 6/7's disclosure has to reappear when the chat is reopened).
+      // It is shown here as it arrives; the backend keeps it in the stored
+      // answer's metadata.
       try {
         const registeredAliasResolutionUnlisten = await listen<{
           confidence: AliasConfidence;
@@ -1246,7 +1515,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
             // is replaced rather than merged: the later event already carries
             // the merged result, and pass two can only add, so the newer
             // payload is always the complete one.
-            aliasResolution = {
+            const aliasResolution: AliasResolutionMetadata = {
               confidence: event.payload.confidence,
               matched: event.payload.matched,
               defaultCanonical: event.payload.defaultCanonical,
@@ -1268,124 +1537,12 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
       try {
         const registeredUnlisten = await listen<AiStreamChunk>(
           `ai-stream-chunk-${requestId}`,
-          async (event) => {
-            if (!isRequestActive()) return;
-            const streamedSources = parseCitedSources(event.payload.sources);
-            if (streamedSources) {
-              citedSources = streamedSources;
-              updateMessages((previous) => previous.map((message) => (
-                message.id === assistantId
-                  ? { ...message, sources: citedSources }
-                  : message
-              )));
-            }
-            if (event.payload.done) {
-              flushStreamUpdate();
-
-              if (event.payload.error) {
-                const errorCode = getAiErrorCode(event.payload.error) ?? "AI_STREAM_FAILED";
-                updateMessages((prev) =>
-                  prev.map((m) =>
-                    m.id === assistantId
-                      ? replacingAssistant ?? { ...m, content: fullContent || errorCode }
-                      : m
-                  )
-                );
-                activeReplacementRef.current = null;
-                finishRequest();
-                return;
-              }
-
-              try {
-                const result = await chatResultPromise;
-                if (!result) throw new Error("AI_CHAT_RESULT_MISSING");
-                if (!isRequestActive()) return;
-                if (citedSources.length === 0) citedSources = result.sources;
-                quotedSources = result.quotes;
-                spoilerGuard = result.spoilerGuard;
-                route = result.route;
-                sectionIndex = result.sectionIndex;
-                sectionEndIndex = result.sectionEndIndex;
-                sectionContext = result.sectionContext;
-                sourceHash = result.sourceHash;
-        contextBudget = result.contextBudget;
-                updateMessages((previous) => previous.map((message) => (
-                  message.id === assistantId
-                    ? { ...message, sources: citedSources, quotes: quotedSources, spoilerGuard, route, sectionIndex, sectionEndIndex, sectionContext, sourceHash, contextBudget }
-                    : message
-                )));
-              } catch (err) {
-                if (!isRequestActive()) return;
-                const errorContent = getAiErrorCode(err) ?? "AI_STREAM_FAILED";
-                updateMessages((previous) => previous.map((message) => (
-                  message.id === assistantId
-                    ? replacingAssistant ?? { ...message, content: errorContent }
-                    : message
-                )));
-                activeReplacementRef.current = null;
-                finishRequest();
-                return;
-              }
-
-              finishRequest();
-              activeReplacementRef.current = null;
-
-              // Only a provider-confirmed completed stream may become history.
-              if (fullContent) {
-                try {
-                  const metadata = serializeMessageMetadata({
-                    reasoning: fullReasoning,
-                    sources: citedSources,
-                    quotes: quotedSources,
-                    spoilerGuard,
-                    route,
-                    sectionIndex,
-                    sectionEndIndex,
-                    sectionContext,
-                    sourceHash,
-                    contextBudget,
-                    aliasResolution,
-                  });
-                  if (replacingAssistant?.dbId) {
-                    await invoke("replace_chat_message", {
-                      messageId: replacingAssistant.dbId,
-                      content: fullContent,
-                      metadata,
-                    });
-                  } else {
-                    const saved = await invoke<ChatMsgRecord>("save_chat_message", {
-                      chatId: currentChatId,
-                      role: "assistant",
-                      content: fullContent,
-                      context: null,
-                      metadata,
-                    });
-                    assistantMessage.dbId = saved.id;
-                    updateMessages((previous) => previous.map((message) => (
-                      message.id === assistantId ? { ...message, dbId: saved.id } : message
-                    )));
-                  }
-                } catch (err) {
-                  console.error("Failed to save assistant message:", err);
-                }
-              }
-
-              return;
-            }
-
-            const contentDelta = event.payload.delta || "";
-            const reasoningDelta = event.payload.reasoning_delta || "";
-            fullContent += contentDelta;
-            fullReasoning += reasoningDelta;
-            pendingContent += contentDelta;
-            pendingReasoning += reasoningDelta;
-            scheduleStreamUpdate();
-          },
+          (event) => handler.handle(event.payload),
         );
         streamUnlisten = registeredUnlisten;
         if (!isRequestActive()) {
           registeredUnlisten();
-          discardStreamUpdate();
+          handler.discard();
           return;
         }
         unlistenRef.current = registeredUnlisten;
@@ -1394,10 +1551,9 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         const errorContent = getAiErrorCode(err) ?? "AI_STREAM_FAILED";
         updateMessages((prev) => prev.map((message) => (
           message.id === assistantId
-            ? replacingAssistant ?? { ...message, content: errorContent }
+            ? targetAssistant ?? { ...message, content: errorContent }
             : message
         )));
-        activeReplacementRef.current = null;
         finishRequest();
         return;
       }
@@ -1420,8 +1576,8 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
       // replacement retry, keep the answer being replaced as the source of
       // continuity; otherwise never skip a metadata-less answer and inherit
       // an older section accidentally.
-      const previousAssistant = replacingAssistant !== undefined
-        ? replacingAssistant
+      const previousAssistant = targetAssistant !== undefined
+        ? targetAssistant
         : previousAssistantBeforeLatestUser(apiHistory);
 
       // Captured at send time so it reflects what the user is looking at
@@ -1431,7 +1587,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
 
       try {
         if (!isRequestActive()) return;
-        chatResultPromise = invoke<unknown>("ai_chat", {
+        const result = parseAiChatResult(await invoke<unknown>("ai_chat", {
           messages: apiMessages,
           bookId: bookId ?? null,
           bookTitle: bookContext?.title ?? null,
@@ -1451,39 +1607,46 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
           focusWord: options?.focusWord ?? null,
           scopeOverride,
           viewportText,
-        }).then(parseAiChatResult);
-        const result = await chatResultPromise;
-        citedSources = result.sources;
-        quotedSources = result.quotes;
-        spoilerGuard = result.spoilerGuard;
-        route = result.route;
-        sectionIndex = result.sectionIndex;
-        sectionEndIndex = result.sectionEndIndex;
-        sectionContext = result.sectionContext;
-        sourceHash = result.sourceHash;
-        if (isRequestActive()) {
+          chatId: currentChatId,
+          replaceMessageId: continuing ? null : targetAssistant?.dbId ?? null,
+          continueMessageId: continuing ? targetAssistant?.dbId ?? null : null,
+        }));
+        // What the route decided shows while the answer is written. A
+        // continuation keeps the metadata its message already has; either
+        // way the stored answer replaces this when it settles.
+        if (isRequestActive() && !continuing) {
           updateMessages((previous) => previous.map((message) => (
             message.id === assistantId
-              ? { ...message, sources: citedSources, quotes: quotedSources, spoilerGuard, route, sectionIndex, sectionEndIndex, sectionContext, sourceHash }
+              ? {
+                  ...message,
+                  sources: message.sources?.length ? message.sources : result.sources,
+                  quotes: result.quotes,
+                  spoilerGuard: result.spoilerGuard,
+                  route: result.route,
+                  sectionIndex: result.sectionIndex,
+                  sectionEndIndex: result.sectionEndIndex,
+                  sectionContext: result.sectionContext,
+                  sourceHash: result.sourceHash,
+                  contextBudget: result.contextBudget,
+                }
               : message
           )));
         }
       } catch (err) {
         if (!isRequestActive()) return;
-        flushStreamUpdate();
+        handler.discard();
         const errorContent = getAiErrorCode(err) ?? "AI_STREAM_FAILED";
         updateMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId
-              ? replacingAssistant ?? { ...m, content: errorContent }
+              ? targetAssistant ?? { ...m, content: errorContent }
               : m
           )
         );
-        activeReplacementRef.current = null;
         finishRequest();
       }
     },
-    [bookId, bookContext?.title, bookContext?.author, bookContext?.chapter, bookContext?.sectionIndex, bookContext?.scopeStartIndex, bookContext?.scopeEndIndex, bookContext?.scopeAmbiguous, getViewportText, createChat, prepareBookOverview, refreshChats, settings.ai_summaries_auto, stopActiveStream]
+    [bookId, bookContext?.title, bookContext?.author, bookContext?.chapter, bookContext?.sectionIndex, bookContext?.scopeStartIndex, bookContext?.scopeEndIndex, bookContext?.scopeAmbiguous, getViewportText, createChat, prepareBookOverview, refreshChats, settings.ai_summaries_auto, detachActiveStream]
   );
 
   const retryWithWholeBook = useCallback((assistantId: string) => {
@@ -1567,31 +1730,62 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     await saveSetting(spoilerSettingKey, enabled ? "on" : "off");
   }, [saveSetting, spoilerSettingKey]);
 
+  /**
+   * 接着写: carries a cut-off answer on from where it stops, in place. Marked
+   * as a retry, like 再试一次: the reader asking is a better signal than a
+   * cooldown Lantern recorded itself.
+   */
+  const continueAnswer = useCallback((assistantId: string) => {
+    const assistantIndex = messagesRef.current.findIndex((message) => message.id === assistantId);
+    const assistant = assistantIndex >= 0 ? messagesRef.current[assistantIndex] : undefined;
+    const userMessage = assistantIndex > 0 ? messagesRef.current[assistantIndex - 1] : undefined;
+    if (!assistant || !userMessage || userMessage.role !== "user") return;
+    // Nothing was written before the app quit, so there is nothing to carry
+    // on: the question is asked again.
+    if (!assistant.dbId) {
+      retryFailed(assistantId);
+      return;
+    }
+    void send(
+      userMessage.content,
+      userMessage.context,
+      userMessage.contextCfi,
+      userMessage.contextAnalysis,
+      {
+        continueAssistantId: assistantId,
+        contextKind: userMessage.contextKind,
+        contexts: userMessage.contexts,
+        retry: true,
+      },
+    );
+  }, [retryFailed, send]);
+
+  /**
+   * Stop. The answer keeps what it has written (marked as stopped); a
+   * re-answer that is stopped leaves the earlier answer. The backend sends
+   * the result back as the stream's last event, which ends it here.
+   */
   const cancel = useCallback(() => {
-    if (!activeRequestIdRef.current && !streamingRef.current) return;
-    const assistantId = activeAssistantIdRef.current;
-    const replacement = activeReplacementRef.current;
-    activeReplacementRef.current = null;
-    stopActiveStream();
-    if (!assistantId || !mountedRef.current) return;
-    updateMessages((current) => (
-      replacement
-        ? current.map((message) => message.id === assistantId ? replacement : message)
-        : current.filter((message) => (
-            message.id !== assistantId
-            || Boolean(message.content.trim())
-            || Boolean(message.reasoning?.trim())
-          ))
-    ));
-  }, [stopActiveStream]);
+    const requestId = activeRequestIdRef.current;
+    if (!requestId || !streamingRef.current || stopTimerRef.current !== null) return;
+    invoke("ai_chat_stop", { requestId }).catch(() => {});
+    const chatId = activeChatIdRef.current;
+    stopTimerRef.current = setTimeout(() => {
+      stopTimerRef.current = null;
+      if (activeRequestIdRef.current !== requestId) return;
+      // The last event never came: show what storage holds.
+      detachActiveStream();
+      if (chatId && chatIdRef.current === chatId) void loadChat(chatId);
+    }, STOP_SETTLE_TIMEOUT_MS);
+  }, [detachActiveStream, loadChat]);
 
   const deleteChat = useCallback(async (id: string): Promise<boolean> => {
     const currentBookId = bookId;
     if (!currentBookId) return false;
 
-    // Cancel active stream if deleting the streaming chat
+    // The backend ends an answer still being written there, keeping nothing.
     if (id === chatIdRef.current && streamingRef.current) {
-      stopActiveStream();
+      detachActiveStream();
     }
 
     // Call sites fire-and-forget this. Contain a backend failure here so it
@@ -1619,7 +1813,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
       }
     }
     return true;
-  }, [bookId, refreshChats, loadChat, stopActiveStream]);
+  }, [bookId, refreshChats, loadChat, detachActiveStream]);
 
   const renameChat = useCallback(async (id: string, title: string) => {
     await invoke("rename_chat", { chatId: id, title });
@@ -1628,8 +1822,8 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
 
   const reset = useCallback(async () => {
     if (!bookId) return;
-    // Stop any active stream
-    if (streamingRef.current || activeRequestIdRef.current) stopActiveStream();
+    // Stop showing an answer being written; it goes on in its own discussion.
+    if (streamingRef.current || activeRequestIdRef.current) detachActiveStream();
     // A reset wins over an older initialize still reading the previous chat.
     // Otherwise that request can land a moment later and put the history back
     // underneath a fresh selection.
@@ -1646,7 +1840,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     setChatId(null);
     chatIdRef.current = null;
     updateMessages([]);
-  }, [bookId, stopActiveStream]);
+  }, [bookId, detachActiveStream]);
 
   return {
     messages,
@@ -1667,6 +1861,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     send,
     retryWithWholeBook,
     retryFailed,
+    continueAnswer,
     swapAlias,
     reset,
     initialize,
