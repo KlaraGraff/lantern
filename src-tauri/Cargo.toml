@@ -203,6 +203,13 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Threading",
 ] }
 
+# Windows (and Linux) open a double-clicked book by starting a new process
+# with its path; this hands that launch to the Lantern already running instead
+# of letting a second one open the same library (platform/open_files.rs). macOS
+# sends the running app an event instead, so it does without.
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = "=2.5.5"
+
 [dev-dependencies]
 lopdf = "0.42.0"
 tauri = { version = "=2.12.0", features = ["test"] }
