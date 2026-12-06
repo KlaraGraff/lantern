@@ -2388,6 +2388,7 @@
   "learningCard.modelSaidNothing": "The model returned nothing for this card. Try again, or switch to another model under $t(settingsPath.services.models).",
   "learningCard.modelOffFormat": "The model did not answer in the card format. Try again, or switch to another model under $t(settingsPath.services.models).",
   "learningCard.partialAnswer": "This card was left unfinished. Everything above is the part that was written.",
+  "learningCard.sectionsMissing": "Some sections didn't come through and aren't shown.",
   "learningCard.allModulesDisabled": "This card has no sections to show. Turn one on, or restore the defaults, in settings.",
   "learningCard.cachedRefresh": "Cached result · Look up again",
   "learningCard.receipt.label": "What the AI was sent",

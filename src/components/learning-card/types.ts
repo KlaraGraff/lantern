@@ -137,8 +137,9 @@ export interface LearningCardResult {
   sourceText: string;
   modules: Partial<Record<LearningModuleId, LearningModuleContent>>;
   /**
-   * `false` when JSON needed repair or a module did not match the card schema.
-   * Recovered cards remain readable but must not be reused from the cache.
+   * `false` when the reader lost something: the answer stopped before the card
+   * was done, or a module was written but cannot be shown. What arrived is
+   * still shown, but the card must not be reused from the cache.
    */
   complete?: boolean;
 }

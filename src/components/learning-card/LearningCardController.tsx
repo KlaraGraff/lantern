@@ -31,7 +31,7 @@ import type {
   WordMemoryHint,
 } from "./types";
 import LearningCardView from "./LearningCardView";
-import { LearningCardStreamParser } from "./streaming";
+import { LearningCardStreamParser, settleCard } from "./streaming";
 import { getFocusableElements, trapTabKey } from "../focus-trap";
 
 interface LearningCardResponse extends LearningCardResult {
@@ -215,10 +215,11 @@ export default function LearningCardController({
     );
     const parser = new LearningCardStreamParser(allowedModuleIds);
     let active = true;
-    // How many modules finished streaming before anything went wrong. A card
-    // that failed after showing eight modules is not a blank card, and clearing
-    // the eight to print one error is the reader losing work that arrived.
-    let streamed = 0;
+    // The modules that finished streaming. A card that failed after showing
+    // eight modules is not a blank card, and clearing the eight to print one
+    // error is the reader losing work that arrived; nor may the finished card
+    // take back a module the reader already watched arrive.
+    const shown: LearningCardResult["modules"] = {};
     let unlisten: UnlistenFn | undefined;
     // Reasoning arrives token by token. Coalescing a frame's worth of it into
     // one update keeps a model that thinks for a minute from re-rendering the
@@ -284,7 +285,7 @@ export default function LearningCardController({
             setThinking(false);
             const streamedModules = parser.push(event.payload.delta);
             if (Object.keys(streamedModules).length === 0) return;
-            streamed += Object.keys(streamedModules).length;
+            Object.assign(shown, streamedModules);
             setResult((current) => ({
               ...current,
               modules: { ...current.modules, ...streamedModules },
@@ -311,21 +312,22 @@ export default function LearningCardController({
           retry: retry > 0,
         });
         if (!active) return;
-        setResult(response);
+        const finished = settleCard(response, shown);
+        setResult(finished);
         setModel(response.provenance?.model || null);
         setLoading(false);
         setThinking(false);
         if (interaction.kind === "word") onLookupSuccess?.(interaction);
-        // Recovered content is worth showing, but its schema was damaged and
-        // it must not become the cached answer for the next lookup.
+        // Part of the card never reached the reader. What did is worth
+        // showing, but it must not become the cached answer for the next lookup.
         if (response.complete === false) {
-          setError(t("learningCard.modelOffFormat"));
+          setError(t("learningCard.sectionsMissing"));
           setPartial(true);
           return;
         }
         // Same reason as the read above: a lookup record belongs to a book.
         if (!bookId) return;
-        const projected = projection(response);
+        const projected = projection(finished);
         invoke("save_lookup_record", {
           bookId,
           lookupText: interaction.text,
@@ -334,7 +336,7 @@ export default function LearningCardController({
           cfi: interaction.location || null,
           definition: projected.definition,
           contextExplanation: projected.contextExplanation,
-          resultJson: learningCardCacheEnvelope(response, cacheSignature),
+          resultJson: learningCardCacheEnvelope(finished, cacheSignature),
           providerProfileId: response.provenance?.profileId || null,
           model: response.provenance?.model || null,
         }).then(() => {
@@ -349,7 +351,7 @@ export default function LearningCardController({
         // Nothing is written to the lookup cache on this path — `save_lookup_record`
         // only ever runs on the success branch above — so a salvaged card is
         // shown once and never reused as if it were whole.
-        setPartial(streamed > 0);
+        setPartial(Object.keys(shown).length > 0);
         setLoading(false);
         setThinking(false);
       } finally {

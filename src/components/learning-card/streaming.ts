@@ -1,4 +1,5 @@
 import type {
+  LearningCardResult,
   LearningContentItem,
   LearningExample,
   LearningModuleContent,
@@ -41,8 +42,9 @@ function parseItem(value: unknown): LearningContentItem | null {
   };
 }
 
-// Match the backend's salvage rules so one malformed module cannot block the
-// valid modules after it in either the reader or the settings preview.
+// The same reading as `module_from_value` in learning_card.rs, field for field:
+// the finished card replaces the streamed one, and the two must agree on what
+// a module says.
 function parseModuleContent(value: unknown): LearningModuleContent | null {
   if (typeof value === "string") return text(value) ? { summary: text(value)! } : null;
   if (Array.isArray(value)) return { details: textList(value) };
@@ -63,9 +65,9 @@ function parseModuleContent(value: unknown): LearningModuleContent | null {
 }
 
 /**
- * Extracts readable modules from the streamed card JSON. The
- * backend's fully parsed response remains authoritative; this parser exists
- * solely to reveal validated modules while that response is still arriving.
+ * Extracts readable modules from the streamed card JSON while the answer is
+ * still arriving. The backend reads the finished answer by the same rules
+ * (`scan_card_modules`), so the card it returns holds every module this showed.
  */
 export class LearningCardStreamParser {
   private buffer = "";
@@ -160,21 +162,36 @@ export class LearningCardStreamParser {
     }
   }
 
+  // A string ends at its closing quote and an object or array at its closing
+  // bracket, so a value is whole without the comma after it: a model that
+  // forgets that comma loses nothing. A bare number or word ends at the first
+  // delimiter or space. `scan_card_modules` in learning_card.rs reads the same.
   private scanValue(completed: Partial<Record<LearningModuleId, LearningModuleContent>>) {
+    const opening = this.buffer[this.valueStart];
+    if (opening !== '"' && opening !== "{" && opening !== "[") {
+      while (this.cursor < this.buffer.length) {
+        const char = this.buffer[this.cursor];
+        if (char === "," || char === "}" || char === "]" || /\s/.test(char)) {
+          this.finishValue(this.buffer.slice(this.valueStart, this.cursor), completed);
+          return;
+        }
+        this.cursor += 1;
+      }
+      return;
+    }
     while (this.cursor < this.buffer.length) {
       const char = this.buffer[this.cursor];
-      // A delimiter at depth zero belongs to the enclosing modules object.
-      // Waiting for it also handles primitive values split across chunks.
-      if (!this.inString && this.depth === 0 && (char === "," || char === "}")) {
-        const raw = this.buffer.slice(this.valueStart, this.cursor);
-        this.finishValue(raw, completed);
-        return;
-      }
       this.cursor += 1;
       if (this.inString) {
         if (this.escaped) this.escaped = false;
         else if (char === "\\") this.escaped = true;
-        else if (char === '"') this.inString = false;
+        else if (char === '"') {
+          this.inString = false;
+          if (this.depth === 0) {
+            this.finishValue(this.buffer.slice(this.valueStart, this.cursor), completed);
+            return;
+          }
+        }
         continue;
       }
       if (char === '"') this.inString = true;
@@ -251,4 +268,19 @@ export class LearningCardStreamParser {
       this.cursor += 1;
     }
   }
+}
+
+/**
+ * The finished card, which never shows less than the stream already showed.
+ *
+ * Both sides read the answer by the same rules, so the finished modules are
+ * the streamed ones plus any the stream had not reached. What the backend has
+ * no place for — a module the model wrote although this request did not ask
+ * for it — stays where the reader already saw it instead of vanishing.
+ */
+export function settleCard<T extends LearningCardResult>(
+  response: T,
+  streamed: Partial<Record<LearningModuleId, LearningModuleContent>>,
+): T {
+  return { ...response, modules: { ...streamed, ...response.modules } };
 }

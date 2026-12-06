@@ -19,6 +19,7 @@ import {
   LearningCardStreamParser,
   learningCardErrorKey,
   MENU_ACTION_DEFINITIONS,
+  settleCard,
   type CardDesignConfigV1,
   type LearningCardResult,
   type LearningCardKind,
@@ -364,12 +365,14 @@ export default function CardPreview({
     setRealResult({ version: 1, kind, sourceText, modules: {} });
     const allowedIds = new Set(config.cards[kind].modules.filter((module) => module.enabled).map((module) => module.id));
     const parser = new LearningCardStreamParser(allowedIds);
+    const shown: LearningCardResult["modules"] = {};
     let unlisten: UnlistenFn | undefined;
     try {
       unlisten = await listen<{ delta: string; done: boolean }>(`ai-learning-card-chunk-${requestId}`, (event) => {
         if (previewRequestRef.current !== requestId || event.payload.done || !event.payload.delta) return;
         const modules = parser.push(event.payload.delta);
         if (Object.keys(modules).length === 0) return;
+        Object.assign(shown, modules);
         setRealResult((current) => current ? { ...current, modules: { ...current.modules, ...modules } } : current);
       });
       const response = await invoke<LearningCardResult>("ai_learning_card", {
@@ -383,8 +386,8 @@ export default function CardPreview({
         requestId,
       });
       if (previewRequestRef.current === requestId) {
-        setRealResult(response);
-        if (response.complete === false) setRealError(t("learningCard.modelOffFormat"));
+        setRealResult(settleCard(response, shown));
+        if (response.complete === false) setRealError(t("learningCard.sectionsMissing"));
       }
     } catch (error) {
       if (previewRequestRef.current === requestId) {
