@@ -134,6 +134,7 @@ jobs:
     uses: ./.github/workflows/perf.yml
     with:
       ref: ${{ needs.batch.outputs.base }}
+      baseline: true
   perf-after:
     needs: batch
     if: needs.batch.outputs.run == 'true'

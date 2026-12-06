@@ -237,6 +237,9 @@ swift-rs = { git = "https://github.com/alchaplinsky/swift-rs", rev = "aaf38d45ab
 # now come from jiff. vendor/msedge-tts/LANTERN.md says what changed and when
 # to drop the copy.
 msedge-tts = { path = "vendor/msedge-tts" }
+# 0.9.1 with chrono an optional feature, off: only the annotation and form
+# date setters used it, and Lantern only reads PDFs. vendor/pdfium-render/LANTERN.md.
+pdfium-render = { path = "vendor/pdfium-render" }
 
 # The library window's traffic lights (commands/traffic_lights.rs): Tauri can
 # place them only once, from config, and they have to follow the window zoom.

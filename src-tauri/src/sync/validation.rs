@@ -29,7 +29,7 @@ const MAX_LEARNING_TERM_BYTES: usize = 256;
 const MAX_WORD_MARK_DISPLAY_BYTES: usize = 1_024;
 const MAX_WORD_MARK_COLOR_BYTES: usize = 64;
 const MAX_VOCAB_DEFINITION_BYTES: usize = 16 * 1024;
-const MAX_CHAT_MESSAGE_BYTES: usize = 128 * 1024;
+pub(crate) const MAX_CHAT_MESSAGE_BYTES: usize = 128 * 1024;
 const MAX_CHAT_METADATA_BYTES: usize = 256 * 1024;
 
 pub fn validate_entity_id(id: &str) -> AppResult<()> {

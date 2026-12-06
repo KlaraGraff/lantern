@@ -224,7 +224,11 @@ const MIGRATIONS: &[(i64, &str)] = &[
     ),
     (
         91,
-        include_str!("../migrations/091_summary_model_into_background.sql"),
+        include_str!("../migrations/091_chat_answer_drafts.sql"),
+    ),
+    (
+        92,
+        include_str!("../migrations/092_summary_model_into_background.sql"),
     ),
 ];
 
@@ -1595,7 +1599,7 @@ mod tests {
     /// Book summaries join background work: the summary choice goes where a
     /// background model is chosen, and stays where it is the only choice.
     #[test]
-    fn test_migration_091_summary_model_joins_background() {
+    fn test_migration_092_summary_model_joins_background() {
         type Seeded<'a> = &'a [(&'a str, &'a str)];
         let cases: [(Seeded, Option<&str>); 5] = [
             (&[], None),
@@ -1626,7 +1630,7 @@ mod tests {
             register_sqlite_vec();
             let dir = TempDir::new().unwrap();
             let conn = Connection::open(dir.path().join(DB_FILE_NAME)).unwrap();
-            Db::run_migrations_up_to(&conn, 90).unwrap();
+            Db::run_migrations_up_to(&conn, 91).unwrap();
             for (key, value) in seeded {
                 conn.execute(
                     "INSERT INTO settings (key, value) VALUES (?1, ?2)",
@@ -1641,7 +1645,7 @@ mod tests {
                     |row| row.get(0),
                 )
                 .ok();
-            Db::run_migrations_up_to(&conn, 91).unwrap();
+            Db::run_migrations_up_to(&conn, 92).unwrap();
             let summary: Option<String> = conn
                 .query_row(
                     "SELECT value FROM settings WHERE key = 'ai_summary_profile_id'",
