@@ -268,7 +268,13 @@ write_path_file() { # runner dir
 }
 
 install_guard() { # repo — root-owned hook files, one guard per lane; jobs read them fresh each time
-  local dir guard lane
+  local dir guard lane name id
+  # The repository's current name and its number, which a rename or a transfer
+  # does not change: the runner directory keeps the name it was installed
+  # under, and GitHub redirects that name. No answer: the guard checks the name.
+  name=$(gh api "repos/$1" --jq .full_name 2>/dev/null) || name=$1
+  id=$(gh api "repos/$1" --jq .id 2>/dev/null) || id=
+  [ -n "$name" ] || name=$1
   sudo mkdir -p "$LIBEXEC"
   # Replace by rename, never in place: bash reads a script as it runs, and
   # guards from jobs that are waiting right now still have the old file open.
@@ -282,7 +288,7 @@ install_guard() { # repo — root-owned hook files, one guard per lane; jobs rea
     dir=$(dir_of "$1" "$lane")
     sudo test -e "$dir/.runner" || continue
     guard=$(guard_of "$1" "$lane")
-    sed -e "s|__REPO__|$1|" -e "s|__LANE__|$(lane_kind "$lane")|" "$HERE/guard.sh" | sudo tee "$guard.new" >/dev/null
+    sed -e "s|__REPO__|$name|" -e "s|__REPO_ID__|$id|" -e "s|__LANE__|$(lane_kind "$lane")|" "$HERE/guard.sh" | sudo tee "$guard.new" >/dev/null
     sudo chown root:wheel "$guard.new"
     sudo chmod 755 "$guard.new"
     sudo mv -f "$guard.new" "$guard"

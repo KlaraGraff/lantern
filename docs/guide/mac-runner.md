@@ -93,7 +93,7 @@ jobs:
 | Registered to `OA-Creation/lantern` only | GitHub | Any other repository or organisation |
 | "Require approval for all external contributors" | repo settings | A fork PR's workflows start only after maple approves |
 | `runs-on` sends fork PRs to `macos-latest` | workflows | Fork PRs asking for the Mac through normal workflows |
-| Job-started guard (`scripts/mac-runner/guard.sh`, root-owned copy) | the Mac | Any job that is not a push, manual run, schedule, or same-repo PR, even if a PR edited the workflow |
+| Job-started guard (`scripts/mac-runner/guard.sh`, root-owned copy) | the Mac | Any job that is not a push, manual run, schedule, merge-queue run, or same-repo PR, even if a PR edited the workflow. The guard knows its repository by GitHub's number for it (`REPO_ID`, looked up by `setup.sh start`), so a rename or a transfer (KlaraGraff → OA-Creation, 2026-12-06) needs no reinstall; `setup.sh start` with no arguments rewrites the guards with the current name |
 | Separate standard account `macci`; maple's home `chmod 700` | the Mac | Jobs reading maple's files; no admin, no sudo |
 | A place per job in the guard (`/tmp/maple-mac-ci.d`, given back by `release.sh`) | the Mac | Two window tests at once, or more jobs than the Mac can cool, from any of the repositories |
 
