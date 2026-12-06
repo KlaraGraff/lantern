@@ -30,6 +30,7 @@ use crate::LocalDir;
 mod convert_prepare;
 mod format;
 mod import;
+mod mobi_meta;
 mod mutate;
 mod pdf;
 mod query;

@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
-
-/** Breathing room above a pinned question — matches the list's top padding,
- *  so a question that already sits at the top does not shift when pinned. */
-const PIN_TOP_GAP = 16;
+import { planPinnedLayout } from "./pinnedQuestionLayout";
 
 /**
  * Scroll behaviour for a streaming chat transcript.
@@ -44,24 +41,40 @@ export function usePinnedQuestionScroll(
     pinQuestionRef.current = true;
   }, [chatId]);
 
-  useLayoutEffect(() => {
+  const apply = useCallback(() => {
     const scroller = scrollerRef.current;
     const list = listRef.current;
     const spacer = tailSpacerRef.current;
     const anchor = questionAnchorRef.current;
     if (!scroller || !list || !spacer) return;
+    // A panel kept mounted but hidden has no layout; planPinnedLayout then
+    // returns null and the pin stays armed until the observer below fires.
     const anchorTop = anchor?.getBoundingClientRect().top;
-    const reserved = anchorTop === undefined
-      ? 0
-      : Math.max(0, Math.round(scroller.clientHeight - PIN_TOP_GAP - (list.getBoundingClientRect().bottom - anchorTop)));
-    spacer.style.height = `${reserved}px`;
-    // Left armed until a question exists to pin — a chat's messages arrive
-    // after the chat id changes, and a fresh chat has nothing to pin at all.
-    if (pinQuestionRef.current && anchor) {
-      pinQuestionRef.current = false;
-      scroller.scrollTop += anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top - PIN_TOP_GAP;
-    }
-  }, [messages, chatId]);
+    const plan = planPinnedLayout({
+      viewportHeight: scroller.clientHeight,
+      questionToListEnd: anchorTop === undefined ? undefined : list.getBoundingClientRect().bottom - anchorTop,
+      questionOffset: anchorTop === undefined ? undefined : anchorTop - scroller.getBoundingClientRect().top,
+      pinArmed: pinQuestionRef.current,
+    });
+    if (!plan) return;
+    spacer.style.height = `${plan.reserve}px`;
+    pinQuestionRef.current = plan.pinArmed;
+    if (plan.scrollBy !== null) scroller.scrollTop += plan.scrollBy;
+  }, []);
+
+  useLayoutEffect(apply, [apply, messages, chatId]);
+
+  // Messages can load while the panel is still hidden (a cold start restores
+  // the chat before it is first opened); pin once it gets a size.
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (pinQuestionRef.current) apply();
+    });
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [apply]);
 
   return { scrollerRef, listRef, questionAnchorRef, tailSpacerRef, lastQuestionIndex, pinLatestQuestion };
 }
