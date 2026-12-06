@@ -713,7 +713,12 @@ fn event_name(book_id: &str) -> String {
 /// first so the details page shows "analyzing" while the book waits its turn;
 /// a launch that finds a mark with no job behind it re-queues the book
 /// (`resume_interrupted_book_difficulty`).
-fn queue_computation(app: AppHandle, db: Db, book_id: String, priority: Priority) {
+fn queue_computation<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    db: Db,
+    book_id: String,
+    priority: Priority,
+) {
     let jobs = app.state::<BackgroundJobs>().inner().clone();
     let id = book_id.clone();
     jobs.submit(JobKind::Difficulty, &id, priority, move || {
@@ -741,7 +746,7 @@ fn compute_or_record_failure(db: &Db, book_id: &str) -> BookDifficulty {
 /// details page open instantly later. Besides the reader's own "recompute",
 /// the only other trigger is a launch re-queueing what the last one left
 /// queued: no scan on open, no timer.
-pub fn schedule_book_difficulty(app: AppHandle, book_id: String) {
+pub fn schedule_book_difficulty<R: tauri::Runtime>(app: AppHandle<R>, book_id: String) {
     let db = app.state::<Db>().inner().clone();
     if let Err(error) = mark_running(&db, &book_id) {
         log::warn!("book difficulty: could not queue {book_id}: {error}");

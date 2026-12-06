@@ -172,3 +172,22 @@ jobs:
           ~/.local/bin/dufs "$RUNNER_TEMP/dav" --bind 127.0.0.1 --port 5005 --path-prefix dav -A -a 'lantern:ci-only-password@/:rw' &
           for i in $(seq 1 50); do curl -fs -o /dev/null -u lantern:ci-only-password http://127.0.0.1:5005/dav/ && break; sleep 0.2; done
           cargo test --all-features --lib sync::remote::tests::remote_conformance -- --nocapture
+      # A MOBI read through Calibre's conversion must reach the book index from
+      # the converted EPUB when the reader turns that on (audit 2026-12-05,
+      # item 13; docs/impls/converted-book-index.md). The conversion queued an
+      # index build for years that then refused the book, and nothing noticed,
+      # so this runs the real thing: Calibre makes a MOBI from a public book,
+      # the app imports, converts and indexes it. Calibre is Ubuntu's package,
+      # cached like the packages above; the test takes about 15 seconds.
+      - uses: ./.github/actions/test-assets
+        id: assets
+      - name: Install Calibre (cached)
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.0
+        timeout-minutes: 10
+        with:
+          packages: calibre
+          version: 1.0
+      - name: MOBI conversion feeds the book index (real Calibre)
+        env:
+          LANTERN_TEST_EPUB: ${{ steps.assets.outputs.dir }}/pride.epub
+        run: cargo test --all-features --lib calibre_ -- --ignored --nocapture
