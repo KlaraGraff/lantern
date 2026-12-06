@@ -285,6 +285,7 @@ Generated from `.github/workflows/`. Which ones gate a merge and which run in ba
 | Batch verify | `batch-verify.yml` | push to main, schedule, manual |
 | CI | `ci.yaml` | PR, push to main, manual |
 | Cover decoding | `cover-decode.yml` | PR (some paths), called by others, manual |
+| Dependency audit | `dependency-audit.yml` | PR (some paths), push to main (some paths), schedule, manual |
 | Docs guard | `docs-guard.yml` | PR, push to main |
 | E2E backup and restore | `e2e-backup-restore.yml` | PR (some paths), called by others, manual |
 | E2E dock morph | `e2e-dock-morph.yml` | PR (some paths), called by others, manual |
