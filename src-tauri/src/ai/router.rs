@@ -253,10 +253,6 @@ enum AiErrorKind {
     /// The provider's content filter refused this request.
     Policy,
     NotConfigured,
-    /// Rate-limited again and again even at one request at a time, or for
-    /// longer than a background request waits: an allowance or spend limit
-    /// is more likely than a busy service (`rate_limit`).
-    StillBusy,
 }
 
 impl AiErrorKind {
@@ -280,7 +276,6 @@ impl AiErrorKind {
             Self::ContextTooLong => "context_too_long",
             Self::Policy => "policy",
             Self::NotConfigured => "not_configured",
-            Self::StillBusy => "still_busy",
         }
     }
 
@@ -305,7 +300,6 @@ impl AiErrorKind {
                 | Self::Network
                 | Self::Interrupted
                 | Self::Provider5xx
-                | Self::StillBusy
         )
     }
 
@@ -633,7 +627,8 @@ fn is_cancelled(error: &AppError) -> bool {
 
 /// Whether a failed background request means the rest of its batch would
 /// fail the same way: no allowance or balance left, a key the service
-/// refuses, nothing configured, or a service that stays busy whatever we do.
+/// refuses or a region it does not serve, a model it does not have, nothing
+/// configured, or a service that stays busy whatever we do.
 /// Sending the remaining requests only repeats the refusal.
 pub(crate) fn stops_batch(error: &AppError) -> bool {
     matches!(
@@ -642,6 +637,8 @@ pub(crate) fn stops_batch(error: &AppError) -> bool {
             | AiErrorKind::CredentialInvalid
             | AiErrorKind::Auth
             | AiErrorKind::Permission
+            | AiErrorKind::Region
+            | AiErrorKind::ModelNotFound
             | AiErrorKind::NotConfigured
             | AiErrorKind::StillBusy
     )
@@ -1701,10 +1698,6 @@ fn profile_health_state(
         Some(AiErrorKind::RateLimit) => (
             "cooldown",
             Some(timestamp + retry_after.unwrap_or(60 * 1000)),
-        ),
-        Some(AiErrorKind::StillBusy) => (
-            "cooldown",
-            Some(timestamp + retry_after.unwrap_or(10 * 60 * 1000)),
         ),
         Some(
             AiErrorKind::Timeout
@@ -7371,6 +7364,19 @@ mod tests {
         let error = throttled_route(&db, &secrets, true).await.unwrap_err();
         assert_eq!(seen.load(Ordering::Relaxed), 1);
         assert!(stops_batch(&error));
+
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![(
+                "404 Not Found",
+                r#"{"error":{"code":"model_not_found"}}"#.to_string(),
+            )],
+        )
+        .await;
+        let error = throttled_route(&db, &secrets, true).await.unwrap_err();
+        assert_eq!(seen.load(Ordering::Relaxed), 1);
+        assert!(stops_batch(&error), "{error}");
 
         let directory = tempfile::TempDir::new().unwrap();
         let (db, secrets, seen, _) = throttled_setup(
