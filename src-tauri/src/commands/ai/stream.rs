@@ -27,7 +27,7 @@ pub struct AiStreamChunk {
 /// route failure (each service tried and why, see `router::ROUTE_FAILED`), the
 /// overall timeout, or nothing more specific than `AI_STREAM_FAILED`.
 /// Provider bodies and transport errors stay in the log.
-fn public_stream_error_code(error: &AppError) -> String {
+pub(super) fn public_stream_error_code(error: &AppError) -> String {
     const PUBLIC_CODES: [&str; 8] = [
         "AI_NOT_CONFIGURED",
         "AI_BACKGROUND_NOT_CONFIGURED",

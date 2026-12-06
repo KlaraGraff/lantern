@@ -9,6 +9,9 @@ use crate::ai::chunk_sink::emit_chunk;
 use crate::commands::ai::{AiStreamChunk, ChatMessage};
 use crate::error::{AppError, AppResult};
 
+/// The request body for `messages` as they are: a continuation in the
+/// prompt form. The tests' view of `continuing_request_body`.
+#[cfg(test)]
 fn request_body(
     model: &str,
     temperature: f64,
@@ -16,6 +19,28 @@ fn request_body(
     keep_alive: Option<&str>,
     max_tokens_override: Option<u32>,
     effort: Option<&str>,
+) -> serde_json::Value {
+    continuing_request_body(
+        model,
+        temperature,
+        messages,
+        keep_alive,
+        max_tokens_override,
+        effort,
+        false,
+    )
+}
+
+/// `request_body`, with a continuation's text (`continuation::ASSISTANT_PREFIX`)
+/// sent for prefix completion when `prefix`, or in the prompt form otherwise.
+fn continuing_request_body(
+    model: &str,
+    temperature: f64,
+    messages: &[ChatMessage],
+    keep_alive: Option<&str>,
+    max_tokens_override: Option<u32>,
+    effort: Option<&str>,
+    prefix: bool,
 ) -> serde_json::Value {
     let instruction_role = crate::ai::in_history_instruction_role(model);
     let scoped_cache = instruction_role.is_some()
@@ -74,18 +99,11 @@ fn request_body(
         if !variable.is_empty() {
             let variable_message =
                 serde_json::json!({ "role": instruction_role.unwrap(), "content": variable });
-            if api_messages
-                .last()
-                .is_some_and(|message| message["role"] == "user")
-            {
-                let last = api_messages.pop().unwrap();
-                api_messages.push(variable_message);
-                api_messages.push(last);
-            } else {
-                api_messages.push(variable_message);
-            }
+            let at = crate::ai::continuation::variable_slot(&api_messages);
+            api_messages.insert(at, variable_message);
         }
     }
+    crate::ai::continuation::finish(&mut api_messages, prefix);
     let mut body = serde_json::json!({
         "model": model,
         "messages": api_messages,
@@ -144,14 +162,23 @@ pub async fn stream_chat<R: Runtime>(
     // also why the router treats a 400 as the end of the route rather than a
     // reason to tour the remaining credentials.
     let mut ask_for_usage = true;
+    // A cut-off answer carried on: DeepSeek's own API continues the text
+    // itself (prefix completion, a beta address). Anything it refuses about
+    // that request is asked again in the prompt form at the usual address,
+    // before a token has arrived — the reader should not lose the answer to a
+    // beta feature changing under it.
+    let mut prefix_endpoint = crate::ai::continuation::continues(messages)
+        .then(|| crate::ai::continuation::prefix_endpoint(base_url))
+        .flatten();
     let response = loop {
-        let mut body = request_body(
+        let mut body = continuing_request_body(
             model,
             temperature,
             messages,
             keep_alive,
             max_tokens_override,
             effort,
+            prefix_endpoint.is_some(),
         );
         if !ask_for_usage {
             if let Some(object) = body.as_object_mut() {
@@ -159,7 +186,9 @@ pub async fn stream_chat<R: Runtime>(
             }
         }
 
-        let mut request = client.post(&url).json(&body);
+        let mut request = client
+            .post(prefix_endpoint.unwrap_or(url.as_str()))
+            .json(&body);
         if !api_key.is_empty() {
             request = request.bearer_auth(api_key);
         }
@@ -170,10 +199,20 @@ pub async fn stream_chat<R: Runtime>(
             .map_err(|e| AppError::Ai(e.to_string()))?;
 
         if response.status().is_success() {
+            crate::ai::rate_limit::observe_headers(response.headers());
             break response;
         }
 
         let (status, retry_after, error_body) = crate::ai::read_error_response(response).await;
+        if prefix_endpoint.is_some() && matches!(status.as_u16(), 400 | 404 | 405 | 410 | 415 | 422)
+        {
+            log::warn!(
+                "ai: prefix completion refused with status {}, continuing in the prompt form",
+                status.as_u16()
+            );
+            prefix_endpoint = None;
+            continue;
+        }
         if ask_for_usage
             && status == reqwest::StatusCode::BAD_REQUEST
             && String::from_utf8_lossy(&error_body).contains("stream_options")
@@ -436,6 +475,58 @@ fn process_data<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ai::continuation::{ASSISTANT_PREFIX, CONTINUE_INSTRUCTION};
+
+    fn message(role: &str, content: &str) -> ChatMessage {
+        ChatMessage {
+            role: role.into(),
+            content: content.into(),
+        }
+    }
+
+    /// A cut-off answer carried on by DeepSeek V4: the scoped context stays
+    /// before the question in both forms, so the request starts exactly as the
+    /// one it continues did and reads the same cache.
+    #[test]
+    fn a_continuation_keeps_the_original_request_in_front_and_ends_with_the_text() {
+        let original = [
+            message("system", "stable"),
+            message("user", "old question"),
+            message("assistant", "old answer"),
+            message("system_cache_variable", "book context"),
+            message("user", "question"),
+        ];
+        let mut continued = original.to_vec();
+        continued.push(message(ASSISTANT_PREFIX, "The answer so fa"));
+        let first = request_body("deepseek-v4-pro", 0.2, &original, None, None, None);
+        let first = first["messages"].as_array().unwrap();
+
+        let prefixed =
+            continuing_request_body("deepseek-v4-pro", 0.2, &continued, None, None, None, true);
+        let prefixed = prefixed["messages"].as_array().unwrap();
+        assert_eq!(&prefixed[..first.len()], &first[..]);
+        assert_eq!(prefixed.len(), first.len() + 1);
+        assert_eq!(
+            prefixed[first.len()],
+            serde_json::json!({ "role": "assistant", "content": "The answer so fa", "prefix": true })
+        );
+
+        let prompted =
+            continuing_request_body("deepseek-v4-pro", 0.2, &continued, None, None, None, false);
+        let prompted = prompted["messages"].as_array().unwrap();
+        assert_eq!(&prompted[..first.len()], &first[..]);
+        assert_eq!(
+            &prompted[first.len()..],
+            &[
+                serde_json::json!({ "role": "assistant", "content": "The answer so fa" }),
+                serde_json::json!({ "role": "user", "content": CONTINUE_INSTRUCTION }),
+            ]
+        );
+        assert!(
+            !serde_json::to_string(prompted).unwrap().contains(ASSISTANT_PREFIX),
+            "Lantern's own role never reaches a service"
+        );
+    }
 
     #[test]
     fn separated_system_content_is_sent_as_one_byte_identical_message() {

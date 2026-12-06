@@ -13,11 +13,15 @@
 //  3. Launched again while it runs, from another folder, with a relative path
 //     that has spaces and Chinese in it: that launch exits, the running app
 //     imports the book and opens it, and one lantern.exe is left.
-//  4. A TXT the same way: it opens once its preparation has finished.
-//  5. A file that is not a book: nothing is imported, the reader stays.
-//  6. The app's own relaunch (重置全部数据 and 从备份恢复 use it): the relaunched
-//     app does not import its launch book a second time.
-//  7. Lantern closed, two books opened at once (Explorer starts one process
+//  4. The first book again, read half-way meanwhile, as a copy under another
+//     name: it is not imported a second time, and the reader opens it where
+//     it was left.
+//  5. A TXT the same way: it opens once its preparation has finished.
+//  6. A file that is not a book: nothing is imported, the reader stays.
+//  7. The app's own relaunch (重置全部数据 and 从备份恢复 use it): the relaunched
+//     app does not bring its launch book back, neither as a second copy nor
+//     opened again (the shelf stays as it was).
+//  8. Lantern closed, two books opened at once (Explorer starts one process
 //     per file): one lantern.exe is left and both books are in.
 // Runs on a runner only: it empties the app's own data folder first.
 import { spawn, spawnSync } from "node:child_process";
@@ -97,6 +101,11 @@ const invoke = (command, args = {}) =>
   devtools.evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`);
 const books = async () => (await invoke("list_books", { limit: 100 })).books;
 const pathname = () => devtools.evaluate("location.pathname");
+/** Moves the app's page to `path`, as a link inside it does. */
+const goTo = (path) =>
+  devtools.evaluate(`(history.pushState({}, "", ${JSON.stringify(path)}), dispatchEvent(new PopStateEvent("popstate")), 1)`);
+/** Where the reader is in its book (0–1), or null while it has no place yet. */
+const readerFraction = () => devtools.evaluate(`document.querySelector("foliate-view")?.lastLocation?.fraction ?? null`);
 const shelfNow = async () => `${(await books()).length} books, page ${await pathname()}`;
 
 /** Waits until the library holds one book more than `before` and the reader shows it; returns that book. */
@@ -135,7 +144,7 @@ pass("library made; onboarding and the open card off");
 starts = startCount();
 launch([epub]);
 await attach(starts);
-await expectOpened([], "launched with a book");
+const first = await expectOpened([], "launched with a book");
 expect(lanternProcesses() === 1, `${lanternProcesses()} lantern.exe processes after one launch`);
 
 // 3. And another while it runs: a relative path with spaces and Chinese, from another folder.
@@ -150,7 +159,54 @@ expect(startCount() === starts + 1, "the second launch started a whole app");
 await expectOpened(shelf, "launched again while running");
 expect(lanternProcesses() === 1, `${lanternProcesses()} lantern.exe processes after the second launch`);
 
-// 4. A TXT opens once its preparation is done.
+// 4. The first book again, read half-way meanwhile, as a copy under another
+// name: the same file is not imported twice, and it opens where it was left.
+// The page still shows the last book's view for a moment after the route
+// changes, and has none while the first book's mounts: move the view only
+// once it is a new one with a place, in the same call that finds it.
+await devtools.evaluate(`(window.__e2eLastView = document.querySelector("foliate-view"), 1)`);
+await goTo(`/reader/${first.id}`);
+await waitFor(
+  "the first book back in the reader, moved half-way",
+  60,
+  async () =>
+    devtools.evaluate(`(async () => {
+      const view = document.querySelector("foliate-view");
+      if (location.pathname !== ${JSON.stringify(`/reader/${first.id}`)}) return null;
+      if (!view || view === window.__e2eLastView || !view.lastLocation) return null;
+      await view.goToFraction(0.5);
+      return 1;
+    })()`),
+  shelfNow,
+);
+await waitFor("the reader keeps its place half-way through the first book", 60, async () => {
+  const book = await invoke("get_book", { id: first.id });
+  return book.progress >= 40 && book.current_cfi;
+}, shelfNow);
+const leftAt = await readerFraction();
+await goTo("/");
+await sleep(2000);
+shelf = await books();
+const sameBook = join(work, "the same book, another name.epub");
+copyFileSync(epub, sameBook);
+const again = launch([sameBook]);
+await waitFor("the launch with the same book exits", 30, async () => again.exited);
+const reopenedAt = await waitFor(
+  `the first book open in the reader near ${leftAt}`,
+  90,
+  async () => {
+    if ((await pathname()) !== `/reader/${first.id}`) return null;
+    const fraction = await readerFraction();
+    return fraction !== null && Math.abs(fraction - leftAt) < 0.02 ? String(fraction) : null;
+  },
+  async () => `${await shelfNow()}, reader at ${await readerFraction()}`,
+);
+await sleep(2000);
+expect((await books()).length === shelf.length, `the same book was imported again (${await shelfNow()})`);
+expect(lanternProcesses() === 1, `${lanternProcesses()} lantern.exe processes after the same book again`);
+pass(`the same book again is not imported twice and opens where it was left (${leftAt} → ${reopenedAt})`);
+
+// 5. A TXT opens once its preparation is done.
 const txt = join(work, "Usher.txt");
 copyFileSync(join(fixtures, "e2e", "pregloss-usher.txt"), txt);
 shelf = await books();
@@ -159,7 +215,7 @@ const prepared = await expectOpened(shelf, "a TXT");
 const state = (await invoke("get_book", { id: prepared.id })).preparation_state;
 expect(state === "ready", `the TXT opened while its preparation was ${state}`);
 
-// 5. Not a book.
+// 6. Not a book.
 const notBook = join(work, "notes.docx");
 writeFileSync(notBook, "not a book");
 const rejected = launch([notBook]);
@@ -169,7 +225,7 @@ expect((await books()).length === 3, `a non-book changed the library (${await sh
 expect((await pathname()) === `/reader/${prepared.id}`, `a non-book moved the reader (${await shelfNow()})`);
 pass("a file that is not a book is left out");
 
-// 6. The app's own relaunch must not bring its launch book back.
+// 7. The app's own relaunch must not bring its launch book back.
 starts = startCount();
 // The app exits as it relaunches, so this never answers.
 void devtools.evaluate(`window.__TAURI_INTERNALS__.invoke("plugin:process|restart"); 1`).catch(() => {});
@@ -178,14 +234,17 @@ await sleep(5000);
 expect((await books()).length === 3, `the relaunch imported its launch book again (${await shelfNow()})`);
 expect((await pathname()) === "/", `the relaunch opened a book (${await shelfNow()})`);
 expect(lanternProcesses() === 1, `${lanternProcesses()} lantern.exe processes after the relaunch`);
-pass("the relaunch does not import the launch book again");
+pass("the relaunch does not bring the launch book back");
 
-// 7. Lantern closed, two books at once: both are imported, the reader shows one.
+// 8. Lantern closed, two books at once: both are imported, the reader shows one.
 const known = new Set((await books()).map((book) => book.id));
 endApp();
 await sleep(3000);
-const pair = ["Pair One.epub", "Pair Two.epub"].map((name) => join(work, name));
-for (const path of pair) copyFileSync(join(fixtures, "reader-compat", "minimal-deflated.epub"), path);
+// Two different books: two copies of one file would be one book.
+const pair = [
+  [join(fixtures, "reader-compat", "minimal-deflated.epub"), join(work, "Pair One.epub")],
+  [join(fixtures, "e2e", "real-mixed.epub"), join(work, "Pair Two.epub")],
+].map(([from, to]) => (copyFileSync(from, to), to));
 starts = startCount();
 for (const path of pair) launch([path]);
 await attach(starts);

@@ -124,7 +124,7 @@ fn run_command_with_timeout(
 /// probe (a stray non-Calibre binary of the same name is rejected). GUI apps
 /// launch with a minimal PATH on macOS, so the standard install locations are
 /// probed alongside it.
-fn detect_ebook_convert() -> Option<PathBuf> {
+pub(super) fn detect_ebook_convert() -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Ok(path_var) = std::env::var("PATH") {
         candidates.extend(std::env::split_paths(&path_var).map(|dir| dir.join("ebook-convert")));
@@ -959,7 +959,10 @@ mod tests {
         let (_dir, db) = setup();
         let local_dir = db.local_data_dir().unwrap();
         let sync = SyncWriter::new("dev-A".into());
-        let book = do_import_from_path(mobi.to_str().unwrap(), &db, &sync).unwrap();
+        let Imported::New(book) = do_import_from_path(mobi.to_str().unwrap(), &db, &sync).unwrap()
+        else {
+            panic!("a new file came in as a book already on the shelf");
+        };
         assert!(
             is_conversion_book(book.render_format.as_deref(), book.source_format.as_deref()),
             "with Calibre present a MOBI is read through conversion"

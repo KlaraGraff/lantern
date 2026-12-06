@@ -1470,6 +1470,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn batch_import_leaves_a_book_already_on_the_shelf() {
+        let (dir, state) = seeded_writable();
+        let handler = LanternMcpHandler::new(state);
+        let book = dir.path().join("sample.txt");
+        let copy = dir.path().join("copy of sample.txt");
+        std::fs::write(&book, "Chapter 1\n\nA short importable book.").unwrap();
+        std::fs::copy(&book, &copy).unwrap();
+        let import = |paths: Vec<&std::path::Path>| {
+            handler.import_books(Parameters(crate::mcp::tools::library_batch::ImportBooksArgs {
+                file_paths: paths
+                    .into_iter()
+                    .map(|path| path.to_string_lossy().to_string())
+                    .collect(),
+            }))
+        };
+
+        let first: serde_json::Value =
+            serde_json::from_str(&text_of(import(vec![&book]).await.unwrap())).unwrap();
+        let again: serde_json::Value =
+            serde_json::from_str(&text_of(import(vec![&copy]).await.unwrap())).unwrap();
+
+        assert_eq!(first["results"][0]["status"], "ok");
+        assert_eq!(again["results"][0]["status"], "already_on_shelf");
+        assert_eq!(again["results"][0]["book_id"], first["results"][0]["book_id"]);
+        assert!(again["imported"].as_array().unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn every_write_tool_checks_the_write_switch() {
         let (_dir, state) = seeded();
         let handler = LanternMcpHandler::new(state);

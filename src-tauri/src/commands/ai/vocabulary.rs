@@ -4,12 +4,13 @@
 
 use std::collections::HashMap;
 
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, State};
 
 use super::chat::{ready_index_source_hash, SectionContextMetadata};
 use super::prompt::language_name;
 use super::stream::{emit_stream_failure, ensure_stream_credentials_ready, AiStreamChunk};
 use super::ChatMessage;
+use crate::ai::chunk_sink::emit_chunk;
 use crate::ai::grounding::{self, CitedSource, RetrievedChunk};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -554,7 +555,7 @@ pub(super) fn spawn_vocabulary_scan_stream(
 ) {
     crate::ai::router::register_request(&request_id);
     tauri::async_runtime::spawn(async move {
-        let result = run_vocabulary_scan(
+        if let Err(error) = stream_vocabulary_scan(
             &app,
             &db,
             &secrets,
@@ -562,39 +563,63 @@ pub(super) fn spawn_vocabulary_scan_stream(
             &language,
             &question,
             &request_id,
+            &event_name,
         )
-        .await;
-        match result {
-            Ok(result) => {
-                if !crate::ai::router::request_is_cancelled(&request_id) {
-                    let _ = app.emit(
-                        &event_name,
-                        AiStreamChunk {
-                            delta: result.content,
-                            reasoning_delta: None,
-                            sources: Some(result.sources),
-                            done: false,
-                            error: None,
-                        },
-                    );
-                    if !crate::ai::router::request_is_cancelled(&request_id) {
-                        let _ = app.emit(
-                            &event_name,
-                            AiStreamChunk {
-                                delta: String::new(),
-                                reasoning_delta: None,
-                                sources: None,
-                                done: true,
-                                error: None,
-                            },
-                        );
-                    }
-                }
-            }
-            Err(error) => emit_stream_failure(&app, &event_name, &error),
+        .await
+        {
+            emit_stream_failure(&app, &event_name, &error);
         }
-        crate::ai::router::finish_request(&request_id);
     });
+}
+
+/// Runs a vocabulary scan and streams its result on `event_name`: the whole
+/// list as one chunk, then the end marker. Both go through `chunk_sink`, so a
+/// discussion answer (`answer.rs`) collects them like any model's chunks. A
+/// scan stopped before it reports ends as `AI_REQUEST_CANCELLED`. The caller
+/// registers `request_id` first; this finishes it.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn stream_vocabulary_scan(
+    app: &AppHandle,
+    db: &Db,
+    secrets: &Secrets,
+    plan: &VocabularyScanPlan,
+    language: &str,
+    question: &str,
+    request_id: &str,
+    event_name: &str,
+) -> AppResult<()> {
+    let result = run_vocabulary_scan(app, db, secrets, plan, language, question, request_id).await;
+    let outcome = match result {
+        Ok(result) if !crate::ai::router::request_is_cancelled(request_id) => {
+            emit_chunk(
+                app,
+                event_name,
+                AiStreamChunk {
+                    delta: result.content,
+                    reasoning_delta: None,
+                    sources: Some(result.sources),
+                    done: false,
+                    error: None,
+                },
+            );
+            emit_chunk(
+                app,
+                event_name,
+                AiStreamChunk {
+                    delta: String::new(),
+                    reasoning_delta: None,
+                    sources: None,
+                    done: true,
+                    error: None,
+                },
+            );
+            Ok(())
+        }
+        Ok(_) => Err(AppError::Ai("AI_REQUEST_CANCELLED".to_string())),
+        Err(error) => Err(error),
+    };
+    crate::ai::router::finish_request(request_id);
+    outcome
 }
 
 /// Trims a model reply down to something that fits one line of a word list.

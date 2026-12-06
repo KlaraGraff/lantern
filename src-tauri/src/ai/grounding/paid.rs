@@ -79,9 +79,9 @@ pub(crate) struct Key {
 /// made. `None` falls back to the background profile, which is where every
 /// grounding call goes unless a feature names its own.
 ///
-/// Grounding calls never fail over to another profile — they are pinned (see
-/// `router::role_profile_id`) — so the profile's model is the model that
-/// answers. When no profile can be named the call is not cached at all.
+/// Grounding calls never fail over to another profile — background work only
+/// ever uses its one model (see `router::role_route`) — so the profile's model
+/// is the model that answers. When no profile can be named the call is not cached at all.
 fn pinned_model(conn: &Connection, profile_id: Option<&str>) -> Option<String> {
     let profile_id = match profile_id {
         Some(id) => id.to_string(),
