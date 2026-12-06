@@ -63,7 +63,7 @@ export default function ReaderTracesPanel({ tab, onTabChange, notesProps, vocabP
           onClick={() => onTabChange("chapter")}
           className="flex shrink-0 cursor-pointer items-center gap-1.5 px-4 pt-2.5 text-caption text-text-muted hover:text-text-primary"
         >
-          <ArrowLeft size={13} />
+          <ArrowLeft size={14} />
           {t("reader.side.chapter")}
         </button>
       )}

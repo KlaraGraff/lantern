@@ -540,7 +540,7 @@ export default function ReaderContextMenu({
                     title={title}
                     className={QUICK_ICON_CLASS}
                   >
-                    <Icon size={15} className="shrink-0" />
+                    <Icon size={16} className="shrink-0" />
                     <span>{quickLabel(action, definition.label)}</span>
                   </button>
                 );

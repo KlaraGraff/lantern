@@ -51,7 +51,7 @@ export default function PileCard({ pile, quiet = false, onOpen }: PileCardProps)
             quiet ? "bg-bg-input text-text-muted" : "bg-accent-bg text-accent-text"
           }`}
         >
-          <Icon size={15} />
+          <Icon size={16} />
         </div>
         <h4 className="text-callout font-semibold leading-[1.45] tracking-[-0.15px] text-text-primary">
           {t(title.key, title.params)}

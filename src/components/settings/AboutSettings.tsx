@@ -116,6 +116,7 @@ export default function AboutSettings() {
     <div className="flex flex-col min-h-full pb-2">
       {/* Identity */}
       <div className="flex flex-col items-center gap-3.5 pt-4 pb-6">
+        {/* design-exempt: the app's logo, not an icon */}
         <LanternLogo size={56} className="rounded-2xl" />
         <div className="flex flex-col items-center gap-1.5">
           <span className="text-headline font-semibold text-text-primary tracking-[0.5px]">

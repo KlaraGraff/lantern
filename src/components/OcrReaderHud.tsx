@@ -41,7 +41,7 @@ export default function OcrReaderHud({
   onDismiss,
 }: OcrReaderHudProps) {
   const { t } = useTranslation();
-  let icon = <ScanText size={15} className="shrink-0 text-accent-text" />;
+  let icon = <ScanText size={16} className="shrink-0 text-accent-text" />;
   let message = t("ocr.reader.installPrompt");
   let action: ReactNode = (
     <Button size="sm" onClick={onOpenSettings}>
@@ -62,7 +62,7 @@ export default function OcrReaderHud({
     message = t(`ocr.reader.package.${packageStatus.state}`);
     action = <Button variant="secondary" size="sm" onClick={onOpenSettings}>{t("ocr.reader.viewProgress")}</Button>;
   } else if (packageStatus?.state === "failed" || packageError) {
-    icon = <AlertCircle size={15} className="shrink-0 text-danger-text" />;
+    icon = <AlertCircle size={16} className="shrink-0 text-danger-text" />;
     message = t("ocr.reader.packageFailed");
     action = <Button size="sm" onClick={onOpenSettings}><RotateCcw size={14} />{t("ocr.reader.viewDetails")}</Button>;
   } else if (packageStatus?.state === "installed") {
@@ -82,7 +82,7 @@ export default function OcrReaderHud({
       message = job.state === "validating" ? t("ocr.reader.validating") : t("ocr.reader.publishing");
       action = null;
     } else if (job.state === "failed" || jobError) {
-      icon = <AlertCircle size={15} className="shrink-0 text-danger-text" />;
+      icon = <AlertCircle size={16} className="shrink-0 text-danger-text" />;
       message = t("ocr.reader.failed");
       action = (
         <>

@@ -205,7 +205,7 @@ export default function AiServiceDetail({
         {topUpUrl && (
           <Button variant="ghost" size="sm" onClick={() => onOpenUrl(topUpUrl)}>
             {t("settings.models.topUp")}
-            <ExternalLink size={13} />
+            <ExternalLink size={14} />
           </Button>
         )}
         <span className="flex-1" />

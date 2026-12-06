@@ -214,7 +214,7 @@ export default function AutoAnalysisSettings() {
                   defaultValue: entry.provider,
                 }),
               })}
-              <ExternalLink size={10} className="shrink-0" />
+              <ExternalLink size={12} className="shrink-0" />
             </button>
           ))}
         </p>

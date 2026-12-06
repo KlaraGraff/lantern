@@ -53,7 +53,7 @@ export default function DiscussionSettings() {
       >
         <details className="settings-row-extra group pb-2">
           <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-caption text-text-secondary hover:text-text-primary [&::-webkit-details-marker]:hidden">
-            <ChevronDown size={13} className="transition-transform group-open:rotate-180" />
+            <ChevronDown size={14} className="transition-transform group-open:rotate-180" />
             {t("settings.ai.chatRoutingDetails")}
           </summary>
           <div className="mt-2 divide-y divide-border rounded-field bg-bg-input px-3">

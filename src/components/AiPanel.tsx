@@ -447,7 +447,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
               aria-label={t("aiPanel.quoteChip.dismiss")}
               className="shrink-0 size-[18px] flex items-center justify-center rounded hover:bg-bg-input cursor-pointer"
             >
-              <X size={13} className="text-text-muted" />
+              <X size={14} className="text-text-muted" />
             </button>
           </div>
         ))}
@@ -522,7 +522,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
               aria-label={t("chats.rename")}
               className="tap-44 flex size-6 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-bg-input"
             >
-              <Pencil size={13} />
+              <Pencil size={14} />
             </button>
           )}
         </div>
@@ -536,11 +536,11 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
             title={t("ai.newChat")}
             className="flex size-8 touch:size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-secondary hover:bg-text-primary/[0.06]"
           >
-            <Plus size={17} />
+            <Plus size={16} />
           </button>
           <MenuButton
             label={t("ai.panel.more")}
-            icon={<MoreHorizontal size={18} />}
+            icon={<MoreHorizontal size={20} />}
             className="size-8 touch:size-11 text-text-secondary"
           >
             {(close) => (
@@ -597,7 +597,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
                       }}
                       className="opacity-0 group-hover:opacity-100 touch:opacity-100 shrink-0 p-1 rounded hover:bg-bg-muted cursor-pointer transition-opacity"
                     >
-                      <Trash2 size={13} className="text-text-muted" />
+                      <Trash2 size={14} className="text-text-muted" />
                     </button>
                   </div>
                 );
@@ -629,7 +629,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
           /* Empty state */
           <div className={`empty-state gap-3 transition-opacity duration-300 ${newChatFlash ? "opacity-0" : "opacity-100"}`}>
             <div className="size-14 rounded-full bg-bg-input flex items-center justify-center">
-              <AiMark size={28} className="text-text-muted" />
+              <AiMark size={24} className="text-text-muted" />
             </div>
             <h3 className="text-subhead font-semibold text-text-primary tracking-[-0.31px]">
               {t(emptyTitleKey(hour))}

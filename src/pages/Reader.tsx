@@ -2584,7 +2584,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
       <div role="alert" className="flex h-screen flex-col items-center justify-center gap-4 px-6 text-center">
         {(invalidPdf || fileProblem) && (
           <div className="flex size-10 items-center justify-center rounded-md bg-danger-bg text-danger-text">
-            <FileWarning size={21} aria-hidden="true" />
+            <FileWarning size={20} aria-hidden="true" />
           </div>
         )}
         <div className="max-w-[560px]">
@@ -3167,7 +3167,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 aria-label={t("reader.returnToLibrary")}
                 className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-accent"
               >
-                <BookOpen size={18} className="text-on-accent" />
+                <BookOpen size={20} className="text-on-accent" />
               </button>
             ) : (
               <button
@@ -3187,7 +3187,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 aria-label={coveringPanel ? t("reader.panelBack") : t("reader.returnToLibrary")}
                 className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-text-muted"
               >
-                <ArrowLeft size={18} />
+                <ArrowLeft size={20} />
               </button>
             )}
             {/* Centred by giving the two buttons equal, fixed widths rather than
@@ -3215,7 +3215,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 sidePanel === "ai" ? "text-accent-text" : "text-text-muted"
               }`}
             >
-              <AiMark size={18} />
+              <AiMark size={20} />
             </button>
           </div>
         ) : (
@@ -3229,7 +3229,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               aria-label={t("reader.returnToLibrary")}
               className="hidden size-10 cursor-pointer items-center justify-center rounded-full bg-accent md:flex"
             >
-              <BookOpen size={18} className="text-on-accent" />
+              <BookOpen size={20} className="text-on-accent" />
             </button>
           ) : (
             <>
@@ -3243,7 +3243,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                   title={t("reader.returnToLibrary")}
                   onClick={() => leaveReader()}
                 >
-                  <ArrowLeft size={15} />
+                  <ArrowLeft size={16} />
                   {t("reader.backToShelf")}
                 </Button>
               </div>
@@ -3981,7 +3981,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
               aria-label={t("reader.returnToLibrary")}
               className="glass-bar pointer-events-auto mt-1 grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-text-primary"
             >
-              {isStandaloneWindow ? <BookOpen size={18} /> : <ArrowLeft size={19} />}
+              {isStandaloneWindow ? <BookOpen size={20} /> : <ArrowLeft size={20} />}
             </button>
             {/* Two lines: the strip underneath says where you are; the raised
                 capsule has room to also say what you are in, which is the
@@ -4007,7 +4007,7 @@ function ReaderSession({ bookId }: { bookId?: string }) {
                 sidePanel === "ai" ? "text-accent-text" : "text-text-primary"
               }`}
             >
-              <AiMark size={18} />
+              <AiMark size={20} />
             </button>
           </div>
 

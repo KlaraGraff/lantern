@@ -109,7 +109,7 @@ export default function WordFormsManager() {
     <div className="mb-4 rounded-md border border-border-light bg-bg-muted p-3">
       <div className="flex items-center gap-2">
         <label className="relative min-w-0 flex-1">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
+          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("settings.tools.wordForms.search")} autoCapitalize="off" autoCorrect="off" spellCheck={false} className="field-soft h-8 w-full rounded-md bg-bg-surface pl-8 pr-2 text-caption text-text-primary outline-none" />
         </label>
         {running ? <>
@@ -131,7 +131,7 @@ export default function WordFormsManager() {
               if (event.target.value !== entry.forms.join(", ")) void save(entry.normalized_word, event.target.value, "user");
             }} placeholder={t("settings.tools.wordForms.unset")} autoCapitalize="off" autoCorrect="off" spellCheck={false} className="field-soft h-8 min-w-0 flex-1 rounded-md bg-bg-surface px-2 text-caption text-text-primary outline-none" />
             <button type="button" title={t("settings.tools.wordForms.refetch")} disabled={busyWord !== null || running} onClick={() => void fetchOne(entry.normalized_word)} className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-30">
-              {busyWord === entry.normalized_word ? <Spinner size="sm" fallback={<RefreshCw size={13} />} /> : <RefreshCw size={13} />}
+              {busyWord === entry.normalized_word ? <Spinner size="sm" fallback={<RefreshCw size={14} />} /> : <RefreshCw size={14} />}
             </button>
           </div>
         ))}

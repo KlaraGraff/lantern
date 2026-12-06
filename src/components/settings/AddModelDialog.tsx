@@ -249,7 +249,7 @@ export default function AddModelDialog({ open, onClose, services, initial, listM
             action={models && (models.length > 8 || query) ? (
               <Input
                 className="w-[160px]"
-                icon={<Search size={13} />}
+                icon={<Search size={14} />}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={t("settings.models.search")}

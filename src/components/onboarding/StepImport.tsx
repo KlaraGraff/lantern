@@ -118,7 +118,7 @@ export default function StepImport({
           {importing ? (
             <Spinner size="lg" className="text-accent-text" />
           ) : (
-            <Upload size={22} className="text-text-secondary" />
+            <Upload size={24} className="text-text-secondary" />
           )}
           <span className="text-callout font-medium text-text-secondary">
             {importing ? t("home.importing") : t("onboarding.step2.chooseFile")}
@@ -175,7 +175,7 @@ export default function StepImport({
                         className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-item)] bg-bg-surface px-2.5 py-2 text-left hover:border-accent"
                       >
                         <span className="min-w-0 truncate text-caption text-text-primary">{source.name}</span>
-                        <ExternalLink size={13} className="shrink-0 text-text-muted" />
+                        <ExternalLink size={14} className="shrink-0 text-text-muted" />
                       </button>
                     ))}
                   </div>

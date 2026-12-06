@@ -117,7 +117,7 @@ export default function AiModelList({
               {topUp && (
                 <Button variant="ghost" size="sm" onClick={() => onOpenUrl(topUp)}>
                   {t("settings.models.topUp")}
-                  <ExternalLink size={13} />
+                  <ExternalLink size={14} />
                 </Button>
               )}
               <button
@@ -127,7 +127,7 @@ export default function AiModelList({
                 aria-expanded={open}
                 className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary touch:size-11"
               >
-                {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
               </button>
             </div>
             {open && renderServiceDetail && (
@@ -233,7 +233,7 @@ function ModelRow({
           aria-expanded={open}
           className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary touch:size-11"
         >
-          {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
         </button>
       </div>
       {open && detail && <div className="px-4 pb-3 pl-11 touch:pl-4">{detail}</div>}

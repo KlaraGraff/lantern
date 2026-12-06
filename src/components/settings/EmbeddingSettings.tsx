@@ -601,8 +601,8 @@ function BatchBookRow({
   return (
     <li className="flex items-center gap-2.5 border-b border-border-light px-3 py-2.5 text-body last:border-b-0">
       <span className="flex w-4 shrink-0 justify-center">
-        {book.state === "done" && <Check size={13} className="text-success-text" />}
-        {book.state === "failed" && <AlertCircle size={13} className="text-danger-text" />}
+        {book.state === "done" && <Check size={14} className="text-success-text" />}
+        {book.state === "failed" && <AlertCircle size={14} className="text-danger-text" />}
         {book.state === "running" && <Spinner size="sm" className="text-accent-text" />}
       </span>
       <span className="min-w-0 flex-1 truncate text-text-primary">{book.title}</span>

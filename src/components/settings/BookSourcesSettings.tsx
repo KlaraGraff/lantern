@@ -196,7 +196,7 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
       <div className="mx-auto w-full max-w-[620px]">
         <div className="flex flex-col items-center px-4 py-10 text-center">
           <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-bg-input text-text-muted">
-            <Library size={26} />
+            <Library size={24} />
           </div>
           <p className="text-subhead font-medium text-text-primary">
             {t("settings.bookSources.emptyTitle")}
@@ -273,7 +273,7 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
                   onClick={() => startEdit(source)}
                   className="flex shrink-0 items-center justify-center rounded p-1 text-text-muted opacity-0 transition-opacity hover:text-accent-text focus-visible:opacity-100 group-hover:opacity-100 touch:size-11 touch:p-0 touch:opacity-100"
                 >
-                  <Pencil size={13} />
+                  <Pencil size={14} />
                 </button>
                 <button
                   type="button"
@@ -281,7 +281,7 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
                   onClick={() => requestDelete(source)}
                   className="flex shrink-0 items-center justify-center rounded p-1 text-text-muted opacity-0 transition-opacity hover:text-danger-text focus-visible:opacity-100 group-hover:opacity-100 touch:size-11 touch:p-0 touch:opacity-100"
                 >
-                  <Trash2 size={13} />
+                  <Trash2 size={14} />
                 </button>
               </div>
             )
@@ -293,7 +293,7 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button variant="secondary" size="sm" className="touch:h-11 touch:px-3" onClick={startAdd} disabled={adding}>
-          <Plus size={13} />
+          <Plus size={14} />
           {t("settings.bookSources.add")}
         </Button>
         <Button
@@ -303,7 +303,7 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
           onClick={() => persist(restoreBuiltInBookSources(sources))}
           title={t("settings.bookSources.restoreHint")}
         >
-          <RotateCcw size={13} />
+          <RotateCcw size={14} />
           {t("settings.bookSources.restore")}
         </Button>
       </div>

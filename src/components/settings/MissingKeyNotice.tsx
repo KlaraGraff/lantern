@@ -44,7 +44,7 @@ export default function MissingKeyNotice({
   return (
     <section className="mt-3 rounded-lg border border-warning/30 bg-warning/[0.07] px-3.5 py-3.5">
       <h4 className="flex items-start gap-2 text-body font-medium leading-5 text-warning">
-        <KeyRound size={15} className="mt-0.5 shrink-0" />
+        <KeyRound size={16} className="mt-0.5 shrink-0" />
         {t("settings.ai.missingKey.title", { name })}
       </h4>
       <p className="mt-2 text-caption leading-[1.7] text-text-secondary">

@@ -424,7 +424,7 @@ export default function PersonAliasesSection({
           <span className="inline-flex items-center gap-1.5 rounded-full border border-warning/55 bg-bg-surface px-2 py-0.5 text-caption leading-5 text-warning">
             {ambiguity.alias}
             <span className="inline-flex items-center gap-0.5 rounded-full bg-warning/15 px-1.5 text-micro">
-              <Split size={9} />
+              <Split size={12} />
               {t("indexManager.aliases.bridgeBadge", { count: ambiguity.candidates.length })}
             </span>
           </span>
@@ -553,9 +553,9 @@ export default function PersonAliasesSection({
           }`}
         >
           {buildError.tone === "danger" ? (
-            <AlertTriangle size={13} className="mt-0.5 shrink-0 text-danger-text" />
+            <AlertTriangle size={14} className="mt-0.5 shrink-0 text-danger-text" />
           ) : (
-            <Info size={13} className="mt-0.5 shrink-0 text-text-muted" />
+            <Info size={14} className="mt-0.5 shrink-0 text-text-muted" />
           )}
           <div className="min-w-0">
             <p
@@ -672,7 +672,7 @@ export default function PersonAliasesSection({
                 disabled={busy != null}
                 onClick={() => void run("build", () => invoke("build_person_aliases", { bookId }))}
               >
-                <AiMark size={13} />{t("indexManager.aliases.build")}
+                <AiMark size={14} />{t("indexManager.aliases.build")}
               </Button>
             </div>
             <p className="mt-3 max-w-[520px] border-l-2 border-border pl-3 text-caption leading-5 text-text-secondary">
@@ -689,7 +689,7 @@ export default function PersonAliasesSection({
           {openBridges.length > 0 && (
             <div className="mb-3 rounded-md border border-warning/40 bg-warning/[0.07] px-3.5 py-3">
               <div className="flex items-start gap-2">
-                <AlertTriangle size={13} className="mt-[3px] shrink-0 text-warning" />
+                <AlertTriangle size={14} className="mt-[3px] shrink-0 text-warning" />
                 <div className="min-w-0">
                   <p className="text-body font-semibold text-warning">
                     {t("indexManager.aliases.flagTitle", { count: openBridges.length })}
@@ -772,7 +772,7 @@ export default function PersonAliasesSection({
                       >
                         {entry.alias}
                         <span className="inline-flex items-center gap-0.5 rounded-full bg-warning/15 px-1.5 text-micro">
-                          <Split size={9} />
+                          <Split size={12} />
                           {t("indexManager.aliases.bridgeBadge", {
                             count:
                               ambiguities.find(
@@ -798,7 +798,7 @@ export default function PersonAliasesSection({
                           onClick={() => askDeleteEntry(row, entry)}
                           className="opacity-50 hover:opacity-100 disabled:opacity-30"
                         >
-                          <X size={10} />
+                          <X size={12} />
                         </button>
                       </span>
                     ),
@@ -836,7 +836,7 @@ export default function PersonAliasesSection({
                       // is why the per-chip ✕ is left as it is.
                       className="inline-flex items-center rounded-full border border-dashed border-border px-2 py-0.5 text-text-muted hover:bg-bg-input disabled:opacity-30 touch:min-h-9 touch:px-3"
                     >
-                      <Plus size={10} />
+                      <Plus size={12} />
                     </button>
                   )}
                   {/* Descriptions live inside their person's row — one list per
@@ -858,7 +858,7 @@ export default function PersonAliasesSection({
                               onClick={() => askDeleteEntry(row, entry)}
                               className="shrink-0 opacity-50 hover:opacity-100 disabled:opacity-30"
                             >
-                              <X size={10} />
+                              <X size={12} />
                             </button>
                           </span>
                           {/* Weeks later the phrase alone says nothing about
@@ -908,7 +908,7 @@ export default function PersonAliasesSection({
               than hidden — nothing was lost, and the switch brings them back. */}
           {descriptionsDimmed && (
             <div className="mt-3 flex items-start gap-2 rounded-md border border-border bg-bg-input px-3 py-2.5 text-caption leading-[1.6] text-text-secondary">
-              <AlertTriangle size={13} className="mt-0.5 shrink-0 text-warning" />
+              <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warning" />
               <span>
                 <b className="font-semibold text-text-primary">
                   {t("indexManager.aliases.descOffLead", { count: counts.descriptions })}
@@ -1077,7 +1077,7 @@ export default function PersonAliasesSection({
                 </div>
               ) : (
                 <Button variant="secondary" size="sm" disabled={busy != null} onClick={() => setAddingPerson(true)}>
-                  <UserPlus size={13} />{t("indexManager.aliases.addPerson")}
+                  <UserPlus size={14} />{t("indexManager.aliases.addPerson")}
                 </Button>
               )}
               {!addingPerson && (

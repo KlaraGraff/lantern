@@ -348,7 +348,7 @@ export default function ReaderXrayPanel({
 
       {showSubject && result ? (
         <div className={`flex shrink-0 items-start gap-3 border-b border-border px-4 pb-3.5 pt-3 ${result.kind === "term" ? "bg-[#FFF7EB]" : "bg-accent-bg"}`}>
-          <KindIcon size={17} className="mt-0.5 shrink-0 text-accent-text" />
+          <KindIcon size={16} className="mt-0.5 shrink-0 text-accent-text" />
           <div className="min-w-0 flex-1">
             <div className="text-micro font-semibold uppercase tracking-[0.09em] text-accent-text">
               {result.kind === "person" ? t("readerXray.person") : result.kind === "term" ? t("readerXray.term") : t("readerXray.title")}
@@ -365,7 +365,7 @@ export default function ReaderXrayPanel({
             className="tap-44 grid size-7 shrink-0 place-items-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary"
             onClick={onClear}
           >
-            <X size={15} />
+            <X size={16} />
           </button>
         </div>
       ) : null}
@@ -441,7 +441,7 @@ export default function ReaderXrayPanel({
           </div>
         ) : view === "confirm" ? (
           <div className="px-4 py-5">
-            <AlertTriangle size={30} className="text-danger-text" />
+            <AlertTriangle size={32} className="text-danger-text" />
             <h3 className="mt-3.5 text-subhead font-semibold text-text-primary">{t("readerXray.spoilerTitle")}</h3>
             <p className="mt-2 text-caption leading-relaxed text-text-muted">{t("readerXray.spoilerHint")}</p>
             <div className="mt-4 rounded-lg bg-bg-input p-3 text-caption leading-relaxed text-text-secondary">
@@ -468,7 +468,7 @@ export default function ReaderXrayPanel({
         ) : view === "relations" && result ? (
           <div className="px-4 pb-4 pt-3.5">
             <button type="button" className="mb-3 flex items-center gap-1 text-caption text-accent-text" onClick={() => setView("summary")}>
-              <ArrowLeft size={13} /> {t(result.kind === "term" ? "readerXray.backToDefinition" : "readerXray.backToSummary")}
+              <ArrowLeft size={14} /> {t(result.kind === "term" ? "readerXray.backToDefinition" : "readerXray.backToSummary")}
             </button>
             <h3 className="mb-2 text-micro font-semibold uppercase tracking-[0.09em] text-text-muted">{t("readerXray.relationPaths")}</h3>
             <div className="grid gap-2">

@@ -97,7 +97,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
             onClick={onBack}
             className="tap-44 size-7 rounded-full flex items-center justify-center hover:bg-bg-input cursor-pointer shrink-0"
           >
-            <ArrowLeft size={18} className="text-text-muted" />
+            <ArrowLeft size={20} className="text-text-muted" />
           </button>
           <div className="flex flex-col gap-px min-w-0">
             {editingTitle ? (
@@ -179,7 +179,7 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
         {messages.length === 0 ? (
           <div className="empty-state gap-3">
             <div className="size-14 rounded-full bg-bg-input flex items-center justify-center">
-              <AiMark size={28} className="text-text-muted" />
+              <AiMark size={24} className="text-text-muted" />
             </div>
             <h3 className="text-subhead font-semibold text-text-primary tracking-[-0.31px]">
               {t("chats.detailEmpty")}
