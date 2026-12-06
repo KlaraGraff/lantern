@@ -13,6 +13,13 @@
 //! picking that asset (plus its content hash) is
 //! `commands::ocr::resolver::resolve_active_asset`'s job, not something a
 //! second caller should reimplement.
+//!
+//! A conversion book (MOBI, AZW3 … rendered as EPUB) is the one case the two
+//! features may answer differently. The difficulty preview always reads the
+//! EPUB converted on this device ([`resolve_readable_source`]); the grounding
+//! index reads it only while the reader has [`INDEX_CONVERTED_BOOKS_KEY`] on
+//! ([`resolve_grounding_source`]), and otherwise records the book
+//! `Unsupported` as it always has.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -30,6 +37,32 @@ use crate::error::{AppError, AppResult};
 /// though a converted EPUB exists on disk — see the note in
 /// [`resolve_book_source`].
 const READABLE_FORMATS: [&str; 5] = ["epub", "pdf", "txt", "markdown", "html"];
+
+/// Whether the extractors read a book of `source_format` straight from its
+/// own file. Case-insensitive, like the stored column.
+pub(crate) fn is_readable_format(source_format: &str) -> bool {
+    READABLE_FORMATS.contains(&source_format.to_ascii_lowercase().as_str())
+}
+
+/// The reader's switch for indexing conversion books (MOBI, AZW3 …) from the
+/// EPUB converted on this device. `"true"` turns it on; anything else,
+/// including no row, leaves it off.
+///
+/// Off by default because it changes what discussion, X-Ray and spoiler
+/// protection can cite for those books: today they see only the page on
+/// screen, with it on they see the whole book. Not in the sync whitelist
+/// (`sync::events::is_syncable_setting`), on purpose — the file it reads is a
+/// local, per-device conversion, and a device without Calibre has nothing to
+/// index from.
+pub const INDEX_CONVERTED_BOOKS_KEY: &str = "ai_index_converted_books";
+
+/// [`INDEX_CONVERTED_BOOKS_KEY`], read. A failed read counts as off.
+pub fn converted_books_indexed(db: &Db) -> bool {
+    crate::commands::settings::get_setting_value(db, INDEX_CONVERTED_BOOKS_KEY)
+        .ok()
+        .flatten()
+        .is_some_and(|value| value == "true")
+}
 
 /// A book's text source: the file to parse and the hash that identifies this
 /// version of it.
@@ -64,8 +97,9 @@ pub enum BookSource {
 /// A conversion book (mobi/azw3 rendered as EPUB) resolves to
 /// `Unsupported`: its `source_format` stays `mobi`, and the converted EPUB
 /// lives in the local cache under a path this function has never known
-/// about. That is pre-existing grounding behaviour, preserved here
-/// deliberately — changing it would change what `ensure_index` does.
+/// about. [`resolve_readable_source`] is the variant that knows it; the
+/// grounding index picks between the two through
+/// [`resolve_grounding_source`].
 pub fn resolve_book_source(db: &Db, book_id: &str) -> AppResult<BookSource> {
     let row = {
         let conn = db.reader();
@@ -92,7 +126,7 @@ pub fn resolve_book_source(db: &Db, book_id: &str) -> AppResult<BookSource> {
     };
 
     let format = source_format.to_ascii_lowercase();
-    if !READABLE_FORMATS.contains(&format.as_str()) {
+    if !is_readable_format(&format) {
         return Ok(BookSource::Unsupported { stored_sha256 });
     }
 
@@ -128,17 +162,16 @@ pub fn resolve_book_source(db: &Db, book_id: &str) -> AppResult<BookSource> {
     }))
 }
 
-/// [`resolve_book_source`] plus the one case grounding deliberately refuses:
-/// a conversion book (mobi, azw3, fb2 …) whose converted EPUB is already
-/// sitting in the local cache.
+/// [`resolve_book_source`] plus the one case it refuses: a conversion book
+/// (mobi, azw3, fb2 …) whose converted EPUB is already sitting in the local
+/// cache.
 ///
-/// The difficulty preview wants this and the grounding index must not have
-/// it. For grounding, indexing the converted artifact would move index state
-/// for books `ensure_index` has always recorded `Unsupported`, and that state
-/// machine is not this feature's to touch. For difficulty the calculus is the
-/// opposite: the app is *rendering* that very EPUB on screen, so telling the
-/// reader their book's format cannot be analysed is a claim they can see is
-/// false.
+/// The difficulty preview always wants this: the app is *rendering* that very
+/// EPUB on screen, so telling the reader their book's format cannot be
+/// analysed is a claim they can see is false. The grounding index takes it
+/// only with [`INDEX_CONVERTED_BOOKS_KEY`] on — see
+/// [`resolve_grounding_source`] — because for those books it changes what an
+/// answer can cite.
 ///
 /// The artifact's own existence is the proof that conversion ran, so no
 /// separate format test is needed — and hashing the artifact rather than the
@@ -170,6 +203,24 @@ pub fn resolve_readable_source(db: &Db, book_id: &str) -> AppResult<BookSource> 
         render_format: "epub".to_string(),
         sha256,
     }))
+}
+
+/// The source the grounding index reads: [`resolve_readable_source`] while
+/// the reader has [`INDEX_CONVERTED_BOOKS_KEY`] on, [`resolve_book_source`]
+/// otherwise. The two differ only for a conversion book with its converted
+/// EPUB on this device.
+///
+/// `ensure_index` builds from this, and `current_source_sha256` checks a
+/// built index against this, so the hash an index is recorded under and the
+/// hash it is later compared with always come from the same file. Reading
+/// them from two places is what would make a conversion book's index look
+/// permanently stale — a question would schedule a rebuild every turn.
+pub fn resolve_grounding_source(db: &Db, book_id: &str) -> AppResult<BookSource> {
+    if converted_books_indexed(db) {
+        resolve_readable_source(db, book_id)
+    } else {
+        resolve_book_source(db, book_id)
+    }
 }
 
 impl ResolvedSource {
@@ -359,6 +410,108 @@ mod tests {
             resolve_book_source(&db, "book").unwrap(),
             BookSource::Unsupported { .. }
         ));
+    }
+
+    fn switch_converted_books(db: &Db, value: &str) {
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![INDEX_CONVERTED_BOOKS_KEY, value],
+            )
+            .unwrap();
+    }
+
+    fn write_converted_artifact(db: &Db) -> PathBuf {
+        let local_dir = db.local_dir.lock().unwrap().clone();
+        let converted = crate::commands::books::converted_document_path(&local_dir, "book");
+        std::fs::create_dir_all(converted.parent().unwrap()).unwrap();
+        std::fs::write(&converted, b"not a real epub, but a non-empty file").unwrap();
+        converted
+    }
+
+    /// The switch moves exactly one case: a conversion book whose converted
+    /// EPUB is on this device. Off — no row, or anything but `"true"` — the
+    /// index refuses it as it always has. On, it reads that EPUB, under the
+    /// EPUB's own hash rather than the MOBI's.
+    #[test]
+    fn the_switch_decides_whether_grounding_reads_a_converted_book() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let db = Db::init(directory.path()).unwrap();
+        insert_book(&db, "mobi", "epub");
+        let converted = write_converted_artifact(&db);
+
+        assert!(!converted_books_indexed(&db));
+        assert!(matches!(
+            resolve_grounding_source(&db, "book").unwrap(),
+            BookSource::Unsupported { .. }
+        ));
+        for off in ["false", "", "1"] {
+            switch_converted_books(&db, off);
+            assert!(!converted_books_indexed(&db), "{off:?} is not on");
+            assert!(matches!(
+                resolve_grounding_source(&db, "book").unwrap(),
+                BookSource::Unsupported { .. }
+            ));
+        }
+
+        switch_converted_books(&db, "true");
+        assert!(converted_books_indexed(&db));
+        let BookSource::Ready(source) = resolve_grounding_source(&db, "book").unwrap() else {
+            panic!("with the switch on, the converted EPUB is the grounding source");
+        };
+        assert_eq!(source.path, converted);
+        assert_eq!(source.format, "epub");
+        assert_eq!(source.render_format, "epub");
+        assert_ne!(source.sha256.as_deref(), Some("source-a"));
+        assert_eq!(
+            source.sha256,
+            Some(source_sha256(&converted).unwrap()),
+            "the hash an index is recorded under is the converted file's"
+        );
+    }
+
+    /// On is not enough by itself: a conversion book whose EPUB was never
+    /// made on this device (synced from another one, or still converting)
+    /// stays unsupported instead of pointing the index at a missing file.
+    #[test]
+    fn the_switch_needs_the_conversion_to_have_happened_here() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let db = Db::init(directory.path()).unwrap();
+        insert_book(&db, "azw3", "epub");
+        switch_converted_books(&db, "true");
+        let BookSource::Unsupported { stored_sha256 } =
+            resolve_grounding_source(&db, "book").unwrap()
+        else {
+            panic!("no converted EPUB on disk, nothing to index");
+        };
+        assert_eq!(stored_sha256.as_deref(), Some("source-a"));
+    }
+
+    /// A book the extractors read directly resolves the same either way.
+    #[test]
+    fn the_switch_leaves_directly_readable_books_alone() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let db = Db::init(directory.path()).unwrap();
+        insert_book(&db, "epub", "epub");
+        for value in ["false", "true"] {
+            switch_converted_books(&db, value);
+            let BookSource::Ready(source) = resolve_grounding_source(&db, "book").unwrap() else {
+                panic!("epub is readable");
+            };
+            assert_eq!(source.sha256.as_deref(), Some("source-a"));
+            assert!(source.path.ends_with("books/book.epub"));
+        }
+    }
+
+    #[test]
+    fn readable_formats_are_matched_without_regard_to_case() {
+        assert!(is_readable_format("EPUB"));
+        assert!(is_readable_format("pdf"));
+        assert!(!is_readable_format("mobi"));
+        assert!(!is_readable_format("azw3"));
     }
 
     fn section(title: &str) -> SectionText {
