@@ -7,9 +7,11 @@
 #   1. install   android-launch-check.sh   install, cold start, first-run guide,
 #                                          safe area, back key, search keyboard
 #   2. import    android-import-check.sh   system file picker and "Open with"
+#                                          (the book is added and opened)
 #   3. reading   android-smoke-check.mjs   page turns, word card and dictionary,
 #                                          pronounce, settings / position / library
-#                                          surviving a kill and restart
+#                                          surviving a kill and restart, a book
+#                                          shared again opening, not doubling
 #   4. speech    android-speech-check.sh   read aloud through the system engine
 #
 # A step that needs an earlier one is skipped when that one failed. Writes a
@@ -39,8 +41,12 @@ step() {
   [ $status = 124 ] && echo "android-smoke: $name timed out after ${minutes} min"
   echo "::endgroup::"
   result[$name]="$([ $status = 0 ] && echo pass || echo FAIL) ($((SECONDS - start)) s)"
+  # Exit 3: the step ran but the emulator image could not do its part (see the
+  # speech check). Green with a loud note, never mistaken for a pass of the audio.
+  [ $status = 3 ] && result[$name]="pass, audio NOT checked: system speech engine unavailable on this emulator image ($((SECONDS - start)) s)"
   alive || result[$name]="${result[$name]}, emulator gone afterwards"
   echo "android-smoke: $name ${result[$name]}"
+  [ $status = 3 ] && return 0
   return $status
 }
 

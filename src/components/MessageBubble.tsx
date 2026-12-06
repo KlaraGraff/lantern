@@ -1,8 +1,8 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, ChevronRight, Loader2, Quote } from "./icons.ts";
 import type { AiChatRoute, ChatMessage, CitedSource, QuotedSource, SectionContextMetadata } from "../hooks/useAiChat";
-import { isAiFailureContent, parseAiFailure } from "../utils/aiFailure";
+import { aiFailureOf, aiFailureSentence, isAiFailureContent, isLocalService, parseAiFailure, serviceNameOf, spaceCjkLatin } from "../utils/aiFailure";
 import AiFailureNotice from "./AiFailureNotice";
 import { AliasDisclosureLine, AliasResolutionFooter } from "./AliasDisclosure";
 import AiMarkdown from "./ai-markdown/AiMarkdown";
@@ -14,6 +14,36 @@ import { citedSourcesInContent, quotedSourcesInContent } from "./citation-marker
 // whitespace in the reader's side panel, which is already narrow. The ch cap
 // keeps the line measure readable in the full-width chats page instead.
 const ANSWER_WIDTH = "w-full max-w-[68ch]";
+
+function subscribeToNetwork(onChange: () => void) {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+}
+
+/** The quiet row under an answer waiting for its service: what it waits for,
+ *  and that it carries on by itself. Nothing to press: the point is that the
+ *  reader has nothing to do. Follows the network while it is shown. */
+function AnswerWaitingRow({ failure, spaced }: { failure: string; spaced: boolean }) {
+  const { t } = useTranslation();
+  const online = useSyncExternalStore(subscribeToNetwork, () => navigator.onLine, () => true);
+  const service = parseAiFailure(failure)?.services[0];
+  // A model on this machine or the local network does not need the network:
+  // offline or not, it is that service the answer waits for.
+  const text = online || (service && isLocalService(service))
+    ? t("ai.answer.waitingService", {
+        service: service ? serviceNameOf(service, t) : t("ai.failure.thisService"),
+      })
+    : t("ai.answer.waitingOffline");
+  return (
+    <div role="status" className={`${spaced ? "mt-3 " : ""}text-caption text-text-muted`}>
+      {spaceCjkLatin(text)}
+    </div>
+  );
+}
 
 interface MessageBubbleProps {
   msg: ChatMessage;
@@ -29,6 +59,8 @@ interface MessageBubbleProps {
   onRetryWithWholeBook?: (assistantId: string) => void;
   /** Ask the same question again, looking past any cooldown. */
   onRetry?: (assistantId: string) => void;
+  /** 接着写: carry a cut-off answer on from where it stops. */
+  onContinue?: (assistantId: string) => void;
   onQuoteReply?: (text: string) => void;
   /** Re-asks the current turn's question naming a specific person — wires the
    *  medium-confidence "try X instead" link (state 6). Left unwired by both
@@ -127,14 +159,15 @@ function SectionContextNotice({
   );
 }
 
-function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateToSource, onNavigateToQuote, onRetryWithWholeBook, onRetry, onQuoteReply, onSwapAlias }: MessageBubbleProps) {
+function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateToSource, onNavigateToQuote, onRetryWithWholeBook, onRetry, onContinue, onQuoteReply, onSwapAlias }: MessageBubbleProps) {
   const { t } = useTranslation();
   const isLast = msg === messages[messages.length - 1];
   const [reasoningExpanded, setReasoningExpanded] = useState<boolean | null>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const reasoningRef = useRef<HTMLDivElement>(null);
   const reasoningWasInProgress = useRef(false);
-  const reasoningInProgress = msg.role === "assistant" && streaming && isLast && !msg.content;
+  const waiting = msg.role === "assistant" && streaming && isLast && msg.waitingFor !== undefined;
+  const reasoningInProgress = msg.role === "assistant" && streaming && isLast && !msg.content && !waiting;
   const reasoningOpen = reasoningExpanded ?? reasoningInProgress;
 
   // Keep the newest model-provided reasoning visible while it streams, then
@@ -285,11 +318,36 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
             >
               {msg.content}
             </AiMarkdown>
-            {streaming && msg.content && isLast && (
+            {streaming && msg.content && isLast && !waiting && (
               <Loader2 size={14} className="icon-inline ml-1 animate-spin text-text-muted" />
             )}
           </div>
         ) : null}
+        {waiting && (
+          <AnswerWaitingRow failure={msg.waitingFor ?? ""} spaced={Boolean(msg.content || showReasoning)} />
+        )}
+        {/* An answer that ended before the model finished it says so, in
+            the same quiet row as the reading-protection notice. Only the
+            last answer can be continued, so the text stays in order. */}
+        {msg.incomplete && !(streaming && isLast) && (
+          <div className={`${msg.content || showReasoning ? "mt-3 " : ""}flex flex-wrap items-center justify-between gap-2 text-caption text-text-muted`}>
+            {/* Why, in the words every AI failure uses, when this device
+                knows: the answer gave up after trying again. */}
+            <span>{msg.cutReason ? aiFailureSentence(aiFailureOf(msg.cutReason), t) : t(`ai.answer.${msg.incomplete}`)}</span>
+            {/* A stored answer carries on; an empty one (the app quit before
+                its first word) asks the question again. One cut for length
+                has no room to carry on. */}
+            {onContinue && msg.incomplete !== "too_long" && (msg.dbId || !msg.content) && isLast && !streaming && (
+              <button
+                type="button"
+                onClick={() => onContinue(msg.id)}
+                className="font-medium text-accent-text hover:opacity-75"
+              >
+                {t("ai.answer.continue")}
+              </button>
+            )}
+          </div>
+        )}
         {settled && msg.aliasResolution?.confidence === "low" && (
           <AliasResolutionFooter message={msg} precedingUserContent={precedingUserContent} />
         )}

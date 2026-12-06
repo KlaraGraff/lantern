@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { AlertCircle, ChevronDown, ChevronUp, X } from "./icons.ts";
@@ -27,6 +27,7 @@ import { bandSlices, hardShare } from "../pages/book-details/difficulty-view";
 import { markEmphasis, splitEmphasis } from "../i18n/emphasis";
 import Spinner from "./ui/Spinner";
 import ProgressBar from "./ui/ProgressBar";
+import { useModalKeys } from "./use-modal-keys";
 
 interface ReferenceBook {
   book: Book;
@@ -90,6 +91,11 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
   const { t, i18n } = useTranslation();
   const numbers = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
   const [disclosureOpen, setDisclosureOpen] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  // The card is a layer like any dialog: Escape (and Android's back, which
+  // arrives as Escape) closes it as its ✕ does, and nothing under it.
+  useModalKeys(panelRef, onClose, { stopTabPropagation: true, restoreFocus: true });
 
   const { difficulty, loading: difficultyLoading, compute } = useBookDifficulty(book.id);
   const passRates = useVocabPassRates(true);
@@ -494,7 +500,13 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
        390 — a quarter of the width spent on air, in front of the one card
        that has a table in it. Both halve on a narrow screen. */
     <div className="motion-scrim fixed inset-0 z-(--layer-screen) flex items-center justify-center bg-overlay p-4 md:p-6">
-      <div className="motion-dialog surface-dialog relative flex max-h-[85vh] w-full max-w-[560px] flex-col overflow-y-auto p-4 md:p-6">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="motion-dialog surface-dialog relative flex max-h-[85vh] w-full max-w-[560px] flex-col overflow-y-auto p-4 md:p-6"
+      >
         <button
           type="button"
           onClick={onClose}
@@ -503,7 +515,7 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
         >
           <X size={15} />
         </button>
-        <p className="m-0 max-w-[420px] pr-8 text-body font-medium text-text-muted touch:pr-14">{book.title}</p>
+        <p id={titleId} className="m-0 max-w-[420px] pr-8 text-body font-medium text-text-muted touch:pr-14">{book.title}</p>
 
         {showStaleBanner ? (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-bg-muted px-3.5 py-3">

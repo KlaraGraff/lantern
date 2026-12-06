@@ -30,6 +30,7 @@ use crate::LocalDir;
 mod convert_prepare;
 mod format;
 mod import;
+mod mobi_meta;
 mod mutate;
 mod pdf;
 mod query;
@@ -68,7 +69,7 @@ pub(crate) use format::source_sha256;
 #[allow(unused_imports)]
 pub(crate) use import::{
     announce_open_request, do_import_epub, do_import_from_path, do_import_pdf, do_import_text,
-    import_external_paths, import_received_files, open_external_paths,
+    import_external_paths, import_received_files, open_external_paths, Imported,
 };
 #[doc(hidden)]
 pub use mutate::{
