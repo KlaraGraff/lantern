@@ -313,7 +313,7 @@ pub fn delete_chat(
 }
 
 pub(crate) fn delete_chats_inner(ids: &[String], db: &Db, sync: &SyncWriter) -> AppResult<usize> {
-    sync.with_tx_now(db, |tx, timestamp, events| {
+    let deleted = sync.with_tx_now(db, |tx, timestamp, events| {
         let mut deleted = 0;
         for id in ids {
             crate::sync::validation::validate_entity_id(id)?;
@@ -334,7 +334,11 @@ pub(crate) fn delete_chats_inner(ids: &[String], db: &Db, sync: &SyncWriter) -> 
             }
         }
         Ok(deleted)
-    })
+    })?;
+    // An answer still being written into a deleted discussion stops, and
+    // keeps nothing.
+    crate::commands::ai::discard_chat_answers(ids);
+    Ok(deleted)
 }
 
 #[tauri::command]

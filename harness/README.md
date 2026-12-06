@@ -50,6 +50,7 @@ URL knobs, all optional and additive:
 | `?lang=zh` | boot in Chinese |
 | `?platform=ios` | make the platform mock report iOS instead of macOS |
 | `?longchat=1` | every discussion is several screens long (the composer's "jump to latest") |
+| `?cutoff=dropped` | the discussion ends on a cut-off answer and its 接着写 row (also `stopped`, `interrupted`) |
 
 ## In CI
 

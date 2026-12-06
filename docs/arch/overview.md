@@ -410,12 +410,14 @@ Frontend: listen("ai-lookup-response") → append chunks to UI
 
 This pattern avoids holding the Tauri command channel open for the full response duration (which can be 10+ seconds). The frontend can render incrementally.
 
+A discussion answer goes one step further: the backend owns it (`commands/ai/answer.rs`). It is claimed when `ai_chat` accepts the question (one per discussion at a time), written to the local `chat_answer_drafts` table while it streams, and stored as one `chat_messages` row and one sync event once it settles; an answer cut off by an error, Stop or a quit keeps its text with `metadata.incomplete` (a quit before the first word leaves only a local mark that offers to ask again). Its events carry a sequence number, so closing the panel does not cancel it and a reopened panel picks it up from `ai_chat_answer_snapshot`. See [`chat-answer-resume.md`](../impls/chat-answer-resume.md).
+
 ### 8.3 AI features
 
 | Feature | Entry point | Behavior |
 |---|---|---|
 | **Lookup** | Select text → popover | Streamed definition with book context (title, author, surrounding passage). |
-| **Chat** | Side panel | Multi-turn per book. Full history sent on each turn. Persisted in `chats`/`chat_messages`. |
+| **Chat** | Side panel | Multi-turn per book. Full history sent on each turn. Persisted in `chats`/`chat_messages` by the backend as each answer settles; a cut-off answer offers 接着写. |
 | **Translation** | Select text → popover | Passage-level streaming translation. Results are ephemeral; copy what you need from the popover. |
 
 All AI features respect the user's configured language. The system prompt adapts: if the user's language is Chinese, explanations come back in Chinese.
@@ -439,7 +441,7 @@ No global state library. Each domain has a custom hook that wraps Tauri `invoke`
 | `useCollections` | Collections: CRUD, reorder, add/remove books |
 | `useBookmarks` | Bookmarks: add/remove, navigate by CFI |
 | `useChats` | Chat sessions: create/rename/delete, save messages |
-| `useAiChat` | AI streaming: compose requests, handle event chunks |
+| `useAiChat` | Discussions: compose requests, follow the answer the backend is writing (and pick it up again after the panel reopens) |
 | `useDictionary` | Vocab: add/remove, mastery tracking, review |
 | `useSettings` | App + per-book settings: get/set, theme, language |
 | `useUpdateChecker` | Auto-update: check GitHub releases, prompt install |
@@ -541,6 +543,7 @@ The 2026-12 performance round ([review](../reviews/archive/performance-architect
 
 - **Write lock:** one writer, only SQL inside the lock, batch loops yield, timestamps inside the lock (§4.2).
 - **Job queue** (`src-tauri/src/background_jobs.rs`). Index builds and difficulty counts after an import, conversion, text preparation or OCR, and the manual "rebuild index" / "recompute difficulty", go through one queue. At most `min(READ_POOL_SIZE − 1, max(2, cores − 2))` jobs run (2 on 4 cores, 3 from 5 cores up), so a foreground read always finds a free connection. `Waiting` jobs (someone is looking) run before `Batch` jobs; the same (kind, book) is not queued twice. Books left at "computing" by a quit are re-queued on launch. Conversion, text preparation, coverage and thumbnail backfill are not in the queue yet (roadmap).
+- **AI request throttle** (`src-tauri/src/ai/rate_limit.rs`). One throttle per AI service (address + key or account + model), shared by every feature that uses it. Starts at 20 requests at once, adds 2 after 20 successes that used the room it had, up to 64. A rate limit (429 without an allowance code) halves it and pauses background work for `retry-after`, else a jittered 2–60 s backoff; an overload (5xx/529) takes a quarter off. Background requests wait out limits and are sent again inside the router, without a cooldown and without counting as a failure; at one request at a time, five limits without `retry-after` in a row, or ten minutes of waiting, is reported as `still_busy`. A reader's request goes first, background leaves it one slot, and only a `retry-after` of 3 s or less is waited out in place. Before its first token a background request may sit in a provider's queue up to 10 minutes (DeepSeek). The learned limit is kept on this device in `ai_rate_limits` (never synced) and forgotten after a day. A spent balance, a refused key or `still_busy` stops a batch at once (`router::stops_batch`).
 - **Hot commands off the main thread.** Read commands and the frequent writes (`update_reading_progress`, `record_reading_session`, `ensure_word_mark_rule`) are `#[tauri::command(async)]`, so the main thread does not wait on the write lock.
 
 ### 12.3 Paid AI results kept by input

@@ -367,6 +367,14 @@ export function isPendingPreparation(book: Book): boolean {
   return needsPreparation(book) && book.preparation_state !== "ready";
 }
 
+/**
+ * True when a shelf cover shows a state over itself: the book is on another
+ * device (cloud), or it is still being prepared or failed to be.
+ */
+export function coverShowsState(book: Book): boolean {
+  return book.available === false || isPendingPreparation(book);
+}
+
 /** Dispatch a preparation retry to the right backend command by book kind. */
 export async function retryPreparation(book: Book): Promise<void> {
   if (isConversionBook(book)) return retryBookConversion(book.id);

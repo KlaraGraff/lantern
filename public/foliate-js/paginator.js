@@ -26,6 +26,23 @@ export class EdgePull {
     }
 }
 
+// LANTERN: where a navigation lands in the section it opened. A location made
+// against another copy of the book (a re-conversion, another device's file)
+// can name a section that is still there but nodes inside it that are not,
+// and resolving it throws (Range.setStart on a missing node). That used to
+// fail the navigation with the section already on screen and no `relocate`,
+// so a saved position opened to an error page every time. The section's start
+// is the nearest place that still exists; `onStale` hears about the miss.
+export const anchorTarget = (anchor, doc, onStale) => {
+    if (typeof anchor !== 'function') return anchor ?? 0
+    try {
+        return anchor(doc) ?? 0
+    } catch (error) {
+        onStale?.(error)
+        return 0
+    }
+}
+
 export class PageTurnQueue {
     #tail
     run(task) {
@@ -1283,8 +1300,9 @@ export class Paginator extends HTMLElement {
             this.#view = view
         }
         this.#index = index
-        await this.scrollToAnchor((typeof anchor === 'function'
-            ? anchor(this.#view.document) : anchor) ?? 0, select)
+        const target = anchorTarget(anchor, this.#view.document, error =>
+            this.dispatchEvent(new CustomEvent('stale-anchor', { detail: { index, error } })))
+        await this.scrollToAnchor(target, select)
         if (hasFocus) this.focusView()
     }
     #canGoToIndex(index) {

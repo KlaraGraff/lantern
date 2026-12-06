@@ -936,7 +936,9 @@ const getPageSpread = properties => {
     }
 }
 
-class KF8 {
+// LANTERN: exported so tests/foliate-kf8-resource-type.test.ts can reach
+// `loadResourceBlob`; nothing else imports it.
+export class KF8 {
     parser = new DOMParser()
     serializer = new XMLSerializer()
     transformTarget = new EventTarget()
@@ -1092,7 +1094,7 @@ class KF8 {
         const newData = await event.detail.data
         const newType = await event.detail.type
         const doc = newType === MIME.SVG ? this.parser.parseFromString(newData, newType) : null
-        return [new Blob([newData], { newType }),
+        return [new Blob([newData], { type: newType }),
             // SVG wrappers need to be inlined
             // as browsers don't allow external resources when loading SVG as an image
             doc?.getElementsByTagNameNS('http://www.w3.org/2000/svg', 'image')?.length
