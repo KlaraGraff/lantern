@@ -46,6 +46,36 @@ const GROUP_HEIGHT = 24;
 // `.surface-menu` pads its items 6px on every side.
 const MENU_PADDING = 6;
 const VIEWPORT_MARGIN = 8;
+/** The smallest menu worth confining to a dialog: three plain rows. */
+const MIN_CONFINED_HEIGHT = OPTION_HEIGHT * 3 + MENU_PADDING * 2;
+
+/**
+ * The box a menu may occupy: the dialog its trigger sits in, inset by the
+ * viewport margin, or the window when there is none (12-06: a long menu in
+ * 添加模型 used to hang out past the dialog's bottom edge). A dialog too short
+ * to hold even three rows either way of the trigger lends the window instead,
+ * rather than a menu nobody can scroll.
+ */
+function menuBounds(anchor: HTMLElement, rect: DOMRect): { top: number; bottom: number; left: number; right: number } {
+  const viewport = {
+    top: VIEWPORT_MARGIN,
+    bottom: window.innerHeight - VIEWPORT_MARGIN,
+    left: VIEWPORT_MARGIN,
+    right: window.innerWidth - VIEWPORT_MARGIN,
+  };
+  const dialog = anchor.closest("[data-dialog-size]");
+  if (!dialog) return viewport;
+  const box = dialog.getBoundingClientRect();
+  const confined = {
+    top: Math.max(viewport.top, box.top + VIEWPORT_MARGIN),
+    bottom: Math.min(viewport.bottom, box.bottom - VIEWPORT_MARGIN),
+    left: Math.max(viewport.left, box.left + VIEWPORT_MARGIN),
+    right: Math.min(viewport.right, box.right - VIEWPORT_MARGIN),
+  };
+  const room = Math.max(confined.bottom - rect.bottom, rect.top - confined.top) - MENU_GAP;
+  return room >= MIN_CONFINED_HEIGHT ? confined : viewport;
+}
+
 /**
  * The dropdown half of `Select` and `ComboField`, portaled to `<body>` so it
  * can't be clipped by an overflow container (settings modal scroll area,
@@ -102,12 +132,13 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose,
     if (!anchor) return;
     const rect = anchor.getBoundingClientRect();
     const menuHeight = itemsHeight + groupCount * GROUP_HEIGHT + MENU_PADDING * 2;
-    const spaceBelow = window.innerHeight - rect.bottom - MENU_GAP - VIEWPORT_MARGIN;
-    const spaceAbove = rect.top - MENU_GAP - VIEWPORT_MARGIN;
+    const bounds = menuBounds(anchor, rect);
+    const spaceBelow = bounds.bottom - rect.bottom - MENU_GAP;
+    const spaceAbove = rect.top - MENU_GAP - bounds.top;
     const openUp = menuHeight > spaceBelow && spaceAbove > spaceBelow;
-    const width = Math.min(Math.max(rect.width, minWidth), window.innerWidth - VIEWPORT_MARGIN * 2);
+    const width = Math.min(Math.max(rect.width, minWidth), bounds.right - bounds.left);
     const left = width > rect.width
-      ? Math.max(VIEWPORT_MARGIN, Math.min(rect.right - width, window.innerWidth - VIEWPORT_MARGIN - width))
+      ? Math.max(bounds.left, Math.min(rect.right - width, bounds.right - width))
       : rect.left;
     const anchorScope = schemeScopeOf(anchor);
     setScope(anchorScope);
@@ -131,6 +162,7 @@ export default function OptionMenu({ anchorRef, items, value, onSelect, onClose,
     <div
       ref={menuRef}
       style={menuStyle}
+      data-option-menu=""
       // The menu lives under document.body, so without this, pressing an option
       // registers as an outside click for ancestor popovers (e.g.
       // ReaderSettings) and closes them before the option's onClick fires.

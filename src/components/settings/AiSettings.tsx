@@ -1,24 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { AlertCircle, ChevronDown, Plus } from "../icons.ts";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { AlertCircle, Plus } from "../icons.ts";
 import { useTranslation } from "react-i18next";
 import Button from "../ui/Button";
-import Select from "../ui/Select";
-import Toggle from "../ui/Toggle";
-import DetailedHint from "../ui/DetailedHint";
-import Row, { SettingsGroup } from "./SettingsRow";
-import SortableList from "../ui/SortableList";
-import AiServiceCard, {
-  type AiConnectionTestResult,
-  type AiCredential,
-  type AiEffortHints,
-  type AiProfile,
-} from "./AiServiceCard";
+import Spinner from "../ui/Spinner";
+import { SettingsGroup } from "./SettingsRow";
 import AiRequestCountsSection from "./AiRequestCountsSection";
 import AiConfigSyncSection from "./AiConfigSyncSection";
-import { COST_TIER_CLASSES, availablePresets, presetFor } from "./aiPresets";
-import { abandonedDraftIds, isProfileConfigComplete } from "./ai-draft-profiles";
+import AiModelList from "./AiModelList";
+import { serviceDefaultName, serviceName, type AiService } from "./ai-service-view";
+import AiModelDetail from "./AiModelDetail";
+import AiServiceDetail from "./AiServiceDetail";
+import AiRoleRows from "./AiRoleRows";
+import AddModelDialog, { type AddModelStart, type AddModelTarget, type NewServiceTarget } from "./AddModelDialog";
+import type { AiConnectionTestResult, AiCredential, AiEffortHints, AiProfile, OAuthStatus } from "./ai-profile";
+import { flatOrder, groupServices, serviceHost } from "./ai-services";
+import { defaultServiceName, modelFullName } from "./ai-names";
+import { isUsableHere, roleRoute } from "./role-route";
+import { AI_ROLES } from "./ai-roles";
+import type { AiRole } from "./ai-roles";
+import { isLocalModelServerProvider, presetFor } from "./aiPresets";
+import { isProfileConfigComplete } from "./ai-draft-profiles";
 import MissingKeyNotice from "./MissingKeyNotice";
 import { missingKeyState, wantsMissingKeyNotice, type MissingKeyPeer } from "./missing-key";
 import type { SettingsProps } from "./types";
@@ -26,16 +30,10 @@ import { platform } from "../../services/platform";
 import { useSettings } from "../../hooks/useSettings";
 import AutoAnalysisIntro from "../onboarding/AutoAnalysisIntro";
 import { AUTO_ANALYSIS_INTRO_KEY, shouldIntroduceAutoAnalysis } from "../onboarding/onboarding-state";
-import Spinner from "../ui/Spinner";
 
 interface AiSettingsProps extends SettingsProps {
   onSaveRef?: (save: (() => void) | null) => void;
   onDirtyChange?: (dirty: boolean) => void;
-}
-
-interface OAuthStatus {
-  connected: boolean;
-  account_id: string | null;
 }
 
 /** As much of `sync_status` as the missing-key notice reads. */
@@ -43,14 +41,17 @@ interface SyncStatusPeers {
   peers: MissingKeyPeer[];
 }
 
-/**
- * The catalog this platform may offer. Read once — `platform` is a
- * compile-time constant, so the list cannot change while the pane is open.
- */
-const CATALOG = availablePresets(platform.hasLocalModelRuntime);
-
-/** Shared so an unopened card does not remount its field on every render. */
+/** Shared so an unopened model does not remount its field on every render. */
 const NO_EFFORT_HINTS: AiEffortHints = { options: [], updated_at: null };
+
+/** The settings that point at a model; a deleted model is cleared from each. */
+const PROFILE_CHOICE_KEYS = [
+  "ai_reading_profile_id",
+  "ai_lookup_profile_id",
+  "ai_background_profile_id",
+  "ai_summary_profile_id",
+  "quiz_ai_profile_id",
+] as const;
 
 const PROFILE_CONFIG_KEYS = [
   "label",
@@ -74,29 +75,37 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * 设置里存的 profile id 指向已被停用/删除的行时（本机删过、或从别的设备同步来），
- * 追加一个可见的失效项占住选中态——否则 Select 渲染成空白，而出题模型是硬指定，
- * 空白下拉是「词卷 AI 整个不可用」在设置里唯一的线索，不能没了。
- */
-function withDanglingOption(
-  options: { value: string; label: string }[],
-  selected: string | undefined,
-  goneLabel: string,
-): { value: string; label: string }[] {
-  if (!selected || options.some((option) => option.value === selected)) return options;
-  return [...options, { value: selected, label: goneLabel }];
-}
-
 function updateOne<T extends { id: string }>(items: T[], id: string, patch: Partial<T>): T[] {
   return items.map((item) => item.id === id ? { ...item, ...patch } : item);
 }
 
+/** The service's own page for money: the maker's for a preset, the relay's front page otherwise. */
+function topUpUrlOf(service: AiService): string | null {
+  const page = presetFor(service.provider)?.usagePage;
+  if (page) return page;
+  if (service.provider !== "custom") return null;
+  const host = serviceHost(service.baseUrl);
+  return host ? `https://${host}` : null;
+}
+
+/** The new service a draft row stands for, written as soon as there is a key to list models with. */
+interface DraftService {
+  id: string;
+  provider: string;
+  baseUrl: string | null;
+  label: string;
+  key: string;
+}
+
+/**
+ * 模型 (12-06, second batch H1b): the models this reader has, grouped by the
+ * service each comes from and in the order Lantern falls back through them;
+ * which one each of the three jobs uses; then what syncs and how often each
+ * job ran. How the assistant answers lives on the 讨论 tab.
+ */
 export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }: AiSettingsProps) {
   const { t } = useTranslation();
-  const { settings, save: saveSetting } = useSettings();
-  // deleteProfile 是 async 回调，await 之后再读 render 闭包里的 settings 可能已经
-  // 过期（刚在下拉里选完某行、set_setting 还在飞就点删除的竞态会漏清）；走 ref 拿当下值。
+  const { settings, save: saveSetting, refresh: refreshSettings } = useSettings();
   const settingsRef = useRef(settings);
   useEffect(() => {
     settingsRef.current = settings;
@@ -104,18 +113,18 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
   const [profiles, setProfiles] = useState<AiProfile[]>([]);
   const [savedProfiles, setSavedProfiles] = useState<AiProfile[]>([]);
   const [credentials, setCredentials] = useState<Record<string, AiCredential[]>>({});
-  const [modelOptions, setModelOptions] = useState<Record<string, string[]>>({});
   const [effortHints, setEffortHints] = useState<Record<string, AiEffortHints>>({});
   const [testResults, setTestResults] = useState<Record<string, AiConnectionTestResult>>({});
   const [staleHealthIds, setStaleHealthIds] = useState<Set<string>>(() => new Set());
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [expandedServiceKey, setExpandedServiceKey] = useState<string | null>(null);
+  const [addStart, setAddStart] = useState<AddModelStart | null>(null);
+  const [addNonce, setAddNonce] = useState(0);
   const [effortRevision, setEffortRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
-  const [modelsLoadingId, setModelsLoadingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [oauthStatus, setOauthStatus] = useState<OAuthStatus>({ connected: false, account_id: null });
   const [oauthLoading, setOauthLoading] = useState(false);
@@ -123,13 +132,12 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
   const [firstSeenMissing, setFirstSeenMissing] = useState<Record<string, number>>({});
   const [recheckingId, setRecheckingId] = useState<string | null>(null);
   const [graceNow, setGraceNow] = useState(() => Date.now());
+  const [introduceAuto, setIntroduceAuto] = useState(false);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const profilesRef = useRef<AiProfile[]>([]);
   const savedProfilesRef = useRef<AiProfile[]>([]);
-  /** Rows added from the catalog here that have not yet become a real
-   *  configuration. Emptied as each one is finished — see below. */
-  const draftIdsRef = useRef<Set<string>>(new Set());
-  const credentialsRef = useRef<Record<string, AiCredential[]>>({});
+  const draftRef = useRef<DraftService | null>(null);
+  const [draftId, setDraftId] = useState<string | null>(null);
   const saveInFlightRef = useRef<Promise<void> | null>(null);
   const saveRequestedRef = useRef(false);
   const saveNotificationRequestedRef = useRef(false);
@@ -154,60 +162,11 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     };
   }, []);
 
-  useEffect(() => {
-    credentialsRef.current = credentials;
-  }, [credentials]);
-
-  // Finishing a draft promotes it to an ordinary model, permanently. Checked on
-  // every edit rather than at discard time, so that later emptying the model box
-  // of something the reader already set up cannot make it disappear.
-  useEffect(() => {
-    for (const profile of profiles) {
-      if (draftIdsRef.current.has(profile.id) && isProfileConfigComplete(profile)) {
-        draftIdsRef.current.delete(profile.id);
-      }
-    }
-  }, [profiles]);
-
-  /**
-   * Take back the models that were added and then left blank. Which ones those
-   * are is decided in `ai-draft-profiles`; this applies the answer.
-   */
-  const discardAbandonedDrafts = useCallback((keepId: string | null) => {
-    const abandoned = abandonedDraftIds({
-      profiles: profilesRef.current,
-      drafts: draftIdsRef.current,
-      keepId,
-      credentialCount: (id) => credentialsRef.current[id]?.length ?? 0,
-    });
-    if (abandoned.length === 0) return;
-    const dropped = new Set(abandoned);
-    for (const id of dropped) draftIdsRef.current.delete(id);
-    replaceProfiles(profilesRef.current.filter((profile) => !dropped.has(profile.id)));
-    replaceSavedProfiles(savedProfilesRef.current.filter((profile) => !dropped.has(profile.id)));
-    setCredentials((current) => {
-      const next = { ...current };
-      for (const id of dropped) delete next[id];
-      return next;
-    });
-    // Silently: the reader is undoing something they never finished starting,
-    // and "model deleted" would report it as a loss.
-    for (const id of dropped) invoke("ai_delete_profile", { id }).catch(() => {});
-  }, [replaceProfiles, replaceSavedProfiles]);
-
-  // Turning to another card, or shutting the one that was open, is the moment
-  // an unfinished model stops being worked on.
-  useEffect(() => {
-    discardAbandonedDrafts(expandedId);
-  }, [discardAbandonedDrafts, expandedId]);
-
   const dirtyIds = useMemo(() => {
     const saved = new Map(savedProfiles.map((profile) => [profile.id, profile]));
     return new Set(profiles.filter((profile) => !sameProfileConfig(profile, saved.get(profile.id))).map((profile) => profile.id));
   }, [profiles, savedProfiles]);
 
-  // The cleared-effort listener is registered once, so it needs the current
-  // dirty set rather than the one captured when it subscribed.
   const dirtyIdsRef = useRef(dirtyIds);
   useEffect(() => {
     dirtyIdsRef.current = dirtyIds;
@@ -225,13 +184,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     return next;
   }, []);
 
-  const refreshOAuthStatus = useCallback(async () => {
-    const next = await invoke<OAuthStatus>("openai_oauth_status");
-    setOauthStatus(next);
-  }, []);
-
   const load = useCallback(async () => {
-    setLoading(true);
     setError(null);
     try {
       const nextProfiles = await invoke<AiProfile[]>("ai_list_profiles");
@@ -246,7 +199,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       setCredentials(Object.fromEntries(credentialEntries));
       setExpandedId((current) => current && nextProfiles.some((profile) => profile.id === current) ? current : null);
       try {
-        await refreshOAuthStatus();
+        setOauthStatus(await invoke<OAuthStatus>("openai_oauth_status"));
       } catch {
         // OAuth is optional; profile and API-key configuration remain usable.
       }
@@ -255,7 +208,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     } finally {
       setLoading(false);
     }
-  }, [refreshOAuthStatus, replaceProfiles, replaceSavedProfiles]);
+  }, [replaceProfiles, replaceSavedProfiles]);
 
   useEffect(() => {
     void load();
@@ -270,8 +223,6 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
   useEffect(() => {
     const unlisten = listen("ai-reasoning-effort-cleared", () => {
       setEffortRevision((value) => value + 1);
-      // Refreshing would discard in-progress edits, so leave a dirty form alone;
-      // the cleared value lands the next time settings are opened.
       if (dirtyIdsRef.current.size === 0) void load();
     });
     return () => {
@@ -289,9 +240,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     };
   }, [load]);
 
-  // Effort levels are learned from a rejection, so they only exist for
-  // endpoints the user already tried. Load them for the open card, and reload
-  // when a request teaches us new ones.
+  // Effort levels are learned from a rejection; load them for the open model.
   const openProfile = profiles.find((profile) => profile.id === expandedId);
   const openProfileKey = openProfile
     ? `${openProfile.provider}|${openProfile.base_url ?? ""}|${openProfile.model}`
@@ -314,8 +263,6 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the endpoint identity, not the profile object
   }, [openProfile?.id, openProfileKey, effortRevision]);
 
-  /** Drops what a rejection taught us about this endpoint, e.g. after the
-   *  gateway starts serving a different model behind the same name. */
   const forgetEffortOptions = async (profile: AiProfile) => {
     try {
       await invoke("ai_forget_reasoning_effort_options", {
@@ -324,40 +271,31 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
         model: profile.model,
       });
       setEffortHints((current) => ({ ...current, [profile.id]: NO_EFFORT_HINTS }));
-    } catch (error) {
-      console.error("Failed to forget reasoning effort options:", error);
+    } catch (nextError) {
+      setError(errorText(nextError));
     }
   };
 
-  const updateProfile = useCallback((id: string, patch: Partial<AiProfile>) => {
-    const nextProfiles = updateOne(profilesRef.current, id, patch);
-    replaceProfiles(nextProfiles);
-    if (["provider", "auth_mode", "base_url", "api_mode", "model", "temperature", "reasoning_effort", "keep_alive"].some((key) => key in patch)) {
-      setStaleHealthIds((current) => new Set(current).add(id));
-      setTestResults((current) => {
-        const next = { ...current };
-        delete next[id];
-        return next;
-      });
-    }
-    if (["provider", "auth_mode", "base_url"].some((key) => key in patch)) {
-      setModelOptions((current) => {
-        const next = { ...current };
-        delete next[id];
-        return next;
-      });
-    }
-    setError(null);
-  }, [replaceProfiles]);
-
-  const markHealthStale = useCallback((profileId: string) => {
-    setStaleHealthIds((current) => new Set(current).add(profileId));
+  const markHealthStale = useCallback((ids: string[]) => {
+    setStaleHealthIds((current) => {
+      const next = new Set(current);
+      for (const id of ids) next.add(id);
+      return next;
+    });
     setTestResults((current) => {
       const next = { ...current };
-      delete next[profileId];
+      for (const id of ids) delete next[id];
       return next;
     });
   }, []);
+
+  const updateProfile = useCallback((id: string, patch: Partial<AiProfile>) => {
+    replaceProfiles(updateOne(profilesRef.current, id, patch));
+    if (["provider", "auth_mode", "base_url", "api_mode", "model", "temperature", "reasoning_effort", "keep_alive"].some((key) => key in patch)) {
+      markHealthStale([id]);
+    }
+    setError(null);
+  }, [markHealthStale, replaceProfiles]);
 
   const persistProfile = useCallback(async (profile: AiProfile): Promise<AiProfile> => {
     const saved = await invoke<AiProfile>("ai_update_profile", {
@@ -429,14 +367,20 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     return worker;
   }, [persistProfile, showSavedToast, t]);
 
+  /** Take back the half-written service of a 添加模型 that was closed without adding. */
+  const discardDraft = useCallback(() => {
+    const draft = draftRef.current;
+    draftRef.current = null;
+    setDraftId(null);
+    if (draft) invoke("ai_delete_profile", { id: draft.id }).catch(() => {});
+  }, []);
+
   useEffect(() => {
     flushOnUnmountRef.current = () => {
       void saveProfiles(false);
-      // Nothing open is being worked on any more: closing settings is the last
-      // chance to take back a model that was added and never filled in.
-      discardAbandonedDrafts(null);
+      discardDraft();
     };
-  }, [discardAbandonedDrafts, saveProfiles]);
+  }, [discardDraft, saveProfiles]);
 
   const requestSave = useCallback(() => {
     void saveProfiles(true);
@@ -462,26 +406,50 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     };
   }, [loading, saveProfiles, saving, validDirtyIds]);
 
+  // The draft row of an open 添加模型 is not a model yet; it never shows.
+  const shownProfiles = useMemo(
+    () => profiles.filter((profile) => profile.id !== draftId),
+    [profiles, draftId],
+  );
+  const services = useMemo(
+    () => groupServices(shownProfiles, (id) => credentials[id] ?? []),
+    [shownProfiles, credentials],
+  );
+  const serviceOfProfile = useMemo(
+    () => new Map(services.flatMap((service) => service.profiles.map((profile) => [profile.id, service] as const))),
+    [services],
+  );
+  const fullNameOf = useCallback((profile: AiProfile) => {
+    const service = serviceOfProfile.get(profile.id);
+    return modelFullName(service ? serviceName(service, t) : profile.label, profile.model);
+  }, [serviceOfProfile, t]);
+
+  const usable = useMemo(() => shownProfiles.filter((profile) => isUsableHere(
+    profile,
+    isProfileConfigComplete(profile),
+    (credentials[profile.id] ?? []).filter((credential) => credential.enabled).length,
+    isLocalModelServerProvider(profile.provider),
+  )), [credentials, shownProfiles]);
+  const route = useMemo(() => roleRoute({ profiles: shownProfiles, usable, settings }), [settings, shownProfiles, usable]);
+  const rolesOf = useCallback((profileId: string): AiRole[] => (
+    AI_ROLES.filter((role) => route[role].first?.id === profileId)
+  ), [route]);
+
   /*
    * ── A configuration that arrived without its credential (D-018) ──
    *
-   * Mobile only. On a desktop this pane is unchanged: nothing below runs, and
-   * `sync_status` is never called, because the reader who configured the model
-   * is sitting at the machine that has the key.
+   * Mobile only. On a desktop the reader who configured the model is sitting
+   * at the machine that has the key.
    */
   const missingKeyProfiles = useMemo(() => (
     platform.isMobile
-      ? profiles.filter((profile) => (
+      ? shownProfiles.filter((profile) => (
           wantsMissingKeyNotice(profile, (credentials[profile.id] ?? []).length)
         ))
       : []
-  ), [credentials, profiles]);
-  // A stable dependency: the array identity changes on every credential
-  // refresh, and the effects below care only about which models are affected.
+  ), [credentials, shownProfiles]);
   const missingKeyIds = missingKeyProfiles.map((profile) => profile.id).join("|");
 
-  // The clock starts when this device first noticed, not when the pane mounted,
-  // so opening settings twice does not restart the grace window.
   useEffect(() => {
     const ids = missingKeyIds ? missingKeyIds.split("|") : [];
     setFirstSeenMissing((current) => {
@@ -495,10 +463,6 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     });
   }, [missingKeyIds]);
 
-  // One read of the peer list, the moment there is something to explain. It is
-  // evidence about the *other* channel — a named peer means documents are
-  // arriving from that device — so it is only worth fetching when a credential
-  // is missing.
   useEffect(() => {
     if (!missingKeyIds) return;
     let active = true;
@@ -506,17 +470,12 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       .then((status) => {
         if (active) setPeers(status.peers ?? []);
       })
-      .catch(() => {
-        // Sync may be off entirely, which simply means no second channel to
-        // compare against — the notice falls back to its plainer wording.
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, [missingKeyIds]);
 
-  // Crosses the grace threshold without a spinner: the copy changes once, on
-  // its own, and nothing on screen claims that waiting is progress.
   useEffect(() => {
     if (!missingKeyIds) return;
     const timer = window.setInterval(() => setGraceNow(Date.now()), 5000);
@@ -534,79 +493,209 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     }
   }, [refreshCredentials]);
 
+  /* ── 添加模型 ── */
+
+  const openAdd = useCallback((start: AddModelStart) => {
+    discardDraft();
+    setAddStart(start);
+    setAddNonce((value) => value + 1);
+  }, [discardDraft]);
+
+  const closeAdd = useCallback(() => {
+    setAddStart(null);
+    discardDraft();
+  }, [discardDraft]);
+
   /**
-   * Add one model from the catalog. Nothing is added until the user picks a
-   * preset here, so browsing the catalog never counts as authorizing a paid
-   * provider — only the model that lands in the route does.
+   * The new service as one saved row with no model yet: it holds the key, so
+   * its model list can be asked for, and nothing routes to it until a model is
+   * picked. Rewritten when the reader changes the address, name or key.
    */
-  const createProfile = async (provider: string) => {
+  const ensureDraft = useCallback(async (target: NewServiceTarget): Promise<DraftService> => {
+    const provider: string = target.service;
     const preset = presetFor(provider);
-    if (!preset) return;
-    setBusyId("new");
-    setError(null);
-    setCatalogOpen(false);
-    try {
+    const baseUrl = target.service === "custom" ? (target.baseUrl || null) : (preset?.baseUrl ?? null);
+    const label = target.name || defaultServiceName(provider, baseUrl, t);
+    let draft = draftRef.current;
+    if (draft && draft.provider !== provider) {
+      discardDraft();
+      draft = null;
+    }
+    if (!draft) {
       const created = await invoke<AiProfile>("ai_create_profile", {
-        label: t(preset.nameKey),
-        provider: preset.provider,
+        label,
+        provider,
         authMode: "api_key",
-        baseUrl: preset.baseUrl,
+        baseUrl,
         apiMode: "auto",
-        model: preset.model,
+        model: "",
         temperature: 0.3,
         reasoningEffort: null,
         reasoningEffortAllFeatures: false,
-        keepAlive: preset.keepAlive,
+        keepAlive: preset?.keepAlive ?? null,
         enabled: true,
       });
-      if (!isProfileConfigComplete(created)) draftIdsRef.current.add(created.id);
-      replaceProfiles([...profilesRef.current, created]);
-      replaceSavedProfiles([...savedProfilesRef.current, created]);
-      setCredentials((current) => ({ ...current, [created.id]: [] }));
-      setExpandedId(created.id);
-      showSavedToast(t("settings.ai.serviceCreated"));
+      draft = { id: created.id, provider, baseUrl, label, key: "" };
+      draftRef.current = draft;
+      setDraftId(created.id);
+    } else if (draft.baseUrl !== baseUrl || draft.label !== label) {
+      await invoke<AiProfile>("ai_update_profile", {
+        id: draft.id,
+        label,
+        provider,
+        authMode: "api_key",
+        baseUrl,
+        apiMode: "auto",
+        model: "",
+        temperature: 0.3,
+        reasoningEffort: null,
+        reasoningEffortAllFeatures: false,
+        keepAlive: preset?.keepAlive ?? null,
+      });
+      draft = { ...draft, baseUrl, label };
+      draftRef.current = draft;
+    }
+    if (target.apiKey && target.apiKey !== draft.key && !isLocalModelServerProvider(provider)) {
+      if (draft.key) await invoke("ai_set_service_key", { profileIds: [draft.id], value: target.apiKey });
+      else await invoke("ai_add_credential", { profileId: draft.id, label: t("settings.ai.defaultKeyLabel"), value: target.apiKey });
+      draft = { ...draft, key: target.apiKey };
+      draftRef.current = draft;
+    }
+    return draft;
+  }, [discardDraft, t]);
+
+  const listServiceModels = useCallback(async (target: AddModelTarget) => {
+    if (target.kind === "existing") {
+      const first = target.service.profiles[0];
+      return invoke<string[]>("ai_list_models", {
+        profileId: first.id,
+        provider: first.provider,
+        authMode: first.auth_mode,
+        baseUrl: first.base_url,
+      });
+    }
+    const draft = await ensureDraft(target);
+    return invoke<string[]>("ai_list_models", {
+      profileId: draft.id,
+      provider: draft.provider,
+      authMode: "api_key",
+      baseUrl: draft.baseUrl,
+    });
+  }, [ensureDraft]);
+
+  const addModels = useCallback(async (target: AddModelTarget, models: string[]) => {
+    if (models.length === 0) return;
+    setError(null);
+    try {
+      if (target.kind === "existing") {
+        await invoke<AiProfile[]>("ai_add_service_models", { sourceProfileId: target.service.profiles[0].id, models });
+      } else {
+        const draft = await ensureDraft(target);
+        const preset = presetFor(draft.provider);
+        await invoke<AiProfile>("ai_update_profile", {
+          id: draft.id,
+          label: draft.label,
+          provider: draft.provider,
+          authMode: "api_key",
+          baseUrl: draft.baseUrl,
+          apiMode: "auto",
+          model: models[0],
+          temperature: 0.3,
+          reasoningEffort: null,
+          reasoningEffortAllFeatures: false,
+          keepAlive: preset?.keepAlive ?? null,
+        });
+        // It is a model now, and stays when the dialog closes.
+        draftRef.current = null;
+        setDraftId(null);
+        if (models.length > 1) {
+          await invoke<AiProfile[]>("ai_add_service_models", { sourceProfileId: draft.id, models: models.slice(1) });
+        }
+      }
+      setAddStart(null);
+      await load();
+      showSavedToast(t("settings.models.added", { count: models.length }));
+    } catch (nextError) {
+      setError(errorText(nextError));
+      throw nextError;
+    }
+  }, [ensureDraft, load, showSavedToast, t]);
+
+  /* ── A service ── */
+
+  const renameService = useCallback(async (service: AiService, label: string) => {
+    const ids = service.profiles.map((profile) => profile.id);
+    setBusyId(service.key);
+    setError(null);
+    try {
+      await invoke("ai_rename_service", { profileIds: ids, label });
+      const relabel = (items: AiProfile[]) => items.map((item) => (ids.includes(item.id) ? { ...item, label } : item));
+      replaceProfiles(relabel(profilesRef.current));
+      replaceSavedProfiles(relabel(savedProfilesRef.current));
     } catch (nextError) {
       setError(errorText(nextError));
     } finally {
       setBusyId(null);
     }
-  };
+  }, [replaceProfiles, replaceSavedProfiles]);
+
+  const setServiceKey = useCallback(async (service: AiService, value: string) => {
+    const ids = service.profiles.map((profile) => profile.id);
+    setError(null);
+    try {
+      await invoke("ai_set_service_key", { profileIds: ids, value });
+      await Promise.all(ids.map((id) => refreshCredentials(id)));
+      markHealthStale(ids);
+      showSavedToast(t("settings.ai.keyReplaced"));
+    } catch (nextError) {
+      setError(errorText(nextError));
+      throw nextError;
+    }
+  }, [markHealthStale, refreshCredentials, showSavedToast, t]);
+
+  const changeService = useCallback((service: AiService, patch: Partial<AiProfile>) => {
+    for (const profile of service.profiles) updateProfile(profile.id, patch);
+  }, [updateProfile]);
+
+  const forgetProfiles = useCallback((ids: string[]) => {
+    const gone = new Set(ids);
+    replaceProfiles(profilesRef.current.filter((profile) => !gone.has(profile.id)));
+    replaceSavedProfiles(savedProfilesRef.current.filter((profile) => !gone.has(profile.id)));
+    setCredentials((current) => Object.fromEntries(Object.entries(current).filter(([id]) => !gone.has(id))));
+    setTestResults((current) => Object.fromEntries(Object.entries(current).filter(([id]) => !gone.has(id))));
+    setExpandedId((current) => (current && gone.has(current) ? null : current));
+  }, [replaceProfiles, replaceSavedProfiles]);
+
+  const deleteService = useCallback(async (service: AiService) => {
+    const ids = service.profiles.map((profile) => profile.id);
+    setBusyId(service.key);
+    setError(null);
+    try {
+      // Also clears every job that was pointed at one of its models.
+      await invoke("ai_delete_service", { profileIds: ids });
+      forgetProfiles(ids);
+      setExpandedServiceKey(null);
+      await refreshSettings();
+      showSavedToast(t("settings.models.serviceDeleted"));
+    } catch (nextError) {
+      setError(errorText(nextError));
+    } finally {
+      setBusyId(null);
+    }
+  }, [forgetProfiles, refreshSettings, showSavedToast, t]);
+
+  /* ── A model ── */
 
   const deleteProfile = async (id: string) => {
     setBusyId(id);
     setError(null);
     try {
       await invoke("ai_delete_profile", { id });
-      replaceProfiles(profilesRef.current.filter((profile) => profile.id !== id));
-      replaceSavedProfiles(savedProfilesRef.current.filter((profile) => profile.id !== id));
-      setCredentials((current) => {
-        const next = { ...current };
-        delete next[id];
-        return next;
-      });
-      setModelOptions((current) => {
-        const next = { ...current };
-        delete next[id];
-        return next;
-      });
-      setTestResults((current) => {
-        const next = { ...current };
-        delete next[id];
-        return next;
-      });
-      setStaleHealthIds((current) => {
-        const next = new Set(current);
-        next.delete(id);
-        return next;
-      });
-      setExpandedId((current) => current === id ? null : current);
-      // 指向这行的设置一并清掉，回到跟随路由——留着一个悬空 id 只会让下拉框
-      // 显示失效项（出题模型是硬指定，悬空意味着词卷 AI 整个不可用）。词卷暂时
-      // 下架、设置项也藏了，但这里照清，免得它重新上线时带着悬空 id 回来
-      if (settingsRef.current.quiz_ai_profile_id === id) void saveSetting("quiz_ai_profile_id", "");
-      if (settingsRef.current.ai_summary_profile_id === id) void saveSetting("ai_summary_profile_id", "");
-      if (settingsRef.current.ai_reading_profile_id === id) void saveSetting("ai_reading_profile_id", "");
-      if (settingsRef.current.ai_background_profile_id === id) void saveSetting("ai_background_profile_id", "");
+      forgetProfiles([id]);
+      // A choice left pointing at a deleted model goes back to its default.
+      for (const key of PROFILE_CHOICE_KEYS) {
+        if (settingsRef.current[key] === id) void saveSetting(key, "");
+      }
       showSavedToast(t("settings.ai.serviceDeleted"));
     } catch (nextError) {
       setError(errorText(nextError));
@@ -632,20 +721,19 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     }
   };
 
-  const applyProfileOrder = useCallback(async (next: AiProfile[]) => {
+  /** Write the order the grouped list now reads in, top to bottom. */
+  const reorder = useCallback(async (next: AiService[]) => {
     const previousProfiles = profilesRef.current;
     const previousSaved = savedProfilesRef.current;
-    const withPriority = next.map((profile, priority) => ({ ...profile, priority }));
-    const nextSaved = withPriority.map((profile) => {
-      const saved = previousSaved.find((item) => item.id === profile.id);
-      return saved ? { ...saved, priority: profile.priority } : profile;
-    });
-    replaceProfiles(withPriority);
-    replaceSavedProfiles(nextSaved);
+    const ids = flatOrder(next);
+    const rank = new Map(ids.map((id, index) => [id, index]));
+    const reprioritize = (items: AiProfile[]) => items.map((item) => ({ ...item, priority: rank.get(item.id) ?? item.priority }));
+    replaceProfiles(reprioritize(previousProfiles));
+    replaceSavedProfiles(reprioritize(previousSaved));
     setBusyId("order");
     setError(null);
     try {
-      await invoke("ai_reorder_profiles", { ids: withPriority.map((profile) => profile.id) });
+      await invoke("ai_reorder_profiles", { ids });
     } catch (nextError) {
       replaceProfiles(previousProfiles);
       replaceSavedProfiles(previousSaved);
@@ -654,17 +742,6 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       setBusyId(null);
     }
   }, [replaceProfiles, replaceSavedProfiles]);
-
-  const moveProfile = async (id: string, direction: -1 | 1) => {
-    const index = profiles.findIndex((profile) => profile.id === id);
-    const target = index + direction;
-    if (index < 0 || target < 0 || target >= profiles.length) return;
-    const next = [...profiles];
-    [next[index], next[target]] = [next[target], next[index]];
-    await applyProfileOrder(next);
-  };
-
-  const [introduceAuto, setIntroduceAuto] = useState(false);
 
   const dismissAutoIntro = useCallback(() => {
     setIntroduceAuto(false);
@@ -680,17 +757,17 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       if (!sameProfileConfig(latestProfile, savedProfile) && isProfileConfigComplete(latestProfile)) {
         await saveProfiles(false);
       }
-      const testedProfile = profilesRef.current.find((item) => item.id === profile.id) ?? latestProfile;
+      const tested = profilesRef.current.find((item) => item.id === profile.id) ?? latestProfile;
       const result = await invoke<AiConnectionTestResult>("ai_test_profile", {
-        id: testedProfile.id,
-        provider: testedProfile.provider,
-        authMode: testedProfile.auth_mode,
-        baseUrl: testedProfile.base_url?.trim() || null,
-        apiMode: testedProfile.api_mode,
-        model: testedProfile.model,
-        temperature: testedProfile.temperature,
-        reasoningEffort: testedProfile.reasoning_effort?.trim() || null,
-        keepAlive: testedProfile.keep_alive?.trim() || null,
+        id: tested.id,
+        provider: tested.provider,
+        authMode: tested.auth_mode,
+        baseUrl: tested.base_url?.trim() || null,
+        apiMode: tested.api_mode,
+        model: tested.model,
+        temperature: tested.temperature,
+        reasoningEffort: tested.reasoning_effort?.trim() || null,
+        keepAlive: tested.keep_alive?.trim() || null,
       });
       setTestResults((current) => ({ ...current, [profile.id]: result }));
       setStaleHealthIds((current) => {
@@ -701,9 +778,9 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       try {
         const [nextProfiles] = await Promise.all([
           invoke<AiProfile[]>("ai_list_profiles"),
-          refreshCredentials(testedProfile.id),
+          refreshCredentials(tested.id),
         ]);
-        const persisted = nextProfiles.find((item) => item.id === testedProfile.id);
+        const persisted = nextProfiles.find((item) => item.id === tested.id);
         if (persisted) {
           const health = {
             state: persisted.state,
@@ -712,18 +789,14 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
             last_used_at: persisted.last_used_at,
             last_latency_ms: persisted.last_latency_ms,
           };
-          // Preserve unsaved form fields while refreshing only authoritative
-          // health metadata written by a test of the saved configuration.
-          replaceProfiles(updateOne(profilesRef.current, testedProfile.id, health));
-          replaceSavedProfiles(updateOne(savedProfilesRef.current, testedProfile.id, health));
+          replaceProfiles(updateOne(profilesRef.current, tested.id, health));
+          replaceSavedProfiles(updateOne(savedProfilesRef.current, tested.id, health));
         }
       } catch (refreshError) {
         setError(errorText(refreshError));
       }
       showSavedToast(result.success ? t("settings.ai.connectionAvailable") : t("settings.ai.connectionUnavailable"));
-      // A working service is the first moment there is anything to disclose,
-      // and it is the moment the reader is looking at this pane. Said here,
-      // in place, rather than saved up for a dialog later.
+      // A working service is the first moment there is anything to disclose.
       if (result.success && shouldIntroduceAutoAnalysis(settings)) setIntroduceAuto(true);
     } catch (nextError) {
       setError(errorText(nextError));
@@ -732,97 +805,12 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     }
   };
 
-  const fetchModels = async (profile: AiProfile) => {
-    setModelsLoadingId(profile.id);
-    setError(null);
-    try {
-      const models = await invoke<string[]>("ai_list_models", {
-        profileId: profile.id,
-        provider: profile.provider,
-        authMode: profile.auth_mode,
-        baseUrl: profile.base_url?.trim() || null,
-      });
-      setModelOptions((current) => ({ ...current, [profile.id]: models }));
-      showSavedToast(t("settings.ai.modelsLoaded", { count: models.length }));
-    } catch (nextError) {
-      setError(errorText(nextError));
-    } finally {
-      setModelsLoadingId(null);
-    }
-  };
-
-  const addCredential = async (profileId: string, label: string, value: string) => {
-    setError(null);
-    try {
-      await invoke("ai_add_credential", { profileId, label, value });
-      await refreshCredentials(profileId);
-      markHealthStale(profileId);
-      showSavedToast(t("settings.ai.keyAdded"));
-    } catch (nextError) {
-      setError(errorText(nextError));
-      throw nextError;
-    }
-  };
-
-  const replaceCredential = async (profileId: string, id: string, value: string) => {
-    setError(null);
-    try {
-      await invoke("ai_replace_credential", { id, value });
-      await refreshCredentials(profileId);
-      markHealthStale(profileId);
-      showSavedToast(t("settings.ai.keyReplaced"));
-    } catch (nextError) {
-      setError(errorText(nextError));
-      throw nextError;
-    }
-  };
-
-  const toggleCredential = async (profileId: string, id: string, enabled: boolean) => {
-    setError(null);
-    try {
-      await invoke("ai_set_credential_enabled", { id, enabled });
-      await refreshCredentials(profileId);
-      markHealthStale(profileId);
-    } catch (nextError) {
-      setError(errorText(nextError));
-      throw nextError;
-    }
-  };
-
-  const deleteCredential = async (profileId: string, id: string) => {
-    setError(null);
-    try {
-      await invoke("ai_delete_credential", { id });
-      await refreshCredentials(profileId);
-      markHealthStale(profileId);
-    } catch (nextError) {
-      setError(errorText(nextError));
-      throw nextError;
-    }
-  };
-
-  const reorderCredentials = async (profileId: string, ids: string[]) => {
-    setError(null);
-    try {
-      await invoke("ai_reorder_credentials", { ids });
-      await refreshCredentials(profileId);
-      markHealthStale(profileId);
-    } catch (nextError) {
-      setError(errorText(nextError));
-      throw nextError;
-    }
-  };
-
-  const loginWithOpenAi = async (profile: AiProfile) => {
+  const loginWithOpenAi = async () => {
     setOauthLoading(true);
     setError(null);
     try {
-      const oauthProfile = { ...profile, auth_mode: "oauth" as const, base_url: null };
-      const status = await invoke<OAuthStatus>("openai_oauth_login");
-      setOauthStatus(status);
-      replaceProfiles(updateOne(profilesRef.current, oauthProfile.id, oauthProfile));
-      await saveProfiles(false);
-      markHealthStale(profile.id);
+      setOauthStatus(await invoke<OAuthStatus>("openai_oauth_login"));
+      markHealthStale(profilesRef.current.filter((profile) => profile.auth_mode === "oauth").map((profile) => profile.id));
       showSavedToast(t("settings.ai.oauthSuccess"));
     } catch (nextError) {
       setError(errorText(nextError));
@@ -837,19 +825,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     try {
       await invoke("openai_oauth_logout");
       setOauthStatus({ connected: false, account_id: null });
-      const affectedIds = profilesRef.current
-        .filter((profile) => profile.provider === "openai" && profile.auth_mode === "oauth")
-        .map((profile) => profile.id);
-      setStaleHealthIds((current) => {
-        const next = new Set(current);
-        for (const id of affectedIds) next.add(id);
-        return next;
-      });
-      setTestResults((current) => {
-        const next = { ...current };
-        for (const id of affectedIds) delete next[id];
-        return next;
-      });
+      markHealthStale(profilesRef.current.filter((profile) => profile.auth_mode === "oauth").map((profile) => profile.id));
     } catch (nextError) {
       setError(errorText(nextError));
     } finally {
@@ -866,296 +842,138 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     );
   }
 
-  // 与后端 pin_profile 的可路由判定对齐（enabled 且配置完整）：目录里刚添加还没
-  // 填模型的行不该能被钉住，钉了也只会报「不可用」还查无实据
-  const routableOptions = profiles
-    .filter((profile) => profile.enabled && isProfileConfigComplete(profile))
-    .map((profile) => ({ value: profile.id, label: profile.label }));
+  const busy = saving || busyId != null;
+  const lunaStart = (): AddModelStart => {
+    const custom = services.find((service) => service.provider === "custom");
+    return custom ? { serviceKey: custom.key, query: "luna" } : { newKind: "custom", query: "luna" };
+  };
 
   return (
     <div className="pb-6 pt-2">
       {introduceAuto ? (
-        <div className="mb-5 rounded-[var(--radius-field)] border border-accent-bg bg-accent-bg px-4 py-4">
+        <div className="mb-5 rounded-field border border-accent-bg bg-accent-bg px-4 py-4">
           <AutoAnalysisIntro onDone={dismissAutoIntro} />
         </div>
       ) : null}
-      <SettingsGroup label={t("settings.ai.groupWhich")}>
-        <Row
-          stacked
-          title={t("settings.ai.readingProfile")}
-          hint={t("settings.ai.readingProfileHint")}
-          control={(
-            <Select
-              value={settings.ai_reading_profile_id || ""}
-              onChange={(value) => void saveSetting("ai_reading_profile_id", value)}
-              options={withDanglingOption(
-                [
-                  { value: "", label: t("settings.ai.readingProfileFollow") },
-                  ...routableOptions,
-                ],
-                settings.ai_reading_profile_id,
-                t("settings.ai.profileGone"),
-              )}
-            />
-          )}
-        />
-        <Row
-          stacked
-          title={t("settings.ai.backgroundProfile")}
-          hint={t("settings.ai.backgroundProfileHint")}
-          control={(
-            <Select
-              value={settings.ai_background_profile_id || ""}
-              onChange={(value) => void saveSetting("ai_background_profile_id", value)}
-              options={withDanglingOption(
-                [
-                  { value: "", label: t("settings.ai.backgroundProfileChoose") },
-                  ...routableOptions,
-                ],
-                settings.ai_background_profile_id,
-                t("settings.ai.profileGone"),
-              )}
-            />
-          )}
-        />
-        <Row
-          stacked
-          title={t("settings.ai.summaryProfile")}
-          hint={t("settings.ai.summaryProfileHint")}
-          control={(
-            <Select
-              value={settings.ai_summary_profile_id || ""}
-              onChange={(value) => void saveSetting("ai_summary_profile_id", value)}
-              options={withDanglingOption(
-                [
-                  { value: "", label: t("settings.ai.summaryProfileFollow") },
-                  ...routableOptions,
-                ],
-                settings.ai_summary_profile_id,
-                t("settings.ai.profileGone"),
-              )}
-            />
-          )}
-        />
-      </SettingsGroup>
-
       <SettingsGroup
-        label={t("settings.ai.groupList")}
+        label={t("settings.models.groupMine")}
         action={(
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setCatalogOpen((open) => !open)}
-            disabled={busyId != null || saving}
-            aria-expanded={catalogOpen}
-          >
-            {busyId === "new" ? <Spinner size="md" fallback={<Plus size={14} />} /> : <Plus size={14} />}
-            {t("settings.ai.addModel")}
+          <Button variant="ghost" size="sm" onClick={() => openAdd({})} disabled={busy}>
+            <Plus size={14} />
+            {t("settings.models.add")}
           </Button>
         )}
-        footnote={<DetailedHint hint={t("settings.ai.servicesShort")} detail={t("settings.ai.servicesHint")} />}
+        footnote={services.length > 0 ? t("settings.models.mineFootnote") : undefined}
       >
-      {catalogOpen && (
-        <div className="mb-3 rounded-lg border border-border p-1">
-          <p className="px-2 pb-1 pt-1.5 text-caption leading-4 text-text-muted">{t("settings.ai.catalogHint")}</p>
-          <ul>
-            {CATALOG.map((preset) => (
-              <li key={preset.provider}>
-                <button
-                  type="button"
-                  disabled={busyId != null || saving}
-                  onClick={() => void createProfile(preset.provider)}
-                  className="flex w-full items-start gap-2 rounded-[var(--radius-item)] px-2 py-2 text-left hover:bg-bg-input disabled:opacity-50 touch:min-h-[60px] touch:items-center touch:px-3"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5">
-                      <span className="text-caption font-medium text-text-primary touch:text-callout">{t(preset.nameKey)}</span>
-                      {preset.cost && (
-                        <span className={`shrink-0 rounded px-1.5 py-0.5 text-micro font-medium ${COST_TIER_CLASSES[preset.cost]}`}>
-                          {t(`settings.ai.cost.${preset.cost}`)}
-                        </span>
-                      )}
-                    </span>
-                    <span className="mt-0.5 block text-caption leading-4 text-text-muted touch:text-caption touch:leading-[1.5]">
-                      {t(preset.descriptionKey)}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p className="border-t border-border-light px-2 pb-1.5 pt-2 text-caption leading-4 text-text-muted">
-            {t("settings.ai.smallModelWarning")}
-          </p>
-        </div>
-      )}
-
-      {error && (
-        <div role="alert" className="mb-3 flex items-start gap-2 rounded-md bg-danger-bg px-3 py-2 text-caption leading-5 text-danger-text">
-          <AlertCircle size={14} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 break-words">{error}</span>
-        </div>
-      )}
-
-      {profiles.length === 0 ? (
-        <div className="flex min-h-32 flex-col items-center justify-center rounded-lg border border-dashed border-border px-4 text-center">
-          <p className="text-body font-medium text-text-primary">{t("settings.ai.noServices")}</p>
-          <p className="mt-1 text-caption text-text-muted">{t("settings.ai.noServicesHint")}</p>
-        </div>
-      ) : (
-        <SortableList
-          items={profiles}
-          getId={(profile) => profile.id}
-          onReorder={applyProfileOrder}
-          disabled={(profile) => expandedId === profile.id || saving || busyId != null}
-          // The models are the rows of one block (S4), in calling order.
-          className="settings-row !px-1.5 !py-1 divide-y divide-border-light"
-          renderItem={(profile, index, { handleProps }) => (
-            <AiServiceCard
-              dragHandle={handleProps}
-              profile={profile}
-              credentials={credentials[profile.id] ?? []}
-              expanded={expandedId === profile.id}
-              dirty={dirtyIds.has(profile.id)}
-              busy={saving || oauthLoading || busyId != null || testingId === profile.id || modelsLoadingId === profile.id}
-              testing={testingId === profile.id}
-              loadingModels={modelsLoadingId === profile.id}
-              modelOptions={modelOptions[profile.id] ?? []}
-              learnedEfforts={effortHints[profile.id] ?? NO_EFFORT_HINTS}
-              testResult={testResults[profile.id]}
-              healthStale={staleHealthIds.has(profile.id)}
-              hasFallback={profiles.some(
-                (other) => other.id !== profile.id && other.enabled && other.state !== "invalid",
-              )}
-              oauthStatus={oauthStatus}
-              oauthLoading={oauthLoading}
-              onToggleExpanded={() => setExpandedId((current) => current === profile.id ? null : profile.id)}
-              onChange={(patch) => updateProfile(profile.id, patch)}
-              onToggleEnabled={(enabled) => toggleProfile(profile.id, enabled)}
-              onTest={() => testProfile(profile)}
-              onFetchModels={() => fetchModels(profile)}
-              onForgetEffortOptions={() => forgetEffortOptions(profile)}
-              onDelete={() => deleteProfile(profile.id)}
-              onMove={(direction) => moveProfile(profile.id, direction)}
-              canMoveUp={index > 0}
-              canMoveDown={index < profiles.length - 1}
-              onAddCredential={(label, value) => addCredential(profile.id, label, value)}
-              onReplaceCredential={(id, value) => replaceCredential(profile.id, id, value)}
-              onToggleCredential={(id, enabled) => toggleCredential(profile.id, id, enabled)}
-              onDeleteCredential={(id) => deleteCredential(profile.id, id)}
-              onReorderCredentials={(ids) => reorderCredentials(profile.id, ids)}
-              onOAuthLogin={() => loginWithOpenAi(profile)}
-              onOAuthLogout={logoutFromOpenAi}
-            />
-          )}
-        />
-      )}
-
+        {error && (
+          <div role="alert" className="mb-3 flex items-start gap-2 rounded-item bg-danger-bg px-3 py-2 text-caption leading-5 text-danger-text">
+            <AlertCircle size={14} className="mt-0.5 shrink-0" />
+            <span className="min-w-0 break-words">{error}</span>
+          </div>
+        )}
+        {services.length === 0 ? (
+          <div className="settings-row flex min-h-32 flex-col items-center justify-center px-4 text-center">
+            <p className="text-body font-medium text-text-primary">{t("settings.ai.noServices")}</p>
+            <p className="mt-1 text-caption text-text-muted">{t("settings.ai.noServicesHint")}</p>
+          </div>
+        ) : (
+          <AiModelList
+            services={services}
+            rolesOf={rolesOf}
+            expandedServiceKey={expandedServiceKey}
+            expandedModelId={expandedId}
+            onToggleService={(key) => setExpandedServiceKey((current) => (current === key ? null : key))}
+            onToggleModel={(id) => setExpandedId((current) => (current === id ? null : id))}
+            topUpUrl={topUpUrlOf}
+            onOpenUrl={(url) => { openUrl(url).catch(() => {}); }}
+            onReorder={(next) => void reorder(next)}
+            dragDisabled={busy}
+            renderServiceDetail={(service) => (
+              <AiServiceDetail
+                key={service.key}
+                service={service}
+                name={serviceName(service, t)}
+                defaultName={serviceDefaultName(service, t)}
+                busy={busy}
+                oauthStatus={oauthStatus}
+                oauthLoading={oauthLoading}
+                topUpUrl={topUpUrlOf(service)}
+                onRename={(label) => renameService(service, label)}
+                onChange={(patch) => changeService(service, patch)}
+                onSetKey={(value) => setServiceKey(service, value)}
+                onAddModel={() => openAdd({ serviceKey: service.key })}
+                onDelete={() => deleteService(service)}
+                onOAuthLogin={() => void loginWithOpenAi()}
+                onOAuthLogout={() => void logoutFromOpenAi()}
+                onOpenUrl={(url) => { openUrl(url).catch(() => {}); }}
+              />
+            )}
+            renderModelDetail={(profile, service) => (
+              <AiModelDetail
+                profile={profile}
+                connected={
+                  isLocalModelServerProvider(profile.provider)
+                    || (profile.auth_mode === "oauth" ? oauthStatus.connected : service.credentials.length > 0)
+                }
+                learnedEfforts={effortHints[profile.id] ?? NO_EFFORT_HINTS}
+                testResult={testResults[profile.id]}
+                healthStale={staleHealthIds.has(profile.id)}
+                hasFallback={usable.some((other) => other.id !== profile.id)}
+                testing={testingId === profile.id}
+                busy={busy}
+                onChange={(patch) => updateProfile(profile.id, patch)}
+                onToggleEnabled={(enabled) => void toggleProfile(profile.id, enabled)}
+                onTest={() => void testProfile(profile)}
+                onDelete={() => void deleteProfile(profile.id)}
+                onForgetEffortOptions={() => void forgetEffortOptions(profile)}
+              />
+            )}
+          />
+        )}
       </SettingsGroup>
 
-      {/* Below the list rather than inside a card: the card says the model is
-          not connected, and this says why the key it was configured with is not
-          here. An expanded card already shows the key field, so the notice
-          stands down while the reader is looking at it. */}
+      {/* Below the list rather than inside a model: the model says it is not
+          connected, and this says why the key it was configured with is not
+          here. An open service already shows the key field. */}
       {missingKeyProfiles
-        .filter((profile) => profile.id !== expandedId)
+        .filter((profile) => serviceOfProfile.get(profile.id)?.key !== expandedServiceKey)
         .map((profile) => (
           <MissingKeyNotice
             key={profile.id}
-            name={profile.label}
+            name={fullNameOf(profile)}
             state={missingKeyState({
               missing: true,
-              // The one platform pair where both channels exist, so the one
-              // place where comparing them means anything (D-007, D-018).
               pairedSync: platform.syncMethod === "icloud",
               peers,
               observedSince: firstSeenMissing[profile.id] ?? graceNow,
               now: graceNow,
             })}
             rechecking={recheckingId === profile.id}
-            onEnterKey={() => setExpandedId(profile.id)}
+            onEnterKey={() => setExpandedServiceKey(serviceOfProfile.get(profile.id)?.key ?? null)}
             onRecheck={() => void recheckCredentials(profile.id)}
           />
         ))}
 
-      <SettingsGroup label={t("settings.ai.groupAnswers")}>
-        <Row
-          title={t("settings.ai.grounding")}
-          hint={t("settings.ai.groundingHint")}
-          control={(
-            <Toggle
-              checked={settings.ai_grounding_enabled !== "false"}
-              onChange={(enabled) => void saveSetting("ai_grounding_enabled", enabled ? "true" : "false")}
-              label={t("settings.ai.grounding")}
-            />
-          )}
+      {services.length > 0 && (
+        <AiRoleRows
+          services={services}
+          profiles={shownProfiles}
+          usable={usable}
+          settings={settings}
+          onChoose={(key, value) => void saveSetting(key, value)}
+          onAddLuna={() => openAdd(lunaStart())}
         />
-        <Row
-          title={t("settings.ai.spoilerGuard")}
-          hint={t("settings.ai.spoilerGuardHint")}
-          control={(
-            <Toggle
-              checked={settings.ai_spoiler_guard !== "false"}
-              onChange={(enabled) => void saveSetting("ai_spoiler_guard", enabled ? "true" : "false")}
-              label={t("settings.ai.spoilerGuard")}
-            />
-          )}
-        />
-        <Row
-          title={t("settings.ai.newPassageNewChat")}
-          hint={t("settings.ai.newPassageNewChatHint")}
-          control={(
-            <Toggle
-              checked={settings.ai_new_passage_new_chat !== "false"}
-              onChange={(enabled) => void saveSetting("ai_new_passage_new_chat", enabled ? "true" : "false")}
-              label={t("settings.ai.newPassageNewChat")}
-            />
-          )}
-        >
-          <details className="settings-row-extra group pb-2">
-            <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-caption text-text-secondary hover:text-text-primary [&::-webkit-details-marker]:hidden">
-              <ChevronDown size={13} className="transition-transform group-open:rotate-180" />
-              {t("settings.ai.chatRoutingDetails")}
-            </summary>
-            <div className="mt-2 divide-y divide-border rounded-lg bg-bg-input px-3">
-              <div className="flex min-h-[54px] items-center justify-between gap-4 py-2">
-                <div className="min-w-0">
-                  <p className="text-body text-text-primary">{t("settings.ai.newPassageWhileOpen")}</p>
-                  <p className="mt-0.5 text-caption leading-[1.5] text-text-muted">{t("settings.ai.newPassageWhileOpenHint")}</p>
-                </div>
-                <Toggle
-                  checked={settings.ai_new_passage_new_chat_while_open !== "false"}
-                  disabled={settings.ai_new_passage_new_chat === "false"}
-                  onChange={(enabled) => void saveSetting("ai_new_passage_new_chat_while_open", enabled ? "true" : "false")}
-                  label={t("settings.ai.newPassageWhileOpen")}
-                />
-              </div>
-              <div className="flex min-h-[54px] items-center justify-between gap-4 py-2">
-                <div className="min-w-0">
-                  <p className="text-body text-text-primary">{t("settings.ai.resumeSamePassage")}</p>
-                  <p className="mt-0.5 text-caption leading-[1.5] text-text-muted">{t("settings.ai.resumeSamePassageHint")}</p>
-                </div>
-                <Toggle
-                  checked={settings.ai_resume_chat_at_same_passage !== "false"}
-                  onChange={(enabled) => void saveSetting("ai_resume_chat_at_same_passage", enabled ? "true" : "false")}
-                  label={t("settings.ai.resumeSamePassage")}
-                />
-              </div>
-            </div>
-          </details>
-        </Row>
-        <Row
-          title={t("settings.ai.summariesAuto")}
-          hint={t("settings.ai.summariesAutoHint")}
-          control={(
-            <Toggle
-              checked={settings.ai_summaries_auto !== "false"}
-              onChange={(enabled) => void saveSetting("ai_summaries_auto", enabled ? "true" : "false")}
-              label={t("settings.ai.summariesAuto")}
-            />
-          )}
-        />
-      </SettingsGroup>
+      )}
+
+      <AddModelDialog
+        key={addNonce}
+        open={addStart != null}
+        onClose={closeAdd}
+        services={services}
+        initial={addStart ?? undefined}
+        listModels={listServiceModels}
+        onAdd={addModels}
+      />
 
       <AiConfigSyncSection />
 
@@ -1163,3 +981,4 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     </div>
   );
 }
+

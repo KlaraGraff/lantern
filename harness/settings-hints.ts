@@ -29,6 +29,52 @@ function open(section: string, view?: string) {
   window.dispatchEvent(new CustomEvent("open-settings", { detail: view ? { section, view } : section }));
 }
 
+/**
+ * The longest menu in a dialog — 添加模型's service list, every new kind with
+ * a description — must end inside the dialog and scroll there, not hang out
+ * past its bottom edge (12-06, maple's point 4 on the 模型 page).
+ */
+async function checkMenuStaysInDialog(report: SmokeReport): Promise<void> {
+  const fail = (message: string): void => void report.errors.push({
+    route: "settings services/models",
+    element: "添加模型 · 服务",
+    kind: "menu-overflow",
+    message,
+    stack: null,
+    stubsInFlight: [],
+    fatal: false,
+  });
+  step("menu inside 添加模型");
+  open("services", "models");
+  await sleep(SETTLE_MS);
+  const add = [...document.querySelectorAll<HTMLButtonElement>(".settings-pane button")]
+    .find((button) => button.textContent?.trim() === i18n.t("settings.models.add"));
+  if (!add) return fail("the 添加模型 button is not on the 模型 page");
+  add.click();
+  await sleep(SETTLE_MS);
+  const trigger = document.querySelector<HTMLButtonElement>("[data-add-model-service] button");
+  const dialog = trigger?.closest<HTMLElement>("[data-dialog-size]");
+  if (!trigger || !dialog) return fail("添加模型 did not open with its service menu");
+  trigger.click();
+  await sleep(SETTLE_MS);
+  const menu = document.querySelector<HTMLElement>("[data-option-menu]");
+  if (!menu) return fail("the service menu did not open");
+  report.actions += 1;
+  const menuBox = menu.getBoundingClientRect();
+  const dialogBox = dialog.getBoundingClientRect();
+  if (menuBox.bottom > dialogBox.bottom + 1 || menuBox.top < dialogBox.top - 1) {
+    fail(`the menu spans ${Math.round(menuBox.top)}–${Math.round(menuBox.bottom)}px, the dialog ${Math.round(dialogBox.top)}–${Math.round(dialogBox.bottom)}px`);
+  }
+  if (menu.scrollHeight > menu.clientHeight + 1 && getComputedStyle(menu).overflowY !== "auto") {
+    fail("the menu is cut short and does not scroll");
+  }
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await sleep(200);
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await sleep(200);
+  report.notes.push(`添加模型's service menu: ${Math.round(menuBox.height)}px inside a ${Math.round(dialogBox.height)}px dialog`);
+}
+
 export async function runSettingsHints(): Promise<SmokeReport> {
   const startedAt = Date.now();
   const report: SmokeReport = {
@@ -92,6 +138,7 @@ export async function runSettingsHints(): Promise<SmokeReport> {
     }
   }
   report.notes.push(`${checked} hints measured across ${SUPPORTED_LANGUAGES.join(", ")}`);
+  if (window.matchMedia("(min-width: 48rem)").matches) await checkMenuStaysInDialog(report);
   // A check that measured nothing passes by accident: a renamed class or a
   // pane that no longer opens would leave it green forever.
   if (checked === 0 && window.matchMedia("(min-width: 48rem)").matches) {
