@@ -16,6 +16,8 @@ say "device API $(adb shell -n getprop ro.build.version.sdk | tr -d '\r')"
 say "TTS engines: $(adb shell -n cmd package query-services -a android.intent.action.TTS_SERVICE 2>/dev/null | grep -oE 'packageName=[^ ]+' | sort -u | tr '\n' ' ')"
 say "default engine: $(adb shell -n settings get secure tts_default_synth | tr -d '\r')"
 
+say "emulator network: $(adb shell -n 'ping -c1 -W3 8.8.8.8 | tail -2; ping -c1 -W3 dl.google.com | tail -2' 2>&1 | tr '\n' ' ')"
+say "TTS data: $(adb root >/dev/null 2>&1; sleep 2; adb shell -n 'ls -la /data/data/com.google.android.tts/files /data/user/0/com.google.android.tts/files 2>&1; du -sh /data/data/com.google.android.tts 2>&1; pm list packages -f tts 2>&1' 2>&1 | tr '\n' ' ')"
 adb install -r "$APK" >"$OUT/install.txt" 2>&1 </dev/null || { cat "$OUT/install.txt"; say "FAIL: install"; exit 1; }
 adb logcat -c
 adb shell -n am start -W -n "$PKG/.MainActivity" >/dev/null </dev/null

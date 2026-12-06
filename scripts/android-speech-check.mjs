@@ -74,10 +74,33 @@ const PAGE_CHECK = `(async () => {
   report.englishVoices = voices.filter((voice) => /^en/i.test(voice.lang)).map((voice) => voice.lang + " " + voice.voiceURI).slice(0, 12);
   report.defaultVoice = (voices.find((voice) => voice.default) || {}).voiceURI || null;
 
+  const probe = (voice) => new Promise((resolve) => {
+    const utterance = new SpeechSynthesisUtterance("Test.");
+    utterance.voice = voice;
+    const started = performance.now();
+    let timer = null;
+    const done = (outcome) => { clearTimeout(timer); resolve({ voice: voice.voiceURI, outcome, ms: Math.round(performance.now() - started) }); };
+    utterance.onend = () => done("end");
+    utterance.onerror = (event) => done("error:" + event.error);
+    synth.speak(utterance);
+    timer = setTimeout(() => { synth.cancel(); done("timeout"); }, 15000);
+  });
+  // The default voice may be one whose data the engine does not have; find one that works.
+  const english = voices.filter((voice) => /^en/i.test(voice.lang));
+  const ordered = [...english.filter((voice) => /^en-US/i.test(voice.lang) && !/network|language$/i.test(voice.voiceURI)), ...english.filter((voice) => /^en-US/i.test(voice.lang) && /network|language$/i.test(voice.voiceURI)), ...english.filter((voice) => !/^en-US/i.test(voice.lang))];
+  report.probes = [];
+  let chosen = null;
+  for (const voice of ordered.slice(0, 14)) {
+    const result = await probe(voice);
+    report.probes.push(result);
+    if (result.outcome === "end" && result.ms >= 300) { chosen = voice; break; }
+  }
+  report.chosenVoice = chosen ? chosen.voiceURI : null;
+
   const say = (text, { pauseAfter = 0, resumeAfter = 0, cancelAfter = 0 } = {}) => new Promise((resolve) => {
     const utterance = new SpeechSynthesisUtterance(text);
-    const english = voices.find((voice) => /^en-US/i.test(voice.lang)) || voices.find((voice) => /^en/i.test(voice.lang));
-    if (english) utterance.voice = english;
+    const voice = chosen || voices.find((candidate) => /^en-US/i.test(candidate.lang)) || voices.find((candidate) => /^en/i.test(candidate.lang));
+    if (voice) utterance.voice = voice;
     else utterance.lang = "en-US";
     const events = [];
     const started = performance.now();
