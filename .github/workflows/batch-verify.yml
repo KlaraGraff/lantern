@@ -66,6 +66,10 @@ jobs:
     needs: batch
     if: needs.batch.outputs.run == 'true'
     uses: ./.github/workflows/e2e-backup-restore.yml
+  calibre-windows:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/calibre-windows.yml
   cover-decode:
     needs: batch
     if: needs.batch.outputs.run == 'true'

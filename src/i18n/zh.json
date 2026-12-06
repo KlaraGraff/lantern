@@ -2889,7 +2889,6 @@
   "readingStats.sessionCount_one": "{{count}} 次会话",
   "readingStats.sessionCount_other": "{{count}} 次会话",
   "readingStats.duration": "{{count}} 分钟",
-
   "readingStats.subtitleLearning": "阅读带来的查词与生词进展",
   "readingStats.learningView": "学习",
   "readingStats.learningHeading": "学习",
@@ -2915,7 +2914,6 @@
   "readingStats.learningEmptyTitle": "这段时间没有查词或生词记录",
   "readingStats.learningEmptyDescription": "在阅读器里选中一个词查词，或把词收进生词本，这里就会开始积累。\n没查词也可能只说明：这本书对你刚刚好。",
   "readingStats.learningFootnote": "「升为读顺了」数的是这段时间里升上去、并且现在仍然停在这一档的词，同一个词只算一次；升上去之后又掉回来的不算。自动判定的和你手动标记的都算。所有数字只在本机计算，不发送到任何服务。",
-
   "readingStats.levelObservation.heading": "水平对照",
   "readingStats.levelObservation.description": "把你申报的英语水平，和这段时间的实际查词记录放在一起看。",
   "readingStats.levelObservation.declared": "你申报的水平是 {{level}}",
@@ -3073,12 +3071,10 @@
   "readerXray.indexUnsupportedHint": "这本书的正文无法建立索引（例如没有文字层的扫描版 PDF），暂时无法查看人物关系或术语信息。",
   "readerXray.navigationFailed": "无法跳转到该出现位置",
   "readerXray.navigationFailedHint": "请重试，或选择下方其他出现位置。",
-
   "settings.onboarding.title": "引导",
   "settings.onboarding.replay": "重新看一次引导",
   "settings.onboarding.replayButton": "重新打开",
   "settings.onboarding.replayed": "引导已重置",
-
   "onboarding.skip": "以后再说",
   "onboarding.next": "下一步",
   "onboarding.progress.stepOf": "第 {{step}} 步，共 4 步",
@@ -3095,7 +3091,6 @@
   "onboarding.readingAids.autoTitle": "哪些功能会自动用 AI",
   "onboarding.readingAids.autoWhy": "默认全开，用的是你自己的 AI 额度，不想要的在这里关",
   "onboarding.readingAids.start": "开始阅读",
-
   "onboarding.step1.title": "你的英语大概在哪一档？",
   "onboarding.step1.why": "Lantern 会按你的程度调整解释的用词难度——同一个词，给你和给别人的讲法不一样，但讲到的内容一样多。这是它和普通词典最大的区别。随时可以在设置里改。",
   "onboarding.step1.examDisclosure": "说不准？用四六级 / 雅思成绩换算",
@@ -3122,7 +3117,6 @@
   "onboarding.step1.sampleEnglishMid": "Here it means completely confused — so confused that you cannot think clearly or understand what is going on around you.",
   "onboarding.step1.sampleEnglishAdvanced": "Here it conveys a stunned, disoriented confusion — the mind briefly unable to organise what it perceives. Heavier and more passive than confused.",
   "onboarding.step1.nextRecommended": "按推荐下一步",
-
   "onboarding.step2.title": "放一本书进来",
   "onboarding.step2.why": "书存在你的设备上；开了同步，会存进你自己的 iCloud 或网盘，不经过 Lantern。",
   "onboarding.step2.whyDrive": "书存在你的设备上；开了同步，会存进你自己的网盘，不经过 Lantern。",
@@ -3133,30 +3127,32 @@
   "onboarding.step2.importedTitle": "已导入《{{title}}》",
   "onboarding.step2.importedCount_one": "已导入 {{count}} 本书",
   "onboarding.step2.importedCount_other": "已导入 {{count}} 本书",
-
   "onboarding.step3.title": "连一个 AI 服务",
   "onboarding.step3.why": "配好之后，打开《{{title}}》选中任何一个词就能查——释义、例句、语境解释都在原文旁边出现。",
   "onboarding.step3.whyFallback": "配好之后，选中书里任何一个词就能查——释义、例句、语境解释都在原文旁边出现。",
   "onboarding.step3.recommended": "推荐",
-  "onboarding.step3.getKey": "去 DeepSeek 拿 API Key",
-  "onboarding.step3.keyPlaceholder": "把 API Key 粘贴到这里",
-  "onboarding.step3.test": "测试",
-  "onboarding.step3.testing": "正在测试连接…",
-  "onboarding.step3.testSuccess": "DeepSeek 已连接",
-  "onboarding.step3.testFailedTitle": "连接失败",
-  "onboarding.step3.testFailedHint": "通常是复制时少了几位，或者 Key 已经在控制台里删掉了。换一个再试，或者先跳过——随时能在「$t(settingsPath.services.models)」里补上。",
-  "onboarding.step3.altOthers": "我想用别的（OpenAI / Claude / 本地 Ollama）",
+  "onboarding.step3.serviceLabel": "选一个 AI 服务",
+  "onboarding.step3.service.custom": "自定义（OpenAI 兼容）",
+  "onboarding.step3.service.deepseek": "DeepSeek（官方，国内直连）",
+  "onboarding.step3.serviceNote.custom": "中转站、自己搭的服务都选这个",
+  "onboarding.step3.serviceNote.deepseek": "价格中等，约是 Luna 的 1.3–2.5 倍",
+  "onboarding.step3.relayTrust": "中转站是转卖 OpenAI 等接口的第三方网站，你的书和提问会经过它，选你信得过的。",
+  "onboarding.step3.listFailed": "没拿到模型列表，下面是常见的几个，也可以手动填写",
+  "onboarding.step3.oneModel": "讨论、查词和后台整理都用 {{name}}",
+  "onboarding.step3.roleCheap": "查词和后台整理",
+  "onboarding.step3.roleCheapHint": "次数多，用便宜的",
+  "onboarding.step3.roleDiscussion": "讨论",
+  "onboarding.step3.roleDiscussionHint": "在书旁和 AI 讨论",
+  "onboarding.step3.saveFailed": "没保存上，再点一次「完成」试试",
+  "onboarding.step3.altOthers": "我想用别的（OpenAI / Claude / 本机 Ollama）",
   "onboarding.step3.otherProvidersHint": "在这里选一个，然后去「$t(settingsPath.services.models)」里配置完整选项。",
   "onboarding.step3.configureInSettings": "去设置里配置",
   "onboarding.step3.privacy": "Key 存在你的设备上；开了同步，会经 iCloud 钥匙串或网盘端到端加密，只同步到你自己的其他设备。AI 请求从你的设备直接发给服务商，Lantern 不经手。",
   "onboarding.step3.privacyDrive": "Key 存在你的设备上；开了同步，会经网盘端到端加密，只同步到你自己的其他设备。AI 请求从你的设备直接发给服务商，Lantern 不经手。",
   "onboarding.step3.complete": "完成",
-
-
   "home.onboardingHint.aiNotConfigured": "还没接入 AI 服务，解释暂时用不了",
   "home.onboardingHint.levelNotSet": "还没设置你的英语水平，解释的深浅可能不太合适",
   "home.onboardingHint.openSettings": "去设置",
-
   "ai.notConfiguredExplain.title": "还没接入 AI 服务",
   "ai.notConfiguredExplain.body": "连上之后，这里会出现按你水平写的释义、这句话里的具体含义，还有例句。",
   "ai.notConfiguredExplain.connect": "去接入",
@@ -3188,7 +3184,6 @@
   "reviewBoard.pile.recentChapterLookups.reason": "趁着还有印象，就地过一遍。{{ago}}你还在这一章里。",
   "reviewBoard.pile.longUnseen.title": "很久没再遇到的词",
   "reviewBoard.pile.longUnseen.reason": "加进了生词本，但书里一直没再出现过。没有故事可讲，所以放在这儿——你想练的时候再点。",
-
   "settings.general.autoCheckUpdates": "自动检查更新",
   "settings.general.autoCheckUpdatesHint": "启动时看一眼有没有新版本，你不点就不下载",
   "settings.general.haptics": "触感反馈",
@@ -3209,8 +3204,6 @@
   "update.toast.notes.expand": "展开全部",
   "update.toast.notes.collapse": "收起",
   "update.toast.notes.viewOnGitHub": "在 GitHub 上查看",
-
-
   "bookDetails.missing": "书架里已经没有这本书了。",
   "bookDetails.backToLibrary": "返回书架",
   "bookDetails.moreActions": "更多操作",
@@ -3607,7 +3600,6 @@
   "settings.learner.groupExplain": "讲解",
   "settings.learner.groupVocab": "词汇判断",
   "settings.learner.groupRecords": "记录",
-
   "flashcards.title": "翻卡复习",
   "quizLookup.vocabSource": "词卷 · {{label}}",
   "quizLookup.vocabGroup": "词卷",

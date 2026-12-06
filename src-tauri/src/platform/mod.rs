@@ -10,12 +10,14 @@
 mod android;
 pub mod background_task;
 pub mod book_intake;
+pub mod calibre;
 pub mod icloud;
 pub mod icloud_query;
 pub mod keychain;
 pub mod network;
 pub mod open_files;
 pub mod paths;
+pub mod process;
 pub mod timezone;
 pub mod traffic_lights;
 pub mod update;

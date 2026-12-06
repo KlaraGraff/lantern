@@ -768,6 +768,9 @@ pub fn run() {
                 let db = app.state::<Db>().inner().clone();
                 commands::book_difficulty_backfill::spawn_on_start(db);
             }
+            // Fill in the file hash of books imported before it was kept
+            // (migration 018), so the same file opened again finds them.
+            commands::books::spawn_source_hash_backfill(app.state::<Db>().inner().clone());
             credential_sync::spawn(app.handle().clone());
 
             // Boot the sync engine on a background thread. Everything
@@ -882,6 +885,7 @@ pub fn run() {
             commands::books::retry_text_book_preparation,
             commands::books::get_converted_book_path,
             commands::books::retry_book_conversion,
+            commands::books::book_conversion_available,
             // Local vocabulary-difficulty preview (pure table lookup, never
             // synced — see migration 041)
             commands::book_difficulty::get_book_difficulty,

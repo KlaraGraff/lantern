@@ -42,7 +42,7 @@ Linux 上跑的是真应用：`main` 的 `a6e1afb5` 加上同一天的 CSP 改�
 ## 2. 前置条件
 
 - macOS 真机，用打包产物：正式包，或 `npx tauri build --debug --no-bundle` 打的调试包（`src-tauri/target/debug/lantern`）。**不要用 `npm run tauri dev`**：开发模式下页面不带 CSP，7 月那次所有 foliate 格式都打不开的问题在开发模式下看不到。
-- **Calibre**（含命令行工具 `ebook-convert`）。标准安装到 `/Applications/calibre.app` 即可，探测顺序：`PATH` → `/opt/homebrew/bin` → `/usr/local/bin` → `/Applications/calibre.app/Contents/MacOS` → `~/Applications/calibre.app/Contents/MacOS`。Windows 上目前探测不到 Calibre（只找不带 `.exe` 的 `ebook-convert`），MOBI 一律走原生只读。
+- **Calibre**（含命令行工具 `ebook-convert`）。标准安装到 `/Applications/calibre.app` 即可，探测顺序：`PATH` → `/opt/homebrew/bin` → `/usr/local/bin` → `/Applications/calibre.app/Contents/MacOS` → `~/Applications/calibre.app/Contents/MacOS`。Windows 上找 `ebook-convert.exe`：`PATH` → `%ProgramFiles%\Calibre2` → `%ProgramW6432%\Calibre2` → `%ProgramFiles(x86)%\Calibre2`（2026-12-06 起；之前 Windows 上探测不到，MOBI 一律走原生只读）。位置列表在 `src-tauri/src/platform/calibre.rs`，Windows 上的真 Calibre 检查是 `calibre-windows.yml`。
 - 测试文件只用公开书：Release `test-assets-v1` 里的 `jane-austen_pride-and-prejudice.epub`（下文叫 `pride.epub`），用 Calibre 现转：
 
   ```bash

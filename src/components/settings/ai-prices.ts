@@ -144,3 +144,31 @@ export function formatYuan(yuan: number): string {
   const digits = Math.max(1, -Math.floor(Math.log10(yuan)));
   return yuan.toFixed(digits).replace(/0+$/, "");
 }
+
+/**
+ * Models worth offering for a service when it will not list its own (12-06,
+ * second batch H2): DeepSeek's two, and for a relay the three OpenAI models a
+ * relay almost always carries. Cheapest first.
+ */
+export function commonModelsFor(provider: string): string[] {
+  if (provider === "deepseek") return ["deepseek-flash", "deepseek-v4-pro"];
+  if (provider === "custom" || provider === "openai") return ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"];
+  return [];
+}
+
+/**
+ * The cheapest of `modelIds` for `use`, by list price. A model Lantern cannot
+ * price never wins over one it can; among only unknown models, the first.
+ */
+export function cheapestModel(modelIds: readonly string[], use: TokenUse): string | undefined {
+  let best: string | undefined;
+  let bestYuan = Infinity;
+  for (const id of modelIds) {
+    const yuan = estimateYuan(id, use, 1) ?? Infinity;
+    if (best === undefined || yuan < bestYuan) {
+      best = id;
+      bestYuan = yuan;
+    }
+  }
+  return best;
+}

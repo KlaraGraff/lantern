@@ -2889,7 +2889,6 @@
   "readingStats.sessionCount_one": "{{count}} session",
   "readingStats.sessionCount_other": "{{count}} sessions",
   "readingStats.duration": "{{count}} min",
-
   "readingStats.subtitleLearning": "What your reading turns into lookups and vocabulary.",
   "readingStats.learningView": "Learning",
   "readingStats.learningHeading": "Learning",
@@ -2915,7 +2914,6 @@
   "readingStats.learningEmptyTitle": "No lookups or vocabulary yet this period",
   "readingStats.learningEmptyDescription": "Select a word in the reader to look it up, or save it to your vocabulary — this will start filling in.\nNo lookups can also just mean this book fits you well.",
   "readingStats.learningFootnote": "\"Promoted to effortless\" counts the distinct words that moved up during this period and are still in that tier now; a word counts once however often it moved, and one that has since slipped back is not counted. Both automatic decisions and words you marked by hand are included. Every number here is calculated on this device only, and never sent anywhere.",
-
   "readingStats.levelObservation.heading": "Level check",
   "readingStats.levelObservation.description": "Your declared English level, set beside what your own lookup record over this period shows.",
   "readingStats.levelObservation.declared": "You declared {{level}}",
@@ -3073,12 +3071,10 @@
   "readerXray.indexUnsupportedHint": "This book's text can't be indexed (for example, a scanned PDF with no text layer), so character relationships and term details aren't available.",
   "readerXray.navigationFailed": "Could not jump to that occurrence",
   "readerXray.navigationFailedHint": "Try again, or pick a different occurrence below.",
-
   "settings.onboarding.title": "Onboarding",
   "settings.onboarding.replay": "Replay onboarding",
   "settings.onboarding.replayButton": "Replay",
   "settings.onboarding.replayed": "Onboarding reset",
-
   "onboarding.skip": "Maybe later",
   "onboarding.next": "Next",
   "onboarding.progress.stepOf": "Step {{step}} of 4",
@@ -3095,7 +3091,6 @@
   "onboarding.readingAids.autoTitle": "What uses AI on its own",
   "onboarding.readingAids.autoWhy": "All on to start, on your own AI quota; turn off what you don't want",
   "onboarding.readingAids.start": "Start reading",
-
   "onboarding.step1.title": "Where's your English level roughly?",
   "onboarding.step1.why": "Lantern adjusts how simple the wording is based on your level — the same word is explained in different words for you than for someone else, but covers just as much either way. That's the biggest difference from a plain dictionary. You can change this anytime in Settings.",
   "onboarding.step1.examDisclosure": "Not sure? Convert from an exam score (CET / IELTS / etc.)",
@@ -3122,7 +3117,6 @@
   "onboarding.step1.sampleEnglishMid": "Here it means completely confused — so confused that you cannot think clearly or understand what is going on around you.",
   "onboarding.step1.sampleEnglishAdvanced": "Here it conveys a stunned, disoriented confusion — the mind briefly unable to organise what it perceives. Heavier and more passive than confused.",
   "onboarding.step1.nextRecommended": "Continue with recommended",
-
   "onboarding.step2.title": "Bring in your first book",
   "onboarding.step2.why": "Your books live on your device. With sync on, they go to your own iCloud or cloud drive, never through Lantern.",
   "onboarding.step2.whyDrive": "Your books live on your device. With sync on, they go to your own cloud drive, never through Lantern.",
@@ -3133,30 +3127,32 @@
   "onboarding.step2.importedTitle": "Imported “{{title}}”",
   "onboarding.step2.importedCount_one": "Imported {{count}} book",
   "onboarding.step2.importedCount_other": "Imported {{count}} books",
-
   "onboarding.step3.title": "Connect an AI service",
   "onboarding.step3.why": "Once it's set up, open “{{title}}” and select any word to look it up — definitions, examples, and context all appear right beside the text.",
   "onboarding.step3.whyFallback": "Once it's set up, select any word in a book to look it up — definitions, examples, and context all appear right beside the text.",
   "onboarding.step3.recommended": "Recommended",
-  "onboarding.step3.getKey": "Get an API key from DeepSeek",
-  "onboarding.step3.keyPlaceholder": "Paste your API key here",
-  "onboarding.step3.test": "Test",
-  "onboarding.step3.testing": "Testing the connection…",
-  "onboarding.step3.testSuccess": "DeepSeek is connected",
-  "onboarding.step3.testFailedTitle": "Connection failed",
-  "onboarding.step3.testFailedHint": "Usually a character got dropped when copying, or the key was revoked in the provider's console. Try another key, or skip for now — you can always finish this in $t(settingsPath.services.models).",
+  "onboarding.step3.serviceLabel": "Pick an AI service",
+  "onboarding.step3.service.custom": "Custom (OpenAI-compatible)",
+  "onboarding.step3.service.deepseek": "DeepSeek (official)",
+  "onboarding.step3.serviceNote.custom": "For a relay or a service you run yourself",
+  "onboarding.step3.serviceNote.deepseek": "Mid-priced, about 1.3–2.5× what Luna costs",
+  "onboarding.step3.relayTrust": "A relay is a third-party site that resells APIs like OpenAI's. Your books and questions pass through it, so pick one you trust.",
+  "onboarding.step3.listFailed": "Couldn't get the model list. Here are the usual ones, or type a name",
+  "onboarding.step3.oneModel": "{{name}} handles discussions, lookups and background work",
+  "onboarding.step3.roleCheap": "Lookups and background",
+  "onboarding.step3.roleCheapHint": "Used often, so a cheap one",
+  "onboarding.step3.roleDiscussion": "Discussions",
+  "onboarding.step3.roleDiscussionHint": "Talking about the book with AI",
+  "onboarding.step3.saveFailed": "That didn't save. Press Done to try again",
   "onboarding.step3.altOthers": "I'd rather use something else (OpenAI / Claude / local Ollama)",
   "onboarding.step3.otherProvidersHint": "Pick one, then finish setting it up in $t(settingsPath.services.models).",
   "onboarding.step3.configureInSettings": "Configure in Settings",
   "onboarding.step3.privacy": "Your key lives on your device. With sync on, it travels end-to-end encrypted through iCloud Keychain or your cloud drive, and only to your own other devices. AI requests go straight from your device to the provider; Lantern never sees them.",
   "onboarding.step3.privacyDrive": "Your key lives on your device. With sync on, it travels end-to-end encrypted through your cloud drive, and only to your own other devices. AI requests go straight from your device to the provider; Lantern never sees them.",
   "onboarding.step3.complete": "Done",
-
-
   "home.onboardingHint.aiNotConfigured": "No AI service yet, so explanations aren't available",
   "home.onboardingHint.levelNotSet": "Your English level isn't set yet — explanations may not be pitched right",
   "home.onboardingHint.openSettings": "Open Settings",
-
   "ai.notConfiguredExplain.title": "No AI service yet",
   "ai.notConfiguredExplain.body": "Once it's connected, you'll see a definition written for your level, what the word means in this sentence, and an example.",
   "ai.notConfiguredExplain.connect": "Add one",
@@ -3188,7 +3184,6 @@
   "reviewBoard.pile.recentChapterLookups.reason": "Go over them while they're still fresh — {{ago}} you were still in this chapter.",
   "reviewBoard.pile.longUnseen.title": "Words you haven't run into in a while",
   "reviewBoard.pile.longUnseen.reason": "Saved, but never seen again in the book. There's no story to tell here, so it just waits — tap in whenever you want the practice.",
-
   "settings.general.autoCheckUpdates": "Check for updates automatically",
   "settings.general.autoCheckUpdatesHint": "Looks for a new version at launch; nothing downloads until you say so",
   "settings.general.haptics": "Haptic feedback",
@@ -3209,8 +3204,6 @@
   "update.toast.notes.expand": "Show all",
   "update.toast.notes.collapse": "Show less",
   "update.toast.notes.viewOnGitHub": "View on GitHub",
-
-
   "bookDetails.missing": "This book is no longer in the library.",
   "bookDetails.backToLibrary": "Back to library",
   "bookDetails.moreActions": "More actions",
@@ -3607,7 +3600,6 @@
   "settings.learner.groupExplain": "Explanations",
   "settings.learner.groupVocab": "Vocabulary",
   "settings.learner.groupRecords": "Records",
-
   "flashcards.title": "Flashcards",
   "quizLookup.vocabSource": "Quiz · {{label}}",
   "quizLookup.vocabGroup": "Quiz",
