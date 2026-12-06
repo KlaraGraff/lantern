@@ -94,7 +94,22 @@ impl Drop for ImportFileCleanup {
     }
 }
 
+/// One format's import on its own, without the look at the shelf: for tests
+/// and the real-window checks' seeding phases. The app goes through
+/// `do_import_from_path`.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn do_import_epub(file_path: &str, db: &Db, sync: &SyncWriter) -> AppResult<Book> {
+    import_epub(file_path, source_sha256(Path::new(file_path))?, db, sync)
+}
+
+/// The import itself, given the file's hash (`do_import_from_path` has it
+/// already, from checking the shelf).
+fn import_epub(
+    file_path: &str,
+    source_sha256: String,
+    db: &Db,
+    sync: &SyncWriter,
+) -> AppResult<Book> {
     let data_dir = db
         .data_dir
         .lock()
@@ -104,7 +119,6 @@ pub(crate) fn do_import_epub(file_path: &str, db: &Db, sync: &SyncWriter) -> App
 
     let book_id = uuid::Uuid::new_v4().to_string();
     let src = std::path::Path::new(file_path);
-    let source_sha256 = source_sha256(src)?;
 
     let metadata = epub::extract_metadata(src).inspect_err(|e| {
         log::error!("import_book: extract_metadata failed for {file_path}: {e}")
@@ -176,14 +190,28 @@ pub(crate) fn do_import_epub(file_path: &str, db: &Db, sync: &SyncWriter) -> App
     Ok(book)
 }
 
+/// One format's import on its own, without the look at the shelf: for tests
+/// and the real-window checks' seeding phases. The app goes through
+/// `do_import_from_path`.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn do_import_text(
     file_path: &str,
     source_format: &str,
     db: &Db,
     sync: &SyncWriter,
 ) -> AppResult<Book> {
+    let source_hash = source_sha256(Path::new(file_path))?;
+    import_text(file_path, source_hash, source_format, db, sync)
+}
+
+fn import_text(
+    file_path: &str,
+    source_hash: String,
+    source_format: &str,
+    db: &Db,
+    sync: &SyncWriter,
+) -> AppResult<Book> {
     let source = Path::new(file_path);
-    let source_hash = source_sha256(source)?;
     let title = source
         .file_stem()
         .and_then(|value| value.to_str())
@@ -244,14 +272,14 @@ pub(crate) fn do_import_text(
     Ok(book)
 }
 
-fn do_import_native(
+fn import_native(
     file_path: &str,
+    source_sha256: String,
     format: ImportFormat,
     db: &Db,
     sync: &SyncWriter,
 ) -> AppResult<Book> {
     let source = Path::new(file_path);
-    let source_sha256 = source_sha256(source)?;
     let extension = format
         .native_extension(source)
         .ok_or_else(unsupported_format)?;
@@ -336,7 +364,20 @@ fn do_import_native(
     Ok(book)
 }
 
+/// One format's import on its own, without the look at the shelf: for tests
+/// and the real-window checks' seeding phases. The app goes through
+/// `do_import_from_path`.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn do_import_pdf(file_path: &str, db: &Db, sync: &SyncWriter) -> AppResult<Book> {
+    import_pdf(file_path, source_sha256(Path::new(file_path))?, db, sync)
+}
+
+fn import_pdf(
+    file_path: &str,
+    source_sha256: String,
+    db: &Db,
+    sync: &SyncWriter,
+) -> AppResult<Book> {
     let data_dir = db
         .data_dir
         .lock()
@@ -347,7 +388,6 @@ pub(crate) fn do_import_pdf(file_path: &str, db: &Db, sync: &SyncWriter) -> AppR
 
     let book_id = uuid::Uuid::new_v4().to_string();
     let src = Path::new(file_path);
-    let source_sha256 = source_sha256(src)?;
 
     let fallback_title = src
         .file_stem()
@@ -522,11 +562,17 @@ fn import_user_selected_path(
     db: &Db,
     sync: &SyncWriter,
     app: &AppHandle,
-) -> AppResult<Book> {
+) -> AppResult<Imported> {
     let file_path = path
         .to_str()
         .ok_or_else(|| AppError::Other("BOOK_IMPORT_PATH_INVALID".to_string()))?;
-    let mut book = do_import_from_path(file_path, db, sync)?;
+    let mut book = match do_import_from_path(file_path, db, sync)? {
+        Imported::New(book) => book,
+        Imported::OnShelf(mut book) => {
+            resolve_book_paths(&mut book, db, Some(app))?;
+            return Ok(Imported::OnShelf(book));
+        }
+    };
     if book.render_format.as_deref() == Some("text") {
         schedule_text_book_preparation(app.clone(), book.id.clone());
     } else if is_conversion_book(book.render_format.as_deref(), book.source_format.as_deref()) {
@@ -545,7 +591,7 @@ fn import_user_selected_path(
         crate::commands::book_difficulty::schedule_book_difficulty(app.clone(), book.id.clone());
     }
     resolve_book_paths(&mut book, db, Some(app))?;
-    Ok(book)
+    Ok(Imported::New(book))
 }
 
 /// One file's outcome within a dialog-driven import batch that failed —
@@ -558,13 +604,35 @@ pub struct ImportFailure {
     pub error: String,
 }
 
-/// Result of a (possibly multi-file) dialog import. Empty `imported` and
-/// empty `failures` together mean the user cancelled the picker — that is
-/// not itself an error.
-#[derive(Debug, Serialize)]
+/// Result of a (possibly multi-file) dialog import. All three empty means the
+/// user cancelled the picker — that is not itself an error.
+#[derive(Debug, Default, Serialize)]
 pub struct ImportBatchResult {
     pub imported: Vec<Book>,
     pub failures: Vec<ImportFailure>,
+    /// Books the picked files had already made, left as they are: the shelf
+    /// says so and shows where they are.
+    pub on_shelf: Vec<Book>,
+}
+
+impl ImportBatchResult {
+    /// Records one picked file's outcome.
+    fn add(&mut self, file_name: String, path: &Path, outcome: AppResult<Imported>) {
+        match outcome {
+            Ok(Imported::New(book)) => self.imported.push(book),
+            Ok(Imported::OnShelf(book)) => self.on_shelf.push(book),
+            Err(error) => {
+                log::warn!(
+                    "import_book_from_dialog: failed for {}: {error}",
+                    path.display()
+                );
+                self.failures.push(ImportFailure {
+                    file_name,
+                    error: error.to_string(),
+                });
+            }
+        }
+    }
 }
 
 /// Import through a native file chooser, one or many files at once. The
@@ -575,7 +643,8 @@ pub struct ImportBatchResult {
 /// a corrupt archive, …) is recorded in `failures` and the rest of the
 /// selection still goes through, rather than the whole batch aborting on the
 /// first error — the same "skip and keep going" contract
-/// `import_external_paths` already gives drag-and-drop.
+/// `import_external_paths` already gives drag-and-drop. A file whose book is
+/// already on the shelf is not imported again (`do_import_from_path`).
 ///
 /// Emits `book-imported` once per successful batch (not once per file) so
 /// every listener — including onboarding's first-run import, which has no
@@ -605,14 +674,10 @@ pub async fn import_book_from_dialog(
         .add_filter("Books", IMPORTABLE_BOOK_EXTENSIONS)
         .blocking_pick_files()
     else {
-        return Ok(ImportBatchResult {
-            imported: Vec::new(),
-            failures: Vec::new(),
-        });
+        return Ok(ImportBatchResult::default());
     };
 
-    let mut imported = Vec::new();
-    let mut failures = Vec::new();
+    let mut result = ImportBatchResult::default();
     for file in selected {
         let file_name = file
             .as_path()
@@ -623,32 +688,21 @@ pub async fn import_book_from_dialog(
         let path = match file.into_path() {
             Ok(path) => path,
             Err(_) => {
-                failures.push(ImportFailure {
+                result.failures.push(ImportFailure {
                     file_name,
                     error: "BOOK_IMPORT_PATH_INVALID".to_string(),
                 });
                 continue;
             }
         };
-        match import_user_selected_path(&path, &db, &sync, &app) {
-            Ok(book) => imported.push(book),
-            Err(error) => {
-                log::warn!(
-                    "import_book_from_dialog: failed for {}: {error}",
-                    path.display()
-                );
-                failures.push(ImportFailure {
-                    file_name,
-                    error: error.to_string(),
-                });
-            }
-        }
+        let outcome = import_user_selected_path(&path, &db, &sync, &app);
+        result.add(file_name, &path, outcome);
     }
 
-    if !imported.is_empty() {
+    if !result.imported.is_empty() {
         let _ = app.emit("book-imported", ());
     }
-    Ok(ImportBatchResult { imported, failures })
+    Ok(result)
 }
 
 /// One picker round-trip on a platform with its own picker: the same
@@ -660,37 +714,28 @@ fn import_received_batch(
     sync: &SyncWriter,
     app: &AppHandle,
 ) -> ImportBatchResult {
-    let mut imported = Vec::new();
-    let mut failures = received_failures(&received);
+    let mut result = ImportBatchResult {
+        failures: received_failures(&received),
+        ..ImportBatchResult::default()
+    };
     for file in &received.files {
         let path = file.path();
         if !is_importable_book_path(path) {
-            failures.push(ImportFailure {
+            result.failures.push(ImportFailure {
                 file_name: display_file_name(path),
                 error: "UNSUPPORTED_FORMAT".to_string(),
             });
             continue;
         }
-        match import_user_selected_path(path, db, sync, app) {
-            Ok(book) => imported.push(book),
-            Err(error) => {
-                log::warn!(
-                    "import_book_from_dialog: failed for {}: {error}",
-                    path.display()
-                );
-                failures.push(ImportFailure {
-                    file_name: display_file_name(path),
-                    error: error.to_string(),
-                });
-            }
-        }
+        let outcome = import_user_selected_path(path, db, sync, app);
+        result.add(display_file_name(path), path, outcome);
     }
     // `received` drops here, deleting the cache copies.
     drop(received);
-    if !imported.is_empty() {
+    if !result.imported.is_empty() {
         let _ = app.emit("book-imported", ());
     }
-    ImportBatchResult { imported, failures }
+    result
 }
 
 fn received_failures(received: &crate::platform::book_intake::Received) -> Vec<ImportFailure> {
@@ -704,9 +749,9 @@ fn received_failures(received: &crate::platform::book_intake::Received) -> Vec<I
         .collect()
 }
 
-/// Books another app opened in or shared to Lantern (Android). Imported like
-/// a drop on the desktop window, with the same events; the cache copies are
-/// deleted when the batch is done.
+/// Books another app opened in or shared to Lantern (Android): one delivery
+/// is one request to open, like a double-click on the desktop
+/// (`open_external_paths`). The cache copies are deleted when it is done.
 pub(crate) fn import_received_files(
     received: crate::platform::book_intake::Received,
     app: AppHandle,
@@ -725,19 +770,21 @@ pub(crate) fn import_received_files(
             .iter()
             .map(|f| f.path().to_path_buf())
             .collect();
-        import_paths(paths, failures, &db, &sync, &app);
+        open_paths(paths, failures, &db, &sync, &app);
         drop(received);
     });
 }
 
-/// Native drag/drop and OS file-association events have already been approved
-/// by the operating system. They are handled in Rust instead of forwarding a
-/// path through a webview command.
+/// Native drag/drop events have already been approved by the operating
+/// system. They are handled in Rust instead of forwarding a path through a
+/// webview command.
 ///
-/// Both events arrive on the main thread, and an import parses, hashes and
+/// The event arrives on the main thread, and an import parses, hashes and
 /// copies the whole file, so the work runs on the blocking pool: a large PDF
 /// dropped on the window must not freeze the UI. Results still arrive as the
-/// `book-import-started` / `book-imported` / `book-import-finished` events.
+/// `book-import-started` / `book-imported` / `book-import-finished` events;
+/// books that were already on the shelf come back in the last, for the shelf
+/// to point at.
 pub(crate) fn import_external_paths(paths: Vec<PathBuf>, app: AppHandle) {
     tauri::async_runtime::spawn_blocking(move || {
         // Absent on the startup failure page, where there is no library to
@@ -749,7 +796,8 @@ pub(crate) fn import_external_paths(paths: Vec<PathBuf>, app: AppHandle) {
             );
             return;
         };
-        import_paths(paths, Vec::new(), &db, &sync, &app);
+        let batch = import_paths(paths, Vec::new(), &db, &sync, &app);
+        announce_finished(&app, &batch.failures, &batch.on_shelf);
     });
 }
 
@@ -797,11 +845,13 @@ pub(crate) fn announce_open_request(app: &AppHandle) {
 
 /// Books the OS asked Lantern to open: a double-click or 打开方式 on Windows,
 /// handed over by `platform::open_files` as one list per launch, in the order
-/// the launches came. Imported like a drop, with the same events and toast;
+/// the launches came, and 打开方式 or a drop on the Dock icon on macOS
+/// (`RunEvent::Opened`). Imported like a drop, with the same events and toast;
 /// when a launch brought one book, the library window then opens it
 /// (`src/components/OpenRequests.tsx`), since the reader asked to read it, not
-/// only to add it. Explorer starts one launch per file when several are opened
-/// at once, so all are imported and the last stays open.
+/// only to add it, and a book already on the shelf opens where it was left.
+/// Explorer starts one launch per file when several are opened at once, so
+/// all are imported and the last stays open.
 pub(crate) fn open_external_paths(launches: Vec<Vec<PathBuf>>, app: AppHandle) {
     tauri::async_runtime::spawn_blocking(move || {
         let (Some(db), Some(sync)) = (app.try_state::<Db>(), app.try_state::<SyncWriter>()) else {
@@ -812,27 +862,68 @@ pub(crate) fn open_external_paths(launches: Vec<Vec<PathBuf>>, app: AppHandle) {
             return;
         };
         for paths in launches {
-            let imported = import_paths(paths, Vec::new(), &db, &sync, &app);
-            if let ([book], Some(request)) = (imported.as_slice(), app.try_state::<OpenRequest>())
-            {
-                *request.slot() = Some(book.id.clone());
-                let _ = app.emit("book-open-requested", ());
-            }
+            open_paths(paths, Vec::new(), &db, &sync, &app);
         }
     });
 }
 
-/// Announces the batch so the shelf can show the same "importing" toast and
-/// failure summary as the Import button: `book-import-started` before the
-/// first file, `book-import-finished` with every failure — files of a kind
-/// Lantern cannot open included — after the last. Returns the books imported.
+/// One request from the OS to open `paths`: imports what is new, and when it
+/// comes to one book, new or already on the shelf, asks the library window to
+/// open it.
+fn open_paths(
+    paths: Vec<PathBuf>,
+    failures: Vec<ImportFailure>,
+    db: &Db,
+    sync: &SyncWriter,
+    app: &AppHandle,
+) {
+    let batch = import_paths(paths, failures, db, sync, app);
+    let book = match (batch.imported.as_slice(), batch.on_shelf.as_slice()) {
+        ([book], []) | ([], [book]) => Some(book.id.clone()),
+        _ => None,
+    };
+    // The book that opens needs no word that it was on the shelf already.
+    let on_shelf: &[Book] = if book.is_some() { &[] } else { &batch.on_shelf };
+    announce_finished(app, &batch.failures, on_shelf);
+    if let (Some(id), Some(request)) = (book, app.try_state::<OpenRequest>()) {
+        log::info!("open with: opening book {id}");
+        *request.slot() = Some(id);
+        let _ = app.emit("book-open-requested", ());
+    }
+}
+
+/// What one batch of dropped or opened files came to.
+struct ImportedPaths {
+    imported: Vec<Book>,
+    on_shelf: Vec<Book>,
+    failures: Vec<ImportFailure>,
+}
+
+/// `book-import-finished`'s payload.
+#[derive(Clone, Serialize)]
+struct ImportFinished<'a> {
+    failures: &'a [ImportFailure],
+    on_shelf: &'a [Book],
+}
+
+/// Ends the batch `import_paths` announced: `book-import-finished` with every
+/// failure — files of a kind Lantern cannot open included — and the books
+/// that were on the shelf already, for the shelf to say so and point at them.
+fn announce_finished(app: &AppHandle, failures: &[ImportFailure], on_shelf: &[Book]) {
+    let _ = app.emit("book-import-finished", ImportFinished { failures, on_shelf });
+}
+
+/// Announces the batch so the shelf can show the same "importing" toast as
+/// the Import button: `book-import-started` before the first file and
+/// `book-imported` with each new book. The caller ends it
+/// (`announce_finished`).
 fn import_paths(
     paths: Vec<PathBuf>,
     mut failures: Vec<ImportFailure>,
     db: &Db,
     sync: &SyncWriter,
     app: &AppHandle,
-) -> Vec<Book> {
+) -> ImportedPaths {
     let mut importable = Vec::new();
     for path in paths {
         if path.is_file() && is_importable_book_path(&path) {
@@ -846,12 +937,14 @@ fn import_paths(
     }
     let _ = app.emit("book-import-started", importable.len());
     let mut imported = Vec::new();
+    let mut on_shelf = Vec::new();
     for path in importable {
         match import_user_selected_path(path.as_path(), db, sync, app) {
-            Ok(book) => {
+            Ok(Imported::New(book)) => {
                 let _ = app.emit("book-imported", &book);
                 imported.push(book);
             }
+            Ok(Imported::OnShelf(book)) => on_shelf.push(book),
             Err(error) => {
                 log::warn!(
                     "import_book: native import failed for {}: {error}",
@@ -864,8 +957,11 @@ fn import_paths(
             }
         }
     }
-    let _ = app.emit("book-import-finished", failures);
-    imported
+    ImportedPaths {
+        imported,
+        on_shelf,
+        failures,
+    }
 }
 
 fn display_file_name(path: &Path) -> String {
@@ -885,21 +981,106 @@ fn is_importable_book_path(path: &Path) -> bool {
         })
 }
 
-pub(crate) fn do_import_from_path(file_path: &str, db: &Db, sync: &SyncWriter) -> AppResult<Book> {
-    let _mutation = sync.mutation_guard()?;
+/// What importing a file came to.
+#[derive(Debug)]
+pub(crate) enum Imported {
+    /// A new book on the shelf.
+    New(Book),
+    /// The book already on the shelf that was made from this same file. Not
+    /// imported again: a second copy would start from the first page, with
+    /// none of the first one's notes.
+    OnShelf(Book),
+}
+
+/// Imports the file at `file_path`, unless a book made from the same file is
+/// already on the shelf: the one rule every way in shares (the Import button,
+/// a drop on the window, a book opened from the file manager or shared from
+/// another app, an MCP client). The same file is the same bytes
+/// (`source_sha256`), wherever it lies and whatever it is called; one byte
+/// changed is another book. A deleted book is not on the shelf (its row is
+/// gone, only a tombstone is left), so its file comes in as a new book.
+pub(crate) fn do_import_from_path(
+    file_path: &str,
+    db: &Db,
+    sync: &SyncWriter,
+) -> AppResult<Imported> {
     let format = detect_import_format(Path::new(&file_path))?;
+    let source_sha256 = source_sha256(Path::new(file_path))?;
+    // Held from the look at the shelf to the insert: the same file imported
+    // twice at once (a double-click repeated while the first copy is still
+    // being made) finds the first one's book instead of adding a second.
+    let _same_file = SameFileImport::claim(&source_sha256);
+    if let Some(book) = book_from_same_file(db, &source_sha256)? {
+        log::info!(
+            "import_book: {file_path} is already on the shelf as {}",
+            book.id
+        );
+        return Ok(Imported::OnShelf(book));
+    }
+    let _mutation = sync.mutation_guard()?;
     log::info!(
         "import_book: start file={file_path} format={}",
         format.source_name()
     );
-    match format {
-        ImportFormat::Pdf => do_import_pdf(file_path, db, sync),
-        ImportFormat::Epub => do_import_epub(file_path, db, sync),
-        ImportFormat::Txt => do_import_text(file_path, "txt", db, sync),
-        ImportFormat::Markdown => do_import_text(file_path, "markdown", db, sync),
-        ImportFormat::Html => do_import_text(file_path, "html", db, sync),
+    let book = match format {
+        ImportFormat::Pdf => import_pdf(file_path, source_sha256, db, sync),
+        ImportFormat::Epub => import_epub(file_path, source_sha256, db, sync),
+        ImportFormat::Txt => import_text(file_path, source_sha256, "txt", db, sync),
+        ImportFormat::Markdown => import_text(file_path, source_sha256, "markdown", db, sync),
+        ImportFormat::Html => import_text(file_path, source_sha256, "html", db, sync),
         ImportFormat::Mobi | ImportFormat::Fb2 | ImportFormat::Fbz | ImportFormat::Cbz => {
-            do_import_native(file_path, format, db, sync)
+            import_native(file_path, source_sha256, format, db, sync)
         }
+    }?;
+    Ok(Imported::New(book))
+}
+
+/// The book on the shelf made from the file with this hash, the first one
+/// when two devices brought the same file in before they synced.
+fn book_from_same_file(db: &Db, source_sha256: &str) -> AppResult<Option<Book>> {
+    use rusqlite::OptionalExtension;
+    let id: Option<String> = db
+        .reader()
+        .query_row(
+            "SELECT id FROM books WHERE source_sha256 = ?1 ORDER BY created_at, id LIMIT 1",
+            params![source_sha256],
+            |row| row.get(0),
+        )
+        .optional()?;
+    id.map(|id| super::query::query_book(db, &id)).transpose()
+}
+
+/// The files being imported right now, by hash.
+static IMPORTING: std::sync::Mutex<std::collections::BTreeSet<String>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+static IMPORT_DONE: std::sync::Condvar = std::sync::Condvar::new();
+
+/// This thread's claim on importing one file: a second import of the same
+/// file waits until the first has put its book on the shelf (or failed).
+/// Imports of different files never wait for each other.
+struct SameFileImport(String);
+
+impl SameFileImport {
+    fn claim(source_sha256: &str) -> Self {
+        let mut importing = IMPORTING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        while importing.contains(source_sha256) {
+            importing = IMPORT_DONE
+                .wait(importing)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+        importing.insert(source_sha256.to_string());
+        Self(source_sha256.to_string())
+    }
+}
+
+impl Drop for SameFileImport {
+    fn drop(&mut self) {
+        IMPORTING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&self.0);
+        IMPORT_DONE.notify_all();
     }
 }

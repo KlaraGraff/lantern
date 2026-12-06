@@ -13,9 +13,12 @@ interface PreparationChanged {
 
 /**
  * Opens a book the OS asked Lantern to open: a double-click or 打开方式 on
- * Windows (`src-tauri/src/platform/open_files.rs`). The backend has imported
- * it by then, and the shelf has refreshed as after any import; this opens it
- * through the same gate a click on its cover goes through.
+ * Windows (`src-tauri/src/platform/open_files.rs`), 打开方式 or a drop on the
+ * Dock icon on macOS, Open with or Share on Android. The backend has imported
+ * it by then, or found it on the shelf already (the same file is never
+ * imported twice), and the shelf has refreshed as after any import; this
+ * opens it through the same gate a click on its cover goes through, so a book
+ * already read opens where it was left.
  *
  * The request waits in the backend until this takes it (`take_open_request`).
  * It is announced when the book is imported and again once the page is up

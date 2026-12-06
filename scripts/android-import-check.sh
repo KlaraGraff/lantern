@@ -4,6 +4,8 @@
 #
 #   1. the shelf's Import button -> the system file picker -> a book in Downloads;
 #   2. another app's "Open with": an ACTION_VIEW intent for a book's content URI.
+#      The book is opened as well as added: a book never read shows its open
+#      card first, which this closes again for the reading check.
 #
 #   scripts/android-import-check.sh <books-dir> <out-dir>
 #
@@ -135,6 +137,25 @@ done
 if [ -z "$opened" ]; then
   say "FAIL: the opened book did not import"
   fail=1
+else
+  # Opened, not only added: a book never read opens on its open card.
+  card=""
+  for i in $(seq 1 10); do
+    if dump && grep -qE "(text|content-desc)=\"(Start reading|开始阅读|Continue reading|继续读)\"" "$OUT/ui.xml"; then
+      card=1
+      break
+    fi
+    sleep 2
+  done
+  if [ -n "$card" ]; then
+    say "open with: the book was opened (its open card is up); closing it"
+    adb shell -n input keyevent KEYCODE_BACK </dev/null
+    sleep 2
+  else
+    say "FAIL: the book opened from another app was added but not opened"
+    grep -oE "(text|content-desc)=\"[^\"]+\"" "$OUT/ui.xml" | sort -u | head -30
+    fail=1
+  fi
 fi
 
 adb logcat -d >"$OUT/import-logcat.txt" 2>&1 </dev/null

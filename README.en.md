@@ -120,15 +120,17 @@ https://github.com/user-attachments/assets/b9c2a311-f394-4341-a3f7-2e71f5605f38
 | iPhone | [TestFlight public beta](https://testflight.apple.com/join/pKFwZ8Zh) | iOS 15+ |
 | Android | The APK in [GitHub Releases](https://github.com/KlaraGraff/lantern/releases/latest); download it on the phone and tap it to install | Android 7.0+, 64-bit phones |
 
+The Windows installer is not signed, so the first time you run one downloaded from the web, Windows shows “Windows protected your PC”: click “More info”, then “Run anyway”. New versions downloaded from the web do the same.
+
 The Android version is not in an app store yet. The first time, Android asks you to allow your browser to install unknown apps; when a new version is out, the app tells you and links to the download.
 
 ## Quick start
 
-1. Open Settings → AI and enter an AI service's endpoint and key
+1. The first time you open Lantern, a short guide sets your English level, brings in your first book and connects an AI service (its endpoint and key)
 2. Drag a book into the library
 3. Open it and double-click any word
 
-Keys stay on the device and never sync. The AI only receives the context the current question needs.
+AI services, keys included, can sync between your own devices, end-to-end encrypted: through iCloud Keychain on Apple devices and through your own drive elsewhere, which cannot read the keys. The AI only receives the context the current question needs.
 
 ## Build from source
 

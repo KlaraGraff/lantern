@@ -27,9 +27,10 @@ if (!newVersion) {
 const PORT = 8787;
 const installDir = join(process.env.LOCALAPPDATA, "Lantern");
 const installedExe = join(installDir, "lantern.exe");
-// The update staging folder is under the bundle identifier itself; only the
-// library (dataDir) carries the debug build's `-dev` suffix.
-const stagingDir = join(process.env.APPDATA, "com.klaragraff.lantern", "updates");
+// The update staging folder is under Tauri's app data folder, which a debug
+// build names with the same `-dev` identifier as its library
+// (platform/open_files.rs, `context_for_this_build`).
+const stagingDir = join(dataDir(), "updates");
 
 function fail(message) {
   console.error(`e2e: FAILED: ${message}`);

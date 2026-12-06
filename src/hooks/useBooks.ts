@@ -172,10 +172,21 @@ export interface ImportFailure {
 
 /** Result of `import_book_from_dialog`, which now always resolves the whole
  * file picker selection (one file or many) rather than a single `Book`.
- * Both empty means the user cancelled the picker. */
+ * All empty means the user cancelled the picker. */
 export interface ImportBatchResult {
   imported: Book[];
   failures: ImportFailure[];
+  /** Books the picked files had already made: the same file is never
+   * imported twice, so these are left as they are on the shelf. */
+  on_shelf: Book[];
+}
+
+/** `book-import-finished`, the end of a drop or of books opened from the
+ * file manager: what failed, and the books that were on the shelf already
+ * (none when the one book they came to is being opened instead). */
+export interface ImportFinished {
+  failures: ImportFailure[];
+  on_shelf: Book[];
 }
 
 async function importFiles(): Promise<ImportBatchResult> {

@@ -7,9 +7,11 @@
 #   1. install   android-launch-check.sh   install, cold start, first-run guide,
 #                                          safe area, back key, search keyboard
 #   2. import    android-import-check.sh   system file picker and "Open with"
+#                                          (the book is added and opened)
 #   3. reading   android-smoke-check.mjs   page turns, word card and dictionary,
 #                                          pronounce, settings / position / library
-#                                          surviving a kill and restart
+#                                          surviving a kill and restart, a book
+#                                          shared again opening, not doubling
 #   4. speech    android-speech-check.sh   read aloud through the system engine
 #
 # A step that needs an earlier one is skipped when that one failed. Writes a

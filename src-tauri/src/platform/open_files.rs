@@ -9,9 +9,11 @@
 //! to the Lantern that is running, which comes forward and takes the files.
 //! Either way they reach `start_receiving`'s handler once the library is open.
 //!
-//! macOS never starts a second copy: Launch Services sends the running app an
-//! open event instead (`RunEvent::Opened` in lib.rs), and Android an intent
-//! (`book_intake.rs`). Nothing here runs there, or on iOS.
+//! macOS never starts a second copy: Launch Services sends the app an open
+//! event instead (`RunEvent::Opened` in lib.rs). When it starts the app for
+//! the files, that event comes before there is a library, so it waits in the
+//! same inbox (`deliver`); the launch arguments and the plugin are Windows and
+//! Linux only. Android sends an intent (`book_intake.rs`).
 #![cfg_attr(
     not(any(target_os = "windows", target_os = "linux")),
     allow(dead_code)
@@ -60,16 +62,15 @@ impl Inbox {
     }
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 static INBOX: std::sync::Mutex<Inbox> = std::sync::Mutex::new(Inbox::new());
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 fn inbox() -> std::sync::MutexGuard<'static, Inbox> {
     INBOX.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
-fn deliver(files: Vec<PathBuf>) {
+/// One request from the OS to open `files`: handed on now if the library is
+/// open (`start_receiving`), or kept until it is.
+pub fn deliver(files: Vec<PathBuf>) {
     if files.is_empty() {
         return;
     }
@@ -78,6 +79,31 @@ fn deliver(files: Vec<PathBuf>) {
     if let Some((handler, files)) = ready {
         handler(vec![files]);
     }
+}
+
+/// The app's context, with a debug build named apart from the installed app
+/// on Windows and Linux. The single-instance lock is named after the bundle
+/// identifier (a named mutex on Windows, a D-Bus name on Linux), and the
+/// plugin takes no other name on Windows, so a debug build started while the
+/// installed Lantern runs would hand its launch over to that one and quit.
+/// Named with the `-dev` identifier its library already lives under
+/// (`paths::separate_dev_data_dir`), it is an app of its own, and what Tauri
+/// keeps per identifier (the WebView's data, the update staging folder) moves
+/// there too. A release build keeps the identifier in tauri.conf.json, so the
+/// lock an installed Lantern holds never changes its name across an update.
+pub fn context_for_this_build<R: tauri::Runtime>(
+    context: tauri::Context<R>,
+) -> tauri::Context<R> {
+    #[cfg(all(debug_assertions, any(target_os = "windows", target_os = "linux")))]
+    let context = {
+        let mut context = context;
+        let identifier = &mut context.config_mut().identifier;
+        if !identifier.ends_with("-dev") {
+            identifier.push_str("-dev");
+        }
+        context
+    };
+    context
 }
 
 /// Registers the plugin that hands a later launch's files to this one, and
@@ -95,7 +121,7 @@ pub fn register_plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<t
             let args: Vec<OsString> = args.into_iter().map(OsString::from).collect();
             let files = launch_files(&args, Path::new(&cwd));
             log::info!("open with: another launch handed over {} file(s)", files.len());
-            bring_forward(app);
+            bring_library_forward(app);
             deliver(files);
         }))
     }
@@ -111,38 +137,44 @@ pub fn start_receiving<F>(app: &tauri::AppHandle, on_open: F)
 where
     F: Fn(tauri::AppHandle, Vec<Vec<PathBuf>>) + Send + Sync + 'static,
 {
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
-    {
-        let app = app.clone();
-        let handler: Handler = Arc::new(move |launches| on_open(app.clone(), launches));
-        let waiting = inbox().open(Arc::clone(&handler));
-        if !waiting.is_empty() {
-            let files: usize = waiting.iter().map(Vec::len).sum();
-            log::info!(
-                "open with: {files} file(s) from {} launch(es) while starting",
-                waiting.len()
-            );
-            handler(waiting);
-        }
+    let app = app.clone();
+    let handler: Handler = Arc::new(move |launches| on_open(app.clone(), launches));
+    let waiting = inbox().open(Arc::clone(&handler));
+    if !waiting.is_empty() {
+        let files: usize = waiting.iter().map(Vec::len).sum();
+        log::info!(
+            "open with: {files} file(s) from {} launch(es) while starting",
+            waiting.len()
+        );
+        handler(waiting);
     }
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-    let _ = (app, on_open);
 }
 
-/// Brings the library window forward for a launch that handed over to this
-/// one. While Lantern is still starting the window is hidden, and the page
-/// shows it once it has painted (`app_ready`).
-#[cfg(any(target_os = "windows", target_os = "linux"))]
-fn bring_forward(app: &tauri::AppHandle) {
+/// Whether the library window's page has painted and shown the window.
+static PAGE_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Called by `app_ready`, once the page has shown the library window.
+pub fn library_page_shown() {
+    PAGE_SHOWN.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Brings the library window to the front for books opened from the file
+/// manager: shown again if it was closed (on macOS closing it only hides it),
+/// out of the taskbar or Dock if minimized. While Lantern is still starting
+/// the window is hidden and stays so: `app_ready` shows it once its page has
+/// painted, so a launch never flashes an empty window.
+pub fn bring_library_forward(app: &tauri::AppHandle) {
     use tauri::Manager;
+    if !PAGE_SHOWN.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     let Some(window) = app.get_webview_window(crate::commands::traffic_lights::MAIN_WINDOW_LABEL)
     else {
         return;
     };
-    if window.is_visible().unwrap_or(false) {
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-    }
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
 }
 
 /// Every relaunch Tauri does starts the app with `app.env().args_os`: a
