@@ -1,3 +1,4 @@
+use super::import::{copy_if_same, preparation_stopped_for_a_missing_file};
 use super::*;
 use crate::db::Db;
 use rusqlite::params;
@@ -217,6 +218,104 @@ fn the_same_file_imported_twice_at_once_is_one_book() {
     assert_eq!((new.len(), on_shelf.len()), (1, 1), "{outcomes:?}");
     assert_eq!(on_shelf[0].id, new[0].id);
     assert_eq!(book_count(&db), 1);
+}
+
+/// A book whose file this device lacks (never fetched from the cloud drive,
+/// or lost) gets it back from the same file opened again: still one book, its
+/// file the same bytes again, and nothing half-written left beside it.
+#[test]
+fn a_book_missing_its_file_gets_it_back_from_the_same_file() {
+    let (dir, db) = setup();
+    let sync = SyncWriter::new("dev-A".to_string());
+    let source = dir.path().join("Walden.txt");
+    fs::write(&source, "Chapter 1\n\nI went to the woods.").unwrap();
+    let elsewhere = dir.path().join("downloads");
+    fs::create_dir_all(&elsewhere).unwrap();
+    let copy = elsewhere.join("walden (1).txt");
+    fs::copy(&source, &copy).unwrap();
+
+    let Imported::New(book) = import_path(&source, &db, &sync) else {
+        panic!("the first import found a book on an empty shelf");
+    };
+    let stored = db.resolve_path(&book.file_path).unwrap();
+    fs::remove_file(&stored).unwrap();
+    let Imported::OnShelf(again) = import_path(&copy, &db, &sync) else {
+        panic!("the same file was imported a second time");
+    };
+
+    assert_eq!(again.id, book.id);
+    assert_eq!(book_count(&db), 1);
+    assert_eq!(fs::read(&stored).unwrap(), fs::read(&source).unwrap());
+    let beside: Vec<String> = fs::read_dir(stored.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(beside.len(), 1, "{beside:?}");
+}
+
+/// An evicted book file (an iCloud placeholder) is iCloud's to bring back:
+/// writing at its path would make iCloud keep two copies.
+#[test]
+fn an_evicted_book_file_is_left_to_icloud() {
+    let (dir, db) = setup();
+    let sync = SyncWriter::new("dev-A".to_string());
+    let source = dir.path().join("Walden.txt");
+    fs::write(&source, "Chapter 1\n\nI went to the woods.").unwrap();
+    let copy = dir.path().join("Walden copy.txt");
+    fs::copy(&source, &copy).unwrap();
+
+    let Imported::New(book) = import_path(&source, &db, &sync) else {
+        panic!("the first import found a book on an empty shelf");
+    };
+    let stored = db.resolve_path(&book.file_path).unwrap();
+    fs::remove_file(&stored).unwrap();
+    let placeholder = icloud::icloud_placeholder_path(&stored).unwrap();
+    fs::write(&placeholder, "placeholder").unwrap();
+    let Imported::OnShelf(_) = import_path(&copy, &db, &sync) else {
+        panic!("the same file was imported a second time");
+    };
+
+    assert!(!stored.exists());
+    assert!(placeholder.exists());
+}
+
+/// The copy lands only when the bytes are the book's: other bytes leave
+/// neither the file nor a temporary one behind.
+#[test]
+fn a_book_file_is_put_back_only_from_the_same_bytes() {
+    let dir = TempDir::new().unwrap();
+    let from = dir.path().join("Walden.txt");
+    fs::write(&from, "Chapter 1\n\nI went to the woods.").unwrap();
+    let books = dir.path().join("books");
+    let to = books.join("walden.txt");
+    let sha = source_sha256(&from).unwrap();
+
+    assert!(!copy_if_same(&from, &to, &"0".repeat(64)).unwrap());
+    assert_eq!(fs::read_dir(&books).unwrap().count(), 0);
+    assert!(copy_if_same(&from, &to, &sha).unwrap());
+    assert_eq!(fs::read(&to).unwrap(), fs::read(&from).unwrap());
+    assert_eq!(fs::read_dir(&books).unwrap().count(), 1);
+}
+
+/// Only a preparation that stopped for want of the file starts again when the
+/// file comes back; one that failed on the file itself would only fail again.
+#[test]
+fn preparation_starts_again_only_when_it_stopped_for_the_file() {
+    let book = |render: &str, source: &str, state: &str, error: Option<&str>| Book {
+        render_format: Some(render.to_string()),
+        source_format: Some(source.to_string()),
+        preparation_error: error.map(str::to_string),
+        ..converted_book("b1", state)
+    };
+    let missing = Some("SOURCE_UNAVAILABLE");
+    let text_missing = Some("TEXT_SOURCE_UNAVAILABLE");
+    assert!(preparation_stopped_for_a_missing_file(&book("text", "txt", "failed", text_missing)));
+    assert!(preparation_stopped_for_a_missing_file(&book("epub", "mobi", "failed", missing)));
+    let undecodable = Some("TEXT_DECODE_FAILED");
+    assert!(!preparation_stopped_for_a_missing_file(&book("text", "txt", "failed", undecodable)));
+    assert!(!preparation_stopped_for_a_missing_file(&book("text", "txt", "ready", None)));
+    // An EPUB is read as it is: nothing to prepare again.
+    assert!(!preparation_stopped_for_a_missing_file(&book("epub", "epub", "failed", missing)));
 }
 
 #[test]
