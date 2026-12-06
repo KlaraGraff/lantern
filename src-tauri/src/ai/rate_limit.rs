@@ -111,6 +111,16 @@ impl State {
         }
     }
 
+    /// A limit read back from `ai_rate_limits`, learned `age` ago. A low one
+    /// still goes back to the default a day after it was learned.
+    fn restored(limit: usize, age: Duration, now: Instant) -> Self {
+        let mut state = Self::new(limit, now);
+        if state.limit < START_LIMIT {
+            state.limited_at = Some(now.checked_sub(age).unwrap_or(now));
+        }
+        state
+    }
+
     fn background_allowance(&self) -> usize {
         if self.limit < 4 {
             1
@@ -259,17 +269,24 @@ fn jitter(wait: Duration) -> Duration {
     Duration::from_millis(millis / 2 + rand::random_range(0..=millis / 2))
 }
 
+#[derive(Default)]
+struct Inner {
+    services: HashMap<String, State>,
+    /// Requests in flight on every service together.
+    total: usize,
+}
+
+/// One lock for all of it. Nothing that can block — the database, a drop
+/// that locks again — happens while it is held.
 struct Throttles {
-    services: Mutex<HashMap<String, State>>,
-    total: Mutex<usize>,
+    inner: Mutex<Inner>,
     changed: Notify,
 }
 
 fn throttles() -> &'static Throttles {
     static THROTTLES: OnceLock<Throttles> = OnceLock::new();
     THROTTLES.get_or_init(|| Throttles {
-        services: Mutex::new(HashMap::new()),
-        total: Mutex::new(0),
+        inner: Mutex::new(Inner::default()),
         changed: Notify::new(),
     })
 }
@@ -283,7 +300,7 @@ pub(crate) fn service_key(address: &str, identity: &str, model: &str) -> String 
         .collect()
 }
 
-fn remembered(db: &Db, key: &str) -> Option<usize> {
+fn remembered(db: &Db, key: &str) -> Option<(usize, Duration)> {
     let (limit, updated_at): (i64, i64) = db
         .reader()
         .query_row(
@@ -295,7 +312,8 @@ fn remembered(db: &Db, key: &str) -> Option<usize> {
         .ok()
         .flatten()?;
     let age = chrono::Utc::now().timestamp_millis() - updated_at;
-    (age >= 0 && (age as u128) < FORGET_AFTER.as_millis()).then_some(limit.max(1) as usize)
+    (age >= 0 && (age as u128) < FORGET_AFTER.as_millis())
+        .then(|| (limit.max(1) as usize, Duration::from_millis(age as u64)))
 }
 
 fn remember(db: Option<&Db>, key: &str, limit: usize) {
@@ -323,8 +341,8 @@ pub(crate) struct Permit {
 
 impl Permit {
     fn with_state<T>(&self, apply: impl FnOnce(&mut State, Instant) -> T) -> Option<T> {
-        let mut services = throttles().services.lock().ok()?;
-        let state = services.get_mut(&self.key)?;
+        let mut inner = throttles().inner.lock().ok()?;
+        let state = inner.services.get_mut(&self.key)?;
         Some(apply(state, Instant::now()))
     }
 
@@ -367,24 +385,24 @@ impl Permit {
 
 impl Drop for Permit {
     fn drop(&mut self) {
-        if let Ok(mut services) = throttles().services.lock() {
-            if let Some(state) = services.get_mut(&self.key) {
+        if let Ok(mut inner) = throttles().inner.lock() {
+            inner.total = inner.total.saturating_sub(1);
+            if let Some(state) = inner.services.get_mut(&self.key) {
                 state.finish(self.background);
             }
-        }
-        if let Ok(mut total) = throttles().total.lock() {
-            *total = total.saturating_sub(1);
         }
         throttles().changed.notify_waiters();
     }
 }
 
+/// A reader's request counted as waiting on `key`, so background work holds
+/// back. Dropped (never while the throttle lock is held) when it gives up.
 struct ForegroundWaiting<'a>(&'a str);
 
 impl Drop for ForegroundWaiting<'_> {
     fn drop(&mut self) {
-        if let Ok(mut services) = throttles().services.lock() {
-            if let Some(state) = services.get_mut(self.0) {
+        if let Ok(mut inner) = throttles().inner.lock() {
+            if let Some(state) = inner.services.get_mut(self.0) {
                 state.foreground_waiting = state.foreground_waiting.saturating_sub(1);
             }
         }
@@ -415,45 +433,70 @@ pub(crate) async fn acquire(
         tokio::pin!(notified);
         notified.as_mut().enable();
         let now = Instant::now();
+        // Read outside the lock: the database may be busy with a long write.
+        let known = throttles
+            .inner
+            .lock()
+            .map_err(|error| AppError::Other(error.to_string()))?
+            .services
+            .contains_key(key);
+        let restored = if known {
+            None
+        } else {
+            db.and_then(|db| remembered(db, key))
+        };
         let mut wake_at = None;
-        {
-            let mut services = throttles
+        let mut forgotten = None;
+        let mut counted_waiting = false;
+        let granted = {
+            let mut guard = throttles
+                .inner
+                .lock()
+                .map_err(|error| AppError::Other(error.to_string()))?;
+            let inner = &mut *guard;
+            let state = inner
                 .services
-                .lock()
-                .map_err(|error| AppError::Other(error.to_string()))?;
-            let state = services.entry(key.to_string()).or_insert_with(|| {
-                State::new(
-                    db.and_then(|db| remembered(db, key)).unwrap_or(START_LIMIT),
-                    now,
-                )
-            });
+                .entry(key.to_string())
+                .or_insert_with(|| match restored {
+                    Some((limit, age)) => State::restored(limit, age, now),
+                    None => State::new(START_LIMIT, now),
+                });
             if state.forget_if_stale(now) {
-                remember(db, key, state.limit);
+                forgotten = Some(state.limit);
             }
-            let mut total = throttles
-                .total
-                .lock()
-                .map_err(|error| AppError::Other(error.to_string()))?;
-            if *total < GLOBAL_LIMIT && state.may_start(background, now) {
-                *total += 1;
+            if inner.total < GLOBAL_LIMIT && state.may_start(background, now) {
+                inner.total += 1;
                 state.start(background);
-                if waiting.take().is_some() {
+                if waiting.is_some() {
                     state.foreground_waiting = state.foreground_waiting.saturating_sub(1);
                 }
-                return Ok(Permit {
-                    key: key.to_string(),
-                    background,
-                    started: now,
-                    db: db.cloned(),
-                });
+                true
+            } else {
+                if !background && waiting.is_none() {
+                    state.foreground_waiting += 1;
+                    counted_waiting = true;
+                }
+                if background {
+                    wake_at = state.paused_until.filter(|until| *until > now);
+                }
+                false
             }
-            if !background && waiting.is_none() {
-                state.foreground_waiting += 1;
-                waiting = Some(ForegroundWaiting(key));
-            }
-            if background {
-                wake_at = state.paused_until.filter(|until| *until > now);
-            }
+        };
+        if let Some(limit) = forgotten {
+            remember(db, key, limit);
+        }
+        if granted {
+            // Its count was taken back above, under the lock.
+            std::mem::forget(waiting.take());
+            return Ok(Permit {
+                key: key.to_string(),
+                background,
+                started: now,
+                db: db.cloned(),
+            });
+        }
+        if counted_waiting {
+            waiting = Some(ForegroundWaiting(key));
         }
         let pause = async {
             match wake_at {
@@ -695,7 +738,7 @@ mod tests {
         let db = Db::init(directory.path()).unwrap();
         assert_eq!(remembered(&db, "k"), None);
         remember(Some(&db), "k", 6);
-        assert_eq!(remembered(&db, "k"), Some(6));
+        assert_eq!(remembered(&db, "k").map(|(limit, _)| limit), Some(6));
         db.conn
             .lock()
             .unwrap()
@@ -735,10 +778,60 @@ mod tests {
         sender.send(true).unwrap();
         assert!(waiter.await.unwrap().is_err());
         drop(held);
-        let services = throttles().services.lock().unwrap();
-        let state = services.get(&key).unwrap();
+        let inner = throttles().inner.lock().unwrap();
+        let state = inner.services.get(&key).unwrap();
         assert_eq!(state.in_flight, 0);
         assert_eq!(state.foreground_waiting, 0);
+    }
+
+    /// A reader who queued for the last slot gets it when one frees, and the
+    /// throttle stays usable afterwards (the waiting mark used to be dropped
+    /// while the lock was held, which locked every AI request for good).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_queued_reader_gets_the_freed_slot_and_nothing_locks_up() {
+        let key = service_key("test://queued", "k", "m");
+        let (_sender, mut never) = watch::channel(false);
+        let mut held = Vec::new();
+        for _ in 0..START_LIMIT {
+            held.push(acquire(None, &key, false, &mut never).await.unwrap());
+        }
+        let waiters: Vec<_> = (0..2)
+            .map(|_| {
+                let key = key.clone();
+                tokio::spawn(async move {
+                    let (_sender, mut cancel) = watch::channel(false);
+                    acquire(None, &key, false, &mut cancel).await.map(|_| ())
+                })
+            })
+            .collect();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(
+            throttles().inner.lock().unwrap().services[&key].foreground_waiting,
+            2
+        );
+        held.truncate(START_LIMIT - 2);
+        for waiter in waiters {
+            tokio::time::timeout(Duration::from_secs(5), waiter)
+                .await
+                .expect("a queued reader never got the freed slot")
+                .unwrap()
+                .unwrap();
+        }
+        drop(held);
+        let inner = throttles().inner.lock().unwrap();
+        let state = &inner.services[&key];
+        assert_eq!(state.foreground_waiting, 0);
+        assert_eq!(state.in_flight, 0);
+    }
+
+    #[test]
+    fn a_low_limit_read_back_at_launch_still_goes_back_after_a_day() {
+        let now = Instant::now();
+        let mut state = State::restored(4, Duration::from_secs(23 * 60 * 60), now);
+        assert_eq!(state.limit, 4);
+        assert!(!state.forget_if_stale(now));
+        assert!(state.forget_if_stale(now + Duration::from_secs(60 * 60)));
+        assert_eq!(state.limit, START_LIMIT);
     }
 
     #[tokio::test]

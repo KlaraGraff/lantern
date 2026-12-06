@@ -2727,7 +2727,7 @@ pub async fn complete_with_profile<R: Runtime>(
         .map(subscribe_request)
         .unwrap_or_else(|| watch::channel(false).1);
     let routed = tokio::time::timeout(
-        crate::ai::TOTAL_REQUEST_TIMEOUT,
+        route_deadline(origin, feature),
         stream_with_profile_inner(
             app,
             db,
