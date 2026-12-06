@@ -6,8 +6,9 @@ import Toggle from "../ui/Toggle";
 import Row from "../settings/SettingsRow";
 import { type ReadingAidKey, type ReadingAidValues } from "../settings/ReadingAidRows";
 import { SettingsGroup } from "../settings/SettingsRow";
-import AutoAnalysisChecklist, { useBackgroundModel } from "../settings/AutoAnalysisChecklist";
-import LunaSuggestion from "../settings/LunaSuggestion";
+import AutoAnalysisChecklist from "../settings/AutoAnalysisChecklist";
+import { useBackgroundModel } from "../../hooks/useBackgroundModel";
+import BackgroundLunaNotice from "../settings/BackgroundLunaNotice";
 import { setAllAutoAnalysisJobsEnabled, setAutoAnalysisJobEnabled } from "../settings/auto-analysis-switch";
 import type { AutoAnalysisConsoleData, AutoAnalysisJobView } from "../settings/auto-analysis";
 import { useSettings } from "../../hooks/useSettings";
@@ -166,7 +167,7 @@ export default function ReadingAidsStep({
             backgroundModel={backgroundModel}
             disabled={aiConfigured === false}
             grouped
-            notice={<LunaSuggestion backgroundModel={backgroundModel} onSwitch={onConfigureAi} />}
+            notice={<BackgroundLunaNotice onAddLuna={onConfigureAi} />}
             onToggle={(ids, enabled) => void toggleJobs(ids, enabled)}
             onToggleAll={(enabled) => void toggleAll(enabled)}
           />

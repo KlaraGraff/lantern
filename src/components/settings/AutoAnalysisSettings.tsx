@@ -9,8 +9,9 @@ import SettingsRow, { SettingsGroup } from "./SettingsRow";
 import { useSettings } from "../../hooks/useSettings";
 import { presetFor } from "./aiPresets";
 import { setAllAutoAnalysisJobsEnabled, setAutoAnalysisJobEnabled } from "./auto-analysis-switch";
-import AutoAnalysisChecklist, { useBackgroundModel } from "./AutoAnalysisChecklist";
-import LunaSuggestion from "./LunaSuggestion";
+import AutoAnalysisChecklist from "./AutoAnalysisChecklist";
+import { useBackgroundModel } from "../../hooks/useBackgroundModel";
+import BackgroundLunaNotice from "./BackgroundLunaNotice";
 import BackgroundStartCard from "./BackgroundStartCard";
 import { openSettings } from "../settings-open";
 import {
@@ -162,7 +163,7 @@ export default function AutoAnalysisSettings() {
         jobs={data.jobs}
         backgroundModel={backgroundModel}
         busy={busy !== null}
-        notice={<LunaSuggestion backgroundModel={backgroundModel} onSwitch={() => openSettings("services")} />}
+        notice={<BackgroundLunaNotice onAddLuna={() => openSettings({ section: "services", view: "models" })} />}
         rowHint={(job) => {
           const when = t(`settings.autoAnalysis.trigger.${job.trigger}`, { defaultValue: t("settings.autoAnalysis.trigger.unknown") });
           const usage = job.autoCalls > 0

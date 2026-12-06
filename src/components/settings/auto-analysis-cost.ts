@@ -13,7 +13,7 @@
  * (`ai-prices.ts`); a model Lantern does not recognise gets token counts.
  */
 
-import { CNY_PER_USD, knownModel } from "./ai-prices.ts";
+import { CNY_PER_USD, costUsd, knownModel } from "./ai-prices.ts";
 
 export interface BookTokenUse {
   /** Every input token sent, cached or not. */
@@ -82,8 +82,5 @@ export function bookTokens(enabledJobIds: Iterable<string>): BookTokenUse {
 export function bookCostYuan(modelId: string, enabledJobIds: Iterable<string>): number | null {
   const model = knownModel(modelId);
   if (!model) return null;
-  const use = bookTokens(enabledJobIds);
-  const fresh = use.input - use.cachedInput;
-  const usd = (fresh * model.price.input + use.cachedInput * model.price.cachedInput + use.output * model.price.output) / 1_000_000;
-  return usd * CNY_PER_USD;
+  return costUsd(model, bookTokens(enabledJobIds)) * CNY_PER_USD;
 }

@@ -6,34 +6,22 @@ import Select from "../ui/Select";
 import SettingsRow, { SettingsGroup } from "./SettingsRow";
 import { ROW_CONTROL_WIDTH } from "./types";
 import { useSettings } from "../../hooks/useSettings";
-import { formatYuan, knownModel, modelDisplayName } from "./ai-prices";
+import { formatYuan } from "./ai-prices";
+import { preselectBackground } from "./background-start";
+import { profileFullName } from "./ai-names";
 import { bookCostYuan, BOOK_JOB_USE } from "./auto-analysis-cost";
 
 interface ProfileLike {
   id: string;
   label: string;
+  provider: string;
+  base_url: string | null;
   model: string;
   enabled: boolean;
 }
 
 const ALL_JOBS = Object.keys(BOOK_JOB_USE);
 
-/**
- * Which model the card offers first: the one already writing this reader's
- * summaries (H1a leaves it in place), else Luna if it is in the list, else
- * the cheapest model Lantern knows the price of, else the first.
- */
-export function preselectBackground(profiles: ProfileLike[], summaryProfileId: string | undefined): string | null {
-  const usable = profiles.filter((profile) => profile.enabled);
-  if (summaryProfileId && usable.some((profile) => profile.id === summaryProfileId)) return summaryProfileId;
-  const luna = usable.find((profile) => knownModel(profile.model)?.id === "gpt-6-luna");
-  if (luna) return luna.id;
-  const priced = usable
-    .map((profile) => ({ profile, yuan: bookCostYuan(profile.model, ALL_JOBS) }))
-    .filter((entry): entry is { profile: ProfileLike; yuan: number } => entry.yuan !== null)
-    .sort((a, b) => a.yuan - b.yuan);
-  return priced[0]?.profile.id ?? usable[0]?.id ?? null;
-}
 
 /**
  * For a reader who used Lantern before 4.0 and never chose a background
@@ -63,7 +51,7 @@ export default function BackgroundStartCard({ onStarted }: { onStarted?: () => v
   const yuan = chosen ? bookCostYuan(chosen.model, ALL_JOBS) : null;
   const options = profiles
     .filter((profile) => profile.enabled)
-    .map((profile) => ({ value: profile.id, label: modelDisplayName(profile.model) }));
+    .map((profile) => ({ value: profile.id, label: profileFullName(profile, t) }));
 
   return (
     <SettingsGroup

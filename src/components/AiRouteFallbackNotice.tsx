@@ -5,6 +5,7 @@ import { ArrowRightLeft } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import { formatDuration } from "./settings/aiDuration";
 import { presetFor } from "./settings/aiPresets";
+import { modelFullName, serviceNameFrom } from "./settings/ai-names";
 import Toast from "./ui/Toast";
 
 interface AiRouteFallback {
@@ -65,15 +66,16 @@ function useAiRouteFallbackNoticeToast() {
       // would draw the eye back to a message the reader has finished with.
       const recoversAt = event.payload.recovers_at;
       setNotice({
-        from: event.payload.from_label,
-        to: event.payload.to_label,
+        // 「服务名 · 模型名」: one service's models share its name now.
+        from: modelFullName(serviceNameFrom(event.payload.from_label, event.payload.from_provider, null, t), event.payload.from_model),
+        to: modelFullName(serviceNameFrom(event.payload.to_label, event.payload.to_provider, null, t), event.payload.to_model),
         remaining: recoversAt == null ? 0 : Math.max(0, recoversAt - Date.now()),
       });
     });
     return () => {
       unlisten.then((stop) => stop()).catch(() => {});
     };
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     if (!notice) return;

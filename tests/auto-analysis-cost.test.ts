@@ -8,6 +8,7 @@ import {
   CHECKLIST_GROUPS,
   groupJobs,
 } from "../src/components/settings/auto-analysis-cost.ts";
+import { BOOK_BACKGROUND, costUsd, knownModel } from "../src/components/settings/ai-prices.ts";
 
 const ALL = Object.keys(BOOK_JOB_USE);
 
@@ -49,4 +50,15 @@ test("the checklist puts every job somewhere, unknown ones last", () => {
   assert.deepEqual(groups[2][1].map((job) => job.id), ["user_profile", "something_new"]);
   const listed = CHECKLIST_GROUPS.flatMap((group) => group.jobs);
   assert.equal(new Set(listed).size, listed.length, "no job in two groups");
+});
+
+test("the models page's per-book figure is the measured all-on sum", () => {
+  assert.deepEqual(BOOK_BACKGROUND, bookTokens(ALL));
+});
+
+test("cached input is charged at the cached price, never more than the input itself", () => {
+  const luna = knownModel("gpt-6-luna")!;
+  assert.equal(costUsd(luna, { input: 1_000_000, cachedInput: 1_000_000, output: 0 }), 0.01);
+  assert.equal(costUsd(luna, { input: 1_000_000, output: 0 }), 0.1);
+  assert.equal(costUsd(luna, { input: 1_000_000, cachedInput: 5_000_000, output: 0 }), 0.01);
 });

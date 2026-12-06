@@ -77,6 +77,10 @@ export const VIEWS = [
     id: `settings-${section}`, name: `设置 · ${name}`, path: "/", steps: [["settings", section]],
     covers: ["SettingsModal"], expect: "[role=dialog]",
   })),
+  // 模型页（审查第二批 H1b）：两个服务、三个模型，一个余额不足。
+  { id: "settings-models", name: "设置 · AI · 模型", path: "/", query: "&aimodels=demo", steps: [["settings", { section: "services", view: "models" }]], covers: ["SettingsModal"], expect: "[data-ai-service]" },
+  { id: "add-model", name: "添加模型", path: "/", query: "&aimodels=demo", steps: [["settings", { section: "services", view: "models" }], ["click", "t:settings.models.add"]], covers: ["AddModelDialog"], expect: "[role=dialog] [role=dialog],[data-dialog-size=md]" },
+  { id: "settings-discussion", name: "设置 · AI · 讨论", path: "/", steps: [["settings", { section: "services", view: "discussion" }]], covers: ["SettingsModal"], expect: "[role=dialog]" },
   { id: "palette", name: "命令面板 ⌘K", path: "/", steps: [["key", "k", ["Meta"]]], covers: ["CommandPalette"], expect: "[role=dialog]", desktopOnly: true },
   { id: "chapters", name: "章节跳转 ⌘K（阅读页）", path: `/reader/${EPUB}`, settle: 5000, steps: [["key", "k", ["Meta"]]], covers: ["ReaderChapterPalette"], expect: "[role=dialog]", desktopOnly: true },
   { id: "delete-book", name: "删除书籍", path: "/", steps: [["rclick", "Meditations"], ["click", "t:bookMenu.deleteBook"]], covers: ["DeleteBookDialog"], expect: "[role=dialog],[role=alertdialog]", desktopOnly: true },

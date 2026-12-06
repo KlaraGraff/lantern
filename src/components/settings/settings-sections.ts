@@ -9,6 +9,7 @@ import {
   Terminal,
   SlidersHorizontal,
   Volume2,
+  MessagesSquare,
   UserRound,
   Radar,
   ScanText,
@@ -122,6 +123,9 @@ export const SETTINGS_HOMES: readonly SettingsHome[] = [
     layout: "tabs",
     panes: [
       { section: "services", view: "models", labelKey: "settings.services.views.models", icon: AiMark },
+      // How the assistant answers while you read; the models page is only
+      // about which models there are and what each one does.
+      { section: "services", view: "discussion", labelKey: "settings.services.views.discussion", icon: MessagesSquare },
       { section: "services", view: "speech", labelKey: "settings.services.views.speech", icon: Volume2 },
       // AI reads it before every answer, so it lives with the AI settings.
       { section: "personal", labelKey: "settings.personal.title", icon: UserRound },

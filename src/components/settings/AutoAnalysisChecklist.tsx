@@ -1,11 +1,8 @@
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { invoke } from "@tauri-apps/api/core";
 import Toggle from "../ui/Toggle";
 import Button from "../ui/Button";
 import SettingsRow, { SettingsGroup, SettingsNotice } from "./SettingsRow";
-import { useSettings } from "../../hooks/useSettings";
 import { formatYuan, modelDisplayName } from "./ai-prices";
 import { bookCostYuan, bookTokens, groupJobs } from "./auto-analysis-cost";
 import { compactTokens, tokenScaleFor, type AutoAnalysisJobView } from "./auto-analysis";
@@ -138,30 +135,3 @@ export default function AutoAnalysisChecklist({
   );
 }
 
-/**
- * The model the background jobs run on: the `ai_background_profile_id`
- * profile's model, or `null` when none is chosen or it is gone.
- */
-export function useBackgroundModel(): string | null {
-  const { settings } = useSettings();
-  const id = settings.ai_background_profile_id || "";
-  const [model, setModel] = useState<string | null>(null);
-  useEffect(() => {
-    if (!id) {
-      setModel(null);
-      return;
-    }
-    let cancelled = false;
-    invoke<{ id: string; model: string }[]>("ai_list_profiles")
-      .then((profiles) => {
-        if (!cancelled) setModel(profiles.find((profile) => profile.id === id)?.model ?? null);
-      })
-      .catch(() => {
-        if (!cancelled) setModel(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [id]);
-  return model;
-}
