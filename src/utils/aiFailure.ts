@@ -300,10 +300,13 @@ function codeLine(code: AiErrorCode, aiErrorMessageKey: (code: AiErrorCode) => s
     "AI_NO_USABLE_KEYS",
     "AI_PROFILE_NOT_AVAILABLE",
   ];
+  // A discussion still writing another answer, or one (or the answer asked
+  // about) that is gone: asking again now gets the same answer.
+  const final: AiErrorCode[] = ["AI_CHAT_ANSWER_BUSY", "AI_CHAT_NOT_FOUND", "AI_CHAT_MESSAGE_NOT_FOUND"];
   return {
     key: aiErrorMessageKey(code),
     values: {},
-    action: settings.includes(code) ? { type: "settings" } : { type: "retry" },
+    action: settings.includes(code) ? { type: "settings" } : final.includes(code) ? null : { type: "retry" },
   };
 }
 

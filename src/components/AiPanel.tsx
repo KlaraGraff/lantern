@@ -85,7 +85,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
   const isNarrow = useIsNarrow();
 
   const {
-    messages, streaming, send, retryWithWholeBook, retryFailed, swapAlias, cancel, initialize,
+    messages, streaming, send, retryWithWholeBook, retryFailed, continueAnswer, swapAlias, cancel, initialize,
     chatId, chats, titling, initializing, groundingStatus, summaryProgress, bookAiState,
     newPassageStartsNewChat, newPassageStartsNewChatWhileOpen, resumeChatAtSamePassage,
     summariesAuto, spoilerGuardEnabled, setSpoilerGuardEnabled, prepareBookOverview, loadChat, findChatIdByContextCfi, deleteChat, renameChat, reset,
@@ -315,12 +315,19 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
   const handleSend = () => {
     if (!input.trim() || streaming || initializing || contextRouting) return;
     pinLatestQuestion();
+    const question = input;
     const quotes = takeQuotes();
-    send(input.trim(), quotes[0]?.text, quotes[0]?.cfi, quotes[0]?.analysis, {
+    void send(input.trim(), quotes[0]?.text, quotes[0]?.cfi, quotes[0]?.analysis, {
       scope,
       contextKind: quotes[0]?.kind,
       contexts: quotes,
       focusWord: takeFocusWord(quotes),
+    }).then((taken) => {
+      // Not taken (this discussion is still writing an answer another view
+      // started): the question waits in the composer, with its quotes.
+      if (taken) return;
+      setInput((current) => current || question);
+      setPendingQuotes((current) => (current.length > 0 ? current : quotes));
     });
     clearQuotes();
     setInput("");
@@ -639,7 +646,7 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
             <div ref={messageListRef} className="flex flex-col gap-3">
               {messages.map((msg, index) => (
                 <div key={msg.id} ref={index === lastQuestionIndex ? questionAnchorRef : undefined}>
-                  <MessageBubble msg={msg} messages={messages} streaming={streaming} onNavigateToCfi={onNavigateToCfi} onNavigateToSource={onNavigateToSource} onNavigateToQuote={onNavigateToQuote} onRetryWithWholeBook={retryWithWholeBook} onRetry={retryFailed} onQuoteReply={quoteReply} onSwapAlias={swapAlias} />
+                  <MessageBubble msg={msg} messages={messages} streaming={streaming} onNavigateToCfi={onNavigateToCfi} onNavigateToSource={onNavigateToSource} onNavigateToQuote={onNavigateToQuote} onRetryWithWholeBook={retryWithWholeBook} onRetry={retryFailed} onContinue={continueAnswer} onQuoteReply={quoteReply} onSwapAlias={swapAlias} />
                 </div>
               ))}
             </div>
