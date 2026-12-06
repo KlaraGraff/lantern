@@ -660,10 +660,7 @@ fn wire_shape() -> String {
     for (file, text) in sources {
         // A Windows checkout may have CRLF line endings; the shape is the same.
         let text = text.replace("\r\n", "\n");
-        let text = text
-            .split("\n#[cfg(test)]\nmod tests")
-            .next()
-            .unwrap_or(&text);
+        let text = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or(&text);
         let mut inside: Option<String> = None;
         for raw in text.lines() {
             let trimmed = raw.trim();
@@ -685,10 +682,7 @@ fn wire_shape() -> String {
             };
             if let Some(name) = opens("pub struct ")
                 .or_else(|| opens("pub enum "))
-                .or_else(|| {
-                    opens("pub fn is_syncable_setting(per_book: bool, key: &str) -> bool")
-                        .map(|_| "is_syncable_setting".to_string())
-                })
+                .or_else(|| opens("pub fn is_syncable_setting(per_book: bool, key: &str) -> bool").map(|_| "is_syncable_setting".to_string()))
                 .or_else(|| {
                     raw.starts_with("const ")
                         .then(|| raw.trim_end_matches(';').to_string())
@@ -708,10 +702,7 @@ fn wire_shape() -> String {
 fn tables_digest() -> String {
     use sha2::{Digest, Sha256};
     let text = include_str!("compat.rs").replace("\r\n", "\n");
-    let tables = text
-        .split("\n#[cfg(test)]\nmod tests")
-        .next()
-        .unwrap_or(&text);
+    let tables = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or(&text);
     format!("{:x}", Sha256::digest(tables.as_bytes()))
 }
 
@@ -738,10 +729,7 @@ fn compat_fingerprint_matches_the_wire_shape() {
         .next()
         .and_then(|l| l.strip_prefix("tables "))
         .unwrap_or("");
-    let recorded_shape = recorded
-        .split_once('\n')
-        .map(|(_, rest)| rest)
-        .unwrap_or("");
+    let recorded_shape = recorded.split_once('\n').map(|(_, rest)| rest).unwrap_or("");
     let shape_changed = recorded_shape != shape;
     if std::env::var_os("UPDATE_COMPAT_FINGERPRINT").is_some() {
         assert!(
@@ -794,8 +782,8 @@ fn replay_sample(sample: &Path) {
         .unwrap_or(None);
     assert_eq!(problem, None, "{label}: the snapshot was not applied");
     let (last, skipped_events, skipped_snapshot) = reader.replay_state(FIXTURE_DEVICE);
-    let log =
-        fs::read_to_string(shared.join("logs").join(format!("{FIXTURE_DEVICE}.jsonl"))).unwrap();
+    let log = fs::read_to_string(shared.join("logs").join(format!("{FIXTURE_DEVICE}.jsonl")))
+        .unwrap();
     let last_line: Value = serde_json::from_str(log.lines().last().unwrap()).unwrap();
     assert_eq!(
         last.as_deref(),

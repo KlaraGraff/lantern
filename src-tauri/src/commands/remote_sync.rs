@@ -137,11 +137,7 @@ struct HeldTask {
 
 impl RemoteSyncState {
     fn with<T>(&self, f: impl FnOnce(&RemoteSyncHandle) -> T) -> Option<T> {
-        self.handle
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .map(f)
+        self.handle.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(f)
     }
 
     fn take(&self) -> Option<RemoteSyncHandle> {
@@ -232,8 +228,7 @@ pub fn start(app: &AppHandle, take_over: bool) -> AppResult<()> {
         log::warn!("remote sync: account recorded but no password; not starting");
         return Ok(());
     };
-    let store = WebDavStore::new(webdav_config(&account, &password, &device))
-        .map_err(|e| error_code(&e))?;
+    let store = WebDavStore::new(webdav_config(&account, &password, &device)).map_err(|e| error_code(&e))?;
     let device_uuid = Uuid::parse_str(&device).map_err(|e| AppError::Other(e.to_string()))?;
     let config = TransferConfig {
         device_uuid,
@@ -280,20 +275,14 @@ pub fn start(app: &AppHandle, take_over: bool) -> AppResult<()> {
         Some(after_pass),
     );
     let state = app.state::<RemoteSyncState>();
-    if let Some(old) = state
-        .handle
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .replace(handle)
-    {
+    if let Some(old) = state.handle.lock().unwrap_or_else(|e| e.into_inner()).replace(handle) {
         old.stop();
     }
     // Events the engine publishes go up after the runner's debounce.
     let hook_app = app.clone();
-    app.state::<SyncWriter>()
-        .set_on_published(Some(Arc::new(move || {
-            hook_app.state::<RemoteSyncState>().local_changed();
-        })));
+    app.state::<SyncWriter>().set_on_published(Some(Arc::new(move || {
+        hook_app.state::<RemoteSyncState>().local_changed();
+    })));
     log::info!("remote sync: transfer started ({mode:?})");
     Ok(())
 }
@@ -331,8 +320,7 @@ fn after_pass(app: &AppHandle, report: Option<&PassReport>) {
             }
         }
         if !removed.is_empty() {
-            app.state::<RemoteSyncState>()
-                .with(|h| h.forget_removed(removed));
+            app.state::<RemoteSyncState>().with(|h| h.forget_removed(removed));
         }
     }
     // Relaying: files iCloud removed from its folder (a book removed on
@@ -368,15 +356,8 @@ fn blob_in_use(db: &Db, rel: &str) -> AppResult<bool> {
         return Ok(true);
     }
     // A book whose cover path was never recorded uses `covers/<id>.img`.
-    if let Some(id) = rel
-        .strip_prefix("covers/")
-        .and_then(|n| n.strip_suffix(".img"))
-    {
-        let book: i64 = conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM books WHERE id = ?1)",
-            [id],
-            |row| row.get(0),
-        )?;
+    if let Some(id) = rel.strip_prefix("covers/").and_then(|n| n.strip_suffix(".img")) {
+        let book: i64 = conn.query_row("SELECT EXISTS(SELECT 1 FROM books WHERE id = ?1)", [id], |row| row.get(0))?;
         return Ok(book == 1);
     }
     Ok(false)
@@ -397,13 +378,7 @@ fn queue_remote_deletes<R: tauri::Runtime>(app: &AppHandle<R>, rels: Vec<String>
         return;
     }
     let state = app.state::<RemoteSyncState>();
-    let Some(handle) = state
-        .handle
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()
-        .map(|h| h.clone_sender())
-    else {
+    let Some(handle) = state.handle.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|h| h.clone_sender()) else {
         return;
     };
     tauri::async_runtime::spawn(async move {
@@ -473,10 +448,7 @@ fn on_phone() -> bool {
 
 fn books_on_metered(db: &Db) -> bool {
     matches!(
-        crate::commands::settings::get_setting_value(db, BOOKS_ON_METERED_KEY)
-            .ok()
-            .flatten()
-            .as_deref(),
+        crate::commands::settings::get_setting_value(db, BOOKS_ON_METERED_KEY).ok().flatten().as_deref(),
         Some("true")
     )
 }
@@ -486,14 +458,9 @@ fn books_on_metered(db: &Db) -> bool {
 fn upload_books_now<R: tauri::Runtime>(app: &AppHandle<R>) -> bool {
     let metered = crate::platform::network::is_metered();
     if let Some(state) = app.try_state::<RemoteSyncState>() {
-        state
-            .metered
-            .store(metered, std::sync::atomic::Ordering::SeqCst);
+        state.metered.store(metered, std::sync::atomic::Ordering::SeqCst);
     }
-    !metered
-        || app
-            .try_state::<Db>()
-            .is_some_and(|db| books_on_metered(&db))
+    !metered || app.try_state::<Db>().is_some_and(|db| books_on_metered(&db))
 }
 
 /// Read the connection again and tell the transfer whether books may go up.
@@ -510,11 +477,7 @@ pub fn apply_network<R: tauri::Runtime>(app: &AppHandle<R>) {
 
 /// 使用流量时也同步书籍.
 #[tauri::command]
-pub fn remote_sync_set_books_on_metered(
-    app: AppHandle,
-    db: State<'_, Db>,
-    allowed: bool,
-) -> AppResult<()> {
+pub fn remote_sync_set_books_on_metered(app: AppHandle, db: State<'_, Db>, allowed: bool) -> AppResult<()> {
     {
         let conn = db.conn.lock().map_err(|e| AppError::Other(e.to_string()))?;
         conn.execute(
@@ -582,14 +545,8 @@ pub fn fetch_book_for_reader<R: tauri::Runtime>(
     watch: Option<&str>,
 ) -> DriveFetch {
     use crate::icloud::download::{event_name, BookDownloadProgress, DownloadPhase};
-    let Some(state) = app.try_state::<RemoteSyncState>() else {
-        return DriveFetch::Failed;
-    };
-    let in_flight = state
-        .fetching
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .contains_key(&rel);
+    let Some(state) = app.try_state::<RemoteSyncState>() else { return DriveFetch::Failed };
+    let in_flight = state.fetching.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&rel);
     if !in_flight {
         // Every check within a few seconds of the failure hears it (the
         // reader's poll and its failure probe both ask); a later one tries
@@ -617,10 +574,7 @@ pub fn fetch_book_for_reader<R: tauri::Runtime>(
         detail: None,
     };
     if let Some(request_id) = watch {
-        let _ = app.emit(
-            &event_name(request_id),
-            progress(DownloadPhase::Downloading, None),
-        );
+        let _ = app.emit(&event_name(request_id), progress(DownloadPhase::Downloading, None));
     }
     let first = {
         let mut fetching = state.fetching.lock().unwrap_or_else(|e| e.into_inner());
@@ -635,11 +589,7 @@ pub fn fetch_book_for_reader<R: tauri::Runtime>(
         return DriveFetch::Fetching;
     }
     let Some(client) = state.with(RemoteSyncHandle::clone_sender) else {
-        state
-            .fetching
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&rel);
+        state.fetching.lock().unwrap_or_else(|e| e.into_inner()).remove(&rel);
         return DriveFetch::Failed;
     };
     let app = app.clone();
@@ -652,24 +602,19 @@ pub fn fetch_book_for_reader<R: tauri::Runtime>(
             // Refused for size: retrying will not change it.
             Err(e) if e.is_permanent() => Some(FetchFailure::NotOnDrive),
             Err(e) => {
-                log::warn!(
-                    "remote sync: fetching {rel} for the reader failed: {}",
-                    e.code()
-                );
+                log::warn!("remote sync: fetching {rel} for the reader failed: {}", e.code());
                 Some(FetchFailure::Failed)
             }
         };
         if failure.is_none() {
             // Landed after the book was deleted here (review L2): the
             // library no longer uses it, so it does not stay.
-            if let (Some(db), Some(dir)) = (
-                app.try_state::<Db>(),
-                app.try_state::<LocalDir>().and_then(|l| transfer_dir(&l.0)),
-            ) {
+            if let (Some(db), Some(dir)) =
+                (app.try_state::<Db>(), app.try_state::<LocalDir>().and_then(|l| transfer_dir(&l.0)))
+            {
                 if matches!(blob_in_use(&db, &rel), Ok(false)) {
                     let _ = fs::remove_file(dir.join(&rel));
-                    app.state::<RemoteSyncState>()
-                        .with(|h| h.forget_removed(vec![rel.clone()]));
+                    app.state::<RemoteSyncState>().with(|h| h.forget_removed(vec![rel.clone()]));
                 }
             }
         }
@@ -685,20 +630,11 @@ pub fn fetch_book_for_reader<R: tauri::Runtime>(
                 .unwrap_or_else(|e| e.into_inner())
                 .insert(rel.clone(), (failure, std::time::Instant::now()));
         }
-        let waiting = state
-            .fetching
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&rel)
-            .unwrap_or_default();
+        let waiting = state.fetching.lock().unwrap_or_else(|e| e.into_inner()).remove(&rel).unwrap_or_default();
         for request_id in waiting {
             let event = BookDownloadProgress {
                 book_id: book_id.clone(),
-                phase: if error.is_none() {
-                    DownloadPhase::Ready
-                } else {
-                    DownloadPhase::Failed
-                },
+                phase: if error.is_none() { DownloadPhase::Ready } else { DownloadPhase::Failed },
                 percent: None,
                 done: true,
                 error: error.map(str::to_string),
@@ -766,10 +702,7 @@ pub async fn remote_sync_enable(
         alongside_icloud: alongside,
     };
     let config = webdav_config(&account, &password, &device.device_uuid);
-    let account = RemoteAccount {
-        move_overwrite_refused: config.move_overwrite_refused,
-        ..account
-    };
+    let account = RemoteAccount { move_overwrite_refused: config.move_overwrite_refused, ..account };
     check_account(config).await?;
 
     if alongside {
@@ -789,12 +722,7 @@ pub async fn remote_sync_enable(
 /// Whether the drive goes on alongside iCloud, or alone, or is refused
 /// because sync already runs: only an iCloud device that asked to keep it
 /// adds the drive to a running sync.
-fn enable_alongside_icloud(
-    sync_on: bool,
-    on_webdav: bool,
-    engine_running: bool,
-    keep_icloud: bool,
-) -> AppResult<bool> {
+fn enable_alongside_icloud(sync_on: bool, on_webdav: bool, engine_running: bool, keep_icloud: bool) -> AppResult<bool> {
     if sync_on && !on_webdav && keep_icloud {
         return Ok(true);
     }
@@ -850,21 +778,13 @@ fn enable_drive_only(app: &AppHandle, account: &RemoteAccount, password: &str) -
 
 /// Turn iCloud sync on, as its own switch does.
 fn icloud_on(app: &AppHandle) -> AppResult<()> {
-    super::sync::sync_enable(
-        app.clone(),
-        app.state(),
-        app.state(),
-        app.state(),
-        app.state(),
-        app.state(),
-    )
+    super::sync::sync_enable(app.clone(), app.state(), app.state(), app.state(), app.state(), app.state())
 }
 
 /// The recorded account and password, for a channel switch that keeps the
 /// drive on.
 fn recorded_sign_in(app: &AppHandle) -> AppResult<(RemoteAccount, String)> {
-    let account = read_account(&app.state::<LocalDir>().0)
-        .ok_or_else(|| AppError::Other("REMOTE_NOT_RUNNING".into()))?;
+    let account = read_account(&app.state::<LocalDir>().0).ok_or_else(|| AppError::Other("REMOTE_NOT_RUNNING".into()))?;
     let password = app
         .state::<Secrets>()
         .get(PASSWORD_KEY)?
@@ -910,21 +830,14 @@ pub async fn remote_sync_leave_icloud(app: AppHandle) -> AppResult<()> {
         let _ = start(&app, false);
         return Err(e);
     }
-    let alone = RemoteAccount {
-        alongside_icloud: false,
-        ..account.clone()
-    };
+    let alone = RemoteAccount { alongside_icloud: false, ..account.clone() };
     if let Err(e) = enable_drive_only(&app, &alone, &password) {
         match icloud_on(&app).and_then(|()| save_account(&app, &account, &password)) {
             Ok(()) => {
                 let _ = start(&app, true);
-                log::warn!(
-                    "remote sync: the drive did not take over; back on iCloud with the drive: {e}"
-                );
+                log::warn!("remote sync: the drive did not take over; back on iCloud with the drive: {e}");
             }
-            Err(back) => log::error!(
-                "remote sync: the drive did not take over ({e}), nor iCloud again ({back})"
-            ),
+            Err(back) => log::error!("remote sync: the drive did not take over ({e}), nor iCloud again ({back})"),
         }
         return Err(e);
     }
@@ -954,26 +867,18 @@ pub async fn remote_sync_add_icloud(app: AppHandle) -> AppResult<()> {
         return Err(e);
     }
     if let Err(e) = icloud_on(&app) {
-        let alone = RemoteAccount {
-            alongside_icloud: false,
-            ..account
-        };
+        let alone = RemoteAccount { alongside_icloud: false, ..account };
         match enable_drive_only(&app, &alone, &password) {
             Ok(()) => {
                 let _ = start(&app, true);
                 log::warn!("remote sync: iCloud did not turn on; back on the drive: {e}");
             }
-            Err(back) => log::error!(
-                "remote sync: iCloud did not turn on ({e}), nor the drive again ({back})"
-            ),
+            Err(back) => log::error!("remote sync: iCloud did not turn on ({e}), nor the drive again ({back})"),
         }
         return Err(e);
     }
     carry_imports(&local_dir, drive_dir.as_deref());
-    let alongside = RemoteAccount {
-        alongside_icloud: true,
-        ..account
-    };
+    let alongside = RemoteAccount { alongside_icloud: true, ..account };
     save_account(&app, &alongside, &password)?;
     start(&app, true)?;
     let _ = app.emit(STATUS_EVENT, ());
@@ -995,25 +900,17 @@ pub async fn remote_sync_disable(
     // Wiring convention: stop the runner first, then drop the record, and
     // only then touch data_dir.
     stop(&app);
-    if let (Some(account), Ok(Some(password))) = (read_account(&local.0), secrets.get(PASSWORD_KEY))
-    {
+    if let (Some(account), Ok(Some(password))) = (read_account(&local.0), secrets.get(PASSWORD_KEY)) {
         // Best effort: other devices stop listing this one.
-        if let Ok(store) = WebDavStore::new(webdav_config(&account, &password, &device.device_uuid))
-        {
+        if let Ok(store) = WebDavStore::new(webdav_config(&account, &password, &device.device_uuid)) {
             let manifest = format!("devices/{}.json", device.device_uuid);
             if let Err(e) = store.delete(&manifest, Expect::Any).await {
-                log::warn!(
-                    "remote sync: could not remove this device from the drive: {}",
-                    e.code()
-                );
+                log::warn!("remote sync: could not remove this device from the drive: {}", e.code());
             }
             for peer in imports_leaving_the_drive(mode, &local.0) {
                 let snapshot = format!("logs/{peer}.snapshot.json");
                 if let Err(e) = store.delete(&snapshot, Expect::Any).await {
-                    log::warn!(
-                        "remote sync: could not remove an imported export from the drive: {}",
-                        e.code()
-                    );
+                    log::warn!("remote sync: could not remove an imported export from the drive: {}", e.code());
                 }
             }
         }
@@ -1078,9 +975,7 @@ pub(crate) fn resume_alongside(app: &AppHandle) {
     }
 }
 
-fn running<'a>(
-    state: &'a State<'_, RemoteSyncState>,
-) -> AppResult<std::sync::MutexGuard<'a, Option<RemoteSyncHandle>>> {
+fn running<'a>(state: &'a State<'_, RemoteSyncState>) -> AppResult<std::sync::MutexGuard<'a, Option<RemoteSyncHandle>>> {
     let guard = state.handle.lock().unwrap_or_else(|e| e.into_inner());
     if guard.is_none() {
         return Err(AppError::Other("REMOTE_NOT_RUNNING".into()));
@@ -1102,11 +997,7 @@ pub fn remote_sync_set_foreground(app: AppHandle, foreground: bool) {
         return;
     };
     let previous = if foreground {
-        state
-            .background_task
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take()
+        state.background_task.lock().unwrap_or_else(|e| e.into_inner()).take()
     } else {
         let task = crate::platform::background_task::begin("Lantern cloud-drive sync");
         let generation = state
@@ -1117,11 +1008,7 @@ pub fn remote_sync_set_foreground(app: AppHandle, foreground: bool) {
             .background_task
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .replace(HeldTask {
-                task,
-                needed: started + 1,
-                generation,
-            });
+            .replace(HeldTask { task, needed: started + 1, generation });
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(BACKGROUND_GRACE).await;
@@ -1146,14 +1033,8 @@ const BACKGROUND_GRACE: std::time::Duration = std::time::Duration::from_secs(25)
 /// (the app came back and went to the back again) keeps its own time.
 fn end_background_task(app: &AppHandle, generation: u64) {
     let state = app.state::<RemoteSyncState>();
-    let mut slot = state
-        .background_task
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    if slot
-        .as_ref()
-        .is_some_and(|held| held.generation == generation)
-    {
+    let mut slot = state.background_task.lock().unwrap_or_else(|e| e.into_inner());
+    if slot.as_ref().is_some_and(|held| held.generation == generation) {
         if let Some(held) = slot.take() {
             held.task.end();
         }
@@ -1167,10 +1048,7 @@ fn end_background_task_if_done(app: &AppHandle) {
     let Some(finished) = state.with(|h| h.status().passes) else {
         return;
     };
-    let mut slot = state
-        .background_task
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
+    let mut slot = state.background_task.lock().unwrap_or_else(|e| e.into_inner());
     if slot.as_ref().is_some_and(|held| finished >= held.needed) {
         if let Some(held) = slot.take() {
             held.task.end();
@@ -1187,10 +1065,7 @@ pub fn remote_sync_now(state: State<'_, RemoteSyncState>) -> AppResult<()> {
 /// "Delete N files from the drive": the held deletions go ahead.
 #[tauri::command]
 pub fn remote_sync_confirm_deletions(state: State<'_, RemoteSyncState>) -> AppResult<()> {
-    running(&state)?
-        .as_ref()
-        .expect("checked")
-        .confirm_deletions();
+    running(&state)?.as_ref().expect("checked").confirm_deletions();
     Ok(())
 }
 
@@ -1198,10 +1073,7 @@ pub fn remote_sync_confirm_deletions(state: State<'_, RemoteSyncState>) -> AppRe
 /// drive by another install.
 #[tauri::command]
 pub fn remote_sync_take_over(state: State<'_, RemoteSyncState>) -> AppResult<()> {
-    running(&state)?
-        .as_ref()
-        .expect("checked")
-        .take_over_own_files();
+    running(&state)?.as_ref().expect("checked").take_over_own_files();
     Ok(())
 }
 
@@ -1217,13 +1089,8 @@ pub fn remote_sync_retry_failed(state: State<'_, RemoteSyncState>) -> AppResult<
 /// remove the local copies (wiring convention: remove_peer_remote → tick →
 /// delete_peer). `delete_unreadable`: the user confirmed removing a device
 /// whose data is over the read cap, so it can never reach this library.
-pub async fn remove_peer(
-    app: &AppHandle,
-    device_uuid: &str,
-    delete_unreadable: bool,
-) -> AppResult<()> {
-    let target =
-        Uuid::parse_str(device_uuid).map_err(|_| AppError::Other("REMOTE_BAD_DEVICE".into()))?;
+pub async fn remove_peer(app: &AppHandle, device_uuid: &str, delete_unreadable: bool) -> AppResult<()> {
+    let target = Uuid::parse_str(device_uuid).map_err(|_| AppError::Other("REMOTE_BAD_DEVICE".into()))?;
     let handle = app
         .state::<RemoteSyncState>()
         .handle
@@ -1232,10 +1099,7 @@ pub async fn remove_peer(
         .as_ref()
         .map(RemoteSyncHandle::clone_sender)
         .ok_or_else(|| AppError::Other("REMOTE_NOT_RUNNING".into()))?;
-    handle
-        .remove_peer_remote(target, delete_unreadable)
-        .await
-        .map_err(|e| error_code(&e))?;
+    handle.remove_peer_remote(target, delete_unreadable).await.map_err(|e| error_code(&e))?;
     if let Some(engine) = app.state::<SyncState>().engine_snapshot()? {
         let db = app.state::<Db>().inner().clone();
         tauri::async_runtime::spawn_blocking(move || engine.tick(&db))
@@ -1286,51 +1150,26 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        assert_eq!(
-            crate::sync::transfer::owned_import_peers(local.path()),
-            vec![peer.clone()]
-        );
-        assert_eq!(
-            imports_leaving_the_drive(Some(DriveMode::Alone), local.path()),
-            vec![peer.clone()]
-        );
+        assert_eq!(crate::sync::transfer::owned_import_peers(local.path()), vec![peer.clone()]);
+        assert_eq!(imports_leaving_the_drive(Some(DriveMode::Alone), local.path()), vec![peer.clone()]);
         assert_eq!(imports_leaving_the_drive(None, local.path()), vec![peer]);
-        assert!(
-            imports_leaving_the_drive(Some(DriveMode::AlongsideIcloud), local.path()).is_empty()
-        );
+        assert!(imports_leaving_the_drive(Some(DriveMode::AlongsideIcloud), local.path()).is_empty());
     }
 
     #[test]
     fn only_a_file_inside_the_sync_folder_has_a_drive_path() {
         let dir = Path::new("/data/cloud-sync");
-        assert_eq!(
-            rel_under(dir, &dir.join("books").join("傲慢 x.epub")).as_deref(),
-            Some("books/傲慢 x.epub")
-        );
-        assert_eq!(
-            rel_under(dir, Path::new("/data/elsewhere/books/a.epub")),
-            None
-        );
+        assert_eq!(rel_under(dir, &dir.join("books").join("傲慢 x.epub")).as_deref(), Some("books/傲慢 x.epub"));
+        assert_eq!(rel_under(dir, Path::new("/data/elsewhere/books/a.epub")), None);
         assert_eq!(rel_under(dir, &dir.join("books/../../secret.db")), None);
         assert_eq!(rel_under(dir, dir), None);
     }
 
     #[test]
     fn nutstore_address_is_built_in() {
-        assert_eq!(
-            server_url_for(PROVIDER_NUTSTORE, "ignored").unwrap(),
-            NUTSTORE_URL
-        );
-        assert_eq!(
-            server_url_for(PROVIDER_WEBDAV, "  https://dav.example.com/  ").unwrap(),
-            "https://dav.example.com/"
-        );
-        assert_eq!(
-            server_url_for(PROVIDER_WEBDAV, "  ")
-                .unwrap_err()
-                .to_string(),
-            "REMOTE_SERVER_MISSING"
-        );
+        assert_eq!(server_url_for(PROVIDER_NUTSTORE, "ignored").unwrap(), NUTSTORE_URL);
+        assert_eq!(server_url_for(PROVIDER_WEBDAV, "  https://dav.example.com/  ").unwrap(), "https://dav.example.com/");
+        assert_eq!(server_url_for(PROVIDER_WEBDAV, "  ").unwrap_err().to_string(), "REMOTE_SERVER_MISSING");
         assert!(server_url_for("ftp", "x").is_err());
     }
 
@@ -1401,27 +1240,12 @@ mod tests {
         assert!(!enable_alongside_icloud(false, false, false, false).unwrap());
         assert!(!enable_alongside_icloud(false, false, false, true).unwrap());
         // On iCloud: alongside only when asked; otherwise refused.
-        assert_eq!(
-            enable_alongside_icloud(true, false, true, false)
-                .unwrap_err()
-                .to_string(),
-            "SYNC_ALREADY_ON"
-        );
+        assert_eq!(enable_alongside_icloud(true, false, true, false).unwrap_err().to_string(), "SYNC_ALREADY_ON");
         assert!(enable_alongside_icloud(true, false, true, true).unwrap());
         // Already on the drive: refused either way.
-        assert_eq!(
-            enable_alongside_icloud(true, true, true, true)
-                .unwrap_err()
-                .to_string(),
-            "SYNC_ALREADY_ON"
-        );
+        assert_eq!(enable_alongside_icloud(true, true, true, true).unwrap_err().to_string(), "SYNC_ALREADY_ON");
         // An engine still booting counts as on.
-        assert_eq!(
-            enable_alongside_icloud(false, false, true, false)
-                .unwrap_err()
-                .to_string(),
-            "SYNC_ALREADY_ON"
-        );
+        assert_eq!(enable_alongside_icloud(false, false, true, false).unwrap_err().to_string(), "SYNC_ALREADY_ON");
     }
 
     #[test]

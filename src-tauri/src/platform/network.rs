@@ -79,8 +79,7 @@ mod android {
     pub fn init() -> TauriPlugin<Wry> {
         Builder::new("lantern-network")
             .setup(|app, api| {
-                let handle =
-                    api.register_android_plugin("com.klaragraff.lantern", "NetworkPlugin")?;
+                let handle = api.register_android_plugin("com.klaragraff.lantern", "NetworkPlugin")?;
                 app.manage(Network(handle));
                 Ok(())
             })

@@ -37,11 +37,7 @@ pub fn valid_position(x: f64, y: f64) -> bool {
 }
 
 #[tauri::command]
-pub fn set_traffic_light_position(
-    window: tauri::WebviewWindow,
-    x: f64,
-    y: f64,
-) -> Result<(), String> {
+pub fn set_traffic_light_position(window: tauri::WebviewWindow, x: f64, y: f64) -> Result<(), String> {
     if !valid_position(x, y) {
         return Err(format!("traffic light position out of range: ({x}, {y})"));
     }
@@ -91,9 +87,7 @@ pub struct LightsProbe {
 
 /// Read where the lights are. `None` off macOS.
 #[tauri::command]
-pub async fn read_traffic_lights(
-    window: tauri::WebviewWindow,
-) -> Result<Option<LightsProbe>, String> {
+pub async fn read_traffic_lights(window: tauri::WebviewWindow) -> Result<Option<LightsProbe>, String> {
     crate::platform::traffic_lights::read_traffic_lights(&window)
 }
 

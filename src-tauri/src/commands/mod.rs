@@ -18,12 +18,12 @@ pub mod dictionary_glance;
 pub mod enhanced_fonts;
 pub mod explanations;
 pub mod followup_difficulty;
+pub mod pregloss;
+pub mod pregloss_select;
 pub mod fonts;
 pub mod language_assessments;
 pub mod level_observation;
 pub mod level_word_class;
-pub mod pregloss;
-pub mod pregloss_select;
 // Desktop-only: it needs a native folder chooser and a folder the user owns.
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod library_backup;
@@ -44,19 +44,17 @@ pub mod review_piles;
 // Split by platform *inside* the module, not here: the OCR *pipeline* is
 // desktop-only, but the *resolver* that picks a book's active asset has to
 // exist everywhere. See the cfgs in `ocr/mod.rs`.
-#[cfg(test)]
-pub(crate) mod e2e_seed;
 pub mod ocr;
-pub mod remote_sync;
 pub mod sentence_gloss;
 pub mod settings;
 pub mod speech;
-#[cfg(test)]
-mod stamp_order_tests;
+pub mod remote_sync;
 pub mod sync;
 pub mod traffic_lights;
 pub mod transfer;
 pub mod translation;
+#[cfg(test)]
+pub(crate) mod e2e_seed;
 #[cfg(test)]
 mod ui_latency_e2e;
 pub mod vocab;
@@ -65,3 +63,5 @@ pub mod vocab_regloss;
 pub mod weave;
 pub mod weave_select;
 pub mod word_marks;
+#[cfg(test)]
+mod stamp_order_tests;

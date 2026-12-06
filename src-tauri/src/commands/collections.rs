@@ -924,10 +924,7 @@ mod tests {
         .unwrap();
         drop(conn);
 
-        assert!(
-            click.join().unwrap().unwrap(),
-            "the click must add the book"
-        );
+        assert!(click.join().unwrap().unwrap(), "the click must add the book");
         let (add_ts, _) = published_events(&db).pop().unwrap();
         assert!(
             add_ts > peer_remove_ts,
@@ -975,12 +972,8 @@ mod tests {
         .unwrap();
         drop(conn);
 
-        assert!(
-            click.join().unwrap().unwrap(),
-            "the click must remove the book"
-        );
-        let tombstone =
-            membership_tombstone_ts(&db, "c1", "b1").expect("remove writes a tombstone");
+        assert!(click.join().unwrap().unwrap(), "the click must remove the book");
+        let tombstone = membership_tombstone_ts(&db, "c1", "b1").expect("remove writes a tombstone");
         assert!(
             tombstone > peer_add_ts,
             "the remove ({tombstone}) must outrank the peer stamp that landed first ({peer_add_ts})"

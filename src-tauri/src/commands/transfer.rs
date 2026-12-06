@@ -183,10 +183,7 @@ pub async fn transfer_choose_import(app: AppHandle) -> AppResult<Option<ChosenIm
     *app.state::<PendingImport>()
         .0
         .lock()
-        .map_err(|e| AppError::Other(format!("pending import mutex: {e}")))? = Some(Chosen {
-        path: file.clone(),
-        _copy: copy,
-    });
+        .map_err(|e| AppError::Other(format!("pending import mutex: {e}")))? = Some(Chosen { path: file.clone(), _copy: copy });
     Ok(Some(ChosenImport {
         file_name: file
             .file_name()

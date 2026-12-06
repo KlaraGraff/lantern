@@ -161,12 +161,7 @@ impl DavServer {
 
     /// Listings report `size` for `path` whatever the file really holds.
     pub fn understate(&self, path: &str, size: u64) {
-        self.shared
-            .faults
-            .lock()
-            .unwrap()
-            .understate
-            .insert(path.to_string(), size);
+        self.shared.faults.lock().unwrap().understate.insert(path.to_string(), size);
     }
 
     /// Write a file as another client would (new etag).
@@ -174,36 +169,22 @@ impl DavServer {
         let etag = self.shared.next_etag();
         let mut dirs = self.shared.dirs.lock().unwrap();
         let mut parent = String::new();
-        for segment in path
-            .split('/')
-            .rev()
-            .skip(1)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-        {
+        for segment in path.split('/').rev().skip(1).collect::<Vec<_>>().into_iter().rev() {
             if !parent.is_empty() {
                 parent.push('/');
             }
             parent.push_str(segment);
             dirs.insert(parent.clone());
         }
-        self.shared.files.lock().unwrap().insert(
-            path.to_string(),
-            StoredFile {
-                bytes: bytes.to_vec(),
-                etag,
-            },
-        );
-    }
-
-    pub fn file(&self, path: &str) -> Option<Vec<u8>> {
         self.shared
             .files
             .lock()
             .unwrap()
-            .get(path)
-            .map(|f| f.bytes.clone())
+            .insert(path.to_string(), StoredFile { bytes: bytes.to_vec(), etag });
+    }
+
+    pub fn file(&self, path: &str) -> Option<Vec<u8>> {
+        self.shared.files.lock().unwrap().get(path).map(|f| f.bytes.clone())
     }
 
     pub fn remove(&self, path: &str) {
@@ -212,11 +193,7 @@ impl DavServer {
         if dirs.remove(path) {
             let prefix = format!("{path}/");
             dirs.retain(|d| !d.starts_with(&prefix));
-            self.shared
-                .files
-                .lock()
-                .unwrap()
-                .retain(|f, _| !f.starts_with(&prefix));
+            self.shared.files.lock().unwrap().retain(|f, _| !f.starts_with(&prefix));
         }
     }
 
@@ -262,9 +239,7 @@ fn decode_path(target: &str) -> Option<String> {
         target
     };
     let path = path.split('?').next()?;
-    let rest = path
-        .strip_prefix(PREFIX)
-        .or_else(|| (path == "/dav").then_some(""))?;
+    let rest = path.strip_prefix(PREFIX).or_else(|| (path == "/dav").then_some(""))?;
     let decoded = percent_decode_str(rest).decode_utf8().ok()?.into_owned();
     Some(decoded.trim_end_matches('/').to_string())
 }
@@ -310,10 +285,7 @@ async fn read_body(
     cut_after: Option<usize>,
 ) -> std::io::Result<Option<(Vec<u8>, bool)>> {
     let mut chunk = [0u8; 16 * 1024];
-    if headers
-        .get("transfer-encoding")
-        .is_some_and(|v| v.contains("chunked"))
-    {
+    if headers.get("transfer-encoding").is_some_and(|v| v.contains("chunked")) {
         let mut body = Vec::new();
         loop {
             let Some(line_end) = buf.windows(2).position(|w| w == b"\r\n") else {
@@ -325,8 +297,7 @@ async fn read_body(
                 continue;
             };
             let size_text = String::from_utf8_lossy(&buf[..line_end]).to_string();
-            let size =
-                usize::from_str_radix(size_text.split(';').next().unwrap().trim(), 16).unwrap_or(0);
+            let size = usize::from_str_radix(size_text.split(';').next().unwrap().trim(), 16).unwrap_or(0);
             while buf.len() < line_end + 2 + size + 2 {
                 let n = stream.read(&mut chunk).await?;
                 if n == 0 {
@@ -386,10 +357,7 @@ async fn respond(
         429 => "Too Many Requests",
         _ => "Other",
     };
-    let mut head = format!(
-        "HTTP/1.1 {status} {reason}\r\nConnection: close\r\nContent-Length: {}\r\n",
-        body.len()
-    );
+    let mut head = format!("HTTP/1.1 {status} {reason}\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
     for (name, value) in headers {
         head.push_str(&format!("{name}: {value}\r\n"));
     }
@@ -424,11 +392,7 @@ async fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()
     let Some(path) = decode_path(&target) else {
         return respond(&mut stream, 404, &[], b"").await;
     };
-    let request = Request {
-        method,
-        path,
-        headers,
-    };
+    let request = Request { method, path, headers };
     let range = request.headers.get("range").cloned();
 
     let (throttled, retry_after) = {
@@ -448,21 +412,13 @@ async fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()
             let _ = read_body(&mut stream, rest.clone(), &request.headers, None).await;
         }
         shared.record(&request.method, &request.path, range, false, 429);
-        let headers: Vec<(&str, String)> = retry_after
-            .map(|s| ("Retry-After", s.to_string()))
-            .into_iter()
-            .collect();
+        let headers: Vec<(&str, String)> =
+            retry_after.map(|s| ("Retry-After", s.to_string())).into_iter().collect();
         return respond(&mut stream, 429, &headers, b"").await;
     }
     if request.headers.get("authorization") != Some(&shared.auth) {
         shared.record(&request.method, &request.path, range, false, 401);
-        return respond(
-            &mut stream,
-            401,
-            &[("WWW-Authenticate", "Basic realm=\"dav\"".into())],
-            b"",
-        )
-        .await;
+        return respond(&mut stream, 401, &[("WWW-Authenticate", "Basic realm=\"dav\"".into())], b"").await;
     }
 
     let cut_put = if request.method == "PUT" {
@@ -476,30 +432,19 @@ async fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()
     } else {
         None
     };
-    let Some((body, chunked)) = read_body(&mut stream, rest, &request.headers, cut_put).await?
-    else {
+    let Some((body, chunked)) = read_body(&mut stream, rest, &request.headers, cut_put).await? else {
         shared.record(&request.method, &request.path, range, false, 0);
         return Ok(());
     };
 
     match request.method.as_str() {
         "PROPFIND" => {
-            let depth = request
-                .headers
-                .get("depth")
-                .cloned()
-                .unwrap_or_else(|| "1".into());
+            let depth = request.headers.get("depth").cloned().unwrap_or_else(|| "1".into());
             let xml = propfind_xml(&shared, &request.path, &depth);
             match xml {
                 Some(xml) => {
                     shared.record("PROPFIND", &request.path, None, false, 207);
-                    respond(
-                        &mut stream,
-                        207,
-                        &[("Content-Type", "application/xml".into())],
-                        xml.as_bytes(),
-                    )
-                    .await
+                    respond(&mut stream, 207, &[("Content-Type", "application/xml".into())], xml.as_bytes()).await
                 }
                 None => {
                     shared.record("PROPFIND", &request.path, None, false, 404);
@@ -512,10 +457,7 @@ async fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()
                 shared.record(&request.method, &request.path, range, false, 404);
                 return respond(&mut stream, 404, &[], b"").await;
             };
-            let if_range_ok = request
-                .headers
-                .get("if-range")
-                .is_none_or(|tag| tag == &file.etag);
+            let if_range_ok = request.headers.get("if-range").is_none_or(|tag| tag == &file.etag);
             let start = range
                 .as_deref()
                 .and_then(|r| r.strip_prefix("bytes="))
@@ -532,11 +474,7 @@ async fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()
                     &file.bytes[start..],
                     vec![(
                         "Content-Range",
-                        format!(
-                            "bytes {start}-{}/{}",
-                            file.bytes.len() - 1,
-                            file.bytes.len()
-                        ),
+                        format!("bytes {start}-{}/{}", file.bytes.len() - 1, file.bytes.len()),
                     )],
                 ),
                 None => (200, &file.bytes[..], vec![]),
@@ -549,10 +487,7 @@ async fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()
                 None
             };
             if let Some(cut) = cut {
-                let mut head = format!(
-                    "HTTP/1.1 {status} X\r\nConnection: close\r\nContent-Length: {}\r\n",
-                    slice.len()
-                );
+                let mut head = format!("HTTP/1.1 {status} X\r\nConnection: close\r\nContent-Length: {}\r\n", slice.len());
                 for (name, value) in &headers {
                     head.push_str(&format!("{name}: {value}\r\n"));
                 }
@@ -562,11 +497,7 @@ async fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()
                 stream.flush().await?;
                 return Ok(()); // dropped mid-body
             }
-            let body = if request.method == "HEAD" {
-                &[][..]
-            } else {
-                slice
-            };
+            let body = if request.method == "HEAD" { &[][..] } else { slice };
             respond(&mut stream, status, &headers, body).await
         }
         "PUT" => {
@@ -582,21 +513,14 @@ async fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()
                 shared.record("PUT", &request.path, None, chunked, status);
                 return respond(&mut stream, status, &[], b"").await;
             }
-            let parent = request
-                .path
-                .rsplit_once('/')
-                .map(|(p, _)| p.to_string())
-                .unwrap_or_default();
+            let parent = request.path.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default();
             let parent_exists = shared.dirs.lock().unwrap().contains(&parent);
             let (status, etag) = if !parent_exists {
                 (409, None)
             } else {
                 let mut files = shared.files.lock().unwrap();
                 let current = files.get(&request.path);
-                let failed = match (
-                    request.headers.get("if-match"),
-                    request.headers.get("if-none-match"),
-                ) {
+                let failed = match (request.headers.get("if-match"), request.headers.get("if-none-match")) {
                     (Some(tag), _) => current.is_none_or(|f| &f.etag != tag),
                     (_, Some(star)) if star == "*" => {
                         current.is_some() && !shared.faults.lock().unwrap().nutstore_quirks
@@ -608,13 +532,7 @@ async fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()
                 } else {
                     let existed = current.is_some();
                     let etag = shared.next_etag();
-                    files.insert(
-                        request.path.clone(),
-                        StoredFile {
-                            bytes: body,
-                            etag: etag.clone(),
-                        },
-                    );
+                    files.insert(request.path.clone(), StoredFile { bytes: body, etag: etag.clone() });
                     (if existed { 204 } else { 201 }, Some(etag))
                 }
             };
@@ -623,11 +541,7 @@ async fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()
             respond(&mut stream, status, &headers, b"").await
         }
         "MKCOL" => {
-            let parent = request
-                .path
-                .rsplit_once('/')
-                .map(|(p, _)| p.to_string())
-                .unwrap_or_default();
+            let parent = request.path.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default();
             let status = {
                 let is_file = shared.files.lock().unwrap().contains_key(&request.path);
                 let mut dirs = shared.dirs.lock().unwrap();
@@ -644,10 +558,7 @@ async fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()
             respond(&mut stream, status, &[], b"").await
         }
         "MOVE" => {
-            let destination = request
-                .headers
-                .get("destination")
-                .and_then(|d| decode_path(d));
+            let destination = request.headers.get("destination").and_then(|d| decode_path(d));
             let overwrite = request.headers.get("overwrite").is_none_or(|v| v != "F");
             let quirks = shared.faults.lock().unwrap().nutstore_quirks;
             let status = {
@@ -697,10 +608,7 @@ fn propfind_xml(shared: &Shared, path: &str, depth: &str) -> Option<String> {
     let dirs = shared.dirs.lock().unwrap();
     let understate = shared.faults.lock().unwrap().understate.clone();
     let file_xml = |path: &str, f: &StoredFile| {
-        let size = understate
-            .get(path)
-            .copied()
-            .unwrap_or(f.bytes.len() as u64);
+        let size = understate.get(path).copied().unwrap_or(f.bytes.len() as u64);
         format!(
             "<d:response><d:href>{}</d:href><d:propstat><d:prop><d:resourcetype/>\
              <d:getcontentlength>{size}</d:getcontentlength><d:getetag>{}</d:getetag>\
@@ -717,18 +625,13 @@ fn propfind_xml(shared: &Shared, path: &str, depth: &str) -> Option<String> {
             encode_path(path, true)
         )
     };
-    let mut xml =
-        String::from(r#"<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">"#);
+    let mut xml = String::from(r#"<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">"#);
     if let Some(file) = files.get(path) {
         xml.push_str(&file_xml(path, file));
     } else if dirs.contains(path) {
         xml.push_str(&dir_xml(path));
         if depth != "0" {
-            let prefix = if path.is_empty() {
-                String::new()
-            } else {
-                format!("{path}/")
-            };
+            let prefix = if path.is_empty() { String::new() } else { format!("{path}/") };
             for (child, file) in files.iter() {
                 if let Some(name) = child.strip_prefix(&prefix) {
                     if !name.contains('/') {
@@ -758,11 +661,7 @@ impl DavServer {
         if dirs.remove(path) {
             let prefix = format!("{path}/");
             dirs.retain(|d| !d.starts_with(&prefix));
-            shared
-                .files
-                .lock()
-                .unwrap()
-                .retain(|f, _| !f.starts_with(&prefix));
+            shared.files.lock().unwrap().retain(|f, _| !f.starts_with(&prefix));
         }
     }
 }

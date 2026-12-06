@@ -90,9 +90,7 @@ pub fn peer_channel(peer: &Peer) -> &str {
 /// [`Peer::via`] for a device writing into `shared_dir`: the cloud-drive
 /// folder is the drive's, any other sync folder is iCloud's.
 pub fn folder_via(shared_dir: &Path) -> &'static str {
-    if shared_dir.file_name().and_then(|n| n.to_str())
-        == Some(crate::sync::migration::WEBDAV_DIR_NAME)
-    {
+    if shared_dir.file_name().and_then(|n| n.to_str()) == Some(crate::sync::migration::WEBDAV_DIR_NAME) {
         "webdav"
     } else {
         "icloud"
@@ -142,15 +140,7 @@ pub fn write_own_manifest(
     app_version: &str,
     now_ms: i64,
 ) -> AppResult<()> {
-    write_manifest(
-        shared_dir,
-        device_uuid,
-        name,
-        platform,
-        app_version,
-        now_ms,
-        None,
-    )
+    write_manifest(shared_dir, device_uuid, name, platform, app_version, now_ms, None)
 }
 
 /// Replace this device's manifest with a note that it left this folder for
@@ -166,15 +156,7 @@ pub fn write_moved_manifest(
     now_ms: i64,
     moved_to: &str,
 ) -> AppResult<()> {
-    write_manifest(
-        shared_dir,
-        device_uuid,
-        name,
-        platform,
-        app_version,
-        now_ms,
-        Some(moved_to),
-    )
+    write_manifest(shared_dir, device_uuid, name, platform, app_version, now_ms, Some(moved_to))
 }
 
 fn write_manifest(
@@ -220,9 +202,7 @@ pub fn is_active_peer(shared_dir: &Path, device_uuid: &str) -> bool {
         return false;
     }
     match fs::read(&path) {
-        Ok(bytes) => {
-            serde_json::from_slice::<Peer>(&bytes).map_or(true, |peer| peer.moved_to.is_none())
-        }
+        Ok(bytes) => serde_json::from_slice::<Peer>(&bytes).map_or(true, |peer| peer.moved_to.is_none()),
         // Evicted or unreadable: assume it is still here.
         Err(_) => true,
     }
@@ -855,16 +835,7 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let shared = tmp.path();
         write_own_manifest(shared, PEER_A_UUID, "Mac A", "macos", "4.1.0", 1_000).unwrap();
-        write_moved_manifest(
-            shared,
-            PEER_B_UUID,
-            "iPhone",
-            "ios",
-            "4.1.0",
-            2_000,
-            "webdav",
-        )
-        .unwrap();
+        write_moved_manifest(shared, PEER_B_UUID, "iPhone", "ios", "4.1.0", 2_000, "webdav").unwrap();
 
         let peers = list_peers(shared, SELF_UUID).unwrap();
         let a = peers.iter().find(|p| p.device_uuid == PEER_A_UUID).unwrap();
@@ -885,16 +856,11 @@ mod tests {
         let drive = tmp.path().join(crate::sync::migration::WEBDAV_DIR_NAME);
         write_own_manifest(&icloud, PEER_A_UUID, "Mac", "macos", "4.1.0", 1).unwrap();
         write_own_manifest(&drive, PEER_B_UUID, "PC", "windows", "4.1.0", 1).unwrap();
-        let read = |dir: &Path, id: &str| -> Peer {
-            serde_json::from_slice(&fs::read(manifest_path(dir, id)).unwrap()).unwrap()
-        };
+        let read = |dir: &Path, id: &str| -> Peer { serde_json::from_slice(&fs::read(manifest_path(dir, id)).unwrap()).unwrap() };
         assert_eq!(read(&icloud, PEER_A_UUID).via.as_deref(), Some("icloud"));
         assert_eq!(read(&drive, PEER_B_UUID).via.as_deref(), Some("webdav"));
         // Older manifests have none.
-        let old: Peer = serde_json::from_str(
-            r#"{"device_uuid":"x","name":"n","platform":"ios","app_version":"4","last_seen":1}"#,
-        )
-        .unwrap();
+        let old: Peer = serde_json::from_str(r#"{"device_uuid":"x","name":"n","platform":"ios","app_version":"4","last_seen":1}"#).unwrap();
         assert_eq!(old.via, None);
     }
 }

@@ -159,9 +159,7 @@ pub fn native_pick_one(app: &tauri::AppHandle) -> AppResult<Option<IntakeFile>> 
     #[cfg(not(target_os = "android"))]
     {
         let _ = app;
-        Err(crate::error::AppError::Other(
-            "TRANSFER_PICKER_UNAVAILABLE".into(),
-        ))
+        Err(crate::error::AppError::Other("TRANSFER_PICKER_UNAVAILABLE".into()))
     }
 }
 
@@ -174,9 +172,7 @@ pub fn native_export_dir(app: &tauri::AppHandle) -> AppResult<PathBuf> {
     #[cfg(not(target_os = "android"))]
     {
         let _ = app;
-        Err(crate::error::AppError::Other(
-            "TRANSFER_SHARE_UNAVAILABLE".into(),
-        ))
+        Err(crate::error::AppError::Other("TRANSFER_SHARE_UNAVAILABLE".into()))
     }
 }
 
@@ -188,9 +184,7 @@ pub fn native_share(app: &tauri::AppHandle, path: &Path) -> AppResult<()> {
     #[cfg(not(target_os = "android"))]
     {
         let _ = (app, path);
-        Err(crate::error::AppError::Other(
-            "TRANSFER_SHARE_UNAVAILABLE".into(),
-        ))
+        Err(crate::error::AppError::Other("TRANSFER_SHARE_UNAVAILABLE".into()))
     }
 }
 
@@ -233,13 +227,10 @@ mod android {
         let Some(plugin) = app.try_state::<BookIntake>() else {
             return Err(AppError::Other("TRANSFER_PICKER_UNAVAILABLE".into()));
         };
-        let wire: WireReceived = plugin
-            .0
-            .run_mobile_plugin("pickFile", ())
-            .map_err(|error| {
-                log::error!("book intake: file picker failed: {error}");
-                AppError::Other("TRANSFER_PICKER_FAILED".into())
-            })?;
+        let wire: WireReceived = plugin.0.run_mobile_plugin("pickFile", ()).map_err(|error| {
+            log::error!("book intake: file picker failed: {error}");
+            AppError::Other("TRANSFER_PICKER_FAILED".into())
+        })?;
         let received = from_wire(wire);
         if let Some((_, error)) = received.failures.first() {
             return Err(AppError::Other(error.clone()));
@@ -256,13 +247,10 @@ mod android {
         let Some(plugin) = app.try_state::<BookIntake>() else {
             return Err(AppError::Other("TRANSFER_SHARE_UNAVAILABLE".into()));
         };
-        let wire: WireDir = plugin
-            .0
-            .run_mobile_plugin("exportDir", ())
-            .map_err(|error| {
-                log::error!("book intake: no export folder: {error}");
-                AppError::Other("TRANSFER_SHARE_FAILED".into())
-            })?;
+        let wire: WireDir = plugin.0.run_mobile_plugin("exportDir", ()).map_err(|error| {
+            log::error!("book intake: no export folder: {error}");
+            AppError::Other("TRANSFER_SHARE_FAILED".into())
+        })?;
         Ok(wire.path)
     }
 

@@ -11,10 +11,10 @@ use tempfile::TempDir;
 use uuid::Uuid;
 
 use super::paths::MAX_MANIFEST_BYTES;
-use super::relay;
 use super::runner::{self, RunnerConfig};
 use super::store::{Expect, RemoteError, RemoteStore, UploadBody};
 use super::testing::{DavServer, PASSWORD, USER};
+use super::relay;
 use super::transfer::{AlsoOwned, RelayConfig, RelayRole, Transfer, TransferConfig};
 use super::webdav::{RetryPolicy, UploadMode, WebDavConfig, WebDavStore};
 use crate::db::Db;
@@ -68,10 +68,7 @@ impl Device {
     /// An Apple device with both switches on: its folder stands for the
     /// iCloud folder.
     fn relay(server: &DavServer, uuid: &str, platform: &str) -> Device {
-        let relay = RelayConfig {
-            name: format!("relay {platform}"),
-            platform: platform.to_string(),
-        };
+        let relay = RelayConfig { name: format!("relay {platform}"), platform: platform.to_string() };
         Device::build(config(server), uuid, true, None, Some(relay))
     }
 
@@ -85,11 +82,7 @@ impl Device {
         let dir = TempDir::new().unwrap();
         // A drive device's folder has the cloud-drive folder's name, so the
         // manifests it writes say so; a relay's stands for the iCloud one.
-        let data = dir.path().join(if relay.is_some() {
-            "icloud"
-        } else {
-            crate::sync::migration::WEBDAV_DIR_NAME
-        });
+        let data = dir.path().join(if relay.is_some() { "icloud" } else { crate::sync::migration::WEBDAV_DIR_NAME });
         fs::create_dir_all(&data).unwrap();
         let account = config.account_key();
         let transfer = Transfer::new(
@@ -105,12 +98,7 @@ impl Device {
                 relay,
             },
         );
-        Device {
-            _dir: dir,
-            uuid: Uuid::parse_str(uuid).unwrap(),
-            data,
-            transfer,
-        }
+        Device { _dir: dir, uuid: Uuid::parse_str(uuid).unwrap(), data, transfer }
     }
 
     fn write(&self, rel: &str, bytes: &[u8]) {
@@ -185,17 +173,12 @@ async fn two_devices_sync_each_other_through_webdav() {
     a.write(book_rel, b"epub bytes from A");
     a.write("covers/book-a.0123.img", b"cover A");
     let a_log = Arc::new(EventLog::open(&a.data.join(a.log_rel()), A, false).unwrap());
-    a_log
-        .append(import("book-a", book_rel), 1_700_000_000_000)
-        .unwrap();
+    a_log.append(import("book-a", book_rel), 1_700_000_000_000).unwrap();
     crate::sync::peers::write_own_manifest(&a.data, A, "A", "windows", "4.1.0", 1).unwrap();
 
     let report = a.transfer.run_pass().await.unwrap();
     assert_eq!(report.uploaded.len(), 4, "{report:?}");
-    assert_eq!(
-        server.file(&remote(book_rel)).unwrap(),
-        b"epub bytes from A"
-    );
+    assert_eq!(server.file(&remote(book_rel)).unwrap(), b"epub bytes from A");
 
     // Device B brings it down and its engine replays it.
     let report = b.transfer.run_pass().await.unwrap();
@@ -208,9 +191,7 @@ async fn two_devices_sync_each_other_through_webdav() {
     assert_eq!(book_titles(&b_db), vec!["book-a"]);
 
     // Device B writes back; A receives it.
-    b_log
-        .append(import("book-b", "books/b.epub"), 1_700_000_000_100)
-        .unwrap();
+    b_log.append(import("book-b", "books/b.epub"), 1_700_000_000_100).unwrap();
     b.write("books/b.epub", b"epub bytes from B");
     let report = b.transfer.run_pass().await.unwrap();
     assert!(report.uploaded.contains(&b.log_rel()), "{report:?}");
@@ -226,10 +207,7 @@ async fn two_devices_sync_each_other_through_webdav() {
     // The tick rewrote A's manifest (its last-seen time); that goes up at
     // most every MANIFEST_MIN_INTERVAL, so not yet.
     let report = a.transfer.run_pass().await.unwrap();
-    assert!(
-        !report.uploaded.contains(&format!("devices/{A}.json")),
-        "{report:?}"
-    );
+    assert!(!report.uploaded.contains(&format!("devices/{A}.json")), "{report:?}");
 
     // Nothing changed since: a quiet pass on each side moves nothing.
     for device in [&mut a, &mut b] {
@@ -262,10 +240,7 @@ async fn files_claimed_as_own_follow_the_own_file_rules() {
     a.write(&rel, b"{\"v\":2}");
     let report = a.transfer.run_pass().await.unwrap();
     assert_eq!(report.own_conflict.as_deref(), Some(rel.as_str()));
-    assert_eq!(
-        server.file(&remote(&rel)).unwrap(),
-        b"{\"v\":\"elsewhere\"}"
-    );
+    assert_eq!(server.file(&remote(&rel)).unwrap(), b"{\"v\":\"elsewhere\"}");
 }
 
 #[tokio::test]
@@ -333,16 +308,8 @@ async fn a_peers_snapshot_comes_down_before_its_log() {
             format!("devices/{A}.json")
         ]
     );
-    let gets: Vec<String> = server
-        .requests()
-        .into_iter()
-        .filter(|r| r.method == "GET")
-        .map(|r| r.path)
-        .collect();
-    assert!(
-        gets[0].ends_with(".snapshot.json") && gets[1].ends_with(".jsonl"),
-        "{gets:?}"
-    );
+    let gets: Vec<String> = server.requests().into_iter().filter(|r| r.method == "GET").map(|r| r.path).collect();
+    assert!(gets[0].ends_with(".snapshot.json") && gets[1].ends_with(".jsonl"), "{gets:?}");
 }
 
 #[tokio::test]
@@ -351,16 +318,10 @@ async fn a_log_is_sent_in_whole_lines_only() {
     let mut a = Device::new(&server, A, true);
     a.write(&a.log_rel(), b"{\"line\":1}\n{\"line\":2, \"half");
     a.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        server.file(&remote(&a.log_rel())).unwrap(),
-        b"{\"line\":1}\n"
-    );
+    assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"{\"line\":1}\n");
     a.write(&a.log_rel(), b"{\"line\":1}\n{\"line\":2}\n");
     a.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        server.file(&remote(&a.log_rel())).unwrap(),
-        b"{\"line\":1}\n{\"line\":2}\n"
-    );
+    assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"{\"line\":1}\n{\"line\":2}\n");
 }
 
 #[tokio::test]
@@ -415,21 +376,14 @@ async fn retry_after_is_honoured_up_to_the_cap() {
     server.throttle_next(1, Some(1));
     let started = std::time::Instant::now();
     store.list("").await.unwrap();
-    assert!(
-        started.elapsed() >= Duration::from_millis(950),
-        "{:?}",
-        started.elapsed()
-    );
+    assert!(started.elapsed() >= Duration::from_millis(950), "{:?}", started.elapsed());
 }
 
 #[tokio::test]
 async fn an_upload_cut_off_part_way_leaves_the_remote_copy_whole() {
     let server = DavServer::start().await;
     let mut a = Device::new(&server, A, true);
-    let first: Vec<u8> = (0..2000)
-        .map(|i| format!("{{\"n\":{i}}}\n"))
-        .collect::<String>()
-        .into_bytes();
+    let first: Vec<u8> = (0..2000).map(|i| format!("{{\"n\":{i}}}\n")).collect::<String>().into_bytes();
     a.write(&a.log_rel(), &first);
     a.transfer.run_pass().await.unwrap();
 
@@ -448,16 +402,9 @@ async fn an_upload_cut_off_part_way_leaves_the_remote_copy_whole() {
     server.cut_puts_after(4096, 100);
     let error = a.transfer.run_pass().await.unwrap_err();
     assert!(error.is_transient(), "{error:?}");
-    assert_eq!(
-        server.file(&remote(&a.log_rel())).unwrap(),
-        second,
-        "readers still see the old log whole"
-    );
+    assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), second, "readers still see the old log whole");
     assert!(
-        server
-            .paths()
-            .iter()
-            .all(|p| !p.rsplit('/').next().unwrap().starts_with('.')),
+        server.paths().iter().all(|p| !p.rsplit('/').next().unwrap().starts_with('.')),
         "no temporary file left behind: {:?}",
         server.paths()
     );
@@ -476,28 +423,15 @@ async fn a_download_cut_off_part_way_resumes_where_it_stopped() {
 
     server.cut_next_get_after(600_000);
     let report = b.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        report.failed,
-        vec![(
-            "books/big_00000000.pdf".to_string(),
-            "interrupted".to_string()
-        )]
-    );
-    assert!(
-        b.read("books/big_00000000.pdf").is_none(),
-        "nothing visible until complete"
-    );
+    assert_eq!(report.failed, vec![("books/big_00000000.pdf".to_string(), "interrupted".to_string())]);
+    assert!(b.read("books/big_00000000.pdf").is_none(), "nothing visible until complete");
 
     server.clear_requests();
     let report = b.transfer.run_pass().await.unwrap();
     assert_eq!(report.resumed, vec!["books/big_00000000.pdf"]);
     assert_eq!(report.bytes_down, 400_000);
     assert_eq!(b.read("books/big_00000000.pdf").unwrap(), book);
-    let get = server
-        .requests()
-        .into_iter()
-        .find(|r| r.method == "GET")
-        .unwrap();
+    let get = server.requests().into_iter().find(|r| r.method == "GET").unwrap();
     assert_eq!(get.range.as_deref(), Some("bytes=600000-"));
     assert_eq!(get.status, 206);
 
@@ -527,15 +461,8 @@ async fn an_own_file_changed_elsewhere_stops_own_uploads() {
     a.write("covers/x.1.img", b"c");
     let report = a.transfer.run_pass().await.unwrap();
     assert_eq!(report.own_conflict.as_deref(), Some(a.log_rel().as_str()));
-    assert_eq!(
-        server.file(&remote(&a.log_rel())).unwrap(),
-        b"someone else\n",
-        "not overwritten"
-    );
-    assert!(
-        report.uploaded.contains(&"covers/x.1.img".to_string()),
-        "shared files still move"
-    );
+    assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"someone else\n", "not overwritten");
+    assert!(report.uploaded.contains(&"covers/x.1.img".to_string()), "shared files still move");
 
     // Still paused on the next pass, for every own file.
     crate::sync::peers::write_own_manifest(&a.data, A, "A", "windows", "4.1.0", 1).unwrap();
@@ -547,10 +474,7 @@ async fn an_own_file_changed_elsewhere_stops_own_uploads() {
     a.transfer.take_over_own_files().unwrap();
     let report = a.transfer.run_pass().await.unwrap();
     assert_eq!(report.own_conflict, None);
-    assert_eq!(
-        server.file(&remote(&a.log_rel())).unwrap(),
-        b"mine 1\nmine 2\n"
-    );
+    assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"mine 1\nmine 2\n");
 }
 
 #[tokio::test]
@@ -576,37 +500,19 @@ async fn oversize_files_are_not_fetched_and_reported_once() {
     server.put_file(&format!("Lantern/logs/{A}.jsonl"), &big_log);
 
     let report = b.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        report.refused,
-        vec![(format!("logs/{A}.jsonl"), MAX_LOG_FILE_BYTES + 1)]
-    );
+    assert_eq!(report.refused, vec![(format!("logs/{A}.jsonl"), MAX_LOG_FILE_BYTES + 1)]);
     assert!(b.read(&format!("logs/{A}.jsonl")).is_none());
-    assert!(
-        server.requests().iter().all(|r| r.method != "GET"),
-        "refused from the listing alone"
-    );
+    assert!(server.requests().iter().all(|r| r.method != "GET"), "refused from the listing alone");
 
     // A server that understates a size is caught while reading.
-    server.put_file(
-        &format!("Lantern/devices/{A}.json"),
-        &vec![b'{'; MAX_MANIFEST_BYTES as usize + 10],
-    );
+    server.put_file(&format!("Lantern/devices/{A}.json"), &vec![b'{'; MAX_MANIFEST_BYTES as usize + 10]);
     server.understate(&format!("Lantern/devices/{A}.json"), 100);
     let report = b.transfer.run_pass().await.unwrap();
-    assert!(
-        report
-            .refused
-            .iter()
-            .any(|(p, _)| p == &format!("devices/{A}.json")),
-        "{report:?}"
-    );
+    assert!(report.refused.iter().any(|(p, _)| p == &format!("devices/{A}.json")), "{report:?}");
     assert!(b.read(&format!("devices/{A}.json")).is_none());
     server.clear_requests();
     b.transfer.run_pass().await.unwrap();
-    assert!(
-        server.requests().iter().all(|r| r.method != "GET"),
-        "not fetched again"
-    );
+    assert!(server.requests().iter().all(|r| r.method != "GET"), "not fetched again");
 }
 
 /// Review P0-1, with the reviewer's steps: B's whole local sync folder is
@@ -643,11 +549,7 @@ async fn a_wiped_local_folder_deletes_nothing_on_the_drive() {
     ] {
         assert!(b.read(&rel).is_some(), "{rel} came back: {report:?}");
     }
-    assert_eq!(
-        b.read(&b.log_rel()).unwrap(),
-        b"b1\n",
-        "own history restored"
-    );
+    assert_eq!(b.read(&b.log_rel()).unwrap(), b"b1\n", "own history restored");
 }
 
 /// After a local reset the engine may write a new, shorter own log before the
@@ -689,25 +591,15 @@ async fn a_peers_file_touched_here_is_fetched_again_never_uploaded() {
     b.write(&a.log_rel(), b"stale or damaged\n");
     let report = b.transfer.run_pass().await.unwrap();
     assert!(report.uploaded.is_empty(), "{report:?}");
-    assert_eq!(
-        b.read(&a.log_rel()).unwrap(),
-        b"1\n",
-        "the owner's version wins"
-    );
+    assert_eq!(b.read(&a.log_rel()).unwrap(), b"1\n", "the owner's version wins");
 
     server.remove(&remote(&a.log_rel()));
     std::thread::sleep(Duration::from_millis(20));
     b.write(&a.log_rel(), b"1\n");
     let report = b.transfer.run_pass().await.unwrap();
     assert!(report.uploaded.is_empty(), "{report:?}");
-    assert!(
-        server.file(&remote(&a.log_rel())).is_none(),
-        "not resurrected"
-    );
-    assert!(
-        server.requests().iter().all(|r| r.method != "PUT"),
-        "B never wrote A's files"
-    );
+    assert!(server.file(&remote(&a.log_rel())).is_none(), "not resurrected");
+    assert!(server.requests().iter().all(|r| r.method != "PUT"), "B never wrote A's files");
 }
 
 /// Remote deletions come from the explicit queue only; a file missing on one
@@ -732,10 +624,7 @@ async fn deletions_go_only_from_the_queue() {
 
     // Another device's files cannot be queued.
     assert!(b.transfer.queue_remote_delete(&a.log_rel()).is_err());
-    assert!(b
-        .transfer
-        .queue_remote_delete(&format!("devices/{A}.json"))
-        .is_err());
+    assert!(b.transfer.queue_remote_delete(&format!("devices/{A}.json")).is_err());
 
     // Asked for: the engine removed a book's cover.
     fs::remove_file(b.data.join("covers/x.1.img")).unwrap();
@@ -770,27 +659,15 @@ async fn many_queued_deletions_wait_for_confirmation() {
     a.transfer.run_pass().await.unwrap();
     for i in 0..7 {
         fs::remove_file(a.data.join(format!("covers/x.{i}.img"))).unwrap();
-        a.transfer
-            .queue_remote_delete(&format!("covers/x.{i}.img"))
-            .unwrap();
+        a.transfer.queue_remote_delete(&format!("covers/x.{i}.img")).unwrap();
     }
     a.write(&a.log_rel(), b"1\n");
     server.clear_requests();
     let report = a.transfer.run_pass().await.unwrap();
     assert_eq!(report.held_deletions.len(), 7, "{report:?}");
     assert_eq!(report.uploaded, vec![a.log_rel()], "the rest syncs");
-    assert!(
-        report.downloaded.is_empty(),
-        "queued files are not fetched back: {report:?}"
-    );
-    assert_eq!(
-        server
-            .paths()
-            .iter()
-            .filter(|p| p.contains("covers/x."))
-            .count(),
-        7
-    );
+    assert!(report.downloaded.is_empty(), "queued files are not fetched back: {report:?}");
+    assert_eq!(server.paths().iter().filter(|p| p.contains("covers/x.")).count(), 7);
     assert!(server.requests().iter().all(|r| r.method != "DELETE"));
 
     // Still held on the next pass until confirmed.
@@ -801,14 +678,7 @@ async fn many_queued_deletions_wait_for_confirmation() {
     let report = a.transfer.run_pass().await.unwrap();
     assert_eq!(report.deleted_remote.len(), 7);
     assert!(report.held_deletions.is_empty());
-    assert_eq!(
-        server
-            .paths()
-            .iter()
-            .filter(|p| p.contains("covers/x."))
-            .count(),
-        0
-    );
+    assert_eq!(server.paths().iter().filter(|p| p.contains("covers/x.")).count(), 0);
 }
 
 /// "Remove device" is the one way another device's files leave the drive
@@ -833,11 +703,7 @@ async fn removing_a_device_deletes_its_files_from_the_drive_after_reading_them()
     let a_uuid = Uuid::parse_str(A).unwrap();
     b.transfer.remove_peer_remote(&a_uuid, false).await.unwrap();
     assert_eq!(b.read(&a.log_rel()).unwrap(), b"1\n2\n", "read first");
-    for rel in [
-        a.log_rel(),
-        format!("logs/{A}.snapshot.json"),
-        format!("devices/{A}.json"),
-    ] {
+    for rel in [a.log_rel(), format!("logs/{A}.snapshot.json"), format!("devices/{A}.json")] {
         assert!(server.file(&remote(&rel)).is_none(), "{rel}");
     }
     crate::sync::peers::delete_peer(&b.data, A, B).unwrap();
@@ -847,18 +713,11 @@ async fn removing_a_device_deletes_its_files_from_the_drive_after_reading_them()
     // C sees A gone: it keeps its copies and deletes nothing.
     let report = c.transfer.run_pass().await.unwrap();
     assert_eq!(report.peers_gone, vec![a_uuid]);
-    assert!(
-        report.deleted_remote.is_empty() && report.uploaded.is_empty(),
-        "{report:?}"
-    );
+    assert!(report.deleted_remote.is_empty() && report.uploaded.is_empty(), "{report:?}");
     assert!(c.read(&a.log_rel()).is_some());
 
     // Never this device, nor another device's files through the queue.
-    assert!(b
-        .transfer
-        .remove_peer_remote(&Uuid::parse_str(B).unwrap(), false)
-        .await
-        .is_err());
+    assert!(b.transfer.remove_peer_remote(&Uuid::parse_str(B).unwrap(), false).await.is_err());
     assert!(b.transfer.queue_remote_delete(&c.log_rel()).is_err());
 
     // A device still in use comes back when it writes again.
@@ -879,15 +738,8 @@ async fn removing_a_device_stops_when_its_files_cannot_be_read() {
     let a_uuid = Uuid::parse_str(A).unwrap();
 
     // Over the read cap: cannot be read, so it stays.
-    server.put_file(
-        &remote(&a.log_rel()),
-        &vec![b'x'; MAX_LOG_FILE_BYTES as usize + 1],
-    );
-    let error = b
-        .transfer
-        .remove_peer_remote(&a_uuid, false)
-        .await
-        .unwrap_err();
+    server.put_file(&remote(&a.log_rel()), &vec![b'x'; MAX_LOG_FILE_BYTES as usize + 1]);
+    let error = b.transfer.remove_peer_remote(&a_uuid, false).await.unwrap_err();
     assert!(matches!(error, RemoteError::PeerNotRead(_)), "{error:?}");
     assert!(server.file(&remote(&a.log_rel())).is_some());
 
@@ -918,30 +770,13 @@ async fn a_file_the_drive_refuses_is_skipped_and_not_sent_again() {
     a.write(&a.log_rel(), b"1\n");
 
     let report = a.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        report.uploaded,
-        vec!["covers/x.1.img".to_string(), a.log_rel()]
-    );
-    let codes: Vec<(&str, &str)> = report
-        .failed
-        .iter()
-        .map(|(p, c)| (p.as_str(), c.as_str()))
-        .collect();
-    assert!(
-        codes.contains(&("books/big_11111111.epub", "too_large")),
-        "{codes:?}"
-    );
-    assert!(
-        codes.contains(&("covers/bad.2.img", "server_error")),
-        "{codes:?}"
-    );
+    assert_eq!(report.uploaded, vec!["covers/x.1.img".to_string(), a.log_rel()]);
+    let codes: Vec<(&str, &str)> = report.failed.iter().map(|(p, c)| (p.as_str(), c.as_str())).collect();
+    assert!(codes.contains(&("books/big_11111111.epub", "too_large")), "{codes:?}");
+    assert!(codes.contains(&("covers/bad.2.img", "server_error")), "{codes:?}");
 
     let puts_for = |fragment: &str| {
-        server
-            .requests()
-            .iter()
-            .filter(|r| r.method == "PUT" && r.path.contains(fragment))
-            .count()
+        server.requests().iter().filter(|r| r.method == "PUT" && r.path.contains(fragment)).count()
     };
     server.clear_requests();
     a.transfer.list_everything_next_pass();
@@ -965,22 +800,10 @@ async fn a_book_over_the_upload_limit_is_not_sent() {
     let mut a = Device::new(&server, A, true);
     let path = a.data.join("books/huge_11111111.pdf");
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::File::create(&path)
-        .unwrap()
-        .set_len(super::paths::MAX_UPLOAD_BYTES + 1)
-        .unwrap();
+    fs::File::create(&path).unwrap().set_len(super::paths::MAX_UPLOAD_BYTES + 1).unwrap();
     let report = a.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        report.failed,
-        vec![(
-            "books/huge_11111111.pdf".to_string(),
-            "too_large".to_string()
-        )]
-    );
-    assert!(report
-        .refused
-        .iter()
-        .any(|(p, _)| p == "books/huge_11111111.pdf"));
+    assert_eq!(report.failed, vec![("books/huge_11111111.pdf".to_string(), "too_large".to_string())]);
+    assert!(report.refused.iter().any(|(p, _)| p == "books/huge_11111111.pdf"));
     assert!(server.requests().iter().all(|r| r.method != "PUT"));
 }
 
@@ -1000,10 +823,7 @@ async fn an_own_file_without_a_record_is_compared_before_writing() {
     server.clear_requests();
     let report = same.transfer.run_pass().await.unwrap();
     assert_eq!(report.own_conflict, None);
-    assert!(
-        report.uploaded.is_empty() || report.uploaded == vec![same.log_rel()],
-        "{report:?}"
-    );
+    assert!(report.uploaded.is_empty() || report.uploaded == vec![same.log_rel()], "{report:?}");
     assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"1\n");
 
     // The drive's copy is an earlier version of the local one: sent.
@@ -1025,17 +845,9 @@ async fn an_own_file_without_a_record_is_compared_before_writing() {
 async fn an_own_log_over_the_event_cap_is_not_sent() {
     let server = DavServer::start().await;
     let mut a = Device::new(&server, A, true);
-    a.write(
-        &a.log_rel(),
-        "1\n"
-            .repeat(crate::sync::log::MAX_LOG_EVENTS + 1)
-            .as_bytes(),
-    );
+    a.write(&a.log_rel(), "1\n".repeat(crate::sync::log::MAX_LOG_EVENTS + 1).as_bytes());
     let report = a.transfer.run_pass().await.unwrap();
-    assert!(
-        report.refused.iter().any(|(p, _)| p == &a.log_rel()),
-        "{report:?}"
-    );
+    assert!(report.refused.iter().any(|(p, _)| p == &a.log_rel()), "{report:?}");
     assert!(server.file(&remote(&a.log_rel())).is_none());
 }
 
@@ -1046,22 +858,12 @@ async fn temporary_uploads_left_by_this_device_are_cleaned_up() {
     config.temp_tag = "dev1".into();
     let mut a = Device::with_config(config, A, true);
     a.transfer.run_pass().await.unwrap();
-    server.put_file(
-        "Lantern/books/.x_11111111.epub.up-dev1-00000000000000ab",
-        b"half",
-    );
-    server.put_file(
-        "Lantern/books/.x_11111111.epub.up-other-00000000000000ab",
-        b"theirs",
-    );
+    server.put_file("Lantern/books/.x_11111111.epub.up-dev1-00000000000000ab", b"half");
+    server.put_file("Lantern/books/.x_11111111.epub.up-other-00000000000000ab", b"theirs");
     a.transfer.list_everything_next_pass();
     a.transfer.run_pass().await.unwrap();
-    assert!(server
-        .file("Lantern/books/.x_11111111.epub.up-dev1-00000000000000ab")
-        .is_none());
-    assert!(server
-        .file("Lantern/books/.x_11111111.epub.up-other-00000000000000ab")
-        .is_some());
+    assert!(server.file("Lantern/books/.x_11111111.epub.up-dev1-00000000000000ab").is_none());
+    assert!(server.file("Lantern/books/.x_11111111.epub.up-other-00000000000000ab").is_some());
 }
 
 #[tokio::test]
@@ -1081,9 +883,7 @@ async fn hostile_names_in_a_listing_are_ignored() {
     let report = b.transfer.run_pass().await.unwrap();
     assert!(report.downloaded.is_empty(), "{report:?}");
     for dir in ["logs", "books", "devices", "elsewhere"] {
-        let entries = fs::read_dir(b.data.join(dir))
-            .map(|d| d.count())
-            .unwrap_or(0);
+        let entries = fs::read_dir(b.data.join(dir)).map(|d| d.count()).unwrap_or(0);
         assert_eq!(entries, 0, "{dir}");
     }
 }
@@ -1101,15 +901,8 @@ async fn books_come_down_on_demand_unless_set_to_eager() {
 
     assert!(b.transfer.fetch("books/x_11111111.epub").await.unwrap());
     assert_eq!(b.read("books/x_11111111.epub").unwrap(), b"book");
-    assert!(!b
-        .transfer
-        .fetch("books/missing_11111111.epub")
-        .await
-        .unwrap());
-    assert!(
-        b.transfer.fetch(&format!("logs/{B}.jsonl")).await.is_err(),
-        "own files are never fetched"
-    );
+    assert!(!b.transfer.fetch("books/missing_11111111.epub").await.unwrap());
+    assert!(b.transfer.fetch(&format!("logs/{B}.jsonl")).await.is_err(), "own files are never fetched");
 
     // Fetched is now in step: the next pass neither re-downloads nor deletes.
     server.clear_requests();
@@ -1142,10 +935,7 @@ async fn a_wiped_remote_folder_is_refilled_not_mirrored_as_deletions() {
     assert_eq!(a.read("covers/x.1.img").unwrap(), b"c");
     assert_eq!(a.read("books/x_11111111.epub").unwrap(), b"book");
     assert_eq!(server.file("Lantern/covers/x.1.img").unwrap(), b"c");
-    assert_eq!(
-        server.file("Lantern/books/x_11111111.epub").unwrap(),
-        b"book"
-    );
+    assert_eq!(server.file("Lantern/books/x_11111111.epub").unwrap(), b"book");
     assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"1\n");
 }
 
@@ -1183,52 +973,24 @@ async fn store_preconditions() {
     store.ensure_dir("").await.unwrap();
     store.ensure_dir("").await.unwrap();
     store.ensure_dir("logs").await.unwrap();
-    let first = store
-        .put(
-            "logs/f.json",
-            UploadBody::Bytes(b"1".to_vec()),
-            Expect::Absent,
-        )
-        .await
-        .unwrap();
+    let first = store.put("logs/f.json", UploadBody::Bytes(b"1".to_vec()), Expect::Absent).await.unwrap();
     assert!(matches!(
-        store
-            .put(
-                "logs/f.json",
-                UploadBody::Bytes(b"2".to_vec()),
-                Expect::Absent
-            )
-            .await,
+        store.put("logs/f.json", UploadBody::Bytes(b"2".to_vec()), Expect::Absent).await,
         Err(RemoteError::Precondition(_))
     ));
     let second = store
-        .put(
-            "logs/f.json",
-            UploadBody::Bytes(b"2".to_vec()),
-            Expect::Fingerprint(first.fingerprint()),
-        )
+        .put("logs/f.json", UploadBody::Bytes(b"2".to_vec()), Expect::Fingerprint(first.fingerprint()))
         .await
         .unwrap();
     assert!(matches!(
-        store
-            .put(
-                "logs/f.json",
-                UploadBody::Bytes(b"3".to_vec()),
-                Expect::Fingerprint(first.fingerprint())
-            )
-            .await,
+        store.put("logs/f.json", UploadBody::Bytes(b"3".to_vec()), Expect::Fingerprint(first.fingerprint())).await,
         Err(RemoteError::Precondition(_))
     ));
     assert!(matches!(
-        store
-            .delete("logs/f.json", Expect::Fingerprint(first.fingerprint()))
-            .await,
+        store.delete("logs/f.json", Expect::Fingerprint(first.fingerprint())).await,
         Err(RemoteError::Precondition(_))
     ));
-    store
-        .delete("logs/f.json", Expect::Fingerprint(second.fingerprint()))
-        .await
-        .unwrap();
+    store.delete("logs/f.json", Expect::Fingerprint(second.fingerprint())).await.unwrap();
     store.delete("logs/f.json", Expect::Any).await.unwrap();
     assert_eq!(store.stat("logs/f.json").await.unwrap(), None);
     assert_eq!(store.list("nope").await.unwrap(), None);
@@ -1324,12 +1086,10 @@ async fn remote_conformance() {
     // A random folder under a fixed parent: 坚果云 treats every top-level
     // folder as a "sync folder" that WebDAV cannot delete, so only the
     // parent stays behind, and it is reused.
-    let parent =
-        std::env::var("LANTERN_WEBDAV_TEST_PARENT").unwrap_or_else(|_| "lantern-ci".into());
+    let parent = std::env::var("LANTERN_WEBDAV_TEST_PARENT").unwrap_or_else(|_| "lantern-ci".into());
     let folder = format!("{parent}/lantern-conformance-{:08x}", rand::random::<u32>());
     let mut config = WebDavConfig::new(&url, &user, &password);
-    config.allow_plain_http =
-        url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost");
+    config.allow_plain_http = url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost");
     let mut root_config = config.clone();
     root_config.root_dir = String::new();
     let root = WebDavStore::new(root_config).unwrap();
@@ -1341,21 +1101,14 @@ async fn remote_conformance() {
     store.ensure_dir("books").await.unwrap();
     store.ensure_dir("books").await.unwrap();
     let name = "books/傲慢 & 偏见 #1.epub";
-    let first = store
-        .put(name, UploadBody::Bytes(vec![7u8; 300_000]), Expect::Absent)
-        .await
-        .unwrap();
+    let first = store.put(name, UploadBody::Bytes(vec![7u8; 300_000]), Expect::Absent).await.unwrap();
     assert_eq!(first.size, 300_000);
     let listed = store.list("books").await.unwrap().unwrap();
     assert_eq!(listed.len(), 1, "{listed:?}");
     assert_eq!(listed[0].name, "傲慢 & 偏见 #1.epub");
     assert_eq!(listed[0].fingerprint(), first.fingerprint());
     let second = store
-        .put(
-            name,
-            UploadBody::Bytes(vec![8u8; 300_001]),
-            Expect::Fingerprint(first.fingerprint()),
-        )
+        .put(name, UploadBody::Bytes(vec![8u8; 300_001]), Expect::Fingerprint(first.fingerprint()))
         .await
         .unwrap();
     eprintln!("etags in listings: {}", first.etag.is_some());
@@ -1363,34 +1116,18 @@ async fn remote_conformance() {
         // A weak etag would make If-Match and If-Range unreliable.
         assert!(!etag.starts_with("W/"), "weak etag: {etag}");
     }
-    assert_ne!(
-        first.fingerprint(),
-        second.fingerprint(),
-        "a rewrite changes the fingerprint"
-    );
+    assert_ne!(first.fingerprint(), second.fingerprint(), "a rewrite changes the fingerprint");
     assert!(matches!(
-        store
-            .put(
-                name,
-                UploadBody::Bytes(vec![9]),
-                Expect::Fingerprint(first.fingerprint())
-            )
-            .await,
+        store.put(name, UploadBody::Bytes(vec![9]), Expect::Fingerprint(first.fingerprint())).await,
         Err(RemoteError::Precondition(_))
     ));
     assert!(matches!(
-        store
-            .put(name, UploadBody::Bytes(vec![9]), Expect::Absent)
-            .await,
+        store.put(name, UploadBody::Bytes(vec![9]), Expect::Absent).await,
         Err(RemoteError::Precondition(_))
     ));
     // A second replacement (on 坚果云 by then a direct PUT with If-Match).
     let second = store
-        .put(
-            name,
-            UploadBody::Bytes(vec![8u8; 300_001]),
-            Expect::Fingerprint(second.fingerprint()),
-        )
+        .put(name, UploadBody::Bytes(vec![8u8; 300_001]), Expect::Fingerprint(second.fingerprint()))
         .await
         .unwrap();
     // The same through a store that does not know the server's MOVE rule:
@@ -1400,25 +1137,12 @@ async fn remote_conformance() {
     fresh_config.move_overwrite_refused = false;
     let fresh = WebDavStore::new(fresh_config).unwrap();
     let second = fresh
-        .put(
-            name,
-            UploadBody::Bytes(vec![8u8; 300_001]),
-            Expect::Fingerprint(second.fingerprint()),
-        )
+        .put(name, UploadBody::Bytes(vec![8u8; 300_001]), Expect::Fingerprint(second.fingerprint()))
         .await
         .unwrap();
-    eprintln!(
-        "server refuses MOVE overwrite: {}",
-        fresh.move_overwrite_refused()
-    );
+    eprintln!("server refuses MOVE overwrite: {}", fresh.move_overwrite_refused());
     assert!(matches!(
-        fresh
-            .put(
-                name,
-                UploadBody::Bytes(vec![9]),
-                Expect::Fingerprint(first.fingerprint())
-            )
-            .await,
+        fresh.put(name, UploadBody::Bytes(vec![9]), Expect::Fingerprint(first.fingerprint())).await,
         Err(RemoteError::Precondition(_))
     ));
 
@@ -1435,27 +1159,16 @@ async fn remote_conformance() {
     }
     let mut sink = Sink(vec![8u8; 100_000]);
     let outcome = store
-        .get(
-            name,
-            100_000,
-            Some(&second.fingerprint()),
-            1 << 20,
-            &mut sink,
-        )
+        .get(name, 100_000, Some(&second.fingerprint()), 1 << 20, &mut sink)
         .await
         .unwrap();
     eprintln!("range resume honoured: {}", outcome.resumed);
     assert_eq!(sink.0, vec![8u8; 300_001]);
 
-    store
-        .delete(name, Expect::Fingerprint(second.fingerprint()))
-        .await
-        .unwrap();
+    store.delete(name, Expect::Fingerprint(second.fingerprint())).await.unwrap();
     assert_eq!(store.stat(name).await.unwrap(), None);
     // Clean up the test folder.
-    root.delete(&format!("{folder}/books"), Expect::Any)
-        .await
-        .unwrap();
+    root.delete(&format!("{folder}/books"), Expect::Any).await.unwrap();
     root.delete(&folder, Expect::Any).await.unwrap();
 }
 
@@ -1500,10 +1213,7 @@ async fn a_server_that_refuses_move_overwrite_still_syncs() {
     server.clear_requests();
     a.transfer.run_pass().await.unwrap();
     assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"1\n2\n3\n");
-    assert!(
-        server.requests().iter().all(|r| r.method != "MOVE"),
-        "direct from then on"
-    );
+    assert!(server.requests().iter().all(|r| r.method != "MOVE"), "direct from then on");
     let report = b.transfer.run_pass().await.unwrap();
     assert!(report.downloaded.contains(&a.log_rel()));
 
@@ -1512,32 +1222,13 @@ async fn a_server_that_refuses_move_overwrite_still_syncs() {
     a.write(&a.log_rel(), b"1\n2\n3\n4\n");
     let report = a.transfer.run_pass().await.unwrap();
     assert!(report.own_conflict.is_some());
-    assert_eq!(
-        server.file(&remote(&a.log_rel())).unwrap(),
-        b"someone else\n"
-    );
+    assert_eq!(server.file(&remote(&a.log_rel())).unwrap(), b"someone else\n");
 
     // A new file that appeared meanwhile is not overwritten.
     let store = store(&server);
-    store
-        .put(
-            "covers/y.2.img",
-            UploadBody::Bytes(b"first".to_vec()),
-            Expect::Absent,
-        )
-        .await
-        .unwrap();
-    let again = store
-        .put(
-            "covers/y.2.img",
-            UploadBody::Bytes(b"second".to_vec()),
-            Expect::Absent,
-        )
-        .await;
-    assert!(
-        matches!(again, Err(RemoteError::Precondition(_))),
-        "{again:?}"
-    );
+    store.put("covers/y.2.img", UploadBody::Bytes(b"first".to_vec()), Expect::Absent).await.unwrap();
+    let again = store.put("covers/y.2.img", UploadBody::Bytes(b"second".to_vec()), Expect::Absent).await;
+    assert!(matches!(again, Err(RemoteError::Precondition(_))), "{again:?}");
     assert_eq!(server.file("Lantern/covers/y.2.img").unwrap(), b"first");
 
     // Told up front (saved from an earlier session, or the 坚果云 host):
@@ -1548,11 +1239,7 @@ async fn a_server_that_refuses_move_overwrite_still_syncs() {
     let current = known.stat("covers/y.2.img").await.unwrap().unwrap();
     server.clear_requests();
     known
-        .put(
-            "covers/y.2.img",
-            UploadBody::Bytes(b"third".to_vec()),
-            Expect::Fingerprint(current.fingerprint()),
-        )
+        .put("covers/y.2.img", UploadBody::Bytes(b"third".to_vec()), Expect::Fingerprint(current.fingerprint()))
         .await
         .unwrap();
     assert!(server.requests().iter().all(|r| r.method != "MOVE"));
@@ -1570,12 +1257,10 @@ async fn remote_cut_off_direct_put_leaves_the_old_file() {
     };
     let user = std::env::var("LANTERN_WEBDAV_TEST_USER").unwrap_or_default();
     let password = std::env::var("LANTERN_WEBDAV_TEST_PASSWORD").unwrap_or_default();
-    let parent =
-        std::env::var("LANTERN_WEBDAV_TEST_PARENT").unwrap_or_else(|_| "lantern-ci".into());
+    let parent = std::env::var("LANTERN_WEBDAV_TEST_PARENT").unwrap_or_else(|_| "lantern-ci".into());
     let folder = format!("{parent}/lantern-cutput-{:08x}", rand::random::<u32>());
     let mut config = WebDavConfig::new(&url, &user, &password);
-    config.allow_plain_http =
-        url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost");
+    config.allow_plain_http = url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost");
     let mut root_config = config.clone();
     root_config.root_dir = String::new();
     let root = WebDavStore::new(root_config).unwrap();
@@ -1586,23 +1271,13 @@ async fn remote_cut_off_direct_put_leaves_the_old_file() {
     store.ensure_dir("books").await.unwrap();
 
     const LEN: usize = 4 * 1024 * 1024;
-    let old = store
-        .put(
-            "books/cut.bin",
-            UploadBody::Bytes(vec![1u8; LEN]),
-            Expect::Absent,
-        )
-        .await
-        .unwrap();
+    let old = store.put("books/cut.bin", UploadBody::Bytes(vec![1u8; LEN]), Expect::Absent).await.unwrap();
 
     // A PUT announcing the full length that dies after a quarter.
     let file_url = format!("{}/{folder}/books/cut.bin", url.trim_end_matches('/'));
     let chunks: Vec<Result<Vec<u8>, std::io::Error>> = vec![
         Ok(vec![2u8; LEN / 4]),
-        Err(std::io::Error::new(
-            std::io::ErrorKind::ConnectionReset,
-            "cut",
-        )),
+        Err(std::io::Error::new(std::io::ErrorKind::ConnectionReset, "cut")),
     ];
     let client = reqwest::Client::new();
     let mut request = client
@@ -1614,13 +1289,10 @@ async fn remote_cut_off_direct_put_leaves_the_old_file() {
         request = request.header("If-Match", etag.as_str());
     }
     let cut = request.send().await;
-    eprintln!(
-        "cut-off PUT: {}",
-        match &cut {
-            Ok(response) => format!("answered {}", response.status()),
-            Err(_) => "connection failed, as intended".into(),
-        }
-    );
+    eprintln!("cut-off PUT: {}", match &cut {
+        Ok(response) => format!("answered {}", response.status()),
+        Err(_) => "connection failed, as intended".into(),
+    });
     tokio::time::sleep(Duration::from_secs(2)).await;
 
     let after = store.stat("books/cut.bin").await.unwrap();
@@ -1637,10 +1309,7 @@ async fn remote_cut_off_direct_put_leaves_the_old_file() {
     }
     let mut sink = Sink(Vec::new());
     if after.is_some() {
-        store
-            .get("books/cut.bin", 0, None, 1 << 30, &mut sink)
-            .await
-            .unwrap();
+        store.get("books/cut.bin", 0, None, 1 << 30, &mut sink).await.unwrap();
     }
     eprintln!(
         "after the cut: exists {}, size {:?}, same as before {}",
@@ -1652,11 +1321,7 @@ async fn remote_cut_off_direct_put_leaves_the_old_file() {
     let _ = store.delete("books/cut.bin", Expect::Any).await;
     let _ = root.delete(&format!("{folder}/books"), Expect::Any).await;
     let _ = root.delete(&folder, Expect::Any).await;
-    assert_eq!(
-        sink.0,
-        vec![1u8; LEN],
-        "a cut-off replacement left a different file behind"
-    );
+    assert_eq!(sink.0, vec![1u8; LEN], "a cut-off replacement left a different file behind");
 }
 
 // ---------------------------------------------------------------------------
@@ -1678,9 +1343,7 @@ async fn a_relay_lets_an_icloud_device_and_a_drive_device_sync() {
     // Windows imports a book through the drive.
     windows.write("books/w.epub", b"epub from windows");
     let w_log = Arc::new(EventLog::open(&windows.data.join(windows.log_rel()), A, false).unwrap());
-    w_log
-        .append(import("book-w", "books/w.epub"), 1_700_000_000_000)
-        .unwrap();
+    w_log.append(import("book-w", "books/w.epub"), 1_700_000_000_000).unwrap();
     crate::sync::peers::write_own_manifest(&windows.data, A, "PC", "windows", "4.1.0", 1).unwrap();
     windows.transfer.run_pass().await.unwrap();
 
@@ -1699,28 +1362,18 @@ async fn a_relay_lets_an_icloud_device_and_a_drive_device_sync() {
 
     // The iPhone writes back through iCloud; the Mac carries it up.
     mac.write("books/p.epub", b"epub from iphone");
-    phone_log
-        .append(import("book-p", "books/p.epub"), 1_700_000_000_100)
-        .unwrap();
+    phone_log.append(import("book-p", "books/p.epub"), 1_700_000_000_100).unwrap();
     crate::sync::peers::write_own_manifest(&mac.data, PHONE, "iPhone", "ios", "4.1.0", 2).unwrap();
     let report = mac.transfer.run_pass().await.unwrap();
     assert!(report.uploaded.contains(&phone_log_rel), "{report:?}");
-    assert!(
-        report.uploaded.contains(&format!("devices/{PHONE}.json")),
-        "{report:?}"
-    );
-    assert!(
-        !report.uploaded.contains(&windows.log_rel()),
-        "a relayed file is not sent back: {report:?}"
-    );
+    assert!(report.uploaded.contains(&format!("devices/{PHONE}.json")), "{report:?}");
+    assert!(!report.uploaded.contains(&windows.log_rel()), "a relayed file is not sent back: {report:?}");
 
     // Windows sees the iPhone as one more device and gets its book.
     windows.transfer.run_pass().await.unwrap();
     assert_eq!(windows.read("books/p.epub").unwrap(), b"epub from iphone");
     let w_db = test_db(&windows.data);
-    ReplayEngine::new(windows.data.clone(), A.to_string(), w_log)
-        .tick(&w_db)
-        .unwrap();
+    ReplayEngine::new(windows.data.clone(), A.to_string(), w_log).tick(&w_db).unwrap();
     assert_eq!(book_titles(&w_db), vec!["book-p", "book-w"]);
     let peers = crate::sync::peers::list_peers(&windows.data, A).unwrap();
     assert!(peers.iter().any(|p| p.device_uuid == PHONE), "{peers:?}");
@@ -1737,9 +1390,7 @@ fn line(id: &str) -> String {
 }
 
 fn manifest_json(platform: &str, via: &str, last_seen: i64) -> String {
-    format!(
-        r#"{{"device_uuid":"{PHONE}","name":"n","platform":"{platform}","app_version":"4.1.0","last_seen":{last_seen},"via":"{via}"}}"#
-    )
+    format!(r#"{{"device_uuid":"{PHONE}","name":"n","platform":"{platform}","app_version":"4.1.0","last_seen":{last_seen},"via":"{via}"}}"#)
 }
 
 /// An iCloud device's files go up when the iCloud copy has got further, and
@@ -1793,10 +1444,7 @@ async fn a_drive_devices_files_only_come_down() {
     let rel = format!("logs/{PHONE}.jsonl");
     let manifest = format!("devices/{PHONE}.json");
     // An iPhone that moved to the drive: its drive manifest says so.
-    server.put_file(
-        &remote(&manifest),
-        manifest_json("ios", "webdav", 5).as_bytes(),
-    );
+    server.put_file(&remote(&manifest), manifest_json("ios", "webdav", 5).as_bytes());
     let first = line("01A");
     server.put_file(&remote(&rel), first.as_bytes());
     let report = mac.transfer.run_pass().await.unwrap();
@@ -1814,17 +1462,10 @@ async fn a_drive_devices_files_only_come_down() {
     let stray = format!("{further}{}", line("01C"));
     mac.write(&rel, stray.as_bytes());
     let report = mac.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        server.file(&remote(&rel)).unwrap(),
-        further.as_bytes(),
-        "{report:?}"
-    );
+    assert_eq!(server.file(&remote(&rel)).unwrap(), further.as_bytes(), "{report:?}");
     // Nor is one that is only here.
     let snapshot = format!("logs/{PHONE}.snapshot.json");
-    mac.write(
-        &snapshot,
-        br#"{"v":1,"device":"d","id":"01Z","generated_at":5,"state":{}}"#,
-    );
+    mac.write(&snapshot, br#"{"v":1,"device":"d","id":"01Z","generated_at":5,"state":{}}"#);
     mac.transfer.run_pass().await.unwrap();
     assert!(server.file(&remote(&snapshot)).is_none());
 }
@@ -1836,10 +1477,7 @@ async fn a_device_that_moved_to_the_drive_is_at_home_there() {
     let server = DavServer::start().await;
     let mut mac = Device::relay(&server, MAC, "macos");
     let rel = format!("logs/{PHONE}.jsonl");
-    crate::sync::peers::write_moved_manifest(
-        &mac.data, PHONE, "iPhone", "ios", "4.1.0", 5, "webdav",
-    )
-    .unwrap();
+    crate::sync::peers::write_moved_manifest(&mac.data, PHONE, "iPhone", "ios", "4.1.0", 5, "webdav").unwrap();
     mac.write(&rel, line("01A").as_bytes());
     let on_drive = format!("{}{}", line("01B"), line("01C"));
     server.put_file(&remote(&rel), on_drive.as_bytes());
@@ -1858,28 +1496,16 @@ async fn a_standby_device_takes_over_its_own_files_once_after_joining_icloud() {
     let now = chrono::Utc::now().timestamp_millis();
     relay::write_heartbeat(
         &phone.data,
-        &relay::RelayCandidate {
-            device_uuid: MAC.into(),
-            name: "Mac".into(),
-            platform: "macos".into(),
-            last_seen: now,
-            active: true,
-        },
+        &relay::RelayCandidate { device_uuid: MAC.into(), name: "Mac".into(), platform: "macos".into(), last_seen: now, active: true },
     )
     .unwrap();
     let rel = phone.log_rel();
-    server.put_file(
-        &remote(&rel),
-        format!("{}{}", line("01A"), line("01B")).as_bytes(),
-    );
+    server.put_file(&remote(&rel), format!("{}{}", line("01A"), line("01B")).as_bytes());
     phone.write(&rel, line("01C").as_bytes());
     phone.write("books/x.epub", b"book");
     phone.transfer.take_over_on_first_pass();
     let report = phone.transfer.run_pass().await.unwrap();
-    assert!(
-        matches!(report.relay, Some(RelayRole::Standby { .. })),
-        "{report:?}"
-    );
+    assert!(matches!(report.relay, Some(RelayRole::Standby { .. })), "{report:?}");
     assert_eq!(server.file(&remote(&rel)).unwrap(), line("01C").as_bytes());
     // Only its own files: the rest is the relay's.
     assert!(server.file(&remote("books/x.epub")).is_none());
@@ -1895,10 +1521,7 @@ async fn a_relay_deletes_nothing_and_does_not_fetch_back_what_icloud_removed() {
     let server = DavServer::start().await;
     let mut mac = Device::relay(&server, MAC, "macos");
     let manifest = format!("devices/{PHONE}.json");
-    mac.write(
-        &manifest,
-        br#"{"device_uuid":"x","name":"iPhone","platform":"ios","app_version":"4","last_seen":5}"#,
-    );
+    mac.write(&manifest, br#"{"device_uuid":"x","name":"iPhone","platform":"ios","app_version":"4","last_seen":5}"#);
     mac.write("books/gone.epub", b"book");
     mac.transfer.run_pass().await.unwrap();
     assert!(server.file(&remote("books/gone.epub")).is_some());
@@ -1969,11 +1592,7 @@ async fn only_one_device_relays() {
     );
     assert!(server.requests().is_empty());
     // The heartbeat is not something the drive ever sees.
-    assert!(
-        server.paths().iter().all(|p| !p.contains(".relay")),
-        "{:?}",
-        server.paths()
-    );
+    assert!(server.paths().iter().all(|p| !p.contains(".relay")), "{:?}", server.paths());
 }
 
 // ---------------------------------------------------------------------------
@@ -2002,22 +1621,12 @@ async fn review_263_relay_does_not_write_over_a_log_its_owner_writes_in_icloud()
     let now = chrono::Utc::now().timestamp_millis();
     relay::write_heartbeat(
         &mac.data,
-        &relay::RelayCandidate {
-            device_uuid: PHONE.into(),
-            name: "iPhone".into(),
-            platform: "ios".into(),
-            last_seen: now,
-            active: false,
-        },
+        &relay::RelayCandidate { device_uuid: PHONE.into(), name: "iPhone".into(), platform: "ios".into(), last_seen: now, active: false },
     )
     .unwrap();
-    crate::sync::peers::write_own_manifest(&mac.data, PHONE, "iPhone", "ios", "4.1.0", now)
-        .unwrap();
+    crate::sync::peers::write_own_manifest(&mac.data, PHONE, "iPhone", "ios", "4.1.0", now).unwrap();
     // The log it wrote on the drive while it was there alone.
-    server.put_file(
-        &remote(&rel),
-        format!("{}{}{}", line("01A"), line("01B"), line("01C")).as_bytes(),
-    );
+    server.put_file(&remote(&rel), format!("{}{}{}", line("01A"), line("01B"), line("01C")).as_bytes());
 
     let report = mac.transfer.run_pass().await.unwrap();
     assert_eq!(report.relay, Some(RelayRole::Active));
@@ -2042,10 +1651,7 @@ async fn review_263_relay_does_not_write_into_icloud_for_an_icloud_member() {
     crate::sync::peers::write_own_manifest(&mac.data, PHONE, "iPad", "ios", "4.1.0", now).unwrap();
     let stale = line("01A");
     mac.write(&rel, stale.as_bytes());
-    server.put_file(
-        &remote(&rel),
-        format!("{}{}", line("01A"), line("01B")).as_bytes(),
-    );
+    server.put_file(&remote(&rel), format!("{}{}", line("01A"), line("01B")).as_bytes());
 
     let report = mac.transfer.run_pass().await.unwrap();
     assert_eq!(mac.read(&rel).unwrap(), stale.as_bytes(), "{report:?}");
@@ -2065,11 +1671,7 @@ async fn a_book_removed_in_icloud_is_reported_until_it_is_queued() {
     assert_eq!(report.removed_here, vec!["books/gone.epub".to_string()]);
     // Still in use: not queued. The next pass reports it again.
     let report = mac.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        report.removed_here,
-        vec!["books/gone.epub".to_string()],
-        "{report:?}"
-    );
+    assert_eq!(report.removed_here, vec!["books/gone.epub".to_string()], "{report:?}");
     assert!(!report.listed_dirs.contains(&"books"), "{report:?}");
     // Queued: deleted through the queue, and no longer reported.
     mac.transfer.queue_remote_delete("books/gone.epub").unwrap();
@@ -2109,17 +1711,10 @@ async fn review_263_relay_reads_the_newer_manifest_to_find_a_home() {
         )
         .as_bytes(),
     );
-    server.put_file(
-        &remote(&log),
-        format!("{}{}", line("01A"), line("01B")).as_bytes(),
-    );
+    server.put_file(&remote(&log), format!("{}{}", line("01A"), line("01B")).as_bytes());
 
     let report = mac.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        mac.read(&log).unwrap(),
-        icloud_copy.as_bytes(),
-        "{report:?}"
-    );
+    assert_eq!(mac.read(&log).unwrap(), icloud_copy.as_bytes(), "{report:?}");
 }
 
 /// A large upload that is cut off is not resent within the same request;
@@ -2131,11 +1726,7 @@ async fn a_large_upload_is_not_retried_within_one_request() {
     a.write("books/big_11111111.pdf", &vec![7u8; 9 * 1024 * 1024]);
     server.cut_puts_after(1024 * 1024, 10);
     let report = a.transfer.run_pass().await.unwrap_or_default();
-    let puts = server
-        .requests()
-        .iter()
-        .filter(|r| r.method == "PUT")
-        .count();
+    let puts = server.requests().iter().filter(|r| r.method == "PUT").count();
     assert_eq!(puts, 1, "{report:?}");
 }
 
@@ -2150,39 +1741,17 @@ async fn a_large_upload_asked_to_wait_is_tried_once_more() {
     server.clear_requests();
     server.throttle_next(1, Some(0));
     let body = vec![5u8; 9 * 1024 * 1024];
-    store
-        .put(
-            "books/big.bin",
-            UploadBody::Bytes(body.clone()),
-            Expect::Any,
-        )
-        .await
-        .unwrap();
-    let puts: Vec<u16> = server
-        .requests()
-        .iter()
-        .filter(|r| r.method == "PUT")
-        .map(|r| r.status)
-        .collect();
+    store.put("books/big.bin", UploadBody::Bytes(body.clone()), Expect::Any).await.unwrap();
+    let puts: Vec<u16> = server.requests().iter().filter(|r| r.method == "PUT").map(|r| r.status).collect();
     assert_eq!(puts.first(), Some(&429), "{puts:?}");
-    assert_eq!(
-        server.file("Lantern/books/big.bin").map(|f| f.len()),
-        Some(body.len())
-    );
+    assert_eq!(server.file("Lantern/books/big.bin").map(|f| f.len()), Some(body.len()));
 
     // Asked to wait again on the second try: it gives up, no third send.
     server.clear_requests();
     server.throttle_next(5, Some(0));
-    let error = store
-        .put("books/big.bin", UploadBody::Bytes(body), Expect::Any)
-        .await
-        .unwrap_err();
+    let error = store.put("books/big.bin", UploadBody::Bytes(body), Expect::Any).await.unwrap_err();
     assert!(matches!(error, RemoteError::Throttled { .. }), "{error:?}");
-    let puts = server
-        .requests()
-        .iter()
-        .filter(|r| r.method == "PUT")
-        .count();
+    let puts = server.requests().iter().filter(|r| r.method == "PUT").count();
     assert!(puts <= 2, "{puts}");
     server.throttle_next(0, None);
 }
@@ -2206,11 +1775,7 @@ async fn e2e_android_drive_peer() {
     let root = PathBuf::from(env("LANTERN_E2E_DIR"));
     let data = root.join(crate::sync::migration::WEBDAV_DIR_NAME);
     fs::create_dir_all(&data).unwrap();
-    let mut config = WebDavConfig::new(
-        &env("LANTERN_E2E_DAV_URL"),
-        &env("LANTERN_E2E_DAV_USER"),
-        &env("LANTERN_E2E_DAV_PASSWORD"),
-    );
+    let mut config = WebDavConfig::new(&env("LANTERN_E2E_DAV_URL"), &env("LANTERN_E2E_DAV_USER"), &env("LANTERN_E2E_DAV_PASSWORD"));
     config.temp_tag = PEER.to_string();
     let account = config.account_key();
     let store = WebDavStore::new(config.clone()).unwrap();
@@ -2244,61 +1809,40 @@ async fn e2e_android_drive_peer() {
             book.title = "Lantern Peer Book".into();
             book.author = "Peer".into();
             let word = env("LANTERN_E2E_WORD");
-            let vocab: crate::sync::events::VocabPayload =
-                serde_json::from_value(serde_json::json!({
-                    "id": "e2e-peer-word",
-                    "book_id": "e2e-peer-book",
-                    "word": word,
-                    "definition": "written on the peer device",
-                    "context_sentence": format!("The {word} came from the other device."),
-                    "cfi": null,
-                    "mastery": "new",
-                    "review_count": 0,
-                    "next_review_at": null,
-                }))
-                .unwrap();
+            let vocab: crate::sync::events::VocabPayload = serde_json::from_value(serde_json::json!({
+                "id": "e2e-peer-word",
+                "book_id": "e2e-peer-book",
+                "word": word,
+                "definition": "written on the peer device",
+                "context_sentence": format!("The {word} came from the other device."),
+                "cfi": null,
+                "mastery": "new",
+                "review_count": 0,
+                "next_review_at": null,
+            }))
+            .unwrap();
             log.append(EventBody::BookImport(book), now).unwrap();
             log.append(EventBody::VocabAdd(vocab), now + 1).unwrap();
-            crate::sync::peers::write_own_manifest(
-                &data,
-                PEER,
-                "Lantern e2e peer",
-                "linux",
-                env!("CARGO_PKG_VERSION"),
-                1,
-            )
-            .unwrap();
+            crate::sync::peers::write_own_manifest(&data, PEER, "Lantern e2e peer", "linux", env!("CARGO_PKG_VERSION"), 1)
+                .unwrap();
             let report = transfer.run_pass().await.unwrap();
             println!("e2e peer: seeded '{word}', uploaded {:?}", report.uploaded);
-            assert!(
-                report.uploaded.iter().any(|rel| rel == book_rel),
-                "{report:?}"
-            );
+            assert!(report.uploaded.iter().any(|rel| rel == book_rel), "{report:?}");
         }
         "expect" => {
             let report = transfer.run_pass().await.unwrap();
             println!("e2e peer: downloaded {:?}", report.downloaded);
             let db = test_db(&data);
-            ReplayEngine::new(data.clone(), PEER.to_string(), log)
-                .tick(&db)
-                .unwrap();
+            ReplayEngine::new(data.clone(), PEER.to_string(), log).tick(&db).unwrap();
             let words: Vec<String> = {
                 let conn = db.conn.lock().unwrap();
-                let mut stmt = conn
-                    .prepare("SELECT word FROM vocab_words ORDER BY word")
-                    .unwrap();
+                let mut stmt = conn.prepare("SELECT word FROM vocab_words ORDER BY word").unwrap();
                 let rows = stmt.query_map([], |row| row.get::<_, String>(0)).unwrap();
                 rows.map(Result::unwrap).collect()
             };
             println!("e2e peer: words {words:?}");
-            for word in env("LANTERN_E2E_WORDS")
-                .split(',')
-                .filter(|w| !w.is_empty())
-            {
-                assert!(
-                    words.iter().any(|w| w == word),
-                    "'{word}' did not arrive: {words:?}"
-                );
+            for word in env("LANTERN_E2E_WORDS").split(',').filter(|w| !w.is_empty()) {
+                assert!(words.iter().any(|w| w == word), "'{word}' did not arrive: {words:?}");
             }
             if let Ok(expected) = std::env::var("LANTERN_E2E_OTHER_BOOKS") {
                 let files: Vec<String> = {
@@ -2316,12 +1860,8 @@ async fn e2e_android_drive_peer() {
                     .map(|e| e.name)
                     .collect();
                 println!("e2e peer: books on the drive {listed:?}; in the library {files:?}");
-                let theirs: Vec<&String> =
-                    files.iter().filter(|f| !f.contains("e2e00001")).collect();
-                assert!(
-                    !theirs.is_empty(),
-                    "no book from the other device in the library"
-                );
+                let theirs: Vec<&String> = files.iter().filter(|f| !f.contains("e2e00001")).collect();
+                assert!(!theirs.is_empty(), "no book from the other device in the library");
                 for file in theirs {
                     let name = file.rsplit('/').next().unwrap();
                     let there = listed.iter().any(|l| l == name);
@@ -2354,10 +1894,7 @@ async fn review_273_books_stop_going_up_as_soon_as_the_connection_is_metered() {
     slow.retry.max_delay = Duration::from_secs(2);
     let a = Device::with_config(slow, A, true);
     for i in 0..5 {
-        a.write(
-            &format!("books/b{i}_1111111{i}.epub"),
-            &vec![i as u8; 64 * 1024],
-        );
+        a.write(&format!("books/b{i}_1111111{i}.epub"), &vec![i as u8; 64 * 1024]);
     }
     let passes = Arc::new(Mutex::new(0usize));
     let counter = passes.clone();
@@ -2385,10 +1922,7 @@ async fn review_273_books_stop_going_up_as_soon_as_the_connection_is_metered() {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    assert!(
-        server.requests().iter().any(|r| r.status == 429),
-        "the pass did not start"
-    );
+    assert!(server.requests().iter().any(|r| r.status == 429), "the pass did not start");
     // The phone leaves Wi-Fi: `apply_network` → `set_upload_books(false)`.
     handle.set_upload_books(false);
     for _ in 0..500 {
@@ -2398,15 +1932,8 @@ async fn review_273_books_stop_going_up_as_soon_as_the_connection_is_metered() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert!(*passes.lock().unwrap() >= 1, "the pass did not finish");
-    let books_up = server
-        .paths()
-        .iter()
-        .filter(|p| p.starts_with("Lantern/books/") && p.ends_with(".epub"))
-        .count();
-    assert!(
-        books_up <= 1,
-        "{books_up} books went up after the connection became metered"
-    );
+    let books_up = server.paths().iter().filter(|p| p.starts_with("Lantern/books/") && p.ends_with(".epub")).count();
+    assert!(books_up <= 1, "{books_up} books went up after the connection became metered");
 }
 
 /// Review L2: a book deleted while its on-demand fetch is under way. The
@@ -2427,15 +1954,9 @@ async fn review_273_a_book_deleted_during_its_fetch_does_not_come_back() {
     assert!(b.transfer.fetch(rel).await.unwrap());
     b.transfer.queue_remote_delete(rel).unwrap();
     b.transfer.run_pass().await.unwrap();
-    assert!(
-        server.file(&remote(rel)).is_none(),
-        "the deletion went through"
-    );
+    assert!(server.file(&remote(rel)).is_none(), "the deletion went through");
     b.transfer.run_pass().await.unwrap();
-    assert!(
-        server.file(&remote(rel)).is_none(),
-        "the deleted book's file went up again"
-    );
+    assert!(server.file(&remote(rel)).is_none(), "the deleted book's file went up again");
 }
 
 // ---- Review of PR #269 (imports on a cloud-drive device) -------------------
@@ -2474,10 +1995,7 @@ async fn review269_unreadable_import_records_do_not_overwrite_the_newest_import(
 
     a.write(&rel, b"{\"id\":\"old import\"}");
     a.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        server.file(&remote(&rel)).unwrap(),
-        b"{\"id\":\"old import\"}"
-    );
+    assert_eq!(server.file(&remote(&rel)).unwrap(), b"{\"id\":\"old import\"}");
 
     // A newer export from the same source is imported here; at the moment
     // the next pass classifies, the records cannot be read.
@@ -2562,10 +2080,7 @@ async fn review271_a_record_unreadable_at_launch_does_not_overwrite_the_newest_i
     fs::write(data.join(&rel), b"{\"id\":\"old import\"}").unwrap();
     let mut first = new_transfer();
     first.run_pass().await.unwrap();
-    assert_eq!(
-        server.file(&remote(&rel)).unwrap(),
-        b"{\"id\":\"old import\"}"
-    );
+    assert_eq!(server.file(&remote(&rel)).unwrap(), b"{\"id\":\"old import\"}");
     drop(first);
 
     // A newer import, then the app quits before it goes up; at the next
@@ -2586,9 +2101,7 @@ async fn review271_a_record_unreadable_at_launch_does_not_overwrite_the_newest_i
 /// relay carries it the way the device that imported it syncs, named in its
 /// header (review of #269).
 fn import_snapshot(importer: Option<&str>, id: &str) -> String {
-    let by = importer
-        .map(|i| format!(r#","imported_by":"{i}""#))
-        .unwrap_or_default();
+    let by = importer.map(|i| format!(r#","imported_by":"{i}""#)).unwrap_or_default();
     format!(r#"{{"v":1,"device":"{IMPORTED}","id":"{id}","generated_at":5{by},"state":{{}}}}"#)
 }
 
@@ -2599,35 +2112,19 @@ async fn an_import_made_on_an_icloud_device_goes_up() {
     let server = DavServer::start().await;
     let mut mac = Device::relay(&server, MAC, "macos");
     let rel = format!("logs/{IMPORTED}.snapshot.json");
-    mac.write(
-        &format!("devices/{PHONE}.json"),
-        manifest_json("ios", "icloud", 5).as_bytes(),
-    );
+    mac.write(&format!("devices/{PHONE}.json"), manifest_json("ios", "icloud", 5).as_bytes());
     mac.write(&rel, import_snapshot(Some(PHONE), "01A").as_bytes());
     let report = mac.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        server.file(&remote(&rel)).unwrap(),
-        import_snapshot(Some(PHONE), "01A").as_bytes(),
-        "{report:?}"
-    );
+    assert_eq!(server.file(&remote(&rel)).unwrap(), import_snapshot(Some(PHONE), "01A").as_bytes(), "{report:?}");
 
     // A newer import from the same source replaces it; the drive's copy
     // never comes down over the importer's.
     mac.write(&rel, import_snapshot(Some(PHONE), "01B").as_bytes());
     mac.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        server.file(&remote(&rel)).unwrap(),
-        import_snapshot(Some(PHONE), "01B").as_bytes()
-    );
-    server.put_file(
-        &remote(&rel),
-        import_snapshot(Some(PHONE), "01C").as_bytes(),
-    );
+    assert_eq!(server.file(&remote(&rel)).unwrap(), import_snapshot(Some(PHONE), "01B").as_bytes());
+    server.put_file(&remote(&rel), import_snapshot(Some(PHONE), "01C").as_bytes());
     mac.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        mac.read(&rel).unwrap(),
-        import_snapshot(Some(PHONE), "01B").as_bytes()
-    );
+    assert_eq!(mac.read(&rel).unwrap(), import_snapshot(Some(PHONE), "01B").as_bytes());
 }
 
 #[tokio::test]
@@ -2635,37 +2132,18 @@ async fn an_import_made_on_a_drive_device_comes_down() {
     let server = DavServer::start().await;
     let mut mac = Device::relay(&server, MAC, "macos");
     let rel = format!("logs/{IMPORTED}.snapshot.json");
-    server.put_file(
-        &remote(&format!("devices/{PHONE}.json")),
-        manifest_json("windows", "webdav", 5).as_bytes(),
-    );
-    server.put_file(
-        &remote(&rel),
-        import_snapshot(Some(PHONE), "01A").as_bytes(),
-    );
+    server.put_file(&remote(&format!("devices/{PHONE}.json")), manifest_json("windows", "webdav", 5).as_bytes());
+    server.put_file(&remote(&rel), import_snapshot(Some(PHONE), "01A").as_bytes());
     let report = mac.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        mac.read(&rel).unwrap(),
-        import_snapshot(Some(PHONE), "01A").as_bytes(),
-        "{report:?}"
-    );
+    assert_eq!(mac.read(&rel).unwrap(), import_snapshot(Some(PHONE), "01A").as_bytes(), "{report:?}");
 
-    server.put_file(
-        &remote(&rel),
-        import_snapshot(Some(PHONE), "01B").as_bytes(),
-    );
+    server.put_file(&remote(&rel), import_snapshot(Some(PHONE), "01B").as_bytes());
     mac.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        mac.read(&rel).unwrap(),
-        import_snapshot(Some(PHONE), "01B").as_bytes()
-    );
+    assert_eq!(mac.read(&rel).unwrap(), import_snapshot(Some(PHONE), "01B").as_bytes());
     // Never up from the iCloud folder.
     mac.write(&rel, import_snapshot(Some(PHONE), "01C").as_bytes());
     mac.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        server.file(&remote(&rel)).unwrap(),
-        import_snapshot(Some(PHONE), "01B").as_bytes()
-    );
+    assert_eq!(server.file(&remote(&rel)).unwrap(), import_snapshot(Some(PHONE), "01B").as_bytes());
 }
 
 #[tokio::test]
@@ -2675,23 +2153,13 @@ async fn an_import_made_on_a_standby_relay_goes_up() {
     let now = chrono::Utc::now().timestamp_millis();
     relay::write_heartbeat(
         &mac.data,
-        &relay::RelayCandidate {
-            device_uuid: PHONE.into(),
-            name: "iPhone".into(),
-            platform: "ios".into(),
-            last_seen: now,
-            active: false,
-        },
+        &relay::RelayCandidate { device_uuid: PHONE.into(), name: "iPhone".into(), platform: "ios".into(), last_seen: now, active: false },
     )
     .unwrap();
     let rel = format!("logs/{IMPORTED}.snapshot.json");
     mac.write(&rel, import_snapshot(Some(PHONE), "01A").as_bytes());
     let report = mac.transfer.run_pass().await.unwrap();
-    assert_eq!(
-        server.file(&remote(&rel)).unwrap(),
-        import_snapshot(Some(PHONE), "01A").as_bytes(),
-        "{report:?}"
-    );
+    assert_eq!(server.file(&remote(&rel)).unwrap(), import_snapshot(Some(PHONE), "01A").as_bytes(), "{report:?}");
 }
 
 /// No header (an older build), or an importer nobody can place: left alone

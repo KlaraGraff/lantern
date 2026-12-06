@@ -12,9 +12,9 @@
 pub(crate) mod book_fields;
 pub mod compat;
 #[cfg(test)]
-mod compat_fixture;
-#[cfg(test)]
 mod compat_tests;
+#[cfg(test)]
+mod compat_fixture;
 pub(crate) mod covers;
 pub mod device;
 pub mod events;

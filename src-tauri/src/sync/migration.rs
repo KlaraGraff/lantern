@@ -351,11 +351,7 @@ mod tests {
     #[test]
     fn markers_without_a_method_stay_icloud() {
         let local = TempDir::new().unwrap();
-        fs::write(
-            sync_settings_path(local.path()),
-            br#"{"enabled":true,"data_dir":"/x"}"#,
-        )
-        .unwrap();
+        fs::write(sync_settings_path(local.path()), br#"{"enabled":true,"data_dir":"/x"}"#).unwrap();
         assert!(!is_webdav(local.path()));
         let written = serde_json::to_string(&read_sync_settings(local.path()).unwrap()).unwrap();
         assert!(!written.contains("method"), "{written}");

@@ -88,11 +88,11 @@ mod mac {
     };
 
     use block2::RcBlock;
-    use objc2::MainThreadMarker;
     use objc2::{
         rc::{Retained, Weak},
         runtime::{AnyObject, ProtocolObject},
     };
+    use objc2::MainThreadMarker;
     use objc2_app_kit::{
         NSApplication, NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowButton,
         NSWindowDidBecomeKeyNotification, NSWindowDidEndLiveResizeNotification,
@@ -100,8 +100,7 @@ mod mac {
         NSWindowDidResizeNotification, NSWindowStyleMask, NSWindowWillCloseNotification,
     };
     use objc2_foundation::{
-        NSNotification, NSNotificationCenter, NSNotificationName, NSObjectProtocol,
-        NSOperationQueue, NSPoint, NSRect,
+        NSNotification, NSNotificationCenter, NSNotificationName, NSObjectProtocol, NSOperationQueue, NSPoint, NSRect,
     };
 
     /// How far the title-bar view reaches below the lights' middle: half a
@@ -214,8 +213,7 @@ mod mac {
                 let mut placed = placement.placed.get();
                 for (index, button) in buttons.iter().enumerate() {
                     let origin = button.frame().origin;
-                    let ours = placed[index]
-                        .is_some_and(|spot| near(spot.x, origin.x) && near(spot.y, origin.y));
+                    let ours = placed[index].is_some_and(|spot| near(spot.x, origin.x) && near(spot.y, origin.y));
                     if !ours {
                         natural[index] = origin.x;
                     }
@@ -227,10 +225,7 @@ mod mac {
                 for (index, button) in buttons.iter().enumerate() {
                     let size = button.frame().size;
                     let in_window = NSRect::new(
-                        NSPoint::new(
-                            x + natural[index] - natural[0],
-                            window_height - y - size.height / 2.0,
-                        ),
+                        NSPoint::new(x + natural[index] - natural[0], window_height - y - size.height / 2.0),
                         size,
                     );
                     let target = holder.convertRect_fromView(in_window, None).origin;
@@ -252,23 +247,19 @@ mod mac {
 
     pub fn probe(window: &NSWindow) -> crate::commands::traffic_lights::LightsProbe {
         let frame = window.frame();
-        let buttons = [
-            NSWindowButton::CloseButton,
-            NSWindowButton::MiniaturizeButton,
-            NSWindowButton::ZoomButton,
-        ]
-        .into_iter()
-        .filter_map(|kind| window.standardWindowButton(kind))
-        .map(|button| {
-            let rect = button.convertRect_toView(button.bounds(), None);
-            crate::commands::traffic_lights::ButtonRect {
-                left: rect.origin.x,
-                top: frame.size.height - (rect.origin.y + rect.size.height),
-                width: rect.size.width,
-                height: rect.size.height,
-            }
-        })
-        .collect();
+        let buttons = [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton]
+            .into_iter()
+            .filter_map(|kind| window.standardWindowButton(kind))
+            .map(|button| {
+                let rect = button.convertRect_toView(button.bounds(), None);
+                crate::commands::traffic_lights::ButtonRect {
+                    left: rect.origin.x,
+                    top: frame.size.height - (rect.origin.y + rect.size.height),
+                    width: rect.size.width,
+                    height: rect.size.height,
+                }
+            })
+            .collect();
         let placement = PLACEMENTS.with(|map| map.borrow().get(&key(window)).cloned());
         crate::commands::traffic_lights::LightsProbe {
             window_width: frame.size.width,
@@ -331,16 +322,10 @@ mod mac {
     fn note_move(placement: &Placement) {
         let now = std::time::Instant::now();
         let (start, count) = placement.moves.get();
-        let (start, count) = if now.duration_since(start).as_secs_f64() >= 1.0 {
-            (now, 1)
-        } else {
-            (start, count + 1)
-        };
+        let (start, count) = if now.duration_since(start).as_secs_f64() >= 1.0 { (now, 1) } else { (start, count + 1) };
         placement.moves.set((start, count));
         if count == MOVES_PER_SECOND_LIMIT && !placement.frame_watch_off.replace(true) {
-            log::warn!(
-                "traffic lights: AppKit keeps moving the buttons back; frame watching switched off"
-            );
+            log::warn!("traffic lights: AppKit keeps moving the buttons back; frame watching switched off");
         }
     }
 
@@ -395,19 +380,10 @@ mod mac {
             // posting thread, the main queue runs it on the main thread after
             // the current pass; AppKit posts these on the main thread, which
             // is the only thread the captured state is touched from.
-            let token = unsafe {
-                center.addObserverForName_object_queue_usingBlock(
-                    Some(name),
-                    Some(object),
-                    queue,
-                    block,
-                )
-            };
+            let token = unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), Some(object), queue, block) };
             placement.observers.borrow_mut().push(token);
         };
-        let watch = |name: &NSNotificationName,
-                     object: &AnyObject,
-                     block: &RcBlock<dyn Fn(NonNull<NSNotification>)>| {
+        let watch = |name: &NSNotificationName, object: &AnyObject, block: &RcBlock<dyn Fn(NonNull<NSNotification>)>| {
             watch_on(name, object, None, block);
         };
 
@@ -423,12 +399,7 @@ mod mac {
         // SAFETY: AppKit's own notification name.
         let end_live_resize = unsafe { NSWindowDidEndLiveResizeNotification };
         watch(end_live_resize, window.as_ref(), &reapply_after_live_resize);
-        watch_on(
-            end_live_resize,
-            window.as_ref(),
-            Some(&main_queue),
-            &reapply,
-        );
+        watch_on(end_live_resize, window.as_ref(), Some(&main_queue), &reapply);
         for name in window_events {
             watch(name, window.as_ref(), &reapply);
             // Once more after the current pass: a window notification can be
@@ -444,11 +415,7 @@ mod mac {
         let frame_changed = unsafe { NSViewFrameDidChangeNotification };
         // All three buttons: AppKit lays them out one after another, so a
         // watcher on the first alone fires before the other two have moved.
-        for kind in [
-            NSWindowButton::CloseButton,
-            NSWindowButton::MiniaturizeButton,
-            NSWindowButton::ZoomButton,
-        ] {
+        for kind in [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton] {
             if let Some(button) = window.standardWindowButton(kind) {
                 let view: &NSView = &button;
                 view.setPostsFrameChangedNotifications(true);
@@ -457,8 +424,7 @@ mod mac {
         }
         if let Some(close) = window.standardWindowButton(NSWindowButton::CloseButton) {
             // SAFETY: view-hierarchy read on the main thread.
-            if let Some(container) = unsafe { close.superview().and_then(|view| view.superview()) }
-            {
+            if let Some(container) = unsafe { close.superview().and_then(|view| view.superview()) } {
                 container.setPostsFrameChangedNotifications(true);
                 watch(frame_changed, container.as_ref(), &reapply_on_frame);
             }

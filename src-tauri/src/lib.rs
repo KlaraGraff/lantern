@@ -65,13 +65,9 @@ pub fn keychain_smoke_test() -> Result<(), String> {
     let store = platform::keychain::store();
     let id = format!("smoke.{}", std::process::id());
     let data = b"lantern keychain smoke".to_vec();
-    store
-        .put(&id, &data)
-        .map_err(|error| format!("put: {error:?}"))?;
+    store.put(&id, &data).map_err(|error| format!("put: {error:?}"))?;
     let found = store.list().map_err(|error| format!("list: {error:?}"));
-    let deleted = store
-        .delete(&id)
-        .map_err(|error| format!("delete: {error:?}"));
+    let deleted = store.delete(&id).map_err(|error| format!("delete: {error:?}"));
     let found = found?;
     deleted?;
     match found.iter().find(|(name, _)| *name == id) {
@@ -225,14 +221,14 @@ fn open_stores(
     data_dir: &Path,
 ) -> Result<(Db, bool, Secrets), startup_failure::StartupFailure> {
     use startup_failure::{FailedStore, StartupFailure};
-    let library_failed = |error: error::AppError| {
-        StartupFailure::new(FailedStore::Library, &error, local_dir, data_dir)
-    };
+    let library_failed =
+        |error: error::AppError| StartupFailure::new(FailedStore::Library, &error, local_dir, data_dir);
     let (db, needs_cover_backfill) = Db::init_split(local_dir, data_dir).map_err(library_failed)?;
     sync::transfer::sweep_leftover_estimates(local_dir);
     ai::router::ensure_default_ai_profile(&db).map_err(library_failed)?;
-    let secrets = Secrets::init(&local_dir.to_path_buf())
-        .map_err(|error| StartupFailure::new(FailedStore::Secrets, &error, local_dir, data_dir))?;
+    let secrets = Secrets::init(&local_dir.to_path_buf()).map_err(|error| {
+        StartupFailure::new(FailedStore::Secrets, &error, local_dir, data_dir)
+    })?;
     Ok((db, needs_cover_backfill, secrets))
 }
 
@@ -1285,11 +1281,9 @@ pub fn run() {
         // in on_window_event), so this branch is a no-op there.
         // Android: onPause / onResume reach the cloud-drive runner from the
         // OS itself (`platform::foreground_change`), like iOS through UIKit.
-        tauri::RunEvent::WindowEvent {
-            label,
-            event: window_event,
-            ..
-        } if label == "main" && platform::foreground_change(window_event).is_some() => {
+        tauri::RunEvent::WindowEvent { label, event: window_event, .. }
+            if label == "main" && platform::foreground_change(window_event).is_some() =>
+        {
             if let Some(foreground) = platform::foreground_change(window_event) {
                 commands::remote_sync::remote_sync_set_foreground(app_handle.clone(), foreground);
             }
@@ -1364,11 +1358,7 @@ mod tests {
     #[test]
     fn other_crates_debug_stays_out_of_the_log_unless_rust_log_asks() {
         use log::Level;
-        assert!(keep_log_record(
-            "lantern_lib::commands::pregloss",
-            Level::Debug,
-            false
-        ));
+        assert!(keep_log_record("lantern_lib::commands::pregloss", Level::Debug, false));
         assert!(keep_log_record("selectors::matching", Level::Info, false));
         assert!(!keep_log_record("selectors::matching", Level::Debug, false));
         assert!(keep_log_record("selectors::matching", Level::Debug, true));
@@ -1412,4 +1402,5 @@ mod tests {
             None => std::env::remove_var("RUST_LOG"),
         }
     }
+
 }

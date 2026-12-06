@@ -3530,9 +3530,7 @@ fn font_row(file_name: &str) -> CustomFontRow {
 }
 
 fn font_ids(conn: &Connection) -> Vec<String> {
-    let mut stmt = conn
-        .prepare("SELECT id FROM custom_fonts ORDER BY id")
-        .unwrap();
+    let mut stmt = conn.prepare("SELECT id FROM custom_fonts ORDER BY id").unwrap();
     stmt.query_map([], |r| r.get(0))
         .unwrap()
         .map(Result::unwrap)
