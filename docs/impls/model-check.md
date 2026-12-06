@@ -34,15 +34,23 @@
 
 `src/components/settings/model-retirements.ts`：服务商**自己公布过**的下线日期和替代模型，来源和核对日期写在文件头。只是不再推荐、或者我们猜会下线的不进表（例如 DeepSeek 说过 `deepseek-chat` / `deepseek-reasoner` 要停，但没有核实到日期）。
 
-- 日期提醒只对**官方地址**上的预设服务生效（地址留空或等于预设地址，忽略末尾的 `/` 和 `/v1`）。中转站的同名模型可能还在、可能改名，只有它自己的列表知道；表在中转站上只用来挑推荐项（`namedReplacement`）。OAuth 登录也不算。
+- 日期提醒只对**官方地址**上的预设服务生效（地址留空或等于预设地址，忽略末尾的 `/` 和 `/v1`）。中转站的同名模型可能还在、可能改名，只有它自己的列表知道；表在中转站上只用来挑推荐项（`namedReplacement`）。ChatGPT 登录（OAuth）另算，见下一节。
 - 下线前 31 天开始提醒（`RETIREMENT_NOTICE_DAYS`）：「这个模型 1 月 14 日下线，建议换成 X」，按钮「换成新模型」。年份不是今年才写年份。
 - 过了日期：列表在日期之后还读到它、或者请求在日期之后还成功过，就不说（服务商延期了）；否则「这个模型已在 X 下线，建议换成 Y」（红色）。列表已经没有它时走 `missing`，推荐项用表里的替代模型。
 - `date: null` 是改名：旧名字现在还能用。「这个模型已改名为 X，旧名字可能会停用」，按钮「换成新名字」。目前只有 `deepseek-v4-flash` → `deepseek-flash`。
 - 替代模型是服务商点名的那个，表里不定档位；哪个用途用哪个模型由模型页定。
 
+## ChatGPT 登录
+
+用 ChatGPT 登录（OAuth）连的是 Codex，请求发到 `chatgpt.com/backend-api/codex`，没有列表可读，而且它下架模型比 API 早、不给日期。依据 OpenAI 的 Codex 模型页（2026-12-06 核对）：ChatGPT 登录现在提供 gpt-6.2-astra、gpt-6.2-sol、gpt-6-astra、gpt-6.1-sol、gpt-6.1-terra、gpt-6-luna；`gpt-5.3-codex`、`gpt-5.2` 已经不提供，gpt-5.4 系列、gpt-5.3-codex-spark、gpt-5.5 也已先后下架。
+
+- 新登录的默认模型从 `gpt-5.3-codex` 改成 `gpt-6.2-sol`（`CHATGPT_SIGN_IN_DEFAULT`）：Codex 自己默认用它，也是 OpenAI 给 `gpt-5.3-codex` 点名的替代。之前用默认登录的，请求会报「找不到模型」。
+- 已保存的登录服务停在下架的模型上（`CHATGPT_SIGN_IN_GONE`）：卡片说「ChatGPT 登录已经不提供 gpt-5.3-codex，建议换成 gpt-6.2-sol」（红色），按钮「换成新模型」。这个模型这一周内还答过就不说（这个账号还能用）。
+- 同名模型用 API 密钥走的是 API，按 API 的日期：`gpt-5.3-codex` 2027-04-01 下线，进了上面的表。
+
 ## 卡片上的提示
 
-`src/utils/modelCheck.ts` 的 `modelNoticeFor(service, check, now)` 是唯一的判断，纯函数；`ModelCheckNotice.tsx` 画出来。顺序：改名 → 下线日期（31 天内或已过）→ 列表没有。一句话、一个动作，用 `SettingsNotice`（警告色，已下线用危险色）：
+`src/utils/modelCheck.ts` 的 `modelNoticeFor(service, check, now)` 是唯一的判断，纯函数；`ModelCheckNotice.tsx` 画出来。顺序：ChatGPT 登录已下架 → 改名 → 下线日期（31 天内或已过）→ 列表没有。一句话、一个动作，用 `SettingsNotice`（警告色，已下线用危险色）：
 
 - 列表没有：右边是一个「换一个模型」选择框，推荐的在最前（服务商点名的替代模型，中转站也按名字认；其次预设默认模型；都要在这个服务的列表里才推荐），其余按列表；手机上选择框换到句子下一行。
 - 下线 / 改名：一个按钮，换成表里的替代名字。
@@ -68,9 +76,8 @@
 ## 测试
 
 - Rust（`model_check.rs`）：比对规则、带日期快照、什么算 `unlisted`、列表没有但答过、每天到期、换模型后沿用旧列表、以及一个本地假列表服务把「没密钥 / 有 / 没了 / 503 保留旧结论 / 404 算 unlisted」走一遍真实代码。
-- 前端（`tests/model-check.test.ts`）：官方地址规则、预设默认名不在下线表里、31 天窗口、过期后列表还在 / 答过的情况、改名、中转站只看列表、推荐顺序、日期写法。
+- 前端（`tests/model-check.test.ts`）：官方地址规则、预设默认名不在下线表里、31 天窗口、过期后列表还在 / 答过的情况、改名、中转站只看列表、推荐顺序、日期写法、ChatGPT 登录的下架模型和这一周答过的情况。
 
 ## 没做、留给别处
 
-- 朗读的自定义服务占位 `gpt-4o-mini-tts`（`SpeechSettings.tsx`、`settings.speech.custom.modelHint`）2027-01-06 下线，OpenAI 点名的替代 `gpt-realtime-2.1-mini` 是实时语音模型、不走 `/audio/speech`，要产品上决定换什么。
-- OAuth 登录的默认 `gpt-5.3-codex`（`AiServiceCard.tsx`）2027-04-01 下线、替代 `gpt-6.2-sol`，Codex 登录能不能用它还没核实，所以 OAuth 不进下线表。
+- 朗读的自定义服务占位 `gpt-4o-mini-tts`（`SpeechSettings.tsx`、`settings.speech.custom.modelHint`）：OpenAI 的 `tts-1`、`tts-1-hd`、`gpt-4o-mini-tts` 全部 2027-01-06 下线，点名的替代 `gpt-realtime-2.1-mini` 是实时语音模型、不走 `/audio/speech`，那以后 OpenAI 自己在这个接口上没有模型了。换成什么占位、要不要提醒用着 OpenAI 朗读的人，是产品上的决定。

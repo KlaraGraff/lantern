@@ -75,15 +75,15 @@ export default function ModelCheckNotice({
     );
   }
 
-  const text = notice.kind === "renamed"
-    ? t("settings.ai.modelCheck.renamed", { replacement: notice.replacement })
+  const text = notice.kind === "renamed" || notice.kind === "signInGone"
+    ? t(`settings.ai.modelCheck.${notice.kind}`, { model: notice.model, replacement: notice.replacement })
     : t(`settings.ai.modelCheck.${notice.kind}`, {
       date: retirementDateLabel(notice.date, t),
       replacement: notice.replacement,
     });
   return (
     <SettingsNotice
-      tone={notice.kind === "retired" ? "danger" : "warn"}
+      tone={notice.kind === "retired" || notice.kind === "signInGone" ? "danger" : "warn"}
       className={className}
       action={(
         <Button
@@ -97,7 +97,7 @@ export default function ModelCheckNotice({
         </Button>
       )}
     >
-      {keepNamesWhole(text, [notice.replacement])}
+      {keepNamesWhole(text, [notice.model, notice.replacement])}
     </SettingsNotice>
   );
 }

@@ -1884,6 +1884,7 @@
   "settings.ai.modelCheck.retiring": "这个模型 {{date}}下线，建议换成 {{replacement}}",
   "settings.ai.modelCheck.retired": "这个模型已在 {{date}}下线，建议换成 {{replacement}}",
   "settings.ai.modelCheck.renamed": "这个模型已改名为 {{replacement}}，旧名字可能会停用",
+  "settings.ai.modelCheck.signInGone": "ChatGPT 登录已经不提供 {{model}}，建议换成 {{replacement}}",
   "settings.ai.modelCheck.switch": "换成新模型",
   "settings.ai.modelCheck.useNewName": "换成新名字",
   "settings.ai.modelCheck.choose": "换一个模型",

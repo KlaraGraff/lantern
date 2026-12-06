@@ -1889,6 +1889,7 @@
   "settings.ai.modelCheck.retiring": "This model retires on {{date}}; {{replacement}} replaces it",
   "settings.ai.modelCheck.retired": "This model was retired on {{date}}; {{replacement}} replaces it",
   "settings.ai.modelCheck.renamed": "This model is now called {{replacement}}; the old name may stop working",
+  "settings.ai.modelCheck.signInGone": "A ChatGPT sign-in no longer offers {{model}}; {{replacement}} replaces it",
   "settings.ai.modelCheck.switch": "Switch to new model",
   "settings.ai.modelCheck.useNewName": "Use new name",
   "settings.ai.modelCheck.choose": "Pick another model",

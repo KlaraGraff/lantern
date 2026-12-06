@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { AI_PRESETS, presetFor } from "../src/components/settings/aiPresets.ts";
-import { MODEL_RETIREMENTS, retirementOf } from "../src/components/settings/model-retirements.ts";
+import {
+  CHATGPT_SIGN_IN_DEFAULT,
+  MODEL_RETIREMENTS,
+  goneFromChatGptSignIn,
+  retirementOf,
+} from "../src/components/settings/model-retirements.ts";
 import {
   modelChoices,
   modelNoticeFor,
@@ -169,4 +174,40 @@ test("a retirement date reads as the reader's own calendar would", () => {
   const t = (key: string, values: Record<string, unknown>) => `${key}|${values.year}|${values.month}|${values.day}|${values.monthName}`;
   assert.equal(retirementDateLabel("2027-01-14", t, new Date(2027, 0, 2)), "settings.ai.modelCheck.date|2027|1|14|January");
   assert.equal(retirementDateLabel("2027-01-14", t, december20), "settings.ai.modelCheck.dateWithYear|2027|1|14|January");
+});
+
+test("a ChatGPT sign-in on a model Codex no longer offers says so, with the one it starts with", () => {
+  const signedIn = service({ auth_mode: "oauth", base_url: null, model: "gpt-5.3-codex" });
+  assert.deepEqual(modelNoticeFor(signedIn, undefined, december20), {
+    kind: "signInGone",
+    model: "gpt-5.3-codex",
+    replacement: "gpt-6.2-sol",
+  });
+  assert.equal(goneFromChatGptSignIn({ auth_mode: "oauth", model: " GPT-5.2 " }), true);
+  // What a ChatGPT sign-in offers now says nothing.
+  for (const model of ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6-luna"]) {
+    assert.equal(modelNoticeFor(service({ auth_mode: "oauth", base_url: null, model }), undefined, december20), null, model);
+  }
+  // The same name with an API key is the API's to retire, on its own date.
+  assert.equal(goneFromChatGptSignIn({ auth_mode: "api_key", model: "gpt-5.3-codex" }), false);
+  assert.equal(retirementOf(service({ model: "gpt-5.3-codex" }))?.date, "2027-04-01");
+});
+
+test("a sign-in model that answered this week is plainly still there for that account", () => {
+  const answered = service({
+    auth_mode: "oauth",
+    base_url: null,
+    model: "gpt-5.3-codex",
+    last_used_at: december20.getTime() - 2 * 24 * 60 * 60 * 1000,
+  });
+  assert.equal(modelNoticeFor(answered, undefined, december20), null);
+  assert.equal(modelNoticeFor({ ...answered, last_error_kind: "model_not_found" }, undefined, december20)?.kind, "signInGone");
+  assert.equal(
+    modelNoticeFor({ ...answered, last_used_at: december20.getTime() - 9 * 24 * 60 * 60 * 1000 }, undefined, december20)?.kind,
+    "signInGone",
+  );
+});
+
+test("a new ChatGPT sign-in starts on a model it offers", () => {
+  assert.equal(goneFromChatGptSignIn({ auth_mode: "oauth", model: CHATGPT_SIGN_IN_DEFAULT }), false);
 });

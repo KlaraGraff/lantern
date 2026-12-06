@@ -3,9 +3,9 @@
  *
  * Only for a preset reached at its official address: a relay or gateway that
  * offers `gpt-4o-mini` may keep it, rename it, or route it elsewhere, and its
- * own model list is the only thing that knows (see `ai/model_check.rs`). An
- * OAuth login is left out too — it reaches a different product, and whether
- * a replacement works there has not been checked.
+ * own model list is the only thing that knows (see `ai/model_check.rs`). A
+ * ChatGPT sign-in reaches a different product, Codex, with its own list:
+ * `CHATGPT_SIGN_IN_GONE` below.
  *
  * Each entry is something the provider published, with its date. A model a
  * provider only stopped recommending, or one we merely suspect, does not
@@ -51,6 +51,7 @@ export const MODEL_RETIREMENTS: ModelRetirement[] = [
     replacement: "gpt-6-luna",
   },
   { provider: "openai", models: ["gpt-5.1", "gpt-5.1-2025-11-13"], date: "2027-04-01", replacement: "gpt-6.2-sol" },
+  { provider: "openai", models: ["gpt-5.3-codex"], date: "2027-04-01", replacement: "gpt-6.2-sol" },
   { provider: "openai", models: ["gpt-5.4-nano", "gpt-5.4-nano-2026-03-17"], date: "2027-04-01", replacement: "gpt-6-luna" },
   // Anthropic
   { provider: "anthropic", models: ["claude-opus-4-5", "claude-opus-4-5-20251101"], date: "2027-01-22", replacement: "claude-opus-5-5" },
@@ -61,6 +62,34 @@ export const MODEL_RETIREMENTS: ModelRetirement[] = [
   // DeepSeek
   { provider: "deepseek", models: ["deepseek-v4-flash"], date: null, replacement: "deepseek-flash" },
 ];
+
+/**
+ * What a ChatGPT sign-in offers. It reaches Codex, which drops models on its
+ * own schedule, ahead of the API, and says so without dates. Sources, checked
+ * 2026-12-06:
+ * - https://learn.chatgpt.com/docs/models: a ChatGPT sign-in offers
+ *   gpt-6.2-astra, gpt-6.2-sol, gpt-6-astra, gpt-6.1-sol, gpt-6.1-terra and
+ *   gpt-6-luna; gpt-5.3-codex and gpt-5.2 are no longer offered there;
+ *   gpt-5.4 and gpt-5.4-mini left on 2026-08-31, gpt-5.3-codex-spark on
+ *   2026-09-14, gpt-5.5 on 2026-10-14.
+ * - https://developers.openai.com/api/docs/deprecations: the API itself shut
+ *   the older Codex models down on 2026-07-23 (codex-mini-latest earlier).
+ *
+ * The default is the model Codex starts with, and the one OpenAI names to
+ * replace gpt-5.3-codex.
+ */
+export const CHATGPT_SIGN_IN_DEFAULT = "gpt-6.2-sol";
+
+const CHATGPT_SIGN_IN_GONE = new Set([
+  "gpt-5.3-codex", "gpt-5.3-codex-spark", "gpt-5.2", "gpt-5.2-codex",
+  "gpt-5.4", "gpt-5.4-mini", "gpt-5.5",
+  "gpt-5-codex", "gpt-5.1-codex", "gpt-5.1-codex-max", "gpt-5.1-codex-mini", "codex-mini-latest",
+]);
+
+/** Whether a ChatGPT sign-in no longer offers the model this service is set to. */
+export function goneFromChatGptSignIn(profile: { auth_mode: string; model: string }): boolean {
+  return profile.auth_mode === "oauth" && CHATGPT_SIGN_IN_GONE.has(profile.model.trim().toLowerCase());
+}
 
 /** How far ahead of a retirement the card starts saying so. */
 export const RETIREMENT_NOTICE_DAYS = 31;

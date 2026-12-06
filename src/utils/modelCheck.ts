@@ -14,7 +14,15 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { presetFor } from "../components/settings/aiPresets.ts";
-import { RETIREMENT_NOTICE_DAYS, namedReplacement, retirementOf } from "../components/settings/model-retirements.ts";
+import {
+  CHATGPT_SIGN_IN_DEFAULT,
+  RETIREMENT_NOTICE_DAYS,
+  goneFromChatGptSignIn,
+  namedReplacement,
+  retirementOf,
+} from "../components/settings/model-retirements.ts";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** What a service's model list said about the model it is set to. */
 export interface ModelCheck {
@@ -49,7 +57,9 @@ export type ModelNotice =
   /** An announced retirement within `RETIREMENT_NOTICE_DAYS`, or one already past. */
   | { kind: "retiring" | "retired"; model: string; date: string; replacement: string }
   /** The provider renamed it; the old name still answers for now. */
-  | { kind: "renamed"; model: string; replacement: string };
+  | { kind: "renamed"; model: string; replacement: string }
+  /** A ChatGPT sign-in no longer offers it. */
+  | { kind: "signInGone"; model: string; replacement: string };
 
 /**
  * A retirement date as a notice says it: 「1 月 14 日」 / "January 14", with
@@ -166,6 +176,15 @@ export function modelNoticeFor(
     choices: modelChoices(service, current?.models ?? []),
     recommended: recommendedModel(service, current?.models ?? []),
   });
+
+  // A ChatGPT sign-in has no list to read; Codex's own word is all there is.
+  // A model that answered this week is plainly still there for this account.
+  if (goneFromChatGptSignIn(service)) {
+    const answeredThisWeek = service.last_used_at != null
+      && service.last_error_kind == null
+      && now.getTime() - service.last_used_at < 7 * DAY_MS;
+    return answeredThisWeek ? null : { kind: "signInGone", model, replacement: CHATGPT_SIGN_IN_DEFAULT };
+  }
 
   const retirement = retirementOf(service);
   if (retirement) {

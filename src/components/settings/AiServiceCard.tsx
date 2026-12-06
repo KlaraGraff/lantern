@@ -31,6 +31,7 @@ import { platform } from "../../services/platform";
 import Button from "../ui/Button";
 import ComboField from "../ui/ComboField";
 import ModelCheckNotice from "./ModelCheckNotice";
+import { CHATGPT_SIGN_IN_DEFAULT } from "./model-retirements";
 import type { ModelNotice } from "../../utils/modelCheck";
 import Input from "../ui/Input";
 import Select from "../ui/Select";
@@ -719,7 +720,7 @@ export default function AiServiceCard({
                   onClick={() => onChange({
                     auth_mode: "oauth",
                     base_url: null,
-                    model: profile.auth_mode === "oauth" ? profile.model : "gpt-5.3-codex",
+                    model: profile.auth_mode === "oauth" ? profile.model : CHATGPT_SIGN_IN_DEFAULT,
                   })}
                   className={`flex h-9 flex-1 items-center justify-center gap-1.5 text-caption ${
                     profile.auth_mode === "oauth"
