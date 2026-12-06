@@ -4,6 +4,7 @@ pub mod grounding;
 pub mod oauth;
 pub mod openai_compat;
 pub mod openai_responses;
+pub(crate) mod rate_limit;
 pub mod request_counts;
 pub mod router;
 mod sse;
@@ -299,6 +300,7 @@ pub(crate) async fn read_error_response(
     mut response: reqwest::Response,
 ) -> (reqwest::StatusCode, Option<i64>, Vec<u8>) {
     let status = response.status();
+    crate::ai::rate_limit::observe_headers(response.headers());
     let retry_after = response
         .headers()
         .get(reqwest::header::RETRY_AFTER)
