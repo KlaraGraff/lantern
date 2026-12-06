@@ -12,6 +12,10 @@ The App Store is out of scope for now ([D-014](../roadmap/archive/mobile-ios.md#
 2. **TestFlight → Test Information** — beta app description, feedback email, privacy policy
    URL (`https://github.com/KlaraGraff/lantern/blob/main/docs/privacy.md`), and the Beta App
    Review contact (name, phone, email). Sign-in required: no.
+   That URL is the public privacy policy, and the App Store listing will use it too: a change
+   to where data goes (what is sent to whom, what is stored or synced where) updates
+   `docs/privacy.md` in the same change. Docs guard pairs it with the key-sync, lookup and
+   read-aloud code (`privacy-policy` in `scripts/doc-drift.json`).
 3. **API key** — Users and Access → Integrations → App Store Connect API → Team Keys, role
    **Admin** (Admin is what allows the cloud-managed distribution certificate, so no `.p12`
    or provisioning profile is stored anywhere). Save as repository secrets:

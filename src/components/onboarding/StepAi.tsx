@@ -10,6 +10,7 @@ import { connectionErrorLabel } from "../settings/ai-connection-errors";
 import { type AiConnectionTestResult, type AiCredential, type AiProfile } from "../settings/AiServiceCard";
 import { openSettings } from "../settings-open";
 import Spinner from "../ui/Spinner";
+import { platform } from "../../services/platform";
 
 interface StepAiProps {
   bookTitle: string | null;
@@ -229,7 +230,10 @@ export default function StepAi({ bookTitle, onComplete, onSkip }: StepAiProps) {
         )}
       </div>
 
-      <p className="mt-4 text-caption leading-5 text-text-muted">{t("onboarding.step3.privacy")}</p>
+      {/* Keys sync through iCloud Keychain where there is one, and the cloud drive everywhere. */}
+      <p className="mt-4 text-caption leading-5 text-text-muted">
+        {t(platform.hasKeychainSync ? "onboarding.step3.privacy" : "onboarding.step3.privacyDrive")}
+      </p>
 
       <div className="mt-6 flex items-center justify-between border-t border-border-light pt-4">
         <button

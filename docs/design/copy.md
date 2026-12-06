@@ -1,9 +1,9 @@
 # Copy spec
 
 Current. Read this before you add or change words a reader sees, in either
-language. `npm run check:design` holds the three rules a machine can check
-(where text lives, spacing, retired names); `tests/i18n-keys.test.ts` holds
-that both languages have the same keys.
+language. `npm run check:design` holds the four rules a machine can check
+(where text lives, spacing, retired names, settings paths);
+`tests/i18n-keys.test.ts` holds that both languages have the same keys.
 
 ## Voice
 
@@ -27,7 +27,7 @@ first; the lines above follow from them.
    书籍, 导入书籍, 备注, 加载中.
 3. **Leave "AI" out where you can.** It is someone reading with you, not a
    feature name. Keep it where it names the service the reader connects
-   (设置 · AI, 接入 AI 服务) or where a privacy statement must say what is sent.
+   (设置 › AI, 接入 AI 服务) or where a privacy statement must say what is sent.
 4. **One sentence of explanation.** Don't persuade, don't list formats. An
    empty page says what this is in one line and how to begin in one line.
 5. **Typography.** Ellipsis is 「…」 (one character, also in English), a space
@@ -81,3 +81,20 @@ Rule S2 in `CLAUDE.md`: a hint is one line in every language (on the desktop
 about 36 Chinese or 75 Latin characters), sits under the title and control, and
 has no full stop. Skip it when the title already says it. `npm run smoke:ci`
 fails a hint that wraps.
+
+## Settings paths
+
+Text that sends the reader into Settings names the place the way the window
+shows it, step by step with 「›」: 「设置 › AI › 对话模型」, "Settings › AI ›
+Chat models". Never spell the path by hand: nest the generated one,
+`「$t(settingsPath.services.models)」` (en: no quotes,
+`under $t(settingsPath.services.models)`). There is one key per pane,
+`settingsPath.<section>` or `settingsPath.<section>.<view>` as
+`SETTINGS_HOMES` lists them, plus `settingsPath.advanced`; they are spelled from
+the sidebar and tab labels as each locale loads
+(`src/components/settings/settings-paths.ts`), so a path follows the pane when
+it moves or is renamed. Text built in code uses `settingsPath(t, section, view)`.
+
+Where a button fits, a button that opens the pane beats a path. `npm run
+check:design` (`copy-settings-path`) rejects 设置 or Settings followed by →, ›,
+· or >, and two settings labels joined that way («阅读 › 排版»).

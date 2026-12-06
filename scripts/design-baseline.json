@@ -294,6 +294,7 @@
       "src/components/MessageBubble.tsx": 2,
       "src/components/speech/usePronunciation.ts": 1
     },
-    "component-progressbar": {}
+    "component-progressbar": {},
+    "copy-settings-path": {}
   }
 }

@@ -213,6 +213,7 @@ The router's pages, generated from `src/App.tsx`:
 | `keychain.rs` | iCloud Keychain as the AI-service record store |
 | `mod.rs` | The platform facade: ordinary functions, one per difference |
 | `network.rs` | Metered-connection detection |
+| `open_files.rs` | Books opened from the file manager on Windows and Linux: launch arguments, and a second launch handing them to the running app |
 | `paths.rs` | Where this build keeps its files on each OS |
 | `traffic_lights.rs` | Placing the macOS window buttons |
 <!-- /map -->
@@ -290,6 +291,7 @@ Generated from `.github/workflows/`. Which ones gate a merge and which run in ba
 | E2E images | `e2e-images.yml` | PR (some paths), called by others, manual |
 | E2E iOS Simulator | `e2e-ios-sim.yml` | PR (some paths), called by others, manual |
 | E2E macOS windows (one build) | `e2e-mac-windows.yml` | PR (some paths), called by others, manual |
+| E2E open with (Windows) | `e2e-open-with.yml` | PR (some paths), called by others, manual |
 | E2E pages | `e2e-pages.yml` | PR (some paths), called by others, manual |
 | E2E pregloss | `e2e-pregloss.yml` | PR (some paths), called by others, manual |
 | E2E sync between devices | `e2e-sync-interop.yml` | PR (some paths), schedule, manual |

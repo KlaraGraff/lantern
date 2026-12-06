@@ -289,6 +289,14 @@ export const RULES = [
     where: (f) => f === "src/i18n/zh.json" || f === "src/i18n/en.json",
     scan: (text, file) => retiredTerms(text, file),
   },
+  {
+    id: "copy-settings-path",
+    title: "A settings path written by hand",
+    spec: "docs/design/copy.md#settings-paths",
+    fix: "Nest the generated path instead, e.g. 「$t(settingsPath.services.models)」 (keys in src/components/settings/settings-paths.ts): it is spelled from the settings window's own labels.",
+    where: (f) => f === "src/i18n/zh.json" || f === "src/i18n/en.json",
+    scan: (text, file) => handWrittenSettingsPaths(text, file),
+  },
 ];
 
 // ── scanners that need more than a regex ───────────────────────────────────
@@ -334,6 +342,51 @@ export function retiredTerms(text, file, glossary = terms()) {
         if (pattern ? pattern.test(value) : value.includes(old)) hits.push({ index, text: `${key}: 「${old}」→「${term[lang]}」` });
       }
     }
+  }
+  return hits;
+}
+
+/** How a hand-written path joins its steps: 设置 → 阅读, 设置 › AI, 学习 · 查词, Settings > General. */
+const PATH_STEP = "\\s*(?:→|->|›|»|·|>|＞)\\s*";
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The names the settings window shows, in one language: every `labelKey` in
+ * settings-sections.ts (sidebar entries, tabs, the 高级 list), looked up in the
+ * locale being checked. Two of them joined like a path are a path.
+ */
+export function settingsLabels(table) {
+  const source = readFileSync(join(ROOT, "src/components/settings/settings-sections.ts"), "utf8");
+  const keys = new Set();
+  for (const m of maskComments(source, "x.ts").matchAll(/labelKey:([^,}\n]*)/g)) {
+    for (const k of m[1].matchAll(/"(settings\.[^"]+)"/g)) keys.add(k[1]);
+  }
+  return [...keys].map((k) => table[k]).filter((v) => typeof v === "string" && v.trim());
+}
+
+/**
+ * Locale values that spell a settings path by hand: 设置 / Settings followed by
+ * a separator, or two settings labels joined by one (「阅读 › 排版」). Such a
+ * path goes stale the day a pane moves (12-05 audit item 9 found four pointing
+ * at places that no longer exist); the generated `$t(settingsPath.…)` keys
+ * cannot.
+ */
+export function handWrittenSettingsPaths(text, file, labels) {
+  let table = {};
+  try {
+    table = JSON.parse(text);
+  } catch {
+    // A fragment (the tests pass one) has no labels of its own; the root still counts.
+  }
+  const names = (labels ?? settingsLabels(table)).map(escapeRegExp).sort((a, b) => b.length - a.length);
+  const root = new RegExp(`(?:设置|\\bSettings\\b)${PATH_STEP}\\S`, "i");
+  const label = names.length ? `(?:${names.join("|")})` : null;
+  // Latin labels must be whole words ("AI" is not the end of "EMAIL"); Chinese has no word edges.
+  const pair = label ? new RegExp(`(?<![A-Za-z0-9])${label}${PATH_STEP}${label}(?![A-Za-z0-9])`, "i") : null;
+  const hits = [];
+  for (const { key, value, index } of localeValues(text)) {
+    const prose = value.replace(/<[^>]+>/g, " ");
+    if (root.test(prose) || pair?.test(prose)) hits.push({ index, text: `${key}: ${value.slice(0, 40)}` });
   }
   return hits;
 }

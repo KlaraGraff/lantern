@@ -116,10 +116,13 @@ settings_open() {
     *) return 1 ;;
   esac
 }
-for pane in General Reading Learning "Automatic analysis"; do
-  palette "Open settings › $pane"; sleep 1.5
+# The palette names each pane by its path (Settings › Advanced › Automatic
+# analysis), and matches what is typed anywhere in it; the shot keeps the
+# pane's own name.
+for pane in General Reading Learning "Advanced › Automatic analysis"; do
+  palette "Open Settings › $pane"; sleep 1.5
   settings_open || fail "settings › $pane did not open (no dialog on screen)"
-  shot "macos-20-settings-$(echo "$pane" | tr ' ' '-')"
+  shot "macos-20-settings-$(echo "${pane##* › }" | tr ' ' '-')"
   keys 'key code 53'; sleep 1
 done
 
