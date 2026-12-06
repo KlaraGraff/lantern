@@ -10,7 +10,9 @@ import Slider from "../ui/Slider";
 import Toggle from "../ui/Toggle";
 import Segmented from "../ui/Segmented";
 import Row, { SettingsGroup, SettingsNotice, SettingsSubPageHeader } from "./SettingsRow";
+import { keepNamesWhole } from "./keep-names-whole";
 import { useKeyCommit } from "../../hooks/useKeyCommit";
+import { retirementDateLabel, speechModelNotice } from "../../utils/modelCheck";
 import {
   ensureSpeechSettings,
   speechSettings,
@@ -238,6 +240,36 @@ export default function SpeechSettings({
       ? t("settings.speech.custom.statusInUse")
       : t("settings.speech.custom.statusSet");
 
+  // From the saved address and model, not the drafts: it is about what
+  // playback uses. The way out is the free sources (自动), since OpenAI has
+  // nothing on /audio/speech after the date.
+  const customInUse = settings.source === "custom";
+  const speechNotice = speechModelNotice(settings.custom.baseUrl, settings.custom.model);
+  const retirementNotice = speechNotice ? (
+    <SettingsNotice
+      tone={speechNotice.kind === "retired" ? "danger" : "warn"}
+      className="mb-3"
+      action={customInUse ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          className="shrink-0"
+          onClick={() => persist({ [SPEECH_SOURCE_SETTING_KEY]: "auto" })}
+        >
+          {t("settings.speech.custom.backToAuto")}
+        </Button>
+      ) : undefined}
+    >
+      {keepNamesWhole(
+        t(`settings.speech.custom.${speechNotice.kind}`, {
+          model: speechNotice.model,
+          date: retirementDateLabel(speechNotice.date, t),
+        }),
+        [speechNotice.model],
+      )}
+    </SettingsNotice>
+  ) : null;
+
   const commitOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") event.currentTarget.blur();
   };
@@ -251,12 +283,15 @@ export default function SpeechSettings({
           onBack={() => setCustomOpen(false)}
         />
         {/* Always reachable, never gated on the source being active: you have
-            to be able to set a provider up *before* switching to it. */}
-        <SettingsNotice tone={settings.source === "custom" ? "ok" : "neutral"} className="mb-3">
-          {settings.source === "custom"
-            ? t("settings.speech.custom.sectionActive")
-            : t("settings.speech.custom.sectionInactive")}
-        </SettingsNotice>
+            to be able to set a provider up *before* switching to it. A model
+            on its way out says so instead. */}
+        {retirementNotice ?? (
+          <SettingsNotice tone={customInUse ? "ok" : "neutral"} className="mb-3">
+            {customInUse
+              ? t("settings.speech.custom.sectionActive")
+              : t("settings.speech.custom.sectionInactive")}
+          </SettingsNotice>
+        )}
         <SettingsGroup label={t("settings.speech.custom.groupService")}>
           <Row
             stacked
@@ -265,7 +300,7 @@ export default function SpeechSettings({
             control={(
               <Input
                 value={custom.baseUrl}
-                placeholder="https://api.openai.com/v1"
+                placeholder="https://api.example.com/v1"
                 onChange={(event) => setCustom((current) => ({ ...current, baseUrl: event.target.value }))}
                 onBlur={() => persist({ [SPEECH_CUSTOM_BASE_URL_KEY]: custom.baseUrl.trim() })}
                 onKeyDown={commitOnEnter}
@@ -281,7 +316,6 @@ export default function SpeechSettings({
                 <ComboField
                   label={t("settings.speech.custom.model")}
                   value={custom.model}
-                  placeholder="gpt-4o-mini-tts"
                   groups={
                     models.length > 0
                       ? [{ label: t("settings.speech.custom.modelGroupFetched"), options: models }]
@@ -409,6 +443,7 @@ export default function SpeechSettings({
 
   return (
     <div className="w-full">
+      {customInUse && retirementNotice}
       <SettingsGroup label={t("settings.speech.groupPronunciation")}>
         <Row
           title={t("settings.speech.source")}

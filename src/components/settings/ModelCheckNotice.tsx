@@ -1,26 +1,9 @@
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import Button from "../ui/Button";
 import Select from "../ui/Select";
 import { SettingsNotice } from "./SettingsRow";
+import { keepNamesWhole } from "./keep-names-whole";
 import { retirementDateLabel, type ModelNotice } from "../../utils/modelCheck";
-
-/** `text` with each model name kept on one line: `claude-sonnet-5-5` must not break at a hyphen. */
-function keepNamesWhole(text: string, names: string[]): ReactNode[] {
-  let parts: ReactNode[] = [text];
-  names.filter(Boolean).forEach((name, nameIndex) => {
-    parts = parts.flatMap((part, partIndex): ReactNode[] => (
-      typeof part !== "string"
-        ? [part]
-        : part.split(name).flatMap((piece, index, pieces): ReactNode[] => (
-          index < pieces.length - 1
-            ? [piece, <span key={`${nameIndex}-${partIndex}-${index}`} className="whitespace-nowrap">{name}</span>]
-            : [piece]
-        ))
-    ));
-  });
-  return parts;
-}
 
 /**
  * The line under a model in 我的模型 when it is gone, going, or renamed
