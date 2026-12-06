@@ -260,6 +260,10 @@ export default function Home() {
   const searchParam = debouncedSearchQuery || undefined;
 
   const { books, loading, failed: booksFailed, hasMore, loadMore, loadingMore, refresh, reorderVisible } = useBooks(statusFilter, searchParam, collectionId, sortMode);
+  // The listed books as of the last render, for an import's report to be
+  // compared with.
+  const listedRef = useRef(books);
+  useEffect(() => { listedRef.current = books; }, [books]);
 
   // Book counts for sidebar badges — lightweight, no book data loaded.
   const [bookCounts, setBookCounts] = useState({ all: 0, reading: 0, finished: 0 });
@@ -367,6 +371,16 @@ export default function Home() {
     const message = onShelfMessage(found, t);
     if (!message) return;
     setOnShelfNotice(message);
+    // The import may have put back a file this device lacked (its card was
+    // dimmed) and started its preparation again: the cards catch up.
+    const listed = new Map(listedRef.current.map((book) => [book.id, book]));
+    const changed = found.some((book) => {
+      const card = listed.get(book.id);
+      return card !== undefined && (card.available !== book.available
+        || card.file_missing !== book.file_missing
+        || card.preparation_state !== book.preparation_state);
+    });
+    if (changed) refreshRef.current();
     // One book is pointed at; for several the count says enough.
     if (found.length === 1) {
       locateAskedAt.current = null;
