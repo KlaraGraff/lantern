@@ -187,7 +187,7 @@ export default function PassiveVocabSettings({
                 aria-label={t("settings.passiveVocab.showPreview")}
                 className="flex size-7 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary"
               >
-                <PanelRightOpen size={15} />
+                <PanelRightOpen size={16} />
               </button>
             ) : undefined}
           >

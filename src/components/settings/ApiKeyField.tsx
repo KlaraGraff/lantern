@@ -62,7 +62,7 @@ const ApiKeyField = forwardRef<HTMLInputElement, ApiKeyFieldProps>(
             revealed ? "text-accent-text" : "text-text-muted"
           }`}
         >
-          {revealed ? <Eye size={17} /> : <EyeOff size={17} />}
+          {revealed ? <Eye size={16} /> : <EyeOff size={16} />}
         </button>
       </div>
     );

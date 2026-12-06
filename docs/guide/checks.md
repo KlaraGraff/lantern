@@ -61,7 +61,7 @@ Other guards that are not `check-*` scripts:
 
 ## Design (`npm run check:design`)
 
-`scripts/check-design.mjs`, run by `npm run lint`, so by CI on every pull request. It scans `src/` for the rules in [`../design/ui.md`](../design/ui.md#what-the-check-holds): colours, radius, shadow and spacing off the tokens; durations and curves written by hand; a hand-made filled button, switch or `<select>`; a portal or a settings call that goes around the skeleton; untranslated text, Chinese without a space before Latin or digits, names the glossary retired, and settings paths spelled by hand instead of nested (`$t(settingsPath.…)`, [`../design/copy.md`](../design/copy.md#settings-paths)).
+`scripts/check-design.mjs`, run by `npm run lint`, so by CI on every pull request. It scans `src/` for the rules in [`../design/ui.md`](../design/ui.md#what-the-check-holds): colours, radius, shadow and spacing off the tokens; durations and curves written by hand; a hand-made filled button, switch or `<select>`; an icon size off the six steps; a portal or a settings call that goes around the skeleton; untranslated text, Chinese without a space before Latin or digits, names the glossary retired, and settings paths spelled by hand instead of nested (`$t(settingsPath.…)`, [`../design/copy.md`](../design/copy.md#settings-paths)).
 
 Older code that breaks a rule is listed in `scripts/design-baseline.json` with a count per file. The list may only shrink:
 

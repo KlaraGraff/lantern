@@ -33,7 +33,8 @@ name: Android smoke
 #     over; debug artifacts cannot share android-build's);
 #   - Gradle (setup-gradle, OS + Gradle files), npm (setup-node, package-lock);
 #   - the test books: .github/actions/test-assets;
-#   - the emulator image and AVD: android-build.yml's cache, restored only.
+#   - the AVD and boot snapshot: android-build.yml's cache, restored only
+#     (the system image comes from Google, see android-build.yml).
 
 on:
   workflow_dispatch:
@@ -137,14 +138,30 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Emulator image and AVD cache
+      - name: AVD and boot snapshot cache
         uses: actions/cache/restore@v4
+        id: avd-cache
         with:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-            /usr/local/lib/android/sdk/system-images/android-${{ env.EMULATOR_API }}/google_apis/x86_64
-          key: avd-${{ runner.os }}-${{ env.EMULATOR_API }}-google_apis-x86_64-pixel_6-v1
+          key: avd-${{ runner.os }}-${{ env.EMULATOR_API }}-google_apis-x86_64-pixel_6-v2
+      # The checks expect a boot from the snapshot (a cold boot comes up with no
+      # network: "reports mobile data as metered" failed on one). android-build
+      # saves it on main; until it has, or after GitHub drops it, make it here
+      # the same way.
+      - name: Create the AVD snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.EMULATOR_API }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: echo "AVD snapshot created"
       # GPU: swangle_indirect, not swiftshader_indirect. With the latter the
       # emulator process crashed whenever the app was started again after a
       # kill (three runs out of three on PR #268).

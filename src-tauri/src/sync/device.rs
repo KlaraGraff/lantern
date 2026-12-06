@@ -5,7 +5,6 @@
 use std::fs;
 use std::path::Path;
 
-use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -36,7 +35,7 @@ impl DeviceIdentity {
 
         let id = DeviceIdentity {
             device_uuid: Uuid::new_v4().to_string(),
-            created_at: Utc::now().timestamp_millis(),
+            created_at: crate::time::now_ms(),
         };
         write_atomic(&path, &id)?;
         Ok(id)

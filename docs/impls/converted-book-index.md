@@ -18,7 +18,9 @@ an index build (`convert_prepare.rs`), which then refused the book.
   `sync::events::is_syncable_setting`): the file it reads is a per-device
   conversion, and a device without Calibre has nothing to index. The row is
   *Index MOBI / AZW3 books too* in Settings › Advanced › Search model, desktop
-  only (`platform.hasFormatConvert`).
+  only (`platform.hasFormatConvert`), and only where Calibre's `ebook-convert`
+  is found (`book_conversion_available`, the same places a conversion looks,
+  `platform/calibre.rs`) or the switch is already on, so it can be turned off.
 - **The source.** `grounding::source::resolve_grounding_source` is the one place
   the index asks where a book's text is: `resolve_readable_source` with the switch
   on (a conversion book is read from `local/prepared/<id>.converted.v<N>.epub`),

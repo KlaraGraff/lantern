@@ -128,7 +128,7 @@ jobs:
           workspaces: src-tauri -> target
           # Shared with warm-caches.yml, which saves it on main for every PR.
           shared-key: e2e-debug
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && runner.environment == 'github-hosted' }}
       - run: npm ci
       - name: Build the .app bundle
         # No updater archive: it needs the release signing key, and this check
@@ -194,7 +194,7 @@ jobs:
           workspaces: src-tauri -> target
           # Shared with warm-caches.yml, which saves it on main for every PR.
           shared-key: e2e-debug
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && runner.environment == 'github-hosted' }}
       - run: npm ci
       - name: Build the exe
         run: npx tauri build --debug --no-bundle

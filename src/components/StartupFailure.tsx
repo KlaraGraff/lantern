@@ -87,7 +87,7 @@ export default function StartupFailure({ info }: { info: StartupFailureInfo }) {
       case "relaunch":
         return (
           <Button key="relaunch" variant={variant} size="sm" onClick={() => void reopen()}>
-            <RotateCw size={13} aria-hidden="true" />
+            <RotateCw size={14} aria-hidden="true" />
             {t("startupFailure.relaunch")}
           </Button>
         );
@@ -113,7 +113,7 @@ export default function StartupFailure({ info }: { info: StartupFailureInfo }) {
       className="flex h-screen flex-col items-center justify-center gap-4 bg-bg-page px-6 text-center"
     >
       <div className="flex size-10 items-center justify-center rounded-md bg-danger-bg text-danger-text">
-        <AlertTriangle size={21} aria-hidden="true" />
+        <AlertTriangle size={20} aria-hidden="true" />
       </div>
       <div className="max-w-[560px]">
         <p className="text-subhead font-medium text-text-primary">{t(titleKey)}</p>

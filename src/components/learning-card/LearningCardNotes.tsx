@@ -133,7 +133,7 @@ export default function LearningCardNotes({
                 onClick={onCancel}
                 className="flex h-8 items-center gap-1.5 px-2 text-caption font-medium text-text-muted hover:text-text-primary"
               >
-                <X size={13} />
+                <X size={14} />
                 {t("common.cancel")}
               </button>
             )}
@@ -144,7 +144,7 @@ export default function LearningCardNotes({
                 onClick={onSave}
                 className="flex h-8 items-center gap-1.5 rounded-full bg-accent px-3 text-caption font-medium text-on-accent disabled:cursor-default disabled:opacity-40"
               >
-                {saving ? <Spinner size="sm" fallback={<Check size={13} />} /> : <Check size={13} />}
+                {saving ? <Spinner size="sm" fallback={<Check size={14} />} /> : <Check size={14} />}
                 {t("common.save")}
               </button>
             )}

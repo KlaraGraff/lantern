@@ -1,9 +1,16 @@
+import { useCallback, useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import Button from "../ui/Button";
 import Toggle from "../ui/Toggle";
 import Row from "../settings/SettingsRow";
-import ReadingAidRows, { type ReadingAidKey, type ReadingAidValues } from "../settings/ReadingAidRows";
-import { setAutoAnalysisJobEnabled } from "../settings/auto-analysis-switch";
+import { type ReadingAidKey, type ReadingAidValues } from "../settings/ReadingAidRows";
+import { SettingsGroup } from "../settings/SettingsRow";
+import AutoAnalysisChecklist from "../settings/AutoAnalysisChecklist";
+import { useBackgroundModel } from "../../hooks/useBackgroundModel";
+import BackgroundLunaNotice from "../settings/BackgroundLunaNotice";
+import { setAllAutoAnalysisJobsEnabled, setAutoAnalysisJobEnabled } from "../settings/auto-analysis-switch";
+import type { AutoAnalysisConsoleData, AutoAnalysisJobView } from "../settings/auto-analysis";
 import { useSettings } from "../../hooks/useSettings";
 import {
   notifyReadingAssistanceSettingsChanged,
@@ -13,7 +20,7 @@ import {
 } from "../reading-assistance-events";
 import { SENTENCE_GLOSS_ENABLED_SETTING_KEY, SENTENCE_GLOSS_JOB_ID } from "../sentence-gloss";
 import { useAiConfigured } from "./ai-configured";
-import type { ReadingAidSettingKey } from "./onboarding-state";
+import { AUTO_JOBS_ALL_ON_KEY, type ReadingAidSettingKey } from "./onboarding-state";
 
 const PASSIVE_VOCAB_ENABLED_KEY = "passive_vocab_enabled";
 const BOOK_OPEN_CARD_ENABLED_KEY = "book_open_card_enabled";
@@ -56,12 +63,15 @@ export default function ReadingAidsStep({
   onChoose,
   onDone,
   onConfigureAi,
+  turnAllAutoJobsOn = false,
 }: {
   titleId?: string;
   choices: ReadingAidChoices;
   onChoose: (key: ReadingAidSettingKey, enabled: boolean) => void;
   onDone: () => void;
   onConfigureAi: () => void;
+  /** A new reader: switch every automatic job on before showing them (once). */
+  turnAllAutoJobsOn?: boolean;
 }) {
   const { t } = useTranslation();
   const { settings, save } = useSettings();
@@ -82,6 +92,37 @@ export default function ReadingAidsStep({
       .catch(() => onChoose(PASSIVE_VOCAB_ENABLED_KEY, !enabled));
   };
 
+  const backgroundModel = useBackgroundModel();
+  const [jobs, setJobs] = useState<AutoAnalysisJobView[] | null>(null);
+  const loadJobs = useCallback(() => {
+    invoke<AutoAnalysisConsoleData>("auto_analysis_console", { sinceMs: Date.now() })
+      .then((console_) => setJobs(console_.jobs))
+      .catch(() => {});
+  }, []);
+  // Read at mount only: the all-on write lands in settings and would flip the prop mid-step.
+  const [allOnFirst] = useState(turnAllAutoJobsOn);
+  useEffect(() => {
+    if (!allOnFirst) {
+      loadJobs();
+      return;
+    }
+    setAllAutoAnalysisJobsEnabled(true)
+      .then(() => save(AUTO_JOBS_ALL_ON_KEY, "true"))
+      .catch(() => {})
+      .finally(loadJobs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount
+  }, [allOnFirst, loadJobs]);
+  const toggleJobs = async (ids: string[], enabled: boolean) => {
+    setJobs((current) => current?.map((job) => (ids.includes(job.id) ? { ...job, enabled } : job)) ?? current);
+    for (const id of ids) await setAutoAnalysisJobEnabled(id, enabled).catch(() => {});
+    loadJobs();
+  };
+  const toggleAll = async (enabled: boolean) => {
+    setJobs((current) => current?.map((job) => ({ ...job, enabled })) ?? current);
+    await setAllAutoAnalysisJobsEnabled(enabled).catch(() => {});
+    loadJobs();
+  };
+
   const onChange = (key: ReadingAidKey, enabled: boolean) => {
     const settingKey = SETTING_KEY[key];
     onChoose(settingKey, enabled);
@@ -100,22 +141,38 @@ export default function ReadingAidsStep({
 
       {/* `settings-pane` lends the rows the same blocks they have in Settings. */}
       <div className="settings-pane mt-2">
-        <ReadingAidRows
-          values={values}
-          onChange={onChange}
-          aiConfigured={aiConfigured}
-          onConfigureAi={onConfigureAi}
-          vocabRow={(
-            <Row
-              title={t("settings.passiveVocab.title")}
-              hint={t("settings.readingAids.vocabHint")}
-              control={<Toggle label={t("settings.passiveVocab.title")} checked={vocab} onChange={setVocabEnabled} />}
-            />
-          )}
-        />
+        <SettingsGroup>
+          <Row
+            title={t("settings.passiveVocab.title")}
+            hint={t("settings.readingAids.vocabHint")}
+            control={<Toggle label={t("settings.passiveVocab.title")} checked={vocab} onChange={setVocabEnabled} />}
+          />
+          <Row
+            title={t("bookOpenCard.settingsTitle")}
+            hint={t("settings.readingAids.openCardHint")}
+            control={(
+              <Toggle
+                label={t("bookOpenCard.settingsTitle")}
+                checked={values.bookOpenCard}
+                onChange={(enabled) => onChange("bookOpenCard", enabled)}
+              />
+            )}
+          />
+        </SettingsGroup>
+        <h3 className="mt-5 text-callout font-semibold text-text-primary">{t("onboarding.readingAids.autoTitle")}</h3>
+        <p className="mt-1 mb-2 text-caption leading-5 text-text-secondary">{t("onboarding.readingAids.autoWhy")}</p>
+        {jobs && (
+          <AutoAnalysisChecklist
+            jobs={jobs}
+            backgroundModel={backgroundModel}
+            disabled={aiConfigured === false}
+            grouped
+            notice={<BackgroundLunaNotice onAddLuna={onConfigureAi} />}
+            onToggle={(ids, enabled) => void toggleJobs(ids, enabled)}
+            onToggleAll={(enabled) => void toggleAll(enabled)}
+          />
+        )}
       </div>
-
-      <p className="mt-3 text-caption leading-5 text-text-muted">{t("onboarding.readingAids.background")}</p>
 
       <div className="mt-5 flex justify-end border-t border-border-light pt-4">
         <Button variant="primary" size="md" onClick={onDone}>

@@ -261,7 +261,7 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
               className="flex w-full items-center gap-1.5 text-left text-caption font-medium text-text-muted hover:text-text-primary cursor-pointer"
             >
               <ChevronRight
-                size={13}
+                size={14}
                 aria-hidden="true"
                 className={`shrink-0 transition-transform duration-[var(--motion-fast)] ease-[var(--ease-out-soft)] motion-reduce:transition-none ${reasoningOpen ? "rotate-90" : ""}`}
               />
@@ -420,7 +420,7 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
               title={t("ai.quoteReply.hint")}
               className="flex items-center gap-1 rounded px-1 py-0.5 text-caption text-text-muted opacity-0 transition-opacity hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100 touch:opacity-100 cursor-pointer"
             >
-              <Quote size={11} />
+              <Quote size={12} />
               {t("ai.quoteReply.action")}
             </button>
           </div>

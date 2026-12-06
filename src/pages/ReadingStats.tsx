@@ -131,7 +131,7 @@ function ReviewPanel({
       <div className="flex flex-col items-start gap-3 md:flex-row md:justify-between md:gap-5">
         <div>
           <div className="flex items-center gap-2">
-            <AiMark size={15} className="text-accent-text" aria-hidden="true" />
+            <AiMark size={16} className="text-accent-text" aria-hidden="true" />
             <h2 id="reading-review-heading" className="text-body font-semibold text-text-primary">
               {labels.aiReviewHeading}
             </h2>
@@ -147,7 +147,7 @@ function ReviewPanel({
           disabled={generating}
           className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 text-caption font-medium text-on-accent disabled:cursor-wait disabled:opacity-60 touch:h-11 touch:px-4"
         >
-          {generating ? <Spinner size="sm" fallback={<RefreshCw size={13} aria-hidden="true" />} /> : <RefreshCw size={13} aria-hidden="true" />}
+          {generating ? <Spinner size="sm" fallback={<RefreshCw size={14} aria-hidden="true" />} /> : <RefreshCw size={14} aria-hidden="true" />}
           {generating ? labels.aiGenerating : review || pendingReason ? labels.aiRefresh : labels.aiGenerate}
         </button>
       </div>
@@ -252,7 +252,7 @@ function BookHistory({
             className="grid w-full grid-cols-[42px_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-4 py-3 text-left last:border-b-0 hover:bg-bg-muted disabled:cursor-default"
           >
             <span className="flex h-14 w-[42px] items-center justify-center overflow-hidden rounded bg-bg-input text-text-muted shadow-sm">
-              {book.coverData ? <img src={book.coverData} alt="" className="h-full w-full object-cover" /> : <BookOpen size={17} aria-hidden="true" />}
+              {book.coverData ? <img src={book.coverData} alt="" className="h-full w-full object-cover" /> : <BookOpen size={16} aria-hidden="true" />}
             </span>
             <span className="min-w-0">
               <span className="block truncate text-caption font-medium text-text-primary">{book.title}</span>
@@ -373,7 +373,7 @@ function ReadingCalendar({ days, labels }: { days: ReadingStatsCalendarDay[]; la
           </div>
         ) : (
           <div className="py-16 text-center">
-            <CalendarDays size={25} className="mx-auto text-text-muted" aria-hidden="true" />
+            <CalendarDays size={24} className="mx-auto text-text-muted" aria-hidden="true" />
             <p className="mt-3 text-caption font-medium text-text-primary">{labels.noCalendarActivity}</p>
             <p className="mt-1 text-caption text-text-muted">{labels.noCalendarActivityDescription}</p>
           </div>
@@ -605,7 +605,7 @@ function LearningView({
                   className="inline-flex items-center gap-0.5 font-medium text-accent-text disabled:cursor-default disabled:opacity-60 touch:min-h-11"
                 >
                   {labels.learningGoToReview}
-                  <ArrowRight size={10} aria-hidden="true" />
+                  <ArrowRight size={12} aria-hidden="true" />
                 </button>
               </span>
             </div>
@@ -906,7 +906,7 @@ export default function ReadingStats({
     return (
       <div className="relative empty-state h-full bg-bg-surface px-6">
         <div className="max-w-md">
-          <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-accent-bg text-accent-text"><BookOpen size={27} aria-hidden="true" /></span>
+          <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-accent-bg text-accent-text"><BookOpen size={24} aria-hidden="true" /></span>
           <h1 className="mt-5 font-serif text-headline font-semibold text-text-primary">{labels.emptyTitle}</h1>
           <p className="mt-2 text-caption leading-6 text-text-muted">{labels.emptyDescription}</p>
           <p className="mt-5 border-t border-border pt-4 text-caption leading-5 text-text-muted">{labels.emptyRule}</p>
@@ -950,7 +950,7 @@ export default function ReadingStats({
 
       {loadError ? (
         <div role="status" className="flex items-center gap-2 rounded-lg bg-danger-bg px-3 py-2 text-caption text-danger-text">
-          <AlertCircle size={13} aria-hidden="true" />{labels.loadFailed}
+          <AlertCircle size={14} aria-hidden="true" />{labels.loadFailed}
           <button type="button" onClick={() => setReloadKey((value) => value + 1)} className="ml-auto underline">{labels.retry}</button>
         </div>
       ) : null}

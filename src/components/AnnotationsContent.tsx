@@ -353,7 +353,7 @@ export default function AnnotationsContent() {
               {/* Same reason as `QaContent`: the sentence beside it will eat the
                   whole row on a phone and wrap the count's unit onto its own line. */}
               <span className="whitespace-nowrap text-caption text-text-muted">{t("annotations.count", { count: total })}</span>
-              <button type="button" onClick={() => downloadCsv().catch(() => showFailure(t("annotations.exportFailed")))} title={t("annotations.export")} aria-label={t("annotations.export")} className="tap-44 flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input"><Download size={15} /></button>
+              <button type="button" onClick={() => downloadCsv().catch(() => showFailure(t("annotations.exportFailed")))} title={t("annotations.export")} aria-label={t("annotations.export")} className="tap-44 flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input"><Download size={16} /></button>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -377,7 +377,7 @@ export default function AnnotationsContent() {
             <>
               <Select variant="toolbar" className="w-[170px]" value={bookId} onChange={setBookId} options={bookOptions} />
               <div className="toolbar-group">
-                <button type="button" onClick={() => downloadCsv().catch(() => showFailure(t("annotations.exportFailed")))} title={t("annotations.export")} aria-label={t("annotations.export")} className="pressable flex items-center justify-center text-text-secondary hover:bg-bg-input"><Download size={15} /></button>
+                <button type="button" onClick={() => downloadCsv().catch(() => showFailure(t("annotations.exportFailed")))} title={t("annotations.export")} aria-label={t("annotations.export")} className="pressable flex items-center justify-center text-text-secondary hover:bg-bg-input"><Download size={16} /></button>
               </div>
             </>
           }
@@ -396,7 +396,7 @@ export default function AnnotationsContent() {
         ) : items.length === 0 ? (
           <div className="empty-state gap-3 px-6">
             <div className="flex size-14 items-center justify-center rounded-full bg-accent-bg text-accent-text">
-              {filtersActive ? <Search size={22} /> : <Bookmark size={22} />}
+              {filtersActive ? <Search size={24} /> : <Bookmark size={24} />}
             </div>
             <p className="text-callout font-medium text-text-secondary">
               {filtersActive ? t("annotations.noResult") : t("annotations.empty")}

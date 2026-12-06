@@ -1550,7 +1550,7 @@ mod tests {
     fn test_books_has_format_column() {
         let (_dir, db) = setup();
         let conn = db.conn.lock().unwrap();
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = crate::time::now_ms();
         // Insert without format — should default to 'epub'
         conn.execute(
             "INSERT INTO books (id, title, author, file_path, status, progress, created_at, updated_at)
@@ -1961,9 +1961,9 @@ mod tests {
         )
         .unwrap();
 
-        let before_migrate_ms = chrono::Utc::now().timestamp_millis();
+        let before_migrate_ms = crate::time::now_ms();
         Db::run_migrations_up_to(&conn, 9).unwrap();
-        let after_migrate_ms = chrono::Utc::now().timestamp_millis();
+        let after_migrate_ms = crate::time::now_ms();
 
         let (c, u): (i64, i64) = conn.query_row(
             "SELECT created_at, updated_at FROM collection_books WHERE collection_id = 'c1' AND book_id = 'b1'",
@@ -2116,7 +2116,7 @@ mod tests {
             .unwrap();
         Db::run_migrations_up_to(&conn, 10).unwrap();
 
-        let ts = chrono::Utc::now().timestamp_millis();
+        let ts = crate::time::now_ms();
 
         // Seed one row on every LWW-backed table (parents first).
         conn.execute(
@@ -2245,7 +2245,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let conn = Connection::open(dir.path().join(DB_FILE_NAME)).unwrap();
         Db::run_migrations_up_to(&conn, 19).unwrap();
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         conn.execute(
             "INSERT INTO books
              (id, title, author, file_path, format, source_format, render_format, source_file_path, status, progress, created_at, updated_at)
@@ -2610,7 +2610,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let conn = Connection::open(dir.path().join(DB_FILE_NAME)).unwrap();
         Db::run_migrations_up_to(&conn, 31).unwrap();
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         conn.execute(
             "INSERT INTO books
              (id, title, author, file_path, format, status, progress, created_at, updated_at)

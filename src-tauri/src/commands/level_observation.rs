@@ -927,7 +927,7 @@ pub fn get_level_observation(
 ) -> AppResult<Option<LevelObservation>> {
     let ai_available = crate::ai::router::has_configured_service(&db);
     let (observation, candidates) =
-        get_level_observation_inner(&db, chrono::Utc::now().timestamp_millis(), ai_available)?;
+        get_level_observation_inner(&db, crate::time::now_ms(), ai_available)?;
     level_word_class::spawn_classification(
         app,
         db.inner().clone(),
@@ -994,7 +994,7 @@ pub fn dismiss_level_observation_inner(db: &Db, outcome: &str, now: i64) -> AppR
 /// does that itself, before calling with `"applied"`.
 #[tauri::command]
 pub fn dismiss_level_observation(outcome: String, db: State<'_, Db>) -> AppResult<()> {
-    dismiss_level_observation_inner(&db, &outcome, chrono::Utc::now().timestamp_millis())
+    dismiss_level_observation_inner(&db, &outcome, crate::time::now_ms())
 }
 
 #[cfg(test)]

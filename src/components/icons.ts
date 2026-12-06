@@ -150,8 +150,24 @@ import {
   XIcon,
 } from "@phosphor-icons/react";
 
+/**
+ * The six icon sizes (docs/design/ui.md#icon-sizes, maple 2026-12-05, I1). An
+ * icon follows the text beside it:
+ *   12  beside a caption (`text-micro`, `text-caption`)
+ *   14  beside body text (`text-body`, `text-callout`)
+ *   16  in a button, a list row, a toolbar of small buttons
+ *   20  in the navigation rail; a page's error mark
+ *   24  the phone's tab bar; the picture on an empty list
+ *   32  the picture of a whole page's state (review finished, export done)
+ * `size` takes only these, so the type checker holds the ladder;
+ * `scripts/check-design.mjs` (rule `icon-size`) says the same in lint, and
+ * `scripts/codemods/icon-ladder.mjs` folds strays back onto it.
+ */
+export const ICON_SIZES = [12, 14, 16, 20, 24, 32] as const;
+export type IconSize = (typeof ICON_SIZES)[number];
+
 export interface IconProps extends Omit<SVGProps<SVGSVGElement>, "ref"> {
-  size?: number | string;
+  size?: IconSize;
   strokeWidth?: number | string;
 }
 

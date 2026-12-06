@@ -91,18 +91,17 @@ test("a job switch that fails to save re-reads the console instead of claiming i
     console: { error() {} },
   });
 
-  await setEnabled("reading_review", false);
+  await setEnabled(["reading_review"], false);
 
   // The stored value never changed, so the row has to be re-read from it —
   // otherwise the console shows a switch that did nothing.
   assert.deepEqual(events, ["busy:reading_review", "load", "busy:null"]);
 });
 
-test("turning everything off keeps going after one job fails, then re-reads", async () => {
+test("a group switch keeps going after one job fails, then re-reads", async () => {
   const calls: string[] = [];
   let loadCount = 0;
-  const turnEverythingOff = autoAnalysisHandler("turnEverythingOff", {
-    data: { jobs: [{ id: "a", enabled: true }, { id: "b", enabled: true }, { id: "c", enabled: false }] },
+  const setEnabled = autoAnalysisHandler("setEnabled", {
     setAutoAnalysisJobEnabled: async (jobId: string) => {
       calls.push(jobId);
       if (jobId === "a") throw new Error("database is locked");
@@ -112,8 +111,22 @@ test("turning everything off keeps going after one job fails, then re-reads", as
     console: { error() {} },
   });
 
-  await turnEverythingOff();
+  await setEnabled(["a", "b"], false);
 
   assert.deepEqual(calls, ["a", "b"], "a failing job must not cancel the ones after it");
+  assert.equal(loadCount, 1, "the rows shown afterwards must be the stored ones");
+});
+
+test("turning everything off re-reads the console even when the write fails", async () => {
+  let loadCount = 0;
+  const setAll = autoAnalysisHandler("setAll", {
+    setAllAutoAnalysisJobsEnabled: async () => { throw new Error("database is locked"); },
+    load: async () => { loadCount += 1; },
+    setBusy: () => {},
+    console: { error() {} },
+  });
+
+  await setAll(false);
+
   assert.equal(loadCount, 1, "the rows shown afterwards must be the stored ones");
 });

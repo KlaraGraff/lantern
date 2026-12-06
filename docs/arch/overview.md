@@ -501,7 +501,7 @@ Debug builds use `com.klaragraff.lantern-dev` as the runtime bundle identifier f
 | `lopdf` 0.42 | PDF metadata extraction (title, author, page count) |
 | `notify` 6 | Filesystem watcher (iCloud logs + MCP sentinel) |
 | `serde` / `serde_json` | Serialization for events, IPC, settings |
-| `chrono` | Timestamps (with serde support) |
+| `jiff` 1 | The clock, dates as text, the device's time zone (all behind `src/time.rs`) |
 | `uuid` / `ulid` | Book IDs (UUID v4), event IDs (ULID for time-ordering) |
 | `sha2` / `base64` | Content hashing, cover encoding |
 | `objc2` / `objc2-foundation` | macOS-only: NSFileCoordinator for iCloud APIs |

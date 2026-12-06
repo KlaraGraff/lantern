@@ -400,7 +400,7 @@ pub fn add_person_alias(
             canonical,
             alias,
             mentions,
-            chrono::Utc::now().timestamp_millis(),
+            crate::time::now_ms(),
             kind,
             source_query
         ],
@@ -1326,7 +1326,7 @@ fn commit_auto_aliases(
     rows: &[(String, String, i64)],
 ) -> AppResult<()> {
     clear_auto_aliases(conn, book_id)?;
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     for (canonical, alias, mentions) in rows {
         let id = uuid::Uuid::new_v4().to_string();
         // DO NOTHING, not DO UPDATE: the only way this can conflict, right

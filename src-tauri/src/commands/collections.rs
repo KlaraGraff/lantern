@@ -701,7 +701,7 @@ mod tests {
         insert_book(&db, "b1", "Book");
         insert_collection(&db, "c1", "Favorites");
         // Peer dev-Z (clock 60s ahead) added the book; this device applied it.
-        let peer_ts = chrono::Utc::now().timestamp_millis() + 60_000;
+        let peer_ts = crate::time::now_ms() + 60_000;
         {
             let mut conn = db.conn.lock().unwrap();
             let tx = conn.transaction().unwrap();
@@ -786,7 +786,7 @@ mod tests {
 
         // A peer's earlier add of the same membership arrives late. Every
         // other device applies it, so this one must too.
-        let peer_ts = chrono::Utc::now().timestamp_millis() - 5_000;
+        let peer_ts = crate::time::now_ms() - 5_000;
         {
             let mut conn = db.conn.lock().unwrap();
             let tx = conn.transaction().unwrap();

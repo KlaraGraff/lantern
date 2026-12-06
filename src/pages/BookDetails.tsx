@@ -263,7 +263,7 @@ export default function BookDetails() {
             {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-titlebar" />}
             <div className="toolbar-group relative">
               <Button variant="ghost" size="toolbar" className="text-text-secondary" onClick={() => navigate("/")}>
-                <ArrowLeft size={15} aria-hidden="true" />
+                <ArrowLeft size={16} aria-hidden="true" />
                 {t("bookDetails.backToLibrary")}
               </Button>
             </div>
@@ -297,7 +297,7 @@ export default function BookDetails() {
               onClick={() => { setMoreOpen(false); setEditing(true); }}
               className="flex h-12 w-full cursor-pointer items-center gap-3 rounded-[var(--radius-item)] px-3 text-left text-text-primary"
             >
-              <Pencil size={18} className="text-text-muted" aria-hidden="true" />
+              <Pencil size={20} className="text-text-muted" aria-hidden="true" />
               <span className="text-subhead">{t("bookMenu.editInfo")}</span>
             </button>
             <button
@@ -305,7 +305,7 @@ export default function BookDetails() {
               onClick={() => { setMoreOpen(false); setDeleting(true); }}
               className="flex h-12 w-full cursor-pointer items-center gap-3 rounded-[var(--radius-item)] px-3 text-left text-danger-text"
             >
-              <Trash2 size={18} aria-hidden="true" />
+              <Trash2 size={20} aria-hidden="true" />
               <span className="text-subhead">{t("bookMenu.deleteBook")}</span>
             </button>
           </div>
@@ -409,7 +409,7 @@ export default function BookDetails() {
               onClick={() => requestOpen(book)}
               className="pressable pointer-events-auto inline-flex h-[52px] min-w-0 max-w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-text-primary px-7 text-subhead font-semibold text-bg-page shadow-[var(--toolbar-shadow)]"
             >
-              <BookOpen size={18} aria-hidden="true" className="shrink-0" />
+              <BookOpen size={20} aria-hidden="true" className="shrink-0" />
               <span className="truncate">
                 {book.progress > 0
                   ? t("bookDetails.continueWithProgress", { percent: Math.round(book.progress) })

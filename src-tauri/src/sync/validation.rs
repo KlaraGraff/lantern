@@ -627,9 +627,7 @@ fn validate_book_summary_payload(payload: &BookSummaryPayload) -> AppResult<()> 
 }
 
 pub fn ensure_not_from_far_future(timestamp_ms: i64, code: &str) -> AppResult<()> {
-    let latest = chrono::Utc::now()
-        .timestamp_millis()
-        .saturating_add(MAX_FUTURE_CLOCK_SKEW_MS);
+    let latest = crate::time::now_ms().saturating_add(MAX_FUTURE_CLOCK_SKEW_MS);
     if timestamp_ms > latest {
         return Err(AppError::Other(code.to_string()));
     }
@@ -1041,7 +1039,7 @@ mod tests {
     fn validates_snapshot_tombstone_timestamp_bounds() {
         assert!(ensure_valid_sync_timestamp(0, "test").is_ok());
         assert!(ensure_valid_sync_timestamp(-1, "test").is_err());
-        let future = chrono::Utc::now().timestamp_millis() + MAX_FUTURE_CLOCK_SKEW_MS + 1;
+        let future = crate::time::now_ms() + MAX_FUTURE_CLOCK_SKEW_MS + 1;
         assert!(ensure_valid_sync_timestamp(future, "test").is_err());
     }
 

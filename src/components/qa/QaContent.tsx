@@ -202,7 +202,7 @@ export default function QaContent() {
         ) : isEmpty ? (
           <div className="empty-state gap-3 px-6">
             <div className="flex size-14 items-center justify-center rounded-full bg-accent-bg text-accent-text">
-              {filtersActive ? <Search size={22} /> : <MessageSquare size={22} />}
+              {filtersActive ? <Search size={24} /> : <MessageSquare size={24} />}
             </div>
             <p className="text-callout font-medium text-text-secondary">
               {filtersActive ? t("qa.noResult") : t("qa.empty")}

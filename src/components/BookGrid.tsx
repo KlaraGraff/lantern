@@ -211,7 +211,7 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
               )}
               {isPendingPreparation(book) && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/45 px-3 text-center">
-                  {book.preparation_state === "failed" ? <AlertCircle size={26} className="text-white" /> : <Spinner size="lg" className="text-white" />}
+                  {book.preparation_state === "failed" ? <AlertCircle size={24} className="text-white" /> : <Spinner size="lg" className="text-white" />}
                   <span className="text-caption font-medium text-white leading-4">
                     {book.preparation_state === "failed" ? t("book.preparationFailed") : t("book.preparing")}
                   </span>

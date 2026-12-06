@@ -587,7 +587,7 @@ mod tests {
 
     fn insert_chat(db: &Db, id: &str, book_id: &str, title: &str) {
         let conn = db.conn.lock().unwrap();
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         conn.execute(
             "INSERT INTO chats (id, book_id, title, pinned, created_at, updated_at)
              VALUES (?1, ?2, ?3, 0, ?4, ?4)",
@@ -599,7 +599,7 @@ mod tests {
     fn insert_msg(db: &Db, chat_id: &str, role: &str, content: &str) {
         let conn = db.conn.lock().unwrap();
         let id = Uuid::new_v4().to_string();
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         conn.execute(
             "INSERT INTO chat_messages (id, chat_id, role, content, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
@@ -627,7 +627,7 @@ mod tests {
         let (_dir, db) = setup();
         let conn = db.conn.lock().unwrap();
         let id = Uuid::new_v4().to_string();
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         conn.execute(
             "INSERT INTO chats (id, book_id, title, pinned, created_at, updated_at)
              VALUES (?1, 'book1', 'New chat', 0, ?2, ?2)",
@@ -654,7 +654,7 @@ mod tests {
         let (_dir, db) = setup();
         let conn = db.conn.lock().unwrap();
         let id = Uuid::new_v4().to_string();
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         conn.execute(
             "INSERT INTO chats (id, book_id, title, model, pinned, created_at, updated_at)
              VALUES (?1, 'book1', 'My Discussion', 'gpt-4o', 0, ?2, ?2)",
@@ -922,7 +922,7 @@ mod tests {
         insert_chat(&db, "c1", "book1", "New chat");
 
         let conn = db.conn.lock().unwrap();
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         conn.execute(
             "UPDATE chats SET title = ?1, updated_at = ?2 WHERE id = ?3",
             params!["Renamed", now, "c1"],
@@ -960,7 +960,7 @@ mod tests {
         // Insert message and update chat's updated_at
         {
             let conn = db.conn.lock().unwrap();
-            let now = chrono::Utc::now().timestamp_millis();
+            let now = crate::time::now_ms();
             conn.execute(
                 "INSERT INTO chat_messages (id, chat_id, role, content, created_at, updated_at)
                  VALUES ('m1', 'c1', 'user', 'Hello', ?1, ?1)",
@@ -1114,7 +1114,7 @@ mod tests {
     fn test_metadata_json_roundtrip() {
         let (_dir, db) = setup();
         let conn = db.conn.lock().unwrap();
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         let meta = r#"{"temperature":0.7,"tokens":150}"#;
 
         conn.execute(

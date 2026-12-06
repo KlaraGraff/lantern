@@ -94,7 +94,10 @@ export function modelDisplayName(modelId: string): string {
 
 /** Tokens one unit of work takes, for the rough sums. */
 export interface TokenUse {
+  /** Every input token, cached or not. */
   input: number;
+  /** The part of `input` a provider's prompt cache serves, at its cached price. */
+  cachedInput?: number;
   output: number;
 }
 
@@ -106,16 +109,21 @@ export const DISCUSSION_TURN: TokenUse = { input: 6000, output: 600 };
 /** One lookup card or explanation. */
 export const LOOKUP: TokenUse = { input: 1500, output: 400 };
 /**
- * Every automatic job over one novel, all switched on. A first figure from the
- * second-batch alignment (Luna about 1–1.5 元, DeepSeek at peak about 3–3.5 元
- * a book); H3 replaces it with a count taken against the fake AI server on
- * *Pride and Prejudice*.
+ * Every automatic job over one novel, all switched on: the sum of
+ * `BOOK_JOB_USE` in `auto-analysis-cost.ts`, measured on *Pride and Prejudice*
+ * against the fake AI server (12-06, H3; Luna about 2.2 元 a book). A test
+ * keeps the two equal.
  */
-export const BOOK_BACKGROUND: TokenUse = { input: 720_000, output: 190_000 };
+export const BOOK_BACKGROUND: TokenUse = { input: 2_916_742, cachedInput: 1_916_032, output: 374_460 };
 
-/** US dollars for `use` on `model`, at the peak price and with no cache hits. */
+/** US dollars for `use` on `model`, at the peak price; cached input at the cached price. */
 export function costUsd(model: KnownModel, use: TokenUse): number {
-  return (use.input * model.price.input + use.output * model.price.output) / 1_000_000;
+  const cached = Math.min(use.cachedInput ?? 0, use.input);
+  return (
+    (use.input - cached) * model.price.input
+    + cached * model.price.cachedInput
+    + use.output * model.price.output
+  ) / 1_000_000;
 }
 
 /** Yuan for `times` × `use`, or `null` when the model is not one Lantern knows. */
@@ -135,4 +143,32 @@ export function formatYuan(yuan: number): string {
   if (yuan >= 1) return String(Math.round(yuan * 10) / 10);
   const digits = Math.max(1, -Math.floor(Math.log10(yuan)));
   return yuan.toFixed(digits).replace(/0+$/, "");
+}
+
+/**
+ * Models worth offering for a service when it will not list its own (12-06,
+ * second batch H2): DeepSeek's two, and for a relay the three OpenAI models a
+ * relay almost always carries. Cheapest first.
+ */
+export function commonModelsFor(provider: string): string[] {
+  if (provider === "deepseek") return ["deepseek-flash", "deepseek-v4-pro"];
+  if (provider === "custom" || provider === "openai") return ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"];
+  return [];
+}
+
+/**
+ * The cheapest of `modelIds` for `use`, by list price. A model Lantern cannot
+ * price never wins over one it can; among only unknown models, the first.
+ */
+export function cheapestModel(modelIds: readonly string[], use: TokenUse): string | undefined {
+  let best: string | undefined;
+  let bestYuan = Infinity;
+  for (const id of modelIds) {
+    const yuan = estimateYuan(id, use, 1) ?? Infinity;
+    if (best === undefined || yuan < bestYuan) {
+      best = id;
+      bestYuan = yuan;
+    }
+  }
+  return best;
 }

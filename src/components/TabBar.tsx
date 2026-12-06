@@ -81,7 +81,7 @@ export default function TabBar({ activeFilter, onFilterChange, dueForReviewCount
                 current ? "text-accent-text" : "text-text-primary"
               }`}
             >
-              <Icon size={22} strokeWidth={current ? 2.1 : 1.8} aria-hidden="true" />
+              <Icon size={24} strokeWidth={current ? 2.1 : 1.8} aria-hidden="true" />
               <FitLabel maxPx={11} className="px-0.5">{label}</FitLabel>
               {badge !== null && (
                 <span aria-hidden="true" className="absolute right-[calc(50%-15px)] top-[7px] size-2 rounded-full bg-accent" />
@@ -98,7 +98,7 @@ export default function TabBar({ activeFilter, onFilterChange, dueForReviewCount
         className="glass-bar pointer-events-auto flex shrink-0 cursor-pointer items-center justify-center rounded-full text-text-primary"
         style={{ width: BAR_HEIGHT_PX, height: BAR_HEIGHT_PX }}
       >
-        <Search size={22} strokeWidth={1.9} aria-hidden="true" />
+        <Search size={24} strokeWidth={1.9} aria-hidden="true" />
       </button>
     </div>
     </>

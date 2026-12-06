@@ -79,7 +79,7 @@ export function SortableBookItem({ id, enabled, list, children }: {
             listeners?.onPointerDown?.(event);
           }}
         >
-          <GripVertical size={17} />
+          <GripVertical size={16} />
         </button>
       )}
     </div>

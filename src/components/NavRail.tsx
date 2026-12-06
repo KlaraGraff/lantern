@@ -52,6 +52,7 @@ export default function NavRail({ activeFilter, onFilterChange, dueForReviewCoun
           at the window's own top edge everywhere else. */}
       <div className={`${platform.hasTitleBarInset ? "pt-[calc(var(--spacing-titlebar)-var(--spacing-rail-inset)+4px)]" : "pt-3.5"} mb-3`}>
         <div className="size-7 overflow-hidden rounded-lg border border-border">
+          {/* design-exempt: the app's logo, not an icon */}
           <LanternLogo size={28} className="block object-cover" />
         </div>
       </div>
@@ -82,7 +83,7 @@ export default function NavRail({ activeFilter, onFilterChange, dueForReviewCoun
                 : "text-text-secondary hover:bg-bg-surface/70 hover:text-text-primary"
             }`}
           >
-            <Icon size={18} strokeWidth={2} aria-hidden="true" />
+            <Icon size={20} strokeWidth={2} aria-hidden="true" />
             <FitLabel maxPx={11} className="px-0.5">{label}</FitLabel>
             {badge !== null && (
               <span aria-hidden="true" className="absolute right-[13px] top-[7px] size-1.5 rounded-full bg-accent" />
@@ -100,7 +101,7 @@ export default function NavRail({ activeFilter, onFilterChange, dueForReviewCoun
         title={t("nav.search")}
         className="flex h-11 w-[60px] cursor-pointer flex-col items-center justify-center gap-[3px] rounded-[9px] text-micro text-text-secondary transition-colors duration-[var(--motion-instant)] hover:bg-bg-surface/70 hover:text-text-primary"
       >
-        <Search size={18} aria-hidden="true" />
+        <Search size={20} aria-hidden="true" />
         <span>{platform.id === "macos" ? "⌘K" : "Ctrl K"}</span>
       </button>
       <button

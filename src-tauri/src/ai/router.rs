@@ -12,7 +12,6 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
-use chrono::Utc;
 use futures::StreamExt;
 use rusqlite::{params, OptionalExtension};
 use tauri::{AppHandle, Emitter, Runtime};
@@ -22,6 +21,7 @@ use crate::commands::ai::ChatMessage;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::secrets::Secrets;
+use crate::time::now_ms;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct AiProfileView {
@@ -396,7 +396,7 @@ impl RouteFailures {
     }
 
     fn record_error(&mut self, profile: &AiProfileView, error: &AppError, kind: AiErrorKind) {
-        let retry_at = profile_health_state(Some(kind), retry_after_ms(error), now())
+        let retry_at = profile_health_state(Some(kind), retry_after_ms(error), now_ms())
             .and_then(|(_, until)| until);
         let status = status_code(&error.to_string().to_ascii_lowercase());
         self.record(profile, kind.as_str(), status, retry_at);
@@ -759,10 +759,6 @@ fn sanitized_error_detail(error: &AppError, secret: Option<&str>) -> String {
     detail.chars().take(300).collect()
 }
 
-fn now() -> i64 {
-    Utc::now().timestamp_millis()
-}
-
 fn cancellation_registry() -> &'static Mutex<HashMap<String, watch::Sender<bool>>> {
     static REGISTRY: OnceLock<Mutex<HashMap<String, watch::Sender<bool>>>> = OnceLock::new();
     REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
@@ -787,7 +783,7 @@ const PENDING_CANCEL_TTL_MS: i64 = 5 * 60 * 1000;
 
 fn record_pending_cancellation(request_id: &str) {
     if let Ok(mut pending) = pending_cancellations().lock() {
-        let now = now();
+        let now = now_ms();
         pending.retain(|_, recorded| now - *recorded < PENDING_CANCEL_TTL_MS);
         pending.insert(request_id.to_string(), now);
     }
@@ -795,7 +791,7 @@ fn record_pending_cancellation(request_id: &str) {
 
 fn has_pending_cancellation(request_id: &str) -> bool {
     if let Ok(mut pending) = pending_cancellations().lock() {
-        let now = now();
+        let now = now_ms();
         pending.retain(|_, recorded| now - *recorded < PENDING_CANCEL_TTL_MS);
         return pending.contains_key(request_id);
     }
@@ -804,7 +800,7 @@ fn has_pending_cancellation(request_id: &str) -> bool {
 
 fn take_pending_cancellation(request_id: &str) -> bool {
     if let Ok(mut pending) = pending_cancellations().lock() {
-        let now = now();
+        let now = now_ms();
         pending.retain(|_, recorded| now - *recorded < PENDING_CANCEL_TTL_MS);
         return pending.remove(request_id).is_some();
     }
@@ -938,7 +934,7 @@ pub fn ensure_default_ai_profile(db: &Db) -> AppResult<()> {
         return Ok(());
     }
 
-    let created_at = now();
+    let created_at = now_ms();
     let result = (|| -> AppResult<()> {
         let tx = conn.transaction()?;
         tx.execute(
@@ -1040,7 +1036,7 @@ pub fn retry_mode(retry: Option<bool>) -> AiRetryMode {
 /// the end of time, so every deadline has already passed.
 fn cooldown_cutoff(retry: AiRetryMode) -> i64 {
     match retry {
-        AiRetryMode::Automatic => now(),
+        AiRetryMode::Automatic => now_ms(),
         AiRetryMode::Manual => i64::MAX,
     }
 }
@@ -1307,7 +1303,7 @@ fn store_effort_hints(db: &Db, base_url: &str, model: &str, options: &[String]) 
     };
     let _ = conn.execute(
         "INSERT INTO ai_reasoning_effort_hints (base_url, model, options, updated_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(base_url, model) DO UPDATE SET options = ?3, updated_at = ?4",
-        params![base_url, model, payload, now()],
+        params![base_url, model, payload, now_ms()],
     );
 }
 
@@ -1429,7 +1425,7 @@ fn handle_effort_rejection<R: Runtime>(
         if let Ok(conn) = db.conn.lock() {
             let _ = conn.execute(
                 "UPDATE ai_profiles SET reasoning_effort = NULL, updated_at = ?1 WHERE id = ?2",
-                params![now(), profile.view.id],
+                params![now_ms(), profile.view.id],
             );
         }
     }
@@ -1487,7 +1483,7 @@ fn fallback_is_news(from_id: &str, to_id: &str, recovers_at: Option<i64>) -> boo
     };
     let key = (from_id.to_string(), to_id.to_string());
     match announced.get(&key) {
-        Some(&Some(deadline)) if deadline > now() => false,
+        Some(&Some(deadline)) if deadline > now_ms() => false,
         Some(&None) if recovers_at.is_none() => false,
         _ => {
             announced.insert(key, recovers_at);
@@ -1517,7 +1513,7 @@ fn emit_route_fallback<R: Runtime>(
     let recovers_at = profile_by_id(db, &expected.id)
         .ok()
         .and_then(|profile| profile.view.cooldown_until)
-        .filter(|deadline| *deadline > now());
+        .filter(|deadline| *deadline > now_ms());
     if !fallback_is_news(&expected.id, &used.id, recovers_at) {
         return;
     }
@@ -1710,7 +1706,7 @@ fn no_usable_key_error(credentials: &[AiCredential]) -> AppError {
             && item
                 .view
                 .cooldown_until
-                .is_some_and(|deadline| deadline > now())
+                .is_some_and(|deadline| deadline > now_ms())
     }) {
         "AI_KEYS_COOLING_DOWN"
     } else {
@@ -1823,7 +1819,7 @@ fn update_credential_health(
     error: Option<AiErrorKind>,
     retry_after: Option<i64>,
 ) {
-    let timestamp = now();
+    let timestamp = now_ms();
     let Some((state, cooldown)) = credential_health_state(error, retry_after, timestamp) else {
         return;
     };
@@ -1843,7 +1839,7 @@ fn update_profile_health(
     retry_after: Option<i64>,
     latency_ms: Option<u64>,
 ) {
-    let timestamp = now();
+    let timestamp = now_ms();
     let Some((state, cooldown)) = profile_health_state(error, retry_after, timestamp) else {
         return;
     };
@@ -3021,7 +3017,7 @@ async fn stream_with_profile_inner<R: Runtime>(
     let mut last_error = None;
     let profile_started = Instant::now();
     let mut profile_failure = None;
-    for credential in credentials_for(db, profile_id, now())? {
+    for credential in credentials_for(db, profile_id, now_ms())? {
         let Some(key) = secrets
             .get(&credential.secret_ref)?
             .filter(|value| !value.trim().is_empty())
@@ -3520,7 +3516,7 @@ pub(crate) fn embedding_source(
     {
         return Ok(None);
     }
-    let Some(credential) = credentials_for(db, &profile.view.id, now())?
+    let Some(credential) = credentials_for(db, &profile.view.id, now_ms())?
         .into_iter()
         .next()
     else {
@@ -3652,7 +3648,7 @@ pub fn create_profile_with_api_mode(
         )?;
     let reasoning_effort = normalize_reasoning_effort(reasoning_effort)?;
     let id = uuid::Uuid::new_v4().to_string();
-    let timestamp = now();
+    let timestamp = now_ms();
     let mut conn = db
         .conn
         .lock()
@@ -3740,7 +3736,7 @@ pub fn save_profile_with_api_mode(
         || existing.temperature != temperature
         || existing.reasoning_effort != reasoning_effort
         || existing.keep_alive != keep_alive;
-    let timestamp = now();
+    let timestamp = now_ms();
     let mut conn = db.conn.lock().map_err(|e| AppError::Other(e.to_string()))?;
     let tx = conn.transaction()?;
     let changed = tx.execute(
@@ -3768,7 +3764,7 @@ pub fn set_profile_enabled(db: &Db, id: &str, enabled: bool) -> AppResult<()> {
         .map_err(|error| AppError::Other(error.to_string()))?
         .execute(
             "UPDATE ai_profiles SET enabled = ?1, updated_at = ?2 WHERE id = ?3",
-            params![enabled as i64, now(), id],
+            params![enabled as i64, now_ms(), id],
         )?;
     if changed != 1 {
         return Err(AppError::Other("AI_PROFILE_NOT_FOUND".to_string()));
@@ -3787,7 +3783,7 @@ pub fn reorder_profiles(db: &Db, ids: &[String]) -> AppResult<()> {
         return Err(AppError::Other("AI_PROFILE_ORDER_INCOMPLETE".to_string()));
     }
 
-    let timestamp = now();
+    let timestamp = now_ms();
     let mut conn = db
         .conn
         .lock()
@@ -4139,7 +4135,7 @@ pub fn set_service_key(
         return Err(restore(error));
     }
     let written = (|| -> AppResult<()> {
-        let timestamp = now();
+        let timestamp = now_ms();
         let mut conn = db
             .conn
             .lock()
@@ -4176,7 +4172,7 @@ pub fn rename_service(db: &Db, profile_ids: &[String], label: &str) -> AppResult
         return Err(AppError::Other("AI_PROFILE_LABEL_INVALID".to_string()));
     }
     let profile_ids = distinct_ids(profile_ids)?;
-    let timestamp = now();
+    let timestamp = now_ms();
     let mut conn = db
         .conn
         .lock()
@@ -4223,7 +4219,7 @@ pub fn add_credential(
     }
     let id = uuid::Uuid::new_v4().to_string();
     let secret_ref = format!("ai_api_key/{id}");
-    let timestamp = now();
+    let timestamp = now_ms();
     secrets.set(&secret_ref, value)?;
     let insert_result = (|| -> AppResult<i64> {
         let mut conn = db
@@ -4286,7 +4282,7 @@ pub fn replace_credential(db: &Db, secrets: &Secrets, id: &str, value: &str) -> 
     let previous = secrets.snapshot_state(&secret_ref)?;
     secrets.set(&secret_ref, value)?;
     let conn = db.conn.lock().map_err(|e| AppError::Other(e.to_string()))?;
-    if let Err(error) = conn.execute("UPDATE ai_credentials SET masked_suffix = ?1, state = 'active', cooldown_until = NULL, last_error_kind = NULL, updated_at = ?2 WHERE id = ?3", params![suffix(value), now(), id]) {
+    if let Err(error) = conn.execute("UPDATE ai_credentials SET masked_suffix = ?1, state = 'active', cooldown_until = NULL, last_error_kind = NULL, updated_at = ?2 WHERE id = ?3", params![suffix(value), now_ms(), id]) {
         if let Err(restore_error) = secrets.restore_state(&previous) {
             return Err(compensation_failure(
                 "AI_CREDENTIAL_REPLACE_ROLLBACK_FAILED",
@@ -4306,7 +4302,7 @@ pub fn set_credential_enabled(db: &Db, id: &str, enabled: bool) -> AppResult<()>
         .map_err(|e| AppError::Other(e.to_string()))?
         .execute(
             "UPDATE ai_credentials SET enabled = ?1, updated_at = ?2 WHERE id = ?3",
-            params![enabled as i64, now(), id],
+            params![enabled as i64, now_ms(), id],
         )?;
     if changed != 1 {
         return Err(AppError::Other("AI_CREDENTIAL_NOT_FOUND".to_string()));
@@ -4334,7 +4330,7 @@ pub fn reorder_credentials(db: &Db, ids: &[String]) -> AppResult<()> {
         ));
     }
 
-    let timestamp = now();
+    let timestamp = now_ms();
     let mut conn = db.conn.lock().map_err(|e| AppError::Other(e.to_string()))?;
     let tx = conn.transaction()?;
     for (priority, id) in ids.iter().enumerate() {
@@ -4464,7 +4460,7 @@ fn connection_test_result(
         credential_id,
         first_response_ms,
         total_ms,
-        tested_at: now(),
+        tested_at: now_ms(),
         attempt_count,
         error_kind: error_kind.map(str::to_string),
         attempts,
@@ -4882,7 +4878,7 @@ pub fn has_configured_service(db: &Db) -> bool {
 /// Validate that a routed stream has a locally readable credential before the
 /// command detaches into a background task.
 pub fn ensure_stream_credentials_accessible(db: &Db, secrets: &Secrets) -> AppResult<()> {
-    let timestamp = now();
+    let timestamp = now_ms();
     // Profiles whose key rows exist but whose secrets cannot be read. Only that
     // shape is a preflight failure: with no key row at all — or every row
     // switched off or rejected — the route reaches a refusal of its own that
@@ -7928,7 +7924,7 @@ mod tests {
     /// unique to this test because the table outlives it.
     #[test]
     fn a_switch_is_news_only_when_its_reason_changed() {
-        let deadline = now() + 60_000;
+        let deadline = now_ms() + 60_000;
         // Two requests that failed together get one notice between them.
         assert!(fallback_is_news("news-cooling", "to", Some(deadline)));
         assert!(!fallback_is_news("news-cooling", "to", Some(deadline)));
@@ -7940,7 +7936,7 @@ mod tests {
         ));
         // Once the deadline the reader was given has passed, a failure is a new
         // outage rather than the tail of the old one.
-        assert!(fallback_is_news("news-expired", "to", Some(now() - 1)));
+        assert!(fallback_is_news("news-expired", "to", Some(now_ms() - 1)));
         assert!(fallback_is_news("news-expired", "to", Some(deadline)));
         // A model that fails without earning a cooldown loses every request
         // from now on; saying so once is enough.

@@ -147,7 +147,7 @@ The router's pages, generated from `src/App.tsx`:
 | `mcp/` | The MCP server (`lantern mcp`) and its tools |
 | `platform/` | Everything that differs by OS, behind ordinary functions (the only place a platform `cfg` may go) |
 | `sync/` | The event-log sync engine |
-| `time/` | Tests for `time.rs`, checked against chrono's own output while chrono is in the tree |
+| `time/` | Tests for `time.rs`: chrono's answers written down before it left, and the device's zone against the C library |
 | `word_frequency/` | The English word-frequency bands |
 | `background_jobs.rs` | One queue for heavy per-book work behind the reader |
 | `backup.rs` | Keeping regenerable files out of the phone's backup |
@@ -211,6 +211,7 @@ The router's pages, generated from `src/App.tsx`:
 | `update/` | Self-update: desktop updater and Android APK |
 | `background_task.rs` | Extra time to finish sync after the app leaves the screen |
 | `book_intake.rs` | Books handed over by the OS as something other than a path |
+| `calibre.rs` | Where Calibre's `ebook-convert` may be installed on each OS |
 | `icloud.rs` | iCloud Drive presence checks |
 | `icloud_query.rs` | `NSMetadataQuery` as a second wake-up for the sync watcher |
 | `keychain.rs` | iCloud Keychain as the AI-service record store |
@@ -218,6 +219,7 @@ The router's pages, generated from `src/App.tsx`:
 | `network.rs` | Metered-connection detection |
 | `open_files.rs` | Books opened from the file manager on Windows and Linux: launch arguments, and a second launch handing them to the running app |
 | `paths.rs` | Where this build keeps its files on each OS |
+| `process.rs` | Starting background helper programs (no console window on Windows) |
 | `timezone.rs` | The device's time zone (CoreFoundation on Apple, the APEX copy of the zone rules on Android) |
 | `traffic_lights.rs` | Placing the macOS window buttons |
 <!-- /map -->
@@ -231,6 +233,7 @@ The router's pages, generated from `src/App.tsx`:
 | `mac-runner/` | Setup and guards for the self-hosted Mac runner (`docs/guide/mac-runner.md`) |
 | `ocr-runtime/` | Building the OCR runtime package |
 | `perf/` | Performance probes and their budgets (`perf/README.md`) |
+| `codemods/` | One-off rewrites kept for the next drift (`icon-ladder.mjs`: icon sizes onto the six steps) |
 <!-- /map -->
 
 Loose files in `scripts/`: `check-*.mjs` are the checks (listed in [../guide/checks.md](../guide/checks.md)); `e2e-*` drive end-to-end runs; `bump-version.mjs`, `release-*.mjs`, `update-notes.mjs` and `testflight-distribute.mjs` are the release; `build-*.mjs` build assets; `smoke-ci.mjs` and `shoot-readme.mjs` drive the harness.
@@ -287,6 +290,8 @@ Generated from `.github/workflows/`. Which ones gate a merge and which run in ba
 | Android smoke | `android-smoke.yml` | PR (some paths), push to main (some paths), schedule, manual |
 | Android cloud-drive sync | `android-sync.yml` | PR (some paths), push to main (some paths), schedule, manual |
 | Batch verify | `batch-verify.yml` | push to main, schedule, manual |
+| Cache report | `cache-report.yml` | PR (some paths), schedule, manual |
+| Calibre on Windows | `calibre-windows.yml` | PR (some paths), called by others, manual |
 | CI | `ci.yaml` | PR, push to main, manual |
 | Cover decoding | `cover-decode.yml` | PR (some paths), called by others, manual |
 | Dependency audit | `dependency-audit.yml` | PR (some paths), push to main (some paths), schedule, manual |

@@ -115,7 +115,7 @@ export default function MasteryPanel({ word, onSetMastery, sharedBookCount, shar
         </span>
         {word.mastery_source === "auto" && (
           <span className="inline-flex items-center gap-1 rounded-full bg-bg-input px-2 py-0.5 text-caption text-text-muted">
-            <AiMark size={11} className="shrink-0" />
+            <AiMark size={12} className="shrink-0" />
             {t("vocab.mastery.autoBadge")}
           </span>
         )}
@@ -156,7 +156,7 @@ export default function MasteryPanel({ word, onSetMastery, sharedBookCount, shar
         </div>
         {sharedBookCount !== undefined && sharedBookCount > 1 && (
           <span className="ml-auto flex items-center gap-1.5 text-caption text-text-muted">
-            <RotateCcw size={10} className="shrink-0" />
+            <RotateCcw size={12} className="shrink-0" />
             {t(sharedSourcesMixed ? "vocab.merged.masterySharedHintMixed" : "vocab.merged.masterySharedHint", { count: sharedBookCount })}
           </span>
         )}
@@ -185,7 +185,7 @@ export default function MasteryPanel({ word, onSetMastery, sharedBookCount, shar
             onClick={() => onSetMastery("learning")}
             className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-danger-border bg-danger-bg px-3 text-body font-medium text-danger-text cursor-pointer"
           >
-            <RotateCcw size={13} className="shrink-0" />
+            <RotateCcw size={14} className="shrink-0" />
             {t("vocab.mastery.iDontKnowThis")}
           </button>
         )}

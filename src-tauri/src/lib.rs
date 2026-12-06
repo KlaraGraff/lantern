@@ -635,7 +635,7 @@ pub fn run() {
                 std::thread::Builder::new()
                     .name("local-calibration".into())
                     .spawn(move || {
-                        let now = chrono::Utc::now().timestamp_millis();
+                        let now = crate::time::now_ms();
                         if let Err(error) =
                             calibration::maybe_recompute_daily(&calibration_db, now)
                         {
@@ -764,6 +764,9 @@ pub fn run() {
                 let db = app.state::<Db>().inner().clone();
                 commands::book_difficulty_backfill::spawn_on_start(db);
             }
+            // Fill in the file hash of books imported before it was kept
+            // (migration 018), so the same file opened again finds them.
+            commands::books::spawn_source_hash_backfill(app.state::<Db>().inner().clone());
             credential_sync::spawn(app.handle().clone());
 
             // Boot the sync engine on a background thread. Everything
@@ -878,6 +881,7 @@ pub fn run() {
             commands::books::retry_text_book_preparation,
             commands::books::get_converted_book_path,
             commands::books::retry_book_conversion,
+            commands::books::book_conversion_available,
             // Local vocabulary-difficulty preview (pure table lookup, never
             // synced — see migration 041)
             commands::book_difficulty::get_book_difficulty,
@@ -1136,6 +1140,7 @@ pub fn run() {
             // The one gate every system-initiated AI call passes through
             commands::auto_analysis::auto_analysis_console,
             commands::auto_analysis::set_auto_analysis_enabled,
+            commands::auto_analysis::set_all_auto_analysis_enabled,
             commands::auto_analysis::note_manual_analysis_run,
             commands::auto_analysis::dismiss_auto_analysis_recommendation,
             // The declared level, held against the reader's own record.

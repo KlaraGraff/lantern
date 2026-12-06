@@ -1,4 +1,3 @@
-use chrono::Utc;
 use fsrs::{MemoryState, DEFAULT_PARAMETERS, FSRS};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -1852,7 +1851,7 @@ pub(crate) fn update_vocab_mastery_inner(
 // list. See the equivalent guard in `commands/review_piles.rs`.
 pub(crate) fn query_vocab_due(db: &Db) -> AppResult<Vec<VocabWord>> {
     let conn = db.reader();
-    let now_ms = chrono::Utc::now().timestamp_millis();
+    let now_ms = crate::time::now_ms();
     let mut stmt = conn.prepare(&format!(
         "SELECT {} FROM vocab_words WHERE next_review_at IS NOT NULL AND next_review_at <= ?1 AND list_status = 'confirmed' ORDER BY next_review_at ASC",
         SELECT_COLS
@@ -1875,7 +1874,7 @@ pub fn list_vocab_due_for_review(db: State<'_, Db>) -> AppResult<Vec<VocabWord>>
 // counts toward "how many words have I saved".
 pub(crate) fn query_vocab_stats(db: &Db) -> AppResult<VocabStats> {
     let conn = db.reader();
-    let now_ms = chrono::Utc::now().timestamp_millis();
+    let now_ms = crate::time::now_ms();
     let total: i64 = conn.query_row_cached(
         "SELECT COUNT(*) FROM vocab_words WHERE list_status = 'confirmed'",
         [],
@@ -1957,7 +1956,7 @@ pub(crate) fn export_vocab_backup_inner(db: &Db) -> AppResult<VocabBackup> {
     Ok(VocabBackup {
         schema: VOCAB_BACKUP_SCHEMA.to_string(),
         version: VOCAB_BACKUP_VERSION,
-        exported_at: Utc::now().timestamp_millis(),
+        exported_at: crate::time::now_ms(),
         words,
     })
 }
@@ -2422,12 +2421,12 @@ mod tests {
     use std::sync::Arc;
     use tempfile::TempDir;
 
-    /// The days FSRS is given, against the chrono code they came from (J5c):
-    /// reviews a moment, a day and years apart, in the future, never, and at
-    /// exact day boundaries.
+    /// The days FSRS is given, pinned to the answers of the chrono code they
+    /// came from (J5c checked them case by case): reviews a moment, a day and
+    /// years apart, in the future, never, and at exact day boundaries.
     #[test]
     fn days_since_review_matches_the_chrono_code_it_replaced() {
-        use crate::time::tests::{chrono_reference, Cases};
+        use crate::time::tests::{Cases, Digest};
         let mut cases = Cases::new(86_400);
         let mut pairs: Vec<(Option<i64>, i64)> = Vec::new();
         for _ in 0..20_000 {
@@ -2439,17 +2438,34 @@ mod tests {
             pairs.push((Some(cases.instant_ms()), now));
             pairs.push((None, now));
         }
-        pairs.extend([(Some(0), 0), (Some(-1), 0), (Some(1_000), 1_000), (Some(i64::MIN), 1_000), (Some(i64::MAX), 1_000)]);
+        let mut digest = Digest::new();
         for (last, now) in pairs {
-            let new = days_since_review(last, now).map_err(|error| error.to_string());
-            let old = chrono_reference::days_since_review(last, now).map_err(str::to_string);
-            assert_eq!(new, old, "{last:?} -> {now}");
+            match days_since_review(last, now) {
+                Ok(days) => digest.add(days),
+                Err(error) => digest.add(error),
+            }
+        }
+        assert_eq!(digest.finish(), DAYS_SINCE_REVIEW);
+        let day = 86_400_000;
+        for (last, now, expected) in [
+            (Some(0), 0, 0),
+            (Some(-1), 0, 0),
+            (Some(1_000), 1_000, 0),
+            (Some(0), day - 1, 0),
+            (Some(0), day, 1),
+            (Some(-1), day - 1, 1),
+            (Some(day), 0, 0),
+            (Some(i64::MIN), 1_000, 0),
+            (Some(i64::MAX), 1_000, 0),
+            (None, 1_000, 0),
+        ] {
+            assert_eq!(days_since_review(last, now).ok(), Some(expected), "{last:?} -> {now}");
         }
         for now in [i64::MIN, i64::MAX] {
             assert!(days_since_review(None, now).is_err());
-            assert!(chrono_reference::days_since_review(None, now).is_err());
         }
     }
+    const DAYS_SINCE_REVIEW: u64 = 0x97e0_0271_5f63_0990;
 
     fn setup_import_db() -> (TempDir, Db, SyncWriter) {
         let dir = TempDir::new().unwrap();
@@ -3297,7 +3313,7 @@ mod tests {
     fn due_for_review_excludes_a_watchlist_sibling() {
         let (_dir, db, sync) = setup_import_db();
         insert_import_book(&db, "book-a");
-        let past = chrono::Utc::now().timestamp_millis() - 1_000;
+        let past = crate::time::now_ms() - 1_000;
 
         let confirmed = add_vocab_word_inner(
             Some("book-a"),
@@ -4544,7 +4560,7 @@ mod tests {
         // had not seen the delete — must not bring the word back.
         let event = crate::sync::events::Event {
             id: "01HYZX0000000000000000EVT2".to_string(),
-            ts: chrono::Utc::now().timestamp_millis() + 1,
+            ts: crate::time::now_ms() + 1,
             device: "11111111-2222-3333-4444-555555555555".to_string(),
             v: crate::sync::events::EVENT_SCHEMA_VERSION,
             body: EventBody::VocabAdd(crate::sync::events::VocabPayload {
@@ -4708,7 +4724,7 @@ mod tests {
 
         let event = crate::sync::events::Event {
             id: "01HYZX0000000000000000EVT1".to_string(),
-            ts: chrono::Utc::now().timestamp_millis() + 1,
+            ts: crate::time::now_ms() + 1,
             device: "11111111-2222-3333-4444-555555555555".to_string(),
             v: crate::sync::events::EVENT_SCHEMA_VERSION,
             body,

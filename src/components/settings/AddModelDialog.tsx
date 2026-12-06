@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
-import { Check, ExternalLink, Search } from "../icons.ts";
+import { ExternalLink, Search } from "../icons.ts";
 import Button from "../ui/Button";
 import Dialog from "../ui/Dialog";
 import Input from "../ui/Input";
@@ -10,7 +10,8 @@ import Spinner from "../ui/Spinner";
 import ApiKeyField from "./ApiKeyField";
 import { serviceName, type AiService } from "./ai-service-view";
 import { defaultServiceName } from "./ai-names";
-import { DISCUSSION_TURN, estimateYuan, formatYuan, knownModel, modelDisplayName } from "./ai-prices";
+import { modelDisplayName } from "./ai-prices";
+import ModelPickList, { sortForPicking } from "./ModelPickList";
 import { availablePresets, isLocalModelServerProvider, presetFor } from "./aiPresets";
 import { platform } from "../../services/platform";
 
@@ -248,7 +249,7 @@ export default function AddModelDialog({ open, onClose, services, initial, listM
             action={models && (models.length > 8 || query) ? (
               <Input
                 className="w-[160px]"
-                icon={<Search size={13} />}
+                icon={<Search size={14} />}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={t("settings.models.search")}
@@ -265,43 +266,7 @@ export default function AddModelDialog({ open, onClose, services, initial, listM
               <p className="py-1 text-caption text-text-muted">{t("settings.models.listFailed")}</p>
             ) : null}
             {models && (
-              <ul className="max-h-[248px] overflow-y-auto rounded-field bg-bg-muted p-1 touch:max-h-none">
-                {shown.map((id) => {
-                  const added = already.has(id);
-                  const on = added || picked.has(id);
-                  const known = knownModel(id);
-                  const yuan = estimateYuan(id, DISCUSSION_TURN, 100);
-                  return (
-                    <li key={id}>
-                      <button
-                        type="button"
-                        aria-pressed={on}
-                        disabled={added}
-                        onClick={() => toggle(id)}
-                        className={`flex min-h-10 w-full items-center gap-2.5 rounded-item px-2.5 py-1.5 text-left transition-colors touch:min-h-12 ${
-                          added ? "cursor-default" : picked.has(id) ? "cursor-pointer bg-accent-bg" : "cursor-pointer hover:bg-bg-input"
-                        }`}
-                      >
-                        <Check
-                          size={14}
-                          strokeWidth={2.4}
-                          className={`shrink-0 ${added ? "text-text-muted" : "text-accent-text"} ${on ? "" : "opacity-0"}`}
-                          aria-hidden="true"
-                        />
-                        <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                          <span className={`truncate text-body ${added ? "text-text-muted" : on ? "font-medium text-accent-text" : "text-text-primary"}`}>
-                            {known ? known.name : id}
-                          </span>
-                          {known && <span className="truncate text-caption text-text-muted">{id}</span>}
-                        </span>
-                        <span className="shrink-0 text-caption text-text-muted">
-                          {added ? t("settings.models.alreadyAdded") : yuan != null ? t("settings.models.priceShort", { yuan: formatYuan(yuan) }) : ""}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <ModelPickList models={shown} picked={picked} already={already} onToggle={toggle} />
             )}
             {manualOpen ? (
               <div className="mt-2 flex items-center gap-2">
@@ -332,14 +297,6 @@ export default function AddModelDialog({ open, onClose, services, initial, listM
       </div>
     </Dialog>
   );
-}
-
-/** Models Lantern can price first, cheapest first; then the rest as the service listed them. */
-function sortForPicking(ids: string[]): string[] {
-  const priced = ids.filter((id) => knownModel(id)).sort((left, right) =>
-    (estimateYuan(left, DISCUSSION_TURN, 1) ?? 0) - (estimateYuan(right, DISCUSSION_TURN, 1) ?? 0));
-  const rest = ids.filter((id) => !knownModel(id));
-  return [...priced, ...rest];
 }
 
 function Field({

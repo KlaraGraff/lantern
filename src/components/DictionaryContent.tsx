@@ -840,7 +840,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                     disabled={dueEntries.length === 0}
                     onClick={() => navigate("/flashcards")}
                   >
-                    <RotateCcw size={15} />
+                    <RotateCcw size={16} />
                     {t("flashcards.title")}
                     {dueEntries.length > 0 && (
                       <span className="ml-0.5 rounded-full bg-accent-bg px-1.5 py-0.5 text-caption font-medium text-accent-text tabular-nums">
@@ -889,8 +889,8 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                 value={view}
                 onChange={setView}
                 options={[
-                  { value: "card", label: t("home.viewGrid"), icon: <LayoutGrid size={15} /> },
-                  { value: "list", label: t("home.viewList"), icon: <List size={15} /> },
+                  { value: "card", label: t("home.viewGrid"), icon: <LayoutGrid size={16} /> },
+                  { value: "list", label: t("home.viewList"), icon: <List size={16} /> },
                 ]}
               />
             </>
@@ -934,13 +934,13 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
             <option value="mastered">{t("vocab.mastery.mastered")}</option>
           </select>
           <button type="button" onClick={() => applyBulkMastery().catch(() => {})} disabled={bulkBusy} className="flex h-8 items-center gap-1 rounded-full border border-border px-2 text-caption text-text-secondary hover:bg-bg-input disabled:opacity-50 cursor-pointer">
-            <Check size={13} /> {t("vocab.bulk.apply")}
+            <Check size={14} /> {t("vocab.bulk.apply")}
           </button>
           <button type="button" onClick={() => setConfirmBulkDelete(true)} disabled={bulkBusy} className="flex h-8 items-center gap-1 rounded-full px-2 text-caption text-danger-text hover:bg-bg-input disabled:opacity-50 cursor-pointer">
-            <Trash2 size={13} /> {t("common.delete")}
+            <Trash2 size={14} /> {t("common.delete")}
           </button>
           <button type="button" onClick={() => setSelectedWordIds(new Set())} className="ml-auto size-8 flex items-center justify-center rounded-full text-text-muted hover:bg-bg-input cursor-pointer" title={t("common.cancel")} aria-label={t("common.cancel")}>
-            <X size={15} />
+            <X size={16} />
           </button>
         </div>
       )}
@@ -1082,7 +1082,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
           historyTotal === 0 ? (
             <div className="empty-state">
               <div className="size-16 rounded-full bg-bg-input flex items-center justify-center mb-4">
-                <History size={28} className="text-text-muted" />
+                <History size={24} className="text-text-muted" />
               </div>
               <h2 className="text-title font-medium text-text-primary mb-2">{t("vocab.historyEmpty")}</h2>
               <p className="text-callout text-text-muted text-center max-w-[296px]">{t("vocab.historyEmptySub")}</p>
@@ -1173,7 +1173,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                         onClick={() => removeHistoryRecord(record.id)}
                         className="tap-44 size-6 flex items-center justify-center rounded text-text-muted hover:bg-bg-input hover:text-danger-text cursor-pointer"
                       >
-                        <Trash2 size={13} />
+                        <Trash2 size={14} />
                       </button>
                     </div>
                   </div>
@@ -1208,7 +1208,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
         ) : isEmpty ? (
           <div className="empty-state">
             <div className="size-16 rounded-full bg-bg-input flex items-center justify-center mb-4">
-              <Languages size={28} className="text-text-muted" />
+              <Languages size={24} className="text-text-muted" />
             </div>
             <h2 className="text-title font-medium text-text-primary mb-2">
               {t("vocab.empty")}
@@ -1278,7 +1278,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                             aria-label={selected ? t("vocab.bulk.unselect") : t("vocab.bulk.select")}
                             className="tap-44 absolute top-4 left-4 size-5 touch:size-7 touch:top-3 touch:left-3 flex items-center justify-center text-text-muted hover:text-accent-text cursor-pointer"
                           >
-                            {selected ? <CheckSquare size={15} className="text-accent-text" /> : <Square size={15} />}
+                            {selected ? <CheckSquare size={16} className="text-accent-text" /> : <Square size={16} />}
                           </button>
                           <button
                             onClick={(event) => { event.stopPropagation(); requestDeleteEntry(entry); }}
@@ -1288,7 +1288,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                             aria-label={t("common.delete")}
                             className="tap-44 absolute top-4 right-4 p-1 rounded hover:bg-bg-surface/80 cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity touch:opacity-100"
                           >
-                            <Trash2 size={15} className="text-text-muted" />
+                            <Trash2 size={16} className="text-text-muted" />
                           </button>
                           <button
                             type="button"
@@ -1302,7 +1302,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                               </span>
                               {entry.books.length > 1 && (
                                 <span className="flex items-center gap-1 rounded-full bg-bg-input px-1.5 py-0.5 text-micro text-text-muted">
-                                  <BookOpen size={10} />
+                                  <BookOpen size={12} />
                                   {/* 来源里混着词卷时不能说「N 本书」——词卷不是书 */}
                                   {t(hasQuizSource(entry.books) ? "vocab.merged.sourceCount" : "vocab.merged.bookCount", { count: entry.books.length })}
                                 </span>
@@ -1349,7 +1349,7 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                             aria-label={selected ? t("vocab.bulk.unselect") : t("vocab.bulk.select")}
                             className="tap-44 mt-1 size-5 touch:size-7 shrink-0 flex items-center justify-center text-text-muted hover:text-accent-text cursor-pointer"
                           >
-                            {selected ? <CheckSquare size={15} className="text-accent-text" /> : <Square size={15} />}
+                            {selected ? <CheckSquare size={16} className="text-accent-text" /> : <Square size={16} />}
                           </button>
                           <button
                             type="button"
@@ -1370,18 +1370,18 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
                               </span>
                               {entry.books.length > 1 ? (
                                 <span className="flex items-center gap-1 text-caption text-text-muted mt-0.5">
-                                  <BookOpen size={10} />
+                                  <BookOpen size={12} />
                                   <span className="truncate">{t(hasQuizSource(entry.books) ? "vocab.merged.sourceCount" : "vocab.merged.bookCount", { count: entry.books.length })}</span>
                                 </span>
                               ) : isBooklessVocabRow(entry.primary) ? (
                                 // 词卷收藏：没有书名可印，印「词卷 · 卷名」。
                                 <span className="flex items-center gap-1 text-caption text-text-muted mt-0.5">
-                                  <ClipboardList size={10} />
+                                  <ClipboardList size={12} />
                                   <span className="truncate">{vocabSourceText(entry.primary, t)}</span>
                                 </span>
                               ) : entry.primary.book_title && (
                                 <span className="flex items-center gap-1 text-caption text-text-muted mt-0.5">
-                                  <BookOpen size={10} />
+                                  <BookOpen size={12} />
                                   <span className="truncate">{entry.primary.book_title}</span>
                                 </span>
                               )}

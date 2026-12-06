@@ -203,7 +203,7 @@ fn record_state(
     chunk_count: i64,
     error: Option<&str>,
 ) -> AppResult<()> {
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let conn = db
         .conn
         .lock()
@@ -507,7 +507,7 @@ pub fn ensure_index(db: &Db, book_id: &str) -> AppResult<IndexStatus> {
                 );
             }
         }
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         conn.execute(
             "INSERT INTO book_index_state (book_id, source_sha256, index_version, chunk_count, status, error, indexed_at)
              VALUES (?1, ?2, ?3, 0, 'building', NULL, ?4)
@@ -567,7 +567,7 @@ pub fn ensure_index(db: &Db, book_id: &str) -> AppResult<IndexStatus> {
     // `ready_source_sha256`), so nobody sees the half-written state; a crash
     // in between leaves a 'building' row that the next call rebuilds.
     remove_chunks(db, book_id, &old)?;
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     for (offset, batch) in prepared.chunks(WRITE_BATCH).enumerate() {
         in_write_batch(db, |transaction| {
             for (position, (id, segmented)) in batch.iter().enumerate() {

@@ -113,8 +113,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          shared-key: android-sync-peer
-          save-if: ${{ env.SAVE_CACHE == 'true' }}
+          # The Backend job's cache (ci.yaml, saved on main): the same Linux
+          # lib build, so no 1 GB copy of its own.
+          shared-key: backend
+          save-if: false
       - name: Install system dependencies (cached)
         uses: awalsh128/cache-apt-pkgs-action@v1.6.0
         timeout-minutes: 5
@@ -189,14 +191,30 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Emulator image and AVD cache
+      - name: AVD and boot snapshot cache
         uses: actions/cache/restore@v4
+        id: avd-cache
         with:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-            /usr/local/lib/android/sdk/system-images/android-${{ env.EMULATOR_API }}/google_apis/x86_64
-          key: avd-${{ runner.os }}-${{ env.EMULATOR_API }}-google_apis-x86_64-pixel_6-v1
+          key: avd-${{ runner.os }}-${{ env.EMULATOR_API }}-google_apis-x86_64-pixel_6-v2
+      # The checks expect a boot from the snapshot (a cold boot comes up with no
+      # network: "reports mobile data as metered" failed on one). android-build
+      # saves it on main; until it has, or after GitHub drops it, make it here
+      # the same way.
+      - name: Create the AVD snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.EMULATOR_API }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: echo "AVD snapshot created"
       - name: Sync check
         uses: reactivecircus/android-emulator-runner@v2
         env:

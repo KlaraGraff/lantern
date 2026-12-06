@@ -501,7 +501,7 @@ mod tests {
         let app = tauri::test::mock_app();
         assert!(app.manage(db));
         assert!(app.manage(SyncWriter::new("dev-A".into())));
-        let before = chrono::Utc::now().timestamp_millis();
+        let before = crate::time::now_ms();
         let created = replace_highlights(
             "b1".into(),
             vec!["old".into()],
@@ -514,7 +514,7 @@ mod tests {
             app.state::<SyncWriter>(),
         )
         .unwrap();
-        let after = chrono::Utc::now().timestamp_millis();
+        let after = crate::time::now_ms();
 
         assert_eq!(created.len(), 1);
         assert_eq!(created[0].created_at, created[0].updated_at);

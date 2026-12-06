@@ -341,7 +341,7 @@ impl Secrets {
             "INSERT INTO secrets (key, value, created_at) VALUES (?1, ?2, ?3)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value,
                  created_at = excluded.created_at",
-            params![key, value, chrono::Utc::now().timestamp_millis()],
+            params![key, value, crate::time::now_ms()],
         )?;
         Ok(())
     }

@@ -183,7 +183,7 @@ pub fn export(
         v: requirement.v,
         device: source.device.to_string(),
         id: Ulid::new().to_string(),
-        generated_at: chrono::Utc::now().timestamp_millis(),
+        generated_at: crate::time::now_ms(),
         truncated_before: None,
         min_reader: None,
         writer_v: None,
@@ -835,7 +835,7 @@ fn merged_bytes(conn: &rusqlite::Connection, device: &str) -> AppResult<u64> {
         v: SNAPSHOT_SCHEMA_VERSION,
         device: device.to_string(),
         id: Ulid::new().to_string(),
-        generated_at: chrono::Utc::now().timestamp_millis(),
+        generated_at: crate::time::now_ms(),
         truncated_before: None,
         min_reader: None,
         writer_v: None,
@@ -986,7 +986,7 @@ pub fn import(target: &Target<'_>, file: &Path) -> AppResult<ImportReport> {
             source,
             source_name: archive.manifest.device_name.clone(),
             snapshot_id: snap.id.clone(),
-            imported_at: chrono::Utc::now().timestamp_millis(),
+            imported_at: crate::time::now_ms(),
         },
     )?;
     let merged = (|| -> AppResult<()> {

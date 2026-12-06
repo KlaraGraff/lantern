@@ -1185,41 +1185,30 @@ pub async fn startup_restore_apply(
 mod tests {
     use super::*;
 
-    /// Snapshot names against the chrono code that wrote and read them (J5c):
-    /// the names every version so far wrote, and names that are not
-    /// snapshots and must stay invisible to restore.
+    /// Snapshot names as the chrono code that wrote and read them did (J5c
+    /// checked them case by case): the names every version so far wrote, and
+    /// names that are not snapshots and must stay invisible to restore.
     #[test]
     fn snapshot_names_read_as_the_chrono_code_read_them() {
-        use crate::time::tests::{chrono_reference, days, parts};
-        let mut names: Vec<String> = days(jiff::civil::date(2023, 1, 1), jiff::civil::date(2031, 12, 31))
-            .map(|day| format!("{SNAPSHOT_PREFIX}{}{SNAPSHOT_SUFFIX}", crate::time::ymd(day)))
-            .collect();
-        names.extend(
-            [
-                "lantern-data-2024-02-29.db",
-                "lantern-data-2023-02-29.db",
-                "lantern-data-2026-1-5.db",
-                "lantern-data-.db",
-                "lantern-data-2026-12-05.db.tmp",
-                ".lantern-data-2026-12-05.db.1764990000000.tmp",
-                "lantern-data-2026-12-05",
-                "lantern-data-20261205.db",
-                "lantern-data-2026-12-05 .db",
-                "lantern.db",
-            ]
-            .map(str::to_string),
-        );
-        for name in &names {
-            let old = name
-                .strip_prefix(SNAPSHOT_PREFIX)
-                .and_then(|rest| rest.strip_suffix(SNAPSHOT_SUFFIX))
-                .and_then(chrono_reference::parse_ymd);
-            let new = snapshot_date(name);
-            assert_eq!(new.map(parts), old, "{name}");
+        use crate::time::tests::days;
+        for day in days(jiff::civil::date(2023, 1, 1), jiff::civil::date(2031, 12, 31)) {
+            let name = format!("{SNAPSHOT_PREFIX}{}{SNAPSHOT_SUFFIX}", crate::time::ymd(day));
+            assert_eq!(snapshot_date(&name), Some(day), "{name}");
+        }
+        for (name, expected) in [
+            ("lantern-data-2024-02-29.db", Some("2024-02-29")),
+            ("lantern-data-2023-02-29.db", None),
+            ("lantern-data-2026-1-5.db", Some("2026-01-05")),
+            ("lantern-data-.db", None),
+            ("lantern-data-2026-12-05.db.tmp", None),
+            (".lantern-data-2026-12-05.db.1764990000000.tmp", None),
+            ("lantern-data-2026-12-05", None),
+            ("lantern-data-20261205.db", None),
+            ("lantern-data-2026-12-05 .db", None),
+            ("lantern.db", None),
+        ] {
             // The date the restore page shows.
-            if let Some((y, m, d)) = old {
-                assert_eq!(crate::time::ymd(new.unwrap()), chrono_reference::ymd(y, m, d), "{name}");
-            }
+            assert_eq!(snapshot_date(name).map(crate::time::ymd).as_deref(), expected, "{name}");
         }
     }
 

@@ -1155,7 +1155,7 @@ fn apply_peer_header_only_when_log_tail_already_ahead() {
         .execute(
             "INSERT INTO _replay_state (peer_device, last_snapshot_id, last_event_id, updated_at)
                  VALUES ('dev-A', NULL, ?1, ?2)",
-            params![later_event_id, chrono::Utc::now().timestamp_millis()],
+            params![later_event_id, crate::time::now_ms()],
         )
         .unwrap();
 
@@ -1472,7 +1472,7 @@ fn apply_peer_rejects_invalid_tombstone_metadata() {
         (
             "book",
             "b1",
-            chrono::Utc::now().timestamp_millis() + 48 * 60 * 60 * 1_000,
+            crate::time::now_ms() + 48 * 60 * 60 * 1_000,
         ),
     ];
 
@@ -2550,7 +2550,7 @@ fn should_compact_true_when_event_count_exceeds_threshold() {
         v: SNAPSHOT_SCHEMA_VERSION,
         device: "dev-A".into(),
         id: "01HZA0000000000000000000F0".into(),
-        generated_at: chrono::Utc::now().timestamp_millis(),
+        generated_at: crate::time::now_ms(),
         truncated_before: None,
         state: SnapshotState::default(),
         min_reader: None,

@@ -283,7 +283,7 @@ fn claim(db: &Db, book_id: &str, section_index: i64, claims: &[AnchorClaim]) -> 
         .conn
         .lock()
         .map_err(|error| crate::error::AppError::Other(error.to_string()))?;
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     for claim in claims {
         let lemma = lemma_key(&claim.lemma);
         if lemma.is_empty() || claim.quote.is_empty() || claim.ordinal < 0 {

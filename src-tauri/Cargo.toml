@@ -22,7 +22,7 @@ default = []
 ocr-pipeline = []
 
 [build-dependencies]
-tauri-build = { version = "=2.7.0", features = [] }
+tauri-build = { version = "=2.8.0", features = [] }
 
 [dependencies]
 # 2.11 is the floor for mobile: in 2.10.3 the webview commands the frontend
@@ -30,15 +30,15 @@ tauri-build = { version = "=2.7.0", features = [] }
 # `#[cfg(desktop)] mod desktop_commands`, so the capability ACL — which is
 # resolved at compile time against the target's command set — cannot be
 # satisfied for an android/ios target. 2.11.0 hoisted them out.
-tauri = { version = "=2.12.0", features = ["protocol-asset"] }
-tauri-plugin-opener = "=2.5.4"
-tauri-plugin-dialog = "=2.6.0"
-tauri-plugin-fs = "=2.4.5"
+tauri = { version = "=2.13.0", features = ["protocol-asset"] }
+tauri-plugin-opener = "=2.7.3"
+tauri-plugin-dialog = "=2.9.0"
+tauri-plugin-fs = "=2.8.0"
 # The frontend capability layer (`src/services/platform.ts`) reads the target
 # triple through this plugin rather than sniffing the user agent, because
 # iPadOS reports "Macintosh" in its webview UA and would otherwise be served
 # the desktop capability set.
-tauri-plugin-os = "=2.3.2"
+tauri-plugin-os = "=2.4.0"
 tauri-plugin-log = "2"
 log = "0.4"
 serde = { version = "1", features = ["derive"] }
@@ -47,9 +47,9 @@ rusqlite = { version = "0.43", features = ["bundled", "functions", "fallible_uin
 sqlite-vec = "=0.1.6"
 epub = "2"
 uuid = { version = "1", features = ["v4"] }
-chrono = { version = "0.4", features = ["serde"] }
-# Dates and the device's time zone, behind src/time.rs (chrono is on its way
-# out, J5). The same 1.0.3 rmcp already brings, so nothing new is built.
+# The clock, dates and the device's time zone, behind src/time.rs (it
+# replaced chrono, unmaintained: audit item 15, J5). The same 1.0.3 rmcp
+# already brings, so nothing new is built.
 jiff = "1.0.3"
 thiserror = "2"
 # Direct only to install one process-wide crypto provider at launch; see
@@ -58,8 +58,8 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 reqwest = { version = "0.13", features = ["json", "stream", "form", "query"] }
 tokio = { version = "1", features = ["sync", "macros", "rt-multi-thread", "net", "io-util", "time", "fs"] }
 futures = "0.3"
-# Default features also bring chrono (one of the four ways it gets in, audit
-# item 15) and base64 for images in prompts; the tools need only these.
+# Default features would bring chrono back (unmaintained, audit item 15) and
+# base64 for images in prompts; the tools need only these.
 rmcp = { version = "3.1", default-features = false, features = ["server", "macros", "transport-io", "elicitation"] }
 schemars = "1"
 # Codex MCP config lives in ~/.codex/config.toml; toml_edit preserves
@@ -94,7 +94,7 @@ chardetng = "0.1"
 fsrs = "6.6.1"
 pulldown-cmark = "0.13"
 ammonia = "4"
-scraper = "0.24"
+scraper = "0.29"
 csv = "1"
 fs2 = "0.4"
 # Checks an imported font and reads its family name (commands/fonts.rs).
@@ -124,7 +124,7 @@ tempfile = "3"
 mdictlib = { version = "=0.2.8", features = ["lzo"] }
 # Already in the tree through `scraper`; named here only so the MDict HTML
 # walk can spell its node type.
-ego-tree = "0.10"
+ego-tree = "0.11"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -143,7 +143,7 @@ libc = "0.2"
 zstd = "0.14"
 tar = "0.4"
 tauri-plugin-updater = "=2.14.1"
-tauri-plugin-process = "=2.3.1"
+tauri-plugin-process = "=2.4.0"
 # Verifies a package that was downloaded on an earlier run before installing it
 # (commands/app_update.rs). The plugin verifies its own fresh downloads, but
 # keeps `verify_signature` private, so a staged package has to be checked with
@@ -227,7 +227,7 @@ tauri-plugin-single-instance = "=2.5.5"
 # Builds the PDFs the tests open. 0.45 moved its font code off ttf-parser;
 # the default features (a clock through chrono, rayon) are unused here.
 lopdf = { version = "0.48", default-features = false }
-tauri = { version = "=2.12.0", features = ["test"] }
+tauri = { version = "=2.13.0", features = ["test"] }
 
 [profile.release]
 # Until this existed, every release shipped its debug info: 9.1 MB of the
@@ -236,9 +236,11 @@ tauri = { version = "=2.12.0", features = ["test"] }
 # table, so a panic in the wild still names the functions it came through.
 strip = "debuginfo"
 
-# Temporary Xcode 27 link fix until swift-rs releases upstream PR #80.
 [patch.crates-io]
-swift-rs = { git = "https://github.com/alchaplinsky/swift-rs", rev = "aaf38d45ab3a4b10a5af3a3dbc64424e998fae8c" }
+# swift-rs 1.0.9 plus the Xcode 27 link fix of upstream PR #80. Probably
+# unneeded now that 1.0.9 fixes it on the Swift side; it goes once an iOS build
+# on Xcode 27 links without it (vendor/swift-rs/LANTERN.md).
+swift-rs = { path = "vendor/swift-rs" }
 # 0.4.1 without chrono (unmaintained, RUSTSEC-2026-0543): its two timestamps
 # now come from jiff. vendor/msedge-tts/LANTERN.md says what changed and when
 # to drop the copy.

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Tag from "../ui/Tag";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, ExternalLink, GripVertical } from "../icons.ts";
 import Button from "../ui/Button";
@@ -123,7 +124,7 @@ export default function AiModelList({
               {topUp && (
                 <Button variant="ghost" size="sm" onClick={() => onOpenUrl(topUp)}>
                   {t("settings.models.topUp")}
-                  <ExternalLink size={13} />
+                  <ExternalLink size={14} />
                 </Button>
               )}
               <button
@@ -133,7 +134,7 @@ export default function AiModelList({
                 aria-expanded={open}
                 className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary touch:size-11"
               >
-                {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
               </button>
             </div>
             {open && renderServiceDetail && (
@@ -175,8 +176,6 @@ function Grip({ handle, label }: { handle?: SortableHandleProps; label: string }
   return (
     <span
       {...handle}
-      role="button"
-      tabIndex={-1}
       aria-label={label}
       title={label}
       className="flex size-6 shrink-0 cursor-grab items-center justify-center text-text-muted active:cursor-grabbing touch:size-9"
@@ -233,9 +232,7 @@ function ModelRow({
         {roles.length > 0 && (
           <span className="flex shrink-0 items-center gap-1">
             {roles.map((role) => (
-              <span key={role} className="rounded-sm bg-bg-input px-1.5 py-0.5 text-micro font-medium text-text-secondary">
-                {t(`settings.models.roleTag.${role}`)}
-              </span>
+              <Tag key={role}>{t(`settings.models.roleTag.${role}`)}</Tag>
             ))}
           </span>
         )}
@@ -246,7 +243,7 @@ function ModelRow({
           aria-expanded={open}
           className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary touch:size-11"
         >
-          {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
         </button>
       </div>
       {notice && <div className="px-4 pb-3 pl-11 touch:pl-4">{notice}</div>}

@@ -174,7 +174,7 @@ pub(crate) fn store(conn: &Connection, book_id: &str, key: &Key, output: &str) -
             key.input_sha256,
             key.model,
             output,
-            chrono::Utc::now().timestamp_millis()
+            crate::time::now_ms()
         ],
     )?;
     Ok(())

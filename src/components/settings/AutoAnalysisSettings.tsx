@@ -3,22 +3,20 @@ import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ExternalLink } from "../icons.ts";
-import Toggle from "../ui/Toggle";
-import Stepper from "../ui/Stepper";
-import Button from "../ui/Button";
 import DetailedHint from "../ui/DetailedHint";
-import SettingsRow, { SettingsGroup, SettingsNotice } from "./SettingsRow";
-import { useSettings } from "../../hooks/useSettings";
 import { presetFor } from "./aiPresets";
-import { setAutoAnalysisJobEnabled } from "./auto-analysis-switch";
+import { setAllAutoAnalysisJobsEnabled, setAutoAnalysisJobEnabled } from "./auto-analysis-switch";
+import AutoAnalysisChecklist from "./AutoAnalysisChecklist";
+import { useBackgroundModel } from "../../hooks/useBackgroundModel";
+import BackgroundLunaNotice from "./BackgroundLunaNotice";
+import BackgroundStartCard from "./BackgroundStartCard";
+import { openSettings } from "../settings-open";
 import {
   compactTokens,
   consoleWindowStart,
-  groupJobsByFamily,
   needsUnit,
   tokenScaleFor,
   type AutoAnalysisConsoleData,
-  type AutoAnalysisJobView,
 } from "./auto-analysis";
 
 /**
@@ -44,22 +42,8 @@ export default function AutoAnalysisSettings() {
   const { t, i18n } = useTranslation();
   const [data, setData] = useState<AutoAnalysisConsoleData | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const { settings, save } = useSettings();
-  const [limitError, setLimitError] = useState(false);
-  const [draftLimit, setDraftLimit] = useState("20");
-  const saveLimit = (raw: string) => {
-    const parsed = Number(raw);
-    const next = String(Number.isFinite(parsed) ? Math.max(5, Math.min(100, Math.trunc(parsed))) : 20);
-    setDraftLimit(next);
-    setLimitError(false);
-    if (next !== (settings.ai_cloud_concurrency || "20")) {
-      void save("ai_cloud_concurrency", next).catch(() => setLimitError(true));
-    }
-  };
-  useEffect(() => {
-    setDraftLimit(settings.ai_cloud_concurrency || "20");
-  }, [settings.ai_cloud_concurrency]);
   const scale = tokenScaleFor(i18n.language);
+  const backgroundModel = useBackgroundModel();
 
   const load = useCallback(async () => {
     const console_ = await invoke<AutoAnalysisConsoleData>("auto_analysis_console", {
@@ -82,15 +66,15 @@ export default function AutoAnalysisSettings() {
     };
   }, []);
 
-  const setEnabled = async (jobId: string, enabled: boolean) => {
-    setBusy(jobId);
+  const setEnabled = async (jobIds: string[], enabled: boolean) => {
+    setBusy(jobIds.join(","));
     try {
-      // A reader-facing job (pregloss) is switched from here as well as from
-      // Reading settings; the shared switch tells both the settings snapshot
-      // and an open reader.
-      await setAutoAnalysisJobEnabled(jobId, enabled);
-    } catch (error) {
-      console.error("Failed to change an automatic analysis switch:", error);
+      for (const jobId of jobIds) {
+        // One job failing must not leave the rest where they were.
+        await setAutoAnalysisJobEnabled(jobId, enabled).catch((error) => {
+          console.error("Failed to change an automatic analysis switch:", error);
+        });
+      }
     } finally {
       // Re-read either way: after a failure the stored value is unchanged, so
       // the row has to fall back to it rather than keep showing the click.
@@ -99,19 +83,12 @@ export default function AutoAnalysisSettings() {
     }
   };
 
-  const turnEverythingOff = async () => {
-    if (!data) return;
+  const setAll = async (enabled: boolean) => {
     setBusy("*");
     try {
-      for (const job of data.jobs) {
-        if (!job.enabled) continue;
-        try {
-          await setAutoAnalysisJobEnabled(job.id, false);
-        } catch (error) {
-          // One job failing must not leave the rest of the switches on.
-          console.error("Failed to switch off an automatic analysis job:", error);
-        }
-      }
+      await setAllAutoAnalysisJobsEnabled(enabled);
+    } catch (error) {
+      console.error("Failed to switch every automatic analysis job:", error);
     } finally {
       await load().catch(() => {});
       setBusy(null);
@@ -123,7 +100,6 @@ export default function AutoAnalysisSettings() {
   // numbers will be is worse than a beat of nothing.
   if (!data) return null;
 
-  const anyEnabled = data.jobs.some((job) => job.enabled);
   const tokenLabel = (tokens: number) =>
     needsUnit(tokens, scale)
       ? t(`settings.autoAnalysis.tokens.${scale}`, { amount: compactTokens(tokens, scale) })
@@ -132,72 +108,47 @@ export default function AutoAnalysisSettings() {
     .map((provider) => ({ provider, url: presetFor(provider)?.usagePage ?? null }))
     .filter((entry): entry is { provider: string; url: string } => entry.url !== null);
 
-  const concurrency = Number(settings.ai_cloud_concurrency || 20);
   return (
     <div className="flex flex-col">
-      <SettingsGroup
-        footnote={(
-          <DetailedHint
-            detail={t("settings.autoAnalysis.cloudConcurrency.description", {
-              index: Math.min(Math.floor((concurrency * 95) / 100), concurrency - 3),
-            })}
-          />
-        )}
-      >
-        <SettingsRow
-          title={t("settings.autoAnalysis.cloudConcurrency.title")}
-          hint={t("settings.autoAnalysis.cloudConcurrency.short")}
-          control={(
-            <Stepper
-              label={t("settings.autoAnalysis.cloudConcurrency.title")}
-              min={5}
-              max={100}
-              value={Math.max(5, Math.min(100, Math.trunc(Number(draftLimit)) || 20))}
-              onChange={(next) => setDraftLimit(String(next))}
-              onBlur={() => saveLimit(draftLimit)}
-              onStep={(next) => saveLimit(String(next))}
-            />
-          )}
-        >
-          {limitError && <p role="alert" className="settings-row-extra pb-2 text-caption text-danger-text">{t("settings.autoAnalysis.cloudConcurrency.error")}</p>}
-        </SettingsRow>
-      </SettingsGroup>
+      <p className="settings-footnote mb-4">{t("settings.autoAnalysis.pacing")}</p>
 
-      {/* The ratio leads when there is one. With no manual spend to compare
-          against it is not "0%" — it is a question that has no answer yet, so
-          the total stands alone instead. A state line, so a tinted strip (S4). */}
-      <SettingsNotice
-        className="mt-4"
-        action={anyEnabled ? (
-          <Button variant="secondary" size="sm" onClick={turnEverythingOff} disabled={busy !== null}>
-            {t("settings.autoAnalysis.turnAllOff")}
-          </Button>
-        ) : undefined}
-      >
+      <BackgroundStartCard />
+
+      <AutoAnalysisChecklist
+        jobs={data.jobs}
+        backgroundModel={backgroundModel}
+        busy={busy !== null}
+        notice={<BackgroundLunaNotice onAddLuna={() => openSettings({ section: "services", view: "models" })} />}
+        rowHint={(job) => {
+          const when = t(`settings.autoAnalysis.trigger.${job.trigger}`, { defaultValue: t("settings.autoAnalysis.trigger.unknown") });
+          const usage = job.autoCalls > 0
+            ? t("settings.autoAnalysis.ranTimes", { times: job.autoCalls, tokens: tokenLabel(job.autoTokens) })
+            : t("settings.autoAnalysis.neverRan");
+          return `${when} · ${usage}`;
+        }}
+        rowDetail={(job) => (
+          <div className="settings-row-extra pb-2">
+            <p className="text-caption leading-[1.55] text-text-secondary">{t(`settings.autoAnalysis.job.${job.id}.short`)}</p>
+            <DetailedHint
+              className="mt-0.5"
+              detail={[
+                t(`settings.autoAnalysis.job.${job.id}.what`),
+                t(`settings.autoAnalysis.job.${job.id}.sends`),
+                t(`settings.autoAnalysis.job.${job.id}.offButManual`),
+              ].join("\n")}
+            />
+          </div>
+        )}
+        onToggle={(ids, enabled) => void setEnabled(ids, enabled)}
+        onToggleAll={(enabled) => void setAll(enabled)}
+      />
+
+      {/* What actually ran: the reader's own tokens, against what they spent by hand. */}
+      <p className="settings-footnote mt-4">
         {data.ratioPercent !== null
           ? t("settings.autoAnalysis.spend.summary", { tokens: tokenLabel(data.autoTokens), percent: data.ratioPercent })
           : t("settings.autoAnalysis.spend.total", { tokens: tokenLabel(data.autoTokens) })}
-      </SettingsNotice>
-      <p className="settings-footnote">{t("settings.autoAnalysis.lede")}</p>
-
-      {groupJobsByFamily(data.jobs).map(([family, jobs]) => (
-        <SettingsGroup
-          key={family}
-          label={t(`settings.autoAnalysis.family.${family}`, {
-            defaultValue: t("settings.autoAnalysis.family.other"),
-          })}
-        >
-          {jobs.map((job) => (
-            <JobRow
-              key={job.id}
-              job={job}
-              busy={busy !== null}
-              tokenLabel={tokenLabel}
-              onToggle={(enabled) => setEnabled(job.id, enabled)}
-            />
-          ))}
-        </SettingsGroup>
-      ))}
+      </p>
 
       <div className="settings-footnote mt-4 flex flex-col gap-1">
         <p>
@@ -214,58 +165,12 @@ export default function AutoAnalysisSettings() {
                   defaultValue: entry.provider,
                 }),
               })}
-              <ExternalLink size={10} className="shrink-0" />
+              <ExternalLink size={12} className="shrink-0" />
             </button>
           ))}
         </p>
         <p>{t("settings.autoAnalysis.footer.silentFailure")}</p>
       </div>
     </div>
-  );
-}
-
-/**
- * One job: its name, when it runs and what it cost on the first layer, one
- * sentence of what it does under that. What it sends and what switching it off
- * leaves behind sit behind 「详细说明」 — still stated, never removed, but no
- * longer five lines on every row (maple 12-03).
- */
-function JobRow({
-  job,
-  busy,
-  tokenLabel,
-  onToggle,
-}: {
-  job: AutoAnalysisJobView;
-  busy: boolean;
-  tokenLabel: (tokens: number) => string;
-  onToggle: (enabled: boolean) => void;
-}) {
-  const { t } = useTranslation();
-  const title = t(`settings.autoAnalysis.job.${job.id}.title`);
-  const when = t(`settings.autoAnalysis.trigger.${job.trigger}`, {
-    defaultValue: t("settings.autoAnalysis.trigger.unknown"),
-  });
-  const usage = job.autoCalls > 0
-    ? t("settings.autoAnalysis.ranTimes", { times: job.autoCalls, tokens: tokenLabel(job.autoTokens) })
-    : t("settings.autoAnalysis.neverRan");
-  return (
-    <SettingsRow
-      title={title}
-      hint={`${when} · ${usage}`}
-      control={<Toggle checked={job.enabled} disabled={busy} onChange={onToggle} label={title} />}
-    >
-      <div className="settings-row-extra pb-2">
-        <p className="text-caption leading-[1.55] text-text-secondary">{t(`settings.autoAnalysis.job.${job.id}.short`)}</p>
-        <DetailedHint
-          className="mt-0.5"
-          detail={[
-            t(`settings.autoAnalysis.job.${job.id}.what`),
-            t(`settings.autoAnalysis.job.${job.id}.sends`),
-            t(`settings.autoAnalysis.job.${job.id}.offButManual`),
-          ].join("\n")}
-        />
-      </div>
-    </SettingsRow>
   );
 }

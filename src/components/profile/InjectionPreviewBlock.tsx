@@ -48,7 +48,7 @@ export default function InjectionPreviewBlock({ preview, enabled }: InjectionPre
               {t("profile.injection.count", { count: preview.charCount })}
             </span>
             <Button variant="ghost" size="sm" onClick={() => setExpanded((value) => !value)}>
-              {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
               {expanded ? t("profile.collapse") : t("profile.injection.reveal")}
             </Button>
           </>

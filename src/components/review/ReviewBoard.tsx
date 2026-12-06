@@ -45,7 +45,7 @@ export default function ReviewBoard({ totalWordCount, onSeeAllWords }: ReviewBoa
   return (
     <div className="mb-6">
       <div className="mb-3 flex items-center gap-[9px]">
-        <RotateCcw size={17} className="text-accent-text" />
+        <RotateCcw size={16} className="text-accent-text" />
         <h3 className="text-subhead font-semibold tracking-[-0.2px] text-text-primary">{t("reviewBoard.title")}</h3>
         <span className="ml-auto text-body text-text-muted">{t("reviewBoard.subtitle")}</span>
       </div>

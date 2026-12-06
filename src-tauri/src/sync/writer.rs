@@ -272,7 +272,7 @@ impl SyncWriter {
     /// see `with_tx_now`.
     #[cfg(test)]
     fn next_logical_timestamp(&self) -> i64 {
-        self.next_logical_timestamp_from(chrono::Utc::now().timestamp_millis())
+        self.next_logical_timestamp_from(crate::time::now_ms())
     }
 
     /// `next_logical_timestamp`, raised above `floor` — the highest timestamp
@@ -285,7 +285,7 @@ impl SyncWriter {
     /// was once far ahead — and the wall clock is used, as before the clock
     /// was persisted.
     fn next_logical_timestamp_above(&self, floor: Option<i64>) -> i64 {
-        let wall = chrono::Utc::now().timestamp_millis();
+        let wall = crate::time::now_ms();
         let latest = latest_stamp_allowed(wall);
         let floor = match floor {
             Some(f) if f >= latest => {
@@ -815,7 +815,7 @@ impl SyncWriter {
     /// transition commands like `mark_finished` are never accidentally
     /// throttled — see the throttle discussion in the module docstring.
     pub fn should_emit_progress(&self, book_id: &str) -> bool {
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = crate::time::now_ms();
         let mut throttle = match self.progress_throttle.lock() {
             // Poisoned mutex → fail open; never silently lose progress
             // emits because of an unrelated panic in another command.
@@ -929,7 +929,7 @@ mod tests {
         // A first run whose clock was an hour fast.
         let before = SyncWriter::new("dev-A".into());
         before.logical_timestamp.store(
-            chrono::Utc::now().timestamp_millis() + 3_600_000,
+            crate::time::now_ms() + 3_600_000,
             Ordering::SeqCst,
         );
         let ahead = before.with_tx_now(&db, |_, now, _| Ok(now)).unwrap();
@@ -945,7 +945,7 @@ mod tests {
     #[test]
     fn a_far_ahead_clock_never_stamps_what_peers_refuse() {
         let (_dir, db) = setup_db();
-        let month_ahead = chrono::Utc::now().timestamp_millis() + 30 * 24 * 3_600_000;
+        let month_ahead = crate::time::now_ms() + 30 * 24 * 3_600_000;
         db.conn
             .lock()
             .unwrap()
@@ -1191,7 +1191,7 @@ mod tests {
         // Sleep before calling `with_tx` so the wall clock is guaranteed
         // to be past `caller_ts` by the time the writer runs — if the
         // writer minted its own ts the test would catch it.
-        let caller_ts = chrono::Utc::now().timestamp_millis();
+        let caller_ts = crate::time::now_ms();
         std::thread::sleep(std::time::Duration::from_millis(5));
 
         writer
@@ -1533,7 +1533,7 @@ mod tests {
         let (_dir, db) = setup_db();
         let writer = SyncWriter::new("dev-A".into());
         writer.set_should_queue(true);
-        let floor = chrono::Utc::now().timestamp_millis() + 3_600_000;
+        let floor = crate::time::now_ms() + 3_600_000;
         let (offered, written) = writer
             .with_stamped_tx(
                 &db,
