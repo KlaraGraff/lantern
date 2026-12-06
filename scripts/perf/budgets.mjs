@@ -41,6 +41,13 @@ const OPEN_FEATURES = [
   // Shows instead of the reader for a never-opened book, so its commands are
   // never part of an open: open.cjs counts them on their own (FIRST_OPEN_CARD).
   { feature: "first-open card", setting: "book_open_card_enabled", commands: {} },
+  // No switch: the reader's discussion panel loads the book's latest discussion
+  // on every open. Before reading its transcript it asks whether an answer is
+  // still being written (F1, #323): a live answer is stored before it stops
+  // being live, so reading it first means an answer that ends between the two
+  // reads is in one of them, never in neither. `setting: null` = always on, so
+  // the "off" run holds it to the same limit instead of to none.
+  { feature: "discussion answer resume", setting: null, commands: { ai_chat_answer_snapshot: 1 } },
 ];
 // The first-open card, from the click on a never-opened book until 3 s later:
 // its difficulty, the pass rates, the chapter difficulties, the reading pace,
@@ -122,10 +129,10 @@ for (const [file, aids] of [["open.txt", "on"], ["open-aids-off.txt", "off"]]) {
     const base = Object.entries(calls).filter(([c]) => !owned.has(c));
     const baseTotal = sum(base.map(([, n]) => n));
     check(probe, `opening a book issues at most ${OPEN_BASE} backend commands outside the features' own`, baseTotal <= OPEN_BASE, `${baseTotal}`);
-    for (const { feature, commands } of OPEN_FEATURES) {
+    for (const { feature, setting, commands } of OPEN_FEATURES) {
       const mine = Object.fromEntries(Object.entries(calls).filter(([c]) => commands[c] !== undefined));
       const listed = Object.entries(mine).map(([c, n]) => `${c}×${n}`).join(", ");
-      if (aids === "off" && Object.keys(commands).length) {
+      if (aids === "off" && setting !== null && Object.keys(commands).length) {
         check(probe, `${feature} off issues nothing`, sum(Object.values(mine)) === 0, listed || "none");
       } else if (Object.keys(commands).length) {
         const excess = beyond(mine, commands);
