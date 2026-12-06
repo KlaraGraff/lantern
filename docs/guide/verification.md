@@ -36,7 +36,9 @@ last batch's commit, which may have been red, and its misses only warn.
 The macOS halves of the six real-window checks (dock-morph, images, pages, pregloss, weave,
 window chrome) run together in `e2e-mac-windows.yml`: one build that carries all three
 in-page drivers, one GitHub Mac, the checks one after another; each check's own workflow
-still runs both halves when dispatched or when a pull request touches it.
+still runs both halves when dispatched or when a pull request touches it. The open-with
+check (`e2e-open-with.yml`) keeps its macOS half in its own job: it opens books with
+`open -a`, which needs an app bundle, and that shared build makes only the bare binary.
 
 - **Size:** trigger it once **3 commits** have landed on `main` since the last green batch.
   The nightly schedule (01:30 UTC) catches anything smaller. Do not let more than **5**

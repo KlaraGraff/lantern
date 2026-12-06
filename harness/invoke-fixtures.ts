@@ -498,7 +498,7 @@ export const FIXTURES: Record<string, Fixture> = {
    * lists are empty — which is also the shape `Home.tsx` reads `.length` off
    * unconditionally, and the `{}` default stub therefore crashed it.
    */
-  import_book_from_dialog: { imported: [], failures: [] },
+  import_book_from_dialog: { imported: [], failures: [], on_shelf: [] },
   import_external_paths: { imported: [], failures: [] },
   list_collections: () => LIBRARY_COLLECTIONS.slice(),
   list_books_in_collection: () => LIBRARY.slice(0, 2).map((b) => b.id),

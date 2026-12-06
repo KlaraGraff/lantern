@@ -96,6 +96,129 @@ fn text_import_copies_source_and_defers_preparation() {
         .is_none());
 }
 
+fn book_count(db: &Db) -> i64 {
+    db.reader()
+        .query_row("SELECT COUNT(*) FROM books", [], |row| row.get(0))
+        .unwrap()
+}
+
+fn import_path(path: &Path, db: &Db, sync: &SyncWriter) -> Imported {
+    do_import_from_path(path.to_str().unwrap(), db, sync).unwrap()
+}
+
+/// The same file twice is one book: the second import, of a copy under
+/// another name in another folder, finds the first one's book on the shelf
+/// and adds nothing.
+#[test]
+fn the_same_file_imported_twice_is_one_book() {
+    let (dir, db) = setup();
+    let sync = SyncWriter::new("dev-A".to_string());
+    let source = dir.path().join("Walden.txt");
+    fs::write(&source, "Chapter 1\n\nI went to the woods.").unwrap();
+    let elsewhere = dir.path().join("downloads");
+    fs::create_dir_all(&elsewhere).unwrap();
+    let copy = elsewhere.join("walden (1).txt");
+    fs::copy(&source, &copy).unwrap();
+
+    let Imported::New(first) = import_path(&source, &db, &sync) else {
+        panic!("the first import found a book on an empty shelf");
+    };
+    let Imported::OnShelf(again) = import_path(&copy, &db, &sync) else {
+        panic!("the same file was imported a second time");
+    };
+
+    assert_eq!(again.id, first.id);
+    assert_eq!(book_count(&db), 1);
+}
+
+/// One byte apart is another file, so another book.
+#[test]
+fn a_file_one_byte_apart_is_another_book() {
+    let (dir, db) = setup();
+    let sync = SyncWriter::new("dev-A".to_string());
+    let source = dir.path().join("Walden.txt");
+    fs::write(&source, "Chapter 1\n\nI went to the woods.").unwrap();
+    let edited = dir.path().join("Walden edited.txt");
+    fs::write(&edited, "Chapter 1\n\nI went to the woods!").unwrap();
+
+    let Imported::New(first) = import_path(&source, &db, &sync) else {
+        panic!("the first import found a book on an empty shelf");
+    };
+    let Imported::New(second) = import_path(&edited, &db, &sync) else {
+        panic!("a file one byte apart was taken for the same book");
+    };
+
+    assert_ne!(second.id, first.id);
+    assert_eq!(book_count(&db), 2);
+}
+
+/// A deleted book is off the shelf (only its tombstone is left), so its file
+/// comes back as a new book rather than as the deleted one.
+#[test]
+fn a_deleted_book_imported_again_is_a_new_book() {
+    let (dir, db) = setup();
+    let sync = SyncWriter::new("dev-A".to_string());
+    let source = dir.path().join("Walden.txt");
+    fs::write(&source, "Chapter 1\n\nI went to the woods.").unwrap();
+
+    let Imported::New(first) = import_path(&source, &db, &sync) else {
+        panic!("the first import found a book on an empty shelf");
+    };
+    do_delete_book_with_note_policy(&first.id, false, &db, &sync).unwrap();
+    let Imported::New(back) = import_path(&source, &db, &sync) else {
+        panic!("a deleted book's file was taken for a book on the shelf");
+    };
+
+    assert_ne!(back.id, first.id);
+    assert_eq!(book_count(&db), 1);
+}
+
+/// Two imports of one file at once (a double-click repeated while the first
+/// copy is still being made) still make one book: the second waits for the
+/// first and then finds its book.
+#[test]
+fn the_same_file_imported_twice_at_once_is_one_book() {
+    let (dir, db) = setup();
+    let sync = SyncWriter::new("dev-A".to_string());
+    let source = dir.path().join("Walden.txt");
+    fs::write(&source, "Chapter 1\n\nI went to the woods.".repeat(20_000)).unwrap();
+    let copy = dir.path().join("Walden copy.txt");
+    fs::copy(&source, &copy).unwrap();
+
+    let start = std::sync::Barrier::new(2);
+    let outcomes: Vec<Imported> = std::thread::scope(|scope| {
+        let imports: Vec<_> = [&source, &copy]
+            .into_iter()
+            .map(|path| {
+                let (db, sync, start) = (&db, &sync, &start);
+                scope.spawn(move || {
+                    start.wait();
+                    import_path(path, db, sync)
+                })
+            })
+            .collect();
+        imports.into_iter().map(|import| import.join().unwrap()).collect()
+    });
+
+    let new: Vec<&Book> = outcomes
+        .iter()
+        .filter_map(|outcome| match outcome {
+            Imported::New(book) => Some(book),
+            Imported::OnShelf(_) => None,
+        })
+        .collect();
+    let on_shelf: Vec<&Book> = outcomes
+        .iter()
+        .filter_map(|outcome| match outcome {
+            Imported::OnShelf(book) => Some(book),
+            Imported::New(_) => None,
+        })
+        .collect();
+    assert_eq!((new.len(), on_shelf.len()), (1, 1), "{outcomes:?}");
+    assert_eq!(on_shelf[0].id, new[0].id);
+    assert_eq!(book_count(&db), 1);
+}
+
 #[test]
 fn text_preparation_normalizes_markdown_and_html() {
     let dir = TempDir::new().unwrap();
@@ -1833,7 +1956,10 @@ fn pdf_with_reported_long_cjk_name_finishes_import_and_indexing() {
     write_fixture_pdf(&pdf);
 
     let sync = SyncWriter::new("dev-A".into());
-    let book = do_import_from_path(pdf.to_str().unwrap(), &db, &sync).unwrap();
+    let Imported::New(book) = do_import_from_path(pdf.to_str().unwrap(), &db, &sync).unwrap()
+    else {
+        panic!("a new file came in as a book already on the shelf");
+    };
 
     assert_eq!(book.title, title);
     assert_eq!(book.pages, Some(1));
@@ -3180,7 +3306,10 @@ fn calibre_mobi_and_azw3_import_with_their_own_title_author_and_cover() {
 
         let (_dir, db) = setup();
         let sync = SyncWriter::new("dev-A".into());
-        let book = do_import_from_path(made.to_str().unwrap(), &db, &sync).unwrap();
+        let Imported::New(book) = do_import_from_path(made.to_str().unwrap(), &db, &sync).unwrap()
+        else {
+            panic!("{name}: a new file came in as a book already on the shelf");
+        };
         assert_eq!(book.title, expected.title, "{name}");
         assert_eq!(book.author, expected.author, "{name}");
         assert!(book.has_cover, "{name}: the cover is stored");
