@@ -18,6 +18,8 @@ import { useTranslation } from "react-i18next";
 import { usePopoverPosition } from "./use-popover-position";
 import { aiFailureOf, type AiFailure } from "../utils/aiFailure";
 import AiFailureNotice from "./AiFailureNotice";
+import AiSwitchNote from "./AiSwitchNote";
+import { useRouteSwitch } from "../hooks/useRouteSwitch";
 import { createUuid } from "../utils/randomUuid";
 import { notifyReaders } from "../utils/notifyReaders";
 import { saveVocabWord } from "./vocab/collect";
@@ -88,6 +90,9 @@ function useStreamingTranslation(
 
   const unlistenRef = useRef<UnlistenFn | null>(null);
   const requestIdRef = useRef<string | null>(null);
+  /** The running translation's stream, for the line when another model wrote it. */
+  const [streamEvent, setStreamEvent] = useState<string | null>(null);
+  const routeSwitch = useRouteSwitch(streamEvent);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,6 +113,7 @@ function useStreamingTranslation(
     const run = async () => {
       const requestId = createUuid();
       requestIdRef.current = requestId;
+      setStreamEvent(`ai-translate-chunk-${requestId}`);
 
       unlistenRef.current = await listen<AiStreamChunk>(
         `ai-translate-chunk-${requestId}`,
@@ -179,6 +185,7 @@ function useStreamingTranslation(
     languageNotConfigured,
     targetLang,
     retry: () => setAttempt((count) => count + 1),
+    routeSwitch,
   };
 }
 
@@ -204,7 +211,7 @@ export default function TranslationPopover({
   // gets the bottom sheet, a fine pointer keeps this exact floating popover.
   const isTouch = useCoarsePointer();
 
-  const { content, contentRef, streaming, failure, languageNotConfigured, targetLang, retry } =
+  const { content, contentRef, streaming, failure, languageNotConfigured, targetLang, retry, routeSwitch } =
     useStreamingTranslation(text, context, bookId, bookTitle, bookAuthor, chapter, cfi);
 
   const allDone = !streaming;
@@ -348,6 +355,9 @@ export default function TranslationPopover({
             )}
           </p>
         ))}
+      {routeSwitch && !streaming && !failure && (
+        <AiSwitchNote change={routeSwitch} beforeOpenSettings={onClose} className="mt-2" />
+      )}
     </>
   );
 

@@ -25,6 +25,8 @@ import LearningCardModules from "./LearningCardModules";
 import LearningCardNotes from "./LearningCardNotes";
 import PronounceButton from "../speech/PronounceButton";
 import { receiptParts, type LearningCardReceipt } from "./receipt";
+import AiSwitchNote from "../AiSwitchNote";
+import type { AiRouteSwitch } from "../../utils/aiSwitch";
 import type {
   CardDesignConfigV1,
   LearningCardActionId,
@@ -99,6 +101,8 @@ interface LearningCardViewProps {
    */
   formatHint?: { tryModel: string | null } | null;
   onTryModel?: () => void;
+  /** Another model wrote this card because the first needs the reader. */
+  routeSwitch?: AiRouteSwitch | null;
 }
 
 /**
@@ -160,6 +164,7 @@ export default function LearningCardView({
   receipt = null,
   formatHint = null,
   onTryModel,
+  routeSwitch = null,
 }: LearningCardViewProps) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -265,6 +270,17 @@ export default function LearningCardView({
           <span aria-hidden="true" className="mt-[5px] size-1.5 shrink-0 rounded-full bg-accent" />
           <span className="min-w-0 break-words">{receiptLine}</span>
         </p>
+      )}
+
+      {routeSwitch && !loading && (
+        <div className="shrink-0 border-b border-border/60 bg-bg-surface px-4 py-1.5">
+          <AiSwitchNote
+            change={routeSwitch}
+            beforeOpenSettings={onClose}
+            className=""
+            textClassName="text-caption leading-4 text-text-muted"
+          />
+        </div>
       )}
 
       {memoryLine && !error && (

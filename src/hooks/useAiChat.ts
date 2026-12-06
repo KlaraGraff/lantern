@@ -2,10 +2,14 @@ import { useState, useCallback, useRef, useEffect, useLayoutEffect } from "react
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { aiFailureContent, isAiFailureContent } from "../utils/aiFailure";
+import { claimRouteSwitch, type AiRouteSwitch } from "../utils/aiSwitch";
 import { createUuid } from "../utils/randomUuid";
 import { useSettings } from "./useSettings";
 import { bookSummaryAutoEnabled } from "../components/settings/book-summary-auto";
 import { previousAssistantBeforeLatestUser } from "./aiChatRouting";
+
+/** How long an answer keeps its claim on a switch line after it ends. */
+const SWITCH_LINE_GRACE_MS = 30_000;
 
 export interface ChatMessage {
   id: string;
@@ -33,6 +37,9 @@ export interface ChatMessage {
   sourceHash?: string;
   contextBudget?: ContextBudgetMetadata;
   aliasResolution?: AliasResolutionMetadata;
+  /** Another model wrote this answer because the first needs the reader:
+   *  the line under it says why. For this session only, never stored. */
+  routeSwitch?: AiRouteSwitch;
   /** Set on an answer that ended before the model finished it: the stream
    *  broke (`dropped`), the reader pressed Stop (`stopped`), or the app quit
    *  while it was being written (`interrupted`). The bubble then offers 接着写.
@@ -937,6 +944,8 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
   /** The discussion the answer on screen belongs to. */
   const activeChatIdRef = useRef<string | null>(null);
   const activeTurnRef = useRef<LiveTurn | null>(null);
+  /** Releases the answer on screen's claim on its switch line. */
+  const activeSwitchReleaseRef = useRef<(() => void) | null>(null);
   const stopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initializingRef = useRef(true);
   const loadingChatRef = useRef(false);
@@ -974,6 +983,13 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     activeAssistantIdRef.current = null;
     activeChatIdRef.current = null;
     activeTurnRef.current = null;
+    // The router names a switch just after the stream ends, so the answer
+    // keeps its claim a little longer than its request.
+    // Closing the view lets it go at once, so the switch shows as a toast.
+    const releaseSwitch = activeSwitchReleaseRef.current;
+    activeSwitchReleaseRef.current = null;
+    if (releaseSwitch && mountedRef.current) setTimeout(releaseSwitch, SWITCH_LINE_GRACE_MS);
+    else releaseSwitch?.();
     streamingRef.current = false;
     if (mountedRef.current) {
       setStreaming(false);
@@ -1083,6 +1099,24 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     setMessages(next);
   };
 
+  /** When another model writes `requestId`'s answer because the first needs
+   *  the reader, the line under the answer says so. Released with the view
+   *  of the answer (`detachActiveStream`). */
+  const claimSwitchLine = (requestId: string, assistantId: string) => {
+    activeSwitchReleaseRef.current?.();
+    activeSwitchReleaseRef.current = claimRouteSwitch(`ai-stream-chunk-${requestId}`, (change) => {
+      if (!mountedRef.current || !messagesRef.current.some((message) => message.id === assistantId)) {
+        return false;
+      }
+      const next = messagesRef.current.map((message) => (
+        message.id === assistantId ? { ...message, routeSwitch: change } : message
+      ));
+      messagesRef.current = next;
+      setMessages(next);
+      return true;
+    });
+  };
+
   const refreshChats = useCallback(async (bid: string) => {
     try {
       const result = await invoke<ChatRecord[]>("list_chats", { bookId: bid });
@@ -1134,6 +1168,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     activeAssistantIdRef.current = assistantId;
     const turn: LiveTurn = { requestId, chatId, assistantId, original, lastSeq: 0 };
     activeTurnRef.current = turn;
+    claimSwitchLine(requestId, assistantId);
     let unlisten: UnlistenFn | null = null;
     const finish = () => {
       if (!isActive()) return;
@@ -1536,6 +1571,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         lastSeq: 0,
       };
       activeTurnRef.current = turn;
+      claimSwitchLine(requestId, assistantId);
       let streamUnlisten: UnlistenFn | null = null;
       const finishRequest = () => {
         if (!isRequestActive()) return false;
@@ -1547,6 +1583,11 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
       };
       const handler = createTurnHandler(turn, isRequestActive, () => { finishRequest(); }, updateMessages);
       streamFrameCleanupRef.current = handler.discard;
+      // As when the stream settles: a stored answer this one rewrites or
+      // continues goes back if it fails, while an earlier failure gives way
+      // to the newer one, which says what is wrong now and when it is tried
+      // again by itself.
+      const keptOnFailure = targetAssistant?.dbId ? targetAssistant : undefined;
 
       try {
         const registeredGroundingUnlisten = await listen<GroundingStatusEvent>(
@@ -1620,7 +1661,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         const errorContent = aiFailureContent(err);
         updateMessages((prev) => prev.map((message) => (
           message.id === assistantId
-            ? targetAssistant ?? { ...message, content: errorContent }
+            ? keptOnFailure ?? { ...message, content: errorContent }
             : message
         )));
         finishRequest();
@@ -1708,7 +1749,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         updateMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId
-              ? targetAssistant ?? { ...m, content: errorContent }
+              ? keptOnFailure ?? { ...m, content: errorContent }
               : m
           )
         );

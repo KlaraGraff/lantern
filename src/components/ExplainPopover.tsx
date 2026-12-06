@@ -18,6 +18,8 @@ import AiMarkdown from "./ai-markdown/AiMarkdown";
 import { aiFailureOf, type AiFailure } from "../utils/aiFailure";
 import { openAiSettings as openMainAiSettings } from "../utils/openAiSettings";
 import AiFailureNotice from "./AiFailureNotice";
+import AiSwitchNote from "./AiSwitchNote";
+import { useRouteSwitch } from "../hooks/useRouteSwitch";
 import { createUuid } from "../utils/randomUuid";
 import { notifyReaders } from "../utils/notifyReaders";
 import { saveVocabWord } from "./vocab/collect";
@@ -89,6 +91,9 @@ function useExplainStream(
 
   const unlistenRef = useRef<UnlistenFn | null>(null);
   const requestIdRef = useRef<string | null>(null);
+  /** The running answer's stream, for the line when another model wrote it. */
+  const [streamEvent, setStreamEvent] = useState<string | null>(null);
+  const routeSwitch = useRouteSwitch(streamEvent);
 
   useEffect(() => {
     let cancelled = false;
@@ -132,9 +137,11 @@ function useExplainStream(
 
       const requestId = createUuid();
       requestIdRef.current = requestId;
+      const streamEventName = `${customAction ? "ai-custom-action-chunk" : "ai-lookup-chunk"}-${requestId}`;
+      setStreamEvent(streamEventName);
 
       unlistenRef.current = await listen<AiStreamChunk>(
-        `${customAction ? "ai-custom-action-chunk" : "ai-lookup-chunk"}-${requestId}`,
+        streamEventName,
         (event) => {
           if (cancelled) return;
           if (event.payload.done) {
@@ -233,6 +240,7 @@ function useExplainStream(
     explanationSaved,
     markExplanationSaved: () => setExplanationSaved(true),
     retry: () => setAttempt((count) => count + 1),
+    routeSwitch,
   };
 }
 
@@ -304,6 +312,7 @@ export default function ExplainPopover({
     explanationSaved,
     markExplanationSaved,
     retry,
+    routeSwitch,
   } = useExplainStream(
     text,
     sentence,
@@ -463,6 +472,9 @@ export default function ExplainPopover({
           </AiMarkdown>
           {streaming && (
             <Spinner size="sm" className="icon-inline ml-0.5 text-text-muted" />
+          )}
+          {routeSwitch && !streaming && (
+            <AiSwitchNote change={routeSwitch} beforeOpenSettings={onClose} className="mt-2 pb-1" />
           )}
         </div>
       )}
