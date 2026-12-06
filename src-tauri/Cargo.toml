@@ -233,6 +233,10 @@ strip = "debuginfo"
 # Temporary Xcode 27 link fix until swift-rs releases upstream PR #80.
 [patch.crates-io]
 swift-rs = { git = "https://github.com/alchaplinsky/swift-rs", rev = "aaf38d45ab3a4b10a5af3a3dbc64424e998fae8c" }
+# 0.4.1 without chrono (unmaintained, RUSTSEC-2026-0543): its two timestamps
+# now come from jiff. vendor/msedge-tts/LANTERN.md says what changed and when
+# to drop the copy.
+msedge-tts = { path = "vendor/msedge-tts" }
 
 # The library window's traffic lights (commands/traffic_lights.rs): Tauri can
 # place them only once, from config, and they have to follow the window zoom.
