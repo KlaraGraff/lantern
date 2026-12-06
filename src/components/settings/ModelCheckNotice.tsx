@@ -23,11 +23,11 @@ function keepNamesWhole(text: string, names: string[]): ReactNode[] {
 }
 
 /**
- * The line a service's card carries when its model is gone, going, or renamed
+ * The line under a model in 我的模型 when it is gone, going, or renamed
  * (`modelNoticeFor` in `utils/modelCheck.ts` decides which). One sentence and
  * one way to act on it: a button for the named replacement, or the service's
- * own list with the suggestion first. Picking saves through the card's usual
- * path; nothing is switched without the reader.
+ * own list with the suggestion first. Picking saves like any other change on
+ * the page; nothing is switched without the reader.
  */
 export default function ModelCheckNotice({
   notice,

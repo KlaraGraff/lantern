@@ -21,7 +21,7 @@
 
 ### 1.1 现状解读
 
-- 徽标文案由 [AiServiceCard.tsx:119](../../../src/components/settings/AiServiceCard.tsx) `profileHealth` 根据持久化的 `profile.state` 生成;`1 ms` 是 `last_latency_ms`,**只有连接测试会写入这个值**([router.rs:2267](../../../src-tauri/src/ai/router.rs) 传 `Some(total_ms)`;真实对话路径传 `None`)。1ms 完成意味着测试**未发出任何网络请求**。
+- 徽标文案由 `AiServiceCard.tsx:119`（今 [ai-profile.ts](../../../src/components/settings/ai-profile.ts)） `profileHealth` 根据持久化的 `profile.state` 生成;`1 ms` 是 `last_latency_ms`,**只有连接测试会写入这个值**([router.rs:2267](../../../src-tauri/src/ai/router.rs) 传 `Some(total_ms)`;真实对话路径传 `None`)。1ms 完成意味着测试**未发出任何网络请求**。
 - 用户确认:真实查词链路正常(密钥可读、服务可用),唯独测试按钮必然失败 → 差异只能在测试独有的代码路径上。
 
 ### 1.2 根因(已核实,自 v1.4.0 b37845d 引入)

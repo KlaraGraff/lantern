@@ -256,6 +256,11 @@ enum LocalProfile {
     Incomplete,
 }
 
+/// The fields of one credential entry in a profile record. Fixed: see
+/// `read_profiles`.
+#[cfg(test)]
+const CREDENTIAL_FIELDS: &[&str] = &["enabled", "id", "label", "priority", "value"];
+
 fn read_profiles(db: &Db, secrets: &Secrets) -> AppResult<BTreeMap<String, LocalProfile>> {
     let rows: Vec<(String, Map<String, Value>)> = {
         let conn = db.reader();
@@ -303,6 +308,9 @@ fn read_profiles(db: &Db, secrets: &Secrets) -> AppResult<BTreeMap<String, Local
                 incomplete = true;
                 break;
             };
+            // Exactly `CREDENTIAL_FIELDS`: fields inside an entry are not
+            // kept for a newer build (`remember_unknown`), so adding one would
+            // set two versions rewriting the record every pass.
             credentials.push(json!({
                 "id": credential_id,
                 "label": label,
@@ -423,6 +431,15 @@ fn read_local(db: &Db, secrets: &Secrets) -> AppResult<Local> {
     }
     if let Some(data) = settings_record(db, secrets, TTS_SETTING_KEYS, TTS_SECRET)? {
         records.insert(TTS_ID.to_string(), Value::Object(data));
+    }
+    for (id, unknown) in unknown_fields(secrets)? {
+        if let Some(Value::Object(data)) = records.get_mut(&id) {
+            // Fields this build knows were applied and dropped from the row
+            // by `adopt_now_known`; what is left is still unknown here.
+            for (field, value) in unknown {
+                data.entry(field).or_insert(value);
+            }
+        }
     }
     Ok(Local {
         records,
@@ -604,7 +621,133 @@ fn apply_profile(db: &Db, secrets: &Secrets, profile_id: &str, data: &Value) -> 
     Ok(())
 }
 
+/// The fields a record of this kind has in this build. Anything else in a
+/// record came from a newer Lantern.
+fn known_fields(id: &str) -> Vec<&'static str> {
+    let mut known: Vec<&'static str> = if id == AI_SETTINGS_ID {
+        AI_SETTING_KEYS.to_vec()
+    } else if id == TTS_ID {
+        TTS_SETTING_KEYS.to_vec()
+    } else {
+        let mut columns = PROFILE_COLUMNS.to_vec();
+        columns.push("credentials");
+        columns
+    };
+    known.push("key");
+    known
+}
+
+/// Fields of each record that this build does not know, as last received.
+fn unknown_fields(secrets: &Secrets) -> AppResult<Vec<(String, Map<String, Value>)>> {
+    let rows: Vec<(String, String)> = bookkeeping(secrets, |conn| {
+        conn.prepare("SELECT id, data FROM credential_sync_unknown")?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect()
+    })?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, data)| match serde_json::from_str(&data) {
+            Ok(Value::Object(fields)) => Some((id, fields)),
+            _ => None,
+        })
+        .collect())
+}
+
+/// Keeps the fields of a received record that this build does not know, so
+/// the record goes back out with them (see `read_local`). Without this, a
+/// newer device's record applied here would be read back without them, look
+/// like a change made here, and be uploaded; the newer device would put them
+/// back, and the two would rewrite the record every pass. Kept in
+/// `secrets.db`: an unknown field may hold a credential.
+fn remember_unknown(secrets: &Secrets, id: &str, data: Option<&Value>) -> AppResult<()> {
+    let known = known_fields(id);
+    let unknown: Map<String, Value> = data
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(field, _)| !known.contains(&field.as_str()))
+        .map(|(field, value)| (field.clone(), value.clone()))
+        .collect();
+    bookkeeping(secrets, |conn| {
+        if unknown.is_empty() {
+            conn.execute(
+                "DELETE FROM credential_sync_unknown WHERE id = ?1",
+                params![id],
+            )
+        } else {
+            conn.execute(
+                "INSERT INTO credential_sync_unknown (id, data) VALUES (?1, ?2)
+                 ON CONFLICT(id) DO UPDATE SET data = excluded.data",
+                params![id, Value::Object(unknown).to_string()],
+            )
+        }
+    })?;
+    Ok(())
+}
+
 fn apply(db: &Db, secrets: &Secrets, id: &str, data: Option<&Value>) -> AppResult<()> {
+    apply_known(db, secrets, id, data)?;
+    remember_unknown(secrets, id, data)
+}
+
+fn forget_unknown(secrets: &Secrets, id: &str) -> AppResult<()> {
+    bookkeeping(secrets, |conn| {
+        conn.execute(
+            "DELETE FROM credential_sync_unknown WHERE id = ?1",
+            params![id],
+        )
+    })?;
+    Ok(())
+}
+
+/// After an upgrade, fields kept as unknown may be ones this build knows.
+/// They are the other device's values, which this device never applied:
+/// write them into the local record now, so they are not read back as this
+/// device's defaults and sent out over the other device's values. A row for
+/// a record no longer here is dropped.
+fn adopt_now_known(db: &Db, secrets: &Secrets) -> AppResult<()> {
+    let rows = unknown_fields(secrets)?;
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let profiles = read_profiles(db, secrets)?;
+    for (id, fields) in rows {
+        let known = known_fields(&id);
+        let (now_known, still_unknown): (Map<String, Value>, Map<String, Value>) = fields
+            .into_iter()
+            .partition(|(field, _)| known.contains(&field.as_str()));
+        if now_known.is_empty() {
+            continue;
+        }
+        let base = if id == AI_SETTINGS_ID {
+            Some(
+                settings_record(db, secrets, AI_SETTING_KEYS, EMBEDDING_SECRET_REF)?
+                    .unwrap_or_default(),
+            )
+        } else if id == TTS_ID {
+            Some(settings_record(db, secrets, TTS_SETTING_KEYS, TTS_SECRET)?.unwrap_or_default())
+        } else {
+            match profiles.get(&id) {
+                Some(LocalProfile::Record(Value::Object(data))) => Some(data.clone()),
+                // Held back for a missing key, or the untouched seed: wait.
+                Some(_) => continue,
+                None => None,
+            }
+        };
+        let Some(mut data) = base else {
+            forget_unknown(secrets, &id)?;
+            continue;
+        };
+        data.extend(now_known);
+        apply_known(db, secrets, &id, Some(&Value::Object(data)))?;
+        let rest = Value::Object(still_unknown);
+        // Only unknown fields are left, so this keeps exactly those.
+        remember_unknown(secrets, &id, Some(&rest))?;
+    }
+    Ok(())
+}
+
+fn apply_known(db: &Db, secrets: &Secrets, id: &str, data: Option<&Value>) -> AppResult<()> {
     if id == AI_SETTINGS_ID {
         return apply_settings(db, secrets, AI_SETTING_KEYS, EMBEDDING_SECRET_REF, data);
     }
@@ -633,6 +776,8 @@ fn apply(db: &Db, secrets: &Secrets, id: &str, data: Option<&Value>) -> AppResul
 // - `credential_sync_pending`: a record being written here, so a pass that
 //   stopped halfway finishes the write instead of uploading the half
 // - `credential_sync_meta`: the generation token
+// - `credential_sync_unknown`: fields of a record this build does not know,
+//   to send back unchanged
 
 fn bookkeeping<T>(
     secrets: &Secrets,
@@ -952,6 +1097,7 @@ pub fn reconcile(
             conn.execute("DELETE FROM credential_sync_seen", [])
         })?;
     }
+    adopt_now_known(db, secrets)?;
     let local = read_local(db, secrets)?;
     // Before the store is asked anything, so an edit made while offline
     // keeps the time it was made.
@@ -1078,6 +1224,7 @@ pub fn reconcile(
             || -> AppResult<bool> { Ok(local_digest_now(db, secrets, &id)? != snapshot) };
         match step {
             Step::Forget => {
+                forget_unknown(secrets, &id)?;
                 set_synced(secrets, store_name, &id, None)?;
                 set_pending(secrets, store_name, &id, false)?;
             }
@@ -1147,6 +1294,9 @@ pub fn reconcile(
                     store.delete(&id)?;
                 }
                 set_synced(secrets, store_name, &id, None)?;
+                // Deleted here: a record made again under the same id (the
+                // settings records always are) starts without the old fields.
+                forget_unknown(secrets, &id)?;
                 outcome.deleted_remote += 1;
             }
         }

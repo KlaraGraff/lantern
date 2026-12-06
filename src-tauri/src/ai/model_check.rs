@@ -4,7 +4,7 @@
 //! still sending it requests find out when the requests start failing. Listing
 //! models is free wherever it is offered, so Lantern lists them: right after a
 //! connection test passes, and once a day after that. The answer is kept here
-//! so the settings card can say "this service no longer has X" before a reader
+//! so the model page can say "this service no longer has X" before a reader
 //! meets the failure halfway through a chapter.
 //!
 //! A service that cannot list its models (an OAuth login, a gateway without
@@ -221,27 +221,49 @@ fn current_check(db: &Db, profile: &AiProfileView) -> AppResult<Option<ModelChec
     Ok(Some(check))
 }
 
+/// Keep what a list read just now (`None`: the service has no list) says
+/// about one profile's model.
+fn record(
+    db: &Db,
+    profile: &AiProfileView,
+    models: Option<&[String]>,
+    now: i64,
+) -> AppResult<ModelCheck> {
+    let previous = current_check(db, profile)?.map(|check| check.outcome);
+    let outcome = match models {
+        Some(models) if model_offered(&profile.provider, &profile.model, models) => "offered",
+        Some(_) => outcome_when_left_out(profile, previous.as_deref()),
+        None => "unlisted",
+    };
+    let check = ModelCheck {
+        profile_id: profile.id.clone(),
+        model: profile.model.clone(),
+        outcome: outcome.to_string(),
+        models: models.map(<[String]>::to_vec).unwrap_or_default(),
+        checked_at: now,
+    };
+    store(db, &endpoint_of(profile), &check)?;
+    Ok(check)
+}
+
 /// Read the service's list now and keep what it says about the profile's
-/// model. `Ok(None)` for a profile with no model to look for; an error when
-/// the list could not be read this time, which leaves the last answer as it
-/// was.
+/// model, and about every other model the same service serves (same address,
+/// same key): one read answers for all of them. `Ok(None)` for a profile with
+/// no model to look for; an error when the list could not be read this time,
+/// which leaves the last answers as they were.
 pub async fn check_profile(
     db: &Db,
     secrets: &Secrets,
     profile_id: &str,
     now: i64,
 ) -> AppResult<Option<ModelCheck>> {
-    let Some(profile) = router::list_profiles(db)?
-        .into_iter()
-        .find(|profile| profile.id == profile_id)
-    else {
+    let profiles = router::list_profiles(db)?;
+    let Some(profile) = profiles.iter().find(|profile| profile.id == profile_id) else {
         return Err(AppError::Other("AI_PROFILE_NOT_FOUND".to_string()));
     };
     if profile.model.trim().is_empty() {
         return Ok(None);
     }
-    let endpoint = endpoint_of(&profile);
-    let previous = current_check(db, &profile)?.map(|check| check.outcome);
     let listed = if profile.auth_mode == "oauth" {
         Err(AppError::Other("AI_MODEL_LIST_UNSUPPORTED".to_string()))
     } else {
@@ -255,30 +277,22 @@ pub async fn check_profile(
         )
         .await
     };
-    let (outcome, models) = match listed {
-        Ok(models) => {
-            let outcome = if model_offered(&profile.provider, &profile.model, &models) {
-                "offered"
-            } else {
-                outcome_when_left_out(&profile, previous.as_deref())
-            };
-            (outcome, models)
-        }
-        Err(error) if means_unlisted(&error) => ("unlisted", Vec::new()),
+    let models = match listed {
+        Ok(models) => Some(models),
+        Err(error) if means_unlisted(&error) => None,
         Err(error) => return Err(error),
     };
-    let check = ModelCheck {
-        profile_id: profile.id.clone(),
-        model: profile.model.clone(),
-        outcome: outcome.to_string(),
-        models,
-        checked_at: now,
-    };
-    store(db, &endpoint, &check)?;
+    let check = record(db, profile, models.as_deref(), now)?;
+    let service = router::service_members(db, secrets, profile)?;
+    for sibling in profiles.iter().filter(|other| {
+        other.id != profile.id && !other.model.trim().is_empty() && service.contains(&other.id)
+    }) {
+        record(db, sibling, models.as_deref(), now)?;
+    }
     Ok(Some(check))
 }
 
-/// Every profile's standing check, as the settings card shows it.
+/// Every profile's standing check, as the model page shows it.
 pub fn cached_checks(db: &Db) -> AppResult<Vec<ModelCheck>> {
     let mut checks = Vec::new();
     for profile in router::list_profiles(db)? {
@@ -305,6 +319,14 @@ fn is_due(profile: &AiProfileView, check: Option<&ModelCheck>, now: i64) -> bool
 /// check. A service whose list cannot be read today is tried again on the next
 /// pass, not reported.
 pub async fn check_due(db: &Db, secrets: &Secrets, now: i64) -> AppResult<Vec<ModelCheck>> {
+    // A model deleted since (here or on another device) has nothing left to describe.
+    db.conn
+        .lock()
+        .map_err(|error| AppError::Other(error.to_string()))?
+        .execute(
+            "DELETE FROM ai_model_checks WHERE profile_id NOT IN (SELECT id FROM ai_profiles)",
+            [],
+        )?;
     for profile in router::list_profiles(db)? {
         // The list as it was read, not as `current_check` re-reads it for a
         // model picked since: that answer stands in until this pass reads the
@@ -562,5 +584,86 @@ mod tests {
         let fourth = check_profile(&db, &secrets, &profile.id, 400).await.unwrap().unwrap();
         assert_eq!(fourth.outcome, "unlisted");
         assert!(fourth.models.is_empty());
+    }
+
+    #[tokio::test]
+    async fn one_list_read_answers_for_every_model_of_the_service() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let db = Db::init(directory.path()).unwrap();
+        let secrets = Secrets::init_in_memory().unwrap();
+        let base_url = list_server(vec![
+            ("200 OK", r#"{"data":[{"id":"relay-pro"},{"id":"relay-flash"}]}"#),
+            ("200 OK", r#"{"data":[{"id":"relay-pro"}]}"#),
+        ])
+        .await;
+        let flash = router::create_profile(
+            &db,
+            "Relay".to_string(),
+            "custom".to_string(),
+            "api_key".to_string(),
+            Some(base_url.clone()),
+            "relay-flash".to_string(),
+            0.2,
+            None,
+            false,
+            None,
+            true,
+        )
+        .unwrap();
+        router::add_credential(&db, &secrets, flash.id.clone(), "Key".to_string(), "secret".to_string())
+            .unwrap();
+        let siblings = router::add_service_models(
+            &db,
+            &secrets,
+            &flash.id,
+            &["relay-pro".to_string(), "relay-old".to_string()],
+        )
+        .unwrap();
+        // The same address under another account is another service.
+        let other = router::create_profile(
+            &db,
+            "Relay, second account".to_string(),
+            "custom".to_string(),
+            "api_key".to_string(),
+            Some(base_url),
+            "relay-pro".to_string(),
+            0.2,
+            None,
+            false,
+            None,
+            true,
+        )
+        .unwrap();
+        router::add_credential(&db, &secrets, other.id.clone(), "Key".to_string(), "another".to_string())
+            .unwrap();
+
+        let first = check_profile(&db, &secrets, &flash.id, 100).await.unwrap().unwrap();
+        assert_eq!(first.outcome, "offered");
+        let checks = cached_checks(&db).unwrap();
+        let outcome_of = |id: &str| {
+            checks
+                .iter()
+                .find(|check| check.profile_id == id)
+                .map(|check| (check.outcome.clone(), check.checked_at))
+        };
+        assert_eq!(outcome_of(&siblings[0].id), Some(("offered".to_string(), 100)));
+        assert_eq!(outcome_of(&siblings[1].id), Some(("missing".to_string(), 100)));
+        assert_eq!(outcome_of(&other.id), None);
+
+        // The daily pass reads only what the first read did not answer: the
+        // other account's list, which is the second answer.
+        let all = check_due(&db, &secrets, 150).await.unwrap();
+        let theirs = all.iter().find(|check| check.profile_id == other.id).unwrap();
+        assert_eq!((theirs.outcome.as_str(), theirs.checked_at), ("offered", 150));
+        assert_eq!(theirs.models, models(&["relay-pro"]));
+        let pro = all.iter().find(|check| check.profile_id == siblings[0].id).unwrap();
+        assert_eq!(pro.checked_at, 100);
+        assert_eq!(pro.models, models(&["relay-flash", "relay-pro"]));
+
+        // A deleted model's row goes with the next pass.
+        router::delete_profile(&db, &secrets, &siblings[1].id).unwrap();
+        check_due(&db, &secrets, 160).await.unwrap();
+        assert!(stored(&db, &siblings[1].id).unwrap().is_none());
+        assert!(stored(&db, &siblings[0].id).unwrap().is_some());
     }
 }

@@ -72,8 +72,8 @@ export const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
  * Endpoints and model IDs verified against the providers' own docs on
  * 2026-12-06. A provider can change these at any time; when that happens,
  * update the catalog — never silently rewrite a route the user already saved.
- * A saved route on a retiring or renamed model gets a notice with the switch
- * on its card instead (`model-retirements.ts`, `utils/modelCheck.ts`). A new
+ * A saved model that is retiring or renamed gets a notice with the switch
+ * under it in 我的模型 instead (`model-retirements.ts`, `utils/modelCheck.ts`). A new
  * name here keeps the old one's tier: DeepSeek renamed its flash model,
  * OpenAI names GPT-6 Luna as GPT-4o mini's replacement, Claude Sonnet 5.5
  * succeeds Sonnet 5 at the same price.

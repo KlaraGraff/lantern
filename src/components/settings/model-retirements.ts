@@ -9,7 +9,7 @@
  *
  * Each entry is something the provider published, with its date. A model a
  * provider only stopped recommending, or one we merely suspect, does not
- * belong here: the card would be saying something we do not know. When the
+ * belong here: the page would be saying something we do not know. When the
  * provider has already turned a model off, the daily list check reports it as
  * missing; the entry then only supplies what to switch to.
  *
@@ -75,8 +75,10 @@ export const MODEL_RETIREMENTS: ModelRetirement[] = [
  * - https://developers.openai.com/api/docs/deprecations: the API itself shut
  *   the older Codex models down on 2026-07-23 (codex-mini-latest earlier).
  *
- * The default is the model Codex starts with, and the one OpenAI names to
- * replace gpt-5.3-codex.
+ * What a sign-in left on a dropped model is offered instead: the model Codex
+ * starts with, and the one OpenAI names to replace gpt-5.3-codex. (The model
+ * page sets up new services with an API key; a sign-in saved earlier keeps
+ * working.)
  */
 export const CHATGPT_SIGN_IN_DEFAULT = "gpt-6.2-sol";
 
@@ -91,7 +93,7 @@ export function goneFromChatGptSignIn(profile: { auth_mode: string; model: strin
   return profile.auth_mode === "oauth" && CHATGPT_SIGN_IN_GONE.has(profile.model.trim().toLowerCase());
 }
 
-/** How far ahead of a retirement the card starts saying so. */
+/** How far ahead of a retirement the model page starts saying so. */
 export const RETIREMENT_NOTICE_DAYS = 31;
 
 function sameAddress(provider: string, baseUrl: string | null | undefined): boolean {

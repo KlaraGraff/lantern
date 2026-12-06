@@ -38,7 +38,7 @@ import {
   noteCardAnswer,
   type AnsweringModel,
 } from "./formatMisses";
-import type { AiProfile } from "../settings/AiServiceCard";
+import type { AiProfile } from "../settings/ai-profile";
 import { isProfileConfigComplete } from "../settings/ai-draft-profiles";
 import { getSetting } from "../../hooks/useSettings";
 import { getFocusableElements, trapTabKey } from "../focus-trap";

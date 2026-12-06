@@ -3924,7 +3924,11 @@ fn service_key(db: &Db, secrets: &Secrets, profile_id: &str) -> AppResult<Option
 }
 
 /// The models of the service `source` belongs to, in list order.
-fn service_members(db: &Db, secrets: &Secrets, source: &AiProfileView) -> AppResult<Vec<String>> {
+pub(crate) fn service_members(
+    db: &Db,
+    secrets: &Secrets,
+    source: &AiProfileView,
+) -> AppResult<Vec<String>> {
     let key = service_key(db, secrets, &source.id)?;
     let mut members = Vec::new();
     for profile in list_profiles(db)? {

@@ -8,7 +8,7 @@ import {
 } from "../utils/modelCheck";
 
 /**
- * Each service's last model-list check, keyed by profile id, kept current
+ * Each model's last model-list check, keyed by profile id, kept current
  * while a settings page is open: read on mount, after every save (`refresh`,
  * a cache read), after a passing test (`recheck`, which reads the service's
  * list), and whenever the daily pass finishes.
@@ -35,22 +35,21 @@ export function useModelChecks() {
     return () => window.removeEventListener(MODEL_CHECKS_CHANGED, onChanged);
   }, [apply, refresh]);
 
-  /** Read one service's list now. A list that cannot be read changes nothing. */
+  /**
+   * Read one service's list now. The read answers for every model the service
+   * serves, so every check is read back after it. A list that cannot be read
+   * changes nothing.
+   */
   const recheck = useCallback(async (profileId: string): Promise<ModelCheck | null> => {
     try {
       const check = await checkModel(profileId);
-      setChecks((current) => {
-        const next = { ...current };
-        if (check) next[profileId] = check;
-        else delete next[profileId];
-        return next;
-      });
+      await refresh();
       return check;
     } catch (error) {
       console.warn("Model check failed:", error);
       return null;
     }
-  }, []);
+  }, [refresh]);
 
   return { checks, refresh, recheck };
 }

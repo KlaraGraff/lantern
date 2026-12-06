@@ -1,12 +1,12 @@
 /**
- * Whether each AI service still serves the model it is set to, and what the
- * settings card should say when it does not.
+ * Whether each AI service still serves the models taken from it, and what the
+ * model page should say when it does not.
  *
  * The backend reads each service's own model list — after a connection test
  * passes, and once a day — and keeps the answer (`ai/model_check.rs`). This
  * module is the frontend's half: the calls, and one pure decision,
- * `modelNoticeFor`, from a saved service and its last check to the one line
- * its card shows. The model page and the onboarding step use the same pieces.
+ * `modelNoticeFor`, from a saved model and its last check to the one line
+ * shown under it in 我的模型. The onboarding step can use the same pieces.
  *
  * Nothing here rewrites a saved service. A notice offers the switch; the
  * reader makes it.
@@ -149,7 +149,7 @@ export function modelChoices(service: CheckedService, models: string[]): string[
 }
 
 /**
- * The one line a service's card should carry about its model, if any.
+ * The one line a model in 我的模型 should carry, if any.
  *
  * An announced date speaks first, a month ahead: the list cannot know about a
  * retirement until it happens. After the date, a list read since that still
