@@ -162,7 +162,9 @@ pub fn library_page_shown() {
 /// manager: shown again if it was closed (on macOS closing it only hides it),
 /// out of the taskbar or Dock if minimized. While Lantern is still starting
 /// the window is hidden and stays so: `app_ready` shows it once its page has
-/// painted, so a launch never flashes an empty window.
+/// painted, so a launch never flashes an empty window. Desktop only: a phone
+/// has no windows to bring forward (Android opens books by intent).
+#[cfg(desktop)]
 pub fn bring_library_forward(app: &tauri::AppHandle) {
     use tauri::Manager;
     if !PAGE_SHOWN.load(std::sync::atomic::Ordering::SeqCst) {
