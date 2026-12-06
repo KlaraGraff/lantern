@@ -23,6 +23,15 @@ on:
         type: string
         required: false
         default: ""
+      baseline:
+        # batch-verify.yml's "before" side: the numbers to compare against.
+        # Its budgets were that commit's to meet; the batch is judged on the
+        # "after" side. Without this a red batch's commit, used as the next
+        # baseline, turned the next batch red with failures already fixed
+        # (2026-12-06, perf-before on 564a7f3).
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -64,9 +73,13 @@ jobs:
           PERF_ASSETS: ${{ steps.assets.outputs.dir }}/perf
           PW_DIR: ${{ runner.temp }}/pw
           PERF_OUT: ${{ github.workspace }}/perf-out/chromium
+          BASELINE: ${{ inputs.baseline }}
         run: |
           export PERF_CHROME="$(command -v google-chrome)"
-          scripts/perf/run.sh frontend
+          if ! scripts/perf/run.sh frontend; then
+            [ "$BASELINE" = true ] || exit 1
+            echo "::warning::Baseline commit misses its own budgets (see the log); the batch is judged on the after side."
+          fi
       - name: Summary
         if: always()
         run: node scripts/perf/summary.mjs perf-out/chromium >> "$GITHUB_STEP_SUMMARY"
@@ -102,7 +115,12 @@ jobs:
         env:
           PERF_ASSETS: ${{ steps.assets.outputs.dir }}/perf
           PERF_OUT: ${{ github.workspace }}/perf-out/backend
-        run: scripts/perf/run.sh backend
+          BASELINE: ${{ inputs.baseline }}
+        run: |
+          if ! scripts/perf/run.sh backend; then
+            [ "$BASELINE" = true ] || exit 1
+            echo "::warning::Baseline commit misses its own budgets (see the log); the batch is judged on the after side."
+          fi
       - name: Summary
         if: always()
         run: node scripts/perf/summary.mjs perf-out/backend >> "$GITHUB_STEP_SUMMARY"

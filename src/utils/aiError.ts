@@ -8,6 +8,11 @@ export const AI_ERROR_CODES = [
   "AI_STREAM_FAILED",
   // A selected reading/background model or a quiz override was removed or disabled.
   "AI_PROFILE_NOT_AVAILABLE",
+  // The discussion is still writing another answer (`commands/ai/answer.rs`).
+  "AI_CHAT_ANSWER_BUSY",
+  // The discussion, or the answer to ask again or continue, is gone.
+  "AI_CHAT_NOT_FOUND",
+  "AI_CHAT_MESSAGE_NOT_FOUND",
 ] as const;
 
 export type AiErrorCode = (typeof AI_ERROR_CODES)[number];
@@ -67,5 +72,11 @@ export function aiErrorMessageKey(code: AiErrorCode): string {
       return "ai.requestFailed";
     case "AI_PROFILE_NOT_AVAILABLE":
       return "ai.profileUnavailable";
+    case "AI_CHAT_ANSWER_BUSY":
+      return "ai.answerBusy";
+    case "AI_CHAT_NOT_FOUND":
+      return "ai.chatNotFound";
+    case "AI_CHAT_MESSAGE_NOT_FOUND":
+      return "ai.chatMessageNotFound";
   }
 }

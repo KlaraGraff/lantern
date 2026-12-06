@@ -1,4 +1,4 @@
--- Migration 091 — what each AI service turned out to take at once.
+-- Migration 092 — what each AI service turned out to take at once.
 --
 -- One row per service (address + key or account + model, hashed so no key is
 -- stored). Local to this device and never synced or snapshotted: another

@@ -410,12 +410,14 @@ Frontend: listen("ai-lookup-response") → append chunks to UI
 
 This pattern avoids holding the Tauri command channel open for the full response duration (which can be 10+ seconds). The frontend can render incrementally.
 
+A discussion answer goes one step further: the backend owns it (`commands/ai/answer.rs`). It is claimed when `ai_chat` accepts the question (one per discussion at a time), written to the local `chat_answer_drafts` table while it streams, and stored as one `chat_messages` row and one sync event once it settles; an answer cut off by an error, Stop or a quit keeps its text with `metadata.incomplete` (a quit before the first word leaves only a local mark that offers to ask again). Its events carry a sequence number, so closing the panel does not cancel it and a reopened panel picks it up from `ai_chat_answer_snapshot`. See [`chat-answer-resume.md`](../impls/chat-answer-resume.md).
+
 ### 8.3 AI features
 
 | Feature | Entry point | Behavior |
 |---|---|---|
 | **Lookup** | Select text → popover | Streamed definition with book context (title, author, surrounding passage). |
-| **Chat** | Side panel | Multi-turn per book. Full history sent on each turn. Persisted in `chats`/`chat_messages`. |
+| **Chat** | Side panel | Multi-turn per book. Full history sent on each turn. Persisted in `chats`/`chat_messages` by the backend as each answer settles; a cut-off answer offers 接着写. |
 | **Translation** | Select text → popover | Passage-level streaming translation. Results are ephemeral; copy what you need from the popover. |
 
 All AI features respect the user's configured language. The system prompt adapts: if the user's language is Chinese, explanations come back in Chinese.
@@ -439,7 +441,7 @@ No global state library. Each domain has a custom hook that wraps Tauri `invoke`
 | `useCollections` | Collections: CRUD, reorder, add/remove books |
 | `useBookmarks` | Bookmarks: add/remove, navigate by CFI |
 | `useChats` | Chat sessions: create/rename/delete, save messages |
-| `useAiChat` | AI streaming: compose requests, handle event chunks |
+| `useAiChat` | Discussions: compose requests, follow the answer the backend is writing (and pick it up again after the panel reopens) |
 | `useDictionary` | Vocab: add/remove, mastery tracking, review |
 | `useSettings` | App + per-book settings: get/set, theme, language |
 | `useUpdateChecker` | Auto-update: check GitHub releases, prompt install |
