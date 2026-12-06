@@ -32,6 +32,12 @@
       "docs": ["docs/impls/credential-sync.md"]
     },
     {
+      "id": "privacy-policy",
+      "why": "the public privacy policy (TestFlight and App Store link it) says what leaves the device, to whom, and how to turn it off",
+      "code": ["src-tauri/src/credential_sync.rs", "src-tauri/src/credential_sync/**", "src-tauri/src/platform/keychain.rs", "src-tauri/src/commands/dictionary.rs", "src-tauri/src/commands/offline_dictionary.rs", "src-tauri/src/commands/speech.rs"],
+      "docs": ["docs/privacy.md"]
+    },
+    {
       "id": "cloud-drive-sync",
       "why": "the WebDAV transport and how it relays with iCloud",
       "code": ["src-tauri/src/sync/remote/**"],
