@@ -1,4 +1,4 @@
-use chrono::{TimeZone, Utc};
+use chrono::Utc;
 use fsrs::{MemoryState, DEFAULT_PARAMETERS, FSRS};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -457,6 +457,19 @@ struct ScheduledReview {
     state_before: Option<&'static str>,
 }
 
+/// Whole days since the last review, as FSRS takes them: rounded toward zero,
+/// and none for a review stamped later than `now`. A last review that is not
+/// a usable instant counts as now; `now` itself must be one.
+fn days_since_review(last_reviewed_at: Option<i64>, now: i64) -> AppResult<i64> {
+    if !crate::time::is_valid_ms(now) {
+        return Err(crate::error::AppError::Other("FSRS_TIME_INVALID".to_string()));
+    }
+    let last_review = last_reviewed_at
+        .filter(|&value| crate::time::is_valid_ms(value))
+        .unwrap_or(now);
+    Ok(((now - last_review) / 86_400_000).max(0))
+}
+
 fn schedule_review(
     rating: VocabReviewRating,
     stability: Option<f64>,
@@ -464,14 +477,7 @@ fn schedule_review(
     last_reviewed_at: Option<i64>,
     now: i64,
 ) -> AppResult<ScheduledReview> {
-    let now_dt = Utc
-        .timestamp_millis_opt(now)
-        .single()
-        .ok_or_else(|| crate::error::AppError::Other("FSRS_TIME_INVALID".to_string()))?;
-    let last_review = last_reviewed_at
-        .and_then(|value| Utc.timestamp_millis_opt(value).single())
-        .unwrap_or(now_dt);
-    let elapsed_days = now_dt.signed_duration_since(last_review).num_days().max(0);
+    let elapsed_days = days_since_review(last_reviewed_at, now)?;
     // A card is "seen before" only when both numbers are present. Passing
     // `None` is not the same as passing zeros: `next_states` treats `None` as
     // the very first review and takes a different branch for it.
@@ -2415,6 +2421,35 @@ mod tests {
     use crate::sync::log::EventLog;
     use std::sync::Arc;
     use tempfile::TempDir;
+
+    /// The days FSRS is given, against the chrono code they came from (J5c):
+    /// reviews a moment, a day and years apart, in the future, never, and at
+    /// exact day boundaries.
+    #[test]
+    fn days_since_review_matches_the_chrono_code_it_replaced() {
+        use crate::time::tests::{chrono_reference, Cases};
+        let mut cases = Cases::new(86_400);
+        let mut pairs: Vec<(Option<i64>, i64)> = Vec::new();
+        for _ in 0..20_000 {
+            let now = cases.instant_ms();
+            let gap = [1, 999, 86_399_999, 86_400_000, 86_400_001, 3 * 86_400_000, 400 * 86_400_000]
+                [cases.below(7) as usize];
+            pairs.push((Some(now - gap), now));
+            pairs.push((Some(now + gap), now));
+            pairs.push((Some(cases.instant_ms()), now));
+            pairs.push((None, now));
+        }
+        pairs.extend([(Some(0), 0), (Some(-1), 0), (Some(1_000), 1_000), (Some(i64::MIN), 1_000), (Some(i64::MAX), 1_000)]);
+        for (last, now) in pairs {
+            let new = days_since_review(last, now).map_err(|error| error.to_string());
+            let old = chrono_reference::days_since_review(last, now).map_err(str::to_string);
+            assert_eq!(new, old, "{last:?} -> {now}");
+        }
+        for now in [i64::MIN, i64::MAX] {
+            assert!(days_since_review(None, now).is_err());
+            assert!(chrono_reference::days_since_review(None, now).is_err());
+        }
+    }
 
     fn setup_import_db() -> (TempDir, Db, SyncWriter) {
         let dir = TempDir::new().unwrap();

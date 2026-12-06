@@ -21,6 +21,7 @@ mod restore;
 mod secrets;
 mod startup_failure;
 mod sync;
+mod time;
 mod tls;
 mod word_frequency;
 
@@ -656,6 +657,9 @@ pub fn run() {
                 data_dir = data_dir.display(),
                 schema = db.schema_version(),
             );
+            // Every per-day count follows this zone; the iOS and Android smoke
+            // runs check this line (src/time.rs).
+            log::info!("time zone: {}", time::local_zone_report());
 
             // Before any background worker exists, so none of them can be
             // mid-write the first time the user swipes the app away.

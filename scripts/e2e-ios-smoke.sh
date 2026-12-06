@@ -10,7 +10,10 @@
 #   STEP <name>   a Simulator screenshot, <out-dir>/ios-<name>.png
 #   RESULT i/n    a piece of the report, joined into ios-report.json
 #   DONE PASS|FAIL
-# The app crashing, or no DONE within the deadline, fails the check.
+# The app crashing, or no DONE within the deadline, fails the check. With
+# LANTERN_EXPECT_TIME_ZONE set (e2e-ios-sim.yml), so does the app's log
+# naming any other time zone than that one (src/time.rs logs it at start),
+# or, with LANTERN_EXPECT_TIME_ZONE_SOURCE, finding it any other way.
 set -euo pipefail
 
 pick_device() {
@@ -121,5 +124,16 @@ find ~/Library/Logs/DiagnosticReports -newermt "@$START" -iname '*lantern*' -exe
 # A Simulator app is a host process, so the host's footprint can measure it.
 footprint "$APP_PID" >"$OUT/ios-footprint.txt" 2>&1 || true
 echo "e2e: driver says $STATUS"
-[ "$STATUS" = PASS ] || exit 1
+# The time zone the app found as it started, from the Mac's (the Simulator's).
+# jiff alone would quietly take UTC where it finds none.
+ZONE_OK=1
+if [ -n "${LANTERN_EXPECT_TIME_ZONE:-}" ]; then
+  ZONE=$(grep -oE 'time zone: [^(]*\([^)]*\)' "$LOG" 2>/dev/null | grep -v 'time zone: now ' | tail -1 || true)
+  echo "e2e: app's ${ZONE:-log has no time zone line}" | tee "$OUT/ios-time-zone.txt"
+  case "$ZONE" in
+    "time zone: $LANTERN_EXPECT_TIME_ZONE (${LANTERN_EXPECT_TIME_ZONE_SOURCE:-}"*) ;;
+    *) echo "e2e: FAIL time zone, expected $LANTERN_EXPECT_TIME_ZONE (${LANTERN_EXPECT_TIME_ZONE_SOURCE:-any way})"; ZONE_OK= ;;
+  esac
+fi
+[ "$STATUS" = PASS ] && [ -n "$ZONE_OK" ] || exit 1
 echo "e2e: PASS"

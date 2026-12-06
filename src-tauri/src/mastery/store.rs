@@ -577,12 +577,8 @@ fn distinct_days(rows: &[Sightings]) -> i64 {
 /// same `localtime` boundary the exposures upsert counts days by, so the two
 /// halves of this calculation cannot disagree about when midnight was.
 fn local_day(at_ms: i64) -> String {
-    chrono::DateTime::from_timestamp_millis(at_ms)
-        .map(|utc| {
-            utc.with_timezone(&chrono::Local)
-                .format("%Y-%m-%d")
-                .to_string()
-        })
+    crate::time::local_date_of_ms(at_ms)
+        .map(crate::time::ymd)
         .unwrap_or_default()
 }
 

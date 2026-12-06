@@ -732,14 +732,14 @@ pub struct ClearProgress {
 }
 
 fn now_rfc3339() -> String {
-    chrono::Utc::now().to_rfc3339()
+    crate::time::now_rfc3339()
 }
 
 /// The profile's timestamp is milliseconds (039); this table's timestamps are
 /// RFC-3339 text (041's convention, inherited by 066). Converted at the
 /// boundary rather than storing a third format.
 fn rfc3339_from_millis(millis: i64) -> Option<String> {
-    chrono::DateTime::from_timestamp_millis(millis).map(|moment| moment.to_rfc3339())
+    crate::time::rfc3339_from_ms(millis)
 }
 
 fn store(

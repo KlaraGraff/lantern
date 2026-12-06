@@ -589,6 +589,7 @@ fn import_user_selected_path(
     let mut book = match do_import_from_path(file_path, db, sync)? {
         Imported::New(book) => book,
         Imported::OnShelf(mut book) => {
+            prepare_again_now_the_file_is_here(&mut book, db, app)?;
             resolve_book_paths(&mut book, db, Some(app))?;
             return Ok(Imported::OnShelf(book));
         }
@@ -1035,6 +1036,7 @@ pub(crate) fn do_import_from_path(
             "import_book: {file_path} is already on the shelf as {}",
             book.id
         );
+        restore_missing_file(Path::new(file_path), &source_sha256, &book, db, sync);
         return Ok(Imported::OnShelf(book));
     }
     let _mutation = sync.mutation_guard()?;
@@ -1053,6 +1055,110 @@ pub(crate) fn do_import_from_path(
         }
     }?;
     Ok(Imported::New(book))
+}
+
+/// Puts back the file of a book on the shelf that this device does not have
+/// (it never came down from the cloud drive, or was lost), from the same file
+/// opened or imported again. The book's file is a copy of the file it was
+/// imported from, so the bytes are checked against the book's while they are
+/// copied, and land under the book's own name only when they match. An iCloud
+/// placeholder is left to iCloud, which brings the file down when the book
+/// opens. When it cannot be done, the book is left as it was: it opens, or
+/// says its file is missing, as before.
+fn restore_missing_file(from: &Path, source_sha256: &str, book: &Book, db: &Db, sync: &SyncWriter) {
+    let restore = || -> AppResult<bool> {
+        let to = db.resolve_path(source_copy(book))?;
+        if icloud::file_availability(&to) != icloud::FileAvailability::Missing {
+            return Ok(false);
+        }
+        let _mutation = sync.mutation_guard()?;
+        copy_if_same(from, &to, source_sha256)
+    };
+    match restore() {
+        Ok(true) => log::info!(
+            "import_book: put back the missing file of {} from {}",
+            book.id,
+            from.display()
+        ),
+        Ok(false) => {}
+        Err(error) => log::warn!(
+            "import_book: could not put back the missing file of {}: {error}",
+            book.id
+        ),
+    }
+}
+
+/// The book's own copy of the file it was imported from, the file its
+/// `source_sha256` is the hash of (stored as `file_path` too, except by the
+/// oldest books, which have no `source_file_path`).
+pub(super) fn source_copy(book: &Book) -> &str {
+    book.source_file_path.as_deref().unwrap_or(&book.file_path)
+}
+
+/// Copies `from` to `to` through a temporary file beside it, hashing the bytes
+/// on the way: `to` appears, whole, only when they hash to `sha256`. A
+/// temporary file's name starts with a dot, which the cloud drive's transfer
+/// leaves alone (`sync::remote::paths::classify`). Returns whether it copied.
+pub(super) fn copy_if_same(from: &Path, to: &Path, sha256: &str) -> AppResult<bool> {
+    let parent = to
+        .parent()
+        .ok_or_else(|| AppError::Other("BOOK_FILE_PATH_INVALID".to_string()))?;
+    fs::create_dir_all(parent)?;
+    let mut source = fs::File::open(from)?;
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0_u8; 64 * 1024];
+    loop {
+        let read = source.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+        temporary.write_all(&buffer[..read])?;
+    }
+    if format!("{:x}", hasher.finalize()) != sha256 {
+        return Ok(false);
+    }
+    temporary.as_file().sync_all()?;
+    temporary.persist(to).map_err(|error| error.error)?;
+    Ok(true)
+}
+
+/// A book on the shelf whose preparation (a TXT made readable, a MOBI
+/// converted) stopped because this device did not have its file, now that the
+/// file is here: it is prepared again, as its retry button would.
+fn prepare_again_now_the_file_is_here(book: &mut Book, db: &Db, app: &AppHandle) -> AppResult<()> {
+    if !preparation_stopped_for_a_missing_file(book) {
+        return Ok(());
+    }
+    let here = db
+        .resolve_path(source_copy(book))
+        .is_ok_and(|path| icloud::file_availability(&path) == icloud::FileAvailability::Available);
+    if !here {
+        return Ok(());
+    }
+    let again = if book.render_format.as_deref() == Some("text") {
+        super::text_prepare::prepare_again(db, app, &book.id)?
+    } else {
+        super::convert_prepare::convert_again(db, app, &book.id)?
+    };
+    if again {
+        book.preparation_state = "pending".to_string();
+        book.preparation_error = None;
+    }
+    Ok(())
+}
+
+/// Whether the book's preparation failed only for want of its file here.
+pub(super) fn preparation_stopped_for_a_missing_file(book: &Book) -> bool {
+    let preparing = book.render_format.as_deref() == Some("text")
+        || is_conversion_book(book.render_format.as_deref(), book.source_format.as_deref());
+    preparing
+        && book.preparation_state == "failed"
+        && matches!(
+            book.preparation_error.as_deref(),
+            Some("SOURCE_UNAVAILABLE" | "TEXT_SOURCE_UNAVAILABLE")
+        )
 }
 
 /// The book on the shelf made from the file with this hash, the first one

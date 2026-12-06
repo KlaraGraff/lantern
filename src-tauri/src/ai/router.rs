@@ -472,15 +472,12 @@ pub(crate) fn is_connection_failure(error: &AppError) -> bool {
 }
 
 /// The service the next request for `purpose` goes to when the reader asks
-/// again (cooldowns set aside): the model pinned to that purpose, or the head
-/// of the reader's route. Named as a failure would name it, with kind
+/// again (cooldowns set aside): the head of the route that purpose gets from
+/// the reader's choices (`role_route`). Named as a failure would name it, with kind
 /// `network`: a discussion answer waiting for it probes its `site` and tells
 /// the reader whom it is waiting for.
 pub(crate) fn next_service(db: &Db, purpose: AiRequestPurpose) -> Option<ServiceFailure> {
-    let enabled = role_route(db, purpose)
-        .ok()?
-        .apply(profiles(db, true).ok()?)
-        .ok()?;
+    let enabled = request_profiles(db, purpose, None).ok()?;
     let (route, _) = route_for_request(db, &enabled, AiRetryMode::Manual).ok()?;
     let profile = route.into_iter().next()?;
     Some(ServiceFailure {

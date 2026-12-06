@@ -298,7 +298,7 @@ fn accumulate_with(forms: &FormIndex, counts: &HashMap<String, i64>) -> AppResul
 }
 
 fn now_rfc3339() -> String {
-    chrono::Utc::now().to_rfc3339()
+    crate::time::now_rfc3339()
 }
 
 fn store(

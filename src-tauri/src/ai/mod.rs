@@ -272,11 +272,8 @@ fn retry_after_seconds(value: &str) -> Option<i64> {
     if let Ok(seconds) = value.trim().parse::<i64>() {
         return Some(seconds.clamp(1, 86_400));
     }
-    chrono::DateTime::parse_from_rfc2822(value.trim())
-        .ok()
-        .map(|deadline| {
-            (deadline.timestamp_millis() - chrono::Utc::now().timestamp_millis()) / 1000
-        })
+    crate::time::parse_rfc2822_ms(value.trim())
+        .map(|deadline| (deadline - crate::time::now_ms()) / 1000)
         .map(|seconds| seconds.clamp(1, 86_400))
 }
 

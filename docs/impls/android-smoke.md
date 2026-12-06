@@ -1,11 +1,12 @@
 # Android emulator smoke run (package 9)
 
 `android-smoke.yml` builds a debug x86_64 APK and runs `scripts/android-smoke.sh` on an API 35
-emulator (GitHub ubuntu runner, L2). One APK, one boot, four steps in order:
+emulator (GitHub ubuntu runner, L2). One APK, one boot, five steps in order:
 
 | Step | Script | What it proves |
 |---|---|---|
 | install | `android-launch-check.sh` | Installs, cold-starts past the first-run guide, safe area, back key on the shelf, the search button brings up the keyboard |
+| zone | `android-smoke-zone.sh` | The time zone the app logged at start is the emulator's, Asia/Shanghai, not UTC (`src/time.rs`). The emulator is switched before install (AlarmManager through the shell; a snapshot keeps the zone it was saved in) and put back afterwards, so the later steps run in the zone they always had |
 | import | `android-import-check.sh` | Public-domain EPUBs arrive through the system picker and through "Open with" |
 | reading | `android-smoke-check.mjs` | Swipe forward/back and a right-edge tap turn pages, a swipe exactly one page; a tapped word opens its card with the dictionary entry; the card's pronounce button starts speech; a settings stepper, the reading position and the library survive `am force-stop` and a relaunch |
 | speech | `android-speech-check.sh` | Read aloud through the system TTS engine: voices, speak to the end, pause/resume, cancel |
