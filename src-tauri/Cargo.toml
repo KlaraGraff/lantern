@@ -55,7 +55,9 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 reqwest = { version = "0.13", features = ["json", "stream", "form", "query"] }
 tokio = { version = "1", features = ["sync", "macros", "rt-multi-thread", "net", "io-util", "time", "fs"] }
 futures = "0.3"
-rmcp = { version = "3.1", features = ["server", "transport-io", "elicitation"] }
+# Default features also bring chrono (one of the four ways it gets in, audit
+# item 15) and base64 for images in prompts; the tools need only these.
+rmcp = { version = "3.1", default-features = false, features = ["server", "macros", "transport-io", "elicitation"] }
 schemars = "1"
 # Codex MCP config lives in ~/.codex/config.toml; toml_edit preserves
 # user-authored comments + formatting on round-trip writes (unlike the
