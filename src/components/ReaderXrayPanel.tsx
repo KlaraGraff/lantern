@@ -1,23 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
   AlertTriangle,
   ArrowLeft,
   CircleHelp,
   RefreshCw,
   Route,
-  Settings,
   UserRound,
   X,
 } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 
 import type { CitedSource } from "../hooks/useAiChat";
-import { aiErrorMessageKey, isAiRetryableError } from "../utils/aiError";
+import AiFailureNotice from "./AiFailureNotice";
 import { createUuid } from "../utils/randomUuid";
 import { fetchAiConfigured } from "./onboarding/ai-configured";
-import { platform } from "../services/platform";
 import type { ReaderInteraction } from "./reader-interaction";
 import {
   canApplyXrayLoad,
@@ -252,7 +249,7 @@ export default function ReaderXrayPanel({
   // screen without the user having to do anything else.
   useEffect(() => {
     const presentation = errorDetail !== null ? classifyXrayLoadError(errorDetail) : null;
-    if (presentation?.aiErrorCode !== "AI_NOT_CONFIGURED") return;
+    if (presentation?.aiFailure?.code !== "AI_NOT_CONFIGURED") return;
     const onFocus = () => {
       void (async () => {
         if (await checkAiConfigured()) void loadRef.current(false, true);
@@ -277,19 +274,6 @@ export default function ReaderXrayPanel({
   const error = errorDetail !== null;
   const errorPresentation = errorDetail !== null ? classifyXrayLoadError(errorDetail) : null;
 
-  // Shared with ExplainPopover's identical "AI_NOT_CONFIGURED" screen: focus the
-  // main window's Settings on the AI services tab. A cross-window Tauri event
-  // rather than the same-window `openSettings()` DOM event, because a reader
-  // window can be detached from main. The panel stays where it is — the focus
-  // listener above re-runs the request once a provider is configured.
-  const openAiSettings = useCallback(async () => {
-    await invoke("open_settings_on_main", { section: "services" });
-    // Single-window platforms are already in the window that just opened —
-    // see the same guard in ExplainPopover / TranslationPopover.
-    if (!platform.hasWindow) return;
-    const main = await WebviewWindow.getByLabel("main");
-    await main?.setFocus();
-  }, []);
 
   const navigate = useCallback(
     async (key: string, action: () => boolean | Promise<boolean>) => {
@@ -415,19 +399,16 @@ export default function ReaderXrayPanel({
               {errorPresentation.kind === "indexBuilding"
                 ? <Spinner size="lg" fallback={<AlertTriangle size={20} />} /> : <AlertTriangle size={20} />}
             </div>
-            {errorPresentation.kind === "ai" && errorPresentation.aiErrorCode ? (
+            {errorPresentation.kind === "ai" && errorPresentation.aiFailure ? (
               <>
                 <p className="text-body font-semibold text-text-secondary">{t("readerXray.failed")}</p>
-                <p className="max-w-[270px] text-caption leading-relaxed text-text-muted">{t(aiErrorMessageKey(errorPresentation.aiErrorCode))}</p>
-                <div className="mt-1 flex items-center gap-3">
-                  <button type="button" className="flex items-center gap-1.5 text-caption font-medium text-accent-text" onClick={() => void openAiSettings()}>
-                    <Settings size={13} /> {t("ai.openSettings")}
-                  </button>
-                  {isAiRetryableError(errorPresentation.aiErrorCode) ? (
-                    <button type="button" className="rounded-lg border border-border px-3 py-[7px] text-caption font-medium text-accent-text hover:bg-accent-bg" onClick={() => void load(false, true)}>
-                      {t("common.retry")}
-                    </button>
-                  ) : null}
+                <div className="max-w-[270px]">
+                  <AiFailureNotice
+                    failure={errorPresentation.aiFailure}
+                    onRetry={() => void load(false, true)}
+                    align="center"
+                    textClassName="text-caption leading-relaxed text-text-muted"
+                  />
                 </div>
               </>
             ) : errorPresentation.kind === "indexBuilding" ? (

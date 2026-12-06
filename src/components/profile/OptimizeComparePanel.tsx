@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Button from "../ui/Button";
+import AiFailureNotice from "../AiFailureNotice";
 import AiRetryButton from "../AiRetryButton";
 import Spinner from "../ui/Spinner";
+import { aiFailureSentence, parseAiFailure, type AiFailure } from "../../utils/aiFailure";
 
 interface OptimizeComparePanelProps {
   /**
@@ -58,7 +60,10 @@ export default function OptimizeComparePanel({
   const [loading, setLoading] = useState(true);
   const [reoptimizing, setReoptimizing] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [reoptimizeFailed, setReoptimizeFailed] = useState(false);
+  /** What the AI route said, when the initial run failed there. */
+  const [failure, setFailure] = useState<AiFailure | null>(null);
+  /** The inline sentence under the direction row, when a re-run failed. */
+  const [reoptimizeFailed, setReoptimizeFailed] = useState<string | null>(null);
 
   // Separate from `reoptimizeFailed`: the *initial* load failing has nothing
   // else to show yet, so it takes over the whole panel. A re-run failure
@@ -68,11 +73,13 @@ export default function OptimizeComparePanel({
   // (see the render below).
   const runInitial = useCallback(async () => {
     setFailed(false);
+    setFailure(null);
     try {
       const result = await runText(originalText);
       setRightText(result);
     } catch (err) {
       console.error(`Failed to ${mode} profile text:`, err);
+      setFailure(parseAiFailure(err));
       setFailed(true);
     }
   }, [runText, originalText, mode]);
@@ -86,13 +93,14 @@ export default function OptimizeComparePanel({
 
   const rerun = async () => {
     setReoptimizing(true);
-    setReoptimizeFailed(false);
+    setReoptimizeFailed(null);
     try {
       const result = await runText(originalText, direction.trim() || undefined);
       setRightText(result);
     } catch (err) {
       console.error(`Failed to re-${mode} profile text:`, err);
-      setReoptimizeFailed(true);
+      const routeFailure = parseAiFailure(err);
+      setReoptimizeFailed(routeFailure ? aiFailureSentence(routeFailure, t) : t(`${prefix}.reoptimizeFailed`));
     } finally {
       setReoptimizing(false);
     }
@@ -109,6 +117,14 @@ export default function OptimizeComparePanel({
         <div className="flex items-center gap-2 px-5 py-8 text-body text-text-muted">
           <Spinner size="md" />
           {t(`${prefix}.loading`)}
+        </div>
+      ) : failed && failure ? (
+        <div className="px-5 py-8">
+          <AiFailureNotice
+            failure={failure}
+            onRetry={() => { setLoading(true); runInitial().finally(() => setLoading(false)); }}
+            textClassName="text-body text-danger-text"
+          />
         </div>
       ) : failed ? (
         <div className="flex items-center gap-3 px-5 py-8 text-body text-danger-text">
@@ -186,7 +202,7 @@ export default function OptimizeComparePanel({
             </div>
             <p className="mt-2 text-caption leading-[1.6] text-text-muted">{t(`${prefix}.directionHint`)}</p>
             {reoptimizeFailed && (
-              <p className="mt-1.5 text-caption leading-[1.5] text-danger-text">{t(`${prefix}.reoptimizeFailed`)}</p>
+              <p className="mt-1.5 text-caption leading-[1.5] text-danger-text">{reoptimizeFailed}</p>
             )}
           </div>
         </>

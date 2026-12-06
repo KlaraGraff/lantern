@@ -42,6 +42,7 @@ import {
 } from "./person-aliases";
 import Spinner from "./ui/Spinner";
 import ProgressBar from "./ui/ProgressBar";
+import { aiFailureSentence } from "../utils/aiFailure";
 
 /** The shape `ai_vector_retrieval_status` returns; only `available` is used here. */
 interface VectorAvailability {
@@ -564,7 +565,11 @@ export default function PersonAliasesSection({
             >
               {t(buildError.titleKey)}
             </p>
-            <p className="text-caption leading-[1.7] text-text-secondary">{t(buildError.bodyKey)}</p>
+            <p className="text-caption leading-[1.7] text-text-secondary">
+              {buildError.aiFailure && !buildError.aiFailure.code
+                ? aiFailureSentence(buildError.aiFailure, t)
+                : t(buildError.bodyKey)}
+            </p>
             {/* The reason the whole retry fix exists is that a failed pass
                 writes nothing. The reader can see the table survived; saying so
                 is what stops them clearing rows they taught on the suspicion

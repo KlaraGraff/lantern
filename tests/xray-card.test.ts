@@ -69,7 +69,7 @@ test("any AI provider/credential failure is classified distinctly from a generic
   ]) {
     const presentation = classifyXrayLoadError(code);
     assert.equal(presentation.kind, "ai");
-    assert.equal(presentation.aiErrorCode, code);
+    assert.equal(presentation.aiFailure?.code, code);
   }
 });
 
