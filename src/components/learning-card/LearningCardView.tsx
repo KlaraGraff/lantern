@@ -1,7 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
   AlertCircle,
   ChevronDown,
@@ -9,14 +7,13 @@ import {
   GripHorizontal,
   History,
   RotateCw,
-  Settings,
   AiMark,
   X,
 } from "../icons.ts";
 import { useTranslation } from "react-i18next";
-import { platform } from "../../services/platform";
 import { usePanelTextSelection, type PanelSelectionSource } from "../../hooks/usePanelTextSelection";
-import { isAiRetryableError, isAiSettingsError, type AiErrorCode } from "../../utils/aiError";
+import type { AiFailure } from "../../utils/aiFailure";
+import AiFailureNotice from "../AiFailureNotice";
 import {
   getLearningCardTargetWidth,
   getResponsiveLearningCardWidth,
@@ -55,7 +52,7 @@ interface LearningCardViewProps {
    */
   partial?: boolean;
   /** Present when `error` came from the AI route, so the card can route out of it. */
-  aiErrorCode?: AiErrorCode | null;
+  aiFailure?: AiFailure | null;
   presentationMode?: boolean;
   /**
    * Drawn inside `BottomSheet` on coarse pointer: the sheet already
@@ -123,7 +120,7 @@ export default function LearningCardView({
   reasoning = "",
   error = null,
   partial = false,
-  aiErrorCode = null,
+  aiFailure = null,
   presentationMode = false,
   sheetPresentation = false,
   notes,
@@ -276,30 +273,18 @@ export default function LearningCardView({
         {error && !partial ? (
           <div className="flex min-h-32 flex-col items-center justify-center gap-2 px-5 py-6 text-center" role="alert">
             <AlertCircle size={18} className="text-danger-text" />
-            <p className="max-w-full break-words text-caption text-text-secondary">{error}</p>
-            {isAiSettingsError(aiErrorCode) && (
-              <button
-                type="button"
-                onClick={async () => {
-                  await invoke("open_settings_on_main", { section: "services" });
-                  // `open_settings_on_main` already targets the window labelled
-                  // "main" and shows/focuses it from the Rust side. Where the OS
-                  // hands out one window per book (D-005 `hasWindow`), that is a
-                  // separate window from this reader and needs bringing forward
-                  // from here too. Where it does not, this card's own window IS
-                  // "main" — there is nowhere else for focus to go, the same
-                  // reasoning `notifyReaders.ts` uses for its second half.
-                  if (!platform.hasWindow) return;
-                  const main = await WebviewWindow.getByLabel("main");
-                  await main?.setFocus();
-                }}
-                className="mt-1 flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-caption font-medium text-accent-text hover:bg-bg-input"
-              >
-                <Settings size={13} />
-                {t("ai.openSettings")}
-              </button>
+            {aiFailure ? (
+              <AiFailureNotice
+                failure={aiFailure}
+                onRetry={onRetry}
+                align="center"
+                look="capsule"
+                textClassName="max-w-full break-words text-caption text-text-secondary"
+              />
+            ) : (
+              <p className="max-w-full break-words text-caption text-text-secondary">{error}</p>
             )}
-            {onRetry && (aiErrorCode === null || isAiRetryableError(aiErrorCode)) && (
+            {onRetry && !aiFailure && (
               <button
                 type="button"
                 onClick={onRetry}
