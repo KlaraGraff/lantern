@@ -610,7 +610,10 @@ pub(crate) fn unreachable_error(service: Option<ServiceFailure>) -> AppError {
 const SITE_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Whether anything answers at `site` (a service's scheme and host, as
-/// `service_site` gives it): any HTTP response counts, whatever its status.
+/// `service_site` gives it): any HTTP response counts, whatever its status,
+/// except a gateway's word that what is behind it cannot be reached (502, 503,
+/// 504). A local proxy (Clash and the like) answers those itself when the
+/// network is gone, and so does a CDN in front of a service that is down.
 /// That says nothing about the service working, only that the network reaches
 /// it — which is what tells a dead network, or a service that is down, from a
 /// service that ended a stream itself. No key is sent; the shared client's
@@ -621,7 +624,40 @@ pub(crate) async fn site_answers(site: &str) -> bool {
         .timeout(SITE_PROBE_TIMEOUT)
         .send()
         .await
-        .is_ok()
+        .is_ok_and(|response| !matches!(response.status().as_u16(), 502..=504))
+}
+
+/// A model on this machine or the local network, which keeps working when the
+/// device goes offline: a local model server, or any service at such an
+/// address. Mirrors `isLocalModelServerProvider` and `isLocalSite`
+/// (`src/utils/aiFailure.ts`) — keep them in step.
+pub(crate) fn is_local_service(service: &ServiceFailure) -> bool {
+    is_keyless_local_provider(&service.provider)
+        || service.site.as_deref().is_some_and(is_local_site)
+}
+
+fn is_local_site(site: &str) -> bool {
+    let Some(host) = reqwest::Url::parse(site)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
+    else {
+        return false;
+    };
+    if host == "localhost"
+        || [".localhost", ".local", ".lan"]
+            .iter()
+            .any(|suffix| host.ends_with(suffix))
+    {
+        return true;
+    }
+    if let Some(v6) = host.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) {
+        return v6
+            .parse::<std::net::Ipv6Addr>()
+            .is_ok_and(|ip| ip.is_loopback());
+    }
+    host.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| {
+        ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified()
+    })
 }
 
 /// Codes that mean this key is not a key any more. Matched on `code=` only:
@@ -4460,6 +4496,69 @@ mod tests {
             index: 17,
         };
         assert!(!cloud_slot_available(&slots, 20, false));
+    }
+
+    #[test]
+    fn a_model_on_this_machine_or_the_local_network_is_local() {
+        let at = |provider: &str, site: Option<&str>| ServiceFailure {
+            profile_id: "p".to_string(),
+            label: String::new(),
+            provider: provider.to_string(),
+            model: "m".to_string(),
+            site: site.map(str::to_string),
+            kind: "network".to_string(),
+            status: None,
+            retry_at: None,
+        };
+        for site in [
+            "http://localhost:11434",
+            "http://studio.localhost:1234",
+            "http://mac-mini.local:1234",
+            "http://nas.lan:8080",
+            "http://127.0.0.1:4890",
+            "http://[::1]:1234",
+            "http://10.0.0.5:8000",
+            "http://172.20.1.2:8000",
+            "http://192.168.1.20:1234",
+            "http://169.254.10.1:80",
+            "http://0.0.0.0:11434",
+        ] {
+            assert!(is_local_service(&at("custom", Some(site))), "{site}");
+        }
+        for site in [
+            "https://api.deepseek.com",
+            "https://localhost.example.com",
+            "http://172.32.0.1:8000",
+            "http://11.0.0.1",
+            "https://[2001:db8::1]:443",
+            "not a url",
+        ] {
+            assert!(!is_local_service(&at("custom", Some(site))), "{site}");
+        }
+        assert!(is_local_service(&at("ollama", None)));
+        assert!(is_local_service(&at("lmstudio", Some("https://api.example.com"))));
+        assert!(!is_local_service(&at("deepseek", None)));
+    }
+
+    #[tokio::test]
+    async fn a_gateway_that_cannot_reach_what_is_behind_it_is_no_answer() {
+        for (status, answers) in [
+            ("404 Not Found", true),
+            ("401 Unauthorized", true),
+            ("500 Internal Server Error", true),
+            ("502 Bad Gateway", false),
+            ("503 Service Unavailable", false),
+            ("504 Gateway Timeout", false),
+        ] {
+            let (site, seen) = counting_stream_server(vec![(status, String::new())]).await;
+            assert_eq!(site_answers(&site).await, answers, "{status}");
+            assert_eq!(seen.load(Ordering::Relaxed), 1, "{status}");
+        }
+        let closed = {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            format!("http://{}", listener.local_addr().unwrap())
+        };
+        assert!(!site_answers(&closed).await, "nothing listening");
     }
 
     #[test]

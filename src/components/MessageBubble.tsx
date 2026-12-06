@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, ChevronRight, Loader2, Quote } from "./icons.ts";
 import type { AiChatRoute, ChatMessage, CitedSource, QuotedSource, SectionContextMetadata } from "../hooks/useAiChat";
-import { aiFailureOf, aiFailureSentence, isAiFailureContent, parseAiFailure, serviceNameOf, spaceCjkLatin } from "../utils/aiFailure";
+import { aiFailureOf, aiFailureSentence, isAiFailureContent, isLocalService, parseAiFailure, serviceNameOf, spaceCjkLatin } from "../utils/aiFailure";
 import AiFailureNotice from "./AiFailureNotice";
 import { AliasDisclosureLine, AliasResolutionFooter } from "./AliasDisclosure";
 import AiMarkdown from "./ai-markdown/AiMarkdown";
@@ -31,7 +31,9 @@ function AnswerWaitingRow({ failure, spaced }: { failure: string; spaced: boolea
   const { t } = useTranslation();
   const online = useSyncExternalStore(subscribeToNetwork, () => navigator.onLine, () => true);
   const service = parseAiFailure(failure)?.services[0];
-  const text = online
+  // A model on this machine or the local network does not need the network:
+  // offline or not, it is that service the answer waits for.
+  const text = online || (service && isLocalService(service))
     ? t("ai.answer.waitingService", {
         service: service ? serviceNameOf(service, t) : t("ai.failure.thisService"),
       })

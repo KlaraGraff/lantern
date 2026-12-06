@@ -93,12 +93,15 @@ is written whole and keeps one attempt) it runs `write_answer`, a loop of attemp
 3. **Not a cut.** Only a broken connection is resumed: E1's `network`, `interrupted`, `timeout`
    (the first-byte, idle and total timeouts) and `provider_5xx`. Anything else (quota, key,
    model, request, protocol, policy, …) settles at once, as in F1.
-4. **Count.** An attempt that wrote nothing new is a failure; one that wrote something resets
-   the count. Three failures in a row and the answer stops (`dropped`), saying why.
+4. **Count.** An attempt that wrote nothing new is a failure. One that wrote something before it
+   broke is not: it resets the count to zero. Three failures in a row and the answer stops
+   (`dropped`), saying why.
 5. **Which side broke.** Probe the service the next attempt goes to
    (`router::next_service`: the model pinned for discussions, else the head of the route):
    a GET on its scheme and host through the shared client (proxy included), 5 s. Any HTTP
-   response at all means the network reaches it.
+   response means the network reaches it, except a gateway's 502, 503 or 504: a local proxy
+   (Clash and the like) answers those itself when the network is out, and a CDN does when the
+   service behind it is down.
    - Reachable: the service ended the stream itself. Ask again at once, once. If that attempt
      also fails without new text, stop and say why (E1's sentence for the last failure).
    - Not reachable: the network is out, or the whole service is down. Wait.
@@ -109,7 +112,10 @@ is written whole and keeps one attempt) it runs `write_answer`, a loop of attemp
 7. **Network events.** The webview reports `online` / `offline` (`ai_network_changed`).
    `online` wakes every waiting answer to probe now. `offline` cuts any attempt in flight at
    once, so the answer says it is waiting instead of sitting still until the 75 s idle
-   timeout; a cut this way counts like any other. `navigator.onLine` is never trusted enough to
+   timeout; a cut this way counts like any other. An attempt going to a model on this machine
+   or the local network (`router::is_local_service`: a local model server, or an address at
+   `localhost`, `.local`, `.lan`, loopback or a private range) is not cut: it works without the
+   network, and cutting it would only make it read the whole context again. `navigator.onLine` is never trusted enough to
    skip an attempt or a probe: some systems report offline with a working network.
 
 A quit while waiting is F1's quit: the next launch stores 「上次没写完 · 接着写」.
@@ -155,7 +161,8 @@ A quit while waiting is F1's quit: the next launch stores 「上次没写完 · 
 ### In the panel
 
 - While waiting, the inline spinner after the text goes and a quiet row takes its place:
-  offline → 「网断了，连上后自动接着写」; otherwise → 「连不上{service}，连上后自动接着写」
+  offline → 「网断了，连上后自动接着写」; otherwise, or when the service is a model on this
+  machine or the local network (`isLocalService`) → 「连不上{service}，连上后自动接着写」
   (E1's service name). It follows `online` / `offline` while it is shown. No button: the point
   is that the reader has nothing to do. Stop in the composer still ends the answer.
 - A question with no answer yet waits the same way, under the question.
@@ -183,10 +190,11 @@ A quit while waiting is F1's quit: the next launch stores 「上次没写完 · 
   one answer, nothing repeated, `waiting` then `writing` events in `seq` order, one sync event
   at the end and none while waiting; a service-side cut retries once, then stops with the
   failure; three failed attempts in a row stop, and new text resets the count; Stop and
-  deleting the discussion end a wait; `offline` cuts an attempt in flight; `online` ends a wait
-  at once; a snapshot taken while waiting says so; held text of a failed attempt is dropped.
-  Wire: the DeepSeek prefix body and address, the prompt form for everyone else, the fallback
-  on a refused prefix request, the scoped system part before the question.
+  deleting the discussion end a wait; `offline` cuts an attempt in flight, but not one going to
+  a model on the local network; `online` ends a wait at once; a snapshot taken while waiting
+  says so; held text of a failed attempt is dropped. Probe: a 502, 503 or 504 is no answer,
+  any other status is. Wire: the DeepSeek prefix body and address, the prompt form for everyone
+  else, the fallback on a refused prefix request, the scoped system part before the question.
 - F2, hook: `waiting` / `writing` events set and clear the bubble's wait; a snapshot taken while
   waiting shows it; `online` / `offline` reach the backend; the final event's reason reaches
   the cut-off row.

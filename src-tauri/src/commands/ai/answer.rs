@@ -809,6 +809,11 @@ async fn write_answer<R: Runtime>(
         } else {
             continuation_messages(request.to_vec(), &continues)
         };
+        // A model on this machine or the local network works on when the
+        // device goes offline: the word that the network is gone is not for it.
+        let cuttable = !transport
+            .next_service()
+            .is_some_and(|service| crate::ai::router::is_local_service(&service));
         // Listening before the attempt starts, so a cut sent while it runs is
         // never missed.
         let cut = signals.cut.notified();
@@ -824,7 +829,7 @@ async fn write_answer<R: Runtime>(
             );
             tokio::select! {
                 result = attempt => Some(result),
-                () = &mut cut => None,
+                () = &mut cut, if cuttable => None,
             }
         };
         let (error, went_offline) = match outcome {
@@ -854,13 +859,16 @@ async fn write_answer<R: Runtime>(
             return Err(error);
         }
         if progressed {
+            // New text: the count of attempts that wrote nothing starts over,
+            // and the service gets its one quick retry again.
             failures = 0;
             retried = false;
-        }
-        failures += 1;
-        if failures >= policy.max_failures {
-            lock(answer).gave_up = true;
-            return Err(error);
+        } else {
+            failures += 1;
+            if failures >= policy.max_failures {
+                lock(answer).gave_up = true;
+                return Err(error);
+            }
         }
         // Our own failure has just rested the service. Carrying on goes to
         // the reader's own route, as a retry they asked for would.
@@ -2501,6 +2509,8 @@ mod tests {
         Fail(AppError),
         /// Never ends by itself: only a cut gives it up.
         Hang,
+        /// Finishes once the test lets it.
+        FinishWhen(Arc<tokio::sync::Notify>),
     }
 
     struct Step {
@@ -2550,6 +2560,8 @@ mod tests {
         answer: SharedAnswer,
         steps: std::collections::VecDeque<Step>,
         looks: std::collections::VecDeque<bool>,
+        /// The service the next attempt goes to, as the route names it.
+        service: Option<ServiceFailure>,
         log: Arc<Mutex<ScriptLog>>,
     }
 
@@ -2569,6 +2581,7 @@ mod tests {
                     answer: Arc::clone(answer),
                     steps: steps.into(),
                     looks: looks.iter().copied().collect(),
+                    service: None,
                     log: Arc::clone(&log),
                 },
                 log,
@@ -2606,6 +2619,15 @@ mod tests {
                     }
                     End::Fail(error) => Err(error),
                     End::Hang => std::future::pending().await,
+                    End::FinishWhen(gate) => {
+                        gate.notified().await;
+                        let done = AiStreamChunk {
+                            done: true,
+                            ..chunk("")
+                        };
+                        on_chunk(&self.app, &self.db, &self.answer, &public, &done);
+                        Ok(())
+                    }
                 }
             })
         }
@@ -2615,7 +2637,7 @@ mod tests {
         }
 
         fn next_service(&self) -> Option<ServiceFailure> {
-            None
+            self.service.clone()
         }
 
         fn reachable(&mut self, _service: Option<ServiceFailure>) -> BoxFuture<'_, bool> {
@@ -2794,14 +2816,17 @@ mod tests {
                 step(&["b"], End::Fail(unreachable())),
                 step(&[], End::Fail(unreachable())),
                 step(&[], End::Fail(unreachable())),
+                step(&[], End::Fail(unreachable())),
             ],
             // Each failure: not reachable, then back at the next look.
-            &[false, true, false, true, false, true, false, true],
+            &[false, true, false, true, false, true, false, true, false, true],
         );
 
         assert!(write_and_settle(&app, &db, &answer, script, QUICK).is_err());
 
-        assert_eq!(log.lock().unwrap().sent.len(), 5);
+        // "b" came after one attempt that wrote nothing; three more in a row
+        // after it end the answer.
+        assert_eq!(log.lock().unwrap().sent.len(), 6);
         let events = seen.lock().unwrap().clone();
         let last = events.last().unwrap();
         assert_eq!(last["answer"]["outcome"], "dropped");
@@ -2934,6 +2959,67 @@ mod tests {
             ["text:Before ", "waiting", "writing", "text:after.", "done:finished"]
         );
         assert_eq!(events.last().unwrap()["answer"]["content"], "Before after.");
+    }
+
+    #[test]
+    fn going_offline_leaves_a_model_on_the_local_network_alone() {
+        let app = tauri::test::mock_app();
+        let (_dir, db) = setup();
+        app.manage(writer());
+        insert_chat(&db, "local-chat");
+        let answer = launched(&db, "local-chat", "local-request", None, None);
+        let seen = follow(&app, "local-request");
+        let gate = Arc::new(tokio::sync::Notify::new());
+        let (mut script, log) = Script::new(
+            &app,
+            &db,
+            &answer,
+            vec![step(&["Whole."], End::FinishWhen(Arc::clone(&gate)))],
+            &[],
+        );
+        script.service = Some(ServiceFailure {
+            profile_id: "lan".to_string(),
+            label: "LAN".to_string(),
+            provider: "custom".to_string(),
+            model: "m".to_string(),
+            site: Some("http://192.168.1.20:11434".to_string()),
+            kind: "network".to_string(),
+            status: None,
+            retry_at: None,
+        });
+        let task = {
+            let (handle, db, answer) = (app.handle().clone(), db.clone(), Arc::clone(&answer));
+            tauri::async_runtime::spawn(async move {
+                write_answer(
+                    &handle,
+                    &db,
+                    &answer,
+                    &question(),
+                    AiRetryMode::Automatic,
+                    false,
+                    &mut script,
+                    QUICK,
+                )
+                .await
+            })
+        };
+        while lock(&answer).written.is_empty() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let signals = Arc::clone(&lock(&answer).signals);
+        signals.cut.notify_waiters();
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(lock(&answer).waiting.is_none(), "still writing, not waiting");
+        assert_eq!(log.lock().unwrap().abandoned, 0);
+        gate.notify_one();
+        let result = tauri::async_runtime::block_on(task).unwrap();
+        assert!(result.is_ok());
+        settle(app.handle(), &db, &answer, result);
+
+        assert_eq!(log.lock().unwrap().sent.len(), 1);
+        let events = seen.lock().unwrap().clone();
+        assert_eq!(states(&events), ["text:Whole.", "done:finished"]);
+        assert_eq!(events.last().unwrap()["answer"]["content"], "Whole.");
     }
 
     #[test]
