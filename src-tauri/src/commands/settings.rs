@@ -547,7 +547,7 @@ pub async fn ai_check_model(
     db: State<'_, Db>,
     secrets: State<'_, Secrets>,
 ) -> AppResult<Option<crate::ai::model_check::ModelCheck>> {
-    let now = crate::ai::model_check::now_ms();
+    let now = crate::time::now_ms();
     crate::ai::model_check::check_profile(&db, &secrets, &profile_id, now).await
 }
 
@@ -564,7 +564,7 @@ pub async fn ai_check_models_due(
     db: State<'_, Db>,
     secrets: State<'_, Secrets>,
 ) -> AppResult<Vec<crate::ai::model_check::ModelCheck>> {
-    let now = crate::ai::model_check::now_ms();
+    let now = crate::time::now_ms();
     crate::ai::model_check::check_due(&db, &secrets, now).await
 }
 

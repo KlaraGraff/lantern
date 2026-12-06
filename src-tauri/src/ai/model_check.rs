@@ -31,14 +31,6 @@ use crate::secrets::Secrets;
 /// How long a check stands before the daily pass reads the list again.
 pub const CHECK_INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
 
-/// Milliseconds since the epoch, from the standard library alone.
-pub fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as i64)
-        .unwrap_or(0)
-}
-
 /// What one service's model list said about the model a profile is set to.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
