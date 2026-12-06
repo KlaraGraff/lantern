@@ -4,6 +4,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getAiErrorCode, isAiErrorCode } from "../utils/aiError";
 import { createUuid } from "../utils/randomUuid";
 import { useSettings } from "./useSettings";
+import { bookSummaryAutoEnabled } from "../components/settings/book-summary-auto";
 import { previousAssistantBeforeLatestUser } from "./aiChatRouting";
 
 export interface ChatMessage {
@@ -636,6 +637,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
   const [summaryProgress, setSummaryProgress] = useState<SummaryProgressEvent | null>(null);
   const [bookAiState, setBookAiState] = useState<BookAiState | null>(null);
   const { settings, save: saveSetting } = useSettings();
+  const summariesAuto = bookSummaryAutoEnabled(settings);
   const getViewportText = bookContext?.getViewportText;
   const spoilerSettingKey = bookId ? `book_spoiler_guard_${bookId}` : null;
   const spoilerGuardEnabled = spoilerSettingKey
@@ -764,7 +766,12 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     };
   }, [bookId, refreshBookAiState]);
 
-  const prepareBookOverview = useCallback(async () => {
+  /**
+   * Writes the book's overview and section summaries. `automatic` is the
+   * first discussion asking on its own: the backend runs it only while the
+   * `book_summary` automatic-analysis switch is on, and bills it as automatic.
+   */
+  const prepareBookOverview = useCallback(async (automatic = false) => {
     if (!bookId || summaryRequestIdRef.current) return;
     const state = await refreshBookAiState();
     if (!state || state.indexStatus !== "ready" || (state.hasSummaries && !state.summariesStale)) return;
@@ -772,10 +779,12 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     summaryRequestIdRef.current = requestId;
     setSummaryProgress({ done: 0, total: 0, phase: "sections" });
     try {
-      await invoke("ai_prepare_book", { bookId, requestId });
-    } catch {
+      await invoke("ai_prepare_book", { bookId, requestId, automatic });
+    } catch (error) {
       summaryRequestIdRef.current = null;
-      setSummaryProgress({ done: 0, total: 0, phase: "error" });
+      // Switched off since the snapshot was taken: nothing ran, nothing failed.
+      if (String(error).includes("BOOK_SUMMARY_AUTO_DISABLED")) setSummaryProgress(null);
+      else setSummaryProgress({ done: 0, total: 0, phase: "error" });
     }
   }, [bookId, refreshBookAiState]);
 
@@ -985,7 +994,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
       if (initializingRef.current || loadingChatRef.current || streamingRef.current) return;
 
       setGroundingStatus(null);
-      if (settings.ai_summaries_auto !== "false") void prepareBookOverview();
+      if (summariesAuto) void prepareBookOverview(true);
 
       const requestId = createUuid();
       const requestGeneration = streamGenerationRef.current + 1;
@@ -1483,7 +1492,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         finishRequest();
       }
     },
-    [bookId, bookContext?.title, bookContext?.author, bookContext?.chapter, bookContext?.sectionIndex, bookContext?.scopeStartIndex, bookContext?.scopeEndIndex, bookContext?.scopeAmbiguous, getViewportText, createChat, prepareBookOverview, refreshChats, settings.ai_summaries_auto, stopActiveStream]
+    [bookId, bookContext?.title, bookContext?.author, bookContext?.chapter, bookContext?.sectionIndex, bookContext?.scopeStartIndex, bookContext?.scopeEndIndex, bookContext?.scopeAmbiguous, getViewportText, createChat, prepareBookOverview, refreshChats, summariesAuto, stopActiveStream]
   );
 
   const retryWithWholeBook = useCallback((assistantId: string) => {
@@ -1654,7 +1663,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     groundingStatus,
     summaryProgress,
     bookAiState,
-    summariesAuto: settings.ai_summaries_auto !== "false",
+    summariesAuto,
     newPassageStartsNewChat: settings.ai_new_passage_new_chat !== "false",
     newPassageStartsNewChatWhileOpen: settings.ai_new_passage_new_chat_while_open !== "false",
     resumeChatAtSamePassage: settings.ai_resume_chat_at_same_passage !== "false",

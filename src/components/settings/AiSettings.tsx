@@ -24,6 +24,7 @@ import { missingKeyState, wantsMissingKeyNotice, type MissingKeyPeer } from "./m
 import type { SettingsProps } from "./types";
 import { platform } from "../../services/platform";
 import { useSettings } from "../../hooks/useSettings";
+import { BOOK_SUMMARY_JOB_ID, bookSummaryAutoEnabled, setAutoAnalysisJobEnabled } from "./auto-analysis-switch";
 import AutoAnalysisIntro from "../onboarding/AutoAnalysisIntro";
 import { AUTO_ANALYSIS_INTRO_KEY, shouldIntroduceAutoAnalysis } from "../onboarding/onboarding-state";
 import Spinner from "../ui/Spinner";
@@ -1199,8 +1200,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
           hint={t("settings.ai.summariesAutoHint")}
           control={(
             <Toggle
-              checked={settings.ai_summaries_auto !== "false"}
-              onChange={(enabled) => void saveSetting("ai_summaries_auto", enabled ? "true" : "false")}
+              checked={bookSummaryAutoEnabled(settings)}
+              onChange={(enabled) => void setAutoAnalysisJobEnabled(BOOK_SUMMARY_JOB_ID, enabled).catch(() => {})}
               label={t("settings.ai.summariesAuto")}
             />
           )}
