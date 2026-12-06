@@ -296,12 +296,23 @@ fn import_native(
     // foliate path unchanged — graceful degradation, no regression.
     let convert_to_epub =
         format == ImportFormat::Mobi && conversion_backend_available(&source_format);
-    let title = source
+    // A MOBI-family file names its title, authors and cover itself (EXTH);
+    // the file name is only the fallback. Read before the copy so the stored
+    // file is named after the book.
+    let embedded = if format == ImportFormat::Mobi {
+        super::mobi_meta::extract_metadata(source).unwrap_or_default()
+    } else {
+        Default::default()
+    };
+    let stem = source
         .file_stem()
         .and_then(|value| value.to_str())
         .unwrap_or("Untitled")
         .trim();
-    let title = if title.is_empty() { "Untitled" } else { title };
+    let title = embedded
+        .title
+        .as_deref()
+        .unwrap_or(if stem.is_empty() { "Untitled" } else { stem });
     let data_dir = db
         .data_dir
         .lock()
@@ -318,8 +329,11 @@ fn import_native(
     let mut book = Book {
         id: book_id,
         title: title.to_string(),
-        author: "Unknown Author".to_string(),
-        description: None,
+        author: embedded
+            .author
+            .clone()
+            .unwrap_or_else(|| "Unknown Author".to_string()),
+        description: embedded.description.clone(),
         cover_path: None,
         file_path: format!("books/{filename}"),
         format: source_format.clone(),
@@ -355,11 +369,17 @@ fn import_native(
         cover_thumb: None,
         cover_data: None,
     };
-    // MOBI/FB2/FBZ/CBZ sources aren't EPUB containers the `epub` crate can
-    // read, and any MOBI→EPUB conversion happens later on a background
-    // thread (see convert_prepare.rs) — no EPUB exists yet at this point to
-    // pull dc:title/dc:creator/dc:language from. Left NULL/file-stem for now.
-    do_insert_book(&mut book, None, db, sync, LocalOnlyColumns::default())?;
+    // FB2/FBZ/CBZ sources aren't EPUB containers the `epub` crate can read,
+    // so they keep the file-stem title for now. MOBI-family files carried
+    // theirs above, read from the file itself rather than from the EPUB a
+    // conversion makes later on a background thread (convert_prepare.rs).
+    do_insert_book(
+        &mut book,
+        embedded.cover_data,
+        db,
+        sync,
+        LocalOnlyColumns::default(),
+    )?;
     cleanup.commit();
     Ok(book)
 }

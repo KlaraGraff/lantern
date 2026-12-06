@@ -3261,3 +3261,54 @@ fn library_list_cost_benchmark() {
         bytes / 1024
     );
 }
+
+/// A MOBI and an AZW3 made by Calibre from a public EPUB come in under the
+/// title, author and cover they carry, not their file name, "Unknown Author"
+/// and no cover (2026-12-05). With Calibre present the import is a
+/// conversion book; the metadata comes from the MOBI either way. The sample's
+/// own cover is an SVG, which Calibre does not make a MOBI cover of, so the
+/// test hands it a JPEG one (`--cover`), as a Kindle book has.
+///
+/// Needs Calibre's `ebook-convert` where Lantern looks for it, and
+/// `LANTERN_TEST_EPUB`:
+/// `LANTERN_TEST_EPUB=… cargo test --lib calibre_ -- --ignored --nocapture`
+#[test]
+#[ignore = "needs Calibre's ebook-convert and LANTERN_TEST_EPUB"]
+fn calibre_mobi_and_azw3_import_with_their_own_title_author_and_cover() {
+    let source_epub = std::path::PathBuf::from(
+        std::env::var("LANTERN_TEST_EPUB").expect("LANTERN_TEST_EPUB names a public EPUB"),
+    );
+    let calibre = super::convert_prepare::detect_ebook_convert()
+        .expect("Calibre's ebook-convert is installed");
+    let expected = crate::epub::extract_metadata(&source_epub).unwrap();
+    let work = TempDir::new().unwrap();
+    let cover_jpeg = work.path().join("cover.jpg");
+    image::RgbImage::from_pixel(300, 450, image::Rgb([120, 160, 200]))
+        .save_with_format(&cover_jpeg, image::ImageFormat::Jpeg)
+        .unwrap();
+    for name in ["some file name.mobi", "another file name.azw3"] {
+        let made = work.path().join(name);
+        let status = std::process::Command::new(&calibre)
+            .arg(&source_epub)
+            .arg(&made)
+            .arg("--cover")
+            .arg(&cover_jpeg)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .expect("Calibre's ebook-convert starts");
+        assert!(status.success(), "EPUB to {name}");
+
+        let meta = super::mobi_meta::extract_metadata(&made).expect("Calibre's output is readable");
+        assert_eq!(meta.title.as_deref(), Some(expected.title.as_str()), "{name}");
+        assert_eq!(meta.author.as_deref(), Some(expected.author.as_str()), "{name}");
+        let cover = meta.cover_data.expect("Calibre writes the cover");
+        assert!(cover.starts_with(&[0xFF, 0xD8, 0xFF]), "{name}: a JPEG cover");
+
+        let (_dir, db) = setup();
+        let sync = SyncWriter::new("dev-A".into());
+        let book = do_import_from_path(made.to_str().unwrap(), &db, &sync).unwrap();
+        assert_eq!(book.title, expected.title, "{name}");
+        assert_eq!(book.author, expected.author, "{name}");
+        assert!(book.has_cover, "{name}: the cover is stored");
+    }
+}
