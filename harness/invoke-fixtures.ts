@@ -498,7 +498,7 @@ export const FIXTURES: Record<string, Fixture> = {
    * lists are empty — which is also the shape `Home.tsx` reads `.length` off
    * unconditionally, and the `{}` default stub therefore crashed it.
    */
-  import_book_from_dialog: { imported: [], failures: [] },
+  import_book_from_dialog: { imported: [], failures: [], on_shelf: [] },
   import_external_paths: { imported: [], failures: [] },
   list_collections: () => LIBRARY_COLLECTIONS.slice(),
   list_books_in_collection: () => LIBRARY.slice(0, 2).map((b) => b.id),
@@ -1018,14 +1018,49 @@ export const FIXTURES: Record<string, Fixture> = {
   list_chats: () => SHELF_CHATS.slice(),
   get_chat: (a: Args) => SHELF_CHATS.find((c) => c.id === a.chatId) ?? SHELF_CHATS[0],
   create_chat: () => SHELF_CHATS[0],
-  list_chat_messages: (a: Args) =>
-    isShooting()
-      ? (PROMO_CHAT_MESSAGES[String(a.chatId)] ?? []).slice()
-      : new URLSearchParams(window.location.search).get("longchat") === "1"
-        // A conversation several screens long, for the composer's "jump to latest".
-        ? Array.from({ length: 8 }, (_, round) =>
-          CHAT_MESSAGES.map((m) => ({ ...m, id: `${m.id}-r${round}` }))).flat()
-        : CHAT_MESSAGES.slice(),
+  list_chat_messages: (a: Args) => {
+    if (isShooting()) return (PROMO_CHAT_MESSAGES[String(a.chatId)] ?? []).slice();
+    const params = new URLSearchParams(window.location.search);
+    const messages = params.get("longchat") === "1"
+      // A conversation several screens long, for the composer's "jump to latest".
+      ? Array.from({ length: 8 }, (_, round) =>
+        CHAT_MESSAGES.map((m) => ({ ...m, id: `${m.id}-r${round}` }))).flat()
+      : CHAT_MESSAGES.slice();
+    // The discussion ends on an answer that was cut off (`dropped`, `stopped`
+    // or `interrupted`): the row that says so and offers 接着写. `waiting`: the
+    // question only, its answer still being written (the snapshot below).
+    const cutoff = params.get("cutoff");
+    if (cutoff === "waiting") return [...messages, cutOffTurn(cutoff)[0]];
+    return cutoff ? [...messages, ...cutOffTurn(cutoff)] : messages;
+  },
+  // The backend's live answer and its Stop (`commands/ai/answer.rs`). Nothing
+  // is ever being written here — there is no AI backend — except with
+  // `?cutoff=waiting`: an answer half written, waiting for its service to be
+  // reachable again (the row under it; emulate offline for the other words).
+  ai_chat_answer_snapshot: (a: Args) => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("cutoff") !== "waiting" || a.chatId !== "chat-1") return null;
+    const [, answer] = cutOffTurn("waiting");
+    return {
+      writing: true,
+      requestId: "harness-waiting",
+      messageId: answer.id,
+      kind: "new",
+      content: answer.content,
+      reasoning: "",
+      metadata: null,
+      seq: 3,
+      waiting: `AI_ROUTE_FAILED ${JSON.stringify({
+        kind: "network",
+        services: [{
+          profileId: "harness", label: "", provider: "deepseek", model: "deepseek-flash",
+          site: "https://api.deepseek.com", kind: "network", status: null, retryAt: null,
+        }],
+      })}`,
+    };
+  },
+  ai_chat_stop: true,
+  ai_network_changed: null,
   /**
    * The other half of the merged 问答 list. Without this the shape-guessed
    * stub answers `{}`, `useExplanations` stores an empty page, and every
@@ -1731,6 +1766,32 @@ export const DELIBERATE_REJECTIONS: Record<string, string> = {
   speech_custom_audio: "harness: no speech backend",
   speech_dictionary_audio: "harness: no speech backend",
 };
+
+/** One question and an answer that stops partway, marked with why. */
+function cutOffTurn(reason: string) {
+  return [
+    {
+      id: "msg-cut-q",
+      chat_id: "chat-1",
+      role: "user",
+      content: "Why does Mole leave his spring-cleaning?",
+      context: null,
+      metadata: null,
+      created_at: Date.now() - 60_000,
+      updated_at: Date.now() - 60_000,
+    },
+    {
+      id: "msg-cut-a",
+      chat_id: "chat-1",
+      role: "assistant",
+      content: "Spring is in the air, and the whitewash suddenly seems like a prison. He throws down the brush, says \"Bother!\" and \"O blow!\" and scrapes his way up the tunnel until his snout comes out into the sunlight of the meadow, where",
+      context: null,
+      metadata: JSON.stringify({ incomplete: reason }),
+      created_at: Date.now() - 50_000,
+      updated_at: Date.now() - 50_000,
+    },
+  ];
+}
 
 export function hasFixture(command: string): boolean {
   return Object.prototype.hasOwnProperty.call(FIXTURES, command);

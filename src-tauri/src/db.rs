@@ -225,6 +225,15 @@ const MIGRATIONS: &[(i64, &str)] = &[
         90,
         include_str!("../migrations/090_replay_skipped_marks.sql"),
     ),
+    (
+        91,
+        include_str!("../migrations/091_chat_answer_drafts.sql"),
+    ),
+    (92, include_str!("../migrations/092_ai_rate_limits.sql")),
+    (
+        93,
+        include_str!("../migrations/093_summary_model_into_background.sql"),
+    ),
 ];
 
 fn register_sqlite_vec() {
@@ -1589,6 +1598,75 @@ mod tests {
             .unwrap();
         Db::run_migrations_up_to(&conn, 8).unwrap();
         conn
+    }
+
+    /// Book summaries join background work: the summary choice goes where a
+    /// background model is chosen, and stays where it is the only choice.
+    #[test]
+    fn test_migration_093_summary_model_joins_background() {
+        type Seeded<'a> = &'a [(&'a str, &'a str)];
+        let cases: [(Seeded, Option<&str>); 5] = [
+            (&[], None),
+            (
+                &[
+                    ("ai_summary_profile_id", "m1"),
+                    ("ai_background_profile_id", "m1"),
+                ],
+                None,
+            ),
+            (
+                &[
+                    ("ai_summary_profile_id", "m1"),
+                    ("ai_background_profile_id", "m2"),
+                ],
+                None,
+            ),
+            (&[("ai_summary_profile_id", "m1")], Some("m1")),
+            (
+                &[
+                    ("ai_summary_profile_id", "m1"),
+                    ("ai_background_profile_id", " "),
+                ],
+                Some("m1"),
+            ),
+        ];
+        for (seeded, summary_after) in cases {
+            register_sqlite_vec();
+            let dir = TempDir::new().unwrap();
+            let conn = Connection::open(dir.path().join(DB_FILE_NAME)).unwrap();
+            Db::run_migrations_up_to(&conn, 92).unwrap();
+            for (key, value) in seeded {
+                conn.execute(
+                    "INSERT INTO settings (key, value) VALUES (?1, ?2)",
+                    rusqlite::params![key, value],
+                )
+                .unwrap();
+            }
+            let background_before: Option<String> = conn
+                .query_row(
+                    "SELECT value FROM settings WHERE key = 'ai_background_profile_id'",
+                    [],
+                    |row| row.get(0),
+                )
+                .ok();
+            Db::run_migrations_up_to(&conn, 93).unwrap();
+            let summary: Option<String> = conn
+                .query_row(
+                    "SELECT value FROM settings WHERE key = 'ai_summary_profile_id'",
+                    [],
+                    |row| row.get(0),
+                )
+                .ok();
+            let background_after: Option<String> = conn
+                .query_row(
+                    "SELECT value FROM settings WHERE key = 'ai_background_profile_id'",
+                    [],
+                    |row| row.get(0),
+                )
+                .ok();
+            assert_eq!(summary.as_deref(), summary_after, "seeded {seeded:?}");
+            assert_eq!(background_after, background_before, "seeded {seeded:?}");
+        }
     }
 
     /// Migration 086 on a library that still has the vec0 chunk-vector table,

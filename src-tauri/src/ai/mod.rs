@@ -1,9 +1,11 @@
 pub mod anthropic;
 pub(crate) mod chunk_sink;
+pub(crate) mod continuation;
 pub mod grounding;
 pub mod oauth;
 pub mod openai_compat;
 pub mod openai_responses;
+pub(crate) mod rate_limit;
 pub mod request_counts;
 pub mod router;
 mod sse;
@@ -299,6 +301,7 @@ pub(crate) async fn read_error_response(
     mut response: reqwest::Response,
 ) -> (reqwest::StatusCode, Option<i64>, Vec<u8>) {
     let status = response.status();
+    crate::ai::rate_limit::observe_headers(response.headers());
     let retry_after = response
         .headers()
         .get(reqwest::header::RETRY_AFTER)
@@ -326,13 +329,16 @@ pub(crate) fn http_status_error_from_body(
     retry_after: Option<i64>,
     body: &[u8],
 ) -> crate::error::AppError {
-    let (error_type, error_code) = serde_json::from_slice::<serde_json::Value>(body)
+    let (error_type, error_code, reason) = serde_json::from_slice::<serde_json::Value>(body)
         .ok()
         .map(|value| {
-            let error = value.get("error").unwrap_or(&value);
+            // Gemini's OpenAI-compatible endpoint wraps its error in a list.
+            let value = value.as_array().and_then(|list| list.first()).unwrap_or(&value);
+            let error = value.get("error").unwrap_or(value);
             (
                 sanitized_error_field(error.get("type")),
                 sanitized_error_field(error.get("code")),
+                message_hint(value),
             )
         })
         .unwrap_or_default();
@@ -345,12 +351,69 @@ pub(crate) fn http_status_error_from_body(
     let error_code = error_code
         .map(|value| format!(" code={value}"))
         .unwrap_or_default();
+    let reason = reason
+        .map(|value| format!(" hint={value}"))
+        .unwrap_or_default();
     crate::error::AppError::Ai(format!(
-        "AI_PROVIDER_HTTP provider={provider} status={}{}{}{hint}",
+        "AI_PROVIDER_HTTP provider={provider} status={}{}{}{reason}{hint}",
         status.as_u16(),
         error_type,
         error_code,
     ))
+}
+
+/// A reason read out of the provider's own words, passed on as one fixed word.
+///
+/// Some providers name a missing model or an over-long prompt only in prose:
+/// DeepSeek answers an unknown model with a 400 `invalid_request_error` whose
+/// message is "Model Not Exist", Anthropic with a 404 whose message is
+/// `model: <name>`, Ollama with a bare `{"error": "model … not found"}`. The
+/// prose itself never leaves this function, because it can quote the prompt.
+fn message_hint(value: &serde_json::Value) -> Option<&'static str> {
+    let error = value.get("error").unwrap_or(value);
+    let text = error
+        .get("message")
+        .or_else(|| value.get("message"))
+        .unwrap_or(error)
+        .as_str()?
+        .to_lowercase();
+    let mentions_model = text.contains("model") || text.contains("模型");
+    let model_missing = text.starts_with("model:")
+        || text.contains("model_not_found")
+        || text.contains("模型不存在")
+        || text.contains("无可用渠道")
+        || [
+            "not a valid model",
+            "unknown model",
+            "no such model",
+            "invalid model",
+        ]
+        .iter()
+        .any(|needle| text.contains(needle))
+        || (mentions_model
+            && ["not found", "not exist", "does not exist", "不存在"]
+                .iter()
+                .any(|needle| text.contains(needle)));
+    if model_missing {
+        return Some("model_not_found");
+    }
+    let too_long = [
+        "context length",
+        "context_length",
+        "context window",
+        "prompt is too long",
+        "input is too long",
+        "too many tokens",
+        "input token count",
+        "reduce the length",
+        "上下文长度",
+        "上下文过长",
+        "超出上下文",
+        "超过上下文",
+    ]
+    .iter()
+    .any(|needle| text.contains(needle));
+    too_long.then_some("context_too_long")
 }
 
 /// Build an `AppError` from an error object delivered *inside* an SSE stream
@@ -369,8 +432,11 @@ pub(crate) fn stream_event_error(
     let error_code = sanitized_error_field(error.get("code"))
         .map(|value| format!(" code={value}"))
         .unwrap_or_default();
+    let reason = message_hint(error)
+        .map(|value| format!(" hint={value}"))
+        .unwrap_or_default();
     crate::error::AppError::Ai(format!(
-        "AI_STREAM_PROVIDER_ERROR provider={provider}{error_type}{error_code}"
+        "AI_STREAM_PROVIDER_ERROR provider={provider}{error_type}{error_code}{reason}"
     ))
 }
 
@@ -391,7 +457,8 @@ fn sanitized_error_field(value: Option<&serde_json::Value>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        compat_endpoint, merge_image_messages, parse_image_data_uri, protocol_incompatible,
+        compat_endpoint, http_status_error_from_body, merge_image_messages, parse_image_data_uri,
+        protocol_incompatible, stream_event_error,
     };
     use crate::commands::ai::ChatMessage;
 
@@ -706,5 +773,92 @@ mod tests {
                 .unwrap_or_else(|error| panic!("{url}: {error:?}"));
             println!("{url}: {}", response.status());
         }
+    }
+
+    fn error_for(status: u16, body: &str) -> String {
+        http_status_error_from_body(
+            "custom",
+            reqwest::StatusCode::from_u16(status).unwrap(),
+            None,
+            body.as_bytes(),
+        )
+        .to_string()
+    }
+
+    /// Some providers name a missing model or an over-long prompt only in
+    /// prose. The reason is passed on as one fixed word; the prose is not.
+    #[test]
+    fn a_reason_given_only_in_prose_is_passed_on_as_a_fixed_word() {
+        let cases = [
+            // DeepSeek
+            (
+                400,
+                r#"{"error":{"message":"Model Not Exist","type":"invalid_request_error","param":null,"code":"invalid_request_error"}}"#,
+                "hint=model_not_found",
+            ),
+            // Anthropic
+            (
+                404,
+                r#"{"type":"error","error":{"type":"not_found_error","message":"model: claude-sonnet-3"}}"#,
+                "hint=model_not_found",
+            ),
+            // Ollama
+            (
+                404,
+                r#"{"error":"model \"llama9\" not found, try pulling it first"}"#,
+                "hint=model_not_found",
+            ),
+            // Gemini's OpenAI-compatible endpoint wraps the error in a list.
+            (
+                404,
+                r#"[{"error":{"code":404,"message":"models/gemini-9 is not found for API version v1beta","status":"NOT_FOUND"}}]"#,
+                "hint=model_not_found",
+            ),
+            // one-api, older than its `model_not_found` code
+            (
+                503,
+                r#"{"error":{"message":"当前分组 default 下对于模型 gpt-x 无可用渠道","type":"one_api_error"}}"#,
+                "hint=model_not_found",
+            ),
+            (
+                400,
+                r#"{"error":{"message":"This model's maximum context length is 65536 tokens. However, you requested 70000 tokens.","type":"invalid_request_error"}}"#,
+                "hint=context_too_long",
+            ),
+            (
+                400,
+                r#"{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 210000 tokens > 200000 maximum"}}"#,
+                "hint=context_too_long",
+            ),
+        ];
+        for (status, body, hint) in cases {
+            let message = error_for(status, body);
+            assert!(message.contains(hint), "{message}");
+            for prose in ["Not Exist", "llama9", "gemini-9", "65536", "210000", "无可用渠道"] {
+                assert!(!message.contains(prose), "{message}");
+            }
+        }
+    }
+
+    #[test]
+    fn prose_that_names_no_known_reason_adds_nothing() {
+        let message = error_for(
+            404,
+            r#"{"error":{"message":"Invalid URL (POST /v1/v1/chat/completions)","type":"invalid_request_error"}}"#,
+        );
+        assert!(!message.contains("hint="), "{message}");
+        let message = error_for(429, r#"{"error":{"message":"Rate limit reached for requests","type":"requests","code":"rate_limit_exceeded"}}"#);
+        assert!(!message.contains("hint="), "{message}");
+    }
+
+    #[test]
+    fn an_error_inside_the_stream_carries_the_same_reason() {
+        let error = serde_json::json!({
+            "type": "invalid_request_error",
+            "message": "The model `gpt-9` does not exist or you do not have access to it."
+        });
+        let message = stream_event_error("custom", &error).to_string();
+        assert!(message.contains("hint=model_not_found"), "{message}");
+        assert!(!message.contains("gpt-9"), "{message}");
     }
 }

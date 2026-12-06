@@ -694,6 +694,10 @@ export const SETTINGS: Record<string, string> = {
   ai_auto_title: "false",
   ai_vector_retrieval: "false",
   reading_mode: "paginated",
+  // This device has had its reading-mode default settled already (App.tsx
+  // writes it once, a few seconds after startup). Without it every harness
+  // load writes it again, inside the perf probes' open window (perf budgets).
+  reading_mode_default_v1: "1",
   font_family: "Bookerly",
   font_size: "18",
   line_height: "1.6",

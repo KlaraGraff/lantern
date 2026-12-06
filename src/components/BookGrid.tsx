@@ -4,7 +4,7 @@ import { isReadingOnlyBook } from "./reader-settings";
 import { AlertCircle } from "./icons.ts";
 import type { Book } from "../hooks/useBooks";
 import { useBookOpenGate } from "./BookOpenGateProvider";
-import { deleteBook, markFinished, isPendingPreparation, needsPreparation, retryPreparation, updateBookStatus } from "../hooks/useBooks";
+import { coverShowsState, deleteBook, isPendingPreparation, markFinished, needsPreparation, retryPreparation, updateBookStatus } from "../hooks/useBooks";
 import { useNavigate } from "react-router";
 import BookContextMenu from "./BookContextMenu";
 import EditMetadataModal from "./EditMetadataModal";
@@ -23,13 +23,13 @@ import { bookCoverSrc } from "../utils/book-cover";
 import Spinner from "./ui/Spinner";
 
 /** The cover, loaded lazily by address, or the title when there is none yet
- * (or it fails to load). */
-function CoverImage({ src, alt, title }: { src: string | null; alt: string; title: string }) {
+ * (or it fails to load). No title when the cover shows a state of its own. */
+function CoverImage({ src, alt, title }: { src: string | null; alt: string; title?: string }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   if (!src || failedSrc === src) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-bg-muted">
-        <span className="text-callout text-text-muted text-center px-4">{title}</span>
+        {title && <span className="text-callout text-text-muted text-center px-4">{title}</span>}
       </div>
     );
   }
@@ -39,7 +39,7 @@ function CoverImage({ src, alt, title }: { src: string | null; alt: string; titl
       alt={alt}
       loading="lazy"
       decoding="async"
-      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+      className="w-full h-full object-cover group-hover:scale-105 group-data-[located]:scale-105 transition-transform duration-200"
       onError={() => setFailedSrc(src)}
     />
   );
@@ -88,9 +88,12 @@ interface BookGridProps {
   sortable?: boolean;
   /** Touch: the book menu's 整理顺序, which turns on the shelf's arranging mode. */
   onArrange?: () => void;
+  /** A book an import found already on the shelf: it wears its hover look
+   *  (`data-located`) while `Home` scrolls to it. */
+  locatedBookId?: string | null;
 }
 
-export default function BookGrid({ books, hasMore, loadMore, loadingMore, activeCollectionId, onBooksChanged, columns, trailing, sortable = false, onArrange }: BookGridProps) {
+export default function BookGrid({ books, hasMore, loadMore, loadingMore, activeCollectionId, onBooksChanged, columns, trailing, sortable = false, onArrange, locatedBookId }: BookGridProps) {
   const { t } = useTranslation();
   const requestOpen = useBookOpenGate();
   const navigate = useNavigate();
@@ -188,13 +191,18 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
             onContextMenu={(e) => handleContextMenu(e, book)}
             {...longPress}
             onPointerDown={(e) => { longPressBook.current = book; longPress.onPointerDown(e); }}
+            data-located={book.id === locatedBookId ? "" : undefined}
             className={`block w-full min-w-0 text-left group ${sortable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${staggerEntrance && index < (entranceSize ?? 0) ? "motion-stagger-in" : ""} ${isPendingPreparation(book) ? "cursor-wait" : ""}`}
             style={staggerEntrance ? ({ "--motion-stagger-index": Math.min(index, STAGGER_CAP) } as React.CSSProperties) : undefined}
           >
             {/* An unavailable book dims its cover, not its title and author: the
                 words still have to be read to choose it. */}
-            <div data-book-cover={book.id} className={`relative bg-border overflow-hidden${book.available === false || book.file_missing ? " opacity-60" : ""} shadow-card aspect-[3/4] rounded-[4px_8px_8px_4px] transition-transform duration-[var(--motion-instant)] ease-[var(--ease-out-soft)] group-hover:-translate-y-[3px] motion-reduce:transition-none motion-reduce:group-hover:translate-y-0`}>
-              <CoverImage src={bookCoverSrc(book)} alt={book.title} title={book.title} />
+            <div data-book-cover={book.id} className={`relative bg-border overflow-hidden${book.available === false || book.file_missing ? " opacity-60" : ""} shadow-card aspect-[3/4] rounded-[4px_8px_8px_4px] transition-transform duration-[var(--motion-instant)] ease-[var(--ease-out-soft)] group-hover:-translate-y-[3px] group-data-[located]:-translate-y-[3px] motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 motion-reduce:group-data-[located]:translate-y-0`}>
+              {/* A cover that shows a state (on another device, being prepared)
+                  centres it where a coverless book's placeholder centres its
+                  title, and the two printed over each other. The title is
+                  right under the cover, so the placeholder gives way. */}
+              <CoverImage src={bookCoverSrc(book)} alt={book.title} title={coverShowsState(book) ? undefined : book.title} />
               <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,.22)_0,rgba(0,0,0,.06)_6px,rgba(255,255,255,.08)_8px,transparent_12px)]" />
               {book.available === false && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/30">

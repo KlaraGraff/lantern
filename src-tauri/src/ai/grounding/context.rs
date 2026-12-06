@@ -37,6 +37,9 @@ const CONTEXT_LINE_MAX_CHARS: usize = 200;
 /// answer is keyed on (`paid::input_sha256`), so it lives in one place.
 const CONTEXT_LINE_MAX_TOKENS: u32 = 120;
 /// How many chunks in a row may fail before the run gives up on the book.
+/// Only real failures count: the router waits out rate limits and retries
+/// overloads itself (`ai::rate_limit`), and stops the batch at once for a
+/// spent balance or a refused key (`router::stops_batch`).
 /// Five, because the router has already retried each of those five itself:
 /// reaching this count means five independently-retried calls failed back to
 /// back, which is a provider that is down, not a network that stuttered.
@@ -693,6 +696,11 @@ async fn resolve_context_line<R: Runtime>(
         let completion = match completion {
             Ok(completion) => completion,
             Err(error) => {
+                // No balance, a refused key, a service that stays busy: every
+                // other chunk would get the same answer. What is written stays.
+                if router::stops_batch(&error) {
+                    return Err(error);
+                }
                 *consecutive_failures += 1;
                 if *consecutive_failures >= CONTEXT_LINE_FAILURE_BUDGET {
                     return Err(error);

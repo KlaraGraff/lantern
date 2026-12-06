@@ -69,6 +69,9 @@ export default function OnboardingCard() {
   const [importing, setImporting] = useState(false);
   const [importSlow, setImportSlow] = useState(false);
   const [importedBooks, setImportedBooks] = useState<Book[]>([]);
+  // The picked file was a book on the shelf already (synced from another
+  // device, say): nothing was imported, and that book is the one to open.
+  const [importedOnShelf, setImportedOnShelf] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [aidChoices, setAidChoices] = useState<ReadingAidChoices>({});
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -83,6 +86,7 @@ export default function OnboardingCard() {
       setImporting(false);
       setImportSlow(false);
       setImportedBooks([]);
+      setImportedOnShelf(false);
       setImportError(null);
       setAidChoices({});
     }
@@ -108,7 +112,11 @@ export default function OnboardingCard() {
   // onboarding card itself shows about the run.
   const handleImportDone = (result: ImportBatchResult) => {
     setImporting(false);
-    if (result.imported.length > 0) setImportedBooks(result.imported);
+    const chosen = result.imported.length > 0 ? result.imported : result.on_shelf;
+    if (chosen.length > 0) {
+      setImportedBooks(chosen);
+      setImportedOnShelf(result.imported.length === 0);
+    }
     const failureSummary = summarizeImportFailures(result.failures);
     if (failureSummary.kind === "singleFailure") {
       setImportError(failureSummary.message);
@@ -260,6 +268,7 @@ export default function OnboardingCard() {
                   importing={importing}
                   importSlow={importSlow}
                   importedBooks={importedBooks}
+                  importedOnShelf={importedOnShelf}
                   importError={importError}
                   onImportStart={handleImportStart}
                   onImportDone={handleImportDone}

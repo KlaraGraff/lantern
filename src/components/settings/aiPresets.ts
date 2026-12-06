@@ -39,6 +39,13 @@ export interface AiPreset {
    * no link rather than a guess.
    */
   usagePage: string | null;
+  /**
+   * Where the reader tops up, opened when a request fails for want of credit.
+   * `null` where this is not the provider's own page to know: a custom
+   * endpoint or relay offers the home page of its address instead (see
+   * `rechargeUrlFor` in `utils/aiFailure.ts`), and a local model bills nothing.
+   */
+  rechargePage: string | null;
   /** i18n key for the provider's display name. */
   nameKey: string;
   /** i18n key for the one-line blurb in the catalog. */
@@ -75,6 +82,7 @@ export const AI_PRESETS: AiPreset[] = [
     cost: "metered",
     keyPage: "https://platform.deepseek.com/api_keys",
     usagePage: "https://platform.deepseek.com/usage",
+    rechargePage: "https://platform.deepseek.com/top_up",
     nameKey: "settings.ai.presetName.deepseek",
     descriptionKey: "settings.ai.presetDesc.deepseek",
   },
@@ -86,6 +94,7 @@ export const AI_PRESETS: AiPreset[] = [
     cost: "metered",
     keyPage: "https://platform.openai.com/api-keys",
     usagePage: "https://platform.openai.com/usage",
+    rechargePage: "https://platform.openai.com/settings/organization/billing/overview",
     nameKey: "settings.ai.presetName.openai",
     descriptionKey: "settings.ai.presetDesc.openai",
   },
@@ -97,6 +106,7 @@ export const AI_PRESETS: AiPreset[] = [
     cost: "metered",
     keyPage: "https://console.anthropic.com/settings/keys",
     usagePage: "https://console.anthropic.com/settings/usage",
+    rechargePage: "https://platform.claude.com/settings/billing",
     nameKey: "settings.ai.presetName.anthropic",
     descriptionKey: "settings.ai.presetDesc.anthropic",
   },
@@ -108,6 +118,7 @@ export const AI_PRESETS: AiPreset[] = [
     cost: "local",
     keyPage: null,
     usagePage: null,
+    rechargePage: null,
     nameKey: "settings.ai.presetName.ollama",
     descriptionKey: "settings.ai.presetDesc.ollama",
   },
@@ -122,6 +133,7 @@ export const AI_PRESETS: AiPreset[] = [
     cost: "local",
     keyPage: null,
     usagePage: null,
+    rechargePage: null,
     nameKey: "settings.ai.presetName.lmstudio",
     descriptionKey: "settings.ai.presetDesc.lmstudio",
   },
@@ -133,6 +145,7 @@ export const AI_PRESETS: AiPreset[] = [
     cost: null,
     keyPage: null,
     usagePage: null,
+    rechargePage: null,
     nameKey: "settings.ai.customCompatible",
     descriptionKey: "settings.ai.presetDesc.custom",
   },

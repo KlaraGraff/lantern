@@ -16,7 +16,7 @@ use chrono::Utc;
 use futures::StreamExt;
 use rusqlite::{params, OptionalExtension};
 use tauri::{AppHandle, Emitter, Runtime};
-use tokio::sync::{watch, Mutex as AsyncMutex, Notify};
+use tokio::sync::{watch, Mutex as AsyncMutex};
 
 use crate::commands::ai::ChatMessage;
 use crate::db::Db;
@@ -117,33 +117,17 @@ struct AiCredential {
     secret_ref: String,
 }
 
-const DEFAULT_CLOUD_CONCURRENCY: usize = 20;
-const CLOUD_CHAT_RESERVE: usize = 3;
-
-pub(crate) fn cloud_concurrency_limit(db: &Db) -> usize {
-    db.reader()
-        .query_row(
-            "SELECT value FROM settings WHERE key = 'ai_cloud_concurrency'",
-            [],
-            |row| row.get::<_, String>(0),
-        )
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .unwrap_or(DEFAULT_CLOUD_CONCURRENCY)
-        .clamp(5, 100)
-}
-
-fn cloud_index_limit(total: usize) -> usize {
-    ((total * 95) / 100).min(total.saturating_sub(CLOUD_CHAT_RESERVE))
-}
-
+/// How many context-line requests the batch keeps open. The per-service
+/// throttle (`rate_limit`) decides how many of them are actually sent; this
+/// only has to be enough to fill the most it would ever allow. A local model
+/// gets one: it is the reader's own machine doing the work.
 pub fn index_context_concurrency(db: &Db) -> usize {
     if profiles(db, true)
         .is_ok_and(|items| items.iter().any(|profile| uses_local_model(&profile.view)))
     {
         1
     } else {
-        cloud_index_limit(cloud_concurrency_limit(db))
+        crate::ai::rate_limit::MAX_LIMIT
     }
 }
 
@@ -175,105 +159,21 @@ fn is_index_request(feature: &str) -> bool {
     )
 }
 
-#[derive(Default)]
-struct CloudSlots {
-    total: usize,
-    index: usize,
-}
-
-fn cloud_slot_available(slots: &CloudSlots, limit: usize, background: bool) -> bool {
-    slots.total < limit && (!background || slots.index < cloud_index_limit(limit))
-}
-
-struct CloudLimiter {
-    slots: Mutex<CloudSlots>,
-    changed: Notify,
-}
-
-fn cloud_limiter() -> &'static CloudLimiter {
-    static LIMITER: OnceLock<CloudLimiter> = OnceLock::new();
-    LIMITER.get_or_init(|| CloudLimiter {
-        slots: Mutex::new(CloudSlots::default()),
-        changed: Notify::new(),
-    })
-}
-
-pub(crate) struct CloudPermit {
-    limiter: &'static CloudLimiter,
-    index: bool,
-}
-
-impl Drop for CloudPermit {
-    fn drop(&mut self) {
-        if let Ok(mut slots) = self.limiter.slots.lock() {
-            slots.total -= 1;
-            if self.index {
-                slots.index -= 1;
-            }
-        }
-        self.limiter.changed.notify_waiters();
-    }
-}
-
-async fn acquire_cloud_slot(
-    db: &Db,
-    profile: &AiProfileView,
-    background: bool,
-    cancel: &mut watch::Receiver<bool>,
-) -> AppResult<Option<CloudPermit>> {
-    acquire_cloud_slot_with_limit(
-        cloud_concurrency_limit(db),
-        uses_local_model(profile),
-        background,
-        cancel,
-    )
-    .await
-}
-
+/// A slot on the embedding service's throttle; local endpoints need none.
 pub(crate) async fn acquire_embedding_slot(
     endpoint: &str,
-    limit: usize,
+    model: &str,
+    api_key: Option<&str>,
     index: bool,
-) -> AppResult<Option<CloudPermit>> {
-    let (_sender, mut cancel) = watch::channel(false);
-    acquire_cloud_slot_with_limit(limit, is_local_endpoint(endpoint), index, &mut cancel).await
-}
-
-async fn acquire_cloud_slot_with_limit(
-    limit: usize,
-    local: bool,
-    index: bool,
-    cancel: &mut watch::Receiver<bool>,
-) -> AppResult<Option<CloudPermit>> {
-    if local {
+) -> AppResult<Option<crate::ai::rate_limit::Permit>> {
+    if is_local_endpoint(endpoint) {
         return Ok(None);
     }
-    let limiter = cloud_limiter();
-    loop {
-        if *cancel.borrow() {
-            return Err(AppError::Other("AI_REQUEST_CANCELLED".to_string()));
-        }
-        let notified = limiter.changed.notified();
-        tokio::pin!(notified);
-        notified.as_mut().enable();
-        {
-            let mut slots = limiter
-                .slots
-                .lock()
-                .map_err(|error| AppError::Other(error.to_string()))?;
-            if cloud_slot_available(&slots, limit, index) {
-                slots.total += 1;
-                if index {
-                    slots.index += 1;
-                }
-                return Ok(Some(CloudPermit { limiter, index }));
-            }
-        }
-        tokio::select! {
-            _ = &mut notified => {},
-            _ = wait_cancelled(cancel) => return Err(AppError::Other("AI_REQUEST_CANCELLED".to_string())),
-        }
-    }
+    let (_sender, mut cancel) = watch::channel(false);
+    let key = crate::ai::rate_limit::service_key(endpoint, api_key.unwrap_or_default(), model);
+    crate::ai::rate_limit::acquire(None, &key, index, &mut cancel)
+        .await
+        .map(Some)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -314,19 +214,44 @@ type NormalizedProfileConfig = (
     Option<String>,
 );
 
+/// Why one attempt failed, in the terms the reader acts on.
+///
+/// The names travel: they are written to `last_error_kind`, returned by the
+/// connection test, and sent to the webview inside `AI_ROUTE_FAILED`, where
+/// `src/utils/aiFailure.ts` turns each into one sentence and the thing to do
+/// about it. A new kind needs a line there too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AiErrorKind {
     Cancelled,
     CredentialInvalid,
     Auth,
     Permission,
+    /// The provider does not serve the reader's country or region (OpenAI's
+    /// `unsupported_country_region_territory`). A 403 like `Permission`, and
+    /// handled like it, but the fix is a different service, not a new key.
+    Region,
     RateLimit,
+    /// Still rate limited after the route has slowed all the way down: the
+    /// account has most likely reached a usage or spending limit that never
+    /// says when it lifts. Produced by the throttle in `rate_limit.rs`.
+    StillBusy,
     Quota,
+    /// The service has no model by the configured name: misspelt, retired, or
+    /// not offered on the reader's plan or relay group.
+    ModelNotFound,
     Timeout,
     Network,
+    /// The answer stopped part-way: the connection dropped, or the stream
+    /// ended without the provider saying it was finished.
+    Interrupted,
     Provider5xx,
     Protocol,
     Request,
+    /// More text than the model reads at once. Request-shaped, so it stops
+    /// the route like `Request`; told apart so the reader hears why.
+    ContextTooLong,
+    /// The provider's content filter refused this request.
+    Policy,
     NotConfigured,
 }
 
@@ -337,29 +262,304 @@ impl AiErrorKind {
             Self::CredentialInvalid => "credential_invalid",
             Self::Auth => "auth",
             Self::Permission => "permission",
+            Self::Region => "region",
             Self::RateLimit => "rate_limit",
+            Self::StillBusy => "still_busy",
             Self::Quota => "quota",
+            Self::ModelNotFound => "model_not_found",
             Self::Timeout => "timeout",
             Self::Network => "network",
+            Self::Interrupted => "interrupted",
             Self::Provider5xx => "provider_5xx",
             Self::Protocol => "protocol",
             Self::Request => "request",
+            Self::ContextTooLong => "context_too_long",
+            Self::Policy => "policy",
             Self::NotConfigured => "not_configured",
         }
     }
 
+    /// Whether the next key, and then the next model, may take the request.
+    ///
+    /// A missing model is worth the next model: a second service is exactly
+    /// what serves a name the first one does not have. An interrupted stream
+    /// moves on only while nothing of it has reached the reader, which
+    /// `may_continue_after` decides; before this kind existed it was `Network`
+    /// and moved on the same way.
     fn retryable(self) -> bool {
         matches!(
             self,
             Self::CredentialInvalid
                 | Self::Auth
                 | Self::Permission
+                | Self::Region
                 | Self::RateLimit
+                | Self::StillBusy
                 | Self::Quota
+                | Self::ModelNotFound
                 | Self::Network
+                | Self::Interrupted
                 | Self::Provider5xx
         )
     }
+
+    fn from_str(value: &str) -> Option<Self> {
+        Some(match value {
+            "cancelled" => Self::Cancelled,
+            // `key_missing` is a route-failure word, not a kind of its own: a
+            // key the keychain no longer holds is handled as an invalid one.
+            "credential_invalid" | "key_missing" => Self::CredentialInvalid,
+            "auth" => Self::Auth,
+            "permission" => Self::Permission,
+            "region" => Self::Region,
+            "rate_limit" => Self::RateLimit,
+            "still_busy" => Self::StillBusy,
+            "quota" => Self::Quota,
+            "model_not_found" => Self::ModelNotFound,
+            "timeout" => Self::Timeout,
+            "network" => Self::Network,
+            "interrupted" => Self::Interrupted,
+            "provider_5xx" => Self::Provider5xx,
+            "protocol" => Self::Protocol,
+            "request" => Self::Request,
+            "context_too_long" => Self::ContextTooLong,
+            "policy" => Self::Policy,
+            "not_configured" => Self::NotConfigured,
+            _ => return None,
+        })
+    }
+}
+
+/// Marks an error that ended a routed request after at least one service was
+/// tried. JSON follows the marker: `kind`, the reason that ended the request,
+/// and `services`, one entry per service tried, in route order:
+///
+/// `AI_ROUTE_FAILED {"kind":"quota","services":[{"profileId":…,"label":…,
+/// "provider":…,"model":…,"site":"https://api.example.com","kind":"quota",
+/// "status":403,"retryAt":…}]}`
+///
+/// The webview reads it in `src/utils/aiFailure.ts`; the background commands
+/// read the kind through [`route_failure_kind`]. Nothing in it is the provider's own
+/// text: the kinds are this file's words, and `site` is only the scheme and
+/// host of the service's address, so no path, query or userinfo can carry a
+/// credential into a message the reader may keep.
+pub const ROUTE_FAILED: &str = "AI_ROUTE_FAILED";
+
+/// One service's part in a request that no service answered.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceFailure {
+    pub profile_id: String,
+    pub label: String,
+    pub provider: String,
+    pub model: String,
+    pub site: Option<String>,
+    pub kind: String,
+    pub status: Option<u16>,
+    /// When the route will try this service again by itself, if it rests.
+    pub retry_at: Option<i64>,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct RouteFailure {
+    kind: String,
+    services: Vec<ServiceFailure>,
+}
+
+/// The services a request tried before it failed, kept as the route goes so
+/// the failure can name each of them.
+#[derive(Default)]
+struct RouteFailures(Vec<ServiceFailure>);
+
+impl RouteFailures {
+    /// Record one failed attempt. A service tried with several keys keeps the
+    /// last key's reason, the same one its health row ends up with.
+    fn record(&mut self, profile: &AiProfileView, kind: &str, status: Option<u16>, retry_at: Option<i64>) {
+        let failure = ServiceFailure {
+            profile_id: profile.id.clone(),
+            label: profile.label.clone(),
+            provider: profile.provider.clone(),
+            model: profile.model.clone(),
+            site: service_site(profile),
+            kind: kind.to_string(),
+            status,
+            retry_at,
+        };
+        match self
+            .0
+            .iter_mut()
+            .find(|existing| existing.profile_id == failure.profile_id)
+        {
+            Some(existing) => *existing = failure,
+            None => self.0.push(failure),
+        }
+    }
+
+    fn record_error(&mut self, profile: &AiProfileView, error: &AppError, kind: AiErrorKind) {
+        let retry_at = profile_health_state(Some(kind), retry_after_ms(error), now())
+            .and_then(|(_, until)| until);
+        let status = status_code(&error.to_string().to_ascii_lowercase());
+        self.record(profile, kind.as_str(), status, retry_at);
+    }
+
+    /// The error the request ends with: `error` itself when no service was
+    /// reached, otherwise the route failure naming every service tried.
+    fn finish(self, kind: &str, error: AppError) -> AppError {
+        if self.0.is_empty() || is_cancelled(&error) {
+            return error;
+        }
+        let failure = RouteFailure {
+            kind: kind.to_string(),
+            services: self.0,
+        };
+        match serde_json::to_string(&failure) {
+            Ok(payload) => AppError::Ai(format!("{ROUTE_FAILED} {payload}")),
+            Err(_) => error,
+        }
+    }
+}
+
+/// The scheme and host the reader's service lives at, for the failure message
+/// to offer its home page and to tell a local model from a remote one.
+fn service_site(profile: &AiProfileView) -> Option<String> {
+    let base = profile
+        .base_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .or_else(|| provider_default_base_url(&profile.provider))?;
+    let url = reqwest::Url::parse(base).ok()?;
+    let host = url.host_str()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    Some(match url.port() {
+        Some(port) => format!("{}://{host}:{port}", url.scheme()),
+        None => format!("{}://{host}", url.scheme()),
+    })
+}
+
+/// The services a route failure names, if `error` is one.
+fn route_failure(error: &AppError) -> Option<RouteFailure> {
+    let message = error.to_string();
+    let start = message.find(ROUTE_FAILED)? + ROUTE_FAILED.len();
+    serde_json::from_str(message[start..].trim()).ok()
+}
+
+/// The kind a routed request failed with, by the same words the router writes
+/// to `last_error_kind`, when `error` is a route failure. For callers that
+/// turn a failure into codes of their own: a route failure names the reader's
+/// services and models, so its text is no evidence of anything.
+pub fn route_failure_kind(error: &AppError) -> Option<&'static str> {
+    route_failure(error)
+        .and_then(|failure| AiErrorKind::from_str(&failure.kind))
+        .map(AiErrorKind::as_str)
+}
+
+/// Whether `error` is a broken connection rather than an answer from the
+/// service: never connected, cut part-way, timed out, or the service failing on
+/// its side. The same request may succeed once the service can be reached
+/// again, so a discussion answer picks itself up after these
+/// (`commands/ai/answer.rs`); anything else is a reason to stop and say so.
+pub(crate) fn is_connection_failure(error: &AppError) -> bool {
+    matches!(
+        classify_error(error),
+        AiErrorKind::Network
+            | AiErrorKind::Interrupted
+            | AiErrorKind::Timeout
+            | AiErrorKind::Provider5xx
+    )
+}
+
+/// The service the next request for `purpose` goes to when the reader asks
+/// again (cooldowns set aside): the model pinned to that purpose, or the head
+/// of the reader's route. Named as a failure would name it, with kind
+/// `network`: a discussion answer waiting for it probes its `site` and tells
+/// the reader whom it is waiting for.
+pub(crate) fn next_service(db: &Db, purpose: AiRequestPurpose) -> Option<ServiceFailure> {
+    let enabled = role_route(db, purpose)
+        .ok()?
+        .apply(profiles(db, true).ok()?)
+        .ok()?;
+    let (route, _) = route_for_request(db, &enabled, AiRetryMode::Manual).ok()?;
+    let profile = route.into_iter().next()?;
+    Some(ServiceFailure {
+        profile_id: profile.view.id.clone(),
+        label: profile.view.label.clone(),
+        provider: profile.view.provider.clone(),
+        model: profile.view.model.clone(),
+        site: service_site(&profile.view),
+        kind: AiErrorKind::Network.as_str().to_string(),
+        status: None,
+        retry_at: None,
+    })
+}
+
+/// The failure of a request that cannot reach `service` (or no service at
+/// all), in the form the webview reads: `AI_ROUTE_FAILED` with kind `network`.
+pub(crate) fn unreachable_error(service: Option<ServiceFailure>) -> AppError {
+    let failure = RouteFailure {
+        kind: AiErrorKind::Network.as_str().to_string(),
+        services: service.into_iter().collect(),
+    };
+    match serde_json::to_string(&failure) {
+        Ok(payload) => AppError::Ai(format!("{ROUTE_FAILED} {payload}")),
+        Err(_) => AppError::Ai("AI_STREAM_INTERRUPTED: unreachable".to_string()),
+    }
+}
+
+/// How long a look at a service's address may take.
+const SITE_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Whether anything answers at `site` (a service's scheme and host, as
+/// `service_site` gives it): any HTTP response counts, whatever its status,
+/// except a gateway's word that what is behind it cannot be reached (502, 503,
+/// 504). A local proxy (Clash and the like) answers those itself when the
+/// network is gone, and so does a CDN in front of a service that is down.
+/// That says nothing about the service working, only that the network reaches
+/// it — which is what tells a dead network, or a service that is down, from a
+/// service that ended a stream itself. No key is sent; the shared client's
+/// proxy settings apply.
+pub(crate) async fn site_answers(site: &str) -> bool {
+    crate::ai::http_client()
+        .get(site)
+        .timeout(SITE_PROBE_TIMEOUT)
+        .send()
+        .await
+        .is_ok_and(|response| !matches!(response.status().as_u16(), 502..=504))
+}
+
+/// A model on this machine or the local network, which keeps working when the
+/// device goes offline: a local model server, or any service at such an
+/// address. Mirrors `isLocalModelServerProvider` and `isLocalSite`
+/// (`src/utils/aiFailure.ts`) — keep them in step.
+pub(crate) fn is_local_service(service: &ServiceFailure) -> bool {
+    is_keyless_local_provider(&service.provider)
+        || service.site.as_deref().is_some_and(is_local_site)
+}
+
+fn is_local_site(site: &str) -> bool {
+    let Some(host) = reqwest::Url::parse(site)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
+    else {
+        return false;
+    };
+    if host == "localhost"
+        || [".localhost", ".local", ".lan"]
+            .iter()
+            .any(|suffix| host.ends_with(suffix))
+    {
+        return true;
+    }
+    if let Some(v6) = host.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) {
+        return v6
+            .parse::<std::net::Ipv6Addr>()
+            .is_ok_and(|ip| ip.is_loopback());
+    }
+    host.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| {
+        ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified()
+    })
 }
 
 /// Codes that mean this key is not a key any more. Matched on `code=` only:
@@ -384,15 +584,31 @@ const POLICY_CODES: [&str; 4] = [
 
 /// Codes that mean the account is out of allowance rather than going too fast.
 /// Providers send them on 429 as often as on 402 — OpenAI's `insufficient_quota`
-/// is a 429 — so they are read before the status is. A spent quota put on a
-/// one-minute rate-limit cooldown just fails again a minute later.
-const QUOTA_CODES: [&str; 6] = [
+/// is a 429 — and the new-api / one-api relays most readers use send theirs as
+/// a 403, so they are read before either status is. A spent quota put on a
+/// one-minute rate-limit cooldown just fails again a minute later, and one read
+/// as a 403 told the reader their key had no permission.
+const QUOTA_CODES: [&str; 7] = [
     "insufficient_quota",
     "insufficient_user_quota",
+    "pre_consume_token_quota_failed",
     "quota_exceeded",
     "credit_balance_too_low",
     "billing_hard_limit_reached",
     "billing_not_active",
+];
+
+/// A 403 that is about where the reader is, not about their key.
+const REGION_CODES: [&str; 1] = ["unsupported_country_region_territory"];
+
+/// No model by that name here. new-api sends this code with a 503 when no
+/// channel serves the model, so it is read before the status.
+const MODEL_NOT_FOUND_CODES: [&str; 2] = ["model_not_found", "hint=model_not_found"];
+
+const CONTEXT_TOO_LONG_CODES: [&str; 3] = [
+    "context_length_exceeded",
+    "model_context_window_exceeded",
+    "hint=context_too_long",
 ];
 
 /// The prose fallback for providers that send no machine code at all. Narrow on
@@ -423,15 +639,25 @@ fn status_code(message: &str) -> Option<u16> {
 }
 
 fn classify_error(error: &AppError) -> AiErrorKind {
+    if let Some(kind) = route_failure(error).and_then(|failure| AiErrorKind::from_str(&failure.kind)) {
+        return kind;
+    }
     let message = error.to_string().to_ascii_lowercase();
     let status = status_code(&message);
+    // `hint=` is a reason `http_status_error_from_body` read out of the
+    // provider's prose and passed on as a fixed word; see `message_hint`.
     let tagged = |codes: &[&str]| {
         codes.iter().any(|code| {
+            if code.starts_with("hint=") {
+                return message.contains(code);
+            }
             message.contains(&format!("code={code}")) || message.contains(&format!("type={code}"))
         })
     };
     if message.contains("ai_request_cancelled") {
         AiErrorKind::Cancelled
+    } else if message.contains("ai_still_busy") {
+        AiErrorKind::StillBusy
     } else if CREDENTIAL_INVALID_CODES
         .iter()
         .any(|code| message.contains(&format!("code={code}")))
@@ -442,11 +668,19 @@ fn classify_error(error: &AppError) -> AiErrorKind {
     } else if tagged(&POLICY_CODES) {
         // A policy rejection belongs to this request, not to the credential.
         // Trying every key would repeat the same rejected request.
-        AiErrorKind::Request
+        AiErrorKind::Policy
+    } else if tagged(&QUOTA_CODES) {
+        AiErrorKind::Quota
+    } else if tagged(&REGION_CODES) {
+        AiErrorKind::Region
     } else if status == Some(403) || message.contains("forbidden") {
         AiErrorKind::Permission
-    } else if status == Some(402) || tagged(&QUOTA_CODES) {
+    } else if status == Some(402) {
         AiErrorKind::Quota
+    } else if tagged(&MODEL_NOT_FOUND_CODES) {
+        AiErrorKind::ModelNotFound
+    } else if tagged(&CONTEXT_TOO_LONG_CODES) {
+        AiErrorKind::ContextTooLong
     } else if status == Some(429) || message.contains("rate limit") {
         AiErrorKind::RateLimit
     } else if QUOTA_PHRASES.iter().any(|phrase| message.contains(phrase)) {
@@ -461,8 +695,13 @@ fn classify_error(error: &AppError) -> AiErrorKind {
         || message.contains("ai_total_timeout")
     {
         AiErrorKind::Timeout
-    } else if message.contains("ai_stream_incomplete")
-        || message.contains("ai_response_incomplete")
+    } else if message.contains("ai_stream_interrupted")
+        || message.contains("ai_stream_incomplete")
+    {
+        // The answer was under way and stopped: the connection dropped, or the
+        // stream ended without the provider saying it had finished.
+        AiErrorKind::Interrupted
+    } else if message.contains("ai_response_incomplete")
         || message.contains("ai_empty_response")
         || message.contains("ai_tool_call_unsupported")
         || message.contains("protocol")
@@ -490,6 +729,25 @@ fn classify_error(error: &AppError) -> AiErrorKind {
 
 fn is_cancelled(error: &AppError) -> bool {
     error.to_string().contains("AI_REQUEST_CANCELLED")
+}
+
+/// Whether a failed background request means the rest of its batch would
+/// fail the same way: no allowance or balance left, a key the service
+/// refuses or a region it does not serve, a model it does not have, nothing
+/// configured, or a service that stays busy whatever we do.
+/// Sending the remaining requests only repeats the refusal.
+pub(crate) fn stops_batch(error: &AppError) -> bool {
+    matches!(
+        classify_error(error),
+        AiErrorKind::Quota
+            | AiErrorKind::CredentialInvalid
+            | AiErrorKind::Auth
+            | AiErrorKind::Permission
+            | AiErrorKind::Region
+            | AiErrorKind::ModelNotFound
+            | AiErrorKind::NotConfigured
+            | AiErrorKind::StillBusy
+    )
 }
 
 fn sanitized_error_detail(error: &AppError, secret: Option<&str>) -> String {
@@ -730,9 +988,10 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<AiProfile> {
     })
 }
 
-/// What the routed request is for. The background variants select the
-/// separately configured background model; the other variants select the
-/// reading model. Each role keeps its own reasoning behavior.
+/// What the routed request is for, which decides the models it may go to (see
+/// `role_route`): `Chat` and `Analysis` the discussion model first, `Utility`
+/// the lookup model first, the background variants the background model only.
+/// Each keeps its own reasoning behavior.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AiRequestPurpose {
     /// Words the reader wrote themselves — the chat sidebar, a custom action
@@ -817,16 +1076,55 @@ fn effort_for(profile: &AiProfileView, purpose: AiRequestPurpose) -> Option<&str
     }
 }
 
-fn role_profile_id(db: &Db, purpose: AiRequestPurpose) -> AppResult<Option<String>> {
-    let key = if matches!(
-        purpose,
-        AiRequestPurpose::BackgroundUtility | AiRequestPurpose::BackgroundAnalysis
-    ) {
-        "ai_background_profile_id"
-    } else {
-        "ai_reading_profile_id"
-    };
-    let selected = db
+/// The model the reader chose for discussions: their own words, and the
+/// whole-book prompts that run at their level. Empty means the list's order.
+pub(crate) const DISCUSSION_PROFILE_KEY: &str = "ai_reading_profile_id";
+/// The model for the small jobs Lantern writes while someone waits on them: a
+/// lookup card, an explanation, a translation, a title. Empty means the
+/// discussion model.
+pub(crate) const LOOKUP_PROFILE_KEY: &str = "ai_lookup_profile_id";
+/// The model for the work nobody waits on: reading aids prepared ahead, book
+/// summaries, the alias table, the reading review. Empty means none runs.
+pub(crate) const BACKGROUND_PROFILE_KEY: &str = "ai_background_profile_id";
+/// The book-summary model of earlier versions. It only still counts while no
+/// background model is chosen (see `grounding::summarize`); choosing one
+/// removes it.
+pub(crate) const LEGACY_SUMMARY_PROFILE_KEY: &str = "ai_summary_profile_id";
+/// Every setting that names one model for one job. Deleting a model clears
+/// the ones that named it.
+pub(crate) const ROLE_PROFILE_KEYS: &[&str] = &[
+    DISCUSSION_PROFILE_KEY,
+    LOOKUP_PROFILE_KEY,
+    BACKGROUND_PROFILE_KEY,
+    LEGACY_SUMMARY_PROFILE_KEY,
+];
+
+/// Which models one request may use, in the order it tries them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RoleRoute {
+    /// Work nobody is waiting on stays on the one model chosen for it. Moving
+    /// to another would spend where the reader never chose to spend, so a
+    /// failure stops the work and says why instead. `grounding::paid` caches
+    /// by that model for the same reason.
+    Only(String),
+    /// Someone is waiting: these models first, in this order, then the rest of
+    /// the list in the reader's order. The order they put the list in is the
+    /// order a failure moves on in.
+    Prefer(Vec<String>),
+}
+
+impl RoleRoute {
+    /// The enabled models this request may use, in the order it tries them.
+    fn apply(&self, enabled: Vec<AiProfile>) -> AppResult<Vec<AiProfile>> {
+        match self {
+            RoleRoute::Only(id) => pin_profile(enabled, Some(id)),
+            RoleRoute::Prefer(ids) => Ok(prefer_profiles(enabled, ids)),
+        }
+    }
+}
+
+pub(crate) fn chosen_profile_id(db: &Db, key: &str) -> AppResult<Option<String>> {
+    Ok(db
         .reader()
         .query_row(
             "SELECT value FROM settings WHERE key = ?1",
@@ -834,16 +1132,73 @@ fn role_profile_id(db: &Db, purpose: AiRequestPurpose) -> AppResult<Option<Strin
             |row| row.get::<_, String>(0),
         )
         .optional()?
-        .filter(|value| !value.trim().is_empty());
-    if key == "ai_background_profile_id" && selected.is_none() {
-        return Err(AppError::Other("AI_BACKGROUND_NOT_CONFIGURED".to_string()));
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty()))
+}
+
+/// The reader's three choices, turned into one request's route. A lookup that
+/// cannot use its own model borrows the discussion model before anything else:
+/// someone is waiting on it, and the discussion model is the one they already
+/// trust with a question. Background work never borrows: with no model of its
+/// own it does not run (`AI_BACKGROUND_NOT_CONFIGURED`).
+fn role_route(db: &Db, purpose: AiRequestPurpose) -> AppResult<RoleRoute> {
+    match purpose {
+        AiRequestPurpose::Chat | AiRequestPurpose::Analysis => Ok(RoleRoute::Prefer(
+            chosen_profile_id(db, DISCUSSION_PROFILE_KEY)?
+                .into_iter()
+                .collect(),
+        )),
+        AiRequestPurpose::Utility => {
+            let mut preferred: Vec<String> = chosen_profile_id(db, LOOKUP_PROFILE_KEY)?
+                .into_iter()
+                .collect();
+            if let Some(discussion) = chosen_profile_id(db, DISCUSSION_PROFILE_KEY)? {
+                if !preferred.contains(&discussion) {
+                    preferred.push(discussion);
+                }
+            }
+            Ok(RoleRoute::Prefer(preferred))
+        }
+        AiRequestPurpose::BackgroundUtility | AiRequestPurpose::BackgroundAnalysis => {
+            chosen_profile_id(db, BACKGROUND_PROFILE_KEY)?
+                .map(RoleRoute::Only)
+                .ok_or_else(|| AppError::Other("AI_BACKGROUND_NOT_CONFIGURED".to_string()))
+        }
     }
-    Ok(selected)
+}
+
+/// Moves the chosen models to the head of the list, in the order given, and
+/// leaves the rest where the reader put them. A chosen model missing from
+/// `enabled` (switched off, deleted, or not finished being set up) is not
+/// there to try, and the request goes on to the next one rather than failing
+/// while someone waits.
+fn prefer_profiles(mut enabled: Vec<AiProfile>, preferred: &[String]) -> Vec<AiProfile> {
+    let mut route = Vec::with_capacity(enabled.len());
+    for id in preferred {
+        if let Some(index) = enabled.iter().position(|profile| &profile.view.id == id) {
+            route.push(enabled.remove(index));
+        }
+    }
+    route.extend(enabled);
+    route
+}
+
+/// The models one request may try, in order: the one it pinned itself to, or
+/// else the route its purpose gets from the reader's three choices.
+fn request_profiles(
+    db: &Db,
+    purpose: AiRequestPurpose,
+    pinned_profile_id: Option<&str>,
+) -> AppResult<Vec<AiProfile>> {
+    let enabled = profiles(db, true)?;
+    match pinned_profile_id {
+        Some(id) => pin_profile(enabled, Some(id)),
+        None => role_route(db, purpose)?.apply(enabled),
+    }
 }
 
 pub(crate) fn ensure_background_profile_configured(db: &Db) -> AppResult<()> {
-    let selected = role_profile_id(db, AiRequestPurpose::BackgroundUtility)?;
-    pin_profile(profiles(db, true)?, selected.as_deref()).map(|_| ())
+    request_profiles(db, AiRequestPurpose::BackgroundUtility, None).map(|_| ())
 }
 
 /// Whether an effort is the reader's own setting rather than Lantern's `none`.
@@ -1525,7 +1880,7 @@ fn profile_health_state(
     let state = match error {
         None => ("active", None),
         Some(AiErrorKind::CredentialInvalid) => ("invalid", None),
-        Some(AiErrorKind::Auth | AiErrorKind::Permission) => {
+        Some(AiErrorKind::Auth | AiErrorKind::Permission | AiErrorKind::Region) => {
             ("cooldown", Some(timestamp + 5 * 60 * 1000))
         }
         // An hour is a guess about when an allowance resets. When the provider
@@ -1534,6 +1889,15 @@ fn profile_health_state(
             "quota",
             Some(timestamp + retry_after.unwrap_or(60 * 60 * 1000)),
         ),
+        // A name the service does not have stays missing until the reader
+        // picks another, and saving a new model clears this rest at once.
+        Some(AiErrorKind::ModelNotFound) => ("cooldown", Some(timestamp + 60 * 60 * 1000)),
+        // A limit that never says when it lifts: long enough not to hammer it,
+        // short enough to notice a top-up without the reader's help.
+        Some(AiErrorKind::StillBusy) => (
+            "cooldown",
+            Some(timestamp + retry_after.unwrap_or(10 * 60 * 1000)),
+        ),
         Some(AiErrorKind::RateLimit) => (
             "cooldown",
             Some(timestamp + retry_after.unwrap_or(60 * 1000)),
@@ -1541,25 +1905,35 @@ fn profile_health_state(
         Some(
             AiErrorKind::Timeout
             | AiErrorKind::Network
+            | AiErrorKind::Interrupted
             | AiErrorKind::Provider5xx
             | AiErrorKind::Protocol,
         ) => ("cooldown", Some(timestamp + 30 * 1000)),
-        Some(AiErrorKind::Request) => ("active", None),
+        Some(AiErrorKind::Request | AiErrorKind::ContextTooLong | AiErrorKind::Policy) => {
+            ("active", None)
+        }
         Some(AiErrorKind::NotConfigured) => ("unavailable", None),
         Some(AiErrorKind::Cancelled) => return None,
     };
     Some(state)
 }
 
-/// The same verdict for one key, which differs in exactly one arm.
+/// The same verdict for one key, which differs where the failure is the
+/// profile's and not the key's.
 ///
 /// A profile with nothing configured is unavailable; a key cannot be the reason
 /// nothing is configured, so it stays active and the next attempt reaches it.
+/// The same goes for a missing model: the key is fine, and a key sidelined for
+/// it would stay sidelined after the reader fixes the model name, because
+/// saving a model resets the profile's rest but not its keys'.
 fn credential_health_state(
     error: Option<AiErrorKind>,
     retry_after: Option<i64>,
     timestamp: i64,
 ) -> Option<(&'static str, Option<i64>)> {
+    if error == Some(AiErrorKind::ModelNotFound) {
+        return Some(("active", None));
+    }
     match profile_health_state(error, retry_after, timestamp)? {
         ("unavailable", _) => Some(("active", None)),
         state => Some(state),
@@ -1896,28 +2270,206 @@ async fn stream_once_with_effort_fallback<R: Runtime>(
     cancel: &mut watch::Receiver<bool>,
     background: bool,
 ) -> AppResult<()> {
-    let _cloud_slot = acquire_cloud_slot(db, &profile.view, background, cancel).await?;
-    tokio::time::timeout(
-        crate::ai::TOTAL_REQUEST_TIMEOUT,
-        stream_once_with_effort_fallback_inner(
-            app,
-            db,
-            profile,
-            api_key,
-            oauth_account_id,
-            messages,
-            event_name,
-            max_tokens,
-            effort,
-            persist_clear,
-            cache_last_message,
-            emitted,
-            usage,
-            cancel,
-        ),
-    )
-    .await
-    .map_err(|_| AppError::Ai("AI_TOTAL_TIMEOUT".to_string()))?
+    macro_rules! send {
+        ($cancel:expr) => {
+            stream_once_with_effort_fallback_inner(
+                app,
+                db,
+                profile,
+                api_key,
+                oauth_account_id,
+                messages,
+                event_name,
+                max_tokens,
+                effort,
+                persist_clear,
+                cache_last_message,
+                Arc::clone(&emitted),
+                Arc::clone(&usage),
+                $cancel,
+            )
+        };
+    }
+    if uses_local_model(&profile.view) {
+        return tokio::time::timeout(crate::ai::TOTAL_REQUEST_TIMEOUT, send!(cancel))
+            .await
+            .map_err(|_| AppError::Ai("AI_TOTAL_TIMEOUT".to_string()))?;
+    }
+    // The service is what the provider counts: its address, the key or
+    // account, and the model.
+    let address = resolve_base_url(&profile.view).unwrap_or(profile.view.provider.as_str());
+    let key = crate::ai::rate_limit::service_key(
+        address,
+        oauth_account_id.unwrap_or(api_key),
+        &profile.view.model,
+    );
+    let began = Instant::now();
+    let mut overload_retries = 0;
+    let mut timeout_retried = false;
+    let mut quick_retried = false;
+    loop {
+        let permit = crate::ai::rate_limit::acquire(Some(db), &key, background, cancel).await?;
+        let (result, near_ceiling) = crate::ai::rate_limit::watching_headers(within_deadlines(
+            send!(cancel),
+            &emitted,
+            background,
+            DEADLINES,
+        ))
+        .await;
+        let (result, slow_start) = result;
+        if near_ceiling || slow_start {
+            permit.near_ceiling();
+        }
+        let error = match result {
+            Ok(()) => {
+                permit.succeeded();
+                return Ok(());
+            }
+            Err(error) => error,
+        };
+        if emitted.load(Ordering::Relaxed) || is_cancelled(&error) {
+            return Err(error);
+        }
+        let retry_after = retry_after_ms(&error).map(|ms| Duration::from_millis(ms as u64));
+        match classify_error(&error) {
+            AiErrorKind::RateLimit => {
+                let verdict = permit.rate_limited(retry_after);
+                drop(permit);
+                if verdict == crate::ai::rate_limit::Verdict::StillBusy
+                    || (background
+                        && began.elapsed() >= crate::ai::rate_limit::BACKGROUND_WAIT_BUDGET)
+                {
+                    return Err(still_busy(&error));
+                }
+                if background {
+                    // Waits out the pause in `acquire`. Not a failure: the
+                    // provider refused before doing any work, so nothing was
+                    // billed and nothing is sent twice.
+                    continue;
+                }
+                match retry_after {
+                    Some(wait)
+                        if !quick_retried && wait <= crate::ai::rate_limit::FOREGROUND_WAIT_MAX =>
+                    {
+                        quick_retried = true;
+                        tokio::select! {
+                            _ = tokio::time::sleep(wait) => continue,
+                            _ = wait_cancelled(cancel) => {
+                                return Err(AppError::Other("AI_REQUEST_CANCELLED".to_string()));
+                            }
+                        }
+                    }
+                    _ => return Err(error),
+                }
+            }
+            AiErrorKind::Provider5xx => {
+                permit.overloaded(retry_after);
+                drop(permit);
+                if background && overload_retries < BACKGROUND_OVERLOAD_RETRIES {
+                    overload_retries += 1;
+                    // This request's own pause; a run of overloads also
+                    // pauses the whole service in the throttle.
+                    let wait = retry_after.unwrap_or(Duration::from_secs(1 << overload_retries));
+                    tokio::select! {
+                        _ = tokio::time::sleep(wait) => continue,
+                        _ = wait_cancelled(cancel) => {
+                            return Err(AppError::Other("AI_REQUEST_CANCELLED".to_string()));
+                        }
+                    }
+                }
+                return Err(error);
+            }
+            AiErrorKind::Timeout if background && !timeout_retried => {
+                // May have been billed already, so once, and the throttle is
+                // left alone: a slow answer is not a limit.
+                timeout_retried = true;
+                continue;
+            }
+            _ => return Err(error),
+        }
+    }
+}
+
+const BACKGROUND_OVERLOAD_RETRIES: u32 = 3;
+
+/// The longest a background request may sit in the provider's queue before
+/// its first token. DeepSeek holds a request up to ten minutes, sending
+/// keep-alives meanwhile, rather than refusing it.
+const BACKGROUND_FIRST_TOKEN_WAIT: Duration = Duration::from_secs(10 * 60);
+
+#[derive(Clone, Copy)]
+struct Deadlines {
+    total: Duration,
+    first_token: Duration,
+    /// A first token later than this, from a background request, says the
+    /// service queued it: it is full, so the throttle stops growing for a while.
+    queued_after: Duration,
+    tick: Duration,
+}
+
+const DEADLINES: Deadlines = Deadlines {
+    total: crate::ai::TOTAL_REQUEST_TIMEOUT,
+    first_token: BACKGROUND_FIRST_TOKEN_WAIT,
+    queued_after: crate::ai::FIRST_BYTE_TIMEOUT,
+    tick: Duration::from_secs(1),
+};
+
+/// `TOTAL_REQUEST_TIMEOUT` for an answer once it is coming. Before the first
+/// token, background work waits up to `BACKGROUND_FIRST_TOKEN_WAIT` for the
+/// provider's queue; a reader's request keeps the plain total.
+///
+/// Returns whether the first token was slow enough to mean a queue.
+async fn within_deadlines<F: Future<Output = AppResult<()>>>(
+    request: F,
+    emitted: &AtomicBool,
+    background: bool,
+    limits: Deadlines,
+) -> (AppResult<()>, bool) {
+    let total = limits.total;
+    let started = Instant::now();
+    let mut first_token: Option<Instant> = None;
+    tokio::pin!(request);
+    loop {
+        let deadline = match (background, first_token) {
+            (true, None) => started + limits.first_token,
+            (true, Some(at)) => at + total,
+            (false, _) => started + total,
+        };
+        let tick = (Instant::now() + limits.tick).min(deadline);
+        tokio::select! {
+            result = &mut request => {
+                let slow = background
+                    && first_token.unwrap_or_else(Instant::now).duration_since(started) > limits.queued_after;
+                return (result, slow);
+            }
+            _ = tokio::time::sleep_until(tick.into()) => {
+                if first_token.is_none() && emitted.load(Ordering::Relaxed) {
+                    first_token = Some(Instant::now());
+                    continue;
+                }
+                if Instant::now() >= deadline {
+                    return (Err(AppError::Ai("AI_TOTAL_TIMEOUT".to_string())), false);
+                }
+            }
+        }
+    }
+}
+
+/// The "still busy" failure, carrying the limit that ended it for the log.
+fn still_busy(error: &AppError) -> AppError {
+    AppError::Ai(format!("AI_STILL_BUSY {error}"))
+}
+
+/// How long one routed request may take in all. Background work waits out
+/// limits and queues inside it, so it gets the wait budget on top.
+fn route_deadline(origin: &str, feature: &str) -> Duration {
+    if origin == "auto" || is_index_request(feature) {
+        crate::ai::rate_limit::BACKGROUND_WAIT_BUDGET
+            + BACKGROUND_FIRST_TOKEN_WAIT
+            + crate::ai::TOTAL_REQUEST_TIMEOUT
+    } else {
+        crate::ai::TOTAL_REQUEST_TIMEOUT
+    }
 }
 
 fn resolve_base_url(profile: &AiProfileView) -> AppResult<&str> {
@@ -2201,12 +2753,11 @@ pub async fn stream_with_failover_cached<R: Runtime>(
     feature: &str,
     cache_last_message: bool,
 ) -> AppResult<()> {
-    let selected_profile_id = role_profile_id(db, purpose)?;
     let mut cancel = request_id
         .map(subscribe_request)
         .unwrap_or_else(|| watch::channel(false).1);
     let result = tokio::time::timeout(
-        crate::ai::TOTAL_REQUEST_TIMEOUT,
+        route_deadline(origin, feature),
         stream_with_failover_inner(
             app,
             db,
@@ -2219,7 +2770,7 @@ pub async fn stream_with_failover_cached<R: Runtime>(
             origin,
             feature,
             cache_last_message,
-            selected_profile_id.as_deref(),
+            None,
             &mut cancel,
         ),
     )
@@ -2298,12 +2849,6 @@ pub async fn complete_with_failover_cached<R: Runtime>(
     // routing every caller had before this parameter existed.
     pinned_profile_id: Option<&str>,
 ) -> AppResult<AiCompletion> {
-    let role_profile_id = if pinned_profile_id.is_some() {
-        None
-    } else {
-        role_profile_id(db, purpose)?
-    };
-    let pinned_profile_id = pinned_profile_id.or(role_profile_id.as_deref());
     let event_name = format!("ai-internal-completion-{}", uuid::Uuid::new_v4());
     let output = Arc::new(Mutex::new(String::new()));
     let first_token_ms = Arc::new(Mutex::new(None));
@@ -2332,7 +2877,7 @@ pub async fn complete_with_failover_cached<R: Runtime>(
         .map(subscribe_request)
         .unwrap_or_else(|| watch::channel(false).1);
     let routed = tokio::time::timeout(
-        crate::ai::TOTAL_REQUEST_TIMEOUT,
+        route_deadline(origin, feature),
         stream_with_failover_inner(
             app,
             db,
@@ -2621,7 +3166,7 @@ pub async fn complete_with_profile<R: Runtime>(
         .map(subscribe_request)
         .unwrap_or_else(|| watch::channel(false).1);
     let routed = tokio::time::timeout(
-        crate::ai::TOTAL_REQUEST_TIMEOUT,
+        route_deadline(origin, feature),
         stream_with_profile_inner(
             app,
             db,
@@ -2710,11 +3255,11 @@ async fn stream_with_failover_inner<R: Runtime>(
     // Some(id) restricts this whole call to one `ai_profiles` row — no
     // failover to any other profile, though that one profile's own
     // cooldown/credential retries below still run. See `pin_profile`.
+    // `None` routes by purpose: see `role_route`.
     pinned_profile_id: Option<&str>,
     cancel: &mut watch::Receiver<bool>,
 ) -> AppResult<AiProfileView> {
-    let enabled_profiles = profiles(db, true)?;
-    let enabled_profiles = pin_profile(enabled_profiles, pinned_profile_id)?;
+    let enabled_profiles = request_profiles(db, purpose, pinned_profile_id)?;
     if enabled_profiles.is_empty() {
         return Err(AppError::Other("AI_NOT_CONFIGURED".to_string()));
     }
@@ -2730,6 +3275,8 @@ async fn stream_with_failover_inner<R: Runtime>(
     crate::ai::request_counts::record(db, origin, feature);
 
     let mut last_error = None;
+    let mut last_kind = AiErrorKind::Network.as_str();
+    let mut failures = RouteFailures::default();
     let mut configured_credentials = Vec::new();
     // The model the user expected to answer: whatever the route puts first
     // among the models still in play. Anything else that answers is a switch.
@@ -2762,14 +3309,19 @@ async fn stream_with_failover_inner<R: Runtime>(
                             retry_after_ms(&error),
                             None,
                         );
-                        if is_cancelled(&error) || !kind.retryable() {
+                        if is_cancelled(&error) {
                             return Err(error);
+                        }
+                        failures.record_error(&profile.view, &error, kind);
+                        if !kind.retryable() {
+                            return Err(failures.finish(kind.as_str(), error));
                         }
                         log::warn!(
                             "ai router: profile={} oauth unavailable, trying next profile",
                             profile.view.id
                         );
                         last_error = Some(error);
+                        last_kind = kind.as_str();
                         continue;
                     }
                 }
@@ -2801,7 +3353,9 @@ async fn stream_with_failover_inner<R: Runtime>(
                             None,
                         );
                         profile_failure = Some((AiErrorKind::CredentialInvalid, None));
+                        failures.record(&profile.view, "key_missing", None, None);
                         last_error = Some(AppError::Other("AI_CREDENTIAL_UNAVAILABLE".to_string()));
+                        last_kind = "key_missing";
                         continue;
                     };
                     (key, None, Some(credential))
@@ -2858,6 +3412,7 @@ async fn stream_with_failover_inner<R: Runtime>(
                         update_credential_health(db, credential, Some(kind), retry_after);
                     }
                     profile_failure = Some((kind, retry_after));
+                    failures.record_error(&profile.view, &error, kind);
                     // The detail rides along with the kind: `network` is the
                     // fallback class for anything unrecognized, so the kind
                     // alone cannot tell a dropped connection from a provider
@@ -2875,7 +3430,7 @@ async fn stream_with_failover_inner<R: Runtime>(
                             credential_id,
                             kind.as_str()
                         );
-                        return Err(error);
+                        return Err(failures.finish(kind.as_str(), error));
                     }
                     log::warn!(
                         "ai router: profile={} credential={} failed kind={} detail={detail}, trying next candidate",
@@ -2884,6 +3439,7 @@ async fn stream_with_failover_inner<R: Runtime>(
                         kind.as_str()
                     );
                     last_error = Some(error);
+                    last_kind = kind.as_str();
                 }
             }
         }
@@ -2899,7 +3455,7 @@ async fn stream_with_failover_inner<R: Runtime>(
     }
 
     if let Some(error) = last_error {
-        return Err(error);
+        return Err(failures.finish(last_kind, error));
     }
 
     // Reaching here means every model in the route offered a key and none of
@@ -2952,7 +3508,6 @@ pub(crate) fn embedding_source(
             model,
             api_key: secrets.get(crate::ai::grounding::vector::EMBEDDING_SECRET_REF)?,
             dimensions,
-            cloud_concurrency: cloud_concurrency_limit(db),
         }));
     }
     let profile = match active_profile(db) {
@@ -2984,7 +3539,6 @@ pub(crate) fn embedding_source(
         model: crate::ai::grounding::vector::DEFAULT_EMBEDDING_MODEL.to_string(),
         api_key: Some(api_key),
         dimensions: crate::ai::grounding::vector::DEFAULT_EMBEDDING_DIMENSIONS,
-        cloud_concurrency: cloud_concurrency_limit(db),
     }))
 }
 
@@ -3149,24 +3703,6 @@ pub fn create_profile(
     )
 }
 
-pub fn duplicate_profile(db: &Db, id: &str, label: Option<String>) -> AppResult<AiProfileView> {
-    let source = profile_by_id(db, id)?.view;
-    create_profile_with_api_mode(
-        db,
-        label.unwrap_or_else(|| format!("{} copy", source.label)),
-        source.provider,
-        source.auth_mode,
-        source.base_url,
-        source.api_mode,
-        source.model,
-        source.temperature,
-        source.reasoning_effort,
-        source.reasoning_effort_all_features,
-        source.keep_alive,
-        false,
-    )
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn save_profile_with_api_mode(
     db: &Db,
@@ -3319,6 +3855,7 @@ pub fn delete_profile(db: &Db, secrets: &Secrets, id: &str) -> AppResult<()> {
         if changed != 1 {
             return Err(AppError::Other("AI_PROFILE_NOT_FOUND".to_string()));
         }
+        clear_role_choices(&tx, id)?;
         tx.commit()?;
         Ok(())
     })();
@@ -3340,6 +3877,330 @@ pub fn delete_profile(db: &Db, secrets: &Secrets, id: &str) -> AppResult<()> {
             ));
         }
         return Err(error);
+    }
+    Ok(())
+}
+
+/// Empties every one-model-for-one-job setting that named `profile_id`, so
+/// none is left pointing at a model that is gone. Written as an empty choice,
+/// not removed: an empty choice is a choice (list order, follow discussion,
+/// no background work) and travels to the other devices as one.
+fn clear_role_choices(tx: &rusqlite::Transaction<'_>, profile_id: &str) -> AppResult<()> {
+    for key in ROLE_PROFILE_KEYS {
+        tx.execute(
+            "UPDATE settings SET value = '' WHERE key = ?1 AND trim(value) = ?2",
+            params![key, profile_id],
+        )?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Services: the models one account at one provider offers.
+//
+// A service is not a table. It is the models that share a provider, an
+// address and a key; each stays its own `ai_profiles` row with its own copy of
+// the key, which is what credential sync already carries. The settings page
+// groups the rows, and these commands change a whole group at once.
+
+/// The address two models must share to be one service: written the same,
+/// give or take a trailing slash. No address means the provider's own.
+fn service_address(profile: &AiProfileView) -> Option<String> {
+    profile
+        .base_url
+        .as_deref()
+        .map(|url| url.trim().trim_end_matches('/').to_string())
+        .filter(|url| !url.is_empty())
+}
+
+/// The key a model's service is told apart by: its first key, the one the
+/// settings page shows. Models with no key (a local server, OAuth) compare
+/// equal on this.
+fn service_key(db: &Db, secrets: &Secrets, profile_id: &str) -> AppResult<Option<String>> {
+    match all_credentials_for(db, profile_id)?.first() {
+        Some(credential) => secrets.get(&credential.secret_ref),
+        None => Ok(None),
+    }
+}
+
+/// The models of the service `source` belongs to, in list order.
+fn service_members(db: &Db, secrets: &Secrets, source: &AiProfileView) -> AppResult<Vec<String>> {
+    let key = service_key(db, secrets, &source.id)?;
+    let mut members = Vec::new();
+    for profile in list_profiles(db)? {
+        if profile.provider == source.provider
+            && profile.auth_mode == source.auth_mode
+            && service_address(&profile) == service_address(source)
+            && service_key(db, secrets, &profile.id)? == key
+        {
+            members.push(profile.id);
+        }
+    }
+    Ok(members)
+}
+
+fn distinct_ids(ids: &[String]) -> AppResult<Vec<String>> {
+    let mut seen = HashSet::new();
+    let ids: Vec<String> = ids
+        .iter()
+        .map(|id| id.trim().to_string())
+        .filter(|id| !id.is_empty() && seen.insert(id.clone()))
+        .collect();
+    if ids.is_empty() {
+        return Err(AppError::Other("AI_PROFILE_NOT_FOUND".to_string()));
+    }
+    Ok(ids)
+}
+
+/// Adds `models` to the service `source_id` belongs to: same provider,
+/// address, name and keys, each new model right after the service's last one
+/// in the list, in the order given. The keys are copied from the source, so
+/// the reader types a key once per service, not once per model.
+pub fn add_service_models(
+    db: &Db,
+    secrets: &Secrets,
+    source_id: &str,
+    models: &[String],
+) -> AppResult<Vec<AiProfileView>> {
+    let source = profile_by_id(db, source_id)?.view;
+    let mut wanted = Vec::new();
+    for model in models {
+        let model = model.trim();
+        if !model.is_empty() && !wanted.contains(&model) {
+            wanted.push(model);
+        }
+    }
+    if wanted.is_empty() {
+        return Ok(Vec::new());
+    }
+    let members = service_members(db, secrets, &source)?;
+    let credentials = all_credentials_for(db, source_id)?
+        .into_iter()
+        .map(|credential| {
+            Ok((
+                credential.view.label.clone(),
+                secrets.get(&credential.secret_ref)?,
+                credential.view.enabled,
+            ))
+        })
+        .collect::<AppResult<Vec<_>>>()?;
+
+    let mut created: Vec<AiProfileView> = Vec::new();
+    let result = (|| -> AppResult<()> {
+        for model in &wanted {
+            let profile = create_profile_with_api_mode(
+                db,
+                source.label.clone(),
+                source.provider.clone(),
+                source.auth_mode.clone(),
+                source.base_url.clone(),
+                source.api_mode.clone(),
+                model.to_string(),
+                source.temperature,
+                None,
+                false,
+                source.keep_alive.clone(),
+                true,
+            )?;
+            created.push(profile.clone());
+            // In the source's order, each switched on or off as it is there:
+            // a spare key the reader switched off stays off.
+            for (label, value, enabled) in &credentials {
+                if let Some(value) = value {
+                    let added = add_credential(
+                        db,
+                        secrets,
+                        profile.id.clone(),
+                        label.clone(),
+                        value.clone(),
+                    )?;
+                    if !enabled {
+                        set_credential_enabled(db, &added.id, false)?;
+                    }
+                }
+            }
+        }
+        // Right after the service's last model, the rest of the list as it was.
+        let new_ids: HashSet<&str> = created.iter().map(|profile| profile.id.as_str()).collect();
+        let existing: Vec<String> = list_profiles(db)?
+            .into_iter()
+            .map(|profile| profile.id)
+            .filter(|id| !new_ids.contains(id.as_str()))
+            .collect();
+        let insert_at = existing
+            .iter()
+            .rposition(|id| members.contains(id))
+            .map_or(existing.len(), |index| index + 1);
+        let mut order = existing;
+        let tail = order.split_off(insert_at);
+        order.extend(created.iter().map(|profile| profile.id.clone()));
+        order.extend(tail);
+        reorder_profiles(db, &order)
+    })();
+    if let Err(error) = result {
+        for profile in &created {
+            if let Err(cleanup) = delete_profile(db, secrets, &profile.id) {
+                log::error!("ai router: could not remove a half-added model: {cleanup}");
+            }
+        }
+        return Err(error);
+    }
+    created
+        .iter()
+        .map(|profile| Ok(profile_by_id(db, &profile.id)?.view))
+        .collect()
+}
+
+/// Gives every model of a service the one key `value`: each keeps a single
+/// key, the first it had (or a new one), and loses the rest. The key store is
+/// written first and put back if the table change fails, so no model is left
+/// half switched.
+pub fn set_service_key(
+    db: &Db,
+    secrets: &Secrets,
+    profile_ids: &[String],
+    value: &str,
+) -> AppResult<()> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(AppError::Other("AI_API_KEY_EMPTY".to_string()));
+    }
+    let profile_ids = distinct_ids(profile_ids)?;
+    struct Plan {
+        profile_id: String,
+        /// `(credential id, secret ref, is new)`
+        keep: (String, String, bool),
+        drop: Vec<(String, String)>,
+    }
+    let mut plans = Vec::new();
+    for profile_id in &profile_ids {
+        profile_by_id(db, profile_id)?;
+        let mut credentials = all_credentials_for(db, profile_id)?.into_iter();
+        let keep = match credentials.next() {
+            Some(credential) => (credential.view.id, credential.secret_ref, false),
+            None => {
+                let id = uuid::Uuid::new_v4().to_string();
+                let secret_ref = format!("ai_api_key/{id}");
+                (id, secret_ref, true)
+            }
+        };
+        let drop = credentials
+            .map(|credential| (credential.view.id, credential.secret_ref))
+            .collect();
+        plans.push(Plan {
+            profile_id: profile_id.clone(),
+            keep,
+            drop,
+        });
+    }
+
+    let touched: Vec<&str> = plans
+        .iter()
+        .flat_map(|plan| {
+            std::iter::once(plan.keep.1.as_str())
+                .chain(plan.drop.iter().map(|(_, secret_ref)| secret_ref.as_str()))
+        })
+        .collect();
+    let snapshots = touched
+        .iter()
+        .map(|secret_ref| secrets.snapshot_state(secret_ref))
+        .collect::<AppResult<Vec<_>>>()?;
+    let writes: Vec<(&str, Option<&str>)> = plans
+        .iter()
+        .flat_map(|plan| {
+            std::iter::once((plan.keep.1.as_str(), Some(value))).chain(
+                plan.drop
+                    .iter()
+                    .map(|(_, secret_ref)| (secret_ref.as_str(), None)),
+            )
+        })
+        .collect();
+    let restore = |error: AppError| -> AppError {
+        let failures: Vec<String> = snapshots
+            .iter()
+            .filter_map(|snapshot| secrets.restore_state(snapshot).err())
+            .map(|error| error.to_string())
+            .collect();
+        if failures.is_empty() {
+            error
+        } else {
+            compensation_failure(
+                "AI_SERVICE_KEY_ROLLBACK_FAILED",
+                &error,
+                &failures.join(" | "),
+            )
+        }
+    };
+    if let Err(error) = secrets.set_many(&writes) {
+        return Err(restore(error));
+    }
+    let written = (|| -> AppResult<()> {
+        let timestamp = now();
+        let mut conn = db
+            .conn
+            .lock()
+            .map_err(|error| AppError::Other(error.to_string()))?;
+        let tx = conn.transaction()?;
+        for plan in &plans {
+            let (id, secret_ref, is_new) = &plan.keep;
+            if *is_new {
+                tx.execute(
+                    "INSERT INTO ai_credentials (id, profile_id, label, secret_ref, masked_suffix, enabled, priority, state, created_at, updated_at) VALUES (?1, ?2, 'API key', ?3, ?4, 1, 0, 'active', ?5, ?5)",
+                    params![id, plan.profile_id, secret_ref, suffix(value), timestamp],
+                )?;
+            } else {
+                tx.execute(
+                    "UPDATE ai_credentials SET masked_suffix = ?1, enabled = 1, priority = 0, state = 'active', cooldown_until = NULL, last_error_kind = NULL, updated_at = ?2 WHERE id = ?3",
+                    params![suffix(value), timestamp, id],
+                )?;
+            }
+            for (id, _) in &plan.drop {
+                tx.execute("DELETE FROM ai_credentials WHERE id = ?1", params![id])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    })();
+    written.map_err(restore)
+}
+
+/// Names every model of a service `label` — the one name the settings page
+/// shows for the service.
+pub fn rename_service(db: &Db, profile_ids: &[String], label: &str) -> AppResult<()> {
+    let label = label.trim();
+    if label.is_empty() || label.chars().count() > 100 {
+        return Err(AppError::Other("AI_PROFILE_LABEL_INVALID".to_string()));
+    }
+    let profile_ids = distinct_ids(profile_ids)?;
+    let timestamp = now();
+    let mut conn = db
+        .conn
+        .lock()
+        .map_err(|error| AppError::Other(error.to_string()))?;
+    let tx = conn.transaction()?;
+    for id in &profile_ids {
+        let changed = tx.execute(
+            "UPDATE ai_profiles SET label = ?1, updated_at = ?2 WHERE id = ?3",
+            params![label, timestamp, id],
+        )?;
+        if changed != 1 {
+            return Err(AppError::Other("AI_PROFILE_NOT_FOUND".to_string()));
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Deletes every model of a service, keys included, and empties each choice
+/// that named one of them. Stops at the first model it cannot delete; the ones
+/// before it stay deleted.
+pub fn delete_service(db: &Db, secrets: &Secrets, profile_ids: &[String]) -> AppResult<()> {
+    let profile_ids = distinct_ids(profile_ids)?;
+    for id in &profile_ids {
+        profile_by_id(db, id)?;
+    }
+    for id in &profile_ids {
+        delete_profile(db, secrets, id)?;
     }
     Ok(())
 }
@@ -4116,25 +4977,70 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     #[test]
-    fn cloud_background_limit_reserves_three_immediate_slots() {
-        assert_eq!(cloud_index_limit(5), 2);
-        assert_eq!(cloud_index_limit(20), 17);
-        assert_eq!(cloud_index_limit(100), 95);
-        let slots = CloudSlots {
-            total: 17,
-            index: 17,
+    fn a_model_on_this_machine_or_the_local_network_is_local() {
+        let at = |provider: &str, site: Option<&str>| ServiceFailure {
+            profile_id: "p".to_string(),
+            label: String::new(),
+            provider: provider.to_string(),
+            model: "m".to_string(),
+            site: site.map(str::to_string),
+            kind: "network".to_string(),
+            status: None,
+            retry_at: None,
         };
-        assert!(!cloud_slot_available(&slots, 20, true));
-        assert!(cloud_slot_available(&slots, 20, false));
-        let slots = CloudSlots {
-            total: 20,
-            index: 17,
+        for site in [
+            "http://localhost:11434",
+            "http://studio.localhost:1234",
+            "http://mac-mini.local:1234",
+            "http://nas.lan:8080",
+            "http://127.0.0.1:4890",
+            "http://[::1]:1234",
+            "http://10.0.0.5:8000",
+            "http://172.20.1.2:8000",
+            "http://192.168.1.20:1234",
+            "http://169.254.10.1:80",
+            "http://0.0.0.0:11434",
+        ] {
+            assert!(is_local_service(&at("custom", Some(site))), "{site}");
+        }
+        for site in [
+            "https://api.deepseek.com",
+            "https://localhost.example.com",
+            "http://172.32.0.1:8000",
+            "http://11.0.0.1",
+            "https://[2001:db8::1]:443",
+            "not a url",
+        ] {
+            assert!(!is_local_service(&at("custom", Some(site))), "{site}");
+        }
+        assert!(is_local_service(&at("ollama", None)));
+        assert!(is_local_service(&at("lmstudio", Some("https://api.example.com"))));
+        assert!(!is_local_service(&at("deepseek", None)));
+    }
+
+    #[tokio::test]
+    async fn a_gateway_that_cannot_reach_what_is_behind_it_is_no_answer() {
+        for (status, answers) in [
+            ("404 Not Found", true),
+            ("401 Unauthorized", true),
+            ("500 Internal Server Error", true),
+            ("502 Bad Gateway", false),
+            ("503 Service Unavailable", false),
+            ("504 Gateway Timeout", false),
+        ] {
+            let (site, seen) = counting_stream_server(vec![(status, String::new())]).await;
+            assert_eq!(site_answers(&site).await, answers, "{status}");
+            assert_eq!(seen.load(Ordering::Relaxed), 1, "{status}");
+        }
+        let closed = {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            format!("http://{}", listener.local_addr().unwrap())
         };
-        assert!(!cloud_slot_available(&slots, 20, false));
+        assert!(!site_answers(&closed).await, "nothing listening");
     }
 
     #[test]
-    fn local_endpoints_do_not_use_cloud_slots() {
+    fn local_endpoints_are_not_throttled() {
         assert!(is_local_endpoint("http://localhost:1234/v1"));
         assert!(is_local_endpoint("http://127.0.0.1:11434/api"));
         assert!(is_local_endpoint("http://[::1]:1234/v1"));
@@ -4475,6 +5381,225 @@ mod tests {
         }
     }
 
+    /// new-api and one-api, the relays most readers use, answer a spent
+    /// balance with a 403. Read as a 403 it told the reader their key had no
+    /// permission, which sent them to replace a key that was fine.
+    #[test]
+    fn a_relay_out_of_credit_is_out_of_credit_not_forbidden() {
+        for rest in [
+            "status=403 type=new_api_error code=insufficient_user_quota",
+            "status=403 type=one_api_error code=pre_consume_token_quota_failed",
+            "status=402 type=billing_error",
+        ] {
+            assert_eq!(
+                classify_error(&provider_error(rest)),
+                AiErrorKind::Quota,
+                "{rest}"
+            );
+        }
+        assert_eq!(
+            classify_error(&provider_error(
+                "status=403 type=request_forbidden code=unsupported_country_region_territory"
+            )),
+            AiErrorKind::Region
+        );
+        assert_eq!(
+            classify_error(&provider_error("status=403 type=permission_error")),
+            AiErrorKind::Permission
+        );
+    }
+
+    /// A missing model, an over-long prompt and a refusal each have their own
+    /// fix, so each gets its own kind instead of the catch-all `request`.
+    #[test]
+    fn request_shaped_failures_say_which_request_problem_it_was() {
+        for rest in [
+            "status=404 type=invalid_request_error code=model_not_found",
+            // new-api: no channel serves this model in the reader's group.
+            "status=503 type=new_api_error code=model_not_found",
+            // DeepSeek names an unknown model only in prose; see `message_hint`.
+            "status=400 type=invalid_request_error code=invalid_request_error hint=model_not_found",
+        ] {
+            assert_eq!(
+                classify_error(&provider_error(rest)),
+                AiErrorKind::ModelNotFound,
+                "{rest}"
+            );
+        }
+        for rest in [
+            "status=400 type=invalid_request_error code=context_length_exceeded",
+            "status=400 type=invalid_request_error hint=context_too_long",
+        ] {
+            assert_eq!(
+                classify_error(&provider_error(rest)),
+                AiErrorKind::ContextTooLong,
+                "{rest}"
+            );
+        }
+        assert_eq!(
+            classify_error(&provider_error("status=400 code=content_policy_violation")),
+            AiErrorKind::Policy
+        );
+        // Still `request`: a 4xx that names nothing more specific.
+        assert_eq!(
+            classify_error(&provider_error("status=404")),
+            AiErrorKind::Request
+        );
+    }
+
+    /// An answer that stopped part-way is not a network that never answered:
+    /// the reader is told it was cut off, and F2 continues it.
+    #[test]
+    fn a_stream_that_stops_part_way_is_interrupted() {
+        for message in [
+            "AI_STREAM_INTERRUPTED: error decoding response body",
+            "AI_STREAM_INCOMPLETE",
+        ] {
+            let kind = classify_error(&AppError::Ai(message.to_string()));
+            assert_eq!(kind, AiErrorKind::Interrupted, "{message}");
+            assert!(may_continue_after(kind, false));
+            assert!(!may_continue_after(kind, true));
+        }
+        assert_eq!(
+            classify_error(&AppError::Ai(
+                "error sending request for url (https://api.example.com/v1/chat/completions)"
+                    .to_string()
+            )),
+            AiErrorKind::Network
+        );
+    }
+
+    fn view(id: &str, label: &str, base_url: Option<&str>) -> AiProfileView {
+        AiProfileView {
+            id: id.to_string(),
+            label: label.to_string(),
+            provider: "custom".to_string(),
+            auth_mode: "api_key".to_string(),
+            base_url: base_url.map(str::to_string),
+            api_mode: "auto".to_string(),
+            model: "gpt-6-luna".to_string(),
+            temperature: 0.3,
+            reasoning_effort: None,
+            reasoning_effort_all_features: false,
+            keep_alive: None,
+            enabled: true,
+            priority: 0,
+            state: "active".to_string(),
+            cooldown_until: None,
+            last_error_kind: None,
+            last_used_at: None,
+            last_latency_ms: None,
+        }
+    }
+
+    /// The failure the webview reads: every service tried, in route order,
+    /// with its own reason, and nothing a credential could hide in.
+    #[test]
+    fn a_route_failure_names_each_service_tried_and_reads_back_as_its_kind() {
+        let mut failures = RouteFailures::default();
+        let relay = view(
+            "relay",
+            "Relay A",
+            Some("https://user:secret@api.relay-a.example/v1?key=abc"),
+        );
+        let deepseek = AiProfileView {
+            provider: "deepseek".to_string(),
+            base_url: None,
+            ..view("deepseek", "DeepSeek", None)
+        };
+        failures.record_error(
+            &relay,
+            &provider_error("status=403 code=insufficient_user_quota"),
+            AiErrorKind::Quota,
+        );
+        failures.record_error(
+            &deepseek,
+            &provider_error("status=401 type=authentication_error"),
+            AiErrorKind::Auth,
+        );
+        // A second key of the same service replaces its line, not adds one.
+        failures.record_error(
+            &deepseek,
+            &provider_error("status=500"),
+            AiErrorKind::Provider5xx,
+        );
+        let error = failures.finish("provider_5xx", provider_error("status=500"));
+        let message = error.to_string();
+        assert!(message.contains(ROUTE_FAILED), "{message}");
+        assert!(!message.contains("secret"), "{message}");
+        assert!(!message.contains("key=abc"), "{message}");
+        assert!(!message.contains("/v1"), "{message}");
+
+        let failure = route_failure(&error).expect("route failure");
+        assert_eq!(failure.kind, "provider_5xx");
+        assert_eq!(failure.services.len(), 2);
+        assert_eq!(failure.services[0].kind, "quota");
+        assert_eq!(failure.services[0].status, Some(403));
+        assert_eq!(
+            failure.services[0].site.as_deref(),
+            Some("https://api.relay-a.example")
+        );
+        assert_eq!(failure.services[1].kind, "provider_5xx");
+        assert_eq!(
+            failure.services[1].site.as_deref(),
+            Some("https://api.deepseek.com")
+        );
+        assert!(failure.services[1].retry_at.is_some());
+
+        // Read back by kind, never by text: the labels must not decide it.
+        assert_eq!(classify_error(&error), AiErrorKind::Provider5xx);
+        assert_eq!(route_failure_kind(&error), Some("provider_5xx"));
+        assert_eq!(route_failure_kind(&provider_error("status=500")), None);
+    }
+
+    #[test]
+    fn every_kind_reads_back_from_its_own_name() {
+        for kind in [
+            AiErrorKind::Cancelled,
+            AiErrorKind::CredentialInvalid,
+            AiErrorKind::Auth,
+            AiErrorKind::Permission,
+            AiErrorKind::Region,
+            AiErrorKind::RateLimit,
+            AiErrorKind::StillBusy,
+            AiErrorKind::Quota,
+            AiErrorKind::ModelNotFound,
+            AiErrorKind::Timeout,
+            AiErrorKind::Network,
+            AiErrorKind::Interrupted,
+            AiErrorKind::Provider5xx,
+            AiErrorKind::Protocol,
+            AiErrorKind::Request,
+            AiErrorKind::ContextTooLong,
+            AiErrorKind::Policy,
+            AiErrorKind::NotConfigured,
+        ] {
+            assert_eq!(AiErrorKind::from_str(kind.as_str()), Some(kind));
+        }
+        assert_eq!(
+            AiErrorKind::from_str("key_missing"),
+            Some(AiErrorKind::CredentialInvalid)
+        );
+        assert_eq!(AiErrorKind::from_str("nonsense"), None);
+    }
+
+    #[test]
+    fn a_route_that_reached_no_service_keeps_its_own_error() {
+        let error = RouteFailures::default().finish(
+            "network",
+            AppError::Other("AI_NOT_CONFIGURED".to_string()),
+        );
+        assert_eq!(error.to_string(), "AI_NOT_CONFIGURED");
+
+        let mut failures = RouteFailures::default();
+        failures.record(&view("p", "P", None), "network", None, None);
+        let cancelled = failures.finish(
+            "cancelled",
+            AppError::Other("AI_REQUEST_CANCELLED".to_string()),
+        );
+        assert_eq!(cancelled.to_string(), "AI_REQUEST_CANCELLED");
+    }
+
     /// Locks §8.3 for the quota state too: an hour is Lantern guessing when an
     /// allowance resets, and a stated time beats a guess.
     #[test]
@@ -4496,13 +5621,18 @@ mod tests {
             AiErrorKind::CredentialInvalid,
             AiErrorKind::Auth,
             AiErrorKind::Permission,
+            AiErrorKind::Region,
             AiErrorKind::Quota,
             AiErrorKind::RateLimit,
+            AiErrorKind::StillBusy,
             AiErrorKind::Timeout,
             AiErrorKind::Network,
+            AiErrorKind::Interrupted,
             AiErrorKind::Provider5xx,
             AiErrorKind::Protocol,
             AiErrorKind::Request,
+            AiErrorKind::ContextTooLong,
+            AiErrorKind::Policy,
             AiErrorKind::Cancelled,
         ] {
             assert_eq!(
@@ -4512,6 +5642,16 @@ mod tests {
                 kind.as_str()
             );
         }
+        // A missing model rests the service, never the key: the key works, and
+        // a key rest would outlive the reader fixing the model name.
+        assert_eq!(
+            profile_health_state(Some(AiErrorKind::ModelNotFound), None, now),
+            Some(("cooldown", Some(now + 60 * 60 * 1000)))
+        );
+        assert_eq!(
+            credential_health_state(Some(AiErrorKind::ModelNotFound), None, now),
+            Some(("active", None))
+        );
         assert_eq!(
             profile_health_state(Some(AiErrorKind::NotConfigured), None, now),
             Some(("unavailable", None))
@@ -4560,8 +5700,12 @@ mod tests {
     fn rate_limits_and_outages_continue_but_uncertain_replays_do_not() {
         for kind in [
             AiErrorKind::RateLimit,
+            AiErrorKind::StillBusy,
             AiErrorKind::Quota,
+            AiErrorKind::Region,
+            AiErrorKind::ModelNotFound,
             AiErrorKind::Network,
+            AiErrorKind::Interrupted,
             AiErrorKind::Provider5xx,
         ] {
             assert!(may_continue_after(kind, false), "{}", kind.as_str());
@@ -4570,6 +5714,8 @@ mod tests {
         // was cancelled on purpose. Neither is worth another model.
         for kind in [
             AiErrorKind::Request,
+            AiErrorKind::ContextTooLong,
+            AiErrorKind::Policy,
             AiErrorKind::Timeout,
             AiErrorKind::Protocol,
             AiErrorKind::NotConfigured,
@@ -5093,36 +6239,337 @@ mod tests {
         AiProfile { view }
     }
 
+    fn set_choice(db: &Db, key: &str, value: &str) {
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, value],
+            )
+            .unwrap();
+    }
+
+    /// Three usable models named a, b, c in that list order.
+    fn three_models(db: &Db) -> Vec<String> {
+        ["a", "b", "c"]
+            .into_iter()
+            .map(|name| {
+                create_profile(
+                    db,
+                    name.to_string(),
+                    "ollama".to_string(),
+                    "api_key".to_string(),
+                    Some("http://127.0.0.1:9".to_string()),
+                    name.to_string(),
+                    0.2,
+                    None,
+                    false,
+                    None,
+                    true,
+                )
+                .unwrap()
+                .id
+            })
+            .collect()
+    }
+
+    fn route_ids(
+        db: &Db,
+        purpose: AiRequestPurpose,
+        pinned: Option<&str>,
+    ) -> AppResult<Vec<String>> {
+        Ok(request_profiles(db, purpose, pinned)?
+            .into_iter()
+            .map(|profile| profile.view.id)
+            .collect())
+    }
+
     #[test]
-    fn model_roles_are_explicit_and_background_never_falls_back_to_reading() {
+    fn discussion_lookup_and_background_each_take_their_own_route() {
         let directory = tempfile::TempDir::new().unwrap();
         let db = Db::init(directory.path()).unwrap();
-        assert_eq!(role_profile_id(&db, AiRequestPurpose::Chat).unwrap(), None);
-        assert!(role_profile_id(&db, AiRequestPurpose::BackgroundUtility)
+        let ids = three_models(&db);
+        let [a, b, c] = [ids[0].clone(), ids[1].clone(), ids[2].clone()];
+
+        // Nothing chosen: discussion and lookup go down the list; background
+        // does not run at all.
+        assert_eq!(route_ids(&db, AiRequestPurpose::Chat, None).unwrap(), ids);
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Utility, None).unwrap(),
+            ids
+        );
+        assert!(route_ids(&db, AiRequestPurpose::BackgroundUtility, None)
             .unwrap_err()
             .to_string()
             .contains("AI_BACKGROUND_NOT_CONFIGURED"));
 
-        {
-            let conn = db.conn.lock().unwrap();
-            conn.execute(
-                "INSERT INTO settings (key, value) VALUES ('ai_reading_profile_id', 'quality'), ('ai_background_profile_id', 'economy')",
-                [],
-            )
-            .unwrap();
+        set_choice(&db, DISCUSSION_PROFILE_KEY, &b);
+        set_choice(&db, LOOKUP_PROFILE_KEY, &c);
+        set_choice(&db, BACKGROUND_PROFILE_KEY, &a);
+        // Discussion: its own, then the rest in list order.
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Chat, None).unwrap(),
+            vec![b.clone(), a.clone(), c.clone()]
+        );
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Analysis, None).unwrap(),
+            vec![b.clone(), a.clone(), c.clone()]
+        );
+        // Lookup: its own, then the discussion model, then the rest.
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Utility, None).unwrap(),
+            vec![c.clone(), b.clone(), a.clone()]
+        );
+        // Background: its own and nothing else.
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::BackgroundUtility, None).unwrap(),
+            vec![a.clone()]
+        );
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::BackgroundAnalysis, None).unwrap(),
+            vec![a.clone()]
+        );
+        // An explicit pin is still exactly one model, whatever the purpose.
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Utility, Some(&b)).unwrap(),
+            vec![b.clone()]
+        );
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::BackgroundUtility, Some(&c)).unwrap(),
+            vec![c.clone()]
+        );
+    }
+
+    #[test]
+    fn an_empty_lookup_choice_follows_the_discussion_model() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let db = Db::init(directory.path()).unwrap();
+        let ids = three_models(&db);
+        set_choice(&db, DISCUSSION_PROFILE_KEY, &ids[2]);
+        set_choice(&db, LOOKUP_PROFILE_KEY, "  ");
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Utility, None).unwrap(),
+            vec![ids[2].clone(), ids[0].clone(), ids[1].clone()]
+        );
+        // Lookup and discussion on the same model: tried once, not twice.
+        set_choice(&db, LOOKUP_PROFILE_KEY, &ids[2]);
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Utility, None).unwrap(),
+            vec![ids[2].clone(), ids[0].clone(), ids[1].clone()]
+        );
+    }
+
+    #[test]
+    fn a_chosen_model_switched_off_or_deleted_hands_on_but_background_stops() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let db = Db::init(directory.path()).unwrap();
+        let secrets = Secrets::init_in_memory().unwrap();
+        let ids = three_models(&db);
+        let [a, b, c] = [ids[0].clone(), ids[1].clone(), ids[2].clone()];
+        set_choice(&db, DISCUSSION_PROFILE_KEY, &b);
+        set_choice(&db, LOOKUP_PROFILE_KEY, &c);
+        set_choice(&db, BACKGROUND_PROFILE_KEY, &b);
+
+        set_profile_enabled(&db, &b, false).unwrap();
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Chat, None).unwrap(),
+            vec![a.clone(), c.clone()]
+        );
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Utility, None).unwrap(),
+            vec![c.clone(), a.clone()]
+        );
+        assert!(route_ids(&db, AiRequestPurpose::BackgroundUtility, None)
+            .unwrap_err()
+            .to_string()
+            .contains("AI_PROFILE_NOT_AVAILABLE"));
+        assert!(ensure_background_profile_configured(&db).is_err());
+
+        delete_profile(&db, &secrets, &c).unwrap();
+        // The lookup model is gone: lookup borrows discussion's, which is off,
+        // so the list is what is left.
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Utility, None).unwrap(),
+            vec![a.clone()]
+        );
+        set_profile_enabled(&db, &b, true).unwrap();
+        assert!(ensure_background_profile_configured(&db).is_ok());
+    }
+
+    fn keyed_service_model(db: &Db, secrets: &Secrets, label: &str, key: &str) -> String {
+        let profile = create_profile(
+            db,
+            label.to_string(),
+            "custom".to_string(),
+            "api_key".to_string(),
+            Some("https://gateway.example/v1/".to_string()),
+            "model-a".to_string(),
+            0.2,
+            None,
+            false,
+            None,
+            true,
+        )
+        .unwrap();
+        add_credential(
+            db,
+            secrets,
+            profile.id.clone(),
+            "Main".to_string(),
+            key.to_string(),
+        )
+        .unwrap();
+        profile.id
+    }
+
+    fn keys_of(db: &Db, secrets: &Secrets, profile_id: &str) -> Vec<String> {
+        all_credentials_for(db, profile_id)
+            .unwrap()
+            .into_iter()
+            .map(|credential| secrets.get(&credential.secret_ref).unwrap().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn models_added_to_a_service_share_its_key_and_follow_its_last_model() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let db = Db::init(directory.path()).unwrap();
+        let secrets = Secrets::init_in_memory().unwrap();
+        let first = keyed_service_model(&db, &secrets, "Gateway", "sk-gateway");
+        let spare = add_credential(
+            &db,
+            &secrets,
+            first.clone(),
+            "Spare".to_string(),
+            "sk-spare".to_string(),
+        )
+        .unwrap();
+        set_credential_enabled(&db, &spare.id, false).unwrap();
+        let other = keyed_service_model(&db, &secrets, "Other", "sk-other");
+        let second = add_service_models(&db, &secrets, &first, &["model-b".to_string()])
+            .unwrap()
+            .remove(0)
+            .id;
+        // `second` went right after `first`, before the other service.
+        let added = add_service_models(
+            &db,
+            &secrets,
+            &second,
+            &[
+                "model-c".to_string(),
+                " ".to_string(),
+                "model-d".to_string(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            added.iter().map(|p| p.model.as_str()).collect::<Vec<_>>(),
+            vec!["model-c", "model-d"]
+        );
+        let order: Vec<String> = list_profiles(&db)
+            .unwrap()
+            .into_iter()
+            .map(|p| p.id)
+            .collect();
+        assert_eq!(
+            order,
+            vec![
+                first.clone(),
+                second.clone(),
+                added[0].id.clone(),
+                added[1].id.clone(),
+                other.clone()
+            ]
+        );
+        for profile in &added {
+            assert_eq!(profile.label, "Gateway");
+            assert_eq!(
+                profile.base_url.as_deref(),
+                Some("https://gateway.example/v1/")
+            );
+            assert_eq!(
+                keys_of(&db, &secrets, &profile.id),
+                vec!["sk-gateway", "sk-spare"]
+            );
+            let switched: Vec<bool> = list_credentials(&db, Some(&profile.id))
+                .unwrap()
+                .into_iter()
+                .map(|credential| credential.enabled)
+                .collect();
+            assert_eq!(switched, vec![true, false], "the spare key came back on");
+        }
+        assert_eq!(keys_of(&db, &secrets, &other), vec!["sk-other"]);
+    }
+
+    #[test]
+    fn a_service_key_name_and_deletion_change_every_model_of_it() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let db = Db::init(directory.path()).unwrap();
+        let secrets = Secrets::init_in_memory().unwrap();
+        let first = keyed_service_model(&db, &secrets, "Gateway", "sk-old");
+        add_credential(
+            &db,
+            &secrets,
+            first.clone(),
+            "Spare".to_string(),
+            "sk-spare".to_string(),
+        )
+        .unwrap();
+        let second = add_service_models(&db, &secrets, &first, &["model-b".to_string()])
+            .unwrap()
+            .remove(0)
+            .id;
+        let keyless = three_models(&db).remove(0);
+        let service = vec![first.clone(), second.clone(), keyless.clone()];
+
+        set_service_key(&db, &secrets, &service, "  sk-new ").unwrap();
+        for id in &service {
+            assert_eq!(keys_of(&db, &secrets, id), vec!["sk-new"], "{id}");
+        }
+        assert!(set_service_key(&db, &secrets, &service, " ").is_err());
+
+        rename_service(&db, &service, " My gateway ").unwrap();
+        for profile in list_profiles(&db).unwrap() {
+            if service.contains(&profile.id) {
+                assert_eq!(profile.label, "My gateway");
+            }
+        }
+
+        let survivor = keyed_service_model(&db, &secrets, "Kept", "sk-kept");
+        set_choice(&db, DISCUSSION_PROFILE_KEY, &first);
+        set_choice(&db, LOOKUP_PROFILE_KEY, &second);
+        set_choice(&db, BACKGROUND_PROFILE_KEY, &survivor);
+        set_choice(&db, LEGACY_SUMMARY_PROFILE_KEY, &keyless);
+        let secret_refs: Vec<String> = service
+            .iter()
+            .flat_map(|id| all_credentials_for(&db, id).unwrap())
+            .map(|credential| credential.secret_ref)
+            .collect();
+        delete_service(&db, &secrets, &service).unwrap();
+        let remaining: Vec<String> = list_profiles(&db)
+            .unwrap()
+            .into_iter()
+            .map(|p| p.id)
+            .collect();
+        assert!(service.iter().all(|id| !remaining.contains(id)));
+        for secret_ref in secret_refs {
+            assert_eq!(secrets.get(&secret_ref).unwrap(), None);
         }
         assert_eq!(
-            role_profile_id(&db, AiRequestPurpose::Utility).unwrap(),
-            Some("quality".into())
+            chosen_profile_id(&db, DISCUSSION_PROFILE_KEY).unwrap(),
+            None
+        );
+        assert_eq!(chosen_profile_id(&db, LOOKUP_PROFILE_KEY).unwrap(), None);
+        assert_eq!(
+            chosen_profile_id(&db, LEGACY_SUMMARY_PROFILE_KEY).unwrap(),
+            None
         );
         assert_eq!(
-            role_profile_id(&db, AiRequestPurpose::BackgroundAnalysis).unwrap(),
-            Some("economy".into())
+            chosen_profile_id(&db, BACKGROUND_PROFILE_KEY).unwrap(),
+            Some(survivor)
         );
-        let enabled = vec![profile_with_id("quality"), profile_with_id("economy")];
-        let background = pin_profile(enabled, Some("economy")).unwrap();
-        assert_eq!(background.len(), 1);
-        assert_eq!(background[0].view.id, "economy");
     }
 
     /// A pinned request never sees the other enabled profiles at all — quiz's
@@ -6062,6 +7509,58 @@ mod tests {
         (db, secrets, seen, base_url)
     }
 
+    /// The fake AI service's failures (`fake-ai-server.mjs` from the 12-05
+    /// audit, bodies copied from each provider's documentation and public
+    /// reports), read off the wire by the real provider code: each reaches the
+    /// reader as its own kind, with the status the service sent.
+    #[tokio::test]
+    async fn each_failure_a_service_sends_reaches_the_reader_as_its_own_kind() {
+        let json = "application/json";
+        let cases: Vec<(&str, &str, String, &str, Option<u16>)> = vec![
+            // OpenAI: a key that is not a key.
+            ("401 Unauthorized", json, r#"{"error":{"message":"Incorrect API key provided: sk-abc***.","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}"#.into(), "credential_invalid", Some(401)),
+            // DeepSeek: the same, without a code that says so.
+            ("401 Unauthorized", json, r#"{"error":{"message":"Authentication Fails, Your api key: ****abcd is invalid","type":"authentication_error","param":null,"code":"invalid_request_error"}}"#.into(), "auth", Some(401)),
+            // DeepSeek: out of balance.
+            ("402 Payment Required", json, r#"{"error":{"message":"Insufficient Balance","type":"unknown_error","param":null,"code":"invalid_request_error"}}"#.into(), "quota", Some(402)),
+            // OpenAI: out of quota, sent as a 429.
+            ("429 Too Many Requests", json, r#"{"error":{"message":"You exceeded your current quota, please check your plan and billing details.","type":"insufficient_quota","param":null,"code":"insufficient_quota"}}"#.into(), "quota", Some(429)),
+            ("429 Too Many Requests", json, r#"{"error":{"message":"Rate limit reached for requests","type":"requests","param":null,"code":"rate_limit_exceeded"}}"#.into(), "rate_limit", Some(429)),
+            ("403 Forbidden", json, r#"{"error":{"code":"unsupported_country_region_territory","message":"Country, region, or territory not supported","param":null,"type":"request_forbidden"}}"#.into(), "region", Some(403)),
+            // new-api / one-api relays: out of credit, sent as a 403.
+            ("403 Forbidden", json, r#"{"error":{"message":"用户额度不足, 剩余额度: ＄0.000000","type":"new_api_error","param":"","code":"insufficient_user_quota"}}"#.into(), "quota", Some(403)),
+            ("404 Not Found", json, r#"{"error":{"message":"The model `fake-model` does not exist or you do not have access to it.","type":"invalid_request_error","param":null,"code":"model_not_found"}}"#.into(), "model_not_found", Some(404)),
+            // new-api: no channel serves the model, sent as a 503.
+            ("503 Service Unavailable", json, r#"{"error":{"message":"当前分组 default 下对于模型 fake-model 无可用渠道","type":"new_api_error","param":"","code":"model_not_found"}}"#.into(), "model_not_found", Some(503)),
+            ("500 Internal Server Error", json, r#"{"error":{"message":"Internal server error","type":"server_error","param":null,"code":null}}"#.into(), "provider_5xx", Some(500)),
+            ("503 Service Unavailable", json, r#"{"error":{"message":"Server overloaded, please try again later","type":"server_error","param":null,"code":null}}"#.into(), "provider_5xx", Some(503)),
+            ("400 Bad Request", json, r#"{"error":{"message":"This model's maximum context length is 8192 tokens. However, your messages resulted in 9000 tokens.","type":"invalid_request_error","param":"messages","code":"context_length_exceeded"}}"#.into(), "context_too_long", Some(400)),
+            // A web page where the service should be: a wrong address.
+            ("200 OK", "text/html", "<!doctype html><html><body><h1>Welcome</h1></body></html>".into(), "protocol", None),
+            // A few words, then the stream ends without saying it is done.
+            ("200 OK", "text/event-stream", format!("{}{}", sse_delta("这是"), sse_delta("一个")), "interrupted", None),
+        ];
+        for (status, content_type, body, kind, wire_status) in cases {
+            let directory = tempfile::TempDir::new().unwrap();
+            let db = Db::init(directory.path()).unwrap();
+            let secrets = Secrets::init_in_memory().unwrap();
+            let (base_url, _) =
+                protocol_server(vec![(status, content_type, body.clone()); 3]).await;
+            protocol_profile(&db, &secrets, base_url, "chat_completions").await;
+            let app = tauri::test::mock_app();
+
+            let error = route(&app, &db, &secrets).await.unwrap_err();
+
+            let failure = route_failure(&error)
+                .unwrap_or_else(|| panic!("{status} {body}: not a route failure: {error}"));
+            assert_eq!(failure.kind, kind, "{status} {body}");
+            assert_eq!(failure.services.len(), 1, "{status} {body}");
+            assert_eq!(failure.services[0].kind, kind, "{status} {body}");
+            assert_eq!(failure.services[0].status, wire_status, "{status} {body}");
+            assert_eq!(failure.services[0].label, "Auto");
+        }
+    }
+
     async fn route(
         app: &tauri::App<tauri::test::MockRuntime>,
         db: &Db,
@@ -6087,6 +7586,118 @@ mod tests {
             &mut cancel,
         )
         .await
+    }
+
+    async fn route_purpose(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        db: &Db,
+        secrets: &Secrets,
+        purpose: AiRequestPurpose,
+    ) -> AppResult<AiProfileView> {
+        let (_sender, mut cancel) = watch::channel(false);
+        stream_with_failover_inner(
+            app.handle(),
+            db,
+            secrets,
+            &[crate::commands::ai::ChatMessage {
+                role: "user".to_string(),
+                content: "hi".to_string(),
+            }],
+            "ai-route-test",
+            None,
+            purpose,
+            AiRetryMode::Automatic,
+            "user",
+            "test",
+            false,
+            None,
+            &mut cancel,
+        )
+        .await
+    }
+
+    /// Two keyed models on one fake service, in list order: discussion, lookup.
+    fn discussion_and_lookup(db: &Db, secrets: &Secrets, base_url: &str) -> (String, String) {
+        let mut ids = Vec::new();
+        for label in ["Discussion", "Lookup"] {
+            let profile = create_profile(
+                db,
+                label.to_string(),
+                "custom".to_string(),
+                "api_key".to_string(),
+                Some(base_url.to_string()),
+                label.to_lowercase(),
+                0.2,
+                None,
+                false,
+                None,
+                true,
+            )
+            .unwrap();
+            add_credential(
+                db,
+                secrets,
+                profile.id.clone(),
+                String::new(),
+                format!("{label}-key"),
+            )
+            .unwrap();
+            ids.push(profile.id);
+        }
+        set_choice(db, DISCUSSION_PROFILE_KEY, &ids[0]);
+        set_choice(db, LOOKUP_PROFILE_KEY, &ids[1]);
+        (ids[0].clone(), ids[1].clone())
+    }
+
+    #[tokio::test]
+    async fn a_lookup_whose_model_is_out_of_credit_is_answered_by_the_discussion_model() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, base_url) = route_test_setup(
+            &directory,
+            vec![
+                (
+                    "402 Payment Required",
+                    r#"{"error":{"message":"Insufficient Balance"}}"#.to_string(),
+                ),
+                ("200 OK", sse_answer("answered")),
+            ],
+        )
+        .await;
+        let (discussion, _lookup) = discussion_and_lookup(&db, &secrets, &base_url);
+
+        let app = tauri::test::mock_app();
+        let answered = route_purpose(&app, &db, &secrets, AiRequestPurpose::Utility)
+            .await
+            .unwrap();
+
+        assert_eq!(answered.id, discussion);
+        assert_eq!(seen.load(Ordering::Relaxed), 2);
+    }
+
+    #[tokio::test]
+    async fn a_failing_background_model_is_not_replaced_by_another() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, base_url) = route_test_setup(
+            &directory,
+            vec![
+                (
+                    "402 Payment Required",
+                    r#"{"error":{"message":"Insufficient Balance"}}"#.to_string(),
+                ),
+                ("200 OK", sse_answer("should never be asked")),
+            ],
+        )
+        .await;
+        let (_discussion, lookup) = discussion_and_lookup(&db, &secrets, &base_url);
+        set_choice(&db, BACKGROUND_PROFILE_KEY, &lookup);
+
+        let app = tauri::test::mock_app();
+        let error = route_purpose(&app, &db, &secrets, AiRequestPurpose::BackgroundUtility)
+            .await
+            .unwrap_err();
+
+        assert!(!error.to_string().is_empty());
+        assert_eq!(seen.load(Ordering::Relaxed), 1, "a second model was asked");
     }
 
     /// The first exit from the traversal: a key that is no longer a key hands
@@ -6210,7 +7821,11 @@ mod tests {
         let app = tauri::test::mock_app();
         let error = route(&app, &db, &secrets).await.unwrap_err();
 
-        assert!(error.to_string().contains("status=400"));
+        // The reader is told why: one service tried, and the text was too long.
+        assert_eq!(classify_error(&error), AiErrorKind::ContextTooLong);
+        let failure = route_failure(&error).expect("route failure");
+        assert_eq!(failure.services.len(), 1);
+        assert_eq!(failure.services[0].status, Some(400));
         assert_eq!(seen.load(Ordering::Relaxed), 1);
         for profile in [&first, &second] {
             assert_eq!(
@@ -6458,14 +8073,14 @@ mod tests {
         let credentials = list_credentials(&db, Some(&profile.id)).unwrap();
         assert_eq!(credentials[0].id, first.id);
         assert_eq!(credentials[0].state, "cooldown");
-        assert_eq!(credentials[0].last_error_kind.as_deref(), Some("protocol"));
+        assert_eq!(credentials[0].last_error_kind.as_deref(), Some("interrupted"));
         assert!(credentials[0].last_used_at.is_some());
         assert_eq!(credentials[1].state, "active");
         assert!(credentials[1].last_used_at.is_none());
 
         let stored = profile_by_id(&db, &profile.id).unwrap().view;
         assert_eq!(stored.state, "cooldown");
-        assert_eq!(stored.last_error_kind.as_deref(), Some("protocol"));
+        assert_eq!(stored.last_error_kind.as_deref(), Some("interrupted"));
     }
 
     /// `spawn_routed_stream` registers the id on the command thread and drops
@@ -6533,5 +8148,355 @@ mod tests {
         let error = ensure_stream_credentials_accessible(&db, &secrets)
             .expect_err("a profile with no readable key cannot carry a stream");
         assert!(error.to_string().contains("AI_NO_USABLE_KEYS"));
+    }
+
+    /// A server the router treats as a cloud service (not loopback's
+    /// 127.0.0.1), so requests go through the throttle. `status` may carry
+    /// extra header lines after the reason phrase.
+    async fn cloud_server(
+        responses: Vec<(&'static str, String)>,
+    ) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.2:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = Arc::clone(&seen);
+        tokio::spawn(async move {
+            for (status, body) in responses {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    return;
+                };
+                counter.fetch_add(1, Ordering::Relaxed);
+                let mut request = Vec::new();
+                let mut buffer = [0_u8; 4096];
+                while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                    let Ok(read) = stream.read(&mut buffer).await else {
+                        return;
+                    };
+                    if read == 0 {
+                        break;
+                    }
+                    request.extend_from_slice(&buffer[..read]);
+                }
+                let content_type = if status.starts_with("200") {
+                    "text/event-stream"
+                } else {
+                    "application/json"
+                };
+                let response = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(response.as_bytes()).await;
+            }
+        });
+        (format!("http://{address}"), seen)
+    }
+
+    async fn throttled_setup(
+        directory: &tempfile::TempDir,
+        responses: Vec<(&'static str, String)>,
+    ) -> (Db, Secrets, Arc<std::sync::atomic::AtomicUsize>, String) {
+        let db = Db::init(directory.path()).unwrap();
+        let secrets = Secrets::init_in_memory().unwrap();
+        let (base_url, seen) = cloud_server(responses).await;
+        let profile = create_profile(
+            &db,
+            "cloud".to_string(),
+            "custom".to_string(),
+            "api_key".to_string(),
+            Some(base_url.clone()),
+            "m".to_string(),
+            0.2,
+            None,
+            false,
+            None,
+            true,
+        )
+        .unwrap();
+        add_credential(&db, &secrets, profile.id.clone(), "k".into(), "sk-x".into()).unwrap();
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES ('ai_background_profile_id', ?1)",
+                params![profile.id],
+            )
+            .unwrap();
+        (db, secrets, seen, profile.id)
+    }
+
+    async fn throttled_route(
+        db: &Db,
+        secrets: &Secrets,
+        background: bool,
+    ) -> AppResult<AiProfileView> {
+        let app = tauri::test::mock_app();
+        let (_sender, mut cancel) = watch::channel(false);
+        let (purpose, origin, feature) = if background {
+            (AiRequestPurpose::BackgroundUtility, "auto", "grounding_context")
+        } else {
+            (AiRequestPurpose::Utility, "user", "lookup")
+        };
+        stream_with_failover_inner(
+            app.handle(),
+            db,
+            secrets,
+            &[crate::commands::ai::ChatMessage {
+                role: "user".to_string(),
+                content: "hi".to_string(),
+            }],
+            "ai-throttle-test",
+            None,
+            purpose,
+            AiRetryMode::Automatic,
+            origin,
+            feature,
+            false,
+            None,
+            &mut cancel,
+        )
+        .await
+    }
+
+    fn credential_state(db: &Db) -> (String, Option<i64>) {
+        db.reader()
+            .query_row(
+                "SELECT state, cooldown_until FROM ai_credentials",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap()
+    }
+
+    const RATE_LIMITED: &str = "429 Too Many Requests\r\nRetry-After: 1";
+    const RATE_LIMIT_BODY: &str = r#"{"error":{"code":"rate_limit_exceeded"}}"#;
+
+    /// The batch's own failure: waited out and sent again, not counted, and
+    /// not written down as a cooldown that would push the reader's next
+    /// request onto another model.
+    #[tokio::test]
+    async fn background_waits_out_a_rate_limit_and_sends_again_without_a_cooldown() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![
+                (RATE_LIMITED, RATE_LIMIT_BODY.to_string()),
+                (RATE_LIMITED, RATE_LIMIT_BODY.to_string()),
+                ("200 OK", sse_answer("answered")),
+            ],
+        )
+        .await;
+        throttled_route(&db, &secrets, true).await.unwrap();
+        assert_eq!(seen.load(Ordering::Relaxed), 3);
+        assert_eq!(credential_state(&db), ("active".to_string(), None));
+    }
+
+    /// A relay's bare 429 — no retry-after, its own body — is a limit too.
+    #[tokio::test]
+    async fn a_relay_429_without_headers_is_waited_out_too() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![
+                (
+                    "429 Too Many Requests",
+                    r#"{"error":{"message":"负载已饱和","type":"new_api_error"}}"#.to_string(),
+                ),
+                ("200 OK", sse_answer("answered")),
+            ],
+        )
+        .await;
+        throttled_route(&db, &secrets, true).await.unwrap();
+        assert_eq!(seen.load(Ordering::Relaxed), 2);
+    }
+
+    /// No balance left looks like a 429 (OpenAI) or a 403 (new-api) and is
+    /// neither waited out nor sent again; the batch stops on it.
+    #[tokio::test]
+    async fn a_spent_quota_is_not_sent_again_and_stops_the_batch() {
+        for (status, body) in [
+            (
+                "429 Too Many Requests",
+                r#"{"error":{"type":"insufficient_quota","code":"insufficient_quota"}}"#,
+            ),
+            ("402 Payment Required", r#"{"error":{"code":"insufficient_balance"}}"#),
+        ] {
+            let directory = tempfile::TempDir::new().unwrap();
+            let (db, secrets, seen, _) =
+                throttled_setup(&directory, vec![(status, body.to_string())]).await;
+            let error = throttled_route(&db, &secrets, true).await.unwrap_err();
+            assert_eq!(seen.load(Ordering::Relaxed), 1, "{status}");
+            assert!(stops_batch(&error), "{status}: {error}");
+        }
+    }
+
+    /// A refused key stops the batch; a refused request (400) does not, and
+    /// neither is sent twice.
+    #[tokio::test]
+    async fn a_refused_key_stops_the_batch_and_a_bad_request_only_fails_itself() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![("401 Unauthorized", r#"{"error":{"code":"invalid_api_key"}}"#.to_string())],
+        )
+        .await;
+        let error = throttled_route(&db, &secrets, true).await.unwrap_err();
+        assert_eq!(seen.load(Ordering::Relaxed), 1);
+        assert!(stops_batch(&error));
+
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![(
+                "404 Not Found",
+                r#"{"error":{"code":"model_not_found"}}"#.to_string(),
+            )],
+        )
+        .await;
+        let error = throttled_route(&db, &secrets, true).await.unwrap_err();
+        assert_eq!(seen.load(Ordering::Relaxed), 1);
+        assert!(stops_batch(&error), "{error}");
+
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![(
+                "400 Bad Request",
+                r#"{"error":{"code":"context_length_exceeded"}}"#.to_string(),
+            )],
+        )
+        .await;
+        let error = throttled_route(&db, &secrets, true).await.unwrap_err();
+        assert_eq!(seen.load(Ordering::Relaxed), 1);
+        assert!(!stops_batch(&error));
+    }
+
+    /// An overloaded provider gets three more tries, then the failure stands.
+    #[tokio::test]
+    async fn background_retries_an_overload_three_times() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let overloaded = "503 Service Unavailable\r\nRetry-After: 1";
+        let body = r#"{"error":{"type":"server_error"}}"#.to_string();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![
+                (overloaded, body.clone()),
+                (overloaded, body.clone()),
+                (overloaded, body.clone()),
+                (overloaded, body.clone()),
+                ("200 OK", sse_answer("never reached")),
+            ],
+        )
+        .await;
+        let error = throttled_route(&db, &secrets, true).await.unwrap_err();
+        assert_eq!(seen.load(Ordering::Relaxed), 4);
+        assert_eq!(classify_error(&error), AiErrorKind::Provider5xx);
+        assert!(!stops_batch(&error));
+    }
+
+    /// Someone is waiting: a short limit is waited out once in place, a long
+    /// one goes back to the route (and its cooldown) at once.
+    #[tokio::test]
+    async fn a_reader_waits_only_for_a_short_limit() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![
+                (RATE_LIMITED, RATE_LIMIT_BODY.to_string()),
+                ("200 OK", sse_answer("answered")),
+            ],
+        )
+        .await;
+        throttled_route(&db, &secrets, false).await.unwrap();
+        assert_eq!(seen.load(Ordering::Relaxed), 2);
+
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![
+                (
+                    "429 Too Many Requests\r\nRetry-After: 30",
+                    RATE_LIMIT_BODY.to_string(),
+                ),
+                ("200 OK", sse_answer("not for this request")),
+            ],
+        )
+        .await;
+        let started = Instant::now();
+        let error = throttled_route(&db, &secrets, false).await.unwrap_err();
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(seen.load(Ordering::Relaxed), 1);
+        assert_eq!(classify_error(&error), AiErrorKind::RateLimit);
+        assert_eq!(credential_state(&db).0, "cooldown");
+    }
+
+    /// Once words have reached the reader, a limit in the middle of the
+    /// answer is not a reason to send it again.
+    #[tokio::test]
+    async fn a_limit_after_the_first_words_is_not_sent_again() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let body = format!(
+            "{}data: {{\"error\":{{\"type\":\"rate_limit_error\",\"code\":\"rate_limit_exceeded\"}}}}\n\n",
+            sse_delta("partial")
+        );
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![("200 OK", body), ("200 OK", sse_answer("never"))],
+        )
+        .await;
+        assert!(throttled_route(&db, &secrets, true).await.is_err());
+        assert_eq!(seen.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn still_busy_has_its_own_kind_and_stops_the_batch() {
+        let error = still_busy(&AppError::Ai(
+            "OpenAI-compatible status=429 code=rate_limit_exceeded".to_string(),
+        ));
+        assert_eq!(classify_error(&error), AiErrorKind::StillBusy);
+        assert_eq!(AiErrorKind::StillBusy.as_str(), "still_busy");
+        assert!(AiErrorKind::StillBusy.retryable());
+        assert!(stops_batch(&error));
+        let (state, until) = profile_health_state(Some(AiErrorKind::StillBusy), None, 0).unwrap();
+        assert_eq!((state, until), ("cooldown", Some(10 * 60 * 1000)));
+    }
+
+    /// The queue wait: a background request may sit before its first token
+    /// longer than the plain total, a reader's may not.
+    #[tokio::test]
+    async fn background_may_wait_in_the_providers_queue_past_the_total() {
+        let limits = Deadlines {
+            total: Duration::from_millis(100),
+            first_token: Duration::from_millis(600),
+            queued_after: Duration::from_millis(50),
+            tick: Duration::from_millis(10),
+        };
+        let emitted = AtomicBool::new(false);
+        let slow = || async {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            Ok(())
+        };
+        let (result, queued) = within_deadlines(slow(), &emitted, true, limits).await;
+        assert!(result.is_ok(), "{result:?}");
+        assert!(queued);
+
+        let (result, _) = within_deadlines(slow(), &emitted, false, limits).await;
+        assert!(result.unwrap_err().to_string().contains("AI_TOTAL_TIMEOUT"));
+
+        let never = std::future::pending::<AppResult<()>>();
+        let (result, _) = within_deadlines(never, &emitted, true, limits).await;
+        assert!(result.unwrap_err().to_string().contains("AI_TOTAL_TIMEOUT"));
+
+        // Once words arrive, the plain total runs from the first of them.
+        let flag = Arc::new(AtomicBool::new(false));
+        let writer = Arc::clone(&flag);
+        let answering = async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            writer.store(true, Ordering::Relaxed);
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            Ok(())
+        };
+        let (result, _) = within_deadlines(answering, &flag, true, limits).await;
+        assert!(result.unwrap_err().to_string().contains("AI_TOTAL_TIMEOUT"));
     }
 }

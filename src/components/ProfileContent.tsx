@@ -24,6 +24,7 @@ import HardLimitDialog from "./profile/HardLimitDialog";
 import DeleteCardDialog from "./profile/DeleteCardDialog";
 import DeleteAllDialog from "./profile/DeleteAllDialog";
 import { timeAgo } from "../utils/timeAgo";
+import { aiFailureSentence, parseAiFailure } from "../utils/aiFailure";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";
 import { TOP_INSET } from "../utils/top-inset";
 import { useIsNarrow } from "../hooks/useIsNarrow";
@@ -420,7 +421,10 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
       await summarizeNow();
     } catch (err) {
       console.error("Failed to summarize profile now:", err);
-      flashError(t("profile.errors.summarize"));
+      // A failed AI route says which service and why; anything else keeps
+      // the plain "try again".
+      const failure = parseAiFailure(err);
+      flashError(failure ? aiFailureSentence(failure, t) : t("profile.errors.summarize"));
     } finally {
       setSummarizing(false);
     }

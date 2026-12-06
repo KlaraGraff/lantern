@@ -4,7 +4,7 @@ import { isReadingOnlyBook } from "./reader-settings";
 import { useBookOpenGate } from "./BookOpenGateProvider";
 import { AlertCircle, Check, CloudDownload } from "./icons.ts";
 import type { Book } from "../hooks/useBooks";
-import { deleteBook, markFinished, isPendingPreparation, needsPreparation, retryPreparation, updateBookStatus } from "../hooks/useBooks";
+import { coverShowsState, deleteBook, isPendingPreparation, markFinished, needsPreparation, retryPreparation, updateBookStatus } from "../hooks/useBooks";
 import { useNavigate } from "react-router";
 import BookContextMenu from "./BookContextMenu";
 import EditMetadataModal from "./EditMetadataModal";
@@ -23,13 +23,13 @@ import { bookCoverSrc } from "../utils/book-cover";
 import Spinner from "./ui/Spinner";
 
 /** The cover, loaded lazily by address, or the title when there is none yet
- * (or it fails to load). */
-function CoverImage({ src, alt, title }: { src: string | null; alt: string; title: string }) {
+ * (or it fails to load). No title when the cover shows a state of its own. */
+function CoverImage({ src, alt, title }: { src: string | null; alt: string; title?: string }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   if (!src || failedSrc === src) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-bg-muted">
-        <span className="text-micro text-text-muted text-center px-1">{title}</span>
+        {title && <span className="text-micro text-text-muted text-center px-1">{title}</span>}
       </div>
     );
   }
@@ -55,9 +55,12 @@ interface BookListProps {
   sortable?: boolean;
   /** Touch: the book menu's 整理顺序, which turns on the shelf's arranging mode. */
   onArrange?: () => void;
+  /** A book an import found already on the shelf: it wears its hover look
+   *  (`data-located`) while `Home` scrolls to it. */
+  locatedBookId?: string | null;
 }
 
-export default function BookList({ books, hasMore, loadMore, loadingMore, activeCollectionId, onBooksChanged, sortable = false, onArrange }: BookListProps) {
+export default function BookList({ books, hasMore, loadMore, loadingMore, activeCollectionId, onBooksChanged, sortable = false, onArrange, locatedBookId }: BookListProps) {
   const { t } = useTranslation();
   const requestOpen = useBookOpenGate();
   const navigate = useNavigate();
@@ -116,11 +119,14 @@ export default function BookList({ books, hasMore, loadMore, loadingMore, active
             onContextMenu={(e) => handleContextMenu(e, book)}
             {...longPress}
             onPointerDown={(e) => { longPressBook.current = book; longPress.onPointerDown(e); }}
-            className={`flex items-start gap-4 p-4 border border-border rounded-lg text-left hover:bg-bg-muted transition-colors ${sortable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${book.available === false || book.file_missing ? "opacity-60" : ""} ${isPendingPreparation(book) ? "cursor-wait" : ""}`}
+            data-located={book.id === locatedBookId ? "" : undefined}
+            className={`flex w-full items-start gap-4 p-4 border border-border rounded-lg text-left hover:bg-bg-muted data-[located]:bg-bg-muted transition-colors ${sortable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${book.available === false || book.file_missing ? "opacity-60" : ""} ${isPendingPreparation(book) ? "cursor-wait" : ""}`}
           >
             {/* Cover */}
             <div data-book-cover={book.id} className="relative w-[96px] h-[144px] shrink-0 rounded-lg overflow-hidden bg-border shadow-card">
-              <CoverImage src={bookCoverSrc(book)} alt={book.title} title={book.title} />
+              {/* The state icon takes the placeholder's centre; the title is
+                  beside the cover (see BookGrid). */}
+              <CoverImage src={bookCoverSrc(book)} alt={book.title} title={coverShowsState(book) ? undefined : book.title} />
               {book.available === false && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/30">
                   <CloudDownload size={24} className="text-white" />
@@ -172,17 +178,17 @@ export default function BookList({ books, hasMore, loadMore, loadingMore, active
 
               <div className="mt-auto">
                 <div className="flex flex-col gap-1">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-3">
                     <span className="text-caption text-text-secondary">
                       {book.status === "finished"
-                        ? "Finished"
+                        ? t("bookGrid.finished")
                         : book.status === "reading"
-                          ? `${book.progress}% complete`
-                          : "Not started"}
+                          ? t("bookGrid.progressLine", { percent: Math.round(book.progress) })
+                          : t("bookGrid.notStarted")}
                     </span>
                     {book.pages != null && (
                       <span className="text-caption text-text-secondary">
-                        {book.pages} pages
+                        {t("bookGrid.pages", { count: book.pages })}
                       </span>
                     )}
                   </div>

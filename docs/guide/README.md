@@ -9,9 +9,10 @@ This directory contains implementation guides for the Lantern ebook reader. Comp
   tester needs to prepare, a message that can be sent to them as-is, and the judgement calls
   we want their opinion on.
 - [Format normalization pipeline — handoff test plan](format-normalization-testing.md) —
-  the tick-box checklist behind that brief. The code is done and green (`cargo test` /
-  clippy / tsc / lint); **the runtime and GUI acceptance has never been run**, because the
-  session that wrote it had no display.
+  the tick-box checklist behind that brief. **The runtime acceptance is partly done**: a
+  real-app run on Linux (2026-12-05) passed T1–T5, T8 and T9 and failed T10 (a broken saved
+  reading position leaves the book blank or unopenable); three Mac checks go into the 4.0.0
+  final batch (its section 0). Archive it once those are in.
 - [macOS 12 reader compatibility — on-device QA](macos-12-reader-qa.md) — status still reads
   "v2.0.3 fix candidate awaiting re-verification" while the app is at 2.6.1. Held open: a
   user on macOS 12 has not yet reported specifics.

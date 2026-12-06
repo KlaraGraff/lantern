@@ -61,6 +61,7 @@ const PROFILE_COLUMNS: &[&str] = &[
 ];
 const AI_SETTING_KEYS: &[&str] = &[
     "ai_reading_profile_id",
+    "ai_lookup_profile_id",
     "ai_background_profile_id",
     "ai_embedding_endpoint",
     "ai_embedding_model",
@@ -364,7 +365,18 @@ fn settings_record(
 }
 
 /// Settings that name a profile by id.
-const PROFILE_CHOICE_KEYS: &[&str] = &["ai_reading_profile_id", "ai_background_profile_id"];
+/// An empty one is a choice too (list order; follow the discussion model; no
+/// background work) and travels as one: it names no profile, so it cannot
+/// point at nothing on another device.
+const PROFILE_CHOICE_KEYS: &[&str] = &[
+    "ai_reading_profile_id",
+    "ai_lookup_profile_id",
+    "ai_background_profile_id",
+];
+
+fn is_empty_choice(value: &Value) -> bool {
+    value.as_str().is_some_and(|id| id.trim().is_empty())
+}
 
 struct Local {
     records: BTreeMap<String, Value>,
@@ -397,8 +409,9 @@ fn read_local(db: &Db, secrets: &Secrets) -> AppResult<Local> {
         // choice stays, or the two would rewrite it back and forth.
         for key in PROFILE_CHOICE_KEYS {
             let travels = data.get(*key).and_then(Value::as_str).is_some_and(|id| {
-                let id = format!("{PROFILE_PREFIX}{id}");
-                records.contains_key(&id) || incomplete.contains(&id)
+                let id = id.trim();
+                let record = format!("{PROFILE_PREFIX}{id}");
+                id.is_empty() || records.contains_key(&record) || incomplete.contains(&record)
             });
             if !travels {
                 data.remove(*key);
@@ -449,6 +462,21 @@ fn apply_settings(
             None if PROFILE_CHOICE_KEYS.contains(setting) => 0,
             None => tx.execute("DELETE FROM settings WHERE key = ?1", params![setting])?,
         };
+    }
+    // A background model chosen on another device takes over book summaries
+    // here too, as choosing it here does (`set_settings_bulk`); otherwise the
+    // old summary model would come back here, and only here, if background
+    // work were later switched off.
+    let background_chosen = keys.contains(&router::BACKGROUND_PROFILE_KEY)
+        && data
+            .and_then(|data| data.get(router::BACKGROUND_PROFILE_KEY))
+            .and_then(Value::as_str)
+            .is_some_and(|id| !id.trim().is_empty());
+    if background_chosen {
+        tx.execute(
+            "DELETE FROM settings WHERE key = ?1",
+            params![router::LEGACY_SUMMARY_PROFILE_KEY],
+        )?;
     }
     tx.commit()?;
     Ok(())
@@ -864,7 +892,16 @@ fn decide(
                 };
                 let mut merged = older.as_object().cloned().unwrap_or_default();
                 for (key, value) in newer.as_object().into_iter().flatten() {
-                    merged.insert(key.clone(), value.clone());
+                    // Two devices meeting for the first time: an empty choice
+                    // on one is most likely a default nobody made, so it does
+                    // not wipe a model the other one chose. Once they have
+                    // synced, emptying a choice travels like any other change.
+                    let keeps_older = PROFILE_CHOICE_KEYS.contains(&key.as_str())
+                        && is_empty_choice(value)
+                        && merged.get(key).is_some_and(|older| !is_empty_choice(older));
+                    if !keeps_older {
+                        merged.insert(key.clone(), value.clone());
+                    }
                 }
                 Step::Merge(Value::Object(merged))
             } else if local_is_newer {

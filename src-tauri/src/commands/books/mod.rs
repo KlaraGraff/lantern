@@ -30,6 +30,7 @@ use crate::LocalDir;
 mod convert_prepare;
 mod format;
 mod import;
+mod mobi_meta;
 mod mutate;
 mod pdf;
 #[cfg(test)]
@@ -57,8 +58,8 @@ pub use convert_prepare::{
     __tauri_command_name_get_converted_book_path, __tauri_command_name_retry_book_conversion,
 };
 pub(crate) use convert_prepare::{
-    conversion_backend_available, converted_artifact_exists, converted_document_path,
-    is_conversion_book, schedule_book_conversion,
+    conversion_backend_available, conversion_book_ids, converted_artifact_exists,
+    converted_document_path, is_conversion_book, schedule_book_conversion,
 };
 pub use convert_prepare::{
     get_converted_book_path, resume_interrupted_book_conversions, retry_book_conversion,
@@ -68,7 +69,7 @@ pub(crate) use format::source_sha256;
 #[allow(unused_imports)]
 pub(crate) use import::{
     announce_open_request, do_import_epub, do_import_from_path, do_import_pdf, do_import_text,
-    import_external_paths, import_received_files, open_external_paths,
+    import_external_paths, import_received_files, open_external_paths, Imported,
 };
 #[doc(hidden)]
 pub use mutate::{

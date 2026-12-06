@@ -4,6 +4,9 @@
 #
 #   1. the shelf's Import button -> the system file picker -> a book in Downloads;
 #   2. another app's "Open with": an ACTION_VIEW intent for a book's content URI.
+#      The book is opened as well as added: a book never read shows its open
+#      card first. Back closes the card and nothing more: the app stays in
+#      front, on the shelf, for the reading check.
 #
 #   scripts/android-import-check.sh <books-dir> <out-dir>
 #
@@ -33,13 +36,16 @@ dump() {
 # Tap the centre of the first on-screen node whose text or description matches
 # the extended regex $1 in full.
 tap_label() {
-  local bounds
-  bounds=$(grep -oE "(text|content-desc)=\"($1)\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" "$OUT/ui.xml" |
-    head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | sed 's/\]\[/,/; s/[][]//g' | tr ',' ' ')
-  [ -n "$bounds" ] || return 1
-  set -- $bounds
-  [ "$4" -gt "$2" ] && [ "$4" -lt "$SCREEN_H" ] || return 1
-  adb shell -n input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+  # The first match on screen: a label can also sit on a node that is laid
+  # out but not shown (zero height, or below the screen).
+  local x1 y1 x2 y2
+  while read -r x1 y1 x2 y2; do
+    [ "$y2" -gt "$y1" ] && [ "$y2" -lt "$SCREEN_H" ] || continue
+    adb shell -n input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+    return 0
+  done < <(grep -oE "(text|content-desc)=\"($1)\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" "$OUT/ui.xml" |
+    grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | sed 's/\]\[/,/; s/[][]//g' | tr ',' ' ')
+  return 1
 }
 # Wait for text matching $1 on the shelf; screenshot it as $2.png.
 wait_shelf() {
@@ -135,6 +141,44 @@ done
 if [ -z "$opened" ]; then
   say "FAIL: the opened book did not import"
   fail=1
+else
+  # Opened, not only added: a book never read opens on its open card.
+  card=""
+  for i in $(seq 1 10); do
+    if dump && grep -qE "(text|content-desc)=\"(Start reading|开始阅读|Continue reading|继续读)\"" "$OUT/ui.xml"; then
+      card=1
+      break
+    fi
+    sleep 2
+  done
+  if [ -n "$card" ]; then
+    say "open with: the book was opened (its open card is up); back closes it"
+    adb shell -n input keyevent KEYCODE_BACK </dev/null
+    closed=""
+    for i in $(seq 1 5); do
+      sleep 2
+      dump || continue
+      grep -qE "(text|content-desc)=\"(Start reading|开始阅读|Continue reading|继续读)\"" "$OUT/ui.xml" && continue
+      closed=1
+      break
+    done
+    if [ -z "$closed" ]; then
+      say "FAIL: back did not close the open card; its text:"
+      grep -oE "(text|content-desc)=\"[^\"]+\"" "$OUT/ui.xml" | sort -u | head -30
+      fail=1
+    elif ! grep -q "package=\"$PKG\"" "$OUT/ui.xml"; then
+      # The card let the press through to the shelf's own back, which sends
+      # the app to the background. Bring it back so the next steps still run.
+      say "FAIL: back on the open card sent the app to the background"
+      adb shell -n am start -n "$ACT" </dev/null >/dev/null 2>&1
+      sleep 3
+      fail=1
+    fi
+  else
+    say "FAIL: the book opened from another app was added but not opened"
+    grep -oE "(text|content-desc)=\"[^\"]+\"" "$OUT/ui.xml" | sort -u | head -30
+    fail=1
+  fi
 fi
 
 adb logcat -d >"$OUT/import-logcat.txt" 2>&1 </dev/null

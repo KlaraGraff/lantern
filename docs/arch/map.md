@@ -133,6 +133,7 @@ The router's pages, generated from `src/App.tsx`:
 | `migrations/` | SQL migrations, numbered; each is listed in `src/db.rs` |
 | `src/` | The Rust crate |
 | `tests/` | Integration tests and fixtures (the MCP binary, recorded sync files) |
+| `vendor/` | Patched copies of crates.io crates, wired in by `[patch.crates-io]`; each one's `LANTERN.md` says what changed and when to drop it |
 <!-- /map -->
 
 <!-- map: src-tauri/src (dirs, *.rs) -->
@@ -285,13 +286,14 @@ Generated from `.github/workflows/`. Which ones gate a merge and which run in ba
 | Batch verify | `batch-verify.yml` | push to main, schedule, manual |
 | CI | `ci.yaml` | PR, push to main, manual |
 | Cover decoding | `cover-decode.yml` | PR (some paths), called by others, manual |
+| Dependency audit | `dependency-audit.yml` | PR (some paths), push to main (some paths), schedule, manual |
 | Docs guard | `docs-guard.yml` | PR, push to main |
 | E2E backup and restore | `e2e-backup-restore.yml` | PR (some paths), called by others, manual |
 | E2E dock morph | `e2e-dock-morph.yml` | PR (some paths), called by others, manual |
 | E2E images | `e2e-images.yml` | PR (some paths), called by others, manual |
 | E2E iOS Simulator | `e2e-ios-sim.yml` | PR (some paths), called by others, manual |
 | E2E macOS windows (one build) | `e2e-mac-windows.yml` | PR (some paths), called by others, manual |
-| E2E open with (Windows) | `e2e-open-with.yml` | PR (some paths), called by others, manual |
+| E2E open with | `e2e-open-with.yml` | PR (some paths), called by others, manual |
 | E2E pages | `e2e-pages.yml` | PR (some paths), called by others, manual |
 | E2E pregloss | `e2e-pregloss.yml` | PR (some paths), called by others, manual |
 | E2E sync between devices | `e2e-sync-interop.yml` | PR (some paths), schedule, manual |

@@ -62,7 +62,6 @@ pub(crate) struct EmbeddingSource {
     pub(crate) model: String,
     pub(crate) api_key: Option<String>,
     pub(crate) dimensions: usize,
-    pub(crate) cloud_concurrency: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -433,8 +432,13 @@ async fn embeddings_with_timeout(
     index: bool,
     total_timeout: std::time::Duration,
 ) -> AppResult<Vec<Vec<f32>>> {
-    let _cloud_slot =
-        router::acquire_embedding_slot(&source.endpoint, source.cloud_concurrency, index).await?;
+    let _cloud_slot = router::acquire_embedding_slot(
+        &source.endpoint,
+        &source.model,
+        source.api_key.as_deref(),
+        index,
+    )
+    .await?;
     let mut request = crate::ai::http_client()
         .post(&source.endpoint)
         .json(&serde_json::json!({ "model": source.model, "input": input }));
@@ -1009,7 +1013,6 @@ pub async fn probe_and_save(
         model: model.clone(),
         api_key: effective_key,
         dimensions: DEFAULT_EMBEDDING_DIMENSIONS,
-        cloud_concurrency: router::cloud_concurrency_limit(db),
     };
     let response = embeddings_internal(
         &source,
@@ -1344,7 +1347,6 @@ mod tests {
             model: model.to_string(),
             api_key: None,
             dimensions: 3,
-            cloud_concurrency: 8,
         }
     }
 

@@ -37,6 +37,9 @@ export interface FoliateView extends HTMLElement {
   };
   getCFI(index: number, range: Range): string;
   resolveCFI(cfi: string): { index: number; anchor: (doc: Document) => Range };
+  /** What `init` and `goTo` turn a target into: a spine index and an anchor.
+   * Logs and returns undefined when the target does not parse. */
+  resolveNavigation(target: string | number): { index: number; anchor?: unknown } | undefined;
   /**
    * Whole-book (P1.2) or single-section search, depending on whether
    * `opts.index` is set — the two modes yield different shapes (see

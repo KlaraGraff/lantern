@@ -227,9 +227,12 @@
     state.observer = new MutationObserver((records) => {
       for (const record of records) {
         for (const node of record.addedNodes) {
-          if (node.nodeType !== 1 || node.style.position !== "fixed") continue;
-          if (node.style.zIndex === "70" && !node.childElementCount) state.box = node;
-          if (node.style.zIndex === "71") {
+          // The stand-ins carry data-dock-morph (useDockMorph.ts). Never find
+          // them by z-index: the named layers (#301) changed it once and took
+          // this check down with it.
+          if (node.nodeType !== 1) continue;
+          if (node.dataset.dockMorph === "box") state.box = node;
+          if (node.dataset.dockMorph === "words") {
             state.words = node;
             // The copy should wear the reader theme's colours, as the card
             // it copies did, not the app's own.
