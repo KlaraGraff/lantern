@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, memo } from "react";
 import { Presence } from "./presence";
+import { pushKeyLayer } from "./layer-stack";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -128,6 +129,12 @@ function AiPanel({ active, bookId, bookTitle, bookAuthor, currentChapter, curren
   }, [chatId]);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // The chat list is a layer of its own: Escape (and Android's back) closes it
+  // before anything under it, the panel included.
+  useEffect(() => {
+    if (!pickerOpen) return;
+    return pushKeyLayer({ onEscape: () => setPickerOpen(false) });
+  }, [pickerOpen]);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
   const [newChatFlash, setNewChatFlash] = useState(false);

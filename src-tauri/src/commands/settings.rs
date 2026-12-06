@@ -304,6 +304,18 @@ fn set_settings_bulk_inner(
         for (key, value) in settings {
             set_global_setting_in_tx(tx, events, key, value, now, &device)?;
         }
+        // Book summaries had a model of their own before background work had
+        // one. Once background work has one, it writes them too (see
+        // `grounding::summarize`), so the old choice goes.
+        let background_chosen = settings
+            .get(router::BACKGROUND_PROFILE_KEY)
+            .is_some_and(|value| !value.trim().is_empty());
+        if background_chosen {
+            tx.execute(
+                "DELETE FROM settings WHERE key = ?1",
+                params![router::LEGACY_SUMMARY_PROFILE_KEY],
+            )?;
+        }
         Ok(())
     })
 }
@@ -386,13 +398,49 @@ pub fn ai_create_profile(
     ))
 }
 
+/// Adds models to the service `source_profile_id` belongs to, with its keys
+/// and name (see `router::add_service_models`).
 #[tauri::command]
-pub fn ai_duplicate_profile(
-    id: String,
-    label: Option<String>,
+pub fn ai_add_service_models(
+    source_profile_id: String,
+    models: Vec<String>,
     db: State<'_, Db>,
-) -> AppResult<AiProfileView> {
-    nudged(router::duplicate_profile(&db, &id, label))
+    secrets: State<'_, Secrets>,
+) -> AppResult<Vec<AiProfileView>> {
+    nudged(router::add_service_models(
+        &db,
+        &secrets,
+        &source_profile_id,
+        &models,
+    ))
+}
+
+#[tauri::command]
+pub fn ai_set_service_key(
+    profile_ids: Vec<String>,
+    value: String,
+    db: State<'_, Db>,
+    secrets: State<'_, Secrets>,
+) -> AppResult<()> {
+    nudged(router::set_service_key(&db, &secrets, &profile_ids, &value))
+}
+
+#[tauri::command]
+pub fn ai_rename_service(
+    profile_ids: Vec<String>,
+    label: String,
+    db: State<'_, Db>,
+) -> AppResult<()> {
+    nudged(router::rename_service(&db, &profile_ids, &label))
+}
+
+#[tauri::command]
+pub fn ai_delete_service(
+    profile_ids: Vec<String>,
+    db: State<'_, Db>,
+    secrets: State<'_, Secrets>,
+) -> AppResult<()> {
+    nudged(router::delete_service(&db, &secrets, &profile_ids))
 }
 
 #[tauri::command]

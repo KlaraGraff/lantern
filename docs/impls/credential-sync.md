@@ -27,7 +27,11 @@ Local storage does not change: profiles and credentials stay in `lantern.db`, ke
 (`src-tauri/src/credential_sync.rs`) between those tables and a **record store**:
 
 - `ai.profile.<id>` — one profile's config plus its credentials (id, label, enabled, priority, value)
-- `ai.settings` — reading/background profile choice, embedding endpoint/model/dimensions and key
+- `ai.settings` — discussion/lookup/background model choice (`ai_reading_profile_id`,
+  `ai_lookup_profile_id`, `ai_background_profile_id`), embedding endpoint/model/dimensions and key.
+  A choice travels when it names a profile that travels, or when it is empty (list order; follow
+  the discussion model; no background work). A record without one of the keys (an older build)
+  leaves this device's choice as it is
 - `tts.custom` — custom read-aloud endpoint, model, voices, speed and key
 
 Each record in a store is wrapped as `{"v":1,"changed_at":<ms>,"device":<id>,"data":{…}}`; the
@@ -49,14 +53,14 @@ digest (SHA-256 of the canonical `data`) is what is compared. Each device keeps,
 | missing | present | = remote | deleted here → delete remote |
 | present | present, ≠ local | = local | apply remote |
 | present | present, ≠ local | = remote | upload local |
-| present | present, ≠ local | neither, or missing | the later edit wins (`changed_at`, then device id); a settings record with no common past merges field by field, later fields winning |
+| present | present, ≠ local | neither, or missing | the later edit wins (`changed_at`, then device id); a settings record with no common past merges field by field, later fields winning, except that an empty model choice does not replace a chosen one |
 
 Guards (from the independent review):
 
 - An edit beats a concurrent delete.
 - A profile whose key is missing in `secrets.db` (a half-done delete) is never sent from this
   device, so it cannot delete the key on other devices. A copy in the store, key included, is
-  applied over it, which repairs it; a choice of that profile as reading/background model stays.
+  applied over it, which repairs it; a choice of that profile as discussion/lookup/background model stays.
 - A record this pass cannot read (damaged, or written by a newer Lantern) is left alone both ways.
 - Every store carries a `sync.meta` marker. A store without it was reset (iCloud signed out,
   keychain wiped) and is re-filled from local data, never read as "delete everything here". With

@@ -5,7 +5,8 @@
 #   1. the shelf's Import button -> the system file picker -> a book in Downloads;
 #   2. another app's "Open with": an ACTION_VIEW intent for a book's content URI.
 #      The book is opened as well as added: a book never read shows its open
-#      card first, which this closes again for the reading check.
+#      card first. Back closes the card and nothing more: the app stays in
+#      front, on the shelf, for the reading check.
 #
 #   scripts/android-import-check.sh <books-dir> <out-dir>
 #
@@ -151,22 +152,26 @@ else
     sleep 2
   done
   if [ -n "$card" ]; then
-    say "open with: the book was opened (its open card is up); closing it"
-    # With the card's ✕. The back key is no way out of it: the card does not
-    # answer back, so back on the shelf sends the whole app to the background
-    # and every later step taps the launcher.
+    say "open with: the book was opened (its open card is up); back closes it"
+    adb shell -n input keyevent KEYCODE_BACK </dev/null
     closed=""
     for i in $(seq 1 5); do
-      if dump && ! grep -qE "(text|content-desc)=\"(Start reading|开始阅读|Continue reading|继续读)\"" "$OUT/ui.xml"; then
-        closed=1
-        break
-      fi
-      tap_label "Close|关闭" || true
       sleep 2
+      dump || continue
+      grep -qE "(text|content-desc)=\"(Start reading|开始阅读|Continue reading|继续读)\"" "$OUT/ui.xml" && continue
+      closed=1
+      break
     done
     if [ -z "$closed" ]; then
-      say "FAIL: the open card did not close from its ✕; its text:"
+      say "FAIL: back did not close the open card; its text:"
       grep -oE "(text|content-desc)=\"[^\"]+\"" "$OUT/ui.xml" | sort -u | head -30
+      fail=1
+    elif ! grep -q "package=\"$PKG\"" "$OUT/ui.xml"; then
+      # The card let the press through to the shelf's own back, which sends
+      # the app to the background. Bring it back so the next steps still run.
+      say "FAIL: back on the open card sent the app to the background"
+      adb shell -n am start -n "$ACT" </dev/null >/dev/null 2>&1
+      sleep 3
       fail=1
     fi
   else

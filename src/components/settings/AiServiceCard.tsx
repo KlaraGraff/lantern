@@ -4,7 +4,6 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronRight,
-  CopyPlus,
   ExternalLink,
   GripVertical,
   KeyRound,
@@ -148,7 +147,6 @@ interface AiServiceCardProps {
   onTest: () => Promise<void>;
   onFetchModels: () => Promise<void>;
   onForgetEffortOptions: () => Promise<void>;
-  onDuplicate: () => Promise<void>;
   onDelete: () => Promise<void>;
   onMove: (direction: -1 | 1) => Promise<void>;
   /** Whether this model has somewhere to go. The card knows the route order
@@ -373,7 +371,6 @@ export default function AiServiceCard({
   onTest,
   onFetchModels,
   onForgetEffortOptions,
-  onDuplicate,
   onDelete,
   onMove,
   canMoveUp,
@@ -1223,16 +1220,6 @@ export default function AiServiceCard({
                   className="hidden size-11 items-center justify-center rounded-md text-text-muted hover:bg-bg-input disabled:opacity-25 touch:flex"
                 >
                   <ArrowDown size={15} />
-                </button>
-                <button
-                  type="button"
-                  disabled={profileBusy}
-                  onClick={() => void onDuplicate()}
-                  title={t("settings.ai.duplicateService")}
-                  aria-label={t("settings.ai.duplicateServiceNamed", { name: profile.label })}
-                  className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-accent-text touch:size-11"
-                >
-                  <CopyPlus size={14} />
                 </button>
                 <button
                   type="button"
