@@ -473,7 +473,7 @@ pub(crate) fn is_connection_failure(error: &AppError) -> bool {
 
 /// The service the next request for `purpose` goes to when the reader asks
 /// again (cooldowns set aside): the head of the route that purpose gets from
-/// the reader's choices. Named as a failure would name it, with kind
+/// the reader's choices (`role_route`). Named as a failure would name it, with kind
 /// `network`: a discussion answer waiting for it probes its `site` and tells
 /// the reader whom it is waiting for.
 pub(crate) fn next_service(db: &Db, purpose: AiRequestPurpose) -> Option<ServiceFailure> {

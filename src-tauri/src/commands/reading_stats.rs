@@ -7,7 +7,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{FixedOffset, TimeZone, Timelike, Utc};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -435,45 +434,32 @@ fn validate_query(query: &ReadingStatsQuery) -> AppResult<()> {
 /// local calendar day — the same "which wall-clock day did this happen on"
 /// question the reading-stats calendar already answers.
 pub(crate) fn local_date(timestamp_ms: i64, timezone_offset_minutes: i32) -> String {
-    // `getTimezoneOffset` is UTC minus local, hence subtract it to obtain the
-    // local wall-clock instant. Clamping avoids FixedOffset construction errors
-    // for malformed values received from a client.
-    let offset = timezone_offset_minutes
-        .clamp(-MAX_TIMEZONE_OFFSET_MINUTES, MAX_TIMEZONE_OFFSET_MINUTES)
-        * 60;
-    let shifted = timestamp_ms.saturating_sub(i64::from(offset) * 1_000);
-    Utc.timestamp_millis_opt(shifted)
-        .single()
-        .map(|dt| dt.format("%Y-%m-%d").to_string())
+    crate::time::civil_at_offset(timestamp_ms, east_seconds(timezone_offset_minutes))
+        .map(|at| crate::time::ymd(at.date()))
         .unwrap_or_else(|| "1970-01-01".to_string())
 }
 
 fn local_hour(timestamp_ms: i64, timezone_offset_minutes: i32) -> u8 {
-    let offset = timezone_offset_minutes
-        .clamp(-MAX_TIMEZONE_OFFSET_MINUTES, MAX_TIMEZONE_OFFSET_MINUTES)
-        * 60;
-    let shifted = timestamp_ms.saturating_sub(i64::from(offset) * 1_000);
-    Utc.timestamp_millis_opt(shifted)
-        .single()
-        .map(|dt| dt.hour() as u8)
+    crate::time::civil_at_offset(timestamp_ms, east_seconds(timezone_offset_minutes))
+        .map(|at| at.hour() as u8)
         .unwrap_or(0)
+}
+
+/// The reader's clock as seconds east of UTC. `getTimezoneOffset` is UTC
+/// minus local, hence the sign flip; clamping keeps a malformed value from a
+/// client inside what an offset can be.
+fn east_seconds(timezone_offset_minutes: i32) -> i32 {
+    -timezone_offset_minutes.clamp(-MAX_TIMEZONE_OFFSET_MINUTES, MAX_TIMEZONE_OFFSET_MINUTES) * 60
 }
 
 /// Return the UTC epoch-millisecond bounds for a local calendar date.
 pub fn local_day_bounds(date: &str, timezone_offset_minutes: i32) -> AppResult<(i64, i64)> {
-    let parsed = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
-        .map_err(|_| AppError::Other("READING_STATS_DATE_INVALID".to_string()))?;
-    let offset = FixedOffset::east_opt(
-        -timezone_offset_minutes.clamp(-MAX_TIMEZONE_OFFSET_MINUTES, MAX_TIMEZONE_OFFSET_MINUTES)
-            * 60,
-    )
-    .ok_or_else(|| AppError::Other("READING_STATS_TIMEZONE_INVALID".to_string()))?;
-    let start = offset
-        .from_local_datetime(&parsed.and_hms_opt(0, 0, 0).expect("midnight"))
-        .single()
+    let parsed = crate::time::parse_ymd(date)
         .ok_or_else(|| AppError::Other("READING_STATS_DATE_INVALID".to_string()))?;
-    let end = start + chrono::Duration::days(1);
-    Ok((start.timestamp_millis(), end.timestamp_millis()))
+    // A fixed offset has no DST: the day is always 24 hours.
+    let start = crate::time::midnight_ms_at_offset(parsed, east_seconds(timezone_offset_minutes))
+        .ok_or_else(|| AppError::Other("READING_STATS_DATE_INVALID".to_string()))?;
+    Ok((start, start + 86_400_000))
 }
 
 fn clipped_seconds(
@@ -1104,6 +1090,38 @@ fn pending_reason_bucket(error: &AppError) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The day math against the chrono code it replaced (J5c): every offset
+    /// a browser can report and some it cannot (clamped), instants across two
+    /// centuries, and the milliseconds around each local midnight.
+    #[test]
+    fn day_math_matches_the_chrono_code_it_replaced() {
+        use crate::time::tests::{chrono_reference, Cases};
+        let mut offsets: Vec<i32> = (-24 * 4..=24 * 4).map(|quarter| quarter * 15).collect();
+        offsets.extend([-1439, 1439, -5_000, 5_000, i32::MIN, i32::MAX, -345, -570, 210]);
+        let mut cases = Cases::new(1_440);
+        for &minutes in &offsets {
+            for _ in 0..600 {
+                let ms = cases.instant_ms();
+                let date = local_date(ms, minutes);
+                assert_eq!(date, chrono_reference::local_date(ms, minutes), "{ms} at {minutes}");
+                assert_eq!(local_hour(ms, minutes), chrono_reference::local_hour(ms, minutes), "{ms} at {minutes}");
+                let (start, end) = local_day_bounds(&date, minutes).unwrap();
+                assert_eq!(Ok((start, end)), chrono_reference::local_day_bounds(&date, minutes));
+                for edge in [start - 1, start, end - 1, end] {
+                    assert_eq!(local_date(edge, minutes), chrono_reference::local_date(edge, minutes), "{edge} at {minutes}");
+                    assert_eq!(local_hour(edge, minutes), chrono_reference::local_hour(edge, minutes), "{edge} at {minutes}");
+                }
+            }
+        }
+        for text in ["2024-02-29", "2023-02-29", "2024-1-5", " 2024-01-05", "2024-01-05 ", "1970-01-01", "garbage", ""] {
+            for minutes in [-840, -60, 0, 330, 1439] {
+                let new = local_day_bounds(text, minutes).map_err(|error| error.to_string());
+                let old = chrono_reference::local_day_bounds(text, minutes).map_err(str::to_string);
+                assert_eq!(new, old, "{text:?} at {minutes}");
+            }
+        }
+    }
 
     fn test_db() -> (tempfile::TempDir, Db) {
         let dir = tempfile::tempdir().unwrap();

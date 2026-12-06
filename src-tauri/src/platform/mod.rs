@@ -16,6 +16,7 @@ pub mod keychain;
 pub mod network;
 pub mod open_files;
 pub mod paths;
+pub mod timezone;
 pub mod traffic_lights;
 pub mod update;
 
