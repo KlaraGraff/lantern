@@ -39,6 +39,8 @@ import { isNarrowNow, useIsNarrow } from "../hooks/useIsNarrow";
 import { useEdgeSwipeBack } from "../hooks/useEdgeSwipeBack";
 import { platform } from "../services/platform";
 import { focusFirstElement, trapTabKey } from "./focus-trap";
+import ConfirmDialog from "./settings/ConfirmDialog";
+import { UnsavedFormsContext, waitingForm, type UnsavedForm } from "./settings/unsaved-forms";
 import type { SettingsSection, SettingsView } from "./settings-destination";
 
 export type { SettingsSection } from "./settings-destination";
@@ -140,14 +142,22 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
   const setToolsNavigationGuard = useCallback((guard: ((action: () => void) => void) | null) => {
     toolsNavigationGuardRef.current = guard;
   }, []);
-  const requestClose = useCallback(() => {
-    const close = () => onCloseRef.current();
+  // A form that only counts once saved, holding something half filled in
+  // (`settings/unsaved-forms.ts`): leaving asks first.
+  const unsavedFormsRef = useRef(new Map<string, UnsavedForm>());
+  const [formGuard, setFormGuard] = useState<{ form: UnsavedForm; action: () => void } | null>(null);
+  const guarded = useCallback((action: () => void) => {
     if (toolsNavigationGuardRef.current) {
-      toolsNavigationGuardRef.current(close);
-    } else {
-      close();
+      toolsNavigationGuardRef.current(action);
+      return;
     }
+    const form = waitingForm(unsavedFormsRef);
+    if (form) setFormGuard({ form, action });
+    else action();
   }, []);
+  const requestClose = useCallback(() => {
+    guarded(() => onCloseRef.current());
+  }, [guarded]);
   // Left-edge swipe on the narrow modal — the touch spelling of the nav bar's
   // ⟨, walking the same layers Escape does below: a settings sub-page first,
   // then a pushed section, then the modal itself. Off while an overlay
@@ -173,41 +183,26 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
   /** Open a pane — a home's entry, a tab, a row of 高级. Guarded like any other navigation. */
   const requestPane = (target: { section: SettingsSection; view?: SettingsView }) => {
     if (target.section === activeSection && (target.view ?? defaultViewOf(target.section)) === (activeView ?? defaultViewOf(target.section))) return;
-    const push = () => {
+    guarded(() => {
       setActiveSection(target.section);
       setActiveView(target.view);
-    };
-    if (toolsNavigationGuardRef.current) {
-      toolsNavigationGuardRef.current(push);
-    } else {
-      push();
-    }
+    });
   };
   /** Pop back to the root list — the same guard the close button goes through. */
   const requestRoot = useCallback(() => {
-    const pop = () => {
+    guarded(() => {
       setActiveSection(null);
       setActiveView(undefined);
-    };
-    if (toolsNavigationGuardRef.current) {
-      toolsNavigationGuardRef.current(pop);
-    } else {
-      pop();
-    }
-  }, []);
+    });
+  }, [guarded]);
 
   /** Back to 高级's list from one of its panes. */
   const requestAdvanced = useCallback(() => {
-    const pop = () => {
+    guarded(() => {
       setActiveSection("advanced");
       setActiveView(undefined);
-    };
-    if (toolsNavigationGuardRef.current) {
-      toolsNavigationGuardRef.current(pop);
-    } else {
-      pop();
-    }
-  }, []);
+    });
+  }, [guarded]);
 
   // Toast state
   const [showToast, setShowToast] = useState(false);
@@ -437,8 +432,38 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
       onDismiss={requestClose}
       dismissLabel={t("errorBoundary.closeSettings")}
     >
-      {renderSection(section)}
+      <UnsavedFormsContext.Provider value={unsavedFormsRef}>
+        {renderSection(section)}
+      </UnsavedFormsContext.Provider>
     </ErrorBoundary>
+  );
+
+  const finishFormGuard = (action: () => void) => {
+    setFormGuard(null);
+    action();
+  };
+  const formGuardDialog = (
+    <Presence>{formGuard && (
+      <ConfirmDialog
+        title={t("settings.unsaved.title", { name: formGuard.form.name })}
+        description={t("settings.unsaved.description")}
+        primaryLabel={formGuard.form.saveLabel ?? t("common.save")}
+        primaryDisabled={!formGuard.form.canSave}
+        onPrimary={() => {
+          void Promise.resolve(formGuard.form.save()).then((saved) => {
+            if (saved) finishFormGuard(formGuard.action);
+            else setFormGuard(null);
+          });
+        }}
+        secondaryLabel={t("settings.unsaved.discard")}
+        onSecondary={() => {
+          formGuard.form.discard();
+          finishFormGuard(formGuard.action);
+        }}
+        tertiaryLabel={t("settings.unsaved.keepEditing")}
+        onTertiary={() => setFormGuard(null)}
+      />
+    )}</Presence>
   );
 
   const renderSection = (section: SettingsSection): ReactNode => {
@@ -645,6 +670,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
           </div>
 
           <Presence>{showToast && <Toast>{toastMessage}</Toast>}</Presence>
+          {formGuardDialog}
         </div>
       </PresenceLayer>
     );
@@ -836,6 +862,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
         <Presence>{showToast && (
           <Toast>{toastMessage}</Toast>
         )}</Presence>
+        {formGuardDialog}
       </div>
     </PresenceLayer>
   );

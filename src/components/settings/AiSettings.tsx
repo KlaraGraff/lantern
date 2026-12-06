@@ -17,8 +17,7 @@ import AiRoleRows from "./AiRoleRows";
 import AddModelDialog, { type AddModelStart, type AddModelTarget } from "./AddModelDialog";
 import { useServiceDraft } from "./useServiceDraft";
 import type { AiConnectionTestResult, AiCredential, AiEffortHints, AiProfile, OAuthStatus } from "./ai-profile";
-import { flatOrder, groupServices, serviceHost } from "./ai-services";
-import { modelFullName } from "./ai-names";
+import { flatOrder, groupServices, serviceHost, serviceKeyOf } from "./ai-services";
 import { isUsableHere, roleRoute } from "./role-route";
 import { AI_ROLES } from "./ai-roles";
 import type { AiRole } from "./ai-roles";
@@ -410,11 +409,6 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     () => new Map(services.flatMap((service) => service.profiles.map((profile) => [profile.id, service] as const))),
     [services],
   );
-  const fullNameOf = useCallback((profile: AiProfile) => {
-    const service = serviceOfProfile.get(profile.id);
-    return modelFullName(service ? serviceName(service, t) : profile.label, profile.model);
-  }, [serviceOfProfile, t]);
-
   const usable = useMemo(() => shownProfiles.filter((profile) => isUsableHere(
     profile,
     isProfileConfigComplete(profile),
@@ -430,19 +424,21 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
    * ── A configuration that arrived without its credential (D-018) ──
    *
    * Mobile only. On a desktop the reader who configured the model is sitting
-   * at the machine that has the key.
+   * at the machine that has the key. One notice per service: its models share
+   * the one key that did not come.
    */
-  const missingKeyProfiles = useMemo(() => (
+  const missingKeyServices = useMemo(() => (
     platform.isMobile
-      ? shownProfiles.filter((profile) => (
-          wantsMissingKeyNotice(profile, (credentials[profile.id] ?? []).length)
+      ? services.filter((service) => (
+          service.profiles[0] != null && wantsMissingKeyNotice(service.profiles[0], service.credentials)
         ))
       : []
-  ), [credentials, shownProfiles]);
-  const missingKeyIds = missingKeyProfiles.map((profile) => profile.id).join("|");
+  ), [services]);
+  // Service keys hold `|`; a line break never appears in one.
+  const missingKeyIds = missingKeyServices.map((service) => service.key).join("\n");
 
   useEffect(() => {
-    const ids = missingKeyIds ? missingKeyIds.split("|") : [];
+    const ids = missingKeyIds ? missingKeyIds.split("\n") : [];
     setFirstSeenMissing((current) => {
       const next: Record<string, number> = {};
       let changed = Object.keys(current).length !== ids.length;
@@ -473,10 +469,10 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     return () => window.clearInterval(timer);
   }, [missingKeyIds]);
 
-  const recheckCredentials = useCallback(async (profileId: string) => {
-    setRecheckingId(profileId);
+  const recheckService = useCallback(async (service: AiService) => {
+    setRecheckingId(service.key);
     try {
-      await refreshCredentials(profileId);
+      await Promise.all(service.profiles.map((profile) => refreshCredentials(profile.id)));
     } catch (nextError) {
       setError(errorText(nextError));
     } finally {
@@ -534,7 +530,11 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     setError(null);
     try {
       await invoke("ai_set_service_key", { profileIds: ids, value });
-      await Promise.all(ids.map((id) => refreshCredentials(id)));
+      const [first] = await Promise.all(ids.map((id) => refreshCredentials(id)));
+      // Services are told apart by their key too: an open one stays open
+      // under its new one rather than folding shut on the paste.
+      const reopened = serviceKeyOf(service.profiles[0], first ?? []);
+      setExpandedServiceKey((current) => (current === service.key ? reopened : current));
       markHealthStale(ids);
       showSavedToast(t("settings.ai.keyReplaced"));
     } catch (nextError) {
@@ -826,7 +826,13 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
                 topUpUrl={topUpUrlOf(service)}
                 onRename={(label) => renameService(service, label)}
                 onChange={(patch) => changeService(service, patch)}
-                onSetKey={(value) => setServiceKey(service, value)}
+                onSetKey={async (value) => {
+                  await setServiceKey(service, value);
+                  // Whether the key works is the next thing to know (E3): one
+                  // of its models answers for the service.
+                  const model = service.profiles.find((profile) => profile.enabled && profile.model.trim());
+                  if (model) void testProfile(model);
+                }}
                 onAddModel={() => openAdd({ serviceKey: service.key })}
                 onDelete={() => deleteService(service)}
                 onOAuthLogin={() => void loginWithOpenAi()}
@@ -873,22 +879,22 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       {/* Below the list rather than inside a model: the model says it is not
           connected, and this says why the key it was configured with is not
           here. An open service already shows the key field. */}
-      {missingKeyProfiles
-        .filter((profile) => serviceOfProfile.get(profile.id)?.key !== expandedServiceKey)
-        .map((profile) => (
+      {missingKeyServices
+        .filter((service) => service.key !== expandedServiceKey)
+        .map((service) => (
           <MissingKeyNotice
-            key={profile.id}
-            name={fullNameOf(profile)}
+            key={service.key}
+            name={serviceName(service, t)}
             state={missingKeyState({
               missing: true,
               pairedSync: platform.syncMethod === "icloud",
               peers,
-              observedSince: firstSeenMissing[profile.id] ?? graceNow,
+              observedSince: firstSeenMissing[service.key] ?? graceNow,
               now: graceNow,
             })}
-            rechecking={recheckingId === profile.id}
-            onEnterKey={() => setExpandedServiceKey(serviceOfProfile.get(profile.id)?.key ?? null)}
-            onRecheck={() => void recheckCredentials(profile.id)}
+            rechecking={recheckingId === service.key}
+            onEnterKey={() => setExpandedServiceKey(service.key)}
+            onRecheck={() => void recheckService(service)}
           />
         ))}
 

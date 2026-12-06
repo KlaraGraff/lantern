@@ -952,11 +952,11 @@ pub fn speech_forget_voice_options(db: State<'_, Db>) -> AppResult<()> {
 /// An empty value clears the key, which is how the user disconnects a provider.
 #[tauri::command]
 pub fn set_speech_custom_key(value: String, secrets: State<'_, Secrets>) -> AppResult<()> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
+    let cleaned = crate::ai::router::clean_api_key(&value);
+    if cleaned.is_empty() {
         secrets.delete(CUSTOM_KEY_SECRET)
     } else {
-        secrets.set(CUSTOM_KEY_SECRET, trimmed)
+        secrets.set(CUSTOM_KEY_SECRET, &cleaned)
     }
 }
 

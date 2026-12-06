@@ -31,6 +31,7 @@ import {
   serializeCardDesignConfig,
 } from "../learning-card";
 import { notifyReadingAssistanceSettingsChanged } from "../reading-assistance-events";
+import { useUnsavedForm } from "./unsaved-forms";
 import {
   EXPLANATION_MODE_SETTING_KEY,
   EXPLANATION_MODE_SOURCE_LEVEL,
@@ -309,21 +310,21 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
     await saveWithFeedback(["cefr_level"], () => applyLevel(level, source), t("settings.learner.levelApplied"));
   };
 
-  const saveAssessment = async () => {
+  const saveAssessment = async (): Promise<boolean> => {
     setAssessmentError(null);
     setAssessmentLoadFailed(false);
     if (overallScore.trim() === "" || !Number.isFinite(Number(overallScore))) {
       setAssessmentError(t("settings.learner.scoreRequired"));
-      return;
+      return false;
     }
     if (readingScore.trim() !== "" && !Number.isFinite(Number(readingScore))) {
       setAssessmentError(t("settings.learner.readingInvalid"));
-      return;
+      return false;
     }
     if (!scoreWithinRule(Number(overallScore), examScoreRules.overall)
       || (readingScore.trim() !== "" && !scoreWithinRule(Number(readingScore), examScoreRules.reading))) {
       setAssessmentError(t("settings.learner.scoreOutOfRange"));
-      return;
+      return false;
     }
     setSavingAssessment(true);
     try {
@@ -339,6 +340,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
       setExamFormOpen(false);
       await refreshAssessments();
       showSavedToast(t("settings.learner.assessmentSaved"));
+      return true;
     } catch (error) {
       const code = errorCode(error);
       setAssessmentError(
@@ -350,10 +352,29 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
               ? t("settings.learner.dateInvalid")
               : t("settings.learner.assessmentFailed"),
       );
+      return false;
     } finally {
       setSavingAssessment(false);
     }
   };
+
+  // A score only counts with its exam, so the form keeps its button — and
+  // leaving settings with a score typed in asks first.
+  const closeExamForm = () => {
+    setExamFormOpen(false);
+    setOverallScore("");
+    setReadingScore("");
+    setExamDate("");
+    setAssessmentError(null);
+    setAssessmentLoadFailed(false);
+  };
+  useUnsavedForm(examFormOpen && (overallScore.trim() || readingScore.trim() || examDate) ? {
+    name: t("settings.learner.unsavedName"),
+    canSave: !savingAssessment && overallScore.trim() !== "",
+    saveLabel: t("settings.learner.saveAndEstimate"),
+    save: saveAssessment,
+    discard: closeExamForm,
+  } : null);
 
   const deleteAssessment = async (id: string) => {
     setDeletingAssessmentId(id);

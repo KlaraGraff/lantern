@@ -8,6 +8,8 @@ import Input from "../ui/Input";
 import Segmented from "../ui/Segmented";
 import Toggle from "../ui/Toggle";
 import SettingsRow, { SettingsGroup, SettingsNotice } from "./SettingsRow";
+import { useUnsavedForm } from "./unsaved-forms";
+import { cleanText } from "../../utils/cleanInput";
 import { ROW_CONTROL_WIDTH } from "./types";
 import { platform } from "../../services/platform";
 import {
@@ -125,12 +127,22 @@ export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
   // two.
   const keepsIcloud = switchRow && icloudOn;
 
-  const signIn = () =>
-    run(async () => {
-      await invoke("remote_sync_enable", { provider, serverUrl, username, password, keepIcloud: keepsIcloud });
+  const signIn = async () => {
+    let connected = false;
+    await run(async () => {
+      await invoke("remote_sync_enable", {
+        provider,
+        serverUrl: cleanText(serverUrl),
+        username: cleanText(username),
+        password: cleanText(password),
+        keepIcloud: keepsIcloud,
+      });
+      connected = true;
       setPassword("");
       setFormOpen(false);
     });
+    return connected;
+  };
 
   const signOut = () => {
     setConfirmSignOut(false);
@@ -179,6 +191,23 @@ export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
     </SettingsGroup>
   );
 
+  // Address, account and password only count together, so the form keeps
+  // its 连接 — and leaving settings with something typed into it asks first.
+  const formShown = Boolean(view && !view.signed_in && (!switchRow || formOpen));
+  const canSubmit = !busy && cleanText(username) !== "" && cleanText(password) !== ""
+    && (provider === "nutstore" || cleanText(serverUrl) !== "");
+  useUnsavedForm(formShown && (cleanText(serverUrl) || cleanText(username) || password) ? {
+    name: t(provider === "nutstore" ? "settings.cloudSync.providerNutstore" : "settings.cloudSync.providerWebdav"),
+    canSave: canSubmit,
+    saveLabel: t("settings.cloudSync.connect"),
+    save: signIn,
+    discard: () => {
+      setServerUrl("");
+      setUsername("");
+      setPassword("");
+    },
+  } : null);
+
   if (!view) {
     if (switchRow) return switchBlock;
     return (
@@ -191,8 +220,6 @@ export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
 
   if (!view.signed_in) {
     if (switchRow && !formOpen) return switchBlock;
-    const canSubmit =
-      !busy && username.trim() !== "" && password !== "" && (provider === "nutstore" || serverUrl.trim() !== "");
     return (
       <>
       {switchBlock}
@@ -262,7 +289,7 @@ export default function CloudDriveSyncSettings({ switchRow = false }: Props) {
           title={t("settings.cloudSync.connectTitle")}
           hint={t("settings.cloudSync.connectHint")}
           control={
-            <Button variant="primary" size="sm" disabled={!canSubmit} onClick={signIn}>
+            <Button variant="primary" size="sm" disabled={!canSubmit} onClick={() => void signIn()}>
               {busy ? t("settings.cloudSync.connecting") : t("settings.cloudSync.connect")}
             </Button>
           }

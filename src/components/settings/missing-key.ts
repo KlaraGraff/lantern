@@ -93,16 +93,19 @@ export function missingKeyState(input: MissingKeyInput): MissingKeyState {
 }
 
 /**
- * Whether a profile is in the state this pane is about at all: it wants a key
- * and this device has none. A model that authenticates with an account, or with
- * nothing, is never missing a key — it is unconfigured, which the card already
- * says in its own words.
+ * Whether a profile is in the state this pane is about at all: it has keys,
+ * and none of them is on this device — the service came from somewhere its
+ * keys did not (a restored library, another device's copy). A service that
+ * has no key anywhere yet is not missing one: the built-in service of a new
+ * install, or one just added, gets the ordinary key field on its card. A
+ * model that authenticates with an account, or with nothing, is never
+ * missing a key either.
  */
 export function wantsMissingKeyNotice(
   profile: { auth_mode: string; provider: string },
-  credentialCount: number,
+  credentials: { on_this_device?: boolean }[],
 ): boolean {
   if (profile.auth_mode !== "api_key") return false;
   if (isLocalModelServerProvider(profile.provider)) return false;
-  return credentialCount === 0;
+  return credentials.length > 0 && credentials.every((credential) => credential.on_this_device === false);
 }

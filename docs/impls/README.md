@@ -124,6 +124,7 @@ Not plans any more: each explains code that is live, so a change to that code up
 - [Colour-scheme scopes](color-scheme-scope.md) — CLAUDE.md's colour rule points here
 - [AI service and key sync across devices](credential-sync.md) — CLAUDE.md's credential rule points here
 - [Settings redesign (2026-12-03)](settings-redesign.md) — CLAUDE.md's settings rules S1–S5 point here
+- [Keys saved on paste, forms that ask before closing](key-autosave.md) — how a pasted key is cleaned and saved, the ask-before-leaving guard for settings forms, and who sees "no key on this device" (E3, 2026-12-06)
 - [Sync channel switches: iCloud and cloud drive on Apple devices](sync-channel-switches.md) — which channel syncs on which device
 - [全应用字号规划：实现交接（给 Opus 5.5 线程）](type-scale.md) — CLAUDE.md's font-size rule points here
 - [网盘同步的设置和登录（安卓包 2）](webdav-settings.md) — the cloud-drive settings and sign-in

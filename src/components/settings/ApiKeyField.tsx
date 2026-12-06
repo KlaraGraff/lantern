@@ -1,13 +1,22 @@
 import { forwardRef, useState } from "react";
 import { Eye, EyeOff } from "../icons.ts";
 import { useTranslation } from "react-i18next";
+import { useKeyCommit } from "../../hooks/useKeyCommit";
 
 interface ApiKeyFieldProps {
   value: string;
   onChange: (value: string) => void;
+  /**
+   * Save the key the moment it is in: when it is pasted into the field, when
+   * the field is left, on Enter. Gets the cleaned key, once per value; a
+   * rejected promise lets the same value be tried again. Without it the
+   * field only cleans what it holds when it is left.
+   */
+  onCommit?: (value: string) => unknown;
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  ariaLabel?: string;
 }
 
 /**
@@ -31,11 +40,18 @@ interface ApiKeyFieldProps {
  * in on focus and never zoom back out. `src/index.css` already floors every
  * field at 16px for that reason; this one says it locally too, because a field
  * that silently depends on a global rule is one refactor from breaking.
+ *
+ * **Saved when pasted.** A key is pasted, not typed, and a reader who pasted
+ * one has said what they wanted: with `onCommit` the paste is the save, and
+ * leaving the field or pressing Enter saves what was typed, after what came
+ * along with the key is dropped (`useKeyCommit`). The model page and
+ * onboarding use this same field.
  */
 const ApiKeyField = forwardRef<HTMLInputElement, ApiKeyFieldProps>(
-  ({ value, onChange, placeholder, disabled, className = "" }, ref) => {
+  ({ value, onChange, onCommit, placeholder, disabled, className = "", ariaLabel }, ref) => {
     const { t } = useTranslation();
     const [revealed, setRevealed] = useState(false);
+    const commitHandlers = useKeyCommit(onChange, onCommit);
 
     return (
       <div className={`relative ${className}`}>
@@ -44,7 +60,9 @@ const ApiKeyField = forwardRef<HTMLInputElement, ApiKeyFieldProps>(
           type={revealed ? "text" : "password"}
           value={value}
           disabled={disabled}
+          aria-label={ariaLabel}
           onChange={(event) => onChange(event.target.value)}
+          {...commitHandlers}
           placeholder={placeholder}
           autoComplete="new-password"
           spellCheck={false}
@@ -54,6 +72,10 @@ const ApiKeyField = forwardRef<HTMLInputElement, ApiKeyFieldProps>(
         />
         <button
           type="button"
+          // Showing what was typed is not leaving the field: focus stays in
+          // it, so a half-typed key is not saved on the way.
+          onPointerDown={(event) => event.preventDefault()}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => setRevealed((shown) => !shown)}
           aria-pressed={revealed}
           title={revealed ? t("settings.ai.hideKey") : t("settings.ai.showKey")}

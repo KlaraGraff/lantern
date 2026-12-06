@@ -40,6 +40,8 @@ export interface AiCredential {
   cooldown_until: number | null;
   last_error_kind: string | null;
   last_used_at: number | null;
+  /** The key itself is on this device. `false`: the row came without it (a restored library, a key not synced yet). */
+  on_this_device?: boolean;
 }
 
 export interface AiConnectionTestResult {

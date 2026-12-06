@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { Activity, AlertCircle, Check } from "../icons.ts";
@@ -11,6 +11,8 @@ import Row, { SettingsGroup } from "./SettingsRow";
 import { useSettings } from "../../hooks/useSettings";
 import { platform } from "../../services/platform";
 import { logIgnoredError } from "../../utils/logIgnoredError";
+import { useKeyCommit } from "../../hooks/useKeyCommit";
+import { cleanApiKey, cleanText } from "../../utils/cleanInput";
 import { useContextLineProgress, resumeContextLines } from "../../hooks/useContextLineProgress";
 import { CONTEXT_LINES_SETTING_KEY, contextLinesEnabled } from "./context-lines";
 import { visibleCounters, type IndexProgress, type SummaryCounters } from "../index-state";
@@ -69,6 +71,8 @@ export default function EmbeddingSettings() {
   const [endpoint, setEndpoint] = useState("");
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
+  // What a field held when it was focused: leaving it unchanged tests nothing.
+  const focusedValueRef = useRef("");
   const [testing, setTesting] = useState(false);
   const [probe, setProbe] = useState<EmbeddingProbeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -265,14 +269,22 @@ export default function EmbeddingSettings() {
     }
   };
 
-  const testEmbedding = async () => {
+  // The probe is also the save: a configuration that answers is kept. So it
+  // runs on its own once the fields are filled in — when a key is pasted,
+  // when the address or model is changed and left — and the button is only
+  // for trying again.
+  const testEmbedding = async (changed: { endpoint?: string; model?: string; key?: string } = {}) => {
+    const nextEndpoint = cleanText(changed.endpoint ?? endpoint);
+    const nextModel = cleanText(changed.model ?? model);
+    const nextKey = changed.key ?? cleanApiKey(apiKey);
+    if (!nextEndpoint || !nextModel) return;
     setTesting(true);
     setError(null);
     try {
       const result = await invoke<EmbeddingProbeResult>("ai_embedding_probe", {
-        endpoint,
-        model,
-        apiKey: apiKey || null,
+        endpoint: nextEndpoint,
+        model: nextModel,
+        apiKey: nextKey || null,
       });
       setProbe(result);
       if (result.ok) {
@@ -287,6 +299,8 @@ export default function EmbeddingSettings() {
       setTesting(false);
     }
   };
+
+  const keyCommit = useKeyCommit(setApiKey, (key) => testEmbedding({ key }));
 
   const row = deriveLibraryIndexRow({ available: availability.available, needs, batch });
   const innerCounters =
@@ -362,6 +376,12 @@ export default function EmbeddingSettings() {
             <Input
               value={endpoint}
               onChange={(event) => setEndpoint(event.target.value)}
+              onFocus={(event) => { focusedValueRef.current = event.currentTarget.value; }}
+              onBlur={(event) => {
+                const next = cleanText(event.currentTarget.value);
+                setEndpoint(next);
+                if (next !== cleanText(focusedValueRef.current)) void testEmbedding({ endpoint: next });
+              }}
               placeholder="http://localhost:11434/v1/embeddings"
             />
           )}
@@ -373,6 +393,12 @@ export default function EmbeddingSettings() {
             <Input
               value={model}
               onChange={(event) => setModel(event.target.value)}
+              onFocus={(event) => { focusedValueRef.current = event.currentTarget.value; }}
+              onBlur={(event) => {
+                const next = cleanText(event.currentTarget.value);
+                setModel(next);
+                if (next !== cleanText(focusedValueRef.current)) void testEmbedding({ model: next });
+              }}
               placeholder="text-embedding-3-small"
             />
           )}
@@ -387,13 +413,14 @@ export default function EmbeddingSettings() {
                 type="password"
                 value={apiKey}
                 onChange={(event) => setApiKey(event.target.value)}
+                {...keyCommit}
                 placeholder={t("settings.ai.embeddingKeyPlaceholder")}
               />
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={() => void testEmbedding()}
-                disabled={testing || !endpoint.trim() || !model.trim()}
+                disabled={testing || !cleanText(endpoint) || !cleanText(model)}
               >
                 {testing ? <Spinner size="md" fallback={<Activity size={14} />} /> : <Activity size={14} />}
                 {t("settings.ai.embeddingTest")}
