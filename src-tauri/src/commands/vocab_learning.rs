@@ -13,7 +13,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::Datelike;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -131,17 +130,13 @@ fn validate_query(query: &VocabLearningQuery) -> AppResult<()> {
 }
 
 fn bucket_key(local_date_str: &str, granularity: VocabTrendGranularity) -> String {
-    let Ok(date) = chrono::NaiveDate::parse_from_str(local_date_str, "%Y-%m-%d") else {
+    let Some(date) = crate::time::parse_ymd(local_date_str) else {
         return local_date_str.to_string();
     };
     match granularity {
         VocabTrendGranularity::Day => local_date_str.to_string(),
         VocabTrendGranularity::Week => {
-            let iso = date.iso_week();
-            chrono::NaiveDate::from_isoywd_opt(iso.year(), iso.week(), chrono::Weekday::Mon)
-                .unwrap_or(date)
-                .format("%Y-%m-%d")
-                .to_string()
+            crate::time::ymd(crate::time::monday_of_week(date).unwrap_or(date))
         }
         VocabTrendGranularity::Month => format!("{}-01", &local_date_str[0..7]),
     }
@@ -335,6 +330,26 @@ pub fn get_vocab_learning_dashboard(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Weekly buckets against the chrono code they came from (J5c): every
+    /// day 1990–2040 (year ends, leap days, ISO weeks that straddle a year),
+    /// and strings that are not dates. Daily and monthly buckets never
+    /// touched chrono's output.
+    #[test]
+    fn week_buckets_match_the_chrono_code_they_replaced() {
+        use crate::time::tests::{chrono_reference, days};
+        for day in days(jiff::civil::date(1990, 1, 1), jiff::civil::date(2040, 12, 31)) {
+            let text = crate::time::ymd(day);
+            assert_eq!(
+                bucket_key(&text, VocabTrendGranularity::Week),
+                chrono_reference::week_bucket(&text),
+                "{text}"
+            );
+        }
+        for text in ["2024-1-5", " 2024-01-05", "2024-13-01", "garbage", "", "0000-01-03", "-0001-12-31"] {
+            assert_eq!(bucket_key(text, VocabTrendGranularity::Week), chrono_reference::week_bucket(text), "{text:?}");
+        }
+    }
 
     fn test_db() -> (tempfile::TempDir, Db) {
         let dir = tempfile::tempdir().unwrap();

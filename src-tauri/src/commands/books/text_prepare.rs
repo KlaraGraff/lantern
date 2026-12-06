@@ -657,9 +657,16 @@ pub fn retry_text_book_preparation(
     app: AppHandle,
 ) -> AppResult<()> {
     crate::sync::validation::validate_entity_id(&book_id)?;
-    if transition_text_preparation_state(&db, &book_id, "failed", "pending", None)? {
-        emit_text_preparation_changed(&app, &book_id, "pending");
-        schedule_text_book_preparation(app, book_id);
-    }
+    prepare_again(&db, &app, &book_id)?;
     Ok(())
+}
+
+/// Queues a failed text preparation again. Returns whether it was failed.
+pub(super) fn prepare_again(db: &Db, app: &AppHandle, book_id: &str) -> AppResult<bool> {
+    let again = transition_text_preparation_state(db, book_id, "failed", "pending", None)?;
+    if again {
+        emit_text_preparation_changed(app, book_id, "pending");
+        schedule_text_book_preparation(app.clone(), book_id.to_string());
+    }
+    Ok(again)
 }

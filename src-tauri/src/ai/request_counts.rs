@@ -13,20 +13,20 @@
 //! fallible path here swallows its own error and logs at debug level
 //! instead of propagating.
 
-use chrono::{DateTime, Datelike, Local};
 use rusqlite::params;
 
 use crate::db::Db;
 use crate::error::AppResult;
+use crate::time::{self, Date};
 
-/// `'%Y-%m'` in the *local* timezone — the reader cares about their own
+/// `'%Y-%m'` of a *local* date — the reader cares about their own
 /// "this month", not UTC's.
-fn month_key(now: DateTime<Local>) -> String {
-    now.format("%Y-%m").to_string()
+fn month_key(today: Date) -> String {
+    time::year_month(today)
 }
 
-fn previous_month_key(now: DateTime<Local>) -> String {
-    let (year, month) = (now.year(), now.month());
+fn previous_month_key(today: Date) -> String {
+    let (year, month) = (today.year(), today.month());
     let (prev_year, prev_month) = if month == 1 {
         (year - 1, 12)
     } else {
@@ -71,7 +71,7 @@ pub(crate) fn counted_feature(origin: &str, feature: &str) -> Option<&'static st
 
 /// Increment this month's counter for `feature` by one.
 fn increment(db: &Db, feature: &str) {
-    let month = month_key(Local::now());
+    let month = month_key(time::today());
     let conn = match db.conn.lock() {
         Ok(conn) => conn,
         Err(error) => {
@@ -148,9 +148,9 @@ pub struct AiRequestCountsSummary {
 }
 
 pub fn summary(db: &Db) -> AppResult<AiRequestCountsSummary> {
-    let now = Local::now();
-    let current = month_counts(db, &month_key(now))?;
-    let previous_total = month_counts(db, &previous_month_key(now))?.total;
+    let today = time::today();
+    let current = month_counts(db, &month_key(today))?;
+    let previous_total = month_counts(db, &previous_month_key(today))?.total;
     Ok(AiRequestCountsSummary {
         current,
         previous_total,
@@ -160,7 +160,6 @@ pub fn summary(db: &Db) -> AppResult<AiRequestCountsSummary> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
     use tempfile::TempDir;
 
     fn test_db() -> (TempDir, Db) {
@@ -219,7 +218,7 @@ mod tests {
         // Long-tail feature: counts under "other", never under its raw slug.
         record(&db, "user", "word_forms");
 
-        let month = month_key(Local::now());
+        let month = month_key(time::today());
         let counts = month_counts(&db, &month).unwrap();
         assert_eq!(counts.total, 4);
         let explain = counts
@@ -255,7 +254,7 @@ mod tests {
         let (_dir, db) = test_db();
         record(&db, "user", "chat"); // one logical request, after failover succeeded
 
-        let month = month_key(Local::now());
+        let month = month_key(time::today());
         let counts = month_counts(&db, &month).unwrap();
         assert_eq!(counts.total, 1);
         assert_eq!(counts.by_feature[0].count, 1);
@@ -276,23 +275,23 @@ mod tests {
 
         let july = month_counts(&db, "2026-07").unwrap();
         assert_eq!(july.total, 5);
-        let current = month_counts(&db, &month_key(Local::now())).unwrap();
+        let current = month_counts(&db, &month_key(time::today())).unwrap();
         assert_eq!(current.total, 1);
     }
 
     #[test]
     fn previous_month_key_wraps_across_a_year_boundary() {
-        let january = Local.with_ymd_and_hms(2026, 1, 15, 0, 0, 0).unwrap();
+        let january = jiff::civil::date(2026, 1, 15);
         assert_eq!(previous_month_key(january), "2025-12");
-        let august = Local.with_ymd_and_hms(2026, 8, 7, 0, 0, 0).unwrap();
+        let august = jiff::civil::date(2026, 8, 7);
         assert_eq!(previous_month_key(august), "2026-07");
     }
 
     #[test]
     fn summary_reports_current_breakdown_and_previous_total() {
         let (_dir, db) = test_db();
-        let now = Local::now();
-        let previous = previous_month_key(now);
+        let today = time::today();
+        let previous = previous_month_key(today);
         {
             let conn = db.conn.lock().unwrap();
             conn.execute(
@@ -307,6 +306,6 @@ mod tests {
         let result = summary(&db).unwrap();
         assert_eq!(result.previous_total, 9);
         assert_eq!(result.current.total, 2);
-        assert_eq!(result.current.month, month_key(now));
+        assert_eq!(result.current.month, month_key(today));
     }
 }

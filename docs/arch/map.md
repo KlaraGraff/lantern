@@ -147,6 +147,7 @@ The router's pages, generated from `src/App.tsx`:
 | `mcp/` | The MCP server (`lantern mcp`) and its tools |
 | `platform/` | Everything that differs by OS, behind ordinary functions (the only place a platform `cfg` may go) |
 | `sync/` | The event-log sync engine |
+| `time/` | Tests for `time.rs`, checked against chrono's own output while chrono is in the tree |
 | `word_frequency/` | The English word-frequency bands |
 | `background_jobs.rs` | One queue for heavy per-book work behind the reader |
 | `backup.rs` | Keeping regenerable files out of the phone's backup |
@@ -163,6 +164,7 @@ The router's pages, generated from `src/App.tsx`:
 | `restore.rs` | 从备份恢复 |
 | `secrets.rs` | `secrets.db`: API keys and OAuth tokens, never synced as plain data |
 | `startup_failure.rs` | What launch does when the database or key store will not open |
+| `time.rs` | The clock and the calendar: now in milliseconds, dates as text, the device's time zone |
 | `tls.rs` | The process-wide TLS backend |
 <!-- /map -->
 
@@ -216,6 +218,7 @@ The router's pages, generated from `src/App.tsx`:
 | `network.rs` | Metered-connection detection |
 | `open_files.rs` | Books opened from the file manager on Windows and Linux: launch arguments, and a second launch handing them to the running app |
 | `paths.rs` | Where this build keeps its files on each OS |
+| `timezone.rs` | The device's time zone (CoreFoundation on Apple, the APEX copy of the zone rules on Android) |
 | `traffic_lights.rs` | Placing the macOS window buttons |
 <!-- /map -->
 

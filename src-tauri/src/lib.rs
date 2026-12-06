@@ -21,6 +21,7 @@ mod restore;
 mod secrets;
 mod startup_failure;
 mod sync;
+mod time;
 mod tls;
 mod word_frequency;
 
@@ -652,6 +653,9 @@ pub fn run() {
                 data_dir = data_dir.display(),
                 schema = db.schema_version(),
             );
+            // Every per-day count follows this zone; the iOS and Android smoke
+            // runs check this line (src/time.rs).
+            log::info!("time zone: {}", time::local_zone_report());
 
             // Before any background worker exists, so none of them can be
             // mid-write the first time the user swipes the app away.
@@ -961,7 +965,10 @@ pub fn run() {
             commands::settings::ai_active_profile,
             commands::settings::ai_list_profiles,
             commands::settings::ai_create_profile,
-            commands::settings::ai_duplicate_profile,
+            commands::settings::ai_add_service_models,
+            commands::settings::ai_set_service_key,
+            commands::settings::ai_rename_service,
+            commands::settings::ai_delete_service,
             commands::settings::ai_save_profile,
             commands::settings::ai_update_profile,
             commands::settings::ai_set_profile_enabled,

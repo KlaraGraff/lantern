@@ -472,13 +472,12 @@ pub(crate) fn is_connection_failure(error: &AppError) -> bool {
 }
 
 /// The service the next request for `purpose` goes to when the reader asks
-/// again (cooldowns set aside): the model pinned to that purpose, or the head
-/// of the reader's route. Named as a failure would name it, with kind
+/// again (cooldowns set aside): the head of the route that purpose gets from
+/// the reader's choices (`role_route`). Named as a failure would name it, with kind
 /// `network`: a discussion answer waiting for it probes its `site` and tells
 /// the reader whom it is waiting for.
 pub(crate) fn next_service(db: &Db, purpose: AiRequestPurpose) -> Option<ServiceFailure> {
-    let pinned = role_profile_id(db, purpose).ok()?;
-    let enabled = pin_profile(profiles(db, true).ok()?, pinned.as_deref()).ok()?;
+    let enabled = request_profiles(db, purpose, None).ok()?;
     let (route, _) = route_for_request(db, &enabled, AiRetryMode::Manual).ok()?;
     let profile = route.into_iter().next()?;
     Some(ServiceFailure {
@@ -986,9 +985,10 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<AiProfile> {
     })
 }
 
-/// What the routed request is for. The background variants select the
-/// separately configured background model; the other variants select the
-/// reading model. Each role keeps its own reasoning behavior.
+/// What the routed request is for, which decides the models it may go to (see
+/// `role_route`): `Chat` and `Analysis` the discussion model first, `Utility`
+/// the lookup model first, the background variants the background model only.
+/// Each keeps its own reasoning behavior.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AiRequestPurpose {
     /// Words the reader wrote themselves — the chat sidebar, a custom action
@@ -1073,16 +1073,55 @@ fn effort_for(profile: &AiProfileView, purpose: AiRequestPurpose) -> Option<&str
     }
 }
 
-fn role_profile_id(db: &Db, purpose: AiRequestPurpose) -> AppResult<Option<String>> {
-    let key = if matches!(
-        purpose,
-        AiRequestPurpose::BackgroundUtility | AiRequestPurpose::BackgroundAnalysis
-    ) {
-        "ai_background_profile_id"
-    } else {
-        "ai_reading_profile_id"
-    };
-    let selected = db
+/// The model the reader chose for discussions: their own words, and the
+/// whole-book prompts that run at their level. Empty means the list's order.
+pub(crate) const DISCUSSION_PROFILE_KEY: &str = "ai_reading_profile_id";
+/// The model for the small jobs Lantern writes while someone waits on them: a
+/// lookup card, an explanation, a translation, a title. Empty means the
+/// discussion model.
+pub(crate) const LOOKUP_PROFILE_KEY: &str = "ai_lookup_profile_id";
+/// The model for the work nobody waits on: reading aids prepared ahead, book
+/// summaries, the alias table, the reading review. Empty means none runs.
+pub(crate) const BACKGROUND_PROFILE_KEY: &str = "ai_background_profile_id";
+/// The book-summary model of earlier versions. It only still counts while no
+/// background model is chosen (see `grounding::summarize`); choosing one
+/// removes it.
+pub(crate) const LEGACY_SUMMARY_PROFILE_KEY: &str = "ai_summary_profile_id";
+/// Every setting that names one model for one job. Deleting a model clears
+/// the ones that named it.
+pub(crate) const ROLE_PROFILE_KEYS: &[&str] = &[
+    DISCUSSION_PROFILE_KEY,
+    LOOKUP_PROFILE_KEY,
+    BACKGROUND_PROFILE_KEY,
+    LEGACY_SUMMARY_PROFILE_KEY,
+];
+
+/// Which models one request may use, in the order it tries them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RoleRoute {
+    /// Work nobody is waiting on stays on the one model chosen for it. Moving
+    /// to another would spend where the reader never chose to spend, so a
+    /// failure stops the work and says why instead. `grounding::paid` caches
+    /// by that model for the same reason.
+    Only(String),
+    /// Someone is waiting: these models first, in this order, then the rest of
+    /// the list in the reader's order. The order they put the list in is the
+    /// order a failure moves on in.
+    Prefer(Vec<String>),
+}
+
+impl RoleRoute {
+    /// The enabled models this request may use, in the order it tries them.
+    fn apply(&self, enabled: Vec<AiProfile>) -> AppResult<Vec<AiProfile>> {
+        match self {
+            RoleRoute::Only(id) => pin_profile(enabled, Some(id)),
+            RoleRoute::Prefer(ids) => Ok(prefer_profiles(enabled, ids)),
+        }
+    }
+}
+
+pub(crate) fn chosen_profile_id(db: &Db, key: &str) -> AppResult<Option<String>> {
+    Ok(db
         .reader()
         .query_row(
             "SELECT value FROM settings WHERE key = ?1",
@@ -1090,16 +1129,73 @@ fn role_profile_id(db: &Db, purpose: AiRequestPurpose) -> AppResult<Option<Strin
             |row| row.get::<_, String>(0),
         )
         .optional()?
-        .filter(|value| !value.trim().is_empty());
-    if key == "ai_background_profile_id" && selected.is_none() {
-        return Err(AppError::Other("AI_BACKGROUND_NOT_CONFIGURED".to_string()));
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty()))
+}
+
+/// The reader's three choices, turned into one request's route. A lookup that
+/// cannot use its own model borrows the discussion model before anything else:
+/// someone is waiting on it, and the discussion model is the one they already
+/// trust with a question. Background work never borrows: with no model of its
+/// own it does not run (`AI_BACKGROUND_NOT_CONFIGURED`).
+fn role_route(db: &Db, purpose: AiRequestPurpose) -> AppResult<RoleRoute> {
+    match purpose {
+        AiRequestPurpose::Chat | AiRequestPurpose::Analysis => Ok(RoleRoute::Prefer(
+            chosen_profile_id(db, DISCUSSION_PROFILE_KEY)?
+                .into_iter()
+                .collect(),
+        )),
+        AiRequestPurpose::Utility => {
+            let mut preferred: Vec<String> = chosen_profile_id(db, LOOKUP_PROFILE_KEY)?
+                .into_iter()
+                .collect();
+            if let Some(discussion) = chosen_profile_id(db, DISCUSSION_PROFILE_KEY)? {
+                if !preferred.contains(&discussion) {
+                    preferred.push(discussion);
+                }
+            }
+            Ok(RoleRoute::Prefer(preferred))
+        }
+        AiRequestPurpose::BackgroundUtility | AiRequestPurpose::BackgroundAnalysis => {
+            chosen_profile_id(db, BACKGROUND_PROFILE_KEY)?
+                .map(RoleRoute::Only)
+                .ok_or_else(|| AppError::Other("AI_BACKGROUND_NOT_CONFIGURED".to_string()))
+        }
     }
-    Ok(selected)
+}
+
+/// Moves the chosen models to the head of the list, in the order given, and
+/// leaves the rest where the reader put them. A chosen model missing from
+/// `enabled` (switched off, deleted, or not finished being set up) is not
+/// there to try, and the request goes on to the next one rather than failing
+/// while someone waits.
+fn prefer_profiles(mut enabled: Vec<AiProfile>, preferred: &[String]) -> Vec<AiProfile> {
+    let mut route = Vec::with_capacity(enabled.len());
+    for id in preferred {
+        if let Some(index) = enabled.iter().position(|profile| &profile.view.id == id) {
+            route.push(enabled.remove(index));
+        }
+    }
+    route.extend(enabled);
+    route
+}
+
+/// The models one request may try, in order: the one it pinned itself to, or
+/// else the route its purpose gets from the reader's three choices.
+fn request_profiles(
+    db: &Db,
+    purpose: AiRequestPurpose,
+    pinned_profile_id: Option<&str>,
+) -> AppResult<Vec<AiProfile>> {
+    let enabled = profiles(db, true)?;
+    match pinned_profile_id {
+        Some(id) => pin_profile(enabled, Some(id)),
+        None => role_route(db, purpose)?.apply(enabled),
+    }
 }
 
 pub(crate) fn ensure_background_profile_configured(db: &Db) -> AppResult<()> {
-    let selected = role_profile_id(db, AiRequestPurpose::BackgroundUtility)?;
-    pin_profile(profiles(db, true)?, selected.as_deref()).map(|_| ())
+    request_profiles(db, AiRequestPurpose::BackgroundUtility, None).map(|_| ())
 }
 
 /// Whether an effort is the reader's own setting rather than Lantern's `none`.
@@ -2654,7 +2750,6 @@ pub async fn stream_with_failover_cached<R: Runtime>(
     feature: &str,
     cache_last_message: bool,
 ) -> AppResult<()> {
-    let selected_profile_id = role_profile_id(db, purpose)?;
     let mut cancel = request_id
         .map(subscribe_request)
         .unwrap_or_else(|| watch::channel(false).1);
@@ -2672,7 +2767,7 @@ pub async fn stream_with_failover_cached<R: Runtime>(
             origin,
             feature,
             cache_last_message,
-            selected_profile_id.as_deref(),
+            None,
             &mut cancel,
         ),
     )
@@ -2751,12 +2846,6 @@ pub async fn complete_with_failover_cached<R: Runtime>(
     // routing every caller had before this parameter existed.
     pinned_profile_id: Option<&str>,
 ) -> AppResult<AiCompletion> {
-    let role_profile_id = if pinned_profile_id.is_some() {
-        None
-    } else {
-        role_profile_id(db, purpose)?
-    };
-    let pinned_profile_id = pinned_profile_id.or(role_profile_id.as_deref());
     let event_name = format!("ai-internal-completion-{}", uuid::Uuid::new_v4());
     let output = Arc::new(Mutex::new(String::new()));
     let first_token_ms = Arc::new(Mutex::new(None));
@@ -3163,11 +3252,11 @@ async fn stream_with_failover_inner<R: Runtime>(
     // Some(id) restricts this whole call to one `ai_profiles` row — no
     // failover to any other profile, though that one profile's own
     // cooldown/credential retries below still run. See `pin_profile`.
+    // `None` routes by purpose: see `role_route`.
     pinned_profile_id: Option<&str>,
     cancel: &mut watch::Receiver<bool>,
 ) -> AppResult<AiProfileView> {
-    let enabled_profiles = profiles(db, true)?;
-    let enabled_profiles = pin_profile(enabled_profiles, pinned_profile_id)?;
+    let enabled_profiles = request_profiles(db, purpose, pinned_profile_id)?;
     if enabled_profiles.is_empty() {
         return Err(AppError::Other("AI_NOT_CONFIGURED".to_string()));
     }
@@ -3611,24 +3700,6 @@ pub fn create_profile(
     )
 }
 
-pub fn duplicate_profile(db: &Db, id: &str, label: Option<String>) -> AppResult<AiProfileView> {
-    let source = profile_by_id(db, id)?.view;
-    create_profile_with_api_mode(
-        db,
-        label.unwrap_or_else(|| format!("{} copy", source.label)),
-        source.provider,
-        source.auth_mode,
-        source.base_url,
-        source.api_mode,
-        source.model,
-        source.temperature,
-        source.reasoning_effort,
-        source.reasoning_effort_all_features,
-        source.keep_alive,
-        false,
-    )
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn save_profile_with_api_mode(
     db: &Db,
@@ -3781,6 +3852,7 @@ pub fn delete_profile(db: &Db, secrets: &Secrets, id: &str) -> AppResult<()> {
         if changed != 1 {
             return Err(AppError::Other("AI_PROFILE_NOT_FOUND".to_string()));
         }
+        clear_role_choices(&tx, id)?;
         tx.commit()?;
         Ok(())
     })();
@@ -3802,6 +3874,330 @@ pub fn delete_profile(db: &Db, secrets: &Secrets, id: &str) -> AppResult<()> {
             ));
         }
         return Err(error);
+    }
+    Ok(())
+}
+
+/// Empties every one-model-for-one-job setting that named `profile_id`, so
+/// none is left pointing at a model that is gone. Written as an empty choice,
+/// not removed: an empty choice is a choice (list order, follow discussion,
+/// no background work) and travels to the other devices as one.
+fn clear_role_choices(tx: &rusqlite::Transaction<'_>, profile_id: &str) -> AppResult<()> {
+    for key in ROLE_PROFILE_KEYS {
+        tx.execute(
+            "UPDATE settings SET value = '' WHERE key = ?1 AND trim(value) = ?2",
+            params![key, profile_id],
+        )?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Services: the models one account at one provider offers.
+//
+// A service is not a table. It is the models that share a provider, an
+// address and a key; each stays its own `ai_profiles` row with its own copy of
+// the key, which is what credential sync already carries. The settings page
+// groups the rows, and these commands change a whole group at once.
+
+/// The address two models must share to be one service: written the same,
+/// give or take a trailing slash. No address means the provider's own.
+fn service_address(profile: &AiProfileView) -> Option<String> {
+    profile
+        .base_url
+        .as_deref()
+        .map(|url| url.trim().trim_end_matches('/').to_string())
+        .filter(|url| !url.is_empty())
+}
+
+/// The key a model's service is told apart by: its first key, the one the
+/// settings page shows. Models with no key (a local server, OAuth) compare
+/// equal on this.
+fn service_key(db: &Db, secrets: &Secrets, profile_id: &str) -> AppResult<Option<String>> {
+    match all_credentials_for(db, profile_id)?.first() {
+        Some(credential) => secrets.get(&credential.secret_ref),
+        None => Ok(None),
+    }
+}
+
+/// The models of the service `source` belongs to, in list order.
+fn service_members(db: &Db, secrets: &Secrets, source: &AiProfileView) -> AppResult<Vec<String>> {
+    let key = service_key(db, secrets, &source.id)?;
+    let mut members = Vec::new();
+    for profile in list_profiles(db)? {
+        if profile.provider == source.provider
+            && profile.auth_mode == source.auth_mode
+            && service_address(&profile) == service_address(source)
+            && service_key(db, secrets, &profile.id)? == key
+        {
+            members.push(profile.id);
+        }
+    }
+    Ok(members)
+}
+
+fn distinct_ids(ids: &[String]) -> AppResult<Vec<String>> {
+    let mut seen = HashSet::new();
+    let ids: Vec<String> = ids
+        .iter()
+        .map(|id| id.trim().to_string())
+        .filter(|id| !id.is_empty() && seen.insert(id.clone()))
+        .collect();
+    if ids.is_empty() {
+        return Err(AppError::Other("AI_PROFILE_NOT_FOUND".to_string()));
+    }
+    Ok(ids)
+}
+
+/// Adds `models` to the service `source_id` belongs to: same provider,
+/// address, name and keys, each new model right after the service's last one
+/// in the list, in the order given. The keys are copied from the source, so
+/// the reader types a key once per service, not once per model.
+pub fn add_service_models(
+    db: &Db,
+    secrets: &Secrets,
+    source_id: &str,
+    models: &[String],
+) -> AppResult<Vec<AiProfileView>> {
+    let source = profile_by_id(db, source_id)?.view;
+    let mut wanted = Vec::new();
+    for model in models {
+        let model = model.trim();
+        if !model.is_empty() && !wanted.contains(&model) {
+            wanted.push(model);
+        }
+    }
+    if wanted.is_empty() {
+        return Ok(Vec::new());
+    }
+    let members = service_members(db, secrets, &source)?;
+    let credentials = all_credentials_for(db, source_id)?
+        .into_iter()
+        .map(|credential| {
+            Ok((
+                credential.view.label.clone(),
+                secrets.get(&credential.secret_ref)?,
+                credential.view.enabled,
+            ))
+        })
+        .collect::<AppResult<Vec<_>>>()?;
+
+    let mut created: Vec<AiProfileView> = Vec::new();
+    let result = (|| -> AppResult<()> {
+        for model in &wanted {
+            let profile = create_profile_with_api_mode(
+                db,
+                source.label.clone(),
+                source.provider.clone(),
+                source.auth_mode.clone(),
+                source.base_url.clone(),
+                source.api_mode.clone(),
+                model.to_string(),
+                source.temperature,
+                None,
+                false,
+                source.keep_alive.clone(),
+                true,
+            )?;
+            created.push(profile.clone());
+            // In the source's order, each switched on or off as it is there:
+            // a spare key the reader switched off stays off.
+            for (label, value, enabled) in &credentials {
+                if let Some(value) = value {
+                    let added = add_credential(
+                        db,
+                        secrets,
+                        profile.id.clone(),
+                        label.clone(),
+                        value.clone(),
+                    )?;
+                    if !enabled {
+                        set_credential_enabled(db, &added.id, false)?;
+                    }
+                }
+            }
+        }
+        // Right after the service's last model, the rest of the list as it was.
+        let new_ids: HashSet<&str> = created.iter().map(|profile| profile.id.as_str()).collect();
+        let existing: Vec<String> = list_profiles(db)?
+            .into_iter()
+            .map(|profile| profile.id)
+            .filter(|id| !new_ids.contains(id.as_str()))
+            .collect();
+        let insert_at = existing
+            .iter()
+            .rposition(|id| members.contains(id))
+            .map_or(existing.len(), |index| index + 1);
+        let mut order = existing;
+        let tail = order.split_off(insert_at);
+        order.extend(created.iter().map(|profile| profile.id.clone()));
+        order.extend(tail);
+        reorder_profiles(db, &order)
+    })();
+    if let Err(error) = result {
+        for profile in &created {
+            if let Err(cleanup) = delete_profile(db, secrets, &profile.id) {
+                log::error!("ai router: could not remove a half-added model: {cleanup}");
+            }
+        }
+        return Err(error);
+    }
+    created
+        .iter()
+        .map(|profile| Ok(profile_by_id(db, &profile.id)?.view))
+        .collect()
+}
+
+/// Gives every model of a service the one key `value`: each keeps a single
+/// key, the first it had (or a new one), and loses the rest. The key store is
+/// written first and put back if the table change fails, so no model is left
+/// half switched.
+pub fn set_service_key(
+    db: &Db,
+    secrets: &Secrets,
+    profile_ids: &[String],
+    value: &str,
+) -> AppResult<()> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(AppError::Other("AI_API_KEY_EMPTY".to_string()));
+    }
+    let profile_ids = distinct_ids(profile_ids)?;
+    struct Plan {
+        profile_id: String,
+        /// `(credential id, secret ref, is new)`
+        keep: (String, String, bool),
+        drop: Vec<(String, String)>,
+    }
+    let mut plans = Vec::new();
+    for profile_id in &profile_ids {
+        profile_by_id(db, profile_id)?;
+        let mut credentials = all_credentials_for(db, profile_id)?.into_iter();
+        let keep = match credentials.next() {
+            Some(credential) => (credential.view.id, credential.secret_ref, false),
+            None => {
+                let id = uuid::Uuid::new_v4().to_string();
+                let secret_ref = format!("ai_api_key/{id}");
+                (id, secret_ref, true)
+            }
+        };
+        let drop = credentials
+            .map(|credential| (credential.view.id, credential.secret_ref))
+            .collect();
+        plans.push(Plan {
+            profile_id: profile_id.clone(),
+            keep,
+            drop,
+        });
+    }
+
+    let touched: Vec<&str> = plans
+        .iter()
+        .flat_map(|plan| {
+            std::iter::once(plan.keep.1.as_str())
+                .chain(plan.drop.iter().map(|(_, secret_ref)| secret_ref.as_str()))
+        })
+        .collect();
+    let snapshots = touched
+        .iter()
+        .map(|secret_ref| secrets.snapshot_state(secret_ref))
+        .collect::<AppResult<Vec<_>>>()?;
+    let writes: Vec<(&str, Option<&str>)> = plans
+        .iter()
+        .flat_map(|plan| {
+            std::iter::once((plan.keep.1.as_str(), Some(value))).chain(
+                plan.drop
+                    .iter()
+                    .map(|(_, secret_ref)| (secret_ref.as_str(), None)),
+            )
+        })
+        .collect();
+    let restore = |error: AppError| -> AppError {
+        let failures: Vec<String> = snapshots
+            .iter()
+            .filter_map(|snapshot| secrets.restore_state(snapshot).err())
+            .map(|error| error.to_string())
+            .collect();
+        if failures.is_empty() {
+            error
+        } else {
+            compensation_failure(
+                "AI_SERVICE_KEY_ROLLBACK_FAILED",
+                &error,
+                &failures.join(" | "),
+            )
+        }
+    };
+    if let Err(error) = secrets.set_many(&writes) {
+        return Err(restore(error));
+    }
+    let written = (|| -> AppResult<()> {
+        let timestamp = now();
+        let mut conn = db
+            .conn
+            .lock()
+            .map_err(|error| AppError::Other(error.to_string()))?;
+        let tx = conn.transaction()?;
+        for plan in &plans {
+            let (id, secret_ref, is_new) = &plan.keep;
+            if *is_new {
+                tx.execute(
+                    "INSERT INTO ai_credentials (id, profile_id, label, secret_ref, masked_suffix, enabled, priority, state, created_at, updated_at) VALUES (?1, ?2, 'API key', ?3, ?4, 1, 0, 'active', ?5, ?5)",
+                    params![id, plan.profile_id, secret_ref, suffix(value), timestamp],
+                )?;
+            } else {
+                tx.execute(
+                    "UPDATE ai_credentials SET masked_suffix = ?1, enabled = 1, priority = 0, state = 'active', cooldown_until = NULL, last_error_kind = NULL, updated_at = ?2 WHERE id = ?3",
+                    params![suffix(value), timestamp, id],
+                )?;
+            }
+            for (id, _) in &plan.drop {
+                tx.execute("DELETE FROM ai_credentials WHERE id = ?1", params![id])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    })();
+    written.map_err(restore)
+}
+
+/// Names every model of a service `label` — the one name the settings page
+/// shows for the service.
+pub fn rename_service(db: &Db, profile_ids: &[String], label: &str) -> AppResult<()> {
+    let label = label.trim();
+    if label.is_empty() || label.chars().count() > 100 {
+        return Err(AppError::Other("AI_PROFILE_LABEL_INVALID".to_string()));
+    }
+    let profile_ids = distinct_ids(profile_ids)?;
+    let timestamp = now();
+    let mut conn = db
+        .conn
+        .lock()
+        .map_err(|error| AppError::Other(error.to_string()))?;
+    let tx = conn.transaction()?;
+    for id in &profile_ids {
+        let changed = tx.execute(
+            "UPDATE ai_profiles SET label = ?1, updated_at = ?2 WHERE id = ?3",
+            params![label, timestamp, id],
+        )?;
+        if changed != 1 {
+            return Err(AppError::Other("AI_PROFILE_NOT_FOUND".to_string()));
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Deletes every model of a service, keys included, and empties each choice
+/// that named one of them. Stops at the first model it cannot delete; the ones
+/// before it stay deleted.
+pub fn delete_service(db: &Db, secrets: &Secrets, profile_ids: &[String]) -> AppResult<()> {
+    let profile_ids = distinct_ids(profile_ids)?;
+    for id in &profile_ids {
+        profile_by_id(db, id)?;
+    }
+    for id in &profile_ids {
+        delete_profile(db, secrets, id)?;
     }
     Ok(())
 }
@@ -5840,36 +6236,337 @@ mod tests {
         AiProfile { view }
     }
 
+    fn set_choice(db: &Db, key: &str, value: &str) {
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, value],
+            )
+            .unwrap();
+    }
+
+    /// Three usable models named a, b, c in that list order.
+    fn three_models(db: &Db) -> Vec<String> {
+        ["a", "b", "c"]
+            .into_iter()
+            .map(|name| {
+                create_profile(
+                    db,
+                    name.to_string(),
+                    "ollama".to_string(),
+                    "api_key".to_string(),
+                    Some("http://127.0.0.1:9".to_string()),
+                    name.to_string(),
+                    0.2,
+                    None,
+                    false,
+                    None,
+                    true,
+                )
+                .unwrap()
+                .id
+            })
+            .collect()
+    }
+
+    fn route_ids(
+        db: &Db,
+        purpose: AiRequestPurpose,
+        pinned: Option<&str>,
+    ) -> AppResult<Vec<String>> {
+        Ok(request_profiles(db, purpose, pinned)?
+            .into_iter()
+            .map(|profile| profile.view.id)
+            .collect())
+    }
+
     #[test]
-    fn model_roles_are_explicit_and_background_never_falls_back_to_reading() {
+    fn discussion_lookup_and_background_each_take_their_own_route() {
         let directory = tempfile::TempDir::new().unwrap();
         let db = Db::init(directory.path()).unwrap();
-        assert_eq!(role_profile_id(&db, AiRequestPurpose::Chat).unwrap(), None);
-        assert!(role_profile_id(&db, AiRequestPurpose::BackgroundUtility)
+        let ids = three_models(&db);
+        let [a, b, c] = [ids[0].clone(), ids[1].clone(), ids[2].clone()];
+
+        // Nothing chosen: discussion and lookup go down the list; background
+        // does not run at all.
+        assert_eq!(route_ids(&db, AiRequestPurpose::Chat, None).unwrap(), ids);
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Utility, None).unwrap(),
+            ids
+        );
+        assert!(route_ids(&db, AiRequestPurpose::BackgroundUtility, None)
             .unwrap_err()
             .to_string()
             .contains("AI_BACKGROUND_NOT_CONFIGURED"));
 
-        {
-            let conn = db.conn.lock().unwrap();
-            conn.execute(
-                "INSERT INTO settings (key, value) VALUES ('ai_reading_profile_id', 'quality'), ('ai_background_profile_id', 'economy')",
-                [],
-            )
-            .unwrap();
+        set_choice(&db, DISCUSSION_PROFILE_KEY, &b);
+        set_choice(&db, LOOKUP_PROFILE_KEY, &c);
+        set_choice(&db, BACKGROUND_PROFILE_KEY, &a);
+        // Discussion: its own, then the rest in list order.
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Chat, None).unwrap(),
+            vec![b.clone(), a.clone(), c.clone()]
+        );
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Analysis, None).unwrap(),
+            vec![b.clone(), a.clone(), c.clone()]
+        );
+        // Lookup: its own, then the discussion model, then the rest.
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Utility, None).unwrap(),
+            vec![c.clone(), b.clone(), a.clone()]
+        );
+        // Background: its own and nothing else.
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::BackgroundUtility, None).unwrap(),
+            vec![a.clone()]
+        );
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::BackgroundAnalysis, None).unwrap(),
+            vec![a.clone()]
+        );
+        // An explicit pin is still exactly one model, whatever the purpose.
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Utility, Some(&b)).unwrap(),
+            vec![b.clone()]
+        );
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::BackgroundUtility, Some(&c)).unwrap(),
+            vec![c.clone()]
+        );
+    }
+
+    #[test]
+    fn an_empty_lookup_choice_follows_the_discussion_model() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let db = Db::init(directory.path()).unwrap();
+        let ids = three_models(&db);
+        set_choice(&db, DISCUSSION_PROFILE_KEY, &ids[2]);
+        set_choice(&db, LOOKUP_PROFILE_KEY, "  ");
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Utility, None).unwrap(),
+            vec![ids[2].clone(), ids[0].clone(), ids[1].clone()]
+        );
+        // Lookup and discussion on the same model: tried once, not twice.
+        set_choice(&db, LOOKUP_PROFILE_KEY, &ids[2]);
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Utility, None).unwrap(),
+            vec![ids[2].clone(), ids[0].clone(), ids[1].clone()]
+        );
+    }
+
+    #[test]
+    fn a_chosen_model_switched_off_or_deleted_hands_on_but_background_stops() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let db = Db::init(directory.path()).unwrap();
+        let secrets = Secrets::init_in_memory().unwrap();
+        let ids = three_models(&db);
+        let [a, b, c] = [ids[0].clone(), ids[1].clone(), ids[2].clone()];
+        set_choice(&db, DISCUSSION_PROFILE_KEY, &b);
+        set_choice(&db, LOOKUP_PROFILE_KEY, &c);
+        set_choice(&db, BACKGROUND_PROFILE_KEY, &b);
+
+        set_profile_enabled(&db, &b, false).unwrap();
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Chat, None).unwrap(),
+            vec![a.clone(), c.clone()]
+        );
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Utility, None).unwrap(),
+            vec![c.clone(), a.clone()]
+        );
+        assert!(route_ids(&db, AiRequestPurpose::BackgroundUtility, None)
+            .unwrap_err()
+            .to_string()
+            .contains("AI_PROFILE_NOT_AVAILABLE"));
+        assert!(ensure_background_profile_configured(&db).is_err());
+
+        delete_profile(&db, &secrets, &c).unwrap();
+        // The lookup model is gone: lookup borrows discussion's, which is off,
+        // so the list is what is left.
+        assert_eq!(
+            route_ids(&db, AiRequestPurpose::Utility, None).unwrap(),
+            vec![a.clone()]
+        );
+        set_profile_enabled(&db, &b, true).unwrap();
+        assert!(ensure_background_profile_configured(&db).is_ok());
+    }
+
+    fn keyed_service_model(db: &Db, secrets: &Secrets, label: &str, key: &str) -> String {
+        let profile = create_profile(
+            db,
+            label.to_string(),
+            "custom".to_string(),
+            "api_key".to_string(),
+            Some("https://gateway.example/v1/".to_string()),
+            "model-a".to_string(),
+            0.2,
+            None,
+            false,
+            None,
+            true,
+        )
+        .unwrap();
+        add_credential(
+            db,
+            secrets,
+            profile.id.clone(),
+            "Main".to_string(),
+            key.to_string(),
+        )
+        .unwrap();
+        profile.id
+    }
+
+    fn keys_of(db: &Db, secrets: &Secrets, profile_id: &str) -> Vec<String> {
+        all_credentials_for(db, profile_id)
+            .unwrap()
+            .into_iter()
+            .map(|credential| secrets.get(&credential.secret_ref).unwrap().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn models_added_to_a_service_share_its_key_and_follow_its_last_model() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let db = Db::init(directory.path()).unwrap();
+        let secrets = Secrets::init_in_memory().unwrap();
+        let first = keyed_service_model(&db, &secrets, "Gateway", "sk-gateway");
+        let spare = add_credential(
+            &db,
+            &secrets,
+            first.clone(),
+            "Spare".to_string(),
+            "sk-spare".to_string(),
+        )
+        .unwrap();
+        set_credential_enabled(&db, &spare.id, false).unwrap();
+        let other = keyed_service_model(&db, &secrets, "Other", "sk-other");
+        let second = add_service_models(&db, &secrets, &first, &["model-b".to_string()])
+            .unwrap()
+            .remove(0)
+            .id;
+        // `second` went right after `first`, before the other service.
+        let added = add_service_models(
+            &db,
+            &secrets,
+            &second,
+            &[
+                "model-c".to_string(),
+                " ".to_string(),
+                "model-d".to_string(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            added.iter().map(|p| p.model.as_str()).collect::<Vec<_>>(),
+            vec!["model-c", "model-d"]
+        );
+        let order: Vec<String> = list_profiles(&db)
+            .unwrap()
+            .into_iter()
+            .map(|p| p.id)
+            .collect();
+        assert_eq!(
+            order,
+            vec![
+                first.clone(),
+                second.clone(),
+                added[0].id.clone(),
+                added[1].id.clone(),
+                other.clone()
+            ]
+        );
+        for profile in &added {
+            assert_eq!(profile.label, "Gateway");
+            assert_eq!(
+                profile.base_url.as_deref(),
+                Some("https://gateway.example/v1/")
+            );
+            assert_eq!(
+                keys_of(&db, &secrets, &profile.id),
+                vec!["sk-gateway", "sk-spare"]
+            );
+            let switched: Vec<bool> = list_credentials(&db, Some(&profile.id))
+                .unwrap()
+                .into_iter()
+                .map(|credential| credential.enabled)
+                .collect();
+            assert_eq!(switched, vec![true, false], "the spare key came back on");
+        }
+        assert_eq!(keys_of(&db, &secrets, &other), vec!["sk-other"]);
+    }
+
+    #[test]
+    fn a_service_key_name_and_deletion_change_every_model_of_it() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let db = Db::init(directory.path()).unwrap();
+        let secrets = Secrets::init_in_memory().unwrap();
+        let first = keyed_service_model(&db, &secrets, "Gateway", "sk-old");
+        add_credential(
+            &db,
+            &secrets,
+            first.clone(),
+            "Spare".to_string(),
+            "sk-spare".to_string(),
+        )
+        .unwrap();
+        let second = add_service_models(&db, &secrets, &first, &["model-b".to_string()])
+            .unwrap()
+            .remove(0)
+            .id;
+        let keyless = three_models(&db).remove(0);
+        let service = vec![first.clone(), second.clone(), keyless.clone()];
+
+        set_service_key(&db, &secrets, &service, "  sk-new ").unwrap();
+        for id in &service {
+            assert_eq!(keys_of(&db, &secrets, id), vec!["sk-new"], "{id}");
+        }
+        assert!(set_service_key(&db, &secrets, &service, " ").is_err());
+
+        rename_service(&db, &service, " My gateway ").unwrap();
+        for profile in list_profiles(&db).unwrap() {
+            if service.contains(&profile.id) {
+                assert_eq!(profile.label, "My gateway");
+            }
+        }
+
+        let survivor = keyed_service_model(&db, &secrets, "Kept", "sk-kept");
+        set_choice(&db, DISCUSSION_PROFILE_KEY, &first);
+        set_choice(&db, LOOKUP_PROFILE_KEY, &second);
+        set_choice(&db, BACKGROUND_PROFILE_KEY, &survivor);
+        set_choice(&db, LEGACY_SUMMARY_PROFILE_KEY, &keyless);
+        let secret_refs: Vec<String> = service
+            .iter()
+            .flat_map(|id| all_credentials_for(&db, id).unwrap())
+            .map(|credential| credential.secret_ref)
+            .collect();
+        delete_service(&db, &secrets, &service).unwrap();
+        let remaining: Vec<String> = list_profiles(&db)
+            .unwrap()
+            .into_iter()
+            .map(|p| p.id)
+            .collect();
+        assert!(service.iter().all(|id| !remaining.contains(id)));
+        for secret_ref in secret_refs {
+            assert_eq!(secrets.get(&secret_ref).unwrap(), None);
         }
         assert_eq!(
-            role_profile_id(&db, AiRequestPurpose::Utility).unwrap(),
-            Some("quality".into())
+            chosen_profile_id(&db, DISCUSSION_PROFILE_KEY).unwrap(),
+            None
+        );
+        assert_eq!(chosen_profile_id(&db, LOOKUP_PROFILE_KEY).unwrap(), None);
+        assert_eq!(
+            chosen_profile_id(&db, LEGACY_SUMMARY_PROFILE_KEY).unwrap(),
+            None
         );
         assert_eq!(
-            role_profile_id(&db, AiRequestPurpose::BackgroundAnalysis).unwrap(),
-            Some("economy".into())
+            chosen_profile_id(&db, BACKGROUND_PROFILE_KEY).unwrap(),
+            Some(survivor)
         );
-        let enabled = vec![profile_with_id("quality"), profile_with_id("economy")];
-        let background = pin_profile(enabled, Some("economy")).unwrap();
-        assert_eq!(background.len(), 1);
-        assert_eq!(background[0].view.id, "economy");
     }
 
     /// A pinned request never sees the other enabled profiles at all — quiz's
@@ -6886,6 +7583,118 @@ mod tests {
             &mut cancel,
         )
         .await
+    }
+
+    async fn route_purpose(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        db: &Db,
+        secrets: &Secrets,
+        purpose: AiRequestPurpose,
+    ) -> AppResult<AiProfileView> {
+        let (_sender, mut cancel) = watch::channel(false);
+        stream_with_failover_inner(
+            app.handle(),
+            db,
+            secrets,
+            &[crate::commands::ai::ChatMessage {
+                role: "user".to_string(),
+                content: "hi".to_string(),
+            }],
+            "ai-route-test",
+            None,
+            purpose,
+            AiRetryMode::Automatic,
+            "user",
+            "test",
+            false,
+            None,
+            &mut cancel,
+        )
+        .await
+    }
+
+    /// Two keyed models on one fake service, in list order: discussion, lookup.
+    fn discussion_and_lookup(db: &Db, secrets: &Secrets, base_url: &str) -> (String, String) {
+        let mut ids = Vec::new();
+        for label in ["Discussion", "Lookup"] {
+            let profile = create_profile(
+                db,
+                label.to_string(),
+                "custom".to_string(),
+                "api_key".to_string(),
+                Some(base_url.to_string()),
+                label.to_lowercase(),
+                0.2,
+                None,
+                false,
+                None,
+                true,
+            )
+            .unwrap();
+            add_credential(
+                db,
+                secrets,
+                profile.id.clone(),
+                String::new(),
+                format!("{label}-key"),
+            )
+            .unwrap();
+            ids.push(profile.id);
+        }
+        set_choice(db, DISCUSSION_PROFILE_KEY, &ids[0]);
+        set_choice(db, LOOKUP_PROFILE_KEY, &ids[1]);
+        (ids[0].clone(), ids[1].clone())
+    }
+
+    #[tokio::test]
+    async fn a_lookup_whose_model_is_out_of_credit_is_answered_by_the_discussion_model() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, base_url) = route_test_setup(
+            &directory,
+            vec![
+                (
+                    "402 Payment Required",
+                    r#"{"error":{"message":"Insufficient Balance"}}"#.to_string(),
+                ),
+                ("200 OK", sse_answer("answered")),
+            ],
+        )
+        .await;
+        let (discussion, _lookup) = discussion_and_lookup(&db, &secrets, &base_url);
+
+        let app = tauri::test::mock_app();
+        let answered = route_purpose(&app, &db, &secrets, AiRequestPurpose::Utility)
+            .await
+            .unwrap();
+
+        assert_eq!(answered.id, discussion);
+        assert_eq!(seen.load(Ordering::Relaxed), 2);
+    }
+
+    #[tokio::test]
+    async fn a_failing_background_model_is_not_replaced_by_another() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, base_url) = route_test_setup(
+            &directory,
+            vec![
+                (
+                    "402 Payment Required",
+                    r#"{"error":{"message":"Insufficient Balance"}}"#.to_string(),
+                ),
+                ("200 OK", sse_answer("should never be asked")),
+            ],
+        )
+        .await;
+        let (_discussion, lookup) = discussion_and_lookup(&db, &secrets, &base_url);
+        set_choice(&db, BACKGROUND_PROFILE_KEY, &lookup);
+
+        let app = tauri::test::mock_app();
+        let error = route_purpose(&app, &db, &secrets, AiRequestPurpose::BackgroundUtility)
+            .await
+            .unwrap_err();
+
+        assert!(!error.to_string().is_empty());
+        assert_eq!(seen.load(Ordering::Relaxed), 1, "a second model was asked");
     }
 
     /// The first exit from the traversal: a key that is no longer a key hands

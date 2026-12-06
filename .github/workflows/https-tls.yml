@@ -11,8 +11,20 @@ name: HTTPS on macOS and Windows
 # Edge read-aloud is checked here too: it opens its own websocket through
 # rustls rather than reqwest, and that path relies on the process-wide crypto
 # provider (src/tls.rs). It panicked on desktop until that existed.
+#
+# So is the device's time zone (src/time.rs, src/platform/timezone.rs): every
+# per-day count follows it, and jiff alone falls back to UTC without a word
+# where it cannot find one. GitHub's runners are switched to Asia/Shanghai
+# first; maple's Mac is never switched, the zone it has is the one expected.
+# To see a Mac set to Asia/Shanghai, run this by hand with `mac: hosted`.
 on:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: "`hosted`: the macOS job on GitHub's Mac; empty: the MAC_RUNNER switch decides"
+        type: string
+        required: false
+        default: ""
   workflow_call:
   # Product code changes are covered by the batch run (batch-verify.yml);
   # a pull request runs this only when it changes the check itself or a
@@ -22,6 +34,10 @@ on:
       - .github/workflows/https-tls.yml
       - .github/windows-test.manifest
       - src-tauri/src/tls.rs
+      - src-tauri/src/time.rs
+      - src-tauri/src/time/**
+      - src-tauri/src/platform/timezone.rs
+      - scripts/mac-time-zone.sh
       - src-tauri/Cargo.toml
       - src-tauri/Cargo.lock
 
@@ -40,11 +56,12 @@ jobs:
   # (`lantern-mac-build`), which runs beside one window job: GitHub's Macs take
   # five jobs at a time for the whole account and pull requests waited over two
   # hours there (maple's call, 2026-12-04 18:55; docs/guide/mac-runner.md).
-  # `want: hosted` sends it back to GitHub's.
+  # `want: hosted` sends it back to GitHub's, as does a manual run with
+  # `mac: hosted`.
   route:
     uses: ./.github/workflows/mac-route.yml
     with:
-      want: ${{ vars.MAC_RUNNER }}
+      want: ${{ inputs.mac || vars.MAC_RUNNER }}
       label: lantern-mac-build
 
   # The `shared-` in the job id tells the guard on maple's Mac that this job opens
@@ -76,6 +93,12 @@ jobs:
           save-if: false
       - if: runner.os != 'Windows'
         run: cargo test --lib -- --ignored --nocapture ai::tests::https_handshake_with_real_hosts commands::speech::tests::live_edge
+      - name: The time zone the Mac is set to
+        if: runner.os == 'macOS'
+        run: |
+          expected=$(bash ../scripts/mac-time-zone.sh Asia/Shanghai) || exit 1
+          LANTERN_EXPECT_TIME_ZONE=$expected LANTERN_EXPECT_TIME_ZONE_SOURCE=CoreFoundation \
+            cargo test --lib -- --ignored --nocapture --exact time::tests::finds_the_zone_this_machine_is_set_to
       # Same Common Controls manifest step as cover-decode.yml: without it the
       # lib's test binary dies on load on Windows before any test runs.
       - if: runner.os == 'Windows'
@@ -93,3 +116,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "mt.exe failed ($LASTEXITCODE)" }
           & $exe --ignored --nocapture ai::tests::https_handshake_with_real_hosts commands::speech::tests::live_edge
           if ($LASTEXITCODE -ne 0) { throw "HTTPS test failed ($LASTEXITCODE)" }
+          # The time zone (see the top of this file): a GitHub runner, always.
+          tzutil /s "China Standard Time"
+          if ($LASTEXITCODE -ne 0) { throw "tzutil failed ($LASTEXITCODE)" }
+          "Windows set to: $(tzutil /g)"
+          $env:LANTERN_EXPECT_TIME_ZONE = 'Asia/Shanghai'
+          $env:LANTERN_EXPECT_TIME_ZONE_SOURCE = 'Windows setting'
+          & $exe --ignored --nocapture --exact time::tests::finds_the_zone_this_machine_is_set_to
+          if ($LASTEXITCODE -ne 0) { throw "time zone test failed ($LASTEXITCODE)" }
