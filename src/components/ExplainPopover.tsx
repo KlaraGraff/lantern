@@ -1,8 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { platform } from "../services/platform";
 import {
   X,
   AiMark,
@@ -17,8 +15,9 @@ import {
 import { useTranslation } from "react-i18next";
 import { usePopoverPosition } from "./use-popover-position";
 import AiMarkdown from "./ai-markdown/AiMarkdown";
-import { aiErrorMessageKey, getAiErrorCode, isAiRetryableError, isAiSettingsError, type AiErrorCode } from "../utils/aiError";
-import AiRetryButton from "./AiRetryButton";
+import { aiFailureOf, type AiFailure } from "../utils/aiFailure";
+import { openAiSettings as openMainAiSettings } from "../utils/openAiSettings";
+import AiFailureNotice from "./AiFailureNotice";
 import { createUuid } from "../utils/randomUuid";
 import { notifyReaders } from "../utils/notifyReaders";
 import { saveVocabWord } from "./vocab/collect";
@@ -72,8 +71,7 @@ function useExplainStream(
   const contentRef = useRef("");
   const [content, setContent] = useState("");
   const [streaming, setStreaming] = useState(true);
-  const [aiError, setAiError] = useState<AiErrorCode | null>(null);
-  const [streamError, setStreamError] = useState(false);
+  const [failure, setFailure] = useState<AiFailure | null>(null);
   // Bumped by the retry button (and the header's "re-explain" button — same
   // mechanism). Re-running the effect is the retry: the listener, request id
   // and cleanup all have to be set up again anyway. It also naturally
@@ -97,8 +95,7 @@ function useExplainStream(
     contentRef.current = "";
     setContent("");
     setStreaming(true);
-    setAiError(null);
-    setStreamError(false);
+    setFailure(null);
     setFromCache(false);
     setCachedAt(null);
     setSavedId(null);
@@ -142,9 +139,7 @@ function useExplainStream(
           if (cancelled) return;
           if (event.payload.done) {
             if (event.payload.error) {
-              const errorCode = getAiErrorCode(event.payload.error);
-              if (isAiSettingsError(errorCode)) setAiError(errorCode);
-              else setStreamError(true);
+              setFailure(aiFailureOf(event.payload.error));
             } else if (!customAction && contentRef.current.trim()) {
               // Stream ended cleanly with real content — write it to the
               // cache. Never surfaces as an explain error: a save failure is
@@ -205,13 +200,7 @@ function useExplainStream(
         });
       } catch (err) {
         if (!cancelled) {
-          const msg = String(err);
-          const errorCode = getAiErrorCode(msg);
-          if (isAiSettingsError(errorCode)) {
-            setAiError(errorCode);
-          } else {
-            setContent(`Error: ${msg}`);
-          }
+          setFailure(aiFailureOf(err));
           setStreaming(false);
         }
         if (requestIdRef.current === requestId) {
@@ -237,8 +226,7 @@ function useExplainStream(
     content,
     contentRef,
     streaming,
-    aiError,
-    streamError,
+    failure,
     fromCache,
     cachedAt,
     savedId,
@@ -298,29 +286,18 @@ export default function ExplainPopover({
       .catch(() => setDictState("notFound"));
   };
 
-  // Shared by the AI_NOT_CONFIGURED screen's "Connect now" and the generic
-  // settings-error screen below — both close this popover, then focus the
-  // main window's Settings on the AI services tab. A cross-window Tauri event
-  // rather than the same-window `openSettings()` DOM event, because a reader
-  // window can be detached from main and this popover can be mounted in it.
+  // The AI_NOT_CONFIGURED screen's "Connect now": close this popover, then
+  // focus the main window's Settings on the AI services tab.
   const openAiSettings = async () => {
     onClose();
-    await invoke("open_settings_on_main", { section: "services" });
-    // Only where a second window can exist. On a single-window platform this
-    // card already lives in the window `open_settings_on_main` just opened
-    // settings in, and `getByLabel("main")` would reject into an uncaught
-    // rejection for no gain — same guard as `notifyReaders.ts`.
-    if (!platform.hasWindow) return;
-    const main = await WebviewWindow.getByLabel("main");
-    await main?.setFocus();
+    await openMainAiSettings();
   };
 
   const {
     content,
     contentRef,
     streaming,
-    aiError,
-    streamError,
+    failure,
     fromCache,
     cachedAt,
     savedId,
@@ -430,7 +407,7 @@ export default function ExplainPopover({
         </div>
       )}
 
-      {aiError === "AI_NOT_CONFIGURED" ? (
+      {failure?.code === "AI_NOT_CONFIGURED" ? (
         <div className="flex flex-col gap-3 py-3 text-left">
           <div>
             <p className="text-body font-medium text-text-primary">{t("ai.notConfiguredExplain.title")}</p>
@@ -470,27 +447,14 @@ export default function ExplainPopover({
             )}
           </div>
         </div>
-      ) : aiError ? (
-        <div className="flex flex-col items-center gap-2 py-4 text-center">
-          <p className="text-body text-text-muted">{t(aiErrorMessageKey(aiError))}</p>
-          <button
-            onClick={() => void openAiSettings()}
-            className="flex items-center gap-1.5 text-body font-medium text-accent-text hover:opacity-70 cursor-pointer touch:min-h-11 touch:text-callout"
-          >
-            <Settings size={14} />
-            {t("ai.openSettings")}
-          </button>
-          {isAiRetryableError(aiError) && <AiRetryButton onClick={retry} />}
+      ) : failure ? (
+        <div className="py-4">
+          <AiFailureNotice failure={failure} onRetry={retry} beforeOpenSettings={onClose} align="center" />
         </div>
       ) : streaming && !content ? (
         <div className="flex items-center gap-1.5 py-3">
           <Spinner size="md" className="text-text-muted" />
           <span className="text-body text-text-muted">{t("explain.thinking")}</span>
-        </div>
-      ) : streamError ? (
-        <div className="flex flex-col items-center gap-2 py-3 text-center">
-          <p className="text-body text-text-muted">{t("ai.requestFailed")}</p>
-          <AiRetryButton onClick={retry} />
         </div>
       ) : (
         <div className="pt-2.5">
@@ -509,7 +473,7 @@ export default function ExplainPopover({
   // `touch:flex-wrap` is the escape valve if a long localized label ever
   // doesn't fit next to a 44px-tall neighbor; at the base sizes this row
   // already fits without wrapping, so it's a no-op there.
-  const explainFooter = !streaming && content && !aiError && !streamError && (
+  const explainFooter = !streaming && content && !failure && (
     <div className="flex items-center justify-between px-4 py-2.5 border-t border-border/40 touch:flex-wrap touch:gap-y-2">
       <div className="flex items-center gap-3 touch:flex-wrap touch:gap-y-2">
         {isSingleWordSelection ? (
