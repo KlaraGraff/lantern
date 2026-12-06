@@ -112,3 +112,13 @@ the relocation that follows saves over the old position. A location whose
 section is not in the file at all never reaches the renderer (its `goTo` would
 do nothing and leave the page blank): the reader drops it before `init`
 (`src/pages/reader/restorable-location.ts`). Both are tested in `tests/`.
+
+## KF8 resources keep their MIME type
+
+`mobi.js` made every KF8 resource Blob with `{ newType }`, which is not a Blob
+option, so the Blob had no type. A browser sniffs a JPEG without one, but never
+an SVG: an AZW3 read without conversion showed its title page and the
+Standard Ebooks imprint logo (both SVG) as broken images. The Blob now gets
+`{ type: newType }`, so CSS and fonts carry their declared types too. `KF8` is
+exported only so `tests/foliate-kf8-resource-type.test.ts` can reach
+`loadResourceBlob`.
