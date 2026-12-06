@@ -233,7 +233,7 @@ pub async fn stream_chat<R: Runtime>(
         .await
         .map_err(|_| AppError::Ai("AI_STREAM_IDLE_TIMEOUT".to_string()))?
     {
-        let chunk = chunk.map_err(|e| AppError::Ai(e.to_string()))?;
+        let chunk = chunk.map_err(|e| AppError::Ai(format!("AI_STREAM_INTERRUPTED: {e}")))?;
         for data in decoder.push(&chunk)? {
             if process_data(app, event_name, &data, &emitted, &usage, &mut state)? {
                 return Ok(());
