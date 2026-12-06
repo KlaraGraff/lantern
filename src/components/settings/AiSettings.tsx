@@ -25,10 +25,13 @@ import type { AiRole } from "./ai-roles";
 import { isLocalModelServerProvider, presetFor } from "./aiPresets";
 import { isProfileConfigComplete } from "./ai-draft-profiles";
 import MissingKeyNotice from "./MissingKeyNotice";
+import ModelCheckNotice from "./ModelCheckNotice";
 import { missingKeyState, wantsMissingKeyNotice, type MissingKeyPeer } from "./missing-key";
 import type { SettingsProps } from "./types";
 import { platform } from "../../services/platform";
 import { useSettings } from "../../hooks/useSettings";
+import { useModelChecks } from "../../hooks/useModelChecks";
+import { modelNoticeFor } from "../../utils/modelCheck";
 import AutoAnalysisIntro from "../onboarding/AutoAnalysisIntro";
 import BackgroundStartCard from "./BackgroundStartCard";
 import { AUTO_ANALYSIS_INTRO_KEY, shouldIntroduceAutoAnalysis } from "../onboarding/onboarding-state";
@@ -99,7 +102,7 @@ function topUpUrlOf(service: AiService): string | null {
  */
 export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }: AiSettingsProps) {
   const { t } = useTranslation();
-  const { settings, save: saveSetting, refresh: refreshSettings } = useSettings();
+  const { settings, save: saveSetting, saveBulk: saveSettings, refresh: refreshSettings } = useSettings();
   const settingsRef = useRef(settings);
   useEffect(() => {
     settingsRef.current = settings;
@@ -107,6 +110,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
   const [profiles, setProfiles] = useState<AiProfile[]>([]);
   const [savedProfiles, setSavedProfiles] = useState<AiProfile[]>([]);
   const [credentials, setCredentials] = useState<Record<string, AiCredential[]>>({});
+  const { checks: modelChecks, refresh: refreshModelChecks, recheck: recheckModel } = useModelChecks();
   const [effortHints, setEffortHints] = useState<Record<string, AiEffortHints>>({});
   const [testResults, setTestResults] = useState<Record<string, AiConnectionTestResult>>({});
   const [staleHealthIds, setStaleHealthIds] = useState<Set<string>>(() => new Set());
@@ -344,6 +348,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
         if (savedAny && saveNotificationRequestedRef.current && mountedRef.current) {
           showSavedToast(t("settings.ai.savedToast"));
         }
+        // The last list read answers for the model just saved: a cache read.
+        if (savedAny) void refreshModelChecks();
       } catch (nextError) {
         saveRequestedRef.current = false;
         if (mountedRef.current) setError(errorText(nextError));
@@ -358,7 +364,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       saveInFlightRef.current = null;
     });
     return worker;
-  }, [persistProfile, showSavedToast, t]);
+  }, [persistProfile, refreshModelChecks, showSavedToast, t]);
 
   useEffect(() => {
     flushOnUnmountRef.current = () => {
@@ -588,6 +594,39 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     }
   };
 
+  /**
+   * The switch a model's notice offers (`ModelCheckNotice`). Where its service
+   * already serves the replacement as a model of its own — 添加模型 never adds
+   * a model twice — the jobs chosen for this one move to that one and this one
+   * goes; otherwise this one takes the new name.
+   */
+  const switchModel = async (profile: AiProfile, model: string) => {
+    const wanted = model.trim().toLowerCase();
+    const twin = serviceOfProfile.get(profile.id)?.profiles.find((other) => (
+      other.id !== profile.id && other.model.trim().toLowerCase() === wanted
+    ));
+    if (!twin) {
+      updateProfile(profile.id, { model });
+      showSavedToast(t("settings.ai.modelCheck.switched", { model }));
+      return;
+    }
+    setBusyId(profile.id);
+    setError(null);
+    try {
+      const moved = Object.fromEntries(
+        PROFILE_CHOICE_KEYS.filter((key) => settingsRef.current[key] === profile.id).map((key) => [key, twin.id]),
+      );
+      if (Object.keys(moved).length > 0) await saveSettings(moved);
+      await invoke("ai_delete_profile", { id: profile.id });
+      forgetProfiles([profile.id]);
+      showSavedToast(t("settings.ai.modelCheck.switched", { model: twin.model }));
+    } catch (nextError) {
+      setError(errorText(nextError));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const toggleProfile = async (id: string, enabled: boolean) => {
     const previous = profilesRef.current.find((profile) => profile.id === id)?.enabled ?? !enabled;
     setBusyId(id);
@@ -680,6 +719,9 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
         setError(errorText(refreshError));
       }
       showSavedToast(result.success ? t("settings.ai.connectionAvailable") : t("settings.ai.connectionUnavailable"));
+      // A working service can be asked for its model list, which is free; the
+      // one read answers for every model the service serves.
+      if (result.success) void recheckModel(tested.id);
       // A working service is the first moment there is anything to disclose.
       if (result.success && shouldIntroduceAutoAnalysis(settings)) setIntroduceAuto(true);
     } catch (nextError) {
@@ -792,6 +834,18 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
                 onOpenUrl={(url) => { openUrl(url).catch(() => {}); }}
               />
             )}
+            renderModelNotice={(profile) => {
+              // A model with an edit not yet saved is about to change name.
+              const notice = dirtyIds.has(profile.id) ? null : modelNoticeFor(profile, modelChecks[profile.id]);
+              return notice ? (
+                <ModelCheckNotice
+                  notice={notice}
+                  disabled={busy}
+                  onSwitch={(model) => void switchModel(profile, model)}
+                  className="!my-0"
+                />
+              ) : null;
+            }}
             renderModelDetail={(profile, service) => (
               <AiModelDetail
                 profile={profile}

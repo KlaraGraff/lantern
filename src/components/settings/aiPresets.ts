@@ -56,7 +56,7 @@ export interface AiPreset {
 
 /** DeepSeek publishes no version segment; the backend appends `/v1`. */
 export const DEEPSEEK_BASE_URL = "https://api.deepseek.com";
-export const DEEPSEEK_DEFAULT_MODEL = "deepseek-v4-flash";
+export const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
 
 /**
  * Catalog order, which is also the order of the provider dropdown. DeepSeek
@@ -70,8 +70,13 @@ export const DEEPSEEK_DEFAULT_MODEL = "deepseek-v4-flash";
  * come back here once one passes on quality, not on price.
  *
  * Endpoints and model IDs verified against the providers' own docs on
- * 2026-08-02. A provider can change these at any time; when that happens,
+ * 2026-12-06. A provider can change these at any time; when that happens,
  * update the catalog — never silently rewrite a route the user already saved.
+ * A saved model that is retiring or renamed gets a notice with the switch
+ * under it in 我的模型 instead (`model-retirements.ts`, `utils/modelCheck.ts`). A new
+ * name here keeps the old one's tier: DeepSeek renamed its flash model,
+ * OpenAI names GPT-6 Luna as GPT-4o mini's replacement, Claude Sonnet 5.5
+ * succeeds Sonnet 5 at the same price.
  */
 export const AI_PRESETS: AiPreset[] = [
   {
@@ -89,7 +94,7 @@ export const AI_PRESETS: AiPreset[] = [
   {
     provider: "openai",
     baseUrl: "https://api.openai.com",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     keepAlive: null,
     cost: "metered",
     keyPage: "https://platform.openai.com/api-keys",
@@ -101,7 +106,7 @@ export const AI_PRESETS: AiPreset[] = [
   {
     provider: "anthropic",
     baseUrl: "https://api.anthropic.com",
-    model: "claude-sonnet-5",
+    model: "claude-sonnet-5-5",
     keepAlive: null,
     cost: "metered",
     keyPage: "https://console.anthropic.com/settings/keys",

@@ -2,6 +2,7 @@ pub mod anthropic;
 pub(crate) mod chunk_sink;
 pub(crate) mod continuation;
 pub mod grounding;
+pub mod model_check;
 pub mod oauth;
 pub mod openai_compat;
 pub mod openai_responses;

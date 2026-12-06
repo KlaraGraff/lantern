@@ -34,7 +34,7 @@
     {
       "id": "privacy-policy",
       "why": "the public privacy policy (TestFlight and App Store link it) says what leaves the device, to whom, and how to turn it off",
-      "code": ["src-tauri/src/credential_sync.rs", "src-tauri/src/credential_sync/**", "src-tauri/src/platform/keychain.rs", "src-tauri/src/commands/dictionary.rs", "src-tauri/src/commands/offline_dictionary.rs", "src-tauri/src/commands/speech.rs"],
+      "code": ["src-tauri/src/credential_sync.rs", "src-tauri/src/credential_sync/**", "src-tauri/src/platform/keychain.rs", "src-tauri/src/commands/dictionary.rs", "src-tauri/src/commands/offline_dictionary.rs", "src-tauri/src/commands/speech.rs", "src-tauri/src/ai/model_check.rs"],
       "docs": ["docs/privacy.md"]
     },
     {

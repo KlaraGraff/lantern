@@ -231,6 +231,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
         93,
         include_str!("../migrations/093_summary_model_into_background.sql"),
     ),
+    (94, include_str!("../migrations/094_ai_model_checks.sql")),
 ];
 
 fn register_sqlite_vec() {

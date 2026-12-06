@@ -19,6 +19,7 @@ import { UpdaterProvider } from "./hooks/useUpdater";
 import { reconcileLanguage } from "./i18n";
 import { useAppZoom } from "./hooks/useAppZoom";
 import { useRemoteSyncLifecycle } from "./hooks/useRemoteSyncLifecycle";
+import { useDailyModelCheck } from "./hooks/useModelChecks";
 import { platform } from "./services/platform";
 import { useIsNarrow } from "./hooks/useIsNarrow";
 import { useOpenBook } from "./hooks/useOpenBook";
@@ -131,6 +132,8 @@ export default function App() {
   useAppZoom();
   // Only the main window: one report per app, not one per open window.
   useRemoteSyncLifecycle(isMainWindow && platform.syncChannels.includes("webdav"), platform.isIOS || platform.id === "android");
+  // Whether each AI service still serves its model: one window asks, once a day.
+  useDailyModelCheck(isMainWindow);
 
   useEffect(() => {
     // The main window starts hidden. Reveal it before any potentially slow

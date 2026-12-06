@@ -32,6 +32,12 @@ interface AiModelListProps {
   /** The open model's own controls: reasoning, test, delete. */
   renderModelDetail?: (profile: AiProfile, service: AiService) => ReactNode;
   /**
+   * What a model's service list says about it, when there is something to say
+   * (gone, going, renamed). Shown open or closed: it is the one thing about the
+   * model worth reading before a request meets the failure.
+   */
+  renderModelNotice?: (profile: AiProfile, service: AiService) => ReactNode;
+  /**
    * The list in its new calling order, after a service or a model inside one
    * was dragged. Absent, nothing can be dragged.
    */
@@ -55,6 +61,7 @@ export default function AiModelList({
   onOpenUrl,
   renderServiceDetail,
   renderModelDetail,
+  renderModelNotice,
   onReorder,
   dragDisabled = false,
 }: AiModelListProps) {
@@ -150,6 +157,7 @@ export default function AiModelList({
                     onToggle={() => onToggleModel(profile.id)}
                     handle={canDrag && service.profiles.length > 1 ? model.handleProps : undefined}
                     detail={expandedModelId === profile.id ? renderModelDetail?.(profile, service) : null}
+                    notice={renderModelNotice?.(profile, service) ?? null}
                   />
                 )}
               />
@@ -192,6 +200,7 @@ function ModelRow({
   onToggle,
   handle,
   detail,
+  notice,
 }: {
   profile: AiProfile;
   roles: AiRole[];
@@ -199,6 +208,7 @@ function ModelRow({
   onToggle: () => void;
   handle?: SortableHandleProps;
   detail: ReactNode;
+  notice: ReactNode;
 }) {
   const { t } = useTranslation();
   const known = knownModel(profile.model);
@@ -236,6 +246,7 @@ function ModelRow({
           {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
         </button>
       </div>
+      {notice && <div className="px-4 pb-3 pl-11 touch:pl-4">{notice}</div>}
       {open && detail && <div className="px-4 pb-3 pl-11 touch:pl-4">{detail}</div>}
     </div>
   );
