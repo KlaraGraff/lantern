@@ -257,8 +257,8 @@ export function renderDownload(lang, { version, macos, windows, android = null }
   if (windows.result === "success") {
     out.push(
       zh
-        ? `- **Windows**（Windows 11 或更高版本）：\`Lantern_${version}_x64-setup.exe\``
-        : `- **Windows** (Windows 11 or later): \`Lantern_${version}_x64-setup.exe\``,
+        ? `- **Windows**（Windows 11 或更高版本）：\`Lantern_${version}_x64-setup.exe\`。安装包没有签名，第一次打开时 Windows 会提示「Windows 已保护你的电脑」：点「更多信息」，再点「仍要运行」。`
+        : `- **Windows** (Windows 11 or later): \`Lantern_${version}_x64-setup.exe\`. The installer is not signed, so the first time it opens Windows shows "Windows protected your PC": click "More info", then "Run anyway".`,
     );
   } else {
     out.push(
