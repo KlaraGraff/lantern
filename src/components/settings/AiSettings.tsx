@@ -30,6 +30,7 @@ import type { SettingsProps } from "./types";
 import { platform } from "../../services/platform";
 import { useSettings } from "../../hooks/useSettings";
 import AutoAnalysisIntro from "../onboarding/AutoAnalysisIntro";
+import BackgroundStartCard from "./BackgroundStartCard";
 import { AUTO_ANALYSIS_INTRO_KEY, shouldIntroduceAutoAnalysis } from "../onboarding/onboarding-state";
 
 interface AiSettingsProps extends SettingsProps {
@@ -837,6 +838,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
           />
         ))}
 
+      {services.length > 0 && <BackgroundStartCard />}
       {services.length > 0 && (
         <AiRoleRows
           services={services}

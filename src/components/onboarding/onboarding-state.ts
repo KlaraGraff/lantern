@@ -165,3 +165,18 @@ export function shouldOfferReadingAids(settings: Record<string, string>, offered
   if (offeredHere || shouldShowOnboarding(settings)) return false;
   return READING_AID_SETTING_KEYS.every((key) => settings[key] === undefined);
 }
+
+/** Written once every automatic AI job has been switched on for a new reader. */
+export const AUTO_JOBS_ALL_ON_KEY = "auto_analysis_all_on_at_onboarding";
+
+/**
+ * Whether the reading-aids step turns every automatic AI job on first (H3,
+ * maple 12-05: new readers start with all of them, 单词回顾整理 included, and
+ * switch off what they don't want right there). Only a first run counts: the
+ * onboarding key has never been written. Replaying onboarding from Settings
+ * writes it back as "", and someone who finished onboarding long ago has
+ * "done", so an existing reader's switches are never touched. Done once.
+ */
+export function shouldTurnAllAutoJobsOn(settings: Record<string, string>): boolean {
+  return settings[ONBOARDING_STATE_KEY] === undefined && settings[AUTO_JOBS_ALL_ON_KEY] !== "true";
+}

@@ -12,6 +12,8 @@ import {
 } from "../src/components/reading-assistance-events.ts";
 import {
   autoAnalysisSwitchChange,
+  bookSummaryAutoEnabled,
+  setAllAutoAnalysisJobsEnabled,
   setAutoAnalysisJobEnabled,
 } from "../src/components/settings/auto-analysis-switch.ts";
 
@@ -105,4 +107,32 @@ test("no screen calls set_auto_analysis_enabled except through the shared switch
     .filter((file) => /invoke[^(]*\(\s*["']set_auto_analysis_enabled["']/.test(readFileSync(file, "utf8")))
     .map((file) => path.relative(root, file));
   assert.deepEqual(offenders, []);
+});
+
+// H3: the book summaries joined the job list; their old switch still answers
+// until the job's own one is written, and writing it removes the old one.
+test("the summaries follow their own switch, else the old setting, else on", () => {
+  assert.equal(bookSummaryAutoEnabled({}), true);
+  assert.equal(bookSummaryAutoEnabled({ ai_summaries_auto: "false" }), false);
+  assert.equal(bookSummaryAutoEnabled({ ai_summaries_auto: "true" }), true);
+  assert.equal(bookSummaryAutoEnabled({ ai_summaries_auto: "false", auto_analysis_enabled_book_summary: "true" }), true);
+  assert.equal(bookSummaryAutoEnabled({ auto_analysis_enabled_book_summary: "false" }), false);
+});
+
+test("writing the summaries switch tells everyone the old setting is gone", () => {
+  assert.equal(autoAnalysisSwitchChange("book_summary", false).ai_summaries_auto, null);
+  assert.equal(autoAnalysisSwitchChange("book_summary", true).ai_summaries_auto, null);
+  assert.equal("ai_summaries_auto" in autoAnalysisSwitchChange("pregloss", true), false);
+  const after = applySettingsChange({ ai_summaries_auto: "false" }, autoAnalysisSwitchChange("book_summary", true));
+  assert.equal(bookSummaryAutoEnabled(after), true);
+});
+
+test("all on or off goes through one call and broadcasts every job it switched", async () => {
+  const calls = stubTauri(({ cmd }) =>
+    cmd === "set_all_auto_analysis_enabled" ? { jobs: [{ id: "pregloss" }, { id: "book_summary" }] } : null);
+  await setAllAutoAnalysisJobsEnabled(false);
+  assert.deepEqual(calls[0], { cmd: "set_all_auto_analysis_enabled", args: { enabled: false } });
+  const settingsEvent = calls.find((call) => JSON.stringify(call.args).includes("auto_analysis_enabled_book_summary"));
+  assert.ok(settingsEvent, "the summaries switch is broadcast");
+  assert.ok(JSON.stringify(settingsEvent?.args).includes("auto_analysis_enabled_pregloss"));
 });

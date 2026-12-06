@@ -4,6 +4,8 @@ pub mod app;
 pub mod app_update;
 pub mod auto_analysis;
 pub mod auto_highlights;
+#[cfg(test)]
+mod book_cost_measure;
 pub mod book_difficulty;
 pub mod book_difficulty_backfill;
 pub mod bookmarks;

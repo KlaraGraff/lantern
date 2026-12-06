@@ -15,6 +15,7 @@ import {
   readingAidValuesToKeep,
   shouldOfferReadingAids,
   shouldShowOnboarding,
+  shouldTurnAllAutoJobsOn,
   type OnboardingStep,
 } from "./onboarding-state";
 import StepLevel from "./StepLevel";
@@ -283,6 +284,7 @@ export default function OnboardingCard() {
                 />
               ) : (
                 <ReadingAidsStep
+                  turnAllAutoJobsOn={shouldTurnAllAutoJobsOn(settings)}
                   choices={aidChoices}
                   onChoose={chooseAid}
                   onDone={finishReadingAids}

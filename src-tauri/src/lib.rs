@@ -1137,6 +1137,7 @@ pub fn run() {
             // The one gate every system-initiated AI call passes through
             commands::auto_analysis::auto_analysis_console,
             commands::auto_analysis::set_auto_analysis_enabled,
+            commands::auto_analysis::set_all_auto_analysis_enabled,
             commands::auto_analysis::note_manual_analysis_run,
             commands::auto_analysis::dismiss_auto_analysis_recommendation,
             // The declared level, held against the reader's own record.

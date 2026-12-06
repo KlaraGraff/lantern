@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use uuid::Uuid;
 
 use super::index::{index_status, IndexStatus};
@@ -14,6 +14,12 @@ use crate::error::{AppError, AppResult};
 use crate::secrets::Secrets;
 use crate::sync::events::{BookSummaryPayload, EventBody};
 use crate::sync::writer::SyncWriter;
+
+/// Auto-analysis job id and `ai_usage_records.feature` tag of the book's
+/// overview and section summaries. The automatic run (the first discussion
+/// in a book) is gated by this job's switch in `commands::auto_analysis`;
+/// the reader's own buttons run regardless and bill as `"user"`.
+pub const BOOK_SUMMARY_JOB_ID: &str = "book_summary";
 
 pub const SUMMARY_BATCH_TOKENS: usize = 6_000;
 const SUMMARY_SHORT_SECTION_TOKENS: usize = 200;
@@ -58,7 +64,13 @@ struct SummaryProgress {
     phase: &'static str,
 }
 
-fn emit_progress(app: &AppHandle, book_id: &str, done: usize, total: usize, phase: &'static str) {
+fn emit_progress<R: Runtime>(
+    app: &AppHandle<R>,
+    book_id: &str,
+    done: usize,
+    total: usize,
+    phase: &'static str,
+) {
     let event_name = format!("ai-summary-progress-{book_id}");
     let _ = app.emit(&event_name, SummaryProgress { done, total, phase });
 }
@@ -184,13 +196,16 @@ struct SummaryReuse {
 
 /// `complete_summary`, answered from the cache when this exact request has
 /// been paid for already.
-async fn complete_summary_reusing(
-    app: &AppHandle,
+// Every argument is one `complete_summary` or the cache needs verbatim.
+#[allow(clippy::too_many_arguments)]
+async fn complete_summary_reusing<R: Runtime>(
+    app: &AppHandle<R>,
     db: &Db,
     secrets: &Secrets,
     book_id: &str,
     messages: &[ChatMessage],
     request_id: &str,
+    origin: &str,
     reuse: &mut SummaryReuse,
 ) -> AppResult<(String, String)> {
     let key = reuse.keyer.as_ref().map(|keyer| keyer.key(messages, None));
@@ -202,7 +217,7 @@ async fn complete_summary_reusing(
             }
         }
     }
-    let (summary, model) = complete_summary(app, db, secrets, messages, request_id).await?;
+    let (summary, model) = complete_summary(app, db, secrets, messages, request_id, origin).await?;
     if let Some(key) = key.filter(|_| !summary.is_empty()) {
         let conn = db
             .conn
@@ -213,12 +228,13 @@ async fn complete_summary_reusing(
     Ok((summary, model))
 }
 
-async fn complete_summary(
-    app: &AppHandle,
+async fn complete_summary<R: Runtime>(
+    app: &AppHandle<R>,
     db: &Db,
     secrets: &Secrets,
     messages: &[ChatMessage],
     request_id: &str,
+    origin: &str,
 ) -> AppResult<(String, String)> {
     // `complete_with_failover` removes its registration when it finishes.
     // Register each provider call so the Stop action remains effective while
@@ -237,8 +253,8 @@ async fn complete_summary(
             messages,
             None,
             Some(request_id),
-            "user",
-            "book_summary",
+            origin,
+            BOOK_SUMMARY_JOB_ID,
         )
         .await?
     } else {
@@ -252,8 +268,8 @@ async fn complete_summary(
             crate::ai::router::AiRetryMode::Automatic,
             Some(request_id),
             None,
-            "user",
-            "book_summary",
+            origin,
+            BOOK_SUMMARY_JOB_ID,
             // System prompt is the same for every batch in the same language;
             // cache it so call 2+ within a summarisation run hit the cache.
             true,
@@ -438,13 +454,14 @@ fn load_edited_summaries(
     Ok(rows)
 }
 
-pub async fn generate_book_summaries(
-    app: &AppHandle,
+pub async fn generate_book_summaries<R: Runtime>(
+    app: &AppHandle<R>,
     db: &Db,
     secrets: &Secrets,
     book_id: &str,
     request_id: &str,
     overwrite_edited: bool,
+    origin: &str,
 ) -> AppResult<()> {
     if index_status(db, book_id)? != IndexStatus::Ready {
         return Err(AppError::Other("AI_INDEX_NOT_READY".to_string()));
@@ -531,6 +548,7 @@ pub async fn generate_book_summaries(
                     book_id,
                     &section_prompt(&language, title.as_deref(), &source),
                     request_id,
+                    origin,
                     &mut reuse,
                 )
                 .await?;
@@ -548,6 +566,7 @@ pub async fn generate_book_summaries(
                     book_id,
                     &section_prompt(&language, title.as_deref(), &source),
                     request_id,
+                    origin,
                     &mut reuse,
                 )
                 .await?;
@@ -581,6 +600,7 @@ pub async fn generate_book_summaries(
             book_id,
             &book_prompt(&language, &sections),
             request_id,
+            origin,
             &mut reuse,
         )
         .await?

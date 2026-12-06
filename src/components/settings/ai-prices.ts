@@ -94,7 +94,10 @@ export function modelDisplayName(modelId: string): string {
 
 /** Tokens one unit of work takes, for the rough sums. */
 export interface TokenUse {
+  /** Every input token, cached or not. */
   input: number;
+  /** The part of `input` a provider's prompt cache serves, at its cached price. */
+  cachedInput?: number;
   output: number;
 }
 
@@ -106,16 +109,21 @@ export const DISCUSSION_TURN: TokenUse = { input: 6000, output: 600 };
 /** One lookup card or explanation. */
 export const LOOKUP: TokenUse = { input: 1500, output: 400 };
 /**
- * Every automatic job over one novel, all switched on. A first figure from the
- * second-batch alignment (Luna about 1–1.5 元, DeepSeek at peak about 3–3.5 元
- * a book); H3 replaces it with a count taken against the fake AI server on
- * *Pride and Prejudice*.
+ * Every automatic job over one novel, all switched on: the sum of
+ * `BOOK_JOB_USE` in `auto-analysis-cost.ts`, measured on *Pride and Prejudice*
+ * against the fake AI server (12-06, H3; Luna about 2.2 元 a book). A test
+ * keeps the two equal.
  */
-export const BOOK_BACKGROUND: TokenUse = { input: 720_000, output: 190_000 };
+export const BOOK_BACKGROUND: TokenUse = { input: 2_916_742, cachedInput: 1_916_032, output: 374_460 };
 
-/** US dollars for `use` on `model`, at the peak price and with no cache hits. */
+/** US dollars for `use` on `model`, at the peak price; cached input at the cached price. */
 export function costUsd(model: KnownModel, use: TokenUse): number {
-  return (use.input * model.price.input + use.output * model.price.output) / 1_000_000;
+  const cached = Math.min(use.cachedInput ?? 0, use.input);
+  return (
+    (use.input - cached) * model.price.input
+    + cached * model.price.cachedInput
+    + use.output * model.price.output
+  ) / 1_000_000;
 }
 
 /** Yuan for `times` × `use`, or `null` when the model is not one Lantern knows. */
