@@ -58,7 +58,12 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
   const handleSend = () => {
     if (!input.trim() || streaming || initializing) return;
     pinLatestQuestion();
-    send(input.trim());
+    const question = input;
+    void send(input.trim()).then((taken) => {
+      // Not taken: the discussion is still writing an answer another view
+      // started. The question waits in the composer.
+      if (!taken) setInput((current) => current || question);
+    });
     setInput("");
   };
 

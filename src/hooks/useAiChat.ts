@@ -34,7 +34,9 @@ export interface ChatMessage {
   aliasResolution?: AliasResolutionMetadata;
   /** Set on an answer that ended before the model finished it: the stream
    *  broke (`dropped`), the reader pressed Stop (`stopped`), or the app quit
-   *  while it was being written (`interrupted`). The bubble then offers 接着写. */
+   *  while it was being written (`interrupted`). The bubble then offers 接着写.
+   *  `too_long`: it wrote more than an answer can keep, and the rest was cut;
+   *  there is nothing to continue. */
   incomplete?: AnswerIncomplete;
   /** The book this turn belongs to. Set at construction time from the hook's
    *  own `bookId` argument, not persisted in `metadata` — it lets alias-teaching
@@ -47,7 +49,7 @@ export interface ChatMessage {
 
 export type ContextKind = "passage" | "reply";
 
-export type AnswerIncomplete = "dropped" | "stopped" | "interrupted";
+export type AnswerIncomplete = "dropped" | "stopped" | "interrupted" | "too_long";
 
 export interface QuotedContext {
   text: string;
@@ -223,7 +225,7 @@ interface AiStreamChunk {
 
 /** How a discussion answer ended (`commands/ai/answer.rs`). */
 interface SettledAnswer {
-  outcome: "finished" | "dropped" | "stopped" | "discarded";
+  outcome: "finished" | "dropped" | "stopped" | "too_long" | "discarded";
   /** The stored message, or null when this request stored nothing (the
    *  answer it replaced or continued is then unchanged). */
   messageId: string | null;
@@ -294,7 +296,7 @@ interface ChatMessageMetadata {
 }
 
 function parseIncomplete(value: unknown): AnswerIncomplete | undefined {
-  return value === "dropped" || value === "stopped" || value === "interrupted"
+  return value === "dropped" || value === "stopped" || value === "interrupted" || value === "too_long"
     ? value
     : undefined;
 }
@@ -1304,12 +1306,12 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
          */
         focusWord?: string;
       },
-    ) => {
+    ): Promise<boolean> => {
       // Refuse while the session chat is still loading — otherwise the lazy
       // chat-creation path below would spawn a *new* chat and miss the
       // existing one. Belt-and-suspenders alongside the UI gate. One answer
       // at a time: the backend refuses a second in the same discussion.
-      if (initializingRef.current || loadingChatRef.current || streamingRef.current) return;
+      if (initializingRef.current || loadingChatRef.current || streamingRef.current) return false;
 
       setGroundingStatus(null);
       if (settings.ai_summaries_auto !== "false") void prepareBookOverview();
@@ -1333,16 +1335,30 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
       const isNewChat = !currentChatId;
       if (!currentChatId && currentBookId) {
         const chat = await createChat(currentBookId);
-        if (!isRequestActive()) return;
+        if (!isRequestActive()) return false;
         if (!chat) {
           detachActiveStream();
-          return;
+          return false;
         }
         currentChatId = chat.id;
       }
       if (!currentChatId) {
         detachActiveStream();
-        return;
+        return false;
+      }
+      // One answer at a time in a discussion, and this view may not know of
+      // one another view started: the reader's panel and the discussion page
+      // can show the same discussion. Then this question is not taken, and
+      // not saved; the view picks that answer up instead.
+      if (!isNewChat) {
+        const live = await invoke<AnswerSnapshot | null>("ai_chat_answer_snapshot", { chatId: currentChatId })
+          .catch(() => null);
+        if (!isRequestActive()) return false;
+        if (live?.writing) {
+          detachActiveStream();
+          void loadChat(currentChatId);
+          return false;
+        }
       }
       activeChatIdRef.current = currentChatId;
 
@@ -1360,7 +1376,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         : undefined;
       if (targetId && (!targetAssistant || !previousUser || (continuing && !targetAssistant.dbId))) {
         detachActiveStream();
-        return;
+        return false;
       }
 
       // New chat: generate the title from the user's message, concurrently with
@@ -1453,9 +1469,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
           console.error("Failed to save user message:", err);
         }
       }
-      if (!isRequestActive()) return;
-
-      if (!isRequestActive()) return;
+      if (!isRequestActive()) return true;
 
       // The backend writes and stores the answer (`commands/ai/answer.rs`);
       // this follows it on screen until its last event.
@@ -1489,7 +1503,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         groundingUnlistenRef.current = registeredGroundingUnlisten;
         if (!isRequestActive()) {
           registeredGroundingUnlisten();
-          return;
+          return true;
         }
       } catch {
         // The status hint is optional; streaming chat remains usable without it.
@@ -1528,7 +1542,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         aliasResolutionUnlistenRef.current = registeredAliasResolutionUnlisten;
         if (!isRequestActive()) {
           registeredAliasResolutionUnlisten();
-          return;
+          return true;
         }
       } catch {
         // Same as grounding status: optional, streaming chat works without it.
@@ -1543,11 +1557,11 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         if (!isRequestActive()) {
           registeredUnlisten();
           handler.discard();
-          return;
+          return true;
         }
         unlistenRef.current = registeredUnlisten;
       } catch (err) {
-        if (!isRequestActive()) return;
+        if (!isRequestActive()) return true;
         const errorContent = getAiErrorCode(err) ?? "AI_STREAM_FAILED";
         updateMessages((prev) => prev.map((message) => (
           message.id === assistantId
@@ -1555,7 +1569,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
             : message
         )));
         finishRequest();
-        return;
+        return true;
       }
 
       // Build API messages from current ref (avoids stale closure)
@@ -1586,7 +1600,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
       const scopeOverride = options?.scope && options.scope !== "auto" ? options.scope : null;
 
       try {
-        if (!isRequestActive()) return;
+        if (!isRequestActive()) return true;
         const result = parseAiChatResult(await invoke<unknown>("ai_chat", {
           messages: apiMessages,
           bookId: bookId ?? null,
@@ -1633,7 +1647,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
           )));
         }
       } catch (err) {
-        if (!isRequestActive()) return;
+        if (!isRequestActive()) return true;
         handler.discard();
         const errorContent = getAiErrorCode(err) ?? "AI_STREAM_FAILED";
         updateMessages((prev) =>
@@ -1645,8 +1659,9 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         );
         finishRequest();
       }
+      return true;
     },
-    [bookId, bookContext?.title, bookContext?.author, bookContext?.chapter, bookContext?.sectionIndex, bookContext?.scopeStartIndex, bookContext?.scopeEndIndex, bookContext?.scopeAmbiguous, getViewportText, createChat, prepareBookOverview, refreshChats, settings.ai_summaries_auto, detachActiveStream]
+    [bookId, bookContext?.title, bookContext?.author, bookContext?.chapter, bookContext?.sectionIndex, bookContext?.scopeStartIndex, bookContext?.scopeEndIndex, bookContext?.scopeAmbiguous, getViewportText, createChat, prepareBookOverview, refreshChats, settings.ai_summaries_auto, detachActiveStream, loadChat]
   );
 
   const retryWithWholeBook = useCallback((assistantId: string) => {
@@ -1740,6 +1755,8 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
     const assistant = assistantIndex >= 0 ? messagesRef.current[assistantIndex] : undefined;
     const userMessage = assistantIndex > 0 ? messagesRef.current[assistantIndex - 1] : undefined;
     if (!assistant || !userMessage || userMessage.role !== "user") return;
+    // Kept as long as an answer can be: there is no room to carry on.
+    if (assistant.incomplete === "too_long") return;
     // Nothing was written before the app quit, so there is nothing to carry
     // on: the question is asked again.
     if (!assistant.dbId) {

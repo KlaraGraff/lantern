@@ -103,6 +103,9 @@ enum Incomplete {
     Stopped,
     /// The app quit while the answer was being written.
     Interrupted,
+    /// More than a stored answer can sync was written; the rest was cut, and
+    /// there is nothing to continue.
+    TooLong,
 }
 
 impl Incomplete {
@@ -111,7 +114,14 @@ impl Incomplete {
             Self::Dropped => "dropped",
             Self::Stopped => "stopped",
             Self::Interrupted => "interrupted",
+            Self::TooLong => "too_long",
         }
+    }
+
+    /// Whether 接着写 can pick the answer up. One stored as long as an answer
+    /// can be has no room left.
+    fn can_continue(self) -> bool {
+        self != Self::TooLong
     }
 }
 
@@ -310,7 +320,10 @@ fn release(chat_id: &str, answer: &SharedAnswer) {
 }
 
 fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 /// A discussion's claim on its one live answer, from the moment `ai_chat`
@@ -696,7 +709,7 @@ fn settle<R: Runtime>(
     result: AppResult<()>,
 ) {
     let _permit = crate::lifecycle::gate().permit();
-    let (settlement, request_id, seq, error) = {
+    let (settlement, request_id, error) = {
         let mut live = lock(answer);
         if live.settled {
             return;
@@ -705,14 +718,15 @@ fn settle<R: Runtime>(
             live.release_held();
         }
         live.settled = true;
-        live.seq += 1;
         let wrote_text = !live.written.trim().is_empty();
         let cancelled = matches!(
             &result,
             Err(error) if error.to_string().contains("AI_REQUEST_CANCELLED")
         );
         let (incomplete, error) = if result.is_ok() || live.saw_done {
-            if wrote_text {
+            // A continuation that ends with nothing to add, or with only a
+            // repeat of the end, finds the answer already whole.
+            if wrote_text || live.kind == AnswerKind::Continue {
                 (None, None)
             } else {
                 (Some(Incomplete::Dropped), Some("AI_STREAM_FAILED".to_string()))
@@ -730,17 +744,27 @@ fn settle<R: Runtime>(
                 .unwrap_or_else(|| "AI_STREAM_FAILED".to_string());
             (Some(Incomplete::Dropped), Some(error))
         };
+        // A stopped re-answer is not stored (the old answer stays), so it has
+        // nothing to fit.
+        let stored = !(live.kind == AnswerKind::Replace && incomplete == Some(Incomplete::Stopped));
+        let mut content = live.content();
+        let incomplete = if stored && fit_for_peers(&mut content, live.base_content.len()) {
+            Some(Incomplete::TooLong)
+        } else {
+            incomplete
+        };
         let settlement = Settlement {
             chat_id: live.chat_id.clone(),
             message_id: live.message_id.clone(),
             kind: live.kind,
-            content: live.content(),
-            wrote_text,
+            content,
+            // A continuation that finds the answer whole still clears its mark.
+            changed: wrote_text || (live.kind == AnswerKind::Continue && incomplete.is_none()),
             metadata: live.metadata_json(incomplete),
             incomplete,
             discard: live.halt == Some(Halt::Discard),
         };
-        (settlement, live.request_id.clone(), live.seq, error)
+        (settlement, live.request_id.clone(), error)
     };
     let sync = app.state::<SyncWriter>();
     let saved = write_settlement(db, &sync, &settlement).unwrap_or_else(|error| {
@@ -751,6 +775,7 @@ fn settle<R: Runtime>(
         Saved::Failed
     });
     release(&settlement.chat_id, answer);
+    let seq = final_seq(answer);
     let (outcome, message_id, error) = match saved {
         Saved::Message => (
             settlement.incomplete.map_or("finished", Incomplete::as_str),
@@ -799,10 +824,8 @@ fn halt<R: Runtime>(app: &AppHandle<R>, answer: &SharedAnswer, reason: Halt) {
             return;
         }
         live.settled = true;
-        live.seq += 1;
         let event = AnswerEvent {
             done: true,
-            seq: live.seq,
             answer: Some(SettledAnswer {
                 outcome: match reason {
                     Halt::Stop => "stopped",
@@ -817,7 +840,21 @@ fn halt<R: Runtime>(app: &AppHandle<R>, answer: &SharedAnswer, reason: Halt) {
         (live.chat_id.clone(), live.request_id.clone(), event)
     };
     release(&chat_id, answer);
+    let event = AnswerEvent {
+        seq: final_seq(answer),
+        ..event
+    };
     let _ = app.emit(&format!("ai-stream-chunk-{request_id}"), &event);
+}
+
+/// Numbers an answer's final event, once the answer has left the registry.
+/// A look taken while it was being stored (`ai_chat_answer_snapshot`) reports
+/// the last event already sent, so whoever picked the answer up from that look
+/// still takes this one.
+fn final_seq(answer: &SharedAnswer) -> u64 {
+    let mut live = lock(answer);
+    live.seq += 1;
+    live.seq
 }
 
 fn find_by_request(request_id: &str) -> Option<SharedAnswer> {
@@ -966,19 +1003,25 @@ pub(crate) fn settle_interrupted_answers(db: &Db, sync: &SyncWriter) -> AppResul
                 parse_metadata(draft.metadata.as_deref()),
             )
         };
+        let mut content = format!("{base_content}{}", draft.content);
+        let incomplete = if fit_for_peers(&mut content, base_content.len()) {
+            Incomplete::TooLong
+        } else {
+            Incomplete::Interrupted
+        };
         let settlement = Settlement {
             chat_id: draft.chat_id,
             message_id: draft.message_id,
             kind: draft.kind,
-            content: format!("{base_content}{}", draft.content),
-            wrote_text: !draft.content.trim().is_empty(),
+            content,
+            changed: !draft.content.trim().is_empty(),
             metadata: final_metadata(
                 &metadata,
                 &join_reasoning(&base_reasoning, &draft.reasoning),
                 None,
-                Some(Incomplete::Interrupted),
+                Some(incomplete),
             ),
-            incomplete: Some(Incomplete::Interrupted),
+            incomplete: Some(incomplete),
             discard: false,
         };
         match write_settlement(db, sync, &settlement) {
@@ -1127,8 +1170,9 @@ struct Settlement {
     kind: AnswerKind,
     /// The whole text: the continued text, if any, and what this request wrote.
     content: String,
-    /// Whether this request wrote anything.
-    wrote_text: bool,
+    /// Whether the stored message changes: this request wrote something, or
+    /// it found a cut-off answer already whole (its mark goes).
+    changed: bool,
     metadata: Option<String>,
     incomplete: Option<Incomplete>,
     discard: bool,
@@ -1178,7 +1222,7 @@ fn write_settlement(db: &Db, sync: &SyncWriter, settlement: &Settlement) -> AppR
         // discussion showed before this request stays as it was. A new answer
         // the app quit on before its first word leaves only a local mark, so
         // the question it was for can be asked again (`chat_answer_drafts`).
-        if !settlement.wrote_text
+        if !settlement.changed
             || (settlement.kind == AnswerKind::Replace
                 && settlement.incomplete == Some(Incomplete::Stopped))
         {
@@ -1253,13 +1297,31 @@ fn write_settlement(db: &Db, sync: &SyncWriter, settlement: &Settlement) -> AppR
                 return Ok(Saved::Discarded);
             }
         }
-        if settlement.incomplete.is_some() {
+        if settlement.incomplete.is_some_and(Incomplete::can_continue) {
             keep_draft(tx, "cut")?;
         } else {
             drop_draft(tx)?;
         }
         Ok(Saved::Message)
     })
+}
+
+/// Peers refuse a `chat.message.replace` whose text is longer than
+/// `MAX_CHAT_MESSAGE_BYTES` (`sync::validation`), and any stored answer may
+/// later be continued or asked again: so none is stored longer. What an answer
+/// wrote past that is cut — never the text it continues, which is stored
+/// already — and the caller marks it `too_long`. Returns whether it cut.
+fn fit_for_peers(content: &mut String, base_len: usize) -> bool {
+    let limit = crate::sync::validation::MAX_CHAT_MESSAGE_BYTES;
+    if content.len() <= limit {
+        return false;
+    }
+    let mut cut = limit.max(base_len);
+    while !content.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    content.truncate(cut);
+    true
 }
 
 fn parse_metadata(metadata: Option<&str>) -> Map<String, Value> {
@@ -1562,7 +1624,7 @@ mod tests {
                 message_id: "m1".to_string(),
                 kind: AnswerKind::New,
                 content: "A whole answer.".to_string(),
-                wrote_text: true,
+                changed: true,
                 metadata: Some(r#"{"route":"whole_book"}"#.to_string()),
                 incomplete: None,
                 discard: false,
@@ -1591,7 +1653,7 @@ mod tests {
                 message_id: "m1".to_string(),
                 kind: AnswerKind::New,
                 content: "Half an".to_string(),
-                wrote_text: true,
+                changed: true,
                 metadata: final_metadata(&Map::new(), "", None, Some(Incomplete::Dropped)),
                 incomplete: Some(Incomplete::Dropped),
                 discard: false,
@@ -1623,7 +1685,7 @@ mod tests {
                 message_id: "m1".to_string(),
                 kind: AnswerKind::Replace,
                 content: "New but".to_string(),
-                wrote_text: true,
+                changed: true,
                 metadata: None,
                 incomplete: Some(Incomplete::Stopped),
                 discard: false,
@@ -1651,7 +1713,7 @@ mod tests {
                 message_id: "m1".to_string(),
                 kind: AnswerKind::Continue,
                 content: "First half, second half.".to_string(),
-                wrote_text: true,
+                changed: true,
                 metadata: final_metadata(&Map::new(), "", None, None),
                 incomplete: None,
                 discard: false,
@@ -1685,7 +1747,7 @@ mod tests {
                 message_id: "m1".to_string(),
                 kind: AnswerKind::New,
                 content: "Text".to_string(),
-                wrote_text: true,
+                changed: true,
                 metadata: None,
                 incomplete: None,
                 discard: false,
@@ -1825,6 +1887,201 @@ mod tests {
         assert_eq!(last["answer"]["outcome"], "finished");
         let message_id = last["answer"]["messageId"].as_str().unwrap().to_string();
         assert_eq!(message(&db, &message_id).unwrap().0, "Hello, world");
+    }
+
+    /// Follows `ai-stream-chunk-{request_id}` on a mock app.
+    fn follow(app: &tauri::App<tauri::test::MockRuntime>, request_id: &str) -> Arc<Mutex<Vec<Value>>> {
+        let seen = Arc::new(Mutex::new(Vec::<Value>::new()));
+        let sink = Arc::clone(&seen);
+        app.listen_any(format!("ai-stream-chunk-{request_id}"), move |event| {
+            sink.lock()
+                .unwrap()
+                .push(serde_json::from_str(event.payload()).unwrap());
+        });
+        seen
+    }
+
+    /// An answer whose stream has started, as `launch` leaves it.
+    fn launched(
+        db: &Db,
+        chat_id: &str,
+        request_id: &str,
+        replace_message_id: Option<&str>,
+        continue_message_id: Option<&str>,
+    ) -> SharedAnswer {
+        let mut slot =
+            begin(db, chat_id, request_id, replace_message_id, continue_message_id).unwrap();
+        let answer = Arc::clone(&slot.answer);
+        lock(&answer).launched = true;
+        slot.launched = true;
+        answer
+    }
+
+    /// What a provider sends, then the end of the stream.
+    fn stream<R: Runtime>(app: &AppHandle<R>, db: &Db, answer: &SharedAnswer, deltas: &[&str]) {
+        let public = format!("ai-stream-chunk-{}", lock(answer).request_id);
+        for delta in deltas {
+            on_chunk(app, db, answer, &public, &chunk(delta));
+        }
+        on_chunk(
+            app,
+            db,
+            answer,
+            &public,
+            &AiStreamChunk {
+                done: true,
+                ..chunk("")
+            },
+        );
+    }
+
+    #[test]
+    fn a_look_taken_while_the_answer_is_stored_still_takes_its_last_event() {
+        let app = tauri::test::mock_app();
+        let (_dir, db) = setup();
+        app.manage(writer());
+        insert_chat(&db, "race-chat");
+        let answer = launched(&db, "race-chat", "race-request", None, None);
+        let seen = follow(&app, "race-request");
+        let handle = app.handle().clone();
+        stream(&handle, &db, &answer, &["Hello"]);
+        // Hold the store while the answer settles, and look in that window:
+        // the answer has ended but is not stored yet, so it is still live.
+        let store = db.conn.lock().unwrap();
+        let settling = {
+            let (handle, db, answer) = (handle.clone(), db.clone(), Arc::clone(&answer));
+            std::thread::spawn(move || settle(&handle, &db, &answer, Ok(())))
+        };
+        while !lock(&answer).settled {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let look = answer_snapshot(&db, "race-chat").unwrap().unwrap();
+        drop(store);
+        settling.join().unwrap();
+
+        assert!(look.writing);
+        assert_eq!(look.content, "Hello");
+        let events = seen.lock().unwrap().clone();
+        let last = events.last().unwrap();
+        assert_eq!(last["done"], Value::Bool(true));
+        assert_eq!(last["answer"]["outcome"], "finished");
+        // A panel that picked the answer up from that look takes this event.
+        assert!(last["seq"].as_u64().unwrap() > look.seq);
+    }
+
+    #[test]
+    fn a_continuation_that_finds_the_answer_whole_clears_its_mark() {
+        let app = tauri::test::mock_app();
+        let (_dir, db) = setup();
+        app.manage(writer());
+        let handle = app.handle().clone();
+        // Nothing comes, or only a repeat of how the answer ends.
+        for (chat_id, deltas) in [("whole-chat-a", &[][..]), ("whole-chat-b", &["here."][..])] {
+            let message_id = format!("{chat_id}-m");
+            insert_chat(&db, chat_id);
+            insert_answer(
+                &db,
+                chat_id,
+                &message_id,
+                "It ends here.",
+                Some(r#"{"incomplete":"dropped","route":"whole_book"}"#),
+            );
+            start(&db, draft_start(&message_id, chat_id, AnswerKind::Continue));
+            let request_id = format!("{chat_id}-request");
+            let answer = launched(&db, chat_id, &request_id, None, Some(&message_id));
+            let seen = follow(&app, &request_id);
+            stream(&handle, &db, &answer, deltas);
+            settle(&handle, &db, &answer, Ok(()));
+
+            let (content, metadata) = message(&db, &message_id).unwrap();
+            assert_eq!(content, "It ends here.");
+            assert_eq!(incomplete_of(metadata.as_deref()), None, "{chat_id}");
+            assert_eq!(parse_metadata(metadata.as_deref())["route"], "whole_book");
+            assert!(draft(&db, &message_id).is_none());
+            let events = seen.lock().unwrap().clone();
+            let last = events.last().unwrap();
+            assert_eq!(last["answer"]["outcome"], "finished");
+            assert_eq!(last["answer"]["messageId"], Value::String(message_id.clone()));
+        }
+        let events = queued(&db);
+        assert_eq!(events.len(), 2);
+        for event in &events {
+            let EventBody::ChatMessageReplace(payload) = event else {
+                panic!("the mark goes with a replace");
+            };
+            crate::sync::validation::validate_chat_message_replace_payload(payload)
+                .expect("a peer must accept the replace this device publishes");
+        }
+    }
+
+    #[test]
+    fn an_answer_too_long_for_peers_keeps_what_fits_and_says_so() {
+        let app = tauri::test::mock_app();
+        let (_dir, db) = setup();
+        let sync = writer();
+        app.manage(writer());
+        let handle = app.handle().clone();
+        let limit = crate::sync::validation::MAX_CHAT_MESSAGE_BYTES;
+        // Three bytes a character, so the limit falls inside one.
+        let kept = "长".repeat(limit / 3);
+        assert_ne!(limit % 3, 0);
+
+        // A new answer.
+        insert_chat(&db, "long-chat");
+        let answer = launched(&db, "long-chat", "long-request", None, None);
+        let seen = follow(&app, "long-request");
+        let written = "长".repeat(limit / 3 + 100);
+        stream(&handle, &db, &answer, &[written.as_str()]);
+        settle(&handle, &db, &answer, Ok(()));
+        let events = seen.lock().unwrap().clone();
+        let last = events.last().unwrap();
+        assert_eq!(last["answer"]["outcome"], "too_long");
+        assert_eq!(last["answer"]["content"], Value::String(kept.clone()));
+        let message_id = last["answer"]["messageId"].as_str().unwrap().to_string();
+        let (content, metadata) = message(&db, &message_id).unwrap();
+        assert_eq!(content, kept);
+        assert_eq!(incomplete_of(metadata.as_deref()).as_deref(), Some("too_long"));
+        assert!(draft(&db, &message_id).is_none(), "there is nothing to continue");
+
+        // A continuation: the text it continues stays whole.
+        insert_chat(&db, "long-chat-2");
+        let base = "a".repeat(limit - 10);
+        insert_answer(&db, "long-chat-2", "long-m2", &base, Some(r#"{"incomplete":"dropped"}"#));
+        start(&db, draft_start("long-m2", "long-chat-2", AnswerKind::Continue));
+        let answer = launched(&db, "long-chat-2", "long-request-2", None, Some("long-m2"));
+        stream(&handle, &db, &answer, &[&"b".repeat(100)]);
+        settle(&handle, &db, &answer, Err(AppError::Other("AI_STREAM_FAILED".to_string())));
+        let (content, metadata) = message(&db, "long-m2").unwrap();
+        assert_eq!(content, format!("{base}{}", "b".repeat(10)));
+        assert_eq!(incomplete_of(metadata.as_deref()).as_deref(), Some("too_long"));
+        assert!(draft(&db, "long-m2").is_none());
+
+        // An answer the app quit on.
+        insert_chat(&db, "long-chat-3");
+        start(&db, draft_start("long-m3", "long-chat-3", AnswerKind::New));
+        write_draft_progress(&db, "long-m3", "req-long-m3", &written, "").unwrap();
+        settle_interrupted_answers(&db, &sync).unwrap();
+        let (content, metadata) = message(&db, "long-m3").unwrap();
+        assert_eq!(content, kept);
+        assert_eq!(incomplete_of(metadata.as_deref()).as_deref(), Some("too_long"));
+        assert!(draft(&db, "long-m3").is_none());
+
+        // A stopped re-answer is not stored however long it got: the old
+        // answer stays.
+        insert_chat(&db, "long-chat-4");
+        insert_answer(&db, "long-chat-4", "long-m4", "The old answer", None);
+        let answer = launched(&db, "long-chat-4", "long-request-4", Some("long-m4"), None);
+        on_chunk(&handle, &db, &answer, "ai-stream-chunk-long-request-4", &chunk(&written));
+        settle(&handle, &db, &answer, Err(AppError::Other("AI_REQUEST_CANCELLED".to_string())));
+        assert_eq!(message(&db, "long-m4").unwrap(), ("The old answer".to_string(), None));
+
+        let events = queued(&db);
+        assert_eq!(events.len(), 3);
+        let EventBody::ChatMessageReplace(payload) = &events[1] else {
+            panic!("a continuation rewrites the message");
+        };
+        crate::sync::validation::validate_chat_message_replace_payload(payload)
+            .expect("a peer must accept the replace this device publishes");
     }
 
     #[test]

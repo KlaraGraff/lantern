@@ -515,6 +515,59 @@ test("a question the app quit on before its answer began offers 接着写, which
   assert.equal(view.messages[1].dbId, "answer-A");
 });
 
+test("a question to a discussion another view is still answering is not taken, and that answer is picked up", async () => {
+  const h = harness();
+  const chat = await h.ready();
+  // Another view asked meanwhile: its question is stored, and its answer is
+  // being written.
+  h.handlers.list_chat_messages = ({ chatId }) => [
+    ...history(chatId),
+    { id: "other-user", role: "user", content: "the other view's question", context: null, metadata: null },
+  ];
+  h.handlers.ai_chat_answer_snapshot = () => ({
+    writing: true, requestId: "other-request", messageId: "other-answer", kind: "new",
+    content: "Being written", reasoning: "", metadata: null, seq: 3,
+  });
+  assert.equal(await chat.send("my question"), false);
+  await settle();
+  assert.equal(h.calls.filter(({ command }) => command === "save_chat_message").length, 0, "nothing is saved");
+  assert.equal(h.requests().length, 0);
+  let view = h.render();
+  assert.equal(view.streaming, true);
+  assert.deepEqual(
+    Array.from(view.messages, (m: { content: string }) => m.content).slice(-2),
+    ["the other view's question", "Being written"],
+  );
+  await h.stream({
+    delta: "", done: true, seq: 4,
+    answer: { outcome: "finished", messageId: "other-answer", content: "Being written, done", metadata: null },
+  });
+  view = h.render();
+  assert.equal(view.streaming, false);
+  assert.equal(view.messages.at(-1)?.content, "Being written, done");
+
+  // Once it is written, the question is taken.
+  h.handlers.ai_chat_answer_snapshot = () => null;
+  assert.equal(await view.send("my question"), true);
+  assert.equal(h.calls.filter(({ command }) => command === "save_chat_message").length, 1);
+  assert.equal(h.requests().length, 1);
+});
+
+test("an answer cut for length says so and is not continued", async () => {
+  const h = harness();
+  h.handlers.list_chat_messages = () => [
+    { id: "A-user", role: "user", content: "question A", context: null, metadata: null },
+    { id: "A-answer", role: "assistant", content: "A very long answer", context: null, metadata: JSON.stringify({ incomplete: "too_long" }) },
+  ];
+  const chat = await h.ready();
+  const view = h.render();
+  const answer = view.messages.at(-1);
+  assert.equal(answer?.incomplete, "too_long");
+  chat.continueAnswer(answer!.id);
+  await settle();
+  assert.equal(h.requests().length, 0);
+});
+
 test("a mark for a question that is no longer the last one is not shown", async () => {
   const h = harness();
   h.handlers.list_chat_messages = () => [

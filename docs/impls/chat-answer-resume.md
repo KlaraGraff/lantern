@@ -31,7 +31,9 @@ The backend owns a discussion answer from the first token to the moment it settl
   that discussion (text so far, sequence number, request id). The hook listens on
   `ai-stream-chunk-{requestId}`, reads the snapshot, and applies only events with a higher
   `seq`. Every forwarded chunk carries `seq`; the last one carries the settled message id,
-  metadata and full text, so the webview ends up holding exactly what was stored.
+  metadata and full text, so the webview ends up holding exactly what was stored. The snapshot
+  only ever reports the last event already sent: the final event is numbered after the answer
+  is stored and has left the registry, so a look taken while it is being stored still takes it.
 - **Quit mid-answer.** At start, drafts still marked writing are settled as cut off
   (`incomplete: "interrupted"`): 「上次没写完 · 接着写」. A new answer that had not written a
   word yet (a thinking model can take a while) stores no message and sends no event; its draft
@@ -41,14 +43,22 @@ The backend owns a discussion answer from the first token to the moment it settl
   discussion, or after 30 days.
 - **One answer per discussion at a time.** `ai_chat` claims the discussion before it routes
   (another request there is refused with `AI_CHAT_ANSWER_BUSY`), and the composer stays locked
-  until the final event, so a new question is never stored before the answer it follows.
+  until the final event, so a new question is never stored before the answer it follows. Two
+  views can show one discussion (the reader's panel and the discussion page): before it saves
+  a question, `send` looks at the snapshot, and if another view's answer is being written it
+  saves nothing, picks that answer up, and the question goes back into the composer.
 - **Continue (接着写).** Offered on a cut-off answer that is the last message. The request is the
   one the answer was written from (kept in its draft row while the message is incomplete), or a
   fresh route when that is gone (another device), plus the text so far and an instruction to
   carry on from the exact point. The first characters of the continuation are held back only
   while they could still be a repeat of the end of the text so far (at most 200), then the
   repeat is cut and the rest shows at once. The message is then replaced, with the marker
-  removed when it finished.
+  removed when it finished. A continuation that ends normally with nothing new (or only a
+  repeat) finds the answer already whole: the marker goes all the same.
+- **Too long.** Peers refuse a `chat.message.replace` over 128 KiB, and any answer may later be
+  continued or asked again, so no answer is stored longer: what was written past that is cut
+  (never the text being continued) and the answer is marked `too_long`
+  (「回答太长，后面的没能存下」), with no 接着写.
 - **Stop.** Keeps what was written, marked `stopped` (a re-answer that is stopped puts the old
   answer back, as before). Pressed while the route is still being chosen, it ends the answer at
   once. The webview waits for the final event; if none comes within 5 s it reads the discussion
@@ -73,10 +83,12 @@ change (no version bump). Builds without this change show the text without the m
 
 ## Checks
 
-- Rust: settle paths (finished, error with and without text, Stop, re-answer, continuation),
-  startup recovery, overlap trimming, one sync event per answer and none while writing.
+- Rust: settle paths (finished, error with and without text, Stop, re-answer, continuation,
+  a continuation with nothing new, too long), startup recovery, overlap trimming, one sync
+  event per answer and none while writing, a snapshot taken while the answer is being stored.
 - Hook (`tests/ai-chat-session.test.ts`): closing does not cancel, reattach applies only newer
-  events, final event replaces the text, Stop waits for the final event.
+  events, final event replaces the text, Stop waits for the final event, a question to a
+  discussion another view is answering is not saved, a `too_long` answer is not continued.
 - Real app on Linux with the audit's fake AI service: `drop` mid-answer, close and reopen the
   panel mid-answer, quit mid-answer (with and without text) and relaunch; with sync queued
   (`.sync_setting` pointing at a folder that is not there), `_pending_publish` holds one event

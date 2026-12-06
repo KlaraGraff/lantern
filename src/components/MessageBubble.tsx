@@ -321,8 +321,9 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
           <div className={`${msg.content || showReasoning ? "mt-3 " : ""}flex flex-wrap items-center justify-between gap-2 text-caption text-text-muted`}>
             <span>{t(`ai.answer.${msg.incomplete}`)}</span>
             {/* A stored answer carries on; an empty one (the app quit before
-                its first word) asks the question again. */}
-            {onContinue && (msg.dbId || !msg.content) && isLast && !streaming && (
+                its first word) asks the question again. One cut for length
+                has no room to carry on. */}
+            {onContinue && msg.incomplete !== "too_long" && (msg.dbId || !msg.content) && isLast && !streaming && (
               <button
                 type="button"
                 onClick={() => onContinue(msg.id)}
