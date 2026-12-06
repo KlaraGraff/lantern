@@ -773,6 +773,17 @@ pub fn validate_reading_review_narrative(narrative: &str) -> AppResult<String> {
 }
 
 pub fn reading_review_error_code(error: &AppError) -> &'static str {
+    // A routed failure names the reader's services and models, so it is read
+    // by kind: a service called "Quota Relay" is not out of credit.
+    if let Some(kind) = crate::ai::router::route_failure_kind(error) {
+        return match kind {
+            "not_configured" => "READING_REVIEW_AI_NOT_CONFIGURED",
+            "quota" | "still_busy" => "READING_REVIEW_AI_QUOTA",
+            "cancelled" => "READING_REVIEW_AI_CANCELLED",
+            "network" | "timeout" | "interrupted" => "READING_REVIEW_AI_OFFLINE",
+            _ => "READING_REVIEW_AI_FAILED",
+        };
+    }
     let text = error.to_string().to_ascii_lowercase();
     if text.contains("not_configured")
         || text.contains("no_usable_keys")
@@ -1612,6 +1623,12 @@ mod tests {
             pending_reason_bucket(&AppError::Other("the model refused".into())),
             "failed"
         );
+        // A route failure is read by its kind: the service's name says nothing.
+        let routed = AppError::Ai(
+            r#"AI_ROUTE_FAILED {"kind":"network","services":[{"profileId":"p","label":"Quota Relay","provider":"custom","model":"m","site":null,"kind":"network","status":null,"retryAt":null}]}"#
+                .into(),
+        );
+        assert_eq!(pending_reason_bucket(&routed), "offline");
     }
 
     /// `get_reading_stats_dashboard_inner` only ever answers "is a review

@@ -17,7 +17,8 @@ Merge when these are green:
 
 | Check | Where |
 | --- | --- |
-| `ci.yaml`: typecheck, lint, unit tests, build, browser smoke (both layouts), clippy, `cargo test`, large sync log tests, audits, doc links | Linux |
+| `ci.yaml`: typecheck, lint, unit tests, build, browser smoke (both layouts), clippy, `cargo test`, large sync log tests, `npm audit` of what ships, doc links | Linux |
+| `dependency-audit.yml` (when a lock file changes): `cargo audit --deny warnings` and the full `npm audit`, exceptions only from `src-tauri/.cargo/audit.toml`; also weekly and on `main`, where a red run opens an issue | Linux |
 | Reader marks gate (count budgets, when `src/pages/reader/**` etc. change) | Linux |
 | Android compile check (where its paths apply) | Linux |
 | Code review by the author thread; an independent review for sync changes | — |

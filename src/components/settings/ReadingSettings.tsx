@@ -44,6 +44,7 @@ import { SENTENCE_GLOSS_ENABLED_SETTING_KEY, SENTENCE_GLOSS_JOB_ID } from "../se
 import { SETTINGS_ROW, ROW_CONTROL_WIDTH, type SettingsProps } from "./types";
 import Row, { SettingsGroup } from "./SettingsRow";
 import ReadingAidRows from "./ReadingAidRows";
+import { setAutoAnalysisJobEnabled } from "./auto-analysis-switch";
 import Chip from "../ui/Chip";
 import Segmented from "../ui/Segmented";
 import { useAiConfigured } from "../onboarding/ai-configured";
@@ -177,11 +178,8 @@ export default function ReadingSettings({
   }, [settings]);
   const setPregloss = (enabled: boolean) => {
     setPreglossEnabled(enabled);
-    invoke("set_auto_analysis_enabled", { jobId: "pregloss", enabled })
-      .then(() => {
-        void notifyReadingAssistanceSettingsChanged([PREGLOSS_ENABLED_SETTING_KEY]).catch(() => {});
-        showSavedToast();
-      })
+    setAutoAnalysisJobEnabled("pregloss", enabled)
+      .then(() => showSavedToast())
       .catch((error) => {
         console.error("Failed to switch pregloss:", error);
         setPreglossEnabled(!enabled);
@@ -193,11 +191,8 @@ export default function ReadingSettings({
   }, [settings]);
   const setSentenceGloss = (enabled: boolean) => {
     setSentenceGlossEnabled(enabled);
-    invoke("set_auto_analysis_enabled", { jobId: SENTENCE_GLOSS_JOB_ID, enabled })
-      .then(() => {
-        void notifyReadingAssistanceSettingsChanged([SENTENCE_GLOSS_ENABLED_SETTING_KEY]).catch(() => {});
-        showSavedToast();
-      })
+    setAutoAnalysisJobEnabled(SENTENCE_GLOSS_JOB_ID, enabled)
+      .then(() => showSavedToast())
       .catch((error) => {
         console.error("Failed to switch sentence translations:", error);
         setSentenceGlossEnabled(!enabled);
@@ -210,11 +205,8 @@ export default function ReadingSettings({
   }, [settings]);
   const setWeave = (enabled: boolean) => {
     setWeaveEnabled(enabled);
-    invoke("set_auto_analysis_enabled", { jobId: "weave", enabled })
-      .then(() => {
-        void notifyReadingAssistanceSettingsChanged([WEAVE_ENABLED_SETTING_KEY]).catch(() => {});
-        showSavedToast();
-      })
+    setAutoAnalysisJobEnabled("weave", enabled)
+      .then(() => showSavedToast())
       .catch((error) => {
         console.error("Failed to switch weave:", error);
         setWeaveEnabled(!enabled);

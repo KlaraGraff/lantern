@@ -30,7 +30,8 @@ jobs:
       - run: npm ci
       # Gates on what ships in the app bundle. Build tooling (vite, postcss,
       # tailwind, eslint) never reaches users, and a fresh advisory in it used
-      # to stop every push; Dependabot raises those as PRs instead.
+      # to stop every push; dependency-audit.yml holds the whole tree (and the
+      # Rust one) to zero whenever a lock file changes, and weekly.
       - run: npm audit --omit=dev --audit-level=high
       - run: npx tsc --noEmit
       - run: npm run typecheck:tests
@@ -94,21 +95,6 @@ jobs:
         run: node scripts/bump-version.mjs --check
       - name: Release notes are well-formed
         run: node scripts/release-notes.mjs check
-
-  dependency-security:
-    name: Dependency Security
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: src-tauri
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      # Prebuilt binary instead of compiling cargo-audit from source each run.
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-audit
-      - run: cargo audit
 
   backend:
     name: Backend
@@ -186,3 +172,22 @@ jobs:
           ~/.local/bin/dufs "$RUNNER_TEMP/dav" --bind 127.0.0.1 --port 5005 --path-prefix dav -A -a 'lantern:ci-only-password@/:rw' &
           for i in $(seq 1 50); do curl -fs -o /dev/null -u lantern:ci-only-password http://127.0.0.1:5005/dav/ && break; sleep 0.2; done
           cargo test --all-features --lib sync::remote::tests::remote_conformance -- --nocapture
+      # A MOBI read through Calibre's conversion must reach the book index from
+      # the converted EPUB when the reader turns that on (audit 2026-12-05,
+      # item 13; docs/impls/converted-book-index.md). The conversion queued an
+      # index build for years that then refused the book, and nothing noticed,
+      # so this runs the real thing: Calibre makes a MOBI from a public book,
+      # the app imports, converts and indexes it. Calibre is Ubuntu's package,
+      # cached like the packages above; the test takes about 15 seconds.
+      - uses: ./.github/actions/test-assets
+        id: assets
+      - name: Install Calibre (cached)
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.0
+        timeout-minutes: 10
+        with:
+          packages: calibre
+          version: 1.0
+      - name: MOBI conversion feeds the book index (real Calibre)
+        env:
+          LANTERN_TEST_EPUB: ${{ steps.assets.outputs.dir }}/pride.epub
+        run: cargo test --all-features --lib calibre_ -- --ignored --nocapture

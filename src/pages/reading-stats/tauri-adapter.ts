@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { setAutoAnalysisJobEnabled } from "../../components/settings/auto-analysis-switch";
 import type {
   AutoReviewOffer,
   CachedReadingReview,
@@ -11,6 +12,7 @@ import type {
 } from "./types";
 import { ReadingReviewError } from "./types";
 import type { LevelObservation } from "./level-observation";
+import { parseAiFailure } from "../../utils/aiFailure";
 
 type BackendQuery = {
   periodStart: number;
@@ -125,6 +127,15 @@ function normalizeDashboard(value: BackendDashboard, learning: BackendVocabLearn
 }
 
 function errorCode(error: unknown): ReadingReviewErrorCode {
+  // A route failure names the reader's services, so read its kind rather than
+  // its text: a service labelled "Quota Relay" is not out of credit.
+  const failure = parseAiFailure(error);
+  if (failure && !failure.code) {
+    if (failure.kind === "quota") return "quotaExceeded";
+    if (failure.kind === "network" || failure.kind === "timeout" || failure.kind === "interrupted") return "offline";
+    if (failure.kind === "not_configured") return "notConfigured";
+    return "failed";
+  }
   const text = String(error).toLowerCase();
   if (text.includes("not_configured") || text.includes("no_usable_keys")) return "notConfigured";
   if (text.includes("quota") || text.includes("402") || text.includes("insufficient")) return "quotaExceeded";
@@ -181,7 +192,7 @@ export function createTauriReadingStatsAdapter(language = "en"): ReadingStatsAda
     async acceptAutoReview() {
       try {
         return offerOf(
-          await invoke<JobView>("set_auto_analysis_enabled", { jobId: REVIEW_JOB, enabled: true }),
+          await setAutoAnalysisJobEnabled<JobView>(REVIEW_JOB, true),
         );
       } catch {
         return NO_OFFER;

@@ -496,8 +496,13 @@ mod tests {
             regenerate_vocab_definition_inner(app.handle(), &db, &secrets, &sync, "w1", None)
                 .await
                 .unwrap_err();
-        assert!(matches!(error, AppError::Ai(code)
-            if code == "AI_EMPTY_RESPONSE" || code == "VOCAB_GLOSS_EMPTY"));
+        // An empty answer is the service's failure, so the route names it
+        // (kind `protocol`); a blank one that did arrive is this command's.
+        assert!(
+            crate::ai::router::route_failure_kind(&error) == Some("protocol")
+                || matches!(&error, AppError::Ai(code) if code == "VOCAB_GLOSS_EMPTY"),
+            "{error}"
+        );
         let (definition, explanation, _, _) = row(&db, "w1");
         assert_eq!(definition, "to that place");
         assert_eq!(explanation, None);
