@@ -1274,7 +1274,7 @@ fn fields_from_a_newer_build_go_back_out_unchanged_and_do_not_churn() {
     let settings = newer(AI_SETTINGS_ID, ("ai_future_choice", json!("x")));
     let profile_id = format!("{PROFILE_PREFIX}{profile}");
     let profile_record = newer(&profile_id, ("future_column", json!(7)));
-    let later = chrono::Utc::now().timestamp_millis() + 1_000;
+    let later = crate::time::now_ms() + 1_000;
     store
         .put(AI_SETTINGS_ID, &encode(&settings, later, "newer", 0))
         .unwrap();
