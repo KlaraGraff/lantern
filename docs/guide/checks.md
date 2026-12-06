@@ -18,6 +18,7 @@ Generated from `scripts/check-*.mjs` (the first line of each one's header) and w
 | Script | What it holds | Run by |
 | --- | --- | --- |
 | `scripts/check-app-icons.mjs` |  | `icon-composer.yml`, `icons-check.yml` |
+| `scripts/check-audit-ignores.mjs` | Every advisory `src-tauri/.cargo/audit.toml` lets through still matches a crate in Cargo.lock. | `dependency-audit.yml` |
 | `scripts/check-color-scheme.mjs` | Every value that changes between the light and the dark sheet lives in a | `npm run lint` |
 | `scripts/check-design.mjs` | New code keeps to the design spec: tokens, shared components, the app's skeleton. | `npm run check:design`, `npm run lint` |
 | `scripts/check-doc-drift.mjs` | Code that a current doc explains does not change without the doc. | `docs-guard.yml` |
@@ -41,6 +42,7 @@ Other guards that are not `check-*` scripts:
 | `scripts/perf/budgets.mjs` | Live `Range`s per page turn and per lookup | `reader-marks-gate.yml` |
 | `compat_fingerprint_matches_the_wire_shape` | A sync wire change raises the schema version | `cargo test` |
 | `scripts/check-doc-drift.mjs` | Code paired with a doc in `scripts/doc-drift.json` does not change without it | `docs-guard.yml` (Docs guard) |
+| `cargo audit --deny warnings`, `npm audit` | A lock-file change brings in no known problem (vulnerable, unsound, unmaintained or yanked); the exceptions are in `src-tauri/.cargo/audit.toml`, each saying when it goes. To clear one: upgrade, or add an entry with who pulls the crate in, why it stays and when the line goes | `dependency-audit.yml` (on lock-file changes, weekly, on `main`) |
 
 ## Docs (`npm run check:docs`)
 
