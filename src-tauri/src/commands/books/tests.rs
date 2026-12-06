@@ -3306,7 +3306,10 @@ fn calibre_mobi_and_azw3_import_with_their_own_title_author_and_cover() {
 
         let (_dir, db) = setup();
         let sync = SyncWriter::new("dev-A".into());
-        let book = do_import_from_path(made.to_str().unwrap(), &db, &sync).unwrap();
+        let Imported::New(book) = do_import_from_path(made.to_str().unwrap(), &db, &sync).unwrap()
+        else {
+            panic!("{name}: a new file came in as a book already on the shelf");
+        };
         assert_eq!(book.title, expected.title, "{name}");
         assert_eq!(book.author, expected.author, "{name}");
         assert!(book.has_cover, "{name}: the cover is stored");
