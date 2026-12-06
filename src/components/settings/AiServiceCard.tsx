@@ -30,6 +30,8 @@ import ApiKeyField from "./ApiKeyField";
 import { platform } from "../../services/platform";
 import Button from "../ui/Button";
 import ComboField from "../ui/ComboField";
+import ModelCheckNotice from "./ModelCheckNotice";
+import type { ModelNotice } from "../../utils/modelCheck";
 import Input from "../ui/Input";
 import Select from "../ui/Select";
 import Slider from "../ui/Slider";
@@ -127,6 +129,10 @@ interface AiServiceCardProps {
   /** Levels this endpoint named when it rejected one, if it ever did. */
   learnedEfforts: AiEffortHints;
   testResult?: AiConnectionTestResult;
+  /** What the service's own model list says about this model, if anything
+   *  needs saying (`modelNoticeFor` in `utils/modelCheck.ts`). */
+  modelNotice?: ModelNotice | null;
+  onSwitchModel?: (model: string) => void;
   healthStale: boolean;
   /** Whether another enabled model could take a request in this one's place.
    *  A rest is the route preferring somebody else for a while; with nobody
@@ -354,6 +360,8 @@ export default function AiServiceCard({
   modelOptions,
   learnedEfforts,
   testResult,
+  modelNotice = null,
+  onSwitchModel,
   healthStale,
   hasFallback,
   oauthStatus,
@@ -651,6 +659,14 @@ export default function AiServiceCard({
           </>
         )}
       </div>
+
+      {/* Shut or open: a model that is gone or going is the one thing about
+          this service worth reading before the reader meets the failure. */}
+      {modelNotice && onSwitchModel && (
+        <div className="px-3">
+          <ModelCheckNotice notice={modelNotice} disabled={profileBusy} onSwitch={onSwitchModel} />
+        </div>
+      )}
 
       {expanded && (
         <div className={`border-t border-border-light px-4 pb-4 ${busy ? "opacity-65" : ""}`}>

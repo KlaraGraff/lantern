@@ -2209,7 +2209,7 @@ pub(crate) const DEEPSEEK_BASE_URL: &str = "https://api.deepseek.com";
 /// Mirrors `DEEPSEEK_DEFAULT_MODEL` in `settings/aiPresets.ts`. Only the
 /// placeholder profile a fresh install is seeded with reads it here; a profile
 /// the reader already saved is never rewritten from this.
-pub(crate) const DEEPSEEK_DEFAULT_MODEL: &str = "deepseek-v4-flash";
+pub(crate) const DEEPSEEK_DEFAULT_MODEL: &str = "deepseek-flash";
 
 fn models_endpoint(profile: &AiProfileView) -> AppResult<String> {
     let base = resolve_base_url(profile)?.trim_end_matches('/');
@@ -2219,9 +2219,12 @@ fn models_endpoint(profile: &AiProfileView) -> AppResult<String> {
         } else {
             format!("{base}/api/tags")
         }),
+        // Anthropic pages its list, 20 models to a page unless asked for more;
+        // one page of up to 1,000 keeps an older model from reading as gone.
+        "anthropic" => Ok(format!("{}?limit=1000", crate::ai::compat_endpoint(base, "models"))),
         // LM Studio is OpenAI-shaped despite being a local, keyless provider —
         // it belongs with `custom` here, not with `ollama` above.
-        "openai" | "anthropic" | "custom" | "deepseek" | "lmstudio" => {
+        "openai" | "custom" | "deepseek" | "lmstudio" => {
             Ok(crate::ai::compat_endpoint(base, "models"))
         }
         _ => Err(AppError::Other("AI_PROVIDER_UNSUPPORTED".to_string())),
@@ -5726,7 +5729,7 @@ mod tests {
         );
         assert_eq!(
             models_endpoint(&profile("anthropic", Some("https://api.anthropic.com/"))).unwrap(),
-            "https://api.anthropic.com/v1/models"
+            "https://api.anthropic.com/v1/models?limit=1000"
         );
         assert_eq!(
             models_endpoint(&profile("ollama", Some("http://localhost:11434/api/"))).unwrap(),

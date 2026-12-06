@@ -25,6 +25,11 @@ Detailed implementation plans for features and bug fixes. Numbers match the corr
 - [AI failure messages](ai-failure-messages.md) — the `AI_ROUTE_FAILED` contract and the
   one-sentence, one-button line each kind of failure becomes (E1, 2026-12-06). Still owes
   E2 on top of it: the switch notice, the all-failed card and per-service status in Settings.
+- [Model checks](model-check.md) — each service's model list read after a passing test and
+  once a day, the announced-retirement table for the preset services, and the one-line
+  notice on a service's card (E4, 2026-12-06). Still owes two decisions it left open: the
+  read-aloud custom service's `gpt-4o-mini-tts` placeholder and the OAuth login's default
+  model, both retiring in 2027.
 
 Reference, not a plan: [lantern-feature-flow-map.html](lantern-feature-flow-map.html) —
 six diagrams of how the shipped features hand off to each other, the companion picture to

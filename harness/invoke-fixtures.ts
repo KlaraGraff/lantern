@@ -968,6 +968,10 @@ export const FIXTURES: Record<string, Fixture> = {
     },
   ],
   ai_list_models: ["harness-model-large", "harness-model-small"],
+  // Model-list checks (`utils/modelCheck.ts`): nothing read yet, nothing to say.
+  ai_model_checks: [],
+  ai_check_model: null,
+  ai_check_models_due: [],
   ai_reasoning_effort_options: { supported: false, options: [] },
   // The alias shots show a taught description alias (matched by meaning), which
   // only works with an embedding model behind it — so the promo shelf has one.

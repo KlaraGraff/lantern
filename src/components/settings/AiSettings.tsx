@@ -24,6 +24,8 @@ import { missingKeyState, wantsMissingKeyNotice, type MissingKeyPeer } from "./m
 import type { SettingsProps } from "./types";
 import { platform } from "../../services/platform";
 import { useSettings } from "../../hooks/useSettings";
+import { useModelChecks } from "../../hooks/useModelChecks";
+import { modelNoticeFor } from "../../utils/modelCheck";
 import AutoAnalysisIntro from "../onboarding/AutoAnalysisIntro";
 import { AUTO_ANALYSIS_INTRO_KEY, shouldIntroduceAutoAnalysis } from "../onboarding/onboarding-state";
 import Spinner from "../ui/Spinner";
@@ -109,6 +111,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
   const [savedProfiles, setSavedProfiles] = useState<AiProfile[]>([]);
   const [credentials, setCredentials] = useState<Record<string, AiCredential[]>>({});
   const [modelOptions, setModelOptions] = useState<Record<string, string[]>>({});
+  const { checks: modelChecks, refresh: refreshModelChecks, recheck: recheckModel } = useModelChecks();
   const [effortHints, setEffortHints] = useState<Record<string, AiEffortHints>>({});
   const [testResults, setTestResults] = useState<Record<string, AiConnectionTestResult>>({});
   const [staleHealthIds, setStaleHealthIds] = useState<Set<string>>(() => new Set());
@@ -417,6 +420,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
         if (savedAny && saveNotificationRequestedRef.current && mountedRef.current) {
           showSavedToast(t("settings.ai.savedToast"));
         }
+        // The last list read answers for the model just saved: a cache read.
+        if (savedAny) void refreshModelChecks();
       } catch (nextError) {
         saveRequestedRef.current = false;
         if (mountedRef.current) setError(errorText(nextError));
@@ -431,7 +436,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       saveInFlightRef.current = null;
     });
     return worker;
-  }, [persistProfile, showSavedToast, t]);
+  }, [persistProfile, refreshModelChecks, showSavedToast, t]);
 
   useEffect(() => {
     flushOnUnmountRef.current = () => {
@@ -770,6 +775,16 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
         setError(errorText(refreshError));
       }
       showSavedToast(result.success ? t("settings.ai.connectionAvailable") : t("settings.ai.connectionUnavailable"));
+      // A working service can be asked for its model list, which is free:
+      // whether the model is still on it, and the list to pick from.
+      if (result.success) {
+        void recheckModel(testedProfile.id).then((check) => {
+          if (!check?.models.length || !mountedRef.current) return;
+          setModelOptions((current) => (
+            current[testedProfile.id]?.length ? current : { ...current, [testedProfile.id]: check.models }
+          ));
+        });
+      }
       // A working service is the first moment there is anything to disclose,
       // and it is the moment the reader is looking at this pane. Said here,
       // in place, rather than saved up for a dialog later.
@@ -1072,6 +1087,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
               modelOptions={modelOptions[profile.id] ?? []}
               learnedEfforts={effortHints[profile.id] ?? NO_EFFORT_HINTS}
               testResult={testResults[profile.id]}
+              modelNotice={dirtyIds.has(profile.id) ? null : modelNoticeFor(profile, modelChecks[profile.id])}
+              onSwitchModel={(model) => updateProfile(profile.id, { model })}
               healthStale={staleHealthIds.has(profile.id)}
               hasFallback={profiles.some(
                 (other) => other.id !== profile.id && other.enabled && other.state !== "invalid",

@@ -490,6 +490,36 @@ pub async fn ai_list_models(
     router::list_models(&db, &secrets, &profile_id, provider, auth_mode, base_url).await
 }
 
+/// Read the service's model list now and say whether the profile's model is
+/// on it (`ai::model_check`). Run after a connection test passes; `None` for a
+/// profile with no model set.
+#[tauri::command]
+pub async fn ai_check_model(
+    profile_id: String,
+    db: State<'_, Db>,
+    secrets: State<'_, Secrets>,
+) -> AppResult<Option<crate::ai::model_check::ModelCheck>> {
+    let now = crate::ai::model_check::now_ms();
+    crate::ai::model_check::check_profile(&db, &secrets, &profile_id, now).await
+}
+
+/// Every profile's standing model check, for the settings card.
+#[tauri::command]
+pub fn ai_model_checks(db: State<'_, Db>) -> AppResult<Vec<crate::ai::model_check::ModelCheck>> {
+    crate::ai::model_check::cached_checks(&db)
+}
+
+/// The daily pass: re-read the lists that are a day old, then return every
+/// standing check.
+#[tauri::command]
+pub async fn ai_check_models_due(
+    db: State<'_, Db>,
+    secrets: State<'_, Secrets>,
+) -> AppResult<Vec<crate::ai::model_check::ModelCheck>> {
+    let now = crate::ai::model_check::now_ms();
+    crate::ai::model_check::check_due(&db, &secrets, now).await
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn ai_test_profile(
