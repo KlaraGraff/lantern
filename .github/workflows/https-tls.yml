@@ -29,17 +29,6 @@ on:
   # Product code changes are covered by the batch run (batch-verify.yml);
   # a pull request runs this only when it changes the check itself or a
   # high-risk path listed here (docs/guide/verification.md).
-  pull_request:
-    paths:
-      - .github/workflows/https-tls.yml
-      - .github/windows-test.manifest
-      - src-tauri/src/tls.rs
-      - src-tauri/src/time.rs
-      - src-tauri/src/time/**
-      - src-tauri/src/platform/timezone.rs
-      - scripts/mac-time-zone.sh
-      - src-tauri/Cargo.toml
-      - src-tauri/Cargo.lock
 
 permissions:
   contents: read

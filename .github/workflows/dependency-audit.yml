@@ -11,6 +11,7 @@ name: Dependency audit
 # weekly run catches those, and it and a red run on main open an issue, or
 # add to the one already open.
 on:
+  workflow_call:
   pull_request:
     branches: [main]
     paths: &lock-files

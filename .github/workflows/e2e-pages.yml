@@ -20,11 +20,6 @@ on:
         description: Run the macOS job
         type: boolean
         default: true
-  pull_request:
-    paths:
-      - .github/workflows/e2e-pages.yml
-      - scripts/e2e-pages.mjs
-      - scripts/e2e-pages-macos.sh
 
 permissions:
   contents: read

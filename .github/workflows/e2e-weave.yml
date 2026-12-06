@@ -22,13 +22,6 @@ on:
         description: Run the macOS job
         type: boolean
         default: true
-  pull_request:
-    paths:
-      - .github/workflows/e2e-weave.yml
-      - scripts/e2e-weave*
-      - scripts/e2e-fake-ai.mjs
-      - scripts/e2e-ai-mode.sh
-      - tests/fixtures/e2e/weave*
 
 permissions:
   contents: read

@@ -138,7 +138,7 @@ Understand the problem first — read the task and the code it touches, trace th
 
 ## Commits & Releases
 
-- **Commit straight to `main`.** Single-maintainer repo, no branch protection: run the covering checks, commit, push. Open a PR only when CI must gate a risky change or the user asks; if opened, carry it to done in the same turn (wait for CI, merge when green, delete the branch). Don't end a turn on "should I push?" — push unless a check failed, the diff outgrew the ask, or the change is irreversible.
+- **Every change lands through a pull request and the merge queue.** `main` refuses direct pushes (ruleset `protect-main`). Push a branch, open a PR, and once the PR's fast checks pass enable auto-merge (`PUT repos/OA-Creation/lantern/pulls/<n>/ccr/auto_merge -f merge_method=squash`): the queue runs the slow checks once on what is about to land and merges. Don't merge `main` into a PR just to catch up; only to resolve a real conflict. See `docs/guide/verification.md` § Merge queue.
 - Focused commits, imperative subject, scoped like `fix(sync): keep status reads off the webview thread`. Scopes: `sync`, `commands`, `reader`, `library`, `settings`, `ai`, `mcp`, `ui`, `docs`, `release`. No tool-specific co-author trailers unless asked.
 - **Never reuse a published version number.** Once a tag's artifacts were downloadable the number is burned — bump patch even to replace a broken release. (Identically named artifacts with different contents cost a full debugging round on 2026-07-17.)
 - Identify builds by commit via Settings → About (`app_build_info` command), not by filename.

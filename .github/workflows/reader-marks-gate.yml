@@ -16,6 +16,7 @@ name: Reader marks gate
 # (key: OS + hash of the book list), playwright-core into a cache keyed by OS +
 # its version (it drives the runner's own Google Chrome, so no browser download).
 on:
+  workflow_call:
   pull_request:
     branches: [main]
     paths:

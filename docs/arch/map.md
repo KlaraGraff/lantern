@@ -285,35 +285,35 @@ Generated from `.github/workflows/`. Which ones gate a merge and which run in ba
 <!-- generated: workflows -->
 | Workflow | File | Starts on |
 | --- | --- | --- |
-| Android build | `android-build.yml` | PR (some paths), push to main (some paths), schedule, called by others, manual |
-| Android compile check | `android-check.yml` | PR (some paths), manual |
-| Android smoke | `android-smoke.yml` | PR (some paths), push to main (some paths), schedule, manual |
-| Android cloud-drive sync | `android-sync.yml` | PR (some paths), push to main (some paths), schedule, manual |
+| Android build | `android-build.yml` | push to main (some paths), schedule, called by others, manual |
+| Android compile check | `android-check.yml` | PR (some paths), called by others, manual |
+| Android smoke | `android-smoke.yml` | push to main (some paths), schedule, called by others, manual |
+| Android cloud-drive sync | `android-sync.yml` | push to main (some paths), schedule, called by others, manual |
 | Batch verify | `batch-verify.yml` | push to main, schedule, manual |
 | Cache report | `cache-report.yml` | PR (some paths), schedule, manual |
-| Calibre on Windows | `calibre-windows.yml` | PR (some paths), called by others, manual |
+| Calibre on Windows | `calibre-windows.yml` | called by others, manual |
 | CI | `ci.yaml` | PR, push to main, manual |
-| Cover decoding | `cover-decode.yml` | PR (some paths), called by others, manual |
-| Dependency audit | `dependency-audit.yml` | PR (some paths), push to main (some paths), schedule, manual |
+| Cover decoding | `cover-decode.yml` | called by others, manual |
+| Dependency audit | `dependency-audit.yml` | PR (some paths), push to main (some paths), schedule, called by others, manual |
 | Docs guard | `docs-guard.yml` | PR, push to main |
-| E2E backup and restore | `e2e-backup-restore.yml` | PR (some paths), called by others, manual |
-| E2E dock morph | `e2e-dock-morph.yml` | PR (some paths), called by others, manual |
-| E2E images | `e2e-images.yml` | PR (some paths), called by others, manual |
-| E2E iOS Simulator | `e2e-ios-sim.yml` | PR (some paths), called by others, manual |
-| E2E macOS windows (one build) | `e2e-mac-windows.yml` | PR (some paths), called by others, manual |
-| E2E open with | `e2e-open-with.yml` | PR (some paths), called by others, manual |
-| E2E pages | `e2e-pages.yml` | PR (some paths), called by others, manual |
-| E2E pregloss | `e2e-pregloss.yml` | PR (some paths), called by others, manual |
-| E2E sync between devices | `e2e-sync-interop.yml` | PR (some paths), schedule, manual |
-| E2E UI latency | `e2e-ui-latency.yml` | PR (some paths), called by others, manual |
-| E2E auto-update (Windows) | `e2e-updater-windows.yml` | PR (some paths), called by others, manual |
-| E2E weave | `e2e-weave.yml` | PR (some paths), called by others, manual |
-| E2E window chrome | `e2e-window-chrome.yml` | PR (some paths), called by others, manual |
-| E2E window zoom | `e2e-window-zoom.yml` | PR (some paths), called by others, manual |
-| HTTPS on macOS and Windows | `https-tls.yml` | PR (some paths), called by others, manual |
-| Icon Composer render | `icon-composer.yml` | PR (some paths), manual |
-| App icons | `icons-check.yml` | PR (some paths), manual |
-| iOS TestFlight | `ios-testflight.yml` | PR (some paths), called by others, manual |
+| E2E backup and restore | `e2e-backup-restore.yml` | called by others, manual |
+| E2E dock morph | `e2e-dock-morph.yml` | called by others, manual |
+| E2E images | `e2e-images.yml` | called by others, manual |
+| E2E iOS Simulator | `e2e-ios-sim.yml` | called by others, manual |
+| E2E macOS windows (one build) | `e2e-mac-windows.yml` | called by others, manual |
+| E2E open with | `e2e-open-with.yml` | called by others, manual |
+| E2E pages | `e2e-pages.yml` | called by others, manual |
+| E2E pregloss | `e2e-pregloss.yml` | called by others, manual |
+| E2E sync between devices | `e2e-sync-interop.yml` | schedule, called by others, manual |
+| E2E UI latency | `e2e-ui-latency.yml` | called by others, manual |
+| E2E auto-update (Windows) | `e2e-updater-windows.yml` | called by others, manual |
+| E2E weave | `e2e-weave.yml` | called by others, manual |
+| E2E window chrome | `e2e-window-chrome.yml` | called by others, manual |
+| E2E window zoom | `e2e-window-zoom.yml` | called by others, manual |
+| HTTPS on macOS and Windows | `https-tls.yml` | called by others, manual |
+| Icon Composer render | `icon-composer.yml` | called by others, manual |
+| App icons | `icons-check.yml` | called by others, manual |
+| iOS TestFlight | `ios-testflight.yml` | called by others, manual |
 | Mac health kick | `mac-health-kick.yml` | after another workflow |
 | Mac health | `mac-health.yml` | schedule, manual |
 | Mac route | `mac-route.yml` | called by others |
@@ -322,12 +322,13 @@ Generated from `.github/workflows/`. Which ones gate a merge and which run in ba
 | Notary Probe | `notary-probe.yml` | manual |
 | OCR runtime | `ocr-runtime.yml` | tag push, manual |
 | Perf probes | `perf.yml` | called by others, manual |
-| Reader marks gate | `reader-marks-gate.yml` | PR (some paths), push to main (some paths), manual |
+| Merge queue | `queue.yml` | PR |
+| Reader marks gate | `reader-marks-gate.yml` | PR (some paths), push to main (some paths), called by others, manual |
 | Release candidate | `release-candidate.yml` | manual |
 | Release | `release.yml` | tag push, manual |
 | Sync compat fixtures | `sync-compat-fixtures.yml` | manual, release |
-| Sync on macOS and Windows | `sync-compat-os.yml` | PR (some paths), manual |
-| Transfer memory (iOS Simulator) | `transfer-memory-ios-sim.yml` | PR (some paths), manual |
+| Sync on macOS and Windows | `sync-compat-os.yml` | called by others, manual |
+| Transfer memory (iOS Simulator) | `transfer-memory-ios-sim.yml` | called by others, manual |
 | Warm caches | `warm-caches.yml` | push to main (some paths), schedule, manual |
 <!-- /generated -->
 

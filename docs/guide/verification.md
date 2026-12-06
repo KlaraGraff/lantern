@@ -24,8 +24,33 @@ Merge when these are green:
 | Code review by the author thread; an independent review for sync changes | — |
 | UI changes: a Playwright screenshot of the result (no before/after comparison) | thread container |
 
-The end-to-end workflows still run on a pull request that changes the check itself (its
-workflow, scripts or fixtures) or one of the high-risk paths in its `paths:` list.
+The end-to-end workflows no longer run on the pull request: they run once in the merge queue
+(next section). To see one early, dispatch it on the branch (`workflow_dispatch`).
+
+## Merge queue
+
+Adopted 2026-12-06, when the repository moved to the `OA-Creation` organisation (GitHub offers
+merge queues to organisation-owned public repositories). Before it, every merge of `main` into a
+pull request re-ran its checks, and the Mac runners were full of re-runs of the same code.
+
+- **On the pull request:** the fast Linux checks above. `ci.yaml` ends in one job, **CI ok**.
+- **In the queue** (`queue.yml`, event `merge_group`): GitHub tests main + the pull requests
+  ahead + this one, once. `ci.yaml` runs again, and `queue.yml` runs the slow checks whose paths
+  the group changes. `.github/queue-paths.json` lists each check's paths (the ones it used to
+  have under `pull_request:`); `.github/scripts/queue-select.py` matches them. It ends in one
+  job, **Queue ok**.
+- **Required checks** are only `CI ok` and `Queue ok`. A workflow skipped by `paths:` reports
+  nothing and would leave a required check "Pending" forever; a job skipped by `if:` counts as
+  passed. So each workflow that gates the queue has one always-running summary job, and the
+  path choice happens inside it.
+- **Merging:** enable auto-merge (web: "Merge when ready"; REST: `PUT
+  repos/OA-Creation/lantern/pulls/<n>/ccr/auto_merge -f merge_method=squash` from a Claude
+  session). The pull request enters the queue once its own checks pass and lands when the
+  queue run passes. A red queue run takes it out of the queue; fix and enable auto-merge again.
+  Direct pushes to `main` are refused by the `protect-main` ruleset.
+- **Adding a slow check:** give the workflow `workflow_call:` (no `pull_request:`), add its
+  paths to `.github/queue-paths.json`, and a job for it in `queue.yml`, including under
+  `queue-ok.needs`.
 
 ## Batches
 
@@ -108,10 +133,10 @@ per 30 minutes). A red night is read like a red batch, below.
 
 ## High-risk changes: verify before merging
 
-Get an independent review, and before merging have the end-to-end workflows that cover the
-change pass on the pull request's branch. Most start on their own: their `paths:` lists
-include the high-risk paths. Where none does, dispatch the one or two workflows that cover
-the change on the branch, not `batch-verify.yml`, which runs on `main` only.
+Get an independent review. The merge queue runs the end-to-end workflows whose paths the
+change touches before it lands; their `paths:` lists include the high-risk paths. Where none
+does, dispatch the one or two workflows that cover the change on the branch before enabling
+auto-merge, not `batch-verify.yml`, which runs on `main` only.
 
 | Change | Why it cannot wait for a batch |
 | --- | --- |

@@ -63,11 +63,6 @@ on:
         required: false
       ASC_KEY_P8:
         required: false
-  pull_request:
-    paths:
-      - .github/workflows/ios-testflight.yml
-      - scripts/testflight-distribute.mjs
-      - src-tauri/gen/apple/**
 
 permissions:
   contents: read

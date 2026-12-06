@@ -24,13 +24,6 @@ on:
         description: Run the macOS job
         type: boolean
         default: true
-  pull_request:
-    paths:
-      - .github/workflows/e2e-pregloss.yml
-      - scripts/e2e-pregloss*
-      - scripts/e2e-fake-ai.mjs
-      - scripts/e2e-ai-mode.sh
-      - tests/fixtures/e2e/**
 
 permissions:
   contents: read

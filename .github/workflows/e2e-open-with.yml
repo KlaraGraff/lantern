@@ -24,15 +24,6 @@ on:
   # high-risk path listed here (docs/guide/verification.md). Cargo.toml pins
   # Tauri and the single-instance plugin the handover depends on.
   workflow_call:
-  pull_request:
-    paths:
-      - .github/workflows/e2e-open-with.yml
-      - .github/actions/test-assets/**
-      - scripts/e2e-open-with*
-      - scripts/e2e-windows-lib.mjs
-      - src-tauri/src/platform/open_files.rs
-      - src-tauri/Cargo.toml
-      - src/components/OpenRequests.tsx
 
 permissions:
   contents: read

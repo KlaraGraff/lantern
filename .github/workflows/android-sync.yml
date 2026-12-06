@@ -26,21 +26,12 @@ name: Android cloud-drive sync
 #     (android-build.yml's cache, restored only).
 
 on:
+  workflow_call:
   workflow_dispatch:
   schedule:
     - cron: "25 3 * * *"
   push:
     branches: [main]
-    paths:
-      - .github/workflows/android-sync.yml
-      - scripts/android-sync-check.mjs
-      - src-tauri/src/sync/remote/**
-      - src-tauri/src/commands/remote_sync.rs
-      - src-tauri/src/commands/transfer.rs
-      - src-tauri/src/platform/network.rs
-      - src-tauri/src/platform/book_intake.rs
-      - src-tauri/gen/android/**
-  pull_request:
     paths:
       - .github/workflows/android-sync.yml
       - scripts/android-sync-check.mjs

@@ -17,10 +17,6 @@ name: E2E macOS windows (one build)
 on:
   workflow_dispatch:
   workflow_call:
-  pull_request:
-    paths:
-      - .github/workflows/e2e-mac-windows.yml
-      - scripts/e2e-select-inject.mjs
 
 permissions:
   contents: read
