@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { ChevronDown, ChevronRight } from "../icons.ts";
+import Tag from "../ui/Tag";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
 import Select from "../ui/Select";
@@ -280,9 +281,7 @@ export default function StepLevel({ settings, save, onNext }: StepLevelProps) {
                   </span>
                   <span className="text-body font-semibold text-text-primary">{t(MODE_NAME_KEY[mode])}</span>
                   {mode === recommendedMode && (
-                    <span className={`rounded-sm px-1.5 py-0.5 text-caption font-medium text-accent-text ${selected ? "bg-bg-surface" : "bg-accent-bg"}`}>
-                      {t("onboarding.step1.recommendedTag")}
-                    </span>
+                    <Tag onTint={selected}>{t("onboarding.step1.recommendedTag")}</Tag>
                   )}
                   <span className="ml-auto text-caption text-text-muted">{t(MODE_NOTE_KEY[mode])}</span>
                 </button>

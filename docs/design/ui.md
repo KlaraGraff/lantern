@@ -318,6 +318,7 @@ hand-made filled button, switch or native `<select>` outside them.
 | `SortableList.tsx` | A list reordered by dragging a grip. |
 | `Spinner.tsx` | The one spinner: sm 12 · md 16 · lg 24, shown after 400 ms, still under reduced motion; in a button, `fallback` keeps the button's icon until then. |
 | `Stepper.tsx` | A number moved in steps with − and +. |
+| `Tag.tsx` | A small neutral label beside a name (「推荐」, the jobs a model does): micro text on the input ground, the surface ground on a tinted row. Never amber, never a button. |
 | `Toast.tsx` | A short notice; shown through the toast stack (`toast-stack.tsx`). |
 | `Toggle.tsx` | An on/off switch. |
 | `useFailureToast.tsx` | Say that something the reader asked for did not happen. |
@@ -344,6 +345,7 @@ Two things of the same kind look and move the same, wherever they are.
 | Notice | `Toast` in the stack; a failure through `useFailureToast`. |
 | A choice | S1: `Segmented` / `Select` / `Chip` / `Toggle`. Selection is tone, not a border. |
 | Button | `Button`. Icon buttons are `variant="icon"`. |
+| Tag | `Tag`: a neutral label beside a name, never amber (R1). |
 | Field | `Input` / `ComboField`: capsule on one line, `rounded-field` on several. |
 | Page title row | `PageHeader`. |
 | Empty page | `.empty-state`. |

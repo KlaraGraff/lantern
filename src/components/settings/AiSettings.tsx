@@ -14,10 +14,11 @@ import { serviceDefaultName, serviceName, type AiService } from "./ai-service-vi
 import AiModelDetail from "./AiModelDetail";
 import AiServiceDetail from "./AiServiceDetail";
 import AiRoleRows from "./AiRoleRows";
-import AddModelDialog, { type AddModelStart, type AddModelTarget, type NewServiceTarget } from "./AddModelDialog";
+import AddModelDialog, { type AddModelStart, type AddModelTarget } from "./AddModelDialog";
+import { useServiceDraft } from "./useServiceDraft";
 import type { AiConnectionTestResult, AiCredential, AiEffortHints, AiProfile, OAuthStatus } from "./ai-profile";
 import { flatOrder, groupServices, serviceHost } from "./ai-services";
-import { defaultServiceName, modelFullName } from "./ai-names";
+import { modelFullName } from "./ai-names";
 import { isUsableHere, roleRoute } from "./role-route";
 import { AI_ROLES } from "./ai-roles";
 import type { AiRole } from "./ai-roles";
@@ -89,14 +90,6 @@ function topUpUrlOf(service: AiService): string | null {
 }
 
 /** The new service a draft row stands for, written as soon as there is a key to list models with. */
-interface DraftService {
-  id: string;
-  provider: string;
-  baseUrl: string | null;
-  label: string;
-  key: string;
-}
-
 /**
  * 模型 (12-06, second batch H1b): the models this reader has, grouped by the
  * service each comes from and in the order Lantern falls back through them;
@@ -136,8 +129,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const profilesRef = useRef<AiProfile[]>([]);
   const savedProfilesRef = useRef<AiProfile[]>([]);
-  const draftRef = useRef<DraftService | null>(null);
-  const [draftId, setDraftId] = useState<string | null>(null);
+  const { draftId, discard: discardDraft, listModels: listServiceModels, addModels: addServiceModels } = useServiceDraft();
   const saveInFlightRef = useRef<Promise<void> | null>(null);
   const saveRequestedRef = useRef(false);
   const saveNotificationRequestedRef = useRef(false);
@@ -367,14 +359,6 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     return worker;
   }, [persistProfile, showSavedToast, t]);
 
-  /** Take back the half-written service of a 添加模型 that was closed without adding. */
-  const discardDraft = useCallback(() => {
-    const draft = draftRef.current;
-    draftRef.current = null;
-    setDraftId(null);
-    if (draft) invoke("ai_delete_profile", { id: draft.id }).catch(() => {});
-  }, []);
-
   useEffect(() => {
     flushOnUnmountRef.current = () => {
       void saveProfiles(false);
@@ -506,112 +490,11 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     discardDraft();
   }, [discardDraft]);
 
-  /**
-   * The new service as one saved row with no model yet: it holds the key, so
-   * its model list can be asked for, and nothing routes to it until a model is
-   * picked. Rewritten when the reader changes the address, name or key.
-   */
-  const ensureDraft = useCallback(async (target: NewServiceTarget): Promise<DraftService> => {
-    const provider: string = target.service;
-    const preset = presetFor(provider);
-    const baseUrl = target.service === "custom" ? (target.baseUrl || null) : (preset?.baseUrl ?? null);
-    const label = target.name || defaultServiceName(provider, baseUrl, t);
-    let draft = draftRef.current;
-    if (draft && draft.provider !== provider) {
-      discardDraft();
-      draft = null;
-    }
-    if (!draft) {
-      const created = await invoke<AiProfile>("ai_create_profile", {
-        label,
-        provider,
-        authMode: "api_key",
-        baseUrl,
-        apiMode: "auto",
-        model: "",
-        temperature: 0.3,
-        reasoningEffort: null,
-        reasoningEffortAllFeatures: false,
-        keepAlive: preset?.keepAlive ?? null,
-        enabled: true,
-      });
-      draft = { id: created.id, provider, baseUrl, label, key: "" };
-      draftRef.current = draft;
-      setDraftId(created.id);
-    } else if (draft.baseUrl !== baseUrl || draft.label !== label) {
-      await invoke<AiProfile>("ai_update_profile", {
-        id: draft.id,
-        label,
-        provider,
-        authMode: "api_key",
-        baseUrl,
-        apiMode: "auto",
-        model: "",
-        temperature: 0.3,
-        reasoningEffort: null,
-        reasoningEffortAllFeatures: false,
-        keepAlive: preset?.keepAlive ?? null,
-      });
-      draft = { ...draft, baseUrl, label };
-      draftRef.current = draft;
-    }
-    if (target.apiKey && target.apiKey !== draft.key && !isLocalModelServerProvider(provider)) {
-      if (draft.key) await invoke("ai_set_service_key", { profileIds: [draft.id], value: target.apiKey });
-      else await invoke("ai_add_credential", { profileId: draft.id, label: t("settings.ai.defaultKeyLabel"), value: target.apiKey });
-      draft = { ...draft, key: target.apiKey };
-      draftRef.current = draft;
-    }
-    return draft;
-  }, [discardDraft, t]);
-
-  const listServiceModels = useCallback(async (target: AddModelTarget) => {
-    if (target.kind === "existing") {
-      const first = target.service.profiles[0];
-      return invoke<string[]>("ai_list_models", {
-        profileId: first.id,
-        provider: first.provider,
-        authMode: first.auth_mode,
-        baseUrl: first.base_url,
-      });
-    }
-    const draft = await ensureDraft(target);
-    return invoke<string[]>("ai_list_models", {
-      profileId: draft.id,
-      provider: draft.provider,
-      authMode: "api_key",
-      baseUrl: draft.baseUrl,
-    });
-  }, [ensureDraft]);
-
   const addModels = useCallback(async (target: AddModelTarget, models: string[]) => {
     if (models.length === 0) return;
     setError(null);
     try {
-      if (target.kind === "existing") {
-        await invoke<AiProfile[]>("ai_add_service_models", { sourceProfileId: target.service.profiles[0].id, models });
-      } else {
-        const draft = await ensureDraft(target);
-        const preset = presetFor(draft.provider);
-        await invoke<AiProfile>("ai_update_profile", {
-          id: draft.id,
-          label: draft.label,
-          provider: draft.provider,
-          authMode: "api_key",
-          baseUrl: draft.baseUrl,
-          apiMode: "auto",
-          model: models[0],
-          temperature: 0.3,
-          reasoningEffort: null,
-          reasoningEffortAllFeatures: false,
-          keepAlive: preset?.keepAlive ?? null,
-        });
-        // It is a model now, and stays when the dialog closes.
-        draftRef.current = null;
-        setDraftId(null);
-        if (models.length > 1) {
-          await invoke<AiProfile[]>("ai_add_service_models", { sourceProfileId: draft.id, models: models.slice(1) });
-        }
-      }
+      await addServiceModels(target, models);
       setAddStart(null);
       await load();
       showSavedToast(t("settings.models.added", { count: models.length }));
@@ -619,7 +502,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
       setError(errorText(nextError));
       throw nextError;
     }
-  }, [ensureDraft, load, showSavedToast, t]);
+  }, [addServiceModels, load, showSavedToast, t]);
 
   /* ── A service ── */
 

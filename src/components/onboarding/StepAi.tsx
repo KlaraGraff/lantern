@@ -1,16 +1,23 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { CheckCircle2, ChevronDown, ChevronRight, ExternalLink, XCircle } from "../icons.ts";
+import { ChevronDown, ChevronRight, ExternalLink, XCircle } from "../icons.ts";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
-import { AI_PRESETS, presetFor } from "../settings/aiPresets";
-import { connectionErrorLabel } from "../settings/ai-connection-errors";
-import { type AiConnectionTestResult, type AiCredential, type AiProfile } from "../settings/ai-profile";
-import { openSettings } from "../settings-open";
+import Select from "../ui/Select";
 import Spinner from "../ui/Spinner";
+import Tag from "../ui/Tag";
+import ApiKeyField from "../settings/ApiKeyField";
+import ModelPickList, { sortForPicking } from "../settings/ModelPickList";
+import type { NewServiceTarget } from "../settings/AddModelDialog";
+import { useServiceDraft } from "../settings/useServiceDraft";
+import { ROLE_ESTIMATE } from "../settings/ai-roles";
+import { commonModelsFor, estimateYuan, formatYuan, knownModel, modelDisplayName } from "../settings/ai-prices";
+import { AI_PRESETS, presetFor } from "../settings/aiPresets";
+import { saveSettingsBulk } from "../../hooks/useSettings";
+import { openSettings } from "../settings-open";
 import { platform } from "../../services/platform";
+import { reconcileRoles, roleSettings, type StepAiRoles } from "./step-ai-roles";
 
 interface StepAiProps {
   bookTitle: string | null;
@@ -18,109 +25,141 @@ interface StepAiProps {
   onSkip: () => void;
 }
 
-type TestState = "idle" | "testing" | "success" | "failure";
-
-const DEEPSEEK = presetFor("deepseek")!;
-const OTHER_PRESETS = AI_PRESETS.filter((preset) => preset.provider !== "deepseek");
+/** The two services this step sets up itself (12-06, second batch H2). */
+type StepKind = "custom" | "deepseek";
+const STEP_KINDS: StepKind[] = ["custom", "deepseek"];
+/** Everything else is set up on the 模型 page. */
+const OTHER_PRESETS = AI_PRESETS.filter((preset) => !STEP_KINDS.includes(preset.provider as StepKind));
 
 /**
- * Step 3 of onboarding — connect DeepSeek (the one recommended service).
- * Profile + credential creation is lazy: nothing is written until the first
- * "Test" click, and a retry reuses the same profile/credential rather than
- * creating duplicates.
+ * Step 3 of onboarding — connect a service and pick its models.
+ *
+ * The same 添加模型 flow as the 模型 page ({@link useServiceDraft}): paste the
+ * key, the service's models are listed, tick one or several. One model does
+ * every job; with several, the cheapest takes 查词 and 后台整理 and another
+ * takes 讨论, both changeable here. Nothing stays written unless 完成 is
+ * pressed — a service left half-filled is taken back.
  */
 export default function StepAi({ bookTitle, onComplete, onSkip }: StepAiProps) {
   const { t } = useTranslation();
+  const { discard, listModels, addModels } = useServiceDraft();
+  const [kind, setKind] = useState<StepKind>("custom");
+  const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
-  const [profileId, setProfileId] = useState<string | null>(null);
-  const [credentialId, setCredentialId] = useState<string | null>(null);
-  const [testState, setTestState] = useState<TestState>("idle");
-  const [testErrorKind, setTestErrorKind] = useState<string | undefined>(undefined);
+  const [models, setModels] = useState<string[] | null>(null);
+  const [listing, setListing] = useState(false);
+  const [listFailed, setListFailed] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [roles, setRoles] = useState<StepAiRoles | null>(null);
+  const [manual, setManual] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [altOpen, setAltOpen] = useState(false);
+  const listRequest = useRef(0);
 
-  const runTest = async () => {
-    const key = apiKey.trim();
-    if (!key) return;
-    setTestState("testing");
+  const ready = apiKey.trim() !== "" && (kind !== "custom" || baseUrl.trim() !== "");
+  const target: NewServiceTarget = { kind: "new", service: kind, baseUrl: baseUrl.trim(), apiKey: apiKey.trim(), name: "" };
+
+  // Listed as soon as the key is in, as on the 模型 page.
+  useEffect(() => {
+    if (!ready) return;
+    const request = ++listRequest.current;
+    const timer = setTimeout(() => {
+      setListing(true);
+      setListFailed(false);
+      listModels(target)
+        .then((ids) => {
+          if (request !== listRequest.current) return;
+          setModels(sortForPicking(ids));
+        })
+        .catch(() => {
+          if (request !== listRequest.current) return;
+          setListFailed(true);
+          setModels(commonModelsFor(kind));
+        })
+        .finally(() => {
+          if (request === listRequest.current) setListing(false);
+        });
+    }, 400);
+    return () => clearTimeout(timer);
+    // `target` is rebuilt every render; what it depends on is listed instead.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, kind, baseUrl, apiKey]);
+
+  // Leaving the step without 完成 takes the half-written service back.
+  useEffect(() => discard, [discard]);
+
+  const chooseKind = (next: StepKind) => {
+    if (next === kind) return;
+    listRequest.current += 1;
+    discard();
+    setKind(next);
+    setModels(null);
+    setListFailed(false);
+    setPicked([]);
+    setRoles(null);
+  };
+
+  const togglePick = (id: string) => {
+    const next = picked.includes(id) ? picked.filter((item) => item !== id) : [...picked, id];
+    // Shown order, so 「最便宜」 and the list read the same way.
+    const ordered = (models ?? []).filter((item) => next.includes(item));
+    setPicked(ordered);
+    setRoles((current) => reconcileRoles(current, ordered));
+  };
+
+  const addManual = () => {
+    const id = manual.trim();
+    if (!id) return;
+    setModels((current) => (current?.includes(id) ? current : [...(current ?? []), id]));
+    if (!picked.includes(id)) {
+      const next = [...picked, id];
+      setPicked(next);
+      setRoles((current) => reconcileRoles(current, next));
+    }
+    setManual("");
+  };
+
+  const finish = async () => {
+    if (picked.length === 0) return;
+    setSaving(true);
+    setSaveFailed(false);
     try {
-      let pid = profileId;
-      if (!pid) {
-        const profile = await invoke<AiProfile>("ai_create_profile", {
-          label: t(DEEPSEEK.nameKey),
-          provider: DEEPSEEK.provider,
-          authMode: "api_key",
-          baseUrl: DEEPSEEK.baseUrl,
-          model: DEEPSEEK.model,
-          temperature: 0.3,
-          reasoningEffort: null,
-          reasoningEffortAllFeatures: false,
-          keepAlive: DEEPSEEK.keepAlive,
-          enabled: true,
-        });
-        pid = profile.id;
-        setProfileId(pid);
-      }
-      let cid = credentialId;
-      if (!cid) {
-        const credential = await invoke<AiCredential>("ai_add_credential", {
-          profileId: pid,
-          label: t("settings.ai.defaultKeyLabel"),
-          value: key,
-        });
-        cid = credential.id;
-        setCredentialId(cid);
-      } else {
-        await invoke("ai_replace_credential", { id: cid, value: key });
-      }
-      const result = await invoke<AiConnectionTestResult>("ai_test_profile", {
-        id: pid,
-        provider: DEEPSEEK.provider,
-        authMode: "api_key",
-        baseUrl: DEEPSEEK.baseUrl,
-        model: DEEPSEEK.model,
-        temperature: 0.3,
-        reasoningEffort: null,
-        keepAlive: DEEPSEEK.keepAlive,
-      });
-      if (result.success) {
-        setTestState("success");
-        // No frontend event bus exists yet for "AI configuration changed" —
-        // the library banner (Home.tsx) listens for this to clear itself the
-        // moment onboarding connects a service, instead of waiting for its
-        // next poll.
-        window.dispatchEvent(new CustomEvent("lantern:ai-config-changed"));
-      } else {
-        setTestState("failure");
-        setTestErrorKind(result.error_kind);
-      }
+      const ids = await addModels(target, picked);
+      const byModel = new Map(picked.map((model, index) => [model, ids[index]]));
+      await saveSettingsBulk(roleSettings((model) => byModel.get(model) ?? "", picked, roles));
+      // The library banner (Home.tsx) clears itself on this.
+      window.dispatchEvent(new CustomEvent("lantern:ai-config-changed"));
+      onComplete();
     } catch {
-      setTestState("failure");
-      setTestErrorKind(undefined);
+      setSaveFailed(true);
+    } finally {
+      setSaving(false);
     }
   };
 
-  // Best-effort cleanup: a profile created here but never proven to work is
-  // clutter, not a saved configuration. A profile that did pass its test is
-  // left alone even on skip — it is a real, working service.
-  const cleanupUnprovenProfile = async () => {
-    if (profileId && testState !== "success") {
-      await invoke("ai_delete_profile", { id: profileId }).catch(() => {});
-    }
-  };
-
-  const handleSkip = async () => {
-    await cleanupUnprovenProfile();
+  const handleSkip = () => {
+    discard();
     onSkip();
   };
 
-  // Picking a different provider is really "leave this step" plus "go
-  // configure it properly in Settings" — the alternates get no lookup/test
-  // UI of their own here, just a link into the full editor.
-  const chooseOtherProvider = async () => {
-    await cleanupUnprovenProfile();
+  const chooseOtherProvider = () => {
+    discard();
     onSkip();
     openSettings("services");
   };
+
+  const roleOptions = (role: "lookup" | "discussion") => picked.map((id) => {
+    const { use, times } = ROLE_ESTIMATE[role];
+    const yuan = estimateYuan(id, use, times);
+    return {
+      value: id,
+      label: modelDisplayName(id),
+      description: yuan != null ? t(`settings.models.rolePrice.${role}`, { yuan: formatYuan(yuan) }) : undefined,
+    };
+  });
+  const anyPriced = useMemo(() => picked.some((id) => knownModel(id)), [picked]);
+  const keyPage = presetFor(kind)?.keyPage ?? null;
 
   return (
     <div>
@@ -129,97 +168,160 @@ export default function StepAi({ bookTitle, onComplete, onSkip }: StepAiProps) {
         {bookTitle ? t("onboarding.step3.why", { title: bookTitle }) : t("onboarding.step3.whyFallback")}
       </p>
 
-      <div className="mt-5 rounded-card border border-border p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-body font-semibold text-accent-text">{t(DEEPSEEK.nameKey)}</p>
-          <span className="rounded bg-accent px-1.5 py-0.5 text-micro font-medium text-on-accent">
-            {t("onboarding.step3.recommended")}
-          </span>
-        </div>
-        <p className="mt-1 text-caption leading-5 text-text-secondary">{t(DEEPSEEK.descriptionKey)}</p>
+      <div className="mt-5 flex flex-col gap-2" role="radiogroup" aria-label={t("onboarding.step3.serviceLabel")}>
+        {STEP_KINDS.map((option) => {
+          const selected = kind === option;
+          return (
+            <div
+              key={option}
+              data-step-ai-service={option}
+              className={`overflow-hidden rounded-item transition-colors ${selected ? "bg-accent-bg" : "hover:bg-bg-input"}`}
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => chooseKind(option)}
+                className="flex w-full items-start gap-2.5 px-3 py-2.5 text-left"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`mt-1 flex size-[15px] flex-none items-center justify-center rounded-full ${
+                    selected ? "bg-accent" : "border-[1.5px] border-border"
+                  }`}
+                >
+                  {selected && <span className="size-1.5 rounded-full bg-on-accent" />}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="text-body font-semibold text-text-primary">{t(`onboarding.step3.service.${option}`)}</span>
+                    {option === "custom" && (
+                      <Tag onTint={selected}>{t("onboarding.step3.recommended")}</Tag>
+                    )}
+                  </span>
+                  <span className="mt-0.5 text-caption text-text-muted">{t(`onboarding.step3.serviceNote.${option}`)}</span>
+                </span>
+              </button>
 
-        {DEEPSEEK.keyPage && (
-          <button
-            type="button"
-            onClick={() => { openUrl(DEEPSEEK.keyPage!).catch(() => {}); }}
-            className="mt-2 flex items-center gap-1.5 text-caption font-medium text-accent-text hover:opacity-70"
-          >
-            <ExternalLink size={13} />
-            {t("onboarding.step3.getKey")}
-          </button>
-        )}
+              {selected && (
+                <div className="mx-3 mb-3 flex flex-col gap-3 rounded-item bg-bg-surface p-3">
+                  {option === "custom" && (
+                    <>
+                      <p className="text-caption leading-5 text-text-secondary">{t("onboarding.step3.relayTrust")}</p>
+                      <StepField label={t("settings.models.address")} hint={t("settings.models.addressHint")}>
+                        <Input
+                          value={baseUrl}
+                          onChange={(event) => setBaseUrl(event.target.value)}
+                          placeholder={t("settings.models.addressPlaceholder")}
+                          inputMode="url"
+                        />
+                      </StepField>
+                    </>
+                  )}
+                  <StepField
+                    label={t("settings.models.apiKey")}
+                    action={keyPage ? (
+                      <button
+                        type="button"
+                        onClick={() => { openUrl(keyPage).catch(() => {}); }}
+                        className="inline-flex items-center gap-1 text-caption text-text-secondary hover:text-text-primary"
+                      >
+                        {t("settings.models.getKey")}
+                        <ExternalLink size={12} />
+                      </button>
+                    ) : undefined}
+                  >
+                    <ApiKeyField value={apiKey} onChange={setApiKey} placeholder={t("settings.models.keyPlaceholder")} />
+                  </StepField>
 
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <Input
-            className="min-w-0 flex-1"
-            type="password"
-            autoComplete="new-password"
-            value={apiKey}
-            onChange={(event) => {
-              setApiKey(event.target.value);
-              if (testState === "failure") setTestState("idle");
-            }}
-            placeholder={t("onboarding.step3.keyPlaceholder")}
-          />
-          {/* Secondary: the footer's finish button is the step's one amber button (R1). */}
-          <Button
-            variant="secondary"
-            size="md"
-            disabled={!apiKey.trim() || testState === "testing"}
-            onClick={() => void runTest()}
-          >
-            {testState === "testing" && <Spinner size="md" />}
-            {t("onboarding.step3.test")}
-          </Button>
-        </div>
+                  {(models || listing) && (
+                    <StepField
+                      label={t("settings.models.pick")}
+                      description={listFailed ? t("onboarding.step3.listFailed") : models ? t("settings.models.pickHint") : undefined}
+                    >
+                      {listing && !models ? (
+                        <p className="flex items-center gap-2 py-2 text-caption text-text-muted">
+                          <Spinner size="sm" />
+                          {t("settings.models.listing")}
+                        </p>
+                      ) : null}
+                      {models && <ModelPickList models={models} picked={new Set(picked)} onToggle={togglePick} />}
+                      {listFailed && (
+                        <div className="mt-2 flex items-center gap-2">
+                          <Input
+                            className="min-w-0 flex-1"
+                            value={manual}
+                            onChange={(event) => setManual(event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") addManual();
+                            }}
+                            placeholder={t("settings.models.manualPlaceholder")}
+                          />
+                          <Button variant="secondary" size="sm" disabled={!manual.trim()} onClick={addManual}>
+                            {t("settings.models.manualAdd")}
+                          </Button>
+                        </div>
+                      )}
+                    </StepField>
+                  )}
 
-        {testState === "testing" && (
-          <p className="mt-2 text-caption text-text-muted">{t("onboarding.step3.testing")}</p>
-        )}
-        {testState === "success" && (
-          <p className="mt-2 flex items-center gap-1.5 text-caption font-medium text-success-text">
-            <CheckCircle2 size={14} />
-            {t("onboarding.step3.testSuccess")}
-          </p>
-        )}
-        {testState === "failure" && (
-          <div className="mt-2 rounded-md bg-danger-bg px-3 py-2 text-caption leading-5 text-danger-text">
-            <p className="flex items-center gap-1.5 font-medium">
-              <XCircle size={14} />
-              {t("onboarding.step3.testFailedTitle")}
-              {testErrorKind && ` · ${connectionErrorLabel(testErrorKind, t)}`}
-            </p>
-            <p className="mt-1 opacity-90">{t("onboarding.step3.testFailedHint")}</p>
-          </div>
-        )}
+                  {picked.length === 1 && (
+                    <p className="text-caption text-text-secondary" data-step-ai-one="">
+                      {t("onboarding.step3.oneModel", { name: modelDisplayName(picked[0]) })}
+                    </p>
+                  )}
+                  {picked.length > 1 && roles && (
+                    <div className="flex flex-col gap-3 border-t border-border-light pt-3" data-step-ai-roles="">
+                      <RoleRow
+                        title={t("onboarding.step3.roleCheap")}
+                        hint={t("onboarding.step3.roleCheapHint")}
+                        value={roles.cheap}
+                        options={roleOptions("lookup")}
+                        onChange={(value) => setRoles({ ...roles, cheap: value })}
+                      />
+                      <RoleRow
+                        title={t("onboarding.step3.roleDiscussion")}
+                        hint={t("onboarding.step3.roleDiscussionHint")}
+                        value={roles.discussion}
+                        options={roleOptions("discussion")}
+                        onChange={(value) => setRoles({ ...roles, discussion: value })}
+                      />
+                    </div>
+                  )}
+                  {anyPriced && option === "custom" && (
+                    <p className="text-caption text-text-muted">{t("settings.models.priceFootnote")}</p>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
 
-      <div className="mt-4 border-t border-border-light pt-3">
+      <div className="mt-3">
         <button
           type="button"
           aria-expanded={altOpen}
           onClick={() => setAltOpen((open) => !open)}
-          className="flex items-center gap-1.5 text-caption font-medium text-text-secondary hover:text-accent-text"
+          className="flex items-start gap-1.5 px-3 text-left text-caption font-medium text-text-secondary hover:text-text-primary"
         >
-          {altOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          {altOpen ? <ChevronDown size={14} className="mt-0.5 shrink-0" /> : <ChevronRight size={14} className="mt-0.5 shrink-0" />}
           {t("onboarding.step3.altOthers")}
         </button>
         {altOpen && (
-          <div className="mt-3 rounded-md border border-border bg-bg-muted p-3">
+          <div className="mt-2 rounded-item bg-bg-muted p-3">
             <p className="text-caption leading-5 text-text-muted">{t("onboarding.step3.otherProvidersHint")}</p>
             <div className="mt-2 space-y-1.5">
-              {OTHER_PRESETS.map((preset) => (
+              {OTHER_PRESETS.filter((preset) => platform.hasLocalModelRuntime || !["ollama", "lmstudio"].includes(preset.provider)).map((preset) => (
                 <div
                   key={preset.provider}
-                  className="flex items-center justify-between gap-2 rounded-md bg-bg-surface px-2.5 py-2"
+                  className="flex items-center justify-between gap-2 rounded-item bg-bg-surface px-2.5 py-2"
                 >
-                  <span className="min-w-0 truncate text-caption font-medium text-text-primary">
-                    {t(preset.nameKey)}
-                  </span>
+                  <span className="min-w-0 truncate text-caption font-medium text-text-primary">{t(preset.nameKey)}</span>
                   <button
                     type="button"
-                    onClick={() => void chooseOtherProvider()}
-                    className="shrink-0 text-caption font-medium text-accent-text hover:opacity-70"
+                    onClick={chooseOtherProvider}
+                    className="shrink-0 text-caption font-medium text-text-secondary hover:text-text-primary"
                   >
                     {t("onboarding.step3.configureInSettings")}
                   </button>
@@ -230,6 +332,13 @@ export default function StepAi({ bookTitle, onComplete, onSkip }: StepAiProps) {
         )}
       </div>
 
+      {saveFailed && (
+        <p className="mt-3 flex items-center gap-1.5 rounded-item bg-danger-bg px-3 py-2 text-caption text-danger-text">
+          <XCircle size={14} />
+          {t("onboarding.step3.saveFailed")}
+        </p>
+      )}
+
       {/* Keys sync through iCloud Keychain where there is one, and the cloud drive everywhere. */}
       <p className="mt-4 text-caption leading-5 text-text-muted">
         {t(platform.hasKeychainSync ? "onboarding.step3.privacy" : "onboarding.step3.privacyDrive")}
@@ -238,14 +347,69 @@ export default function StepAi({ bookTitle, onComplete, onSkip }: StepAiProps) {
       <div className="mt-6 flex items-center justify-between border-t border-border-light pt-4">
         <button
           type="button"
-          onClick={() => void handleSkip()}
+          onClick={handleSkip}
           className="text-body font-medium text-text-muted hover:text-text-secondary"
         >
           {t("onboarding.skip")}
         </button>
-        <Button variant="primary" size="md" onClick={onComplete}>
+        <Button variant="primary" size="md" disabled={picked.length === 0 || saving} onClick={() => void finish()}>
+          {saving && <Spinner size="md" />}
           {t("onboarding.step3.complete")}
         </Button>
+      </div>
+    </div>
+  );
+}
+
+function StepField({
+  label,
+  description,
+  hint,
+  action,
+  children,
+}: {
+  label: string;
+  description?: string;
+  hint?: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex min-h-6 items-end justify-between gap-3">
+        <span className="flex min-w-0 flex-col">
+          <span className="text-caption font-medium text-text-primary">{label}</span>
+          {description && <span className="text-caption text-text-muted">{description}</span>}
+        </span>
+        {action}
+      </div>
+      {children}
+      {hint && <p className="text-caption text-text-muted">{hint}</p>}
+    </div>
+  );
+}
+
+function RoleRow({
+  title,
+  hint,
+  value,
+  options,
+  onChange,
+}: {
+  title: string;
+  hint: string;
+  value: string;
+  options: { value: string; label: string; description?: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="flex flex-col items-stretch gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+      <span className="flex min-w-0 flex-col">
+        <span className="text-callout font-medium text-text-primary">{title}</span>
+        <span className="truncate text-caption text-text-muted">{hint}</span>
+      </span>
+      <div className="w-full shrink-0 sm:w-[180px]">
+        <Select value={value} onChange={onChange} options={options} menuMinWidth={260} />
       </div>
     </div>
   );
