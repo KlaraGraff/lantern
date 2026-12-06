@@ -16,8 +16,8 @@ import {
 } from "./icons.ts";
 import { useTranslation } from "react-i18next";
 import { usePopoverPosition } from "./use-popover-position";
-import { aiErrorMessageKey, getAiErrorCode, isAiRetryableError, isAiSettingsError, type AiErrorCode } from "../utils/aiError";
-import AiRetryButton from "./AiRetryButton";
+import { aiFailureOf, type AiFailure } from "../utils/aiFailure";
+import AiFailureNotice from "./AiFailureNotice";
 import { createUuid } from "../utils/randomUuid";
 import { notifyReaders } from "../utils/notifyReaders";
 import { saveVocabWord } from "./vocab/collect";
@@ -79,10 +79,9 @@ function useStreamingTranslation(
   const contentRef = useRef("");
   const [content, setContent] = useState("");
   const [streaming, setStreaming] = useState(true);
-  const [aiError, setAiError] = useState<AiErrorCode | null>(null);
+  const [failure, setFailure] = useState<AiFailure | null>(null);
   const [languageNotConfigured, setLanguageNotConfigured] = useState(false);
   const [targetLang, setTargetLang] = useState("");
-  const [streamError, setStreamError] = useState(false);
   // Bumped by the retry button. Re-running the effect is the retry: the
   // listener, request id and cleanup all have to be set up again anyway.
   const [attempt, setAttempt] = useState(0);
@@ -95,10 +94,9 @@ function useStreamingTranslation(
     contentRef.current = "";
     setContent("");
     setStreaming(true);
-    setAiError(null);
+    setFailure(null);
     setLanguageNotConfigured(false);
     setTargetLang("");
-    setStreamError(false);
 
     // Fetch target language for display
     invoke<Record<string, string>>("get_all_settings").then((s) => {
@@ -117,9 +115,7 @@ function useStreamingTranslation(
           if (cancelled) return;
           if (event.payload.done) {
             if (event.payload.error) {
-              const errorCode = getAiErrorCode(event.payload.error);
-              if (isAiSettingsError(errorCode)) setAiError(errorCode);
-              else setStreamError(true);
+              setFailure(aiFailureOf(event.payload.error));
             }
             setStreaming(false);
             unlistenRef.current?.();
@@ -149,13 +145,10 @@ function useStreamingTranslation(
       } catch (err) {
         if (!cancelled) {
           const msg = String(err);
-          const errorCode = getAiErrorCode(msg);
-          if (isAiSettingsError(errorCode)) {
-            setAiError(errorCode);
-          } else if (msg.includes("TRANSLATION_LANGUAGE_NOT_CONFIGURED")) {
+          if (msg.includes("TRANSLATION_LANGUAGE_NOT_CONFIGURED")) {
             setLanguageNotConfigured(true);
           } else {
-            setContent(`Error: ${msg}`);
+            setFailure(aiFailureOf(msg));
           }
           setStreaming(false);
         }
@@ -182,10 +175,9 @@ function useStreamingTranslation(
     content,
     contentRef,
     streaming,
-    aiError,
+    failure,
     languageNotConfigured,
     targetLang,
-    streamError,
     retry: () => setAttempt((count) => count + 1),
   };
 }
@@ -212,12 +204,12 @@ export default function TranslationPopover({
   // gets the bottom sheet, a fine pointer keeps this exact floating popover.
   const isTouch = useCoarsePointer();
 
-  const { content, contentRef, streaming, aiError, languageNotConfigured, targetLang, streamError, retry } =
+  const { content, contentRef, streaming, failure, languageNotConfigured, targetLang, retry } =
     useStreamingTranslation(text, context, bookId, bookTitle, bookAuthor, chapter, cfi);
 
   const allDone = !streaming;
   const hasContent = !!content;
-  const hasConfigurationError = aiError !== null || languageNotConfigured;
+  const hasConfigurationError = failure !== null || languageNotConfigured;
 
 
   // Check if this text is already saved to the vocab list
@@ -313,20 +305,16 @@ export default function TranslationPopover({
 
       <div className="h-px bg-border/60 mb-3" />
 
-      {/* Not configured state */}
-      {hasConfigurationError ? (
+      {/* No target language yet, or the request failed */}
+      {languageNotConfigured ? (
         <div className="flex flex-col items-center gap-2 py-4 text-center">
-          <p className="text-body text-text-muted">
-            {languageNotConfigured
-              ? t("translation.languageNotConfigured")
-              : aiError ? t(aiErrorMessageKey(aiError)) : null}
-          </p>
+          <p className="text-body text-text-muted">{t("translation.languageNotConfigured")}</p>
           <button
             onClick={async () => {
               onClose();
-              await invoke("open_settings_on_main", { section: languageNotConfigured ? "tools" : "services" });
+              await invoke("open_settings_on_main", { section: "tools" });
               // Single-window platforms are already in the window that just
-              // opened — see the same guard in ExplainPopover / notifyReaders.
+              // opened — see the same guard in utils/openAiSettings.ts.
               if (!platform.hasWindow) return;
               const main = await WebviewWindow.getByLabel("main");
               await main?.setFocus();
@@ -334,14 +322,17 @@ export default function TranslationPopover({
             className="flex items-center gap-1.5 text-body font-medium text-accent-text hover:opacity-70 cursor-pointer touch:min-h-11 touch:text-callout"
           >
             <Settings size={14} />
-            {languageNotConfigured ? t("translation.openSettings") : t("ai.openSettings")}
+            {t("translation.openSettings")}
           </button>
-          {isAiRetryableError(aiError) && <AiRetryButton onClick={retry} />}
+        </div>
+      ) : failure ? (
+        <div className="py-4">
+          <AiFailureNotice failure={failure} onRetry={retry} beforeOpenSettings={onClose} align="center" />
         </div>
       ) : null}
 
       {/* Translation body */}
-      {!hasConfigurationError && !streamError &&
+      {!hasConfigurationError &&
         (streaming && !content ? (
           <div className="flex items-center gap-1.5 py-1">
             <Spinner size="md" className="text-text-muted" />
@@ -357,17 +348,11 @@ export default function TranslationPopover({
             )}
           </p>
         ))}
-      {!hasConfigurationError && streamError && (
-        <div className="flex flex-col items-center gap-2 py-3 text-center">
-          <p className="text-body text-text-muted">{t("ai.requestFailed")}</p>
-          <AiRetryButton onClick={retry} />
-        </div>
-      )}
     </>
   );
 
   // Save / Ask Follow Up / Copy — same three actions, touch-sized targets.
-  const translationFooter = allDone && hasContent && !hasConfigurationError && !streamError && (
+  const translationFooter = allDone && hasContent && !hasConfigurationError && (
     <div className="flex items-center justify-between px-4 py-2.5 border-t border-border/40 touch:flex-wrap touch:gap-y-2">
       <div className="flex items-center gap-3 touch:flex-wrap touch:gap-y-2">
         {/* No book, no place to save it back to — the quiz paper's own menu

@@ -1,6 +1,6 @@
 // Explicit extension: `config.ts` is loaded directly by the node test runner,
 // which does not resolve extensionless imports the way Vite does.
-import { aiErrorMessageKey, getAiErrorCode, type AiErrorCode } from "../../utils/aiError.ts";
+import { parseAiFailure, type AiFailure } from "../../utils/aiFailure.ts";
 import type {
   BuiltInLearningModuleId,
   BuiltInSelectionMenuActionId,
@@ -387,6 +387,16 @@ function parseMenu(
   return parsed;
 }
 
+/**
+ * The design stored as `raw`, or the object already in hand when the design
+ * in it is the same. An open card asks its question again when its design
+ * changes, so a new object holding the same design must not look like one.
+ */
+export function nextCardDesign(current: CardDesignConfigV1, raw: unknown): CardDesignConfigV1 {
+  const next = parseCardDesignConfig(raw);
+  return JSON.stringify(next) === JSON.stringify(current) ? current : next;
+}
+
 export function parseCardDesignConfig(value: unknown): CardDesignConfigV1 {
   const defaults = createDefaultCardDesignConfig();
   let candidate = value;
@@ -541,11 +551,11 @@ export function learningCardErrorKey(message: string): string | null {
  */
 export function learningCardFailure(message: string): {
   key: string | null;
-  aiCode: AiErrorCode | null;
+  aiFailure: AiFailure | null;
 } {
-  const aiCode = getAiErrorCode(message);
-  if (aiCode) return { key: aiErrorMessageKey(aiCode), aiCode };
-  return { key: learningCardErrorKey(message), aiCode: null };
+  const aiFailure = parseAiFailure(message);
+  if (aiFailure) return { key: null, aiFailure };
+  return { key: learningCardErrorKey(message), aiFailure: null };
 }
 
 export function getLearningCardTargetWidth(

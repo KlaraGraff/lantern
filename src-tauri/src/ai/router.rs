@@ -314,19 +314,44 @@ type NormalizedProfileConfig = (
     Option<String>,
 );
 
+/// Why one attempt failed, in the terms the reader acts on.
+///
+/// The names travel: they are written to `last_error_kind`, returned by the
+/// connection test, and sent to the webview inside `AI_ROUTE_FAILED`, where
+/// `src/utils/aiFailure.ts` turns each into one sentence and the thing to do
+/// about it. A new kind needs a line there too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AiErrorKind {
     Cancelled,
     CredentialInvalid,
     Auth,
     Permission,
+    /// The provider does not serve the reader's country or region (OpenAI's
+    /// `unsupported_country_region_territory`). A 403 like `Permission`, and
+    /// handled like it, but the fix is a different service, not a new key.
+    Region,
     RateLimit,
+    /// Still rate limited after the route has slowed all the way down: the
+    /// account has most likely reached a usage or spending limit that never
+    /// says when it lifts. Produced by the throttle in `rate_limit.rs`.
+    StillBusy,
     Quota,
+    /// The service has no model by the configured name: misspelt, retired, or
+    /// not offered on the reader's plan or relay group.
+    ModelNotFound,
     Timeout,
     Network,
+    /// The answer stopped part-way: the connection dropped, or the stream
+    /// ended without the provider saying it was finished.
+    Interrupted,
     Provider5xx,
     Protocol,
     Request,
+    /// More text than the model reads at once. Request-shaped, so it stops
+    /// the route like `Request`; told apart so the reader hears why.
+    ContextTooLong,
+    /// The provider's content filter refused this request.
+    Policy,
     NotConfigured,
 }
 
@@ -337,29 +362,198 @@ impl AiErrorKind {
             Self::CredentialInvalid => "credential_invalid",
             Self::Auth => "auth",
             Self::Permission => "permission",
+            Self::Region => "region",
             Self::RateLimit => "rate_limit",
+            Self::StillBusy => "still_busy",
             Self::Quota => "quota",
+            Self::ModelNotFound => "model_not_found",
             Self::Timeout => "timeout",
             Self::Network => "network",
+            Self::Interrupted => "interrupted",
             Self::Provider5xx => "provider_5xx",
             Self::Protocol => "protocol",
             Self::Request => "request",
+            Self::ContextTooLong => "context_too_long",
+            Self::Policy => "policy",
             Self::NotConfigured => "not_configured",
         }
     }
 
+    /// Whether the next key, and then the next model, may take the request.
+    ///
+    /// A missing model is worth the next model: a second service is exactly
+    /// what serves a name the first one does not have. An interrupted stream
+    /// moves on only while nothing of it has reached the reader, which
+    /// `may_continue_after` decides; before this kind existed it was `Network`
+    /// and moved on the same way.
     fn retryable(self) -> bool {
         matches!(
             self,
             Self::CredentialInvalid
                 | Self::Auth
                 | Self::Permission
+                | Self::Region
                 | Self::RateLimit
+                | Self::StillBusy
                 | Self::Quota
+                | Self::ModelNotFound
                 | Self::Network
+                | Self::Interrupted
                 | Self::Provider5xx
         )
     }
+
+    fn from_str(value: &str) -> Option<Self> {
+        Some(match value {
+            "cancelled" => Self::Cancelled,
+            // `key_missing` is a route-failure word, not a kind of its own: a
+            // key the keychain no longer holds is handled as an invalid one.
+            "credential_invalid" | "key_missing" => Self::CredentialInvalid,
+            "auth" => Self::Auth,
+            "permission" => Self::Permission,
+            "region" => Self::Region,
+            "rate_limit" => Self::RateLimit,
+            "still_busy" => Self::StillBusy,
+            "quota" => Self::Quota,
+            "model_not_found" => Self::ModelNotFound,
+            "timeout" => Self::Timeout,
+            "network" => Self::Network,
+            "interrupted" => Self::Interrupted,
+            "provider_5xx" => Self::Provider5xx,
+            "protocol" => Self::Protocol,
+            "request" => Self::Request,
+            "context_too_long" => Self::ContextTooLong,
+            "policy" => Self::Policy,
+            "not_configured" => Self::NotConfigured,
+            _ => return None,
+        })
+    }
+}
+
+/// Marks an error that ended a routed request after at least one service was
+/// tried. JSON follows the marker: `kind`, the reason that ended the request,
+/// and `services`, one entry per service tried, in route order:
+///
+/// `AI_ROUTE_FAILED {"kind":"quota","services":[{"profileId":…,"label":…,
+/// "provider":…,"model":…,"site":"https://api.example.com","kind":"quota",
+/// "status":403,"retryAt":…}]}`
+///
+/// The webview reads it in `src/utils/aiFailure.ts`; the background commands
+/// read the kind through [`route_failure_kind`]. Nothing in it is the provider's own
+/// text: the kinds are this file's words, and `site` is only the scheme and
+/// host of the service's address, so no path, query or userinfo can carry a
+/// credential into a message the reader may keep.
+pub const ROUTE_FAILED: &str = "AI_ROUTE_FAILED";
+
+/// One service's part in a request that no service answered.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceFailure {
+    pub profile_id: String,
+    pub label: String,
+    pub provider: String,
+    pub model: String,
+    pub site: Option<String>,
+    pub kind: String,
+    pub status: Option<u16>,
+    /// When the route will try this service again by itself, if it rests.
+    pub retry_at: Option<i64>,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct RouteFailure {
+    kind: String,
+    services: Vec<ServiceFailure>,
+}
+
+/// The services a request tried before it failed, kept as the route goes so
+/// the failure can name each of them.
+#[derive(Default)]
+struct RouteFailures(Vec<ServiceFailure>);
+
+impl RouteFailures {
+    /// Record one failed attempt. A service tried with several keys keeps the
+    /// last key's reason, the same one its health row ends up with.
+    fn record(&mut self, profile: &AiProfileView, kind: &str, status: Option<u16>, retry_at: Option<i64>) {
+        let failure = ServiceFailure {
+            profile_id: profile.id.clone(),
+            label: profile.label.clone(),
+            provider: profile.provider.clone(),
+            model: profile.model.clone(),
+            site: service_site(profile),
+            kind: kind.to_string(),
+            status,
+            retry_at,
+        };
+        match self
+            .0
+            .iter_mut()
+            .find(|existing| existing.profile_id == failure.profile_id)
+        {
+            Some(existing) => *existing = failure,
+            None => self.0.push(failure),
+        }
+    }
+
+    fn record_error(&mut self, profile: &AiProfileView, error: &AppError, kind: AiErrorKind) {
+        let retry_at = profile_health_state(Some(kind), retry_after_ms(error), now())
+            .and_then(|(_, until)| until);
+        let status = status_code(&error.to_string().to_ascii_lowercase());
+        self.record(profile, kind.as_str(), status, retry_at);
+    }
+
+    /// The error the request ends with: `error` itself when no service was
+    /// reached, otherwise the route failure naming every service tried.
+    fn finish(self, kind: &str, error: AppError) -> AppError {
+        if self.0.is_empty() || is_cancelled(&error) {
+            return error;
+        }
+        let failure = RouteFailure {
+            kind: kind.to_string(),
+            services: self.0,
+        };
+        match serde_json::to_string(&failure) {
+            Ok(payload) => AppError::Ai(format!("{ROUTE_FAILED} {payload}")),
+            Err(_) => error,
+        }
+    }
+}
+
+/// The scheme and host the reader's service lives at, for the failure message
+/// to offer its home page and to tell a local model from a remote one.
+fn service_site(profile: &AiProfileView) -> Option<String> {
+    let base = profile
+        .base_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .or_else(|| provider_default_base_url(&profile.provider))?;
+    let url = reqwest::Url::parse(base).ok()?;
+    let host = url.host_str()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    Some(match url.port() {
+        Some(port) => format!("{}://{host}:{port}", url.scheme()),
+        None => format!("{}://{host}", url.scheme()),
+    })
+}
+
+/// The services a route failure names, if `error` is one.
+fn route_failure(error: &AppError) -> Option<RouteFailure> {
+    let message = error.to_string();
+    let start = message.find(ROUTE_FAILED)? + ROUTE_FAILED.len();
+    serde_json::from_str(message[start..].trim()).ok()
+}
+
+/// The kind a routed request failed with, by the same words the router writes
+/// to `last_error_kind`, when `error` is a route failure. For callers that
+/// turn a failure into codes of their own: a route failure names the reader's
+/// services and models, so its text is no evidence of anything.
+pub fn route_failure_kind(error: &AppError) -> Option<&'static str> {
+    route_failure(error)
+        .and_then(|failure| AiErrorKind::from_str(&failure.kind))
+        .map(AiErrorKind::as_str)
 }
 
 /// Codes that mean this key is not a key any more. Matched on `code=` only:
@@ -384,15 +578,31 @@ const POLICY_CODES: [&str; 4] = [
 
 /// Codes that mean the account is out of allowance rather than going too fast.
 /// Providers send them on 429 as often as on 402 — OpenAI's `insufficient_quota`
-/// is a 429 — so they are read before the status is. A spent quota put on a
-/// one-minute rate-limit cooldown just fails again a minute later.
-const QUOTA_CODES: [&str; 6] = [
+/// is a 429 — and the new-api / one-api relays most readers use send theirs as
+/// a 403, so they are read before either status is. A spent quota put on a
+/// one-minute rate-limit cooldown just fails again a minute later, and one read
+/// as a 403 told the reader their key had no permission.
+const QUOTA_CODES: [&str; 7] = [
     "insufficient_quota",
     "insufficient_user_quota",
+    "pre_consume_token_quota_failed",
     "quota_exceeded",
     "credit_balance_too_low",
     "billing_hard_limit_reached",
     "billing_not_active",
+];
+
+/// A 403 that is about where the reader is, not about their key.
+const REGION_CODES: [&str; 1] = ["unsupported_country_region_territory"];
+
+/// No model by that name here. new-api sends this code with a 503 when no
+/// channel serves the model, so it is read before the status.
+const MODEL_NOT_FOUND_CODES: [&str; 2] = ["model_not_found", "hint=model_not_found"];
+
+const CONTEXT_TOO_LONG_CODES: [&str; 3] = [
+    "context_length_exceeded",
+    "model_context_window_exceeded",
+    "hint=context_too_long",
 ];
 
 /// The prose fallback for providers that send no machine code at all. Narrow on
@@ -423,10 +633,18 @@ fn status_code(message: &str) -> Option<u16> {
 }
 
 fn classify_error(error: &AppError) -> AiErrorKind {
+    if let Some(kind) = route_failure(error).and_then(|failure| AiErrorKind::from_str(&failure.kind)) {
+        return kind;
+    }
     let message = error.to_string().to_ascii_lowercase();
     let status = status_code(&message);
+    // `hint=` is a reason `http_status_error_from_body` read out of the
+    // provider's prose and passed on as a fixed word; see `message_hint`.
     let tagged = |codes: &[&str]| {
         codes.iter().any(|code| {
+            if code.starts_with("hint=") {
+                return message.contains(code);
+            }
             message.contains(&format!("code={code}")) || message.contains(&format!("type={code}"))
         })
     };
@@ -442,11 +660,19 @@ fn classify_error(error: &AppError) -> AiErrorKind {
     } else if tagged(&POLICY_CODES) {
         // A policy rejection belongs to this request, not to the credential.
         // Trying every key would repeat the same rejected request.
-        AiErrorKind::Request
+        AiErrorKind::Policy
+    } else if tagged(&QUOTA_CODES) {
+        AiErrorKind::Quota
+    } else if tagged(&REGION_CODES) {
+        AiErrorKind::Region
     } else if status == Some(403) || message.contains("forbidden") {
         AiErrorKind::Permission
-    } else if status == Some(402) || tagged(&QUOTA_CODES) {
+    } else if status == Some(402) {
         AiErrorKind::Quota
+    } else if tagged(&MODEL_NOT_FOUND_CODES) {
+        AiErrorKind::ModelNotFound
+    } else if tagged(&CONTEXT_TOO_LONG_CODES) {
+        AiErrorKind::ContextTooLong
     } else if status == Some(429) || message.contains("rate limit") {
         AiErrorKind::RateLimit
     } else if QUOTA_PHRASES.iter().any(|phrase| message.contains(phrase)) {
@@ -461,8 +687,13 @@ fn classify_error(error: &AppError) -> AiErrorKind {
         || message.contains("ai_total_timeout")
     {
         AiErrorKind::Timeout
-    } else if message.contains("ai_stream_incomplete")
-        || message.contains("ai_response_incomplete")
+    } else if message.contains("ai_stream_interrupted")
+        || message.contains("ai_stream_incomplete")
+    {
+        // The answer was under way and stopped: the connection dropped, or the
+        // stream ended without the provider saying it had finished.
+        AiErrorKind::Interrupted
+    } else if message.contains("ai_response_incomplete")
         || message.contains("ai_empty_response")
         || message.contains("ai_tool_call_unsupported")
         || message.contains("protocol")
@@ -1622,7 +1853,7 @@ fn profile_health_state(
     let state = match error {
         None => ("active", None),
         Some(AiErrorKind::CredentialInvalid) => ("invalid", None),
-        Some(AiErrorKind::Auth | AiErrorKind::Permission) => {
+        Some(AiErrorKind::Auth | AiErrorKind::Permission | AiErrorKind::Region) => {
             ("cooldown", Some(timestamp + 5 * 60 * 1000))
         }
         // An hour is a guess about when an allowance resets. When the provider
@@ -1631,6 +1862,15 @@ fn profile_health_state(
             "quota",
             Some(timestamp + retry_after.unwrap_or(60 * 60 * 1000)),
         ),
+        // A name the service does not have stays missing until the reader
+        // picks another, and saving a new model clears this rest at once.
+        Some(AiErrorKind::ModelNotFound) => ("cooldown", Some(timestamp + 60 * 60 * 1000)),
+        // A limit that never says when it lifts: long enough not to hammer it,
+        // short enough to notice a top-up without the reader's help.
+        Some(AiErrorKind::StillBusy) => (
+            "cooldown",
+            Some(timestamp + retry_after.unwrap_or(10 * 60 * 1000)),
+        ),
         Some(AiErrorKind::RateLimit) => (
             "cooldown",
             Some(timestamp + retry_after.unwrap_or(60 * 1000)),
@@ -1638,25 +1878,35 @@ fn profile_health_state(
         Some(
             AiErrorKind::Timeout
             | AiErrorKind::Network
+            | AiErrorKind::Interrupted
             | AiErrorKind::Provider5xx
             | AiErrorKind::Protocol,
         ) => ("cooldown", Some(timestamp + 30 * 1000)),
-        Some(AiErrorKind::Request) => ("active", None),
+        Some(AiErrorKind::Request | AiErrorKind::ContextTooLong | AiErrorKind::Policy) => {
+            ("active", None)
+        }
         Some(AiErrorKind::NotConfigured) => ("unavailable", None),
         Some(AiErrorKind::Cancelled) => return None,
     };
     Some(state)
 }
 
-/// The same verdict for one key, which differs in exactly one arm.
+/// The same verdict for one key, which differs where the failure is the
+/// profile's and not the key's.
 ///
 /// A profile with nothing configured is unavailable; a key cannot be the reason
 /// nothing is configured, so it stays active and the next attempt reaches it.
+/// The same goes for a missing model: the key is fine, and a key sidelined for
+/// it would stay sidelined after the reader fixes the model name, because
+/// saving a model resets the profile's rest but not its keys'.
 fn credential_health_state(
     error: Option<AiErrorKind>,
     retry_after: Option<i64>,
     timestamp: i64,
 ) -> Option<(&'static str, Option<i64>)> {
+    if error == Some(AiErrorKind::ModelNotFound) {
+        return Some(("active", None));
+    }
     match profile_health_state(error, retry_after, timestamp)? {
         ("unavailable", _) => Some(("active", None)),
         state => Some(state),
@@ -2820,6 +3070,8 @@ async fn stream_with_failover_inner<R: Runtime>(
     crate::ai::request_counts::record(db, origin, feature);
 
     let mut last_error = None;
+    let mut last_kind = AiErrorKind::Network.as_str();
+    let mut failures = RouteFailures::default();
     let mut configured_credentials = Vec::new();
     // The model the user expected to answer: whatever the route puts first
     // among the models still in play. Anything else that answers is a switch.
@@ -2852,14 +3104,19 @@ async fn stream_with_failover_inner<R: Runtime>(
                             retry_after_ms(&error),
                             None,
                         );
-                        if is_cancelled(&error) || !kind.retryable() {
+                        if is_cancelled(&error) {
                             return Err(error);
+                        }
+                        failures.record_error(&profile.view, &error, kind);
+                        if !kind.retryable() {
+                            return Err(failures.finish(kind.as_str(), error));
                         }
                         log::warn!(
                             "ai router: profile={} oauth unavailable, trying next profile",
                             profile.view.id
                         );
                         last_error = Some(error);
+                        last_kind = kind.as_str();
                         continue;
                     }
                 }
@@ -2891,7 +3148,9 @@ async fn stream_with_failover_inner<R: Runtime>(
                             None,
                         );
                         profile_failure = Some((AiErrorKind::CredentialInvalid, None));
+                        failures.record(&profile.view, "key_missing", None, None);
                         last_error = Some(AppError::Other("AI_CREDENTIAL_UNAVAILABLE".to_string()));
+                        last_kind = "key_missing";
                         continue;
                     };
                     (key, None, Some(credential))
@@ -2948,6 +3207,7 @@ async fn stream_with_failover_inner<R: Runtime>(
                         update_credential_health(db, credential, Some(kind), retry_after);
                     }
                     profile_failure = Some((kind, retry_after));
+                    failures.record_error(&profile.view, &error, kind);
                     // The detail rides along with the kind: `network` is the
                     // fallback class for anything unrecognized, so the kind
                     // alone cannot tell a dropped connection from a provider
@@ -2965,7 +3225,7 @@ async fn stream_with_failover_inner<R: Runtime>(
                             credential_id,
                             kind.as_str()
                         );
-                        return Err(error);
+                        return Err(failures.finish(kind.as_str(), error));
                     }
                     log::warn!(
                         "ai router: profile={} credential={} failed kind={} detail={detail}, trying next candidate",
@@ -2974,6 +3234,7 @@ async fn stream_with_failover_inner<R: Runtime>(
                         kind.as_str()
                     );
                     last_error = Some(error);
+                    last_kind = kind.as_str();
                 }
             }
         }
@@ -2989,7 +3250,7 @@ async fn stream_with_failover_inner<R: Runtime>(
     }
 
     if let Some(error) = last_error {
-        return Err(error);
+        return Err(failures.finish(last_kind, error));
     }
 
     // Reaching here means every model in the route offered a key and none of
@@ -4872,6 +5133,225 @@ mod tests {
         }
     }
 
+    /// new-api and one-api, the relays most readers use, answer a spent
+    /// balance with a 403. Read as a 403 it told the reader their key had no
+    /// permission, which sent them to replace a key that was fine.
+    #[test]
+    fn a_relay_out_of_credit_is_out_of_credit_not_forbidden() {
+        for rest in [
+            "status=403 type=new_api_error code=insufficient_user_quota",
+            "status=403 type=one_api_error code=pre_consume_token_quota_failed",
+            "status=402 type=billing_error",
+        ] {
+            assert_eq!(
+                classify_error(&provider_error(rest)),
+                AiErrorKind::Quota,
+                "{rest}"
+            );
+        }
+        assert_eq!(
+            classify_error(&provider_error(
+                "status=403 type=request_forbidden code=unsupported_country_region_territory"
+            )),
+            AiErrorKind::Region
+        );
+        assert_eq!(
+            classify_error(&provider_error("status=403 type=permission_error")),
+            AiErrorKind::Permission
+        );
+    }
+
+    /// A missing model, an over-long prompt and a refusal each have their own
+    /// fix, so each gets its own kind instead of the catch-all `request`.
+    #[test]
+    fn request_shaped_failures_say_which_request_problem_it_was() {
+        for rest in [
+            "status=404 type=invalid_request_error code=model_not_found",
+            // new-api: no channel serves this model in the reader's group.
+            "status=503 type=new_api_error code=model_not_found",
+            // DeepSeek names an unknown model only in prose; see `message_hint`.
+            "status=400 type=invalid_request_error code=invalid_request_error hint=model_not_found",
+        ] {
+            assert_eq!(
+                classify_error(&provider_error(rest)),
+                AiErrorKind::ModelNotFound,
+                "{rest}"
+            );
+        }
+        for rest in [
+            "status=400 type=invalid_request_error code=context_length_exceeded",
+            "status=400 type=invalid_request_error hint=context_too_long",
+        ] {
+            assert_eq!(
+                classify_error(&provider_error(rest)),
+                AiErrorKind::ContextTooLong,
+                "{rest}"
+            );
+        }
+        assert_eq!(
+            classify_error(&provider_error("status=400 code=content_policy_violation")),
+            AiErrorKind::Policy
+        );
+        // Still `request`: a 4xx that names nothing more specific.
+        assert_eq!(
+            classify_error(&provider_error("status=404")),
+            AiErrorKind::Request
+        );
+    }
+
+    /// An answer that stopped part-way is not a network that never answered:
+    /// the reader is told it was cut off, and F2 continues it.
+    #[test]
+    fn a_stream_that_stops_part_way_is_interrupted() {
+        for message in [
+            "AI_STREAM_INTERRUPTED: error decoding response body",
+            "AI_STREAM_INCOMPLETE",
+        ] {
+            let kind = classify_error(&AppError::Ai(message.to_string()));
+            assert_eq!(kind, AiErrorKind::Interrupted, "{message}");
+            assert!(may_continue_after(kind, false));
+            assert!(!may_continue_after(kind, true));
+        }
+        assert_eq!(
+            classify_error(&AppError::Ai(
+                "error sending request for url (https://api.example.com/v1/chat/completions)"
+                    .to_string()
+            )),
+            AiErrorKind::Network
+        );
+    }
+
+    fn view(id: &str, label: &str, base_url: Option<&str>) -> AiProfileView {
+        AiProfileView {
+            id: id.to_string(),
+            label: label.to_string(),
+            provider: "custom".to_string(),
+            auth_mode: "api_key".to_string(),
+            base_url: base_url.map(str::to_string),
+            api_mode: "auto".to_string(),
+            model: "gpt-6-luna".to_string(),
+            temperature: 0.3,
+            reasoning_effort: None,
+            reasoning_effort_all_features: false,
+            keep_alive: None,
+            enabled: true,
+            priority: 0,
+            state: "active".to_string(),
+            cooldown_until: None,
+            last_error_kind: None,
+            last_used_at: None,
+            last_latency_ms: None,
+        }
+    }
+
+    /// The failure the webview reads: every service tried, in route order,
+    /// with its own reason, and nothing a credential could hide in.
+    #[test]
+    fn a_route_failure_names_each_service_tried_and_reads_back_as_its_kind() {
+        let mut failures = RouteFailures::default();
+        let relay = view(
+            "relay",
+            "Relay A",
+            Some("https://user:secret@api.relay-a.example/v1?key=abc"),
+        );
+        let deepseek = AiProfileView {
+            provider: "deepseek".to_string(),
+            base_url: None,
+            ..view("deepseek", "DeepSeek", None)
+        };
+        failures.record_error(
+            &relay,
+            &provider_error("status=403 code=insufficient_user_quota"),
+            AiErrorKind::Quota,
+        );
+        failures.record_error(
+            &deepseek,
+            &provider_error("status=401 type=authentication_error"),
+            AiErrorKind::Auth,
+        );
+        // A second key of the same service replaces its line, not adds one.
+        failures.record_error(
+            &deepseek,
+            &provider_error("status=500"),
+            AiErrorKind::Provider5xx,
+        );
+        let error = failures.finish("provider_5xx", provider_error("status=500"));
+        let message = error.to_string();
+        assert!(message.contains(ROUTE_FAILED), "{message}");
+        assert!(!message.contains("secret"), "{message}");
+        assert!(!message.contains("key=abc"), "{message}");
+        assert!(!message.contains("/v1"), "{message}");
+
+        let failure = route_failure(&error).expect("route failure");
+        assert_eq!(failure.kind, "provider_5xx");
+        assert_eq!(failure.services.len(), 2);
+        assert_eq!(failure.services[0].kind, "quota");
+        assert_eq!(failure.services[0].status, Some(403));
+        assert_eq!(
+            failure.services[0].site.as_deref(),
+            Some("https://api.relay-a.example")
+        );
+        assert_eq!(failure.services[1].kind, "provider_5xx");
+        assert_eq!(
+            failure.services[1].site.as_deref(),
+            Some("https://api.deepseek.com")
+        );
+        assert!(failure.services[1].retry_at.is_some());
+
+        // Read back by kind, never by text: the labels must not decide it.
+        assert_eq!(classify_error(&error), AiErrorKind::Provider5xx);
+        assert_eq!(route_failure_kind(&error), Some("provider_5xx"));
+        assert_eq!(route_failure_kind(&provider_error("status=500")), None);
+    }
+
+    #[test]
+    fn every_kind_reads_back_from_its_own_name() {
+        for kind in [
+            AiErrorKind::Cancelled,
+            AiErrorKind::CredentialInvalid,
+            AiErrorKind::Auth,
+            AiErrorKind::Permission,
+            AiErrorKind::Region,
+            AiErrorKind::RateLimit,
+            AiErrorKind::StillBusy,
+            AiErrorKind::Quota,
+            AiErrorKind::ModelNotFound,
+            AiErrorKind::Timeout,
+            AiErrorKind::Network,
+            AiErrorKind::Interrupted,
+            AiErrorKind::Provider5xx,
+            AiErrorKind::Protocol,
+            AiErrorKind::Request,
+            AiErrorKind::ContextTooLong,
+            AiErrorKind::Policy,
+            AiErrorKind::NotConfigured,
+        ] {
+            assert_eq!(AiErrorKind::from_str(kind.as_str()), Some(kind));
+        }
+        assert_eq!(
+            AiErrorKind::from_str("key_missing"),
+            Some(AiErrorKind::CredentialInvalid)
+        );
+        assert_eq!(AiErrorKind::from_str("nonsense"), None);
+    }
+
+    #[test]
+    fn a_route_that_reached_no_service_keeps_its_own_error() {
+        let error = RouteFailures::default().finish(
+            "network",
+            AppError::Other("AI_NOT_CONFIGURED".to_string()),
+        );
+        assert_eq!(error.to_string(), "AI_NOT_CONFIGURED");
+
+        let mut failures = RouteFailures::default();
+        failures.record(&view("p", "P", None), "network", None, None);
+        let cancelled = failures.finish(
+            "cancelled",
+            AppError::Other("AI_REQUEST_CANCELLED".to_string()),
+        );
+        assert_eq!(cancelled.to_string(), "AI_REQUEST_CANCELLED");
+    }
+
     /// Locks §8.3 for the quota state too: an hour is Lantern guessing when an
     /// allowance resets, and a stated time beats a guess.
     #[test]
@@ -4893,13 +5373,18 @@ mod tests {
             AiErrorKind::CredentialInvalid,
             AiErrorKind::Auth,
             AiErrorKind::Permission,
+            AiErrorKind::Region,
             AiErrorKind::Quota,
             AiErrorKind::RateLimit,
+            AiErrorKind::StillBusy,
             AiErrorKind::Timeout,
             AiErrorKind::Network,
+            AiErrorKind::Interrupted,
             AiErrorKind::Provider5xx,
             AiErrorKind::Protocol,
             AiErrorKind::Request,
+            AiErrorKind::ContextTooLong,
+            AiErrorKind::Policy,
             AiErrorKind::Cancelled,
         ] {
             assert_eq!(
@@ -4909,6 +5394,16 @@ mod tests {
                 kind.as_str()
             );
         }
+        // A missing model rests the service, never the key: the key works, and
+        // a key rest would outlive the reader fixing the model name.
+        assert_eq!(
+            profile_health_state(Some(AiErrorKind::ModelNotFound), None, now),
+            Some(("cooldown", Some(now + 60 * 60 * 1000)))
+        );
+        assert_eq!(
+            credential_health_state(Some(AiErrorKind::ModelNotFound), None, now),
+            Some(("active", None))
+        );
         assert_eq!(
             profile_health_state(Some(AiErrorKind::NotConfigured), None, now),
             Some(("unavailable", None))
@@ -4957,8 +5452,12 @@ mod tests {
     fn rate_limits_and_outages_continue_but_uncertain_replays_do_not() {
         for kind in [
             AiErrorKind::RateLimit,
+            AiErrorKind::StillBusy,
             AiErrorKind::Quota,
+            AiErrorKind::Region,
+            AiErrorKind::ModelNotFound,
             AiErrorKind::Network,
+            AiErrorKind::Interrupted,
             AiErrorKind::Provider5xx,
         ] {
             assert!(may_continue_after(kind, false), "{}", kind.as_str());
@@ -4967,6 +5466,8 @@ mod tests {
         // was cancelled on purpose. Neither is worth another model.
         for kind in [
             AiErrorKind::Request,
+            AiErrorKind::ContextTooLong,
+            AiErrorKind::Policy,
             AiErrorKind::Timeout,
             AiErrorKind::Protocol,
             AiErrorKind::NotConfigured,
@@ -6760,6 +7261,58 @@ mod tests {
         (db, secrets, seen, base_url)
     }
 
+    /// The fake AI service's failures (`fake-ai-server.mjs` from the 12-05
+    /// audit, bodies copied from each provider's documentation and public
+    /// reports), read off the wire by the real provider code: each reaches the
+    /// reader as its own kind, with the status the service sent.
+    #[tokio::test]
+    async fn each_failure_a_service_sends_reaches_the_reader_as_its_own_kind() {
+        let json = "application/json";
+        let cases: Vec<(&str, &str, String, &str, Option<u16>)> = vec![
+            // OpenAI: a key that is not a key.
+            ("401 Unauthorized", json, r#"{"error":{"message":"Incorrect API key provided: sk-abc***.","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}"#.into(), "credential_invalid", Some(401)),
+            // DeepSeek: the same, without a code that says so.
+            ("401 Unauthorized", json, r#"{"error":{"message":"Authentication Fails, Your api key: ****abcd is invalid","type":"authentication_error","param":null,"code":"invalid_request_error"}}"#.into(), "auth", Some(401)),
+            // DeepSeek: out of balance.
+            ("402 Payment Required", json, r#"{"error":{"message":"Insufficient Balance","type":"unknown_error","param":null,"code":"invalid_request_error"}}"#.into(), "quota", Some(402)),
+            // OpenAI: out of quota, sent as a 429.
+            ("429 Too Many Requests", json, r#"{"error":{"message":"You exceeded your current quota, please check your plan and billing details.","type":"insufficient_quota","param":null,"code":"insufficient_quota"}}"#.into(), "quota", Some(429)),
+            ("429 Too Many Requests", json, r#"{"error":{"message":"Rate limit reached for requests","type":"requests","param":null,"code":"rate_limit_exceeded"}}"#.into(), "rate_limit", Some(429)),
+            ("403 Forbidden", json, r#"{"error":{"code":"unsupported_country_region_territory","message":"Country, region, or territory not supported","param":null,"type":"request_forbidden"}}"#.into(), "region", Some(403)),
+            // new-api / one-api relays: out of credit, sent as a 403.
+            ("403 Forbidden", json, r#"{"error":{"message":"用户额度不足, 剩余额度: ＄0.000000","type":"new_api_error","param":"","code":"insufficient_user_quota"}}"#.into(), "quota", Some(403)),
+            ("404 Not Found", json, r#"{"error":{"message":"The model `fake-model` does not exist or you do not have access to it.","type":"invalid_request_error","param":null,"code":"model_not_found"}}"#.into(), "model_not_found", Some(404)),
+            // new-api: no channel serves the model, sent as a 503.
+            ("503 Service Unavailable", json, r#"{"error":{"message":"当前分组 default 下对于模型 fake-model 无可用渠道","type":"new_api_error","param":"","code":"model_not_found"}}"#.into(), "model_not_found", Some(503)),
+            ("500 Internal Server Error", json, r#"{"error":{"message":"Internal server error","type":"server_error","param":null,"code":null}}"#.into(), "provider_5xx", Some(500)),
+            ("503 Service Unavailable", json, r#"{"error":{"message":"Server overloaded, please try again later","type":"server_error","param":null,"code":null}}"#.into(), "provider_5xx", Some(503)),
+            ("400 Bad Request", json, r#"{"error":{"message":"This model's maximum context length is 8192 tokens. However, your messages resulted in 9000 tokens.","type":"invalid_request_error","param":"messages","code":"context_length_exceeded"}}"#.into(), "context_too_long", Some(400)),
+            // A web page where the service should be: a wrong address.
+            ("200 OK", "text/html", "<!doctype html><html><body><h1>Welcome</h1></body></html>".into(), "protocol", None),
+            // A few words, then the stream ends without saying it is done.
+            ("200 OK", "text/event-stream", format!("{}{}", sse_delta("这是"), sse_delta("一个")), "interrupted", None),
+        ];
+        for (status, content_type, body, kind, wire_status) in cases {
+            let directory = tempfile::TempDir::new().unwrap();
+            let db = Db::init(directory.path()).unwrap();
+            let secrets = Secrets::init_in_memory().unwrap();
+            let (base_url, _) =
+                protocol_server(vec![(status, content_type, body.clone()); 3]).await;
+            protocol_profile(&db, &secrets, base_url, "chat_completions").await;
+            let app = tauri::test::mock_app();
+
+            let error = route(&app, &db, &secrets).await.unwrap_err();
+
+            let failure = route_failure(&error)
+                .unwrap_or_else(|| panic!("{status} {body}: not a route failure: {error}"));
+            assert_eq!(failure.kind, kind, "{status} {body}");
+            assert_eq!(failure.services.len(), 1, "{status} {body}");
+            assert_eq!(failure.services[0].kind, kind, "{status} {body}");
+            assert_eq!(failure.services[0].status, wire_status, "{status} {body}");
+            assert_eq!(failure.services[0].label, "Auto");
+        }
+    }
+
     async fn route(
         app: &tauri::App<tauri::test::MockRuntime>,
         db: &Db,
@@ -7020,7 +7573,11 @@ mod tests {
         let app = tauri::test::mock_app();
         let error = route(&app, &db, &secrets).await.unwrap_err();
 
-        assert!(error.to_string().contains("status=400"));
+        // The reader is told why: one service tried, and the text was too long.
+        assert_eq!(classify_error(&error), AiErrorKind::ContextTooLong);
+        let failure = route_failure(&error).expect("route failure");
+        assert_eq!(failure.services.len(), 1);
+        assert_eq!(failure.services[0].status, Some(400));
         assert_eq!(seen.load(Ordering::Relaxed), 1);
         for profile in [&first, &second] {
             assert_eq!(
@@ -7268,14 +7825,14 @@ mod tests {
         let credentials = list_credentials(&db, Some(&profile.id)).unwrap();
         assert_eq!(credentials[0].id, first.id);
         assert_eq!(credentials[0].state, "cooldown");
-        assert_eq!(credentials[0].last_error_kind.as_deref(), Some("protocol"));
+        assert_eq!(credentials[0].last_error_kind.as_deref(), Some("interrupted"));
         assert!(credentials[0].last_used_at.is_some());
         assert_eq!(credentials[1].state, "active");
         assert!(credentials[1].last_used_at.is_none());
 
         let stored = profile_by_id(&db, &profile.id).unwrap().view;
         assert_eq!(stored.state, "cooldown");
-        assert_eq!(stored.last_error_kind.as_deref(), Some("protocol"));
+        assert_eq!(stored.last_error_kind.as_deref(), Some("interrupted"));
     }
 
     /// `spawn_routed_stream` registers the id on the command thread and drops

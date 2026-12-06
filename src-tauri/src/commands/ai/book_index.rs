@@ -35,6 +35,46 @@ pub async fn ai_reindex_book(
         .map_err(|error| AppError::Other(error.to_string()))?
 }
 
+/// Run the index again for every conversion book (MOBI, AZW3 … read as a
+/// converted EPUB) once the reader has flipped
+/// `grounding::source::INDEX_CONVERTED_BOOKS_KEY`, either way, and answer how
+/// many there were.
+///
+/// Without this the switch would do nothing for books already in the
+/// library. Their rows say `unsupported`, which the library-wide run and a
+/// discussion turn both take as final (`book_index_standing`, `ai_chat`), so
+/// turning it on would never reach them; turning it off would leave their
+/// index ready until some question happened to notice. `ensure_index` reads
+/// the switch itself, so all this has to do is ask again. Local work only —
+/// parsing and chunking, no model call — one book at a time, and the reply
+/// waits for the last one so the settings page can count again afterwards.
+#[tauri::command]
+pub async fn ai_reindex_converted_books<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    db: State<'_, Db>,
+) -> AppResult<usize> {
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let book_ids = crate::commands::books::conversion_book_ids(&db)?;
+        for book_id in &book_ids {
+            match grounding::index::ensure_index(&db, book_id) {
+                // A build already under way may have read the switch before
+                // it flipped. Queue one more behind it rather than trust it.
+                Ok(IndexStatus::Building) => grounding::index::schedule_index(
+                    app.clone(),
+                    book_id.clone(),
+                    Priority::Batch,
+                ),
+                Ok(_) => {}
+                Err(error) => log::warn!("grounding index failed for {book_id}: {error}"),
+            }
+        }
+        Ok(book_ids.len())
+    })
+    .await
+    .map_err(|error| AppError::Other(error.to_string()))?
+}
+
 #[tauri::command]
 pub fn ai_prepare_book(
     book_id: String,

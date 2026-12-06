@@ -97,6 +97,9 @@ export function useDockMorph(targetRef: RefObject<HTMLElement | null>, narrow: b
 
     const targetStyle = getComputedStyle(target);
     const box = document.createElement("div");
+    // Named for the real-app check (scripts/e2e-dock-morph-driver.js), which
+    // finds the two stand-ins by these, not by their layer or styling.
+    box.dataset.dockMorph = "box";
     pinTo(box, to);
     Object.assign(box.style, {
       transformOrigin: "0 0",
@@ -105,6 +108,7 @@ export function useDockMorph(targetRef: RefObject<HTMLElement | null>, narrow: b
       boxShadow: targetStyle.boxShadow,
     });
     const { words, from } = pending;
+    words.dataset.dockMorph = "words";
     pinTo(words, from);
     // Above the box: the answer is read where it was until it has faded.
     words.style.zIndex = "calc(var(--layer-sheet) + 1)";

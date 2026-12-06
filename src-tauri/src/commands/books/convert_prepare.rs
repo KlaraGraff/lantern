@@ -288,7 +288,7 @@ struct ConversionSource {
 const CONVERSION_PREDICATE: &str =
     "render_format = 'epub' AND source_format IS NOT NULL AND source_format <> 'epub'";
 
-fn emit_conversion_changed(app: &AppHandle, book_id: &str, state: &str) {
+fn emit_conversion_changed<R: tauri::Runtime>(app: &AppHandle<R>, book_id: &str, state: &str) {
     let _ = app.emit(
         "book-preparation-changed",
         ConversionChanged {
@@ -421,7 +421,11 @@ fn publish_current_conversion_job(
 }
 
 /// Core job body, parameterized on the converter so tests can inject a fake.
-fn run_conversion_with(app: &AppHandle, book_id: &str, converter: &dyn Converter) -> AppResult<()> {
+fn run_conversion_with<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    book_id: &str,
+    converter: &dyn Converter,
+) -> AppResult<()> {
     crate::sync::validation::validate_entity_id(book_id)?;
     let db = app.state::<Db>();
     let local_dir = app.state::<LocalDir>();
@@ -609,6 +613,22 @@ fn pending_conversion_book_ids(db: &Db, recover_interrupted: bool) -> AppResult<
         "SELECT id FROM books
          WHERE {CONVERSION_PREDICATE} AND preparation_state = 'pending'
          ORDER BY id"
+    ))?;
+    let book_ids = statement
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<Vec<String>, _>>()
+        .map_err(AppError::from)?;
+    Ok(book_ids)
+}
+
+/// Every conversion book in the library, whatever state its conversion is
+/// in. The grounding index's switch for these books
+/// (`ai::grounding::source::INDEX_CONVERTED_BOOKS_KEY`) re-runs the index for
+/// exactly this list.
+pub(crate) fn conversion_book_ids(db: &Db) -> AppResult<Vec<String>> {
+    let conn = db.reader();
+    let mut statement = conn.prepare(&format!(
+        "SELECT id FROM books WHERE {CONVERSION_PREDICATE} ORDER BY id"
     ))?;
     let book_ids = statement
         .query_map([], |row| row.get(0))?
@@ -845,6 +865,237 @@ mod tests {
         let mut ids = pending_conversion_book_ids(&db, true).unwrap();
         ids.sort();
         assert_eq!(ids, ["active", "queued"]);
+    }
+
+    #[test]
+    fn every_conversion_book_is_listed_whatever_its_state() {
+        let (_dir, db) = setup();
+        insert_conversion_book(&db, "ready", "ready", "h-r");
+        insert_conversion_book(&db, "failed", "failed", "h-f");
+        insert_conversion_book(&db, "queued", "pending", "h-q");
+        {
+            let conn = db.conn.lock().unwrap();
+            let now = chrono::Utc::now().timestamp_millis();
+            // A native EPUB and a MOBI read natively (no Calibre at import)
+            // are not conversion books.
+            for (id, format, render) in [("native", "epub", "epub"), ("plain-mobi", "mobi", "mobi")] {
+                conn.execute(
+                    "INSERT INTO books
+                     (id, title, author, file_path, format, source_format, render_format,
+                      status, progress, created_at, updated_at)
+                     VALUES (?1, 'B', 'A', 'books/b', ?2, ?2, ?3, 'reading', 0, ?4, ?4)",
+                    params![id, format, render, now],
+                )
+                .unwrap();
+            }
+        }
+        assert_eq!(
+            conversion_book_ids(&db).unwrap(),
+            ["failed", "queued", "ready"]
+        );
+    }
+
+    fn wait_for_index(db: &Db, book_id: &str, expected: crate::ai::grounding::IndexStatus) {
+        let deadline = Instant::now() + Duration::from_secs(180);
+        loop {
+            let status = crate::ai::grounding::index::index_status(db, book_id).unwrap();
+            if status == expected {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "index stayed {status:?}, expected {expected:?}"
+            );
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
+    fn set_setting(app: &tauri::App<tauri::test::MockRuntime>, key: &str, value: &str) {
+        crate::commands::settings::set_setting(
+            key.to_string(),
+            value.to_string(),
+            app.state::<Db>(),
+            app.state::<SyncWriter>(),
+        )
+        .unwrap();
+    }
+
+    /// The whole road a MOBI book takes, against a real Calibre: the check
+    /// the 2026-12-05 audit asked for on item 13. A public-domain EPUB is made
+    /// into a MOBI, imported, converted by the production converter, and
+    /// indexed by the follow-up the conversion queues itself.
+    ///
+    /// - Switch off (the default): that follow-up records the book
+    ///   unsupported, exactly as before.
+    /// - Switch on, through the same two calls the settings row makes: the
+    ///   index is built from the converted EPUB, a whole-book search reaches
+    ///   the last chapter, and with spoiler protection on nothing past the
+    ///   reading position comes back.
+    /// - Off again: unsupported, and the chunks are gone.
+    ///
+    /// Needs Calibre's `ebook-convert` and a public EPUB named by
+    /// `LANTERN_TEST_EPUB` (Pride and Prejudice: the release `test-assets-v1`,
+    /// or `pride.epub` from `.github/actions/test-assets`):
+    /// `LANTERN_TEST_EPUB=… cargo test --lib calibre_ -- --ignored --nocapture`
+    #[test]
+    #[ignore = "needs Calibre's ebook-convert and LANTERN_TEST_EPUB"]
+    fn calibre_a_mobi_book_is_indexed_from_its_conversion_only_with_the_switch_on() {
+        use crate::ai::grounding::{self, IndexStatus};
+
+        let source_epub = PathBuf::from(
+            std::env::var("LANTERN_TEST_EPUB").expect("LANTERN_TEST_EPUB names a public EPUB"),
+        );
+        let calibre = detect_ebook_convert().expect("Calibre's ebook-convert is installed");
+        let work = TempDir::new().unwrap();
+        let mobi = work.path().join("Pride and Prejudice.mobi");
+        let made = run_command_with_timeout(
+            &calibre,
+            &[source_epub.as_os_str(), mobi.as_os_str()],
+            CONVERSION_TIMEOUT,
+        )
+        .unwrap();
+        assert!(made.success, "EPUB to MOBI: {}", tool_error_excerpt(&made));
+
+        let (_dir, db) = setup();
+        let local_dir = db.local_data_dir().unwrap();
+        let sync = SyncWriter::new("dev-A".into());
+        let book = do_import_from_path(mobi.to_str().unwrap(), &db, &sync).unwrap();
+        assert!(
+            is_conversion_book(book.render_format.as_deref(), book.source_format.as_deref()),
+            "with Calibre present a MOBI is read through conversion"
+        );
+        let id = book.id.clone();
+
+        let app = tauri::test::mock_app();
+        assert!(app.manage(db.clone()));
+        assert!(app.manage(sync));
+        assert!(app.manage(crate::LocalDir(local_dir.clone())));
+        assert!(app.manage(crate::background_jobs::BackgroundJobs::default()));
+
+        run_conversion_with(app.handle(), &id, production_converter()).unwrap();
+        let state: String = db
+            .reader()
+            .query_row(
+                "SELECT preparation_state FROM books WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(state, "ready");
+        assert!(converted_artifact_exists(&local_dir, &id));
+
+        // Off: the conversion's own follow-up leaves it where it always was.
+        wait_for_index(&db, &id, IndexStatus::Unsupported);
+        assert_eq!(grounding::index::ready_source_sha256(&db, &id).unwrap(), None);
+
+        // On, the way the settings row does it: save, then ask again.
+        set_setting(&app, grounding::source::INDEX_CONVERTED_BOOKS_KEY, "true");
+        let asked = tauri::async_runtime::block_on(
+            crate::commands::ai::ai_reindex_converted_books(app.handle().clone(), app.state::<Db>()),
+        )
+        .unwrap();
+        assert_eq!(asked, 1);
+        wait_for_index(&db, &id, IndexStatus::Ready);
+        let artifact_hash = source_sha256(&converted_document_path(&local_dir, &id)).unwrap();
+        assert_eq!(
+            grounding::index::ready_source_sha256(&db, &id).unwrap().as_deref(),
+            Some(artifact_hash.as_str()),
+            "ready under the converted EPUB's hash, so a question does not see it as stale"
+        );
+
+        let (chunks, last_section): (i64, i64) = db
+            .reader()
+            .query_row(
+                "SELECT COUNT(*), MAX(section_index) FROM book_chunks WHERE book_id = ?1",
+                params![id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        println!("indexed {chunks} chunks across {} sections", last_section + 1);
+        assert!(chunks > 100 && last_section > 10, "the whole novel, not a page of it");
+
+        // A question only the last chapter answers, asked of the whole book
+        // the way a discussion turn retrieves for one (`ai_chat`, whole-book
+        // route, a book over the full-text threshold), spoiler protection off
+        // for this book.
+        let question = "At the end of the book, how did Mrs. Bennet feel about getting \
+                        rid of her two most deserving daughters?";
+        let ending = |hits: &[grounding::RetrievedChunk]| {
+            hits.iter()
+                .find(|hit| hit.text.contains("most deserving daughters"))
+                .map(|hit| hit.section_index)
+        };
+        set_setting(&app, &format!("book_spoiler_guard_{id}"), "off");
+        let open = grounding::spoiler::resolve_chat_cutoff(&db, &id, None).unwrap();
+        assert!(!open.active);
+        let hits = grounding::retrieve(
+            &db.reader(),
+            &id,
+            question,
+            grounding::RETRIEVAL_BUDGET_TOKENS,
+            open.cutoff,
+        )
+        .unwrap();
+        let found = ending(&hits).expect("the last chapter reaches the model");
+        println!(
+            "{} excerpts, the ending among them from section {found} of {last_section}",
+            hits.len()
+        );
+        assert!(found * 10 >= last_section * 9, "section {found} of {last_section}");
+        let whole = grounding::retrieve::retrieve_all(&db.reader(), &id, open.cutoff).unwrap();
+        assert_eq!(whole.len() as i64, chunks);
+        assert_eq!(ending(&whole), Some(found));
+
+        // Spoiler protection on, read as far as the fourth spine item: the
+        // same question finds nothing beyond it, and neither does the
+        // whole-book text a short book would be sent in full.
+        set_setting(&app, &format!("book_spoiler_guard_{id}"), "on");
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE books SET current_cfi = 'epubcfi(/6/8!/4/2/1:0)', progress = 5 WHERE id = ?1",
+                params![id],
+            )
+            .unwrap();
+        let guarded = grounding::spoiler::resolve_chat_cutoff(&db, &id, None).unwrap();
+        assert!(guarded.active);
+        assert_eq!(
+            guarded.cutoff,
+            Some(grounding::retrieve::SpoilerCutoff::Section(3))
+        );
+        let hits = grounding::retrieve(
+            &db.reader(),
+            &id,
+            question,
+            grounding::RETRIEVAL_BUDGET_TOKENS,
+            guarded.cutoff,
+        )
+        .unwrap();
+        assert!(hits.iter().all(|hit| hit.section_index <= 3));
+        assert_eq!(ending(&hits), None);
+        let read_so_far =
+            grounding::retrieve::retrieve_all(&db.reader(), &id, guarded.cutoff).unwrap();
+        assert!(!read_so_far.is_empty());
+        assert!(read_so_far.iter().all(|chunk| chunk.section_index <= 3));
+
+        // Off again: back to unsupported, and nothing left to find.
+        set_setting(&app, grounding::source::INDEX_CONVERTED_BOOKS_KEY, "false");
+        tauri::async_runtime::block_on(crate::commands::ai::ai_reindex_converted_books(
+            app.handle().clone(),
+            app.state::<Db>(),
+        ))
+        .unwrap();
+        wait_for_index(&db, &id, IndexStatus::Unsupported);
+        let left: i64 = db
+            .reader()
+            .query_row(
+                "SELECT COUNT(*) FROM book_chunks WHERE book_id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
     }
 
     #[test]
