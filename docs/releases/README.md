@@ -47,7 +47,7 @@ CI runs it.
 
 ### 下载
 - **macOS**（macOS 12 或更高版本，Apple Silicon）：`Lantern_<v>_aarch64.dmg`。<signing>
-- **Windows**（Windows 11 或更高版本）：`Lantern_<v>_x64-setup.exe`
+- **Windows**（Windows 11 或更高版本）：`Lantern_<v>_x64-setup.exe`。安装包没有签名，第一次打开时 Windows 会提示「Windows 已保护你的电脑」：点「更多信息」，再点「仍要运行」。
 - **Android**（Android 7.0 或更高版本）：`Lantern_<v>_arm64.apk`。在手机上下载后点开安装；…
 - 下载区其余文件供应用内自动更新使用，无需下载。
 
