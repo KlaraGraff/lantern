@@ -1,5 +1,6 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
+import { useSettings } from "../hooks/useSettings";
 import { spaceCjkLatin } from "../utils/aiFailure";
 import { routeSwitchLine, type AiRouteSwitch } from "../utils/aiSwitch";
 import { openAiSettings } from "../utils/openAiSettings";
@@ -26,7 +27,8 @@ export default function AiSwitchNote({
   textClassName = "text-caption text-text-muted",
 }: AiSwitchNoteProps) {
   const { t } = useTranslation();
-  const line = routeSwitchLine(change, t);
+  const { settings } = useSettings();
+  const line = routeSwitchLine(change, t, settings);
   if (!line) return null;
   const action = line.action;
   const actionLabel = action?.type === "recharge"

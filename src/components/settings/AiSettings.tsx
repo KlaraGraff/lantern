@@ -10,18 +10,26 @@ import { SettingsGroup } from "./SettingsRow";
 import AiRequestCountsSection from "./AiRequestCountsSection";
 import AiConfigSyncSection from "./AiConfigSyncSection";
 import AiModelList from "./AiModelList";
-import { serviceDefaultName, serviceName, type AiService } from "./ai-service-view";
+import {
+  modelToRecheck,
+  serviceDefaultName,
+  serviceName,
+  serviceProblem,
+  serviceProblemFoundAt,
+  serviceSite,
+  type AiService,
+} from "./ai-service-view";
 import AiModelDetail from "./AiModelDetail";
 import AiServiceDetail from "./AiServiceDetail";
 import AiRoleRows from "./AiRoleRows";
 import AddModelDialog, { type AddModelStart, type AddModelTarget } from "./AddModelDialog";
 import { useServiceDraft } from "./useServiceDraft";
 import type { AiConnectionTestResult, AiCredential, AiEffortHints, AiProfile, OAuthStatus } from "./ai-profile";
-import { flatOrder, groupServices, serviceHost, serviceKeyOf } from "./ai-services";
+import { flatOrder, groupServices, serviceKeyOf } from "./ai-services";
 import { isUsableHere, roleRoute } from "./role-route";
 import { AI_ROLES } from "./ai-roles";
 import type { AiRole } from "./ai-roles";
-import { isLocalModelServerProvider, presetFor } from "./aiPresets";
+import { isLocalModelServerProvider } from "./aiPresets";
 import { isProfileConfigComplete } from "./ai-draft-profiles";
 import MissingKeyNotice from "./MissingKeyNotice";
 import ModelCheckNotice from "./ModelCheckNotice";
@@ -31,6 +39,9 @@ import { platform } from "../../services/platform";
 import { useSettings } from "../../hooks/useSettings";
 import { useModelChecks } from "../../hooks/useModelChecks";
 import { modelNoticeFor } from "../../utils/modelCheck";
+import { rechargePageKey, rechargeUrlFor } from "../../utils/aiFailure";
+import { useRetryOnReturn } from "../../hooks/useRetryOnReturn";
+import { cleanText } from "../../utils/cleanInput";
 import AutoAnalysisIntro from "../onboarding/AutoAnalysisIntro";
 import BackgroundStartCard from "./BackgroundStartCard";
 import { AUTO_ANALYSIS_INTRO_KEY, shouldIntroduceAutoAnalysis } from "../onboarding/onboarding-state";
@@ -83,13 +94,17 @@ function updateOne<T extends { id: string }>(items: T[], id: string, patch: Part
   return items.map((item) => item.id === id ? { ...item, ...patch } : item);
 }
 
-/** The service's own page for money: the maker's for a preset, the relay's front page otherwise. */
-function topUpUrlOf(service: AiService): string | null {
-  const page = presetFor(service.provider)?.usagePage;
-  if (page) return page;
-  if (service.provider !== "custom") return null;
-  const host = serviceHost(service.baseUrl);
-  return host ? `https://${host}` : null;
+/**
+ * A top-up page as the reader typed it, made into an address 「去充值」 can
+ * open: an address without its scheme gets `https://`; one with another
+ * scheme is not a web page and is refused (`null`). Empty means the default.
+ */
+function rechargePageInput(value: string): string | null {
+  const page = cleanText(value);
+  if (!page) return "";
+  if (/^https?:\/\//i.test(page)) return page;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(page)) return null;
+  return `https://${page}`;
 }
 
 /** The new service a draft row stands for, written as soon as there is a key to list models with. */
@@ -128,6 +143,8 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
   const [peers, setPeers] = useState<MissingKeyPeer[]>([]);
   const [firstSeenMissing, setFirstSeenMissing] = useState<Record<string, number>>({});
   const [recheckingId, setRecheckingId] = useState<string | null>(null);
+  // 「重新检测」 on a service a request found a problem with (E2b), by its key.
+  const [retestingKey, setRetestingKey] = useState<string | null>(null);
   const [graceNow, setGraceNow] = useState(() => Date.now());
   const [introduceAuto, setIntroduceAuto] = useState(false);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -699,22 +716,27 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
         return next;
       });
       try {
+        // Every model's health, not only the tested one's: an answer ends a
+        // rest its whole service took, for the service's other models too
+        // (`recover_service`, E2b).
+        const service = serviceOfProfile.get(tested.id);
         const [nextProfiles] = await Promise.all([
           invoke<AiProfile[]>("ai_list_profiles"),
-          refreshCredentials(tested.id),
+          ...(service?.profiles ?? [tested]).map((item) => refreshCredentials(item.id)),
         ]);
-        const persisted = nextProfiles.find((item) => item.id === tested.id);
-        if (persisted) {
-          const health = {
-            state: persisted.state,
-            cooldown_until: persisted.cooldown_until,
-            last_error_kind: persisted.last_error_kind,
-            last_used_at: persisted.last_used_at,
-            last_latency_ms: persisted.last_latency_ms,
-          };
-          replaceProfiles(updateOne(profilesRef.current, tested.id, health));
-          replaceSavedProfiles(updateOne(savedProfilesRef.current, tested.id, health));
-        }
+        const health = new Map(nextProfiles.map((item) => [item.id, {
+          state: item.state,
+          cooldown_until: item.cooldown_until,
+          last_error_kind: item.last_error_kind,
+          last_used_at: item.last_used_at,
+          last_latency_ms: item.last_latency_ms,
+        }]));
+        const withHealth = (items: AiProfile[]) => items.map((item) => {
+          const persisted = health.get(item.id);
+          return persisted ? { ...item, ...persisted } : item;
+        });
+        replaceProfiles(withHealth(profilesRef.current));
+        replaceSavedProfiles(withHealth(savedProfilesRef.current));
       } catch (refreshError) {
         setError(errorText(refreshError));
       }
@@ -729,6 +751,61 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     } finally {
       setTestingId(null);
     }
+  };
+
+  /** 「重新检测」: one of the service's models asks again; its answer speaks for the service. */
+  const retestService = async (service: AiService) => {
+    const model = modelToRecheck(service);
+    if (!model) return;
+    setRetestingKey(service.key);
+    try {
+      await testProfile(model);
+    } finally {
+      setRetestingKey(null);
+    }
+  };
+
+  // Back from topping up a service a request found a problem with: check it
+  // once, so its row clears and the background carries on without waiting
+  // for the next request to find out (E2b).
+  const toppedUpKeyRef = useRef<string | null>(null);
+  const armTopUpReturn = useRetryOnReturn(() => {
+    const key = toppedUpKeyRef.current;
+    toppedUpKeyRef.current = null;
+    const service = services.find((item) => item.key === key);
+    if (service) void retestService(service);
+  });
+  const topUp = (service: AiService, url: string) => {
+    if (serviceProblemFoundAt(service, serviceProblem(service)) != null) {
+      toppedUpKeyRef.current = service.key;
+      armTopUpReturn();
+    }
+    openUrl(url).catch(() => {});
+  };
+  /**
+   * Where 「去充值」 goes: the page the reader chose for the service's address,
+   * else the default. None for a ChatGPT sign-in: a plan is not topped up on
+   * OpenAI's API billing page.
+   */
+  const topUpUrlOf = (service: AiService) => (
+    service.authMode === "oauth"
+      ? null
+      : rechargeUrlFor({ provider: service.provider, site: serviceSite(service) }, settings)
+  );
+  const rechargePageOf = (service: AiService) => {
+    const site = serviceSite(service);
+    const fallback = site && service.authMode !== "oauth" ? rechargeUrlFor({ provider: service.provider, site }) : null;
+    if (!site || !fallback) return null;
+    return {
+      value: settings[rechargePageKey(site)] ?? "",
+      fallback,
+      save: async (value: string) => {
+        const page = rechargePageInput(value);
+        if (page === null) return false;
+        await saveSetting(rechargePageKey(site), page);
+        return true;
+      },
+    };
   };
 
   const loginWithOpenAi = async () => {
@@ -811,7 +888,9 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
             onToggleService={(key) => setExpandedServiceKey((current) => (current === key ? null : key))}
             onToggleModel={(id) => setExpandedId((current) => (current === id ? null : id))}
             topUpUrl={topUpUrlOf}
-            onOpenUrl={(url) => { openUrl(url).catch(() => {}); }}
+            onTopUp={topUp}
+            onRecheck={(service) => void retestService(service)}
+            recheckingKey={retestingKey}
             onReorder={(next) => void reorder(next)}
             dragDisabled={busy}
             renderServiceDetail={(service) => (
@@ -824,6 +903,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
                 oauthStatus={oauthStatus}
                 oauthLoading={oauthLoading}
                 topUpUrl={topUpUrlOf(service)}
+                rechargePage={rechargePageOf(service)}
                 onRename={(label) => renameService(service, label)}
                 onChange={(patch) => changeService(service, patch)}
                 onSetKey={async (value) => {
@@ -837,7 +917,7 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
                 onDelete={() => deleteService(service)}
                 onOAuthLogin={() => void loginWithOpenAi()}
                 onOAuthLogout={() => void logoutFromOpenAi()}
-                onOpenUrl={(url) => { openUrl(url).catch(() => {}); }}
+                onTopUp={(url) => topUp(service, url)}
               />
             )}
             renderModelNotice={(profile) => {

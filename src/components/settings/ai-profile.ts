@@ -4,6 +4,7 @@
  * the rows themselves live in `AiModelList.tsx` and `AiModelDetail.tsx`.
  */
 import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { formatDuration } from "./aiDuration";
 import { connectionErrorLabel } from "./ai-connection-errors";
 
@@ -81,6 +82,25 @@ export interface AiEffortHints {
   updated_at: number | null;
 }
 
+
+/**
+ * Test a model as it is saved, so the result counts toward its health
+ * (`profile_for_connection_test`): a pass sets it back to `active`, and with it
+ * every model of its service a shared problem rested (`recover_service`).
+ */
+export function testSavedProfile(profile: AiProfile): Promise<AiConnectionTestResult> {
+  return invoke<AiConnectionTestResult>("ai_test_profile", {
+    id: profile.id,
+    provider: profile.provider,
+    authMode: profile.auth_mode,
+    baseUrl: profile.base_url?.trim() || null,
+    apiMode: profile.api_mode,
+    model: profile.model,
+    temperature: profile.temperature,
+    reasoningEffort: profile.reasoning_effort?.trim() || null,
+    keepAlive: profile.keep_alive?.trim() || null,
+  });
+}
 
 /** Date only — the hour a request happened to fail says nothing useful. */
 export function formatHintDate(updatedAt: number | null): string {

@@ -1547,6 +1547,81 @@ pub(crate) fn needs_the_reader(kind: &str) -> bool {
     )
 }
 
+/// Reasons a whole service rests for, not one of its models: its balance, its
+/// key, where it serves, how busy its account is. A model not found, or one
+/// the key may not use, is that model's own.
+fn rests_the_whole_service(kind: &str) -> bool {
+    matches!(
+        kind,
+        "quota" | "still_busy" | "credential_invalid" | "auth" | "region"
+    )
+}
+
+/// One model of a service answered: a rest its other models took for a
+/// reason that belongs to the whole service is over for them too (E2b).
+/// Otherwise topping up and asking again brings back the model that answered,
+/// while the one chosen for background work sits out the rest of its hour.
+///
+/// Same service as `service_members` counts it: provider, sign-in, address and
+/// key. Cheap when nothing rests, which is nearly always: the keys are read
+/// only for models that are resting for such a reason.
+fn recover_service(db: &Db, secrets: &Secrets, source: &AiProfileView) {
+    let Ok(profiles) = list_profiles(db) else {
+        return;
+    };
+    let resting: Vec<AiProfileView> = profiles
+        .into_iter()
+        .filter(|profile| {
+            profile.id != source.id
+                && profile
+                    .last_error_kind
+                    .as_deref()
+                    .is_some_and(rests_the_whole_service)
+                && profile.provider == source.provider
+                && profile.auth_mode == source.auth_mode
+                && service_address(profile) == service_address(source)
+        })
+        .collect();
+    if resting.is_empty() {
+        return;
+    }
+    let Ok(key) = service_key(db, secrets, &source.id) else {
+        return;
+    };
+    let timestamp = now_ms();
+    for profile in resting {
+        if service_key(db, secrets, &profile.id).ok().as_ref() != Some(&key) {
+            continue;
+        }
+        let Ok(conn) = db.conn.lock() else {
+            return;
+        };
+        let _ = conn.execute(
+            "UPDATE ai_profiles SET state = 'active', cooldown_until = NULL, last_error_kind = NULL, updated_at = ?1 WHERE id = ?2",
+            params![timestamp, profile.id],
+        );
+        let _ = conn.execute(
+            "UPDATE ai_credentials SET state = 'active', cooldown_until = NULL, last_error_kind = NULL, updated_at = ?1 WHERE profile_id = ?2 AND last_error_kind IN ('quota', 'still_busy', 'credential_invalid', 'auth', 'region')",
+            params![timestamp, profile.id],
+        );
+        drop(conn);
+        forget_announced_problems(&profile.id);
+    }
+}
+
+/// Why work nobody started may not go to `profile` now, if it is resting for a
+/// reason only the reader can fix (E2b). Every request of the batch would get
+/// the same refusal; it waits instead, until the model answers something else,
+/// the reader checks it again, or its rest runs out.
+fn held_for_the_reader(profile: &AiProfile, at: i64) -> Option<&str> {
+    let kind = profile.view.last_error_kind.as_deref()?;
+    let resting = profile
+        .view
+        .cooldown_until
+        .is_some_and(|deadline| deadline > at);
+    (resting && needs_the_reader(kind)).then_some(kind)
+}
+
 /// A model answered: whatever kept it out is over, so the next time it fails
 /// for the same reason is news again.
 fn forget_announced_problems(profile_id: &str) {
@@ -3216,6 +3291,7 @@ async fn stream_with_profile_inner<R: Runtime>(
                     None,
                     Some(profile_started.elapsed().as_millis() as u64),
                 );
+                recover_service(db, secrets, &profile.view);
                 crate::ai::usage::record(
                     db,
                     usage.lock().ok().and_then(|mut guard| guard.take()),
@@ -3421,9 +3497,34 @@ async fn stream_with_failover_inner<R: Runtime>(
     if enabled_profiles.is_empty() {
         return Err(AppError::Other("AI_NOT_CONFIGURED".to_string()));
     }
-    let (profiles, timestamp) = route_for_request(db, &enabled_profiles, retry)?;
+    let (mut profiles, timestamp) = route_for_request(db, &enabled_profiles, retry)?;
     if profiles.is_empty() {
         return Err(empty_route_error(db, &enabled_profiles, timestamp)?);
+    }
+    // A cooldown is not a lock for someone waiting on an answer: when every
+    // model rests, the request goes out anyway (`route_for_request`). Work
+    // nobody started is different. A model resting for a reason only the
+    // reader can fix would refuse every request of the batch, so it is left
+    // out, and with nothing else to ask the request fails here with that
+    // reason: the job stops (`stops_batch`) and the 自动分析 page says why.
+    if origin == "auto" {
+        let checked_at = now_ms();
+        let mut held = RouteFailures::default();
+        profiles.retain(|profile| match held_for_the_reader(profile, checked_at) {
+            Some(kind) => {
+                held.record(&profile.view, kind, None, profile.view.cooldown_until);
+                false
+            }
+            None => true,
+        });
+        if profiles.is_empty() {
+            let kind = held
+                .0
+                .first()
+                .map(|failure| failure.kind.clone())
+                .unwrap_or_default();
+            return Err(held.finish(&kind, AppError::Other("AI_KEYS_COOLING_DOWN".to_string())));
+        }
     }
     // Counted once per logical request, before any per-profile/per-credential
     // attempt below — cross-provider or cross-credential failover inside this
@@ -3549,6 +3650,7 @@ async fn stream_with_failover_inner<R: Runtime>(
                         update_credential_health(db, credential, None, None);
                     }
                     update_profile_health(db, &profile, None, None, Some(latency));
+                    recover_service(db, secrets, &profile.view);
                     let reason = expected
                         .as_ref()
                         .and_then(|expected| failures.kind_of(&expected.id));
@@ -4969,6 +5071,7 @@ async fn test_profile_inner<R: Runtime>(
                 if record_health {
                     update_credential_health(db, &credential, None, None);
                     update_profile_health(db, &profile, None, None, Some(total_ms));
+                    recover_service(db, secrets, &profile.view);
                 }
                 return Ok(connection_test_result(
                     &profile,
@@ -8398,6 +8501,119 @@ mod tests {
 
         assert_eq!(answered.id, second.id);
         assert_eq!(announced.load(Ordering::Relaxed), 0);
+    }
+
+    async fn ask_once(
+        app: &tauri::AppHandle<tauri::test::MockRuntime>,
+        db: &Db,
+        secrets: &Secrets,
+        origin: &str,
+        pinned: Option<&str>,
+    ) -> AppResult<AiProfileView> {
+        let (_sender, mut cancel) = watch::channel(false);
+        stream_with_failover_inner(
+            app,
+            db,
+            secrets,
+            &[crate::commands::ai::ChatMessage {
+                role: "user".to_string(),
+                content: "hi".to_string(),
+            }],
+            "ai-hold-test",
+            None,
+            AiRequestPurpose::Chat,
+            AiRetryMode::Automatic,
+            origin,
+            "test",
+            false,
+            pinned,
+            &mut cancel,
+        )
+        .await
+    }
+
+    /// E2b: a balance that ran out refuses every request of a batch. Work
+    /// nobody started asks once, then waits with that reason instead of asking
+    /// again; someone waiting on an answer still gets the request sent.
+    #[tokio::test]
+    async fn work_nobody_started_waits_while_the_model_needs_the_reader() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, base_url) = route_test_setup(
+            &directory,
+            vec![
+                (
+                    "402 Payment Required",
+                    r#"{"error":{"message":"Insufficient Balance"}}"#.to_string(),
+                ),
+                ("200 OK", sse_answer("topped up")),
+            ],
+        )
+        .await;
+        let profile = model_list_test_profile(&db, base_url);
+        add_credential(&db, &secrets, profile.id.clone(), "Key".to_string(), "spent-key".to_string()).unwrap();
+        let app = tauri::test::mock_app();
+
+        let first = ask_once(app.handle(), &db, &secrets, "auto", None).await.unwrap_err();
+        assert_eq!(route_failure_kind(&first), Some("quota"));
+        assert_eq!(seen.load(Ordering::Relaxed), 1);
+
+        let held = ask_once(app.handle(), &db, &secrets, "auto", None).await.unwrap_err();
+        assert_eq!(route_failure_kind(&held), Some("quota"));
+        assert!(stops_batch(&held), "{held}");
+        let failure = route_failure(&held).unwrap();
+        assert_eq!(failure.services[0].profile_id, profile.id);
+        assert!(failure.services[0].retry_at.is_some_and(|at| at > now_ms()));
+        assert_eq!(seen.load(Ordering::Relaxed), 1, "nothing was sent while it waits");
+
+        let answered = ask_once(app.handle(), &db, &secrets, "manual", None).await.unwrap();
+        assert_eq!(answered.id, profile.id);
+        assert_eq!(seen.load(Ordering::Relaxed), 2);
+    }
+
+    /// E2b: a balance, a key and a region belong to the service. When one of
+    /// its models answers, its other models come back with it; a model the
+    /// service does not have, or another account's model at the same address,
+    /// stays where it was.
+    #[tokio::test]
+    async fn an_answer_ends_the_rest_its_service_took() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, _seen, base_url) =
+            route_test_setup(&directory, vec![("200 OK", sse_answer("back"))]).await;
+        let first = model_list_test_profile(&db, base_url.clone());
+        add_credential(&db, &secrets, first.id.clone(), "Key".to_string(), "shared-key".to_string()).unwrap();
+        let mut siblings = add_service_models(
+            &db,
+            &secrets,
+            &first.id,
+            &["sibling-model".to_string(), "gone-model".to_string()],
+        )
+        .unwrap();
+        let gone = siblings.pop().unwrap();
+        let sibling = siblings.pop().unwrap();
+        let other_account = model_list_test_profile(&db, base_url);
+        add_credential(&db, &secrets, other_account.id.clone(), "Key".to_string(), "other-key".to_string()).unwrap();
+        let rest = |id: &str, kind: AiErrorKind| {
+            update_profile_health(&db, &profile_by_id(&db, id).unwrap(), Some(kind), None, None);
+            for credential in all_credentials_for(&db, id).unwrap() {
+                update_credential_health(&db, &credential, Some(kind), None);
+            }
+        };
+        rest(&sibling.id, AiErrorKind::Quota);
+        rest(&gone.id, AiErrorKind::ModelNotFound);
+        rest(&other_account.id, AiErrorKind::Quota);
+
+        let app = tauri::test::mock_app();
+        let answered = ask_once(app.handle(), &db, &secrets, "manual", Some(&first.id)).await.unwrap();
+        assert_eq!(answered.id, first.id);
+
+        let back = profile_by_id(&db, &sibling.id).unwrap().view;
+        assert_eq!((back.state.as_str(), back.cooldown_until, back.last_error_kind), ("active", None, None));
+        for credential in all_credentials_for(&db, &sibling.id).unwrap() {
+            assert_eq!(credential.view.state, "active");
+            assert_eq!(credential.view.cooldown_until, None);
+        }
+        assert_eq!(profile_by_id(&db, &gone.id).unwrap().view.last_error_kind.as_deref(), Some("model_not_found"));
+        assert_eq!(profile_by_id(&db, &other_account.id).unwrap().view.state, "quota");
     }
 
     fn sse_delta(text: &str) -> String {

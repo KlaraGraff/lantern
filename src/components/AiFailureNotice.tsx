@@ -12,6 +12,7 @@ import {
 } from "../utils/aiFailure";
 import { autoRetryPlan, failureSignature, mayAutoRetry, noteAutoRetry } from "../utils/aiAutoRetry";
 import { useRetryOnReturn } from "../hooks/useRetryOnReturn";
+import { useSettings } from "../hooks/useSettings";
 import { formatDuration } from "./settings/aiDuration";
 import { openAiSettings } from "../utils/openAiSettings";
 import AiRetryButton from "./AiRetryButton";
@@ -73,6 +74,7 @@ export default function AiFailureNotice({
   autoRetry = true,
 }: AiFailureNoticeProps) {
   const { t } = useTranslation();
+  const { settings } = useSettings();
   const onRetryRef = useRef(onRetry);
   useEffect(() => {
     onRetryRef.current = onRetry;
@@ -110,6 +112,7 @@ export default function AiFailureNotice({
     nameOf: (service) => serviceNameOf(service, t),
     aiErrorMessageKey,
     autoRetry: scheduled,
+    rechargePages: settings,
   });
   const style = LOOKS[look];
   const openSettings = () => {

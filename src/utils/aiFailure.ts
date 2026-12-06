@@ -212,7 +212,7 @@ export function isLocalService(service: Pick<AiServiceFailure, "provider" | "sit
   return isLocalModelServerProvider(service.provider) || isLocalSite(service.site);
 }
 
-function originOf(url: string | null): string | null {
+export function originOf(url: string | null): string | null {
   if (!url) return null;
   try {
     const parsed = new URL(url);
@@ -223,26 +223,57 @@ function originOf(url: string | null): string | null {
 }
 
 /**
- * Where "Top up" goes for one service: the provider's own billing page for a
- * built-in service at its own address, the home page of any other address
- * (a relay's console usually lives there), and nowhere for a local model.
+ * The scheme and host a service is reached at: its own address, else its
+ * preset's. Mirrors `service_site` in `ai/router.rs`, which is what a failure
+ * reports as `site`.
  */
-export function rechargeUrlFor(service: Pick<AiServiceFailure, "provider" | "site">): string | null {
+export function serviceSiteOf(provider: string, baseUrl: string | null | undefined): string | null {
+  const own = baseUrl?.trim();
+  return originOf(own || AI_PRESETS.find((item) => item.provider === provider)?.baseUrl || null);
+}
+
+/**
+ * The setting that holds the page 「去充值」 opens for the service at `site`,
+ * when the reader chose one (E2b): a relay's billing page rather than its
+ * home page. Kept by address, on this device only.
+ */
+export function rechargePageKey(site: string): string {
+  return `ai_recharge_page:${originOf(site) ?? site}`;
+}
+
+/**
+ * Where "Top up" goes for one service: the page the reader chose for its
+ * address (`rechargePageKey`, read from `pages`, the settings), else the
+ * provider's own billing page for a built-in service at its own address, the
+ * home page of any other address (a relay's console usually lives there), and
+ * nowhere for a local model.
+ */
+export function rechargeUrlFor(
+  service: Pick<AiServiceFailure, "provider" | "site">,
+  pages?: Readonly<Record<string, string>>,
+): string | null {
   if (isLocalService(service)) return null;
-  const preset = AI_PRESETS.find((item) => item.provider === service.provider);
   const site = originOf(service.site);
+  const chosen = site ? pages?.[rechargePageKey(site)]?.trim() : "";
+  if (chosen) return chosen;
+  const preset = AI_PRESETS.find((item) => item.provider === service.provider);
   if (preset?.rechargePage && (!site || site === originOf(preset.baseUrl))) {
     return preset.rechargePage;
   }
   return site ? `${site}/` : null;
 }
 
-function lineFor(service: AiServiceFailure, name: string, deviceOnline: boolean): AiFailureLine {
+function lineFor(
+  service: AiServiceFailure,
+  name: string,
+  deviceOnline: boolean,
+  pages: Readonly<Record<string, string>> | undefined,
+): AiFailureLine {
   const values = { service: name, model: service.model || name };
   const local = isLocalService(service);
   switch (service.kind) {
     case "quota": {
-      const url = rechargeUrlFor(service);
+      const url = rechargeUrlFor(service, pages);
       return {
         key: "ai.failure.quota",
         values,
@@ -250,7 +281,7 @@ function lineFor(service: AiServiceFailure, name: string, deviceOnline: boolean)
       };
     }
     case "still_busy": {
-      const url = rechargeUrlFor(service);
+      const url = rechargeUrlFor(service, pages);
       return {
         key: "ai.failure.stillBusy",
         values,
@@ -341,6 +372,8 @@ export function describeAiFailure(
     nameOf: (service: AiServiceFailure) => string;
     aiErrorMessageKey: (code: AiErrorCode) => string;
     autoRetry?: { plan: AutoRetryPlan; when: string } | null;
+    /** The settings, for the top-up pages the reader chose (`rechargePageKey`). */
+    rechargePages?: Readonly<Record<string, string>>;
   },
 ): AiFailureView {
   if (failure.code) return { serviceCount: null, lines: [codeLine(failure.code, options.aiErrorMessageKey)] };
@@ -360,7 +393,7 @@ export function describeAiFailure(
     return { serviceCount: null, lines: [{ key, values: {}, action: { type: "retry" } }] };
   }
   const lines = failure.services.map((service) => {
-    const line = lineFor(service, options.nameOf(service), options.deviceOnline);
+    const line = lineFor(service, options.nameOf(service), options.deviceOnline, options.rechargePages);
     const autoKey = AUTO_RETRY_KEYS[line.key];
     if (!autoKey || plan?.type !== "at" || !plan.profileIds.includes(service.profileId)) return line;
     return { ...line, key: autoKey, values: { ...line.values, when: options.autoRetry?.when ?? "" } };

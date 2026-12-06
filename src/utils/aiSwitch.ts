@@ -100,9 +100,14 @@ export interface AiSwitchLine {
 
 /**
  * The line a switch becomes, or `null` when the reader is owed nothing.
- * `t` names a built-in service the way the rest of the app does.
+ * `t` names a built-in service the way the rest of the app does; `pages`, the
+ * settings, holds the top-up pages the reader chose (`rechargePageKey`).
  */
-export function routeSwitchLine(change: AiRouteSwitch, t: (key: string) => string): AiSwitchLine | null {
+export function routeSwitchLine(
+  change: AiRouteSwitch,
+  t: (key: string) => string,
+  pages?: Readonly<Record<string, string>>,
+): AiSwitchLine | null {
   const needs = needsTheReader(change.reason);
   const toPaid = presetFor(change.fromProvider)?.cost === "free" && presetFor(change.toProvider)?.cost === "metered";
   if (!needs && !toPaid) return null;
@@ -136,7 +141,7 @@ export function routeSwitchLine(change: AiRouteSwitch, t: (key: string) => strin
             retryAt: change.recoversAt,
           }],
         },
-        { deviceOnline: true, nameOf: () => from, aiErrorMessageKey },
+        { deviceOnline: true, nameOf: () => from, aiErrorMessageKey, rechargePages: pages },
       ).lines[0]?.action ?? null
     : null;
   if (toPaid) return { key: "ai.switch.toPaid", values, action };
