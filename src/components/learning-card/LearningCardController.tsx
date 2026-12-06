@@ -32,6 +32,15 @@ import type {
 } from "./types";
 import LearningCardView from "./LearningCardView";
 import { LearningCardStreamParser, settleCard } from "./streaming";
+import {
+  anotherModelToTry,
+  answeringModelOf,
+  noteCardAnswer,
+  type AnsweringModel,
+} from "./formatMisses";
+import type { AiProfile } from "../settings/AiServiceCard";
+import { isProfileConfigComplete } from "../settings/ai-draft-profiles";
+import { getSetting } from "../../hooks/useSettings";
 import { getFocusableElements, trapTabKey } from "../focus-trap";
 
 interface LearningCardResponse extends LearningCardResult {
@@ -136,6 +145,30 @@ export default function LearningCardController({
   const coarsePointer = useCoarsePointer();
   const isFrontMobileCard = useIsFrontMobileCard(stackIndex, coarsePointer);
   const [retry, setRetry] = useState(0);
+  // What the card was opened with. The reader turns pages, crosses into the
+  // next chapter and saves settings while a card is open; none of that changes
+  // the question this card asked, and asking it again would throw away the
+  // answer being written (and pay for it twice). Only a new design — a value,
+  // not a new object — or a retry asks again.
+  const [opened] = useState(() => ({ bookTitle, bookAuthor, chapter }));
+  const configJson = useMemo(() => JSON.stringify(config), [config]);
+  // Told when the answer lands; a new callback from the reader is not a new
+  // question either.
+  const onLookupSuccessRef = useRef(onLookupSuccess);
+  useEffect(() => {
+    onLookupSuccessRef.current = onLookupSuccess;
+  }, [onLookupSuccess]);
+  /**
+   * The model this card was sent to by its "look up again with <model>"
+   * button. Later retries of the same card stay with it.
+   */
+  const [pinnedProfileId, setPinnedProfileId] = useState<string | null>(null);
+  /**
+   * Set on a card that lost something when its model has been losing cards
+   * lately (`formatMisses.ts`): one sentence saying so, with another model to
+   * try once when there is one.
+   */
+  const [formatHint, setFormatHint] = useState<{ tryModel: AnsweringModel | null } | null>(null);
   const [result, setResult] = useState<LearningCardResponse>({
     version: 1,
     kind: interaction.kind,
@@ -205,8 +238,9 @@ export default function LearningCardController({
     setPartial(false);
     setFromCache(false);
     setModel(null);
+    setFormatHint(null);
     const requestId = createUuid();
-    const card = config.cards[interaction.kind];
+    const card = (JSON.parse(configJson) as CardDesignConfigV1).cards[interaction.kind];
     const cacheSignature = learningCardCacheSignature(card);
     const allowedModuleIds = new Set(
       card.modules
@@ -234,6 +268,20 @@ export default function LearningCardController({
       setReasoning((current) => current + delta);
     };
 
+    // A model that keeps missing the card's format is worth one sentence on
+    // the card it just got wrong — and, when discussions go to a different
+    // model, an offer to try that one instead.
+    const countAnswer = async (by: AnsweringModel, lost: boolean) => {
+      if (!noteCardAnswer(by, lost)) return;
+      const [profiles, discussionProfileId] = await Promise.all([
+        invoke<AiProfile[]>("ai_list_profiles"),
+        getSetting("ai_reading_profile_id"),
+      ]).catch((): [AiProfile[], null] => [[], null]);
+      if (!active) return;
+      const other = anotherModelToTry(profiles, discussionProfileId, by, isProfileConfigComplete);
+      setFormatHint({ tryModel: other ? { profileId: other.id, model: other.model } : null });
+    };
+
     const run = async () => {
       try {
         // The lookup cache is keyed by book, so a bookless card asks the model
@@ -255,7 +303,7 @@ export default function LearningCardController({
             setResult(reusable);
             setLoading(false);
             setFromCache(true);
-            if (interaction.kind === "word") onLookupSuccess?.(interaction);
+            if (interaction.kind === "word") onLookupSuccessRef.current?.(interaction);
             return;
           }
         }
@@ -302,22 +350,29 @@ export default function LearningCardController({
           text: interaction.text,
           context: interaction.context,
           kind: interaction.kind,
-          bookTitle: bookTitle || null,
-          bookAuthor: bookAuthor || null,
-          chapter: chapter || null,
-          cardConfig: JSON.stringify(config),
+          bookTitle: opened.bookTitle || null,
+          bookAuthor: opened.bookAuthor || null,
+          chapter: opened.chapter || null,
+          cardConfig: configJson,
           requestId,
           // A hand-pressed retry means "try anyway": the route stops treating
           // a resting model as out of play for this one request.
           retry: retry > 0,
+          profileId: pinnedProfileId,
         });
         if (!active) return;
         const finished = settleCard(response, shown);
         setResult(finished);
         setModel(response.provenance?.model || null);
+        if (response.provenance?.profileId) {
+          void countAnswer(
+            { profileId: response.provenance.profileId, model: response.provenance.model ?? "" },
+            response.complete === false,
+          );
+        }
         setLoading(false);
         setThinking(false);
-        if (interaction.kind === "word") onLookupSuccess?.(interaction);
+        if (interaction.kind === "word") onLookupSuccessRef.current?.(interaction);
         // Part of the card never reached the reader. What did is worth
         // showing, but it must not become the cached answer for the next lookup.
         if (response.complete === false) {
@@ -332,7 +387,7 @@ export default function LearningCardController({
           bookId,
           lookupText: interaction.text,
           contextSentence: interaction.context || null,
-          chapter: chapter || null,
+          chapter: opened.chapter || null,
           cfi: interaction.location || null,
           definition: projected.definition,
           contextExplanation: projected.contextExplanation,
@@ -348,6 +403,9 @@ export default function LearningCardController({
         const { key, aiFailure: failure } = learningCardFailure(message);
         setAiFailure(failure);
         setError(failure ? aiFailureSentence(failure, t) : key ? t(key) : message);
+        // A card the model wrote but nothing of which could be read.
+        const missedBy = answeringModelOf(message);
+        if (missedBy) void countAnswer(missedBy, true);
         // Nothing is written to the lookup cache on this path — `save_lookup_record`
         // only ever runs on the success branch above — so a salvaged card is
         // shown once and never reused as if it were whole.
@@ -368,7 +426,7 @@ export default function LearningCardController({
       unlisten = undefined;
       invoke("ai_cancel", { requestId }).catch(() => {});
     };
-  }, [bookAuthor, bookId, bookTitle, chapter, config, interaction, onLookupSuccess, retry, t]);
+  }, [bookId, configJson, interaction, opened, pinnedProfileId, retry, t]);
 
   useEffect(() => {
     refreshNotes().catch(() => {});
@@ -638,6 +696,11 @@ export default function LearningCardController({
       onDragPointerEnd={coarsePointer ? undefined : onDragPointerEnd}
       onRetry={() => setRetry((value) => value + 1)}
       onRefresh={fromCache ? () => setRetry((value) => value + 1) : undefined}
+      formatHint={formatHint ? { tryModel: formatHint.tryModel?.model ?? null } : null}
+      onTryModel={formatHint?.tryModel ? () => {
+        setPinnedProfileId(formatHint.tryModel?.profileId ?? null);
+        setRetry((value) => value + 1);
+      } : undefined}
       // A cached card was written before this record was read, so claiming
       // the record shaped it would be a guess. Only a fresh answer earns it.
       memoryHint={fromCache ? null : memoryHint}

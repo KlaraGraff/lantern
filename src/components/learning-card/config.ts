@@ -387,6 +387,16 @@ function parseMenu(
   return parsed;
 }
 
+/**
+ * The design stored as `raw`, or the object already in hand when the design
+ * in it is the same. An open card asks its question again when its design
+ * changes, so a new object holding the same design must not look like one.
+ */
+export function nextCardDesign(current: CardDesignConfigV1, raw: unknown): CardDesignConfigV1 {
+  const next = parseCardDesignConfig(raw);
+  return JSON.stringify(next) === JSON.stringify(current) ? current : next;
+}
+
 export function parseCardDesignConfig(value: unknown): CardDesignConfigV1 {
   const defaults = createDefaultCardDesignConfig();
   let candidate = value;

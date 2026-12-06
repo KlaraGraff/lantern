@@ -7,11 +7,11 @@
 # crate in, why it stays for now, and when the line goes.
 [advisories]
 ignore = [
-    # chrono 0.4: unmaintained (not a vulnerability). Three users: our own
-    # code (about 200 calls in 67 files), msedge-tts 0.4.1 (Edge read aloud:
-    # two calls that date a request header) and pdfium-render 0.9 (PDF: the
-    # date fields of annotations and forms). Delete when all three are off
-    # it (audit item 15, J5, before 4.0.0).
+    # chrono 0.4: unmaintained (not a vulnerability). Only our own code
+    # still uses it (about 200 calls in 67 files); msedge-tts and
+    # pdfium-render come from patched copies without it (vendor/, J5a and
+    # J5b). Delete when our code is off it too (audit item 15, J5c and J5d,
+    # before 4.0.0).
     "RUSTSEC-2026-0543",
     # zbus_names, zvariant, zvariant_derive: folded into zbus 6. Linux only:
     # tauri-plugin-opener reaches D-Bus through zbus 5, and its latest
