@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Tag from "../ui/Tag";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, ExternalLink, GripVertical } from "../icons.ts";
 import Button from "../ui/Button";
@@ -223,9 +224,7 @@ function ModelRow({
         {roles.length > 0 && (
           <span className="flex shrink-0 items-center gap-1">
             {roles.map((role) => (
-              <span key={role} className="rounded-sm bg-bg-input px-1.5 py-0.5 text-micro font-medium text-text-secondary">
-                {t(`settings.models.roleTag.${role}`)}
-              </span>
+              <Tag key={role}>{t(`settings.models.roleTag.${role}`)}</Tag>
             ))}
           </span>
         )}
