@@ -312,6 +312,17 @@ fn parse_curation_response(text: &str, live_piles: &[ReviewPile]) -> AppResult<V
 }
 
 fn curation_error_code(error: &AppError) -> &'static str {
+    // A routed failure names the reader's services and models, so it is read
+    // by kind: a service called "Quota Relay" is not out of credit.
+    if let Some(kind) = crate::ai::router::route_failure_kind(error) {
+        return match kind {
+            "not_configured" => "REVIEW_PILE_CURATION_AI_NOT_CONFIGURED",
+            "quota" | "still_busy" => "REVIEW_PILE_CURATION_AI_QUOTA",
+            "cancelled" => "REVIEW_PILE_CURATION_AI_CANCELLED",
+            "network" | "timeout" | "interrupted" => "REVIEW_PILE_CURATION_AI_OFFLINE",
+            _ => "REVIEW_PILE_CURATION_AI_FAILED",
+        };
+    }
     let text = error.to_string().to_ascii_lowercase();
     if text.contains("not_configured")
         || text.contains("no_usable_keys")

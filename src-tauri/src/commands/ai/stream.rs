@@ -23,8 +23,12 @@ pub struct AiStreamChunk {
     pub error: Option<String>,
 }
 
-pub(super) fn public_stream_error_code(error: &AppError) -> &'static str {
-    const CONFIGURATION_ERRORS: [&str; 7] = [
+/// What the webview may learn about a failed stream: a configuration code, a
+/// route failure (each service tried and why, see `router::ROUTE_FAILED`), the
+/// overall timeout, or nothing more specific than `AI_STREAM_FAILED`.
+/// Provider bodies and transport errors stay in the log.
+pub(super) fn public_stream_error_code(error: &AppError) -> String {
+    const PUBLIC_CODES: [&str; 8] = [
         "AI_NOT_CONFIGURED",
         "AI_BACKGROUND_NOT_CONFIGURED",
         "AI_PROFILE_NOT_AVAILABLE",
@@ -32,12 +36,17 @@ pub(super) fn public_stream_error_code(error: &AppError) -> &'static str {
         "AI_ALL_KEYS_INVALID",
         "AI_KEYS_COOLING_DOWN",
         "AI_NO_USABLE_KEYS",
+        "AI_TOTAL_TIMEOUT",
     ];
     let message = error.to_string();
-    CONFIGURATION_ERRORS
+    if let Some(start) = message.find(crate::ai::router::ROUTE_FAILED) {
+        return message[start..].to_string();
+    }
+    PUBLIC_CODES
         .into_iter()
         .find(|code| message.contains(code))
         .unwrap_or("AI_STREAM_FAILED")
+        .to_string()
 }
 
 pub(crate) fn emit_stream_failure(app: &AppHandle, event_name: &str, error: &AppError) {
@@ -52,7 +61,7 @@ pub(crate) fn emit_stream_failure(app: &AppHandle, event_name: &str, error: &App
             reasoning_delta: None,
             sources: None,
             done: true,
-            error: Some(public_stream_error_code(error).to_string()),
+            error: Some(public_stream_error_code(error)),
         },
     );
 }
@@ -129,6 +138,19 @@ mod tests {
         assert_eq!(
             public_stream_error_code(&AppError::Ai("provider request failed".to_string())),
             "AI_STREAM_FAILED"
+        );
+    }
+
+    #[test]
+    fn stream_failures_pass_route_failures_through_without_the_error_prefix() {
+        let payload = r#"AI_ROUTE_FAILED {"kind":"quota","services":[]}"#;
+        assert_eq!(
+            public_stream_error_code(&AppError::Ai(payload.to_string())),
+            payload
+        );
+        assert_eq!(
+            public_stream_error_code(&AppError::Ai("AI_TOTAL_TIMEOUT".to_string())),
+            "AI_TOTAL_TIMEOUT"
         );
     }
 }

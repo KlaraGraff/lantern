@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect, useLayoutEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { getAiErrorCode, isAiErrorCode } from "../utils/aiError";
+import { aiFailureContent, isAiFailureContent } from "../utils/aiFailure";
 import { createUuid } from "../utils/randomUuid";
 import { useSettings } from "./useSettings";
 import { previousAssistantBeforeLatestUser } from "./aiChatRouting";
@@ -774,9 +774,7 @@ function createTurnHandler(
   };
   const settle = (payload: AiStreamChunk) => {
     const settled = payload.answer;
-    const errorCode = payload.error
-      ? getAiErrorCode(payload.error) ?? "AI_STREAM_FAILED"
-      : undefined;
+    const errorCode = payload.error ? aiFailureContent(payload.error) : undefined;
     updateMessages((prev) => prev.flatMap((message) => {
       if (message.id !== turn.assistantId) return [message];
       if (settled?.messageId) {
@@ -1562,7 +1560,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         unlistenRef.current = registeredUnlisten;
       } catch (err) {
         if (!isRequestActive()) return true;
-        const errorContent = getAiErrorCode(err) ?? "AI_STREAM_FAILED";
+        const errorContent = aiFailureContent(err);
         updateMessages((prev) => prev.map((message) => (
           message.id === assistantId
             ? targetAssistant ?? { ...message, content: errorContent }
@@ -1582,7 +1580,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
           // A failed stream leaves a raw error code as the bubble content
           // (rendered localized by the UI). Never send that code to the
           // provider as if it were an actual reply.
-          content: m.role === "assistant" && isAiErrorCode(m.content)
+          content: m.role === "assistant" && isAiFailureContent(m.content)
             ? "[The previous response failed to generate.]"
             : messageContentForApi(m),
         }));
@@ -1649,7 +1647,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
       } catch (err) {
         if (!isRequestActive()) return true;
         handler.discard();
-        const errorContent = getAiErrorCode(err) ?? "AI_STREAM_FAILED";
+        const errorContent = aiFailureContent(err);
         updateMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId

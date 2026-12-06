@@ -1,12 +1,9 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, ChevronRight, Loader2, Quote, Settings } from "./icons.ts";
-import { invoke } from "@tauri-apps/api/core";
-import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { AlertTriangle, ChevronRight, Loader2, Quote } from "./icons.ts";
 import type { AiChatRoute, ChatMessage, CitedSource, QuotedSource, SectionContextMetadata } from "../hooks/useAiChat";
-import { aiErrorMessageKey, isAiErrorCode, isAiRetryableError, isAiSettingsError } from "../utils/aiError";
-import { platform } from "../services/platform";
-import AiRetryButton from "./AiRetryButton";
+import { isAiFailureContent, parseAiFailure } from "../utils/aiFailure";
+import AiFailureNotice from "./AiFailureNotice";
 import { AliasDisclosureLine, AliasResolutionFooter } from "./AliasDisclosure";
 import AiMarkdown from "./ai-markdown/AiMarkdown";
 import CitationChip from "./ai-markdown/CitationChip";
@@ -178,37 +175,18 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
       : [];
 
   if (msg.role === "assistant") {
-    const errorCode = isAiErrorCode(msg.content) ? msg.content : null;
-    if (errorCode) {
-      const needsSettings = isAiSettingsError(errorCode);
-      // Offered even while the route is cooling: a cooldown is Lantern's own
-      // guess at when the model recovers, and the user pressing this is a
-      // better signal than the guess.
-      const canRetry = onRetry != null && isAiRetryableError(errorCode);
+    const failure = isAiFailureContent(msg.content) ? parseAiFailure(msg.content) : null;
+    if (failure) {
+      // Retry is offered even while the route is cooling: a cooldown is
+      // Lantern's own guess at when the model recovers, and the user pressing
+      // it is a better signal than the guess.
       return (
         <div className={`bg-bg-surface rounded-xl px-[13px] py-[13px] ${ANSWER_WIDTH}`}>
-          <p className={`text-callout text-text-muted ${needsSettings || canRetry ? "mb-2" : ""}`}>
-            {t(aiErrorMessageKey(errorCode))}
-          </p>
-          <div className="flex flex-wrap items-center gap-3">
-            {canRetry && <AiRetryButton onClick={() => onRetry(msg.id)} />}
-            {needsSettings && (
-              <button
-                onClick={async () => {
-                  await invoke("open_settings_on_main", { section: "services" });
-                  // Single-window platforms are already in the window that just
-                  // opened — see the same guard in ExplainPopover / TranslationPopover.
-                  if (!platform.hasWindow) return;
-                  const main = await WebviewWindow.getByLabel("main");
-                  await main?.setFocus();
-                }}
-                className="flex items-center gap-1.5 text-body font-medium text-accent-text hover:opacity-70 cursor-pointer"
-              >
-                <Settings size={14} />
-                {t("ai.openSettings")}
-              </button>
-            )}
-          </div>
+          <AiFailureNotice
+            failure={failure}
+            onRetry={onRetry ? () => onRetry(msg.id) : undefined}
+            textClassName="text-callout text-text-muted"
+          />
         </div>
       );
     }

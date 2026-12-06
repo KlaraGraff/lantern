@@ -79,18 +79,18 @@ pub struct LearningCardResponse {
     pub kind: String,
     pub source_text: String,
     pub modules: BTreeMap<String, LearningModuleContent>,
-    /// Whether the answer stood on its own, or had to be closed by hand.
+    /// Whether the reader was shown everything the model wrote for the card.
     ///
-    /// The salvaging parser is what keeps a card that broke in its last module
-    /// from taking the first twelve down with it — but a salvaged card is
-    /// missing whatever came after the cut, and the reader must not be handed
-    /// that gap again tomorrow from the cache. `false` says "show this once,
-    /// keep nothing".
+    /// A card that lost something — cut off before its modules closed, or a
+    /// requested module that was written but cannot be shown — is still worth
+    /// showing for what arrived, but the reader must not be handed that gap
+    /// again tomorrow from the cache. `false` says "show this once, keep
+    /// nothing".
     ///
     /// Fewer modules than were asked for does not make a card incomplete: a
     /// model may omit a module (or return `{}`) when there is nothing useful to
-    /// say. A payload repaired after truncation, or a present module whose
-    /// malformed content had to be dropped, is incomplete and must not cache.
+    /// say. Nor does a deviation that loses nothing (see
+    /// `parse_learning_card_response`).
     #[serde(default = "complete_by_default")]
     pub complete: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -545,81 +545,159 @@ fn module_has_content(module: &LearningModuleContent) -> bool {
             .is_some_and(|value| !value.trim().is_empty())
 }
 
-/// The JSON object inside whatever the model actually sent.
-///
-/// A card that arrived intact parses on the first line here and the rest never
-/// runs. The rest exists because the ways a model misses the protocol are not
-/// evenly spread: it answers correctly and then adds a closing sentence, or
-/// wraps the object in a fence it forgets to close, or stops mid-object. All
-/// three leave the modules the reader already watched stream in perfectly
-/// intact, and all three used to throw the whole card away.
-///
-/// The `bool` is whether the object was found whole. Prose on either side of a
-/// complete object still counts as whole — the card itself is all there. Only
-/// the last branch, which closes brackets the model never closed, returns
-/// `false`, and that is the one whose card must not reach the cache.
-fn learning_card_json(payload: &str) -> Option<(serde_json::Value, bool)> {
-    if let Ok(value) = serde_json::from_str::<serde_json::Value>(payload) {
-        return Some((value, true));
-    }
-    let start = payload.find('{')?;
-    let body = &payload[start..];
+/// Whitespace as the reader's stream parser counts it (JavaScript's `\s`).
+fn is_json_gap(character: char) -> bool {
+    character.is_whitespace() || character == '\u{feff}'
+}
 
-    // Where each bracket opens and closes, ignoring anything inside a string.
-    // `closings` records byte offsets just past a `}`/`]` that still left an
-    // enclosing bracket open — every one of those is a point the object can be
-    // cut at and closed by hand.
-    let mut stack: Vec<char> = Vec::new();
-    let mut closings: Vec<(usize, Vec<char>)> = Vec::new();
-    let mut balanced_end: Option<usize> = None;
-    let mut in_string = false;
+/// The first byte at or after `from` that is not whitespace (nor, with
+/// `commas`, a comma).
+fn skip_gap(text: &str, from: usize, commas: bool) -> usize {
+    text[from..]
+        .char_indices()
+        .find(|(_, character)| !(is_json_gap(*character) || (commas && *character == ',')))
+        .map_or(text.len(), |(offset, _)| from + offset)
+}
+
+/// Just past the closing quote of the JSON string that opens at `start`, or
+/// `None` when the text stops inside it.
+fn string_end(text: &str, start: usize) -> Option<usize> {
     let mut escaped = false;
-    for (offset, character) in body.char_indices() {
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if character == '\\' {
-                escaped = true;
-            } else if character == '"' {
-                in_string = false;
-            }
-            continue;
-        }
-        match character {
-            '"' => in_string = true,
-            '{' | '[' => stack.push(character),
-            '}' | ']' => {
-                stack.pop();
-                let end = offset + character.len_utf8();
-                if stack.is_empty() {
-                    balanced_end = Some(end);
-                    break;
-                }
-                closings.push((end, stack.clone()));
-            }
-            _ => {}
-        }
-    }
-
-    // A complete object with prose hanging off either end.
-    if let Some(end) = balanced_end {
-        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&body[..end]) {
-            return Some((value, true));
-        }
-    }
-
-    // Cut off truncated by closing what is still open, newest cut first so the
-    // salvage keeps as many modules as the answer actually finished.
-    for (end, open) in closings.iter().rev().take(64) {
-        let mut candidate = body[..*end].to_string();
-        for bracket in open.iter().rev() {
-            candidate.push(if *bracket == '{' { '}' } else { ']' });
-        }
-        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&candidate) {
-            return Some((value, false));
+    for (offset, byte) in text.as_bytes()[start + 1..].iter().enumerate() {
+        if escaped {
+            escaped = false;
+        } else if *byte == b'\\' {
+            escaped = true;
+        } else if *byte == b'"' {
+            return Some(start + offset + 2);
         }
     }
     None
+}
+
+/// Just past the end of the JSON value that starts at `start`, or `None` when
+/// the text stops inside it. A string ends at its closing quote and an object
+/// or array at its closing bracket, so a value is whole without the comma
+/// after it; a bare number or word ends at the first delimiter or space.
+fn value_end(text: &str, start: usize) -> Option<usize> {
+    let bytes = text.as_bytes();
+    match *bytes.get(start)? {
+        b'"' => string_end(text, start),
+        b'{' | b'[' => {
+            let mut depth = 0_usize;
+            let mut in_string = false;
+            let mut escaped = false;
+            for (offset, byte) in bytes[start..].iter().enumerate() {
+                if in_string {
+                    if escaped {
+                        escaped = false;
+                    } else if *byte == b'\\' {
+                        escaped = true;
+                    } else if *byte == b'"' {
+                        in_string = false;
+                    }
+                    continue;
+                }
+                match byte {
+                    b'"' => in_string = true,
+                    b'{' | b'[' => depth += 1,
+                    b'}' | b']' => {
+                        depth = depth.saturating_sub(1);
+                        if depth == 0 {
+                            return Some(start + offset + 1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            None
+        }
+        _ => text[start..]
+            .char_indices()
+            .find(|(_, character)| matches!(character, ',' | '}' | ']') || is_json_gap(*character))
+            .map(|(offset, _)| start + offset),
+    }
+}
+
+/// One module as the answer wrote it.
+struct ScannedModule {
+    id: String,
+    /// `None` when the value is not valid JSON, or the answer stopped in it.
+    value: Option<serde_json::Value>,
+}
+
+/// The modules of a card answer, in the order they were written.
+struct ScannedCard {
+    modules: Vec<ScannedModule>,
+    /// The `modules` object closed, so nothing the model meant to write in it
+    /// is missing. False when the answer stopped before that, or wrote
+    /// something other than a module where a module belongs and lost the thread.
+    closed: bool,
+}
+
+/// Just inside the first `"modules": {` in the answer.
+fn modules_object_start(text: &str) -> Option<usize> {
+    const KEY: &str = "\"modules\"";
+    let mut from = 0;
+    while let Some(found) = text[from..].find(KEY) {
+        let key = from + found;
+        let colon = skip_gap(text, key + KEY.len(), false);
+        if text[colon..].starts_with(':') {
+            let brace = skip_gap(text, colon + 1, false);
+            if text[brace..].starts_with('{') {
+                return Some(brace + 1);
+            }
+        }
+        from = key + 1;
+    }
+    None
+}
+
+/// The card's modules, read exactly the way the reader's stream parser
+/// (`src/components/learning-card/streaming.ts`) reads them as they arrive.
+///
+/// That is the point of it. The finished card replaces the streamed one, so
+/// any answer the stream reads more generously than this would show modules
+/// and then take them back — which is what a model's missing comma between
+/// two modules used to do: nine modules on screen, then one. So each module
+/// value is parsed on its own. A value that is not valid JSON costs that
+/// module alone, and what lies around the `modules` object — prose, a fence,
+/// a missing or trailing comma, a forgotten closing brace — costs nothing.
+///
+/// `None` when the answer has no `"modules": {` at all.
+fn scan_card_modules(text: &str) -> Option<ScannedCard> {
+    let bytes = text.as_bytes();
+    let mut at = modules_object_start(text)?;
+    let mut modules = Vec::new();
+    let closed = loop {
+        at = skip_gap(text, at, true);
+        match bytes.get(at) {
+            Some(b'"') => {}
+            Some(b'}') => break true,
+            _ => break false,
+        }
+        let Some(key_end) = string_end(text, at) else {
+            break false;
+        };
+        let Ok(id) = serde_json::from_str::<String>(&text[at..key_end]) else {
+            break false;
+        };
+        let colon = skip_gap(text, key_end, false);
+        if bytes.get(colon) != Some(&b':') {
+            break false;
+        }
+        let start = skip_gap(text, colon + 1, false);
+        let Some(end) = value_end(text, start) else {
+            modules.push(ScannedModule { id, value: None });
+            break false;
+        };
+        modules.push(ScannedModule {
+            id,
+            value: serde_json::from_str(&text[start..end]).ok(),
+        });
+        at = end;
+    };
+    Some(ScannedCard { modules, closed })
 }
 
 fn text_field(value: Option<&serde_json::Value>) -> Option<String> {
@@ -693,17 +771,16 @@ fn lenient_items(value: Option<&serde_json::Value>) -> Vec<LearningContentItem> 
         .collect()
 }
 
-/// One module, read as generously as it can be without inventing content.
+/// One module, read as generously as it can be without inventing content —
+/// the same reading as `parseModuleContent` in the stream parser, field for
+/// field, so the finished card shows what the streamed one showed.
 ///
-/// An object gets the strict shape first, so a well-formed module is
-/// byte-identical to what it always was. Everything else covers the deviations
-/// the prompt already forbids and models make anyway: a bare string where an
-/// object belongs, a list of points where a module belongs, a number in `meta`.
-///
-/// The list case is checked *before* serde on purpose. A derived struct
-/// `Deserialize` also accepts a sequence, filling fields in declaration order —
-/// so `["前缀 re-", "词根 unite"]` parses silently as a heading and a summary,
-/// which is a plausible-looking module made of the wrong two lines.
+/// A field the card does not know is left out without complaint; a bare string
+/// where an object belongs is the module's summary, and a list of points is its
+/// details. The list case never goes near serde: a derived `Deserialize` also
+/// accepts a sequence, filling fields in declaration order — so
+/// `["前缀 re-", "词根 unite"]` would parse silently as a heading and a summary,
+/// a plausible-looking module made of the wrong two lines.
 fn module_from_value(value: &serde_json::Value) -> Option<LearningModuleContent> {
     match value {
         serde_json::Value::String(summary) if !summary.trim().is_empty() => {
@@ -716,81 +793,55 @@ fn module_from_value(value: &serde_json::Value) -> Option<LearningModuleContent>
             details: text_list(Some(value)),
             ..LearningModuleContent::default()
         }),
-        serde_json::Value::Object(fields) => Some(
-            serde_json::from_value::<LearningModuleContent>(value.clone()).unwrap_or_else(|_| {
-                LearningModuleContent {
-                    heading: text_field(fields.get("heading")),
-                    summary: text_field(fields.get("summary")),
-                    meta: text_list(fields.get("meta")),
-                    details: text_list(fields.get("details")),
-                    items: lenient_items(fields.get("items")),
-                    quote: text_field(fields.get("quote")),
-                }
-            }),
-        ),
+        serde_json::Value::Object(fields) => Some(LearningModuleContent {
+            heading: text_field(fields.get("heading")),
+            summary: text_field(fields.get("summary")),
+            meta: text_list(fields.get("meta")),
+            details: text_list(fields.get("details")),
+            items: lenient_items(fields.get("items")),
+            quote: text_field(fields.get("quote")),
+        }),
         _ => None,
     }
 }
 
-/// `module_from_value` intentionally salvages readable prose from common model
-/// deviations. A salvaged module is useful for this one view, but only a module
-/// that actually matches the wire schema is safe to cache as complete.
-fn module_value_matches_schema(value: &serde_json::Value) -> bool {
-    let serde_json::Value::Object(fields) = value else {
-        return false;
-    };
-    if !fields.keys().all(|key| {
-        matches!(
-            key.as_str(),
-            "heading" | "summary" | "meta" | "details" | "items" | "quote"
-        )
-    }) {
-        return false;
+/// Whether a value says nothing at all: `null`, blank text, or containers of
+/// nothing but those. The prompt lets a model leave out a module it has
+/// nothing to say about, and `{}` or `""` is the same answer written longhand.
+fn is_blank(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Null => true,
+        serde_json::Value::String(text) => text.trim().is_empty(),
+        serde_json::Value::Array(entries) => entries.iter().all(is_blank),
+        serde_json::Value::Object(fields) => fields.values().all(is_blank),
+        serde_json::Value::Bool(_) | serde_json::Value::Number(_) => false,
     }
-    let nested_keys_match = fields
-        .get("items")
-        .and_then(serde_json::Value::as_array)
-        .is_none_or(|items| {
-            items.iter().all(|item| {
-                item.as_object().is_some_and(|fields| {
-                    fields
-                        .keys()
-                        .all(|key| matches!(key.as_str(), "title" | "text" | "meta" | "examples"))
-                        && fields
-                            .get("examples")
-                            .and_then(serde_json::Value::as_array)
-                            .is_none_or(|examples| {
-                                examples.iter().all(|example| {
-                                    example.as_object().is_some_and(|fields| {
-                                        fields
-                                            .keys()
-                                            .all(|key| matches!(key.as_str(), "source" | "target"))
-                                    })
-                                })
-                            })
-                })
-            })
-        });
-    nested_keys_match
-        && serde_json::from_value::<LearningModuleContent>(value.clone())
-            .is_ok_and(|module| module_has_content(&module))
+}
+
+/// Another requested module written inside this one's object. The card shows
+/// neither as that module, so its words never reach the reader.
+fn nests_a_module(value: &serde_json::Value, requested: &BTreeSet<&str>) -> bool {
+    value.as_object().is_some_and(|fields| {
+        fields
+            .iter()
+            .any(|(key, nested)| requested.contains(key.as_str()) && !is_blank(nested))
+    })
 }
 
 /// The model's answer, reduced to the modules that were asked for and are
 /// readable.
 ///
-/// The contract used to be all-or-nothing: an id nobody requested, a module
-/// written as a string, a version field the model rounded to 1.0 — any one of
-/// them failed the whole card, and the reader lost eight good modules to the
-/// ninth. Which is exactly how it failed in practice, because a model drifts at
-/// the *end* of a long structured answer, not at the start.
+/// Nothing here fails on a deviation it can route around: the envelope's
+/// `version`/`kind`/`sourceText` are ours, an id nobody requested is dropped,
+/// and a module is read as generously as the stream parser reads it. The card
+/// fails only when there is nothing left to show.
 ///
-/// So nothing here fails on a deviation it can route around. A malformed module
-/// is dropped, an id that was not requested is dropped, and the envelope's
-/// `version`/`kind` are overwritten with what was asked for — the same treatment
-/// `sourceText` already got. Readable siblings still render, but any loss marks
-/// the response incomplete so it cannot enter the cache. The card fails only
-/// when there is nothing left to show.
+/// It is incomplete — shown once, never cached — only when the reader lost
+/// something: the answer stopped before its `modules` object closed, or a
+/// requested module was written but cannot be shown (not valid JSON, its words
+/// in fields the card does not read, or nested inside another module). Fields
+/// the card does not use, a module written as a string or a list, prose around
+/// the card and slips between modules lose nothing, so they cost nothing.
 fn parse_learning_card_response(
     raw: &str,
     kind: &str,
@@ -800,14 +851,13 @@ fn parse_learning_card_response(
     if raw.len() > LEARNING_CARD_MAX_RESPONSE_BYTES {
         return Err(AppError::Ai("LEARNING_CARD_PROTOCOL_TOO_LARGE".to_string()));
     }
-    let payload = strip_single_json_fence(raw);
     // A model that spends its entire token budget reasoning returns no answer at
     // all. Blaming the JSON for that sends the reader hunting through a protocol
     // that was never violated, so name what actually happened.
-    if payload.is_empty() {
+    if strip_single_json_fence(raw).is_empty() {
         return Err(AppError::Ai("LEARNING_CARD_PROTOCOL_EMPTY".to_string()));
     }
-    let (value, mut complete) = learning_card_json(payload)
+    let card = scan_card_modules(raw)
         .ok_or_else(|| AppError::Ai("LEARNING_CARD_PROTOCOL_INVALID_JSON".to_string()))?;
     let requested_ids: BTreeSet<_> = requested
         .modules
@@ -815,33 +865,46 @@ fn parse_learning_card_response(
         .map(|module| module.id.as_str())
         .collect();
     let mut modules = BTreeMap::new();
-    if let Some(raw_modules) = value.get("modules").and_then(serde_json::Value::as_object) {
-        for (id, content) in raw_modules {
-            if !requested_ids.contains(id.as_str()) {
-                continue;
-            }
-            let module = module_from_value(content);
-            let has_content = module.as_ref().is_some_and(module_has_content);
-            let explicitly_empty = content.as_object().is_some_and(serde_json::Map::is_empty);
-            if (!has_content && !explicitly_empty)
-                || (has_content && !module_value_matches_schema(content))
-            {
-                complete = false;
-            }
-            if let Some(module) = module.filter(module_has_content) {
-                modules.insert(id.clone(), module);
-            }
+    // A requested module the reader cannot be shown.
+    let mut lost = false;
+    // Anything written that the card has no place for.
+    let mut unplaced = false;
+    for ScannedModule { id, value } in card.modules {
+        let blank = value.as_ref().is_some_and(is_blank);
+        if !requested_ids.contains(id.as_str()) {
+            unplaced |= !blank;
+            continue;
+        }
+        let content = value
+            .as_ref()
+            .and_then(module_from_value)
+            .filter(module_has_content);
+        if (content.is_none() && !blank)
+            || value
+                .as_ref()
+                .is_some_and(|value| nests_a_module(value, &requested_ids))
+        {
+            lost = true;
+        }
+        if let Some(content) = content {
+            modules.insert(id, content);
         }
     }
     if modules.is_empty() {
-        return Err(AppError::Ai("LEARNING_CARD_PROTOCOL_EMPTY".to_string()));
+        // Something was written, just nothing the card can show: that is the
+        // model missing the format, not a model with nothing to say.
+        return Err(AppError::Ai(if lost || unplaced {
+            "LEARNING_CARD_PROTOCOL_INVALID_JSON".to_string()
+        } else {
+            "LEARNING_CARD_PROTOCOL_EMPTY".to_string()
+        }));
     }
     Ok(LearningCardResponse {
         version: LEARNING_CARD_SCHEMA_VERSION,
         kind: kind.to_string(),
         source_text: source_text.to_string(),
         modules,
-        complete,
+        complete: card.closed && !lost,
         provenance: None,
     })
 }
@@ -1221,12 +1284,12 @@ mod tests {
         }
     }
 
-    // The failure the reader actually met: eight good modules and one bad one
-    // at the end, reported as "the model did not answer in card format" with
-    // the eight thrown away. A model drifts at the end of a long structured
-    // answer, so the ninth module must cost the ninth module and nothing more.
+    // The failure the reader actually met: good modules in every shape a model
+    // writes them, reported as "the model did not answer in card format" with
+    // the good ones thrown away. Every shape here reads, and only the module
+    // nobody asked for is left out.
     #[test]
-    fn learning_protocol_drops_the_bad_module_and_keeps_the_rest() {
+    fn learning_protocol_reads_every_shape_a_module_comes_in() {
         let request = default_learning_request("word").unwrap();
         let raw = r#"{"version":"1.0","kind":"vocabulary","sourceText":"x","modules":{
             "context_meaning":{"summary":"与家人重聚","details":["这里指与妻子重新团聚。"]},
@@ -1261,7 +1324,8 @@ mod tests {
             "He reunited with her."
         );
         assert!(!parsed.modules.contains_key("tone"));
-        assert!(!parsed.complete);
+        // Nothing the reader asked for is missing, so this card caches.
+        assert!(parsed.complete);
     }
 
     #[test]
@@ -1335,6 +1399,65 @@ mod tests {
         let parsed = parse_learning_card_response(sparse, "word", "x", &request).unwrap();
         assert_eq!(parsed.modules.len(), 1);
         assert!(parsed.complete);
+    }
+
+    /// The answers `tests/learning-card-answers.test.ts` streams through the
+    /// reader's parser. The finished card must show exactly what the stream
+    /// showed — never take back a module the reader watched arrive — and stay
+    /// out of the cache only when something the reader asked for was lost.
+    #[test]
+    fn finished_card_shows_what_the_stream_showed() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../tests/fixtures/learning-card-answers.json"
+        ))
+        .unwrap();
+        let request = LearningCardRequestShape {
+            modules: fixture["requested"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|id| RequestedLearningModule {
+                    id: id.as_str().unwrap().to_string(),
+                    density: "standard".to_string(),
+                    title: None,
+                    instructions: None,
+                })
+                .collect(),
+            example_count: 1,
+            key_term_count: 3,
+            default_density: "standard".to_string(),
+        };
+        for case in fixture["cases"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let parsed =
+                parse_learning_card_response(case["raw"].as_str().unwrap(), "word", "x", &request);
+            if let Some(code) = case["error"].as_str() {
+                let error = parsed.expect_err(name);
+                assert!(error.to_string().contains(code), "{name}: {error}");
+                continue;
+            }
+            let card = parsed.unwrap_or_else(|error| panic!("{name}: {error}"));
+            let mut shows = case["shows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|id| id.as_str().unwrap())
+                .collect::<Vec<_>>();
+            shows.sort_unstable();
+            assert_eq!(
+                card.modules.keys().map(String::as_str).collect::<Vec<_>>(),
+                shows,
+                "{name}"
+            );
+            assert_eq!(card.complete, case["complete"].as_bool().unwrap(), "{name}");
+            for (id, expected) in case["modules"].as_object().into_iter().flatten() {
+                assert_eq!(
+                    &serde_json::to_value(&card.modules[id]).unwrap(),
+                    expected,
+                    "{name}: {id}"
+                );
+            }
+        }
     }
 
     #[test]

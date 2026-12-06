@@ -739,7 +739,7 @@ fn settle<R: Runtime>(
                 .err()
                 .map(|error| {
                     log::error!("chat answer {} failed: {error}", live.request_id);
-                    public_stream_error_code(error).to_string()
+                    public_stream_error_code(error)
                 })
                 .unwrap_or_else(|| "AI_STREAM_FAILED".to_string());
             (Some(Incomplete::Dropped), Some(error))

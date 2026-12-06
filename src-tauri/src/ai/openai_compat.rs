@@ -204,7 +204,7 @@ pub async fn stream_chat<R: Runtime>(
         let bytes = tokio::time::timeout(crate::ai::STREAM_IDLE_TIMEOUT, response.bytes())
             .await
             .map_err(|_| AppError::Ai("AI_STREAM_IDLE_TIMEOUT".to_string()))?
-            .map_err(|error| AppError::Ai(error.to_string()))?;
+            .map_err(|error| AppError::Ai(format!("AI_STREAM_INTERRUPTED: {error}")))?;
         let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| {
             AppError::Ai("AI_STREAM_PROTOCOL_ERROR: invalid JSON response".to_string())
         })?;
@@ -219,7 +219,7 @@ pub async fn stream_chat<R: Runtime>(
         .await
         .map_err(|_| AppError::Ai("AI_STREAM_IDLE_TIMEOUT".to_string()))?
     {
-        let chunk = chunk.map_err(|e| AppError::Ai(e.to_string()))?;
+        let chunk = chunk.map_err(|e| AppError::Ai(format!("AI_STREAM_INTERRUPTED: {e}")))?;
         for data in decoder.push(&chunk)? {
             if process_data(app, event_name, &data, &emitted, &usage, &mut state)? {
                 return Ok(());
