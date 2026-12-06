@@ -2,6 +2,8 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use read_fonts::types::NameId;
+use read_fonts::{FontRef, TableProvider};
 use rusqlite::{params, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -112,24 +114,34 @@ fn decode_font(bytes: &[u8], extension: &str) -> AppResult<Vec<u8>> {
             ))
         }
     };
-    if ttf_parser::Face::parse(&decoded, 0).is_err() {
+    if !is_font(&decoded) {
         return Err(AppError::Other("CUSTOM_FONT_FILE_INVALID".to_string()));
     }
     Ok(decoded)
 }
 
+/// The first face of a font file (or collection) with the three tables every
+/// font needs to be laid out at all.
+fn is_font(bytes: &[u8]) -> bool {
+    FontRef::from_index(bytes, 0)
+        .is_ok_and(|font| font.head().is_ok() && font.hhea().is_ok() && font.maxp().is_ok())
+}
+
 fn family_name_from_font(bytes: &[u8], fallback: &str) -> String {
-    if let Ok(face) = ttf_parser::Face::parse(bytes, 0) {
-        for name_id in [
-            ttf_parser::name_id::TYPOGRAPHIC_FAMILY,
-            ttf_parser::name_id::FAMILY,
-        ] {
-            if let Some(value) = face
-                .names()
-                .into_iter()
-                .filter(|name| name.name_id == name_id)
-                .filter_map(|name| name.to_string())
-                .find(|value| !value.trim().is_empty())
+    if let Ok(names) = FontRef::from_index(bytes, 0).and_then(|font| font.name()) {
+        for name_id in [NameId::TYPOGRAPHIC_FAMILY_NAME, NameId::FAMILY_NAME] {
+            // Records in table order, Unicode ones only (the Mac platform's
+            // legacy encodings are skipped): for most fonts the English name
+            // comes first, a Chinese-only font gives its Chinese name.
+            if let Some(value) = names
+                .name_record()
+                .iter()
+                .filter(|record| record.name_id() == name_id && record.is_unicode())
+                .filter_map(|record| record.string(names.string_data()).ok())
+                .map(|name| name.to_string())
+                // A record that is not valid UTF-16 decodes with U+FFFD; the
+                // next one is tried, as ttf-parser did.
+                .find(|value| !value.trim().is_empty() && !value.contains('\u{FFFD}'))
             {
                 return value.trim().chars().take(200).collect();
             }
@@ -521,6 +533,139 @@ mod tests {
             "the good font after the bad one is imported"
         );
         assert_eq!(read_custom_fonts(&db).unwrap().len(), 1);
+    }
+
+    /// A `name` record: name id, platform, encoding, language, stored bytes.
+    type NameRecord = (NameId, u16, u16, u16, Vec<u8>);
+
+    const EN_US: u16 = 0x0409;
+    const ZH_CN: u16 = 0x0804;
+
+    /// A record on the Windows platform in UTF-16, how most fonts name
+    /// themselves.
+    fn windows(id: NameId, language: u16, text: &str) -> NameRecord {
+        let bytes = text.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        (id, 3, 1, language, bytes)
+    }
+
+    /// The smallest font `decode_font` accepts: `head`, `hhea` and `maxp`,
+    /// zeroed but for their versions, and a `name` table holding `names`.
+    fn font_with_names(names: &[NameRecord]) -> Vec<u8> {
+        let mut head = vec![0_u8; 54];
+        head[0..2].copy_from_slice(&1_u16.to_be_bytes());
+        head[12..16].copy_from_slice(&0x5F0F_3CF5_u32.to_be_bytes());
+        head[18..20].copy_from_slice(&1000_u16.to_be_bytes());
+        let mut hhea = vec![0_u8; 36];
+        hhea[0..2].copy_from_slice(&1_u16.to_be_bytes());
+        let maxp = vec![0, 0, 0x50, 0, 0, 1];
+        let count = names.len() as u16;
+        let mut name = [0, count, 6 + 12 * count]
+            .iter()
+            .flat_map(|field| field.to_be_bytes())
+            .collect::<Vec<u8>>();
+        let mut strings = Vec::new();
+        for (id, platform, encoding, language, bytes) in names {
+            let record = [
+                *platform,
+                *encoding,
+                *language,
+                id.to_u16(),
+                bytes.len() as u16,
+                strings.len() as u16,
+            ];
+            name.extend(record.iter().flat_map(|field| field.to_be_bytes()));
+            strings.extend_from_slice(bytes);
+        }
+        name.extend(strings);
+
+        let tables = [
+            (b"head", head),
+            (b"hhea", hhea),
+            (b"maxp", maxp),
+            (b"name", name),
+        ];
+        // sfnt version, 4 tables, and the binary-search fields for 4.
+        let mut font = vec![0, 1, 0, 0, 0, 4, 0, 64, 0, 2, 0, 0];
+        let mut data = Vec::new();
+        for (tag, table) in &tables {
+            let offset = (12 + 16 * tables.len() + data.len()) as u32;
+            font.extend_from_slice(*tag);
+            font.extend_from_slice(&0_u32.to_be_bytes());
+            font.extend_from_slice(&offset.to_be_bytes());
+            font.extend_from_slice(&(table.len() as u32).to_be_bytes());
+            data.extend_from_slice(table);
+            data.resize(data.len().next_multiple_of(4), 0);
+        }
+        font.extend(data);
+        font
+    }
+
+    fn family_name(names: &[NameRecord]) -> String {
+        let font = decode_font(&font_with_names(names), "ttf").expect("a valid font");
+        family_name_from_font(&font, "file-name")
+    }
+
+    #[test]
+    fn reads_the_family_name_of_an_english_font() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../public/foliate-js/vendor/pdfjs/standard_fonts/LiberationSans-Regular.ttf");
+        let font = decode_font(&fs::read(path).unwrap(), "ttf").unwrap();
+        assert_eq!(family_name_from_font(&font, "file-name"), "Liberation Sans");
+    }
+
+    #[test]
+    fn reads_the_family_name_of_a_chinese_font() {
+        let name = windows(NameId::FAMILY_NAME, ZH_CN, "霞鹜文楷");
+        assert_eq!(family_name(&[name]), "霞鹜文楷");
+    }
+
+    #[test]
+    fn a_font_named_in_english_and_chinese_is_listed_by_its_english_name() {
+        let names = [
+            windows(NameId::FAMILY_NAME, EN_US, "LXGW WenKai"),
+            windows(NameId::FAMILY_NAME, ZH_CN, "霞鹜文楷"),
+        ];
+        assert_eq!(family_name(&names), "LXGW WenKai");
+    }
+
+    #[test]
+    fn the_typographic_family_name_wins_over_the_family_name() {
+        let names = [
+            windows(NameId::FAMILY_NAME, EN_US, "Source Serif 4 Light"),
+            windows(NameId::TYPOGRAPHIC_FAMILY_NAME, EN_US, "Source Serif 4"),
+        ];
+        assert_eq!(family_name(&names), "Source Serif 4");
+    }
+
+    #[test]
+    fn names_in_mac_encodings_or_broken_utf16_are_skipped() {
+        let gb2312 = vec![0xCF, 0xBC, 0xF0, 0xCD, 0xCE, 0xC4, 0xBF, 0xAC];
+        let mut lone_surrogate = windows(NameId::FAMILY_NAME, EN_US, "");
+        lone_surrogate.4 = vec![0xD8, 0x00, 0x00, 0x41];
+        let names = [
+            // Mac platform: Mac Roman, then 霞鹜文楷 in GB2312.
+            (NameId::FAMILY_NAME, 1, 0, 0, b"Mac Name".to_vec()),
+            (NameId::FAMILY_NAME, 1, 25, 33, gb2312),
+            lone_surrogate,
+            windows(NameId::FAMILY_NAME, ZH_CN, "霞鹜文楷"),
+        ];
+        assert_eq!(family_name(&names), "霞鹜文楷");
+    }
+
+    #[test]
+    fn a_font_without_a_name_falls_back_to_the_file_name() {
+        assert_eq!(family_name(&[]), "file-name");
+    }
+
+    #[test]
+    fn rejects_a_font_missing_a_table_every_font_needs() {
+        let mut bytes = font_with_names(&[]);
+        let at = bytes.windows(4).position(|tag| tag == b"maxp").unwrap();
+        bytes[at..at + 4].copy_from_slice(b"maxq");
+        assert!(matches!(
+            decode_font(&bytes, "ttf"),
+            Err(AppError::Other(code)) if code == "CUSTOM_FONT_FILE_INVALID"
+        ));
     }
 
     #[test]
