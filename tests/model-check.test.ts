@@ -13,6 +13,7 @@ import {
   modelNoticeFor,
   recommendedModel,
   retirementDateLabel,
+  speechModelNotice,
   type CheckedService,
   type ModelCheck,
 } from "../src/utils/modelCheck.ts";
@@ -210,4 +211,30 @@ test("a sign-in model that answered this week is plainly still there for that ac
 
 test("a new ChatGPT sign-in starts on a model it offers", () => {
   assert.equal(goneFromChatGptSignIn({ auth_mode: "oauth", model: CHATGPT_SIGN_IN_DEFAULT }), false);
+});
+
+test("OpenAI's speech models say so a month ahead, and for good after the date", () => {
+  const openai = "https://api.openai.com/v1";
+  // 31 days ahead of 2027-01-06, and not a day sooner.
+  assert.deepEqual(speechModelNotice(openai, "tts-1", new Date(2026, 11, 6, 9)), {
+    kind: "retiring",
+    model: "tts-1",
+    date: "2027-01-06",
+  });
+  assert.equal(speechModelNotice(openai, "tts-1", new Date(2026, 11, 5, 9)), null);
+  assert.equal(speechModelNotice(openai, "tts-1-hd", new Date(2027, 0, 6, 9))?.kind, "retiring");
+  assert.equal(speechModelNotice(openai, "tts-1-hd", new Date(2027, 0, 7, 9))?.kind, "retired");
+  // Every name the deprecation lists, however it was typed; the model keeps the reader's spelling.
+  for (const model of ["gpt-4o-mini-tts", "gpt-4o-mini-tts-2025-03-20", "gpt-4o-mini-tts-2025-12-15"]) {
+    assert.equal(speechModelNotice(openai, model, december20)?.kind, "retiring", model);
+  }
+  assert.equal(speechModelNotice(" https://API.openai.com ", " TTS-1 ", december20)?.model, "TTS-1");
+});
+
+test("a speech gateway, another model, or no address says nothing", () => {
+  assert.equal(speechModelNotice("https://relay.example.com/v1", "tts-1", december20), null);
+  assert.equal(speechModelNotice("https://api.openai.com/v1", "gpt-realtime-2.1-mini", december20), null);
+  assert.equal(speechModelNotice("https://api.openai.com/v1", "", december20), null);
+  assert.equal(speechModelNotice("", "tts-1", december20), null);
+  assert.equal(speechModelNotice("not a url", "tts-1", december20), null);
 });

@@ -77,8 +77,13 @@
 ## 测试
 
 - Rust（`model_check.rs`）：比对规则、带日期快照、什么算 `unlisted`、列表没有但答过、每天到期、换模型后沿用旧列表、一个本地假列表服务把「没密钥 / 有 / 没了 / 503 保留旧结论 / 404 算 unlisted」走一遍真实代码，以及一次读给同一服务的每个模型下结论、另一把密钥另读、删掉的模型下一轮清掉。
-- 前端（`tests/model-check.test.ts`）：官方地址规则、预设默认名不在下线表里、31 天窗口、过期后列表还在 / 答过的情况、改名、中转站只看列表、推荐顺序、日期写法、ChatGPT 登录的下架模型和这一周答过的情况。
+- 前端（`tests/model-check.test.ts`）：官方地址规则、预设默认名不在下线表里、31 天窗口、过期后列表还在 / 答过的情况、改名、中转站只看列表、推荐顺序、日期写法、ChatGPT 登录的下架模型和这一周答过的情况、朗读模型的提醒（日期窗口、快照名、中转站和别的模型不说）。
 
-## 没做、留给别处
+## 朗读的自定义服务
 
-- 朗读的自定义服务占位 `gpt-4o-mini-tts`（`SpeechSettings.tsx`、`settings.speech.custom.modelHint`）：OpenAI 的 `tts-1`、`tts-1-hd`、`gpt-4o-mini-tts` 全部 2027-01-06 下线，点名的替代 `gpt-realtime-2.1-mini` 是实时语音模型、不走 `/audio/speech`，那以后 OpenAI 自己在这个接口上没有模型了。换成什么占位、要不要提醒用着 OpenAI 朗读的人，是产品上的决定。
+OpenAI 的朗读模型 `tts-1`、`tts-1-hd`、`gpt-4o-mini-tts`（连同 `-2025-03-20`、`-2025-12-15` 两个快照）2027-01-06 一起下线（官方下线通知，2026-12-06 核对）。点名的替代 `gpt-realtime-2.1-mini` 是实时语音模型、不走 `/audio/speech`，所以那以后 OpenAI 在这个接口上没有模型可换。maple 12-06 卡片上推荐的做法（「提前提醒并改例子」）：
+
+- `model-retirements.ts` 的 `SPEECH_MODEL_RETIREMENT` 记下这些名字和日期；`utils/modelCheck.ts` 的 `speechModelNotice(baseUrl, model, now)` 判断：只看 OpenAI 自己的地址（`api.openai.com`），中转站的朗读由它自己决定；提前 `RETIREMENT_NOTICE_DAYS`（31 天）开始说，过了日子一直说。
+- 朗读设置（`SpeechSettings.tsx`）按保存的地址和模型说一句：「OpenAI 1 月 6 日起不再提供 tts-1，之后朗读会改用系统语音」，过期后「OpenAI 已不再提供 tts-1，朗读改用了系统语音」（自定义服务失败时本来就回落到系统语音，见 `speech/routing.ts`）。发音来源正是自定义服务时，提示放在语音页顶上，带「改回自动」（单词用词典录音、句子用 Edge 语音，都免费）；自定义服务页里也有这句，换掉原来「当前正作为发音来源使用 / 配好后…」那条。没在用就只在自定义服务页里说，不带按钮。
+- 例子不再写 OpenAI 的模型名：地址占位改成 `https://api.example.com/v1`，模型去掉占位，提示改成「填这个服务的朗读模型，也可以从列表里选」。音色仍列 OpenAI 的名字，兼容服务大多认这些。
+- 模型名不在连字符处断行：`settings/keep-names-whole.tsx`，模型提示和这句共用。
