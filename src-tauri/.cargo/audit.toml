@@ -1,7 +1,31 @@
-# cargo audit (run from src-tauri/ by CI) reads this file.
+# cargo audit (run from src-tauri/ by dependency-audit.yml) reads this file.
 #
-# Every ignore names who pulls the crate in and why the advisory can't be
-# reached from Lantern. Drop an entry once the upstream crate moves to a
-# fixed version.
+# A pull request that changes a lock file fails on any advisory not listed
+# here (`cargo audit --deny warnings`), and an entry that no longer matches
+# a crate in Cargo.lock fails too (scripts/check-audit-ignores.mjs), so this
+# list only ever holds what is still true. Every entry says who pulls the
+# crate in, why it stays for now, and when the line goes.
 [advisories]
-ignore = []
+ignore = [
+    # chrono 0.4: unmaintained (not a vulnerability). Three users: our own
+    # code (about 200 calls in 67 files), msedge-tts 0.4.1 (Edge read aloud:
+    # two calls that date a request header) and pdfium-render 0.9 (PDF: the
+    # date fields of annotations and forms). Delete when all three are off
+    # it (audit item 15, J5, before 4.0.0).
+    "RUSTSEC-2026-0543",
+    # zbus_names, zvariant, zvariant_derive: folded into zbus 6. Linux only:
+    # tauri-plugin-opener reaches D-Bus through zbus 5, and its latest
+    # release still does. Lantern ships no Linux build (maple 12-05). Delete
+    # when the opener plugin moves to zbus 6.
+    "RUSTSEC-2026-0371",
+    "RUSTSEC-2026-0370",
+    "RUSTSEC-2026-0372",
+    # Until Tauri 2.13 lands (audit item 15, J3), which drops all four: the
+    # HTML parser behind tauri-utils (kuchikiki, selectors 0.24) brings
+    # fxhash and rand 0.7 (through phf 0.8), and on Linux GTK 3's bindings
+    # bring glib 0.18 and proc-macro-error. Delete in that pull request.
+    "RUSTSEC-2025-0057", # fxhash
+    "RUSTSEC-2026-0097", # rand 0.7.3
+    "RUSTSEC-2024-0429", # glib
+    "RUSTSEC-2024-0370", # proc-macro-error
+]
