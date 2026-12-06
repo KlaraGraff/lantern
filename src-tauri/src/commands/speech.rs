@@ -1521,6 +1521,52 @@ mod tests {
         assert_eq!(error.to_string(), ERR_NOT_IN_DICTIONARY);
     }
 
+    /// Our copy of msedge-tts (`vendor/msedge-tts`) writes the `X-Timestamp`
+    /// header with jiff instead of chrono. The service has only ever seen
+    /// chrono's `to_rfc2822` text, so the copy must write the same characters.
+    /// Its own tests never run here: the copy is not a workspace member.
+    #[test]
+    fn edge_timestamp_is_the_text_chrono_wrote() {
+        use chrono::TimeZone;
+        use msedge_tts::tts::x_timestamp_at;
+
+        // Kept when chrono goes; the sweep below is what proves them.
+        for (seconds, offset, expected) in [
+            (1_796_517_000, 3_600, "Sun, 6 Dec 2026 01:30:00 +0100"),
+            (1_796_517_000, -28_800, "Sat, 5 Dec 2026 16:30:00 -0800"),
+            (0, 0, "Thu, 1 Jan 1970 00:00:00 +0000"),
+            (1_709_164_800, 20_700, "Thu, 29 Feb 2024 05:45:00 +0545"),
+            (1_000_000_000, -34_200, "Sat, 8 Sep 2001 16:16:40 -0930"),
+            (1_767_225_599, 50_400, "Thu, 1 Jan 2026 13:59:59 +1400"),
+            (1_760_000_000, 28_800, "Thu, 9 Oct 2025 16:53:20 +0800"),
+        ] {
+            assert_eq!(
+                x_timestamp_at(seconds, offset).as_deref(),
+                Some(expected),
+                "{seconds} at {offset}"
+            );
+        }
+
+        // Every offset in use today, at instants spread over 1970–2100 that
+        // land on every day of the month, hour, minute and second.
+        let offsets_minutes = [
+            -720, -660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180, -120,
+            -60, 0, 60, 120, 180, 210, 240, 270, 300, 330, 345, 360, 390, 420, 480, 525, 540,
+            570, 600, 630, 660, 720, 765, 780, 840,
+        ];
+        for minutes in offsets_minutes {
+            let offset = chrono::FixedOffset::east_opt(minutes * 60).unwrap();
+            for seconds in (0..4_102_444_800_i64).step_by(1_000_003) {
+                let chrono_text = offset.timestamp_opt(seconds, 0).unwrap().to_rfc2822();
+                assert_eq!(
+                    x_timestamp_at(seconds, minutes * 60),
+                    Some(chrono_text),
+                    "{seconds} at {minutes} min"
+                );
+            }
+        }
+    }
+
     /// The same connection as `fetch_edge`, without its error flattening, so a
     /// failure here names the cause: a TLS setup panic, a refused handshake, or
     /// the service rejecting the request.

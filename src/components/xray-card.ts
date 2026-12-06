@@ -1,5 +1,5 @@
 import type { CitedSource } from "../hooks/useAiChat.ts";
-import { getAiErrorCode, type AiErrorCode } from "../utils/aiError.ts";
+import { parseAiFailure, type AiFailure } from "../utils/aiFailure.ts";
 
 export type XrayScope = "safe" | "wholeBook";
 export type XrayKind = "person" | "term" | "unknown";
@@ -64,10 +64,10 @@ export type XrayLoadErrorKind = "ai" | "indexBuilding" | "indexFailed" | "indexU
 
 export interface XrayLoadErrorPresentation {
   kind: XrayLoadErrorKind;
-  /** Set only when `kind` is "ai", so the caller can render the shared
-   * `ai.*` copy (and settings/retry affordances) instead of duplicating it
-   * under `readerXray.*`. */
-  aiErrorCode: AiErrorCode | null;
+  /** Set only when `kind` is "ai", so the caller can draw the shared
+   * `AiFailureNotice` (which service, why, and what to do) instead of
+   * duplicating it under `readerXray.*`. */
+  aiFailure: AiFailure | null;
 }
 
 /**
@@ -80,12 +80,12 @@ export interface XrayLoadErrorPresentation {
  * retrying can never help.
  */
 export function classifyXrayLoadError(raw: string): XrayLoadErrorPresentation {
-  const aiErrorCode = getAiErrorCode(raw);
-  if (aiErrorCode) return { kind: "ai", aiErrorCode };
-  if (raw.includes("XRAY_INDEX_BUILDING")) return { kind: "indexBuilding", aiErrorCode: null };
-  if (raw.includes("XRAY_INDEX_FAILED")) return { kind: "indexFailed", aiErrorCode: null };
-  if (raw.includes("XRAY_INDEX_UNSUPPORTED")) return { kind: "indexUnsupported", aiErrorCode: null };
-  return { kind: "generic", aiErrorCode: null };
+  const aiFailure = parseAiFailure(raw);
+  if (aiFailure) return { kind: "ai", aiFailure };
+  if (raw.includes("XRAY_INDEX_BUILDING")) return { kind: "indexBuilding", aiFailure: null };
+  if (raw.includes("XRAY_INDEX_FAILED")) return { kind: "indexFailed", aiFailure: null };
+  if (raw.includes("XRAY_INDEX_UNSUPPORTED")) return { kind: "indexUnsupported", aiFailure: null };
+  return { kind: "generic", aiFailure: null };
 }
 
 /**

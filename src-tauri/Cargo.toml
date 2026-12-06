@@ -230,11 +230,15 @@ tauri = { version = "=2.13.0", features = ["test"] }
 # table, so a panic in the wild still names the functions it came through.
 strip = "debuginfo"
 
+[patch.crates-io]
 # swift-rs 1.0.9 plus the Xcode 27 link fix of upstream PR #80. Probably
 # unneeded now that 1.0.9 fixes it on the Swift side; it goes once an iOS build
 # on Xcode 27 links without it (vendor/swift-rs/LANTERN.md).
-[patch.crates-io]
 swift-rs = { path = "vendor/swift-rs" }
+# 0.4.1 without chrono (unmaintained, RUSTSEC-2026-0543): its two timestamps
+# now come from jiff. vendor/msedge-tts/LANTERN.md says what changed and when
+# to drop the copy.
+msedge-tts = { path = "vendor/msedge-tts" }
 
 # The library window's traffic lights (commands/traffic_lights.rs): Tauri can
 # place them only once, from config, and they have to follow the window zoom.
