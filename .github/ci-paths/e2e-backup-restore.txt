@@ -1,0 +1,11 @@
+# Paths that make e2e-backup-restore run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/e2e-backup-restore.yml
+.github/actions/test-assets/**
+scripts/e2e-backup-restore.sh
+scripts/e2e-backup-restore.mjs
+scripts/e2e-windows-lib.mjs
+.github/windows-test.manifest
+src-tauri/src/commands/library_backup.rs
+src-tauri/src/restore.rs
+src-tauri/src/reset.rs

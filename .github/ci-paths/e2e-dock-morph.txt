@@ -1,0 +1,6 @@
+# Paths that make e2e-dock-morph run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/e2e-dock-morph.yml
+scripts/e2e-dock-morph*
+scripts/e2e-fake-ai.mjs
+tests/fixtures/e2e/**

@@ -1,0 +1,8 @@
+# Paths that make reader-marks-gate run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+src/pages/reader/**
+src/components/passive-vocab.ts
+public/foliate-js/**
+scripts/perf/**
+.github/workflows/reader-marks-gate.yml
+.github/actions/test-assets/**

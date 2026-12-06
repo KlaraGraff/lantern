@@ -1,0 +1,11 @@
+# Paths that make https-tls run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/https-tls.yml
+.github/windows-test.manifest
+src-tauri/src/tls.rs
+src-tauri/src/time.rs
+src-tauri/src/time/**
+src-tauri/src/platform/timezone.rs
+scripts/mac-time-zone.sh
+src-tauri/Cargo.toml
+src-tauri/Cargo.lock

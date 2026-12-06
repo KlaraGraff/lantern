@@ -18,7 +18,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "package": "tauri build",
-    "lint": "eslint src/ harness/ && node scripts/check-type-scale.mjs && node scripts/check-settings-selection.mjs && node scripts/check-color-scheme.mjs && node scripts/check-platform-cfg.mjs && node scripts/check-workflow-concurrency.mjs && node scripts/check-design.mjs"
+    "lint": "eslint src/ harness/ && node scripts/check-ci-paths.mjs && node scripts/check-type-scale.mjs && node scripts/check-settings-selection.mjs && node scripts/check-color-scheme.mjs && node scripts/check-platform-cfg.mjs && node scripts/check-workflow-concurrency.mjs && node scripts/check-design.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

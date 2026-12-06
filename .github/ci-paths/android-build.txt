@@ -1,0 +1,15 @@
+# Paths that make android-build run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/android-build.yml
+scripts/android-launch-check.sh
+scripts/android-manifest-check.sh
+scripts/android-import-check.sh
+src-tauri/src/commands/books/import.rs
+src-tauri/gen/android/**
+src-tauri/src/platform/**
+src-tauri/src/lib.rs
+src-tauri/build.rs
+src-tauri/Cargo.toml
+src-tauri/Cargo.lock
+src-tauri/tauri.conf.json
+src-tauri/capabilities/**

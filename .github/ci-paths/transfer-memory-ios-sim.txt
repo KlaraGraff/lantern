@@ -1,0 +1,5 @@
+# Paths that make transfer-memory-ios-sim run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/transfer-memory-ios-sim.yml
+src-tauri/src/sync/transfer.rs
+src-tauri/src/sync/transfer/**

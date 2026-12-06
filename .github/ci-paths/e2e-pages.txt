@@ -1,0 +1,5 @@
+# Paths that make e2e-pages run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/e2e-pages.yml
+scripts/e2e-pages.mjs
+scripts/e2e-pages-macos.sh

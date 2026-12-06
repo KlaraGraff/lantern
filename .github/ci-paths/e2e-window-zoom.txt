@@ -1,0 +1,13 @@
+# Paths that make e2e-window-zoom run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/e2e-window-zoom.yml
+scripts/e2e-window-zoom*
+src-tauri/src/commands/traffic_lights.rs
+src-tauri/src/lib.rs
+src/index.css
+src-tauri/tauri.conf.json
+src/services/window-chrome.ts
+src/services/app-zoom-window.ts
+src/services/app-zoom.ts
+src/hooks/useAppZoom.ts
+src/components/TitlebarActions.tsx

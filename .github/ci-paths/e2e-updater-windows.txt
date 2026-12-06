@@ -1,0 +1,12 @@
+# Paths that make e2e-updater-windows run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/e2e-updater-windows.yml
+.github/actions/test-assets/**
+scripts/e2e-updater.mjs
+scripts/e2e-updater-config.mjs
+scripts/e2e-windows-lib.mjs
+src-tauri/src/commands/app_update.rs
+src-tauri/src/platform/update/**
+src-tauri/capabilities/desktop.json
+src-tauri/Cargo.toml
+src/hooks/useUpdater.tsx

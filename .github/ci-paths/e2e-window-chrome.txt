@@ -1,0 +1,5 @@
+# Paths that make e2e-window-chrome run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/e2e-window-chrome.yml
+scripts/e2e-window-chrome-macos.sh
+src-tauri/tauri.conf.json

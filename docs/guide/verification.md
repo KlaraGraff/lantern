@@ -36,7 +36,7 @@ pull request re-ran its checks, and the Mac runners were full of re-runs of the 
 - **On the pull request:** the fast Linux checks above. `ci.yaml` ends in one job, **CI ok**.
 - **In the queue** (`queue.yml`, event `merge_group`): GitHub tests main + the pull requests
   ahead + this one, once. `ci.yaml` runs again, and `queue.yml` runs the slow checks whose paths
-  the group changes. `.github/queue-paths.json` lists each check's paths (the ones it used to
+  the group changes. `.github/ci-paths/<check>.txt` lists each check's paths (the ones it used to
   have under `pull_request:`); `.github/scripts/queue-select.py` matches them. It ends in one
   job, **Queue ok**.
 - **Required checks** are only `CI ok` and `Queue ok`. A workflow skipped by `paths:` reports
@@ -49,8 +49,23 @@ pull request re-ran its checks, and the Mac runners were full of re-runs of the 
   queue run passes. A red queue run takes it out of the queue; fix and enable auto-merge again.
   Direct pushes to `main` are refused by the `protect-main` ruleset.
 - **Adding a slow check:** give the workflow `workflow_call:` (no `pull_request:`), add its
-  paths to `.github/queue-paths.json`, and a job for it in `queue.yml`, including under
-  `queue-ok.needs`.
+  paths to `.github/ci-paths/<check>.txt`, and a job for it in `queue.yml`, including under
+  `queue-ok.needs`. A Linux check that also runs on the pull request repeats the same list under
+  `on.pull_request.paths` (GitHub can't read paths from a file); `scripts/check-ci-paths.mjs`
+  (in `npm run lint`) fails when the two differ, or a list has no queue job.
+- **Catching up with main:** don't. The queue already tests each PR on top of the latest main
+  and the PRs ahead of it, so merging main into a PR only re-runs its checks. Merge main only
+  to resolve a real conflict. A PR that only merged main or only changed docs picks no slow
+  check in the queue (its changed files match none of the lists).
+- **Where the Mac checks run:** maple's Mac first, GitHub's Macs when it can't take them soon.
+  `mac-route.yml` picks the Mac when its switch says `self` (`MAC_RUNNER` for builds,
+  `MAC_RUNNER_WINDOWS` for checks that open a window), its health probe passed within the hour,
+  and its lane is not backed up (no more than one job per lane slot already queued or running
+  here: window lane 1, build lane 2). Within one queue group, `queue-select.py` keeps at most
+  two window checks and three build checks for the Mac and sends the rest straight to GitHub
+  (`mac_want: hosted`), so a big group does not queue seven deep on one Mac. This is the usual
+  self-hosted-with-fallback pattern (a router job ahead of `runs-on`); GitHub has no built-in
+  fallback.
 
 ## Batches
 

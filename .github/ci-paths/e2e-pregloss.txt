@@ -1,0 +1,7 @@
+# Paths that make e2e-pregloss run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/e2e-pregloss.yml
+scripts/e2e-pregloss*
+scripts/e2e-fake-ai.mjs
+scripts/e2e-ai-mode.sh
+tests/fixtures/e2e/**

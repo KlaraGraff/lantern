@@ -1,0 +1,10 @@
+# Paths that make android-sync run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/android-sync.yml
+scripts/android-sync-check.mjs
+src-tauri/src/sync/remote/**
+src-tauri/src/commands/remote_sync.rs
+src-tauri/src/commands/transfer.rs
+src-tauri/src/platform/network.rs
+src-tauri/src/platform/book_intake.rs
+src-tauri/gen/android/**

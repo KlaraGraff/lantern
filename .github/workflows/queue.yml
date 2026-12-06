@@ -6,7 +6,7 @@ name: Merge queue
 # android-check / dependency-audit / reader-marks-gate when their paths change).
 #
 # Which slow checks a group needs: .github/scripts/queue-select.py matches the
-# group's changed files against .github/queue-paths.json (the paths each
+# group's changed files against .github/ci-paths/<check>.txt (the paths each
 # workflow used to have under `pull_request:`). Add a check: give it
 # `workflow_call:`, list its paths there, and add a job below plus its name
 # under `queue-ok.needs`.
@@ -37,6 +37,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       run: ${{ steps.pick.outputs.run }}
+      overflow: ${{ steps.pick.outputs.overflow }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -82,6 +83,8 @@ jobs:
     if: contains(fromJSON(needs.select.outputs.run), 'cover-decode')
     uses: ./.github/workflows/cover-decode.yml
     secrets: inherit
+    with:
+      mac_want: ${{ contains(fromJSON(needs.select.outputs.overflow), 'cover-decode') && 'hosted' || '' }}
 
   dependency-audit:
     needs: select
@@ -97,24 +100,32 @@ jobs:
     if: contains(fromJSON(needs.select.outputs.run), 'e2e-backup-restore')
     uses: ./.github/workflows/e2e-backup-restore.yml
     secrets: inherit
+    with:
+      mac_want: ${{ contains(fromJSON(needs.select.outputs.overflow), 'e2e-backup-restore') && 'hosted' || '' }}
 
   e2e-dock-morph:
     needs: select
     if: contains(fromJSON(needs.select.outputs.run), 'e2e-dock-morph')
     uses: ./.github/workflows/e2e-dock-morph.yml
     secrets: inherit
+    with:
+      mac_want: ${{ contains(fromJSON(needs.select.outputs.overflow), 'e2e-dock-morph') && 'hosted' || '' }}
 
   e2e-images:
     needs: select
     if: contains(fromJSON(needs.select.outputs.run), 'e2e-images')
     uses: ./.github/workflows/e2e-images.yml
     secrets: inherit
+    with:
+      mac_want: ${{ contains(fromJSON(needs.select.outputs.overflow), 'e2e-images') && 'hosted' || '' }}
 
   e2e-ios-sim:
     needs: select
     if: contains(fromJSON(needs.select.outputs.run), 'e2e-ios-sim')
     uses: ./.github/workflows/e2e-ios-sim.yml
     secrets: inherit
+    with:
+      mac_want: ${{ contains(fromJSON(needs.select.outputs.overflow), 'e2e-ios-sim') && 'hosted' || '' }}
 
   e2e-mac-windows:
     needs: select
@@ -133,12 +144,16 @@ jobs:
     if: contains(fromJSON(needs.select.outputs.run), 'e2e-pages')
     uses: ./.github/workflows/e2e-pages.yml
     secrets: inherit
+    with:
+      mac_want: ${{ contains(fromJSON(needs.select.outputs.overflow), 'e2e-pages') && 'hosted' || '' }}
 
   e2e-pregloss:
     needs: select
     if: contains(fromJSON(needs.select.outputs.run), 'e2e-pregloss')
     uses: ./.github/workflows/e2e-pregloss.yml
     secrets: inherit
+    with:
+      mac_want: ${{ contains(fromJSON(needs.select.outputs.overflow), 'e2e-pregloss') && 'hosted' || '' }}
 
   e2e-sync-interop:
     needs: select
@@ -165,24 +180,32 @@ jobs:
     if: contains(fromJSON(needs.select.outputs.run), 'e2e-weave')
     uses: ./.github/workflows/e2e-weave.yml
     secrets: inherit
+    with:
+      mac_want: ${{ contains(fromJSON(needs.select.outputs.overflow), 'e2e-weave') && 'hosted' || '' }}
 
   e2e-window-chrome:
     needs: select
     if: contains(fromJSON(needs.select.outputs.run), 'e2e-window-chrome')
     uses: ./.github/workflows/e2e-window-chrome.yml
     secrets: inherit
+    with:
+      mac_want: ${{ contains(fromJSON(needs.select.outputs.overflow), 'e2e-window-chrome') && 'hosted' || '' }}
 
   e2e-window-zoom:
     needs: select
     if: contains(fromJSON(needs.select.outputs.run), 'e2e-window-zoom')
     uses: ./.github/workflows/e2e-window-zoom.yml
     secrets: inherit
+    with:
+      mac_want: ${{ contains(fromJSON(needs.select.outputs.overflow), 'e2e-window-zoom') && 'hosted' || '' }}
 
   https-tls:
     needs: select
     if: contains(fromJSON(needs.select.outputs.run), 'https-tls')
     uses: ./.github/workflows/https-tls.yml
     secrets: inherit
+    with:
+      mac_want: ${{ contains(fromJSON(needs.select.outputs.overflow), 'https-tls') && 'hosted' || '' }}
 
   icon-composer:
     needs: select
@@ -195,6 +218,8 @@ jobs:
     if: contains(fromJSON(needs.select.outputs.run), 'icons-check')
     uses: ./.github/workflows/icons-check.yml
     secrets: inherit
+    with:
+      mac_want: ${{ contains(fromJSON(needs.select.outputs.overflow), 'icons-check') && 'hosted' || '' }}
 
   ios-testflight:
     needs: select

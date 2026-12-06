@@ -26,6 +26,12 @@ on:
         required: false
         default: ""
   workflow_call:
+    inputs:
+      mac_want:
+        description: "Set by queue.yml: `hosted` sends this group's extra Mac checks to GitHub instead of queueing them all on the Mac"
+        type: string
+        required: false
+        default: ""
   # Product code changes are covered by the batch run (batch-verify.yml);
   # a pull request runs this only when it changes the check itself or a
   # high-risk path listed here (docs/guide/verification.md).
@@ -50,7 +56,7 @@ jobs:
   route:
     uses: ./.github/workflows/mac-route.yml
     with:
-      want: ${{ inputs.mac || vars.MAC_RUNNER }}
+      want: ${{ inputs.mac_want || inputs.mac || vars.MAC_RUNNER }}
       label: lantern-mac-build
 
   # The `shared-` in the job id tells the guard on maple's Mac that this job opens

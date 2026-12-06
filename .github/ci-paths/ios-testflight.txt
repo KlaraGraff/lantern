@@ -1,0 +1,5 @@
+# Paths that make ios-testflight run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/ios-testflight.yml
+scripts/testflight-distribute.mjs
+src-tauri/gen/apple/**

@@ -14,6 +14,12 @@ on:
   # a pull request runs this only when it changes the check itself or a
   # high-risk path listed here (docs/guide/verification.md).
   workflow_call:
+    inputs:
+      mac_want:
+        description: "Set by queue.yml: `hosted` sends this group's extra Mac checks to GitHub instead of queueing them all on the Mac"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -26,14 +32,16 @@ jobs:
   # Where the macOS job runs: maple's Mac when the switch below is `self` and
   # the Mac's last health probe passed, GitHub's macos-latest otherwise (always
   # for fork pull requests). See mac-route.yml and docs/guide/mac-runner.md.
-  # A check that opens a window stays on GitHub's Mac for now, whatever the
-  # variables say: in the Mac CI account the window often never paints (maple's
-  # call, 2026-12-04; docs/guide/mac-runner.md). To try the Mac again, pass
-  # `want: ${{ vars.MAC_RUNNER_WINDOWS }}` here.
+  # A check that opens a window goes to the Mac's window lane (one at a time,
+  # in the Mac CI account's own login session) when MAC_RUNNER_WINDOWS is
+  # `self`; windows paint there again (2026-12-06, e2e-window-zoom and
+  # e2e-window-chrome passed on it). mac-route sends it to GitHub's Mac when
+  # the lane already has a job waiting, or the Mac is unhealthy.
   route:
     uses: ./.github/workflows/mac-route.yml
     with:
-      want: hosted
+      want: ${{ inputs.mac_want || vars.MAC_RUNNER_WINDOWS }}
+      label: lantern-mac-window
 
   macos:
     needs: route

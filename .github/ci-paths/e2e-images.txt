@@ -1,0 +1,5 @@
+# Paths that make e2e-images run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/e2e-images.yml
+scripts/e2e-images.mjs
+scripts/e2e-images-macos.sh

@@ -1,0 +1,15 @@
+# Paths that make android-smoke run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/android-smoke.yml
+scripts/android-smoke*
+scripts/android-launch-check.sh
+scripts/android-import-check.sh
+scripts/android-speech-check.*
+src/components/speech/**
+src/services/android-shell.ts
+src-tauri/src/platform/android/**
+src-tauri/src/platform/book_intake.rs
+src-tauri/src/platform/timezone.rs
+src-tauri/gen/android/**
+src-tauri/capabilities/android.json
+src-tauri/build.rs

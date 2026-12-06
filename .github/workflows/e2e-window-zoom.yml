@@ -13,6 +13,12 @@ name: E2E window zoom
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      mac_want:
+        description: "Set by queue.yml: `hosted` sends this group's extra Mac checks to GitHub instead of queueing them all on the Mac"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -22,15 +28,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The Mac's window lane (its Mac CI account's own login session, never the
+  # screen of the person using the Mac) when MAC_RUNNER_WINDOWS is `self` and
+  # the lane is healthy and not backed up; GitHub's macos-latest otherwise
+  # (always for fork pull requests). See mac-route.yml, docs/guide/mac-runner.md.
+  route:
+    uses: ./.github/workflows/mac-route.yml
+    with:
+      want: ${{ inputs.mac_want || vars.MAC_RUNNER_WINDOWS }}
+      label: lantern-mac-window
+
   macos:
-    # maple's Mac (self-hosted, label lantern-mac) when the repo variable
-    # MAC_RUNNER is `self`; fork PRs and MAC_RUNNER unset use macos-latest.
-    # It runs in that runner's own login session, never on the screen of the
-    # person using the Mac. See docs/guide/mac-runner.md.
-    # GitHub's Mac (maple, 2026-12-04): Lantern is public, so hosted Macs are
-    # free and run in parallel, and each one has a real display — the window
-    # draws frames, which an unattended login session on a shared Mac does not.
-    runs-on: macos-latest
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

@@ -5,7 +5,7 @@ so they no longer wait in the queue for GitHub's own Macs (p75 31 minutes,
 some never started). It is not shared: nothing outside this repository can
 send it work, and pull requests from forks never reach it.
 
-## Status: build lane on the Mac, window checks on GitHub's (2026-12-04)
+## Status: both lanes on the Mac first, GitHub's Macs as overflow (2026-12-06)
 
 Lantern's macOS checks are split by whether they open a window:
 
@@ -13,10 +13,18 @@ Lantern's macOS checks are split by whether they open a window:
   `e2e-backup-restore`): maple's Mac, build lane. Their `route` job passes
   `want: ${{ vars.MAC_RUNNER }}` and `label: lantern-mac-build`, so they run
   beside one window job of any repository, on half the cores.
-- **A window or the simulator** (the `e2e-*` window checks, `e2e-ios-sim`):
-  GitHub's `macos-latest`, with `want: hosted`. In the Mac CI account's
-  background session the window does not paint (see below), and the Mac's one
-  window place is left to the other repositories.
+- **A window or the simulator** (`e2e-pages`, `e2e-images`, `e2e-dock-morph`,
+  `e2e-pregloss`, `e2e-weave`, `e2e-window-chrome`, `e2e-window-zoom`,
+  `e2e-ios-sim`): maple's Mac, window lane, when `MAC_RUNNER_WINDOWS` is
+  `self`; `label: lantern-mac-window`. They went to GitHub's Macs on
+  2026-12-04 because the window did not paint in the Mac CI account (see
+  below); on 2026-12-06 `e2e-window-zoom` and `e2e-window-chrome` passed there.
+- Either lane overflows to GitHub's `macos-latest`: `mac-route.yml` sends a job
+  there when its lane already has more than a lane's worth queued or running,
+  and a merge-queue group keeps at most two window and three build checks for
+  the Mac (`queue-select.py`). `e2e-mac-windows`, `e2e-open-with`,
+  `e2e-sync-interop` and `transfer-memory-ios-sim` still run on GitHub's Macs
+  only (not yet tried on the Mac).
 
 History, same day: with one exclusive job at a time for three repositories
 about thirty Lantern runs queued on the Mac for most of a day, so at 14:30
@@ -36,7 +44,11 @@ GitHub's `macos-latest` otherwise:
 
 - the repository variable `MAC_RUNNER` is `self` (the manual switch);
 - the run is not a pull request from a fork;
-- the Mac's last **health probe** passed, no more than an hour ago.
+- the Mac's last **health probe** passed, no more than an hour ago;
+- the job's lane is not backed up: no more than `lane_size` (window 1, build 2)
+  of this repository's jobs on the label are already queued or running. A job
+  beyond that would wait a whole check on the Mac, which is longer than a
+  GitHub Mac usually takes to start, so it goes to GitHub's.
 
 The health probe is `mac-health.yml`: every 15 minutes (GitHub's schedule, which can run hours late) and whenever CI starts (`mac-health-kick.yml`), on the Mac, it downloads
 an action archive from GitHub and passes if it arrives at a usable speed. It
@@ -46,18 +58,18 @@ Mac that is asleep, or a runner busy for over an hour all send the next jobs to
 GitHub; the first good probe brings them back. Nobody has to flip a variable.
 With no probe on record yet, the variable alone decides.
 
-The checks that open a window (`e2e-pages`, `e2e-images`, `e2e-dock-morph`,
-`e2e-pregloss`, `e2e-weave`, `e2e-window-chrome`, `e2e-ios-sim`) always go to
-GitHub's Mac for now: their `route` job is given `want: hosted`. They are not
-reliable on the Mac yet. In the Mac CI account, which is a background login session, the
-app's window often never paints: the page's scripts run (the test driver
-starts, the reader opens a book) but the window stays blank, white or dark, and
-anything that waits for a frame times out. Seen on 2026-12-04 in `e2e-pages`,
-`e2e-dock-morph` and `e2e-pregloss`; `e2e-weave` and the iOS simulator passed.
+The checks that open a window follow `MAC_RUNNER_WINDOWS` instead of
+`MAC_RUNNER`. On 2026-12-04, in the Mac CI account (a background login
+session), the app's window often never painted: the page's scripts ran but the
+window stayed blank, and anything that waited for a frame timed out (seen in
+`e2e-pages`, `e2e-dock-morph` and `e2e-pregloss`), so they were sent to
+GitHub's Macs. On 2026-12-06, with the account logged in after setup.sh's
+lanes, `e2e-window-zoom` and `e2e-window-chrome` passed on the window lane, and
+the switch came back. If windows stop painting again, set
+`MAC_RUNNER_WINDOWS` to `hosted`: nothing else has to change.
 The line `web content process terminated` at the top of the app's output is
-there in good runs too and is not the cause. To try one on the Mac again, give
-its `route` job `want: ${{ vars.MAC_RUNNER_WINDOWS }}` and set that variable
-to `self`. Retina screenshots are shrunk
+there in good runs too and is not the cause.
+Retina screenshots are shrunk
 before upload either way (`scripts/mac-runner/shrink-shots.sh`).
 
 Release, TestFlight, notarisation, OCR-runtime and cache-warming workflows stay

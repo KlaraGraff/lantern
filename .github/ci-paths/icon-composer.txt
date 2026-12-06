@@ -1,0 +1,7 @@
+# Paths that make icon-composer run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/icon-composer.yml
+src-tauri/icons/AppIcon.icon/**
+src-tauri/icons/Assets.car
+src-tauri/icons/Assets.car.json
+.github/scripts/system-icon.swift

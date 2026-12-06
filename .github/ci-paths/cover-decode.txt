@@ -1,0 +1,8 @@
+# Paths that make cover-decode run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/cover-decode.yml
+.github/windows-test.manifest
+src-tauri/tests/fixtures/cover-rotated.heic
+src-tauri/tests/fixtures/covers/**
+src-tauri/Cargo.toml
+src-tauri/Cargo.lock

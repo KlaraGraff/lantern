@@ -1,0 +1,11 @@
+# Paths that make icons-check run (merge queue: queue-select.py; pull request: its own on.pull_request.paths, kept equal by check-ci-paths.mjs).
+# One glob per line: * stays in one segment, ** crosses segments.
+.github/workflows/icons-check.yml
+scripts/build-app-icons.mjs
+scripts/check-app-icons.mjs
+assets/icon-src/**
+src-tauri/icons/**
+src-tauri/gen/apple/Assets.xcassets/**
+src-tauri/tauri.conf.json
+src-tauri/tauri.macos.conf.json
+public/app-icon*.png

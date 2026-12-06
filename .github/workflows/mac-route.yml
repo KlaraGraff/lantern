@@ -22,6 +22,13 @@
 #   15 minutes: a download from GitHub at a usable speed) passed, and no more
 #   than an hour ago. On 2026-12-04 the Mac's link to GitHub dropped to about
 #   10 KB/s for an hour and every job sent to it failed in "Set up job".
+# - the lane is not backed up: fewer than `lane_size` + 1 of this repository's
+#   jobs on `label` are queued or running (a job beyond that would wait for a
+#   whole check to finish, longer than a GitHub Mac usually takes to start).
+#   Window lane: 1 at a time; build lane: 2 (setup.sh limits builds=2). The
+#   usual fallback pattern for a self-hosted runner, as in
+#   jimmygchen/runner-fallback-action, checked with the job's own token. If
+#   the count cannot be read, it does not hold the job back.
 # Before the probe has ever run (not on main yet, or no runs), `want` alone
 # decides. If the probe's result cannot be read, the job goes to GitHub's.
 # See docs/guide/mac-runner.md.
@@ -40,6 +47,11 @@ on:
         type: string
         required: false
         default: lantern-mac
+      lane_size:
+        description: "Jobs the lane runs at once; one more waiting sends the next to GitHub. Empty: 1 for a *-window label, else 2"
+        type: string
+        required: false
+        default: ""
     outputs:
       runs-on:
         description: "JSON for `runs-on`, to pass through fromJSON()"
@@ -58,6 +70,7 @@ jobs:
         env:
           WANT: ${{ inputs.want }}
           LABEL: ${{ inputs.label }}
+          LANE_SIZE: ${{ inputs.lane_size }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           GH_TOKEN: ${{ github.token }}
           MAX_AGE: 3600
@@ -84,4 +97,21 @@ jobs:
           age=$(($(date +%s) - $(date -d "$at" +%s)))
           [ "$conclusion" = success ] || pick "$hosted" "GitHub's Mac: the Mac's last health probe ($at) ended '$conclusion'."
           [ "$age" -le "$MAX_AGE" ] || pick "$hosted" "GitHub's Mac: the Mac's last good health probe is $((age / 60)) min old (busy, asleep or offline)."
-          pick "$self" "maple's Mac: health probe passed $((age / 60)) min ago."
+          # Backlog: this repository's queued or running jobs on the label.
+          case "$LANE_SIZE" in '' ) case "$LABEL" in *-window) LANE_SIZE=1 ;; *) LANE_SIZE=2 ;; esac ;; esac
+          api() { curl -sSf -m 20 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${GITHUB_REPOSITORY}/$1" 2>/dev/null ||
+                  curl -sSf -m 20 "https://api.github.com/repos/${GITHUB_REPOSITORY}/$1" 2>/dev/null; }
+          busy=0 unread=
+          for state in in_progress queued; do
+            ids=$(api "actions/runs?status=$state&per_page=30" | jq -r '.workflow_runs[].id') || { unread=1; break; }
+            for id in $ids; do
+              [ "$id" = "$GITHUB_RUN_ID" ] && continue
+              n=$(api "actions/runs/$id/jobs?filter=latest&per_page=100" |
+                jq --arg l "$LABEL" '[.jobs[] | select(.status != "completed" and (.labels | index($l)))] | length') || { unread=1; continue; }
+              busy=$((busy + n))
+            done
+          done
+          [ -n "$unread" ] && echo "(could not read every run's jobs; counted $busy)"
+          [ "$busy" -le "$LANE_SIZE" ] ||
+            pick "$hosted" "GitHub's Mac: $busy of this repository's jobs are already queued or running on $LABEL (lane takes $LANE_SIZE), so this one would wait."
+          pick "$self" "maple's Mac: health probe passed $((age / 60)) min ago; $busy job(s) on $LABEL."
