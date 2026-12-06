@@ -17,11 +17,13 @@ interface PreparationChanged {
  * it by then, and the shelf has refreshed as after any import; this opens it
  * through the same gate a click on its cover goes through.
  *
- * Taken, not pushed: the request waits in the backend (`take_open_request`)
- * until this asks, so the book that launched the app is not lost to a page
- * that was not listening yet. A book still being prepared (TXT, MOBI…) opens
- * once it is ready; one whose preparation failed stays on the shelf, which
- * says so. Nothing opens over first-run onboarding: the book waits for it.
+ * The request waits in the backend until this takes it (`take_open_request`).
+ * It is announced when the book is imported and again once the page is up
+ * (`app_ready`), so the book that launched the app is not lost to a page that
+ * was not listening yet, and a launch without one asks nothing at startup.
+ * A book still being prepared (TXT, MOBI…) opens once it is ready; one whose
+ * preparation failed stays on the shelf, which says so. Nothing opens over
+ * first-run onboarding: the book waits for it.
  *
  * Mounted once, in the library window, inside `BookOpenGateProvider`.
  */
@@ -32,15 +34,12 @@ export default function OpenRequests(): null {
   const [bookId, setBookId] = useState<string | null>(null);
 
   useEffect(() => {
-    // No unmount guard on the answer: what is taken is gone from the backend.
-    const take = () => {
+    const unlisten = listen("book-open-requested", () => {
+      // No unmount guard on the answer: what is taken is gone from the backend.
       invoke<string | null>("take_open_request")
         .then((id) => { if (id) setBookId(id); })
         .catch(() => {});
-    };
-    const unlisten = listen("book-open-requested", take);
-    // One may have come before this page was listening.
-    void unlisten.then(take, () => {});
+    });
     return () => { unlisten.then((stop) => stop()).catch(() => {}); };
   }, []);
 

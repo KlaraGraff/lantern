@@ -67,8 +67,8 @@ pub use convert_prepare::{
 pub(crate) use format::source_sha256;
 #[allow(unused_imports)]
 pub(crate) use import::{
-    do_import_epub, do_import_from_path, do_import_pdf, do_import_text, import_external_paths,
-    import_received_files, open_external_paths,
+    announce_open_request, do_import_epub, do_import_from_path, do_import_pdf, do_import_text,
+    import_external_paths, import_received_files, open_external_paths,
 };
 #[doc(hidden)]
 pub use mutate::{

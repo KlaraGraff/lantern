@@ -755,18 +755,44 @@ pub(crate) fn import_external_paths(paths: Vec<PathBuf>, app: AppHandle) {
 
 /// The book the OS last asked Lantern to open, until the library window takes
 /// it (`take_open_request`). Kept, not only announced: the book that launched
-/// the app is imported before the page is there to hear about it.
+/// the app is imported before the page is listening, so the page is told again
+/// once it is up (`announce_open_request`).
 #[derive(Default)]
 pub struct OpenRequest(std::sync::Mutex<Option<String>>);
+
+impl OpenRequest {
+    fn slot(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
 
 /// The id of the book waiting to be opened, if any; taking it clears it.
 #[tauri::command]
 pub fn take_open_request(request: State<'_, OpenRequest>) -> Option<String> {
-    request
-        .0
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .take()
+    request.slot().take()
+}
+
+/// Tells the library window again that a book is waiting, once its page is up
+/// (`app_ready`). The page asks for nothing at startup, so a launch without a
+/// book costs it no call; and its listener is registered by an async call of
+/// its own that can land just after `app_ready`, so this repeats for a moment
+/// until the book is taken.
+pub(crate) fn announce_open_request(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        for wait_ms in [0, 500, 2000] {
+            tokio::time::sleep(std::time::Duration::from_millis(wait_ms)).await;
+            let waiting = app
+                .try_state::<OpenRequest>()
+                .is_some_and(|request| request.slot().is_some());
+            if !waiting {
+                return;
+            }
+            let _ = app.emit("book-open-requested", ());
+        }
+    });
 }
 
 /// Books the OS asked Lantern to open: a double-click or 打开方式 on Windows,
@@ -789,10 +815,7 @@ pub(crate) fn open_external_paths(launches: Vec<Vec<PathBuf>>, app: AppHandle) {
             let imported = import_paths(paths, Vec::new(), &db, &sync, &app);
             if let ([book], Some(request)) = (imported.as_slice(), app.try_state::<OpenRequest>())
             {
-                *request
-                    .0
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(book.id.clone());
+                *request.slot() = Some(book.id.clone());
                 let _ = app.emit("book-open-requested", ());
             }
         }
