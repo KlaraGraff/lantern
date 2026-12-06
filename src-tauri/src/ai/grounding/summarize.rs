@@ -149,15 +149,25 @@ fn book_prompt(language: &str, sections: &[SectionOverview]) -> Vec<ChatMessage>
     ]
 }
 
+/// The model of the summary setting from before background work had a model
+/// of its own, while background work still has none: someone who chose only
+/// that keeps their summaries coming, without every other background job
+/// starting to spend at once. As soon as a background model is chosen,
+/// summaries go to it with the rest of the background work (`None` here).
 fn summary_profile_id(db: &Db) -> Option<String> {
-    db.reader()
-        .query_row(
-            "SELECT value FROM settings WHERE key = 'ai_summary_profile_id'",
-            [],
-            |row| row.get::<_, String>(0),
-        )
+    use crate::ai::router::{
+        chosen_profile_id, BACKGROUND_PROFILE_KEY, LEGACY_SUMMARY_PROFILE_KEY,
+    };
+    if chosen_profile_id(db, BACKGROUND_PROFILE_KEY)
         .ok()
-        .filter(|value| !value.trim().is_empty())
+        .flatten()
+        .is_some()
+    {
+        return None;
+    }
+    chosen_profile_id(db, LEGACY_SUMMARY_PROFILE_KEY)
+        .ok()
+        .flatten()
 }
 
 /// One generation run's use of the paid-result cache (see `paid`).

@@ -74,10 +74,6 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function profileLabel(value: string): string {
-  return Array.from(value).slice(0, 100).join("");
-}
-
 /**
  * 设置里存的 profile id 指向已被停用/删除的行时（本机删过、或从别的设备同步来），
  * 追加一个可见的失效项占住选中态——否则 Select 渲染成空白，而出题模型是硬指定，
@@ -576,51 +572,6 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
     }
   };
 
-  const duplicateProfile = async (profile: AiProfile) => {
-    setBusyId(profile.id);
-    setError(null);
-    let duplicateId: string | null = null;
-    try {
-      const duplicate = await invoke<AiProfile>("ai_duplicate_profile", {
-        id: profile.id,
-        label: profileLabel(t("settings.ai.copyServiceName", { name: profile.label })),
-      });
-      duplicateId = duplicate.id;
-      const configured = await invoke<AiProfile>("ai_update_profile", {
-        id: duplicate.id,
-        label: duplicate.label,
-        provider: profile.provider,
-        authMode: profile.auth_mode,
-        baseUrl: profile.base_url?.trim() || null,
-        apiMode: profile.api_mode,
-        model: profile.model,
-        temperature: profile.temperature,
-        reasoningEffort: profile.reasoning_effort?.trim() || null,
-        reasoningEffortAllFeatures: profile.reasoning_effort_all_features,
-        keepAlive: profile.keep_alive?.trim() || null,
-      });
-      replaceProfiles([...profilesRef.current, configured]);
-      replaceSavedProfiles([...savedProfilesRef.current, configured]);
-      setCredentials((current) => ({ ...current, [configured.id]: [] }));
-      setExpandedId(configured.id);
-      showSavedToast(t("settings.ai.serviceDuplicated"));
-    } catch (nextError) {
-      // `duplicate` and `update` are separate commands. If applying unsaved
-      // draft values fails, remove the just-created shell so it cannot reappear
-      // as an unexpected extra service after the settings page is reopened.
-      if (duplicateId) {
-        try {
-          await invoke("ai_delete_profile", { id: duplicateId });
-        } catch {
-          // Preserve the original, actionable update error for the user.
-        }
-      }
-      setError(errorText(nextError));
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   const deleteProfile = async (id: string) => {
     setBusyId(id);
     setError(null);
@@ -1084,7 +1035,6 @@ export default function AiSettings({ showSavedToast, onSaveRef, onDirtyChange }:
               onTest={() => testProfile(profile)}
               onFetchModels={() => fetchModels(profile)}
               onForgetEffortOptions={() => forgetEffortOptions(profile)}
-              onDuplicate={() => duplicateProfile(profile)}
               onDelete={() => deleteProfile(profile.id)}
               onMove={(direction) => moveProfile(profile.id, direction)}
               canMoveUp={index > 0}
