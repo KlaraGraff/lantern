@@ -878,6 +878,7 @@ pub fn run() {
             commands::books::retry_text_book_preparation,
             commands::books::get_converted_book_path,
             commands::books::retry_book_conversion,
+            commands::books::book_conversion_available,
             // Local vocabulary-difficulty preview (pure table lookup, never
             // synced — see migration 041)
             commands::book_difficulty::get_book_difficulty,

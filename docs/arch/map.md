@@ -211,6 +211,7 @@ The router's pages, generated from `src/App.tsx`:
 | `update/` | Self-update: desktop updater and Android APK |
 | `background_task.rs` | Extra time to finish sync after the app leaves the screen |
 | `book_intake.rs` | Books handed over by the OS as something other than a path |
+| `calibre.rs` | Where Calibre's `ebook-convert` may be installed on each OS |
 | `icloud.rs` | iCloud Drive presence checks |
 | `icloud_query.rs` | `NSMetadataQuery` as a second wake-up for the sync watcher |
 | `keychain.rs` | iCloud Keychain as the AI-service record store |
@@ -218,6 +219,7 @@ The router's pages, generated from `src/App.tsx`:
 | `network.rs` | Metered-connection detection |
 | `open_files.rs` | Books opened from the file manager on Windows and Linux: launch arguments, and a second launch handing them to the running app |
 | `paths.rs` | Where this build keeps its files on each OS |
+| `process.rs` | Starting background helper programs (no console window on Windows) |
 | `timezone.rs` | The device's time zone (CoreFoundation on Apple, the APEX copy of the zone rules on Android) |
 | `traffic_lights.rs` | Placing the macOS window buttons |
 <!-- /map -->
@@ -287,6 +289,7 @@ Generated from `.github/workflows/`. Which ones gate a merge and which run in ba
 | Android smoke | `android-smoke.yml` | PR (some paths), push to main (some paths), schedule, manual |
 | Android cloud-drive sync | `android-sync.yml` | PR (some paths), push to main (some paths), schedule, manual |
 | Batch verify | `batch-verify.yml` | push to main, schedule, manual |
+| Calibre on Windows | `calibre-windows.yml` | PR (some paths), called by others, manual |
 | CI | `ci.yaml` | PR, push to main, manual |
 | Cover decoding | `cover-decode.yml` | PR (some paths), called by others, manual |
 | Dependency audit | `dependency-audit.yml` | PR (some paths), push to main (some paths), schedule, manual |
