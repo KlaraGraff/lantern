@@ -424,6 +424,13 @@ fn read_local(db: &Db, secrets: &Secrets) -> AppResult<Local> {
     if let Some(data) = settings_record(db, secrets, TTS_SETTING_KEYS, TTS_SECRET)? {
         records.insert(TTS_ID.to_string(), Value::Object(data));
     }
+    for (id, unknown) in unknown_fields(secrets)? {
+        if let Some(Value::Object(data)) = records.get_mut(&id) {
+            for (field, value) in unknown {
+                data.entry(field).or_insert(value);
+            }
+        }
+    }
     Ok(Local {
         records,
         pristine_profiles,
@@ -604,7 +611,76 @@ fn apply_profile(db: &Db, secrets: &Secrets, profile_id: &str, data: &Value) -> 
     Ok(())
 }
 
+/// The fields a record of this kind has in this build. Anything else in a
+/// record came from a newer Lantern.
+fn known_fields(id: &str) -> Vec<&'static str> {
+    let mut known: Vec<&'static str> = if id == AI_SETTINGS_ID {
+        AI_SETTING_KEYS.to_vec()
+    } else if id == TTS_ID {
+        TTS_SETTING_KEYS.to_vec()
+    } else {
+        let mut columns = PROFILE_COLUMNS.to_vec();
+        columns.push("credentials");
+        columns
+    };
+    known.push("key");
+    known
+}
+
+/// Fields of each record that this build does not know, as last received.
+fn unknown_fields(secrets: &Secrets) -> AppResult<Vec<(String, Map<String, Value>)>> {
+    let rows: Vec<(String, String)> = bookkeeping(secrets, |conn| {
+        conn.prepare("SELECT id, data FROM credential_sync_unknown")?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect()
+    })?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, data)| match serde_json::from_str(&data) {
+            Ok(Value::Object(fields)) => Some((id, fields)),
+            _ => None,
+        })
+        .collect())
+}
+
+/// Keeps the fields of a received record that this build does not know, so
+/// the record goes back out with them (see `read_local`). Without this, a
+/// newer device's record applied here would be read back without them, look
+/// like a change made here, and be uploaded; the newer device would put them
+/// back, and the two would rewrite the record every pass. Kept in
+/// `secrets.db`: an unknown field may hold a credential.
+fn remember_unknown(secrets: &Secrets, id: &str, data: Option<&Value>) -> AppResult<()> {
+    let known = known_fields(id);
+    let unknown: Map<String, Value> = data
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(field, _)| !known.contains(&field.as_str()))
+        .map(|(field, value)| (field.clone(), value.clone()))
+        .collect();
+    bookkeeping(secrets, |conn| {
+        if unknown.is_empty() {
+            conn.execute(
+                "DELETE FROM credential_sync_unknown WHERE id = ?1",
+                params![id],
+            )
+        } else {
+            conn.execute(
+                "INSERT INTO credential_sync_unknown (id, data) VALUES (?1, ?2)
+                 ON CONFLICT(id) DO UPDATE SET data = excluded.data",
+                params![id, Value::Object(unknown).to_string()],
+            )
+        }
+    })?;
+    Ok(())
+}
+
 fn apply(db: &Db, secrets: &Secrets, id: &str, data: Option<&Value>) -> AppResult<()> {
+    apply_known(db, secrets, id, data)?;
+    remember_unknown(secrets, id, data)
+}
+
+fn apply_known(db: &Db, secrets: &Secrets, id: &str, data: Option<&Value>) -> AppResult<()> {
     if id == AI_SETTINGS_ID {
         return apply_settings(db, secrets, AI_SETTING_KEYS, EMBEDDING_SECRET_REF, data);
     }
@@ -633,6 +709,8 @@ fn apply(db: &Db, secrets: &Secrets, id: &str, data: Option<&Value>) -> AppResul
 // - `credential_sync_pending`: a record being written here, so a pass that
 //   stopped halfway finishes the write instead of uploading the half
 // - `credential_sync_meta`: the generation token
+// - `credential_sync_unknown`: fields of a record this build does not know,
+//   to send back unchanged
 
 fn bookkeeping<T>(
     secrets: &Secrets,

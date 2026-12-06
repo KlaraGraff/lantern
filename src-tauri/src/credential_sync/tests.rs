@@ -1250,3 +1250,52 @@ fn a_background_model_chosen_elsewhere_takes_over_summaries_here() {
     assert_eq!(phone.setting("ai_background_profile_id"), Some(profile));
     assert_eq!(phone.setting("ai_summary_profile_id"), None);
 }
+
+// ---- records from a newer Lantern ----
+
+#[test]
+fn fields_from_a_newer_build_go_back_out_unchanged_and_do_not_churn() {
+    let store = FakeStore::default();
+    let phone = Device::new();
+    let (profile, _) = phone.add_profile("Gateway", "sk-test-1111");
+    phone.set_setting("ai_reading_profile_id", &profile);
+    phone.sync(&store);
+
+    // A newer Lantern adds a setting this build has never heard of, and a
+    // field on the profile.
+    let newer = |id: &str, extra: (&str, Value)| {
+        let items = store.items.lock().unwrap();
+        let mut data = decode(items.get(id).unwrap()).unwrap().data;
+        data.as_object_mut()
+            .unwrap()
+            .insert(extra.0.to_string(), extra.1);
+        data
+    };
+    let settings = newer(AI_SETTINGS_ID, ("ai_future_choice", json!("x")));
+    let profile_id = format!("{PROFILE_PREFIX}{profile}");
+    let profile_record = newer(&profile_id, ("future_column", json!(7)));
+    let later = chrono::Utc::now().timestamp_millis() + 1_000;
+    store
+        .put(AI_SETTINGS_ID, &encode(&settings, later, "newer", 0))
+        .unwrap();
+    store
+        .put(&profile_id, &encode(&profile_record, later, "newer", 0))
+        .unwrap();
+
+    phone.sync(&store);
+    let mut last = Outcome::default();
+    for _ in 0..3 {
+        last = phone.sync(&store);
+    }
+    assert_eq!(last, Outcome::default(), "still churning");
+
+    // An edit here keeps what it does not understand.
+    phone.set_setting("ai_embedding_model", "embed-small");
+    phone.sync(&store);
+    let items = store.items.lock().unwrap();
+    let settings = decode(items.get(AI_SETTINGS_ID).unwrap()).unwrap().data;
+    assert_eq!(settings["ai_future_choice"], json!("x"));
+    assert_eq!(settings["ai_embedding_model"], json!("embed-small"));
+    let profile_record = decode(items.get(&profile_id).unwrap()).unwrap().data;
+    assert_eq!(profile_record["future_column"], json!(7));
+}
