@@ -44,7 +44,7 @@ test("where every old page went", () => {
     general: ["general"],
     reading: ["reading/typography", "reading/paging", "reading/aids"],
     learning: ["learning", "tools/interaction"],
-    ai: ["services/models", "services/speech", "personal"],
+    ai: ["services/models", "services/discussion", "services/speech", "personal"],
     library: ["library"],
     advanced: [
       "autoAnalysis",
@@ -64,7 +64,7 @@ test("nothing was removed: every page and view that had a home still has one", (
   const placed = new Set(SETTINGS_HOMES.flatMap((home) => home.panes.map(paneKey)));
   for (const page of [
     "general", "personal", "reading/typography", "learning", "autoAnalysis", "library", "mcp", "about",
-    "services/models", "services/embedding", "services/speech", "services/ocr",
+    "services/models", "services/discussion", "services/embedding", "services/speech", "services/ocr",
     "tools/interaction", "tools/cards", "tools/menu", "tools/bindings", "tools/markers",
   ]) {
     assert.ok(placed.has(page), `${page} has no home`);
@@ -103,7 +103,8 @@ test("a pane the platform lacks drops out, and its home only when nothing is lef
 
 test("tabbed homes stay small enough to read as tabs", () => {
   for (const home of SETTINGS_HOMES) {
-    if (home.layout === "tabs") assert.ok(home.panes.length >= 2 && home.panes.length <= 3, home.id);
+    // AI has four (模型 | 讨论 | 语音 | 用户画像, second batch H1, 12-06); a fifth would not read as tabs.
+    if (home.layout === "tabs") assert.ok(home.panes.length >= 2 && home.panes.length <= 4, home.id);
     if (home.layout === "single") assert.equal(home.panes.length, 1, home.id);
   }
 });

@@ -11,7 +11,7 @@
  * sweep is not asserting persistence, it is asserting "clicking this does not
  * throw".
  */
-import type { AiCredential, AiProfile } from "../src/components/settings/AiServiceCard";
+import type { AiCredential, AiProfile } from "../src/components/settings/ai-profile";
 import {
   AUTO_HIGHLIGHTS,
   BOOKMARKS,
@@ -941,8 +941,8 @@ export const FIXTURES: Record<string, Fixture> = {
    * AI
    * ---------------------------------------------------------------- */
   ai_api_key_configured: true,
-  ai_list_profiles: () => [harnessProfile()],
-  ai_active_profile: () => harnessProfile(),
+  ai_list_profiles: () => aiStore().profiles.map((profile) => ({ ...profile })),
+  ai_active_profile: () => aiStore().profiles[0] ?? harnessProfile(),
   /**
    * `profile_id` and `state` are not decoration: `isAiConfigured()` joins the
    * credential back to its profile through `profile_id` and rejects anything
@@ -953,21 +953,81 @@ export const FIXTURES: Record<string, Fixture> = {
    * `?ai=none` takes the key away, for the screens that change without AI
    * (阅读辅助's greyed rows, the first-run card).
    */
-  ai_list_credentials: (): AiCredential[] => new URLSearchParams(location.search).get("ai") === "none" ? [] : [
-    {
-      id: "cred-1",
-      profile_id: "profile-1",
-      label: "Harness key",
-      enabled: true,
+  ai_list_credentials: (a: Args): AiCredential[] => {
+    const store = aiStore();
+    const id = a.profileId == null ? null : String(a.profileId);
+    return id == null ? Object.values(store.credentials).flat() : (store.credentials[id] ?? []);
+  },
+  // The 模型 page writes through these; the harness keeps what it wrote so
+  // adding, renaming and deleting can be walked through (`?aimodels=demo`).
+  ai_create_profile: (a: Args) => {
+    const store = aiStore();
+    const profile = { ...harnessProfile(), ...profileFields(a), id: `harness-new-${++store.next}`, priority: store.profiles.length, last_latency_ms: null };
+    store.profiles.push(profile);
+    return profile;
+  },
+  ai_update_profile: (a: Args) => {
+    const store = aiStore();
+    const index = store.profiles.findIndex((profile) => profile.id === a.id);
+    if (index < 0) throw new Error("AI_PROFILE_NOT_FOUND");
+    store.profiles[index] = { ...store.profiles[index], ...profileFields(a) };
+    return store.profiles[index];
+  },
+  ai_delete_profile: (a: Args) => {
+    removeProfiles([String(a.id)]);
+    return null;
+  },
+  ai_set_profile_enabled: (a: Args) => {
+    const profile = aiStore().profiles.find((item) => item.id === a.id);
+    if (profile) profile.enabled = Boolean(a.enabled);
+    return null;
+  },
+  ai_reorder_profiles: (a: Args) => {
+    const ids = (a.ids as string[]) ?? [];
+    for (const profile of aiStore().profiles) profile.priority = ids.indexOf(profile.id);
+    aiStore().profiles.sort((left, right) => left.priority - right.priority);
+    return null;
+  },
+  ai_add_credential: (a: Args) => {
+    const credential = harnessCredential(String(a.profileId), String(a.value ?? ""));
+    aiStore().credentials[String(a.profileId)] = [credential];
+    return credential;
+  },
+  ai_set_service_key: (a: Args) => {
+    for (const id of (a.profileIds as string[]) ?? []) aiStore().credentials[id] = [harnessCredential(id, String(a.value ?? ""))];
+    return null;
+  },
+  ai_rename_service: (a: Args) => {
+    const ids = new Set((a.profileIds as string[]) ?? []);
+    for (const profile of aiStore().profiles) if (ids.has(profile.id)) profile.label = String(a.label ?? "");
+    return null;
+  },
+  ai_delete_service: (a: Args) => {
+    removeProfiles((a.profileIds as string[]) ?? []);
+    return null;
+  },
+  ai_add_service_models: (a: Args) => {
+    const store = aiStore();
+    const source = store.profiles.find((profile) => profile.id === a.sourceProfileId);
+    if (!source) throw new Error("AI_PROFILE_NOT_FOUND");
+    const sameService = store.profiles.filter((profile) => profile.label === source.label && profile.base_url === source.base_url && profile.provider === source.provider);
+    const after = store.profiles.indexOf(sameService[sameService.length - 1] ?? source);
+    const added = ((a.models as string[]) ?? []).map((model) => ({
+      ...source,
+      id: `harness-new-${++store.next}`,
+      model,
+      reasoning_effort: null,
       state: "active",
-      priority: 0,
-      masked_suffix: "harness",
-      cooldown_until: null,
       last_error_kind: null,
-      last_used_at: null,
-    },
-  ],
-  ai_list_models: ["harness-model-large", "harness-model-small"],
+      cooldown_until: null,
+      last_latency_ms: null,
+    }));
+    store.profiles.splice(after + 1, 0, ...added);
+    store.profiles.forEach((profile, priority) => { profile.priority = priority; });
+    for (const profile of added) store.credentials[profile.id] = (store.credentials[source.id] ?? []).map((credential) => ({ ...credential, id: `cred-${profile.id}`, profile_id: profile.id }));
+    return added;
+  },
+  ai_list_models: (a: Args) => demoModels() ? demoModelList(String(a.provider ?? "")) : ["harness-model-large", "harness-model-small"],
   ai_reasoning_effort_options: { supported: false, options: [] },
   // The alias shots show a taught description alias (matched by meaning), which
   // only works with an embedding model behind it — so the promo shelf has one.
@@ -1689,6 +1749,141 @@ function promoDifficulty(bookId: unknown): Record<string, unknown> | null {
     stale: false,
   };
   return { ...base, status: "done", ...counted };
+}
+
+/**
+ * `?aimodels=demo`: a reader with two services — a relay serving Luna and
+ * Terra on one key, and DeepSeek whose balance ran out — so the 模型 page shows
+ * services, several models under one key, and a problem on a service.
+ */
+function demoModels(): boolean {
+  try {
+    return new URLSearchParams(location.search).get("aimodels") === "demo";
+  } catch {
+    return false;
+  }
+}
+
+function demoProfile(id: string, priority: number, patch: Partial<AiProfile>): AiProfile {
+  return { ...harnessProfile(), id, priority, last_used_at: nowMs() - 60_000, last_latency_ms: 840, temperature: 0.3, ...patch };
+}
+
+const DEMO_PROFILES: AiProfile[] = [
+  demoProfile("demo-luna", 0, { label: "BookRelay", provider: "custom", base_url: "https://api.relay-books.com/v1", model: "gpt-6-luna" }),
+  demoProfile("demo-terra", 1, { label: "BookRelay", provider: "custom", base_url: "https://api.relay-books.com/v1", model: "gpt-6.1-terra", reasoning_effort: "low" }),
+  demoProfile("demo-deepseek", 2, {
+    label: "DeepSeek",
+    provider: "deepseek",
+    base_url: "https://api.deepseek.com",
+    model: "deepseek-flash",
+    state: "quota",
+    cooldown_until: nowMs() + 45 * 60_000,
+    last_error_kind: "quota",
+  }),
+];
+
+function demoCredentials(profileId: string): AiCredential[] {
+  const suffix = profileId === "demo-deepseek" ? "a1b2" : "3f9a";
+  return [{
+    id: `cred-${profileId}`,
+    profile_id: profileId,
+    label: "API 密钥",
+    enabled: true,
+    state: profileId === "demo-deepseek" ? "quota" : "active",
+    priority: 0,
+    masked_suffix: suffix,
+    cooldown_until: null,
+    last_error_kind: null,
+    last_used_at: null,
+  }];
+}
+
+function demoModelList(provider: string): string[] {
+  if (provider === "deepseek") return ["deepseek-flash", "deepseek-v4-pro"];
+  return ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "claude-sonnet-5", "deepseek-flash", "gemini-3-flash", "qwen3.5-plus", "text-embedding-4"];
+}
+
+interface AiStore {
+  profiles: AiProfile[];
+  credentials: Record<string, AiCredential[]>;
+  next: number;
+}
+
+let AI_STORE: AiStore | null = null;
+
+/** The AI models and keys as the harness's settings pages have left them, built on first use from the URL. */
+function aiStore(): AiStore {
+  if (AI_STORE) return AI_STORE;
+  if (demoModels()) {
+    const profiles = DEMO_PROFILES.map((profile) => ({ ...profile }));
+    AI_STORE = { profiles, credentials: Object.fromEntries(profiles.map((profile) => [profile.id, demoCredentials(profile.id)])), next: 0 };
+    return AI_STORE;
+  }
+  const noKey = (() => {
+    try {
+      return new URLSearchParams(location.search).get("ai") === "none";
+    } catch {
+      return false;
+    }
+  })();
+  AI_STORE = {
+    profiles: [harnessProfile()],
+    credentials: noKey ? {} : {
+      "profile-1": [{
+        id: "cred-1",
+        profile_id: "profile-1",
+        label: "Harness key",
+        enabled: true,
+        state: "active",
+        priority: 0,
+        masked_suffix: "harness",
+        cooldown_until: null,
+        last_error_kind: null,
+        last_used_at: null,
+      }],
+    },
+    next: 0,
+  };
+  return AI_STORE;
+}
+
+function removeProfiles(ids: string[]): void {
+  const store = aiStore();
+  const gone = new Set(ids);
+  store.profiles = store.profiles.filter((profile) => !gone.has(profile.id));
+  for (const id of gone) delete store.credentials[id];
+}
+
+/** The profile columns an `ai_create_profile` / `ai_update_profile` call carries. */
+function profileFields(a: Args): Partial<AiProfile> {
+  const fields: Partial<AiProfile> = {};
+  if (a.label != null) fields.label = String(a.label);
+  if (a.provider != null) fields.provider = String(a.provider);
+  if (a.authMode != null) fields.auth_mode = a.authMode as AiProfile["auth_mode"];
+  if ("baseUrl" in a) fields.base_url = (a.baseUrl as string | null) ?? null;
+  if (a.apiMode != null) fields.api_mode = a.apiMode as AiProfile["api_mode"];
+  if (a.model != null) fields.model = String(a.model);
+  if (a.temperature != null) fields.temperature = Number(a.temperature);
+  if ("reasoningEffort" in a) fields.reasoning_effort = (a.reasoningEffort as string | null) ?? null;
+  if (a.reasoningEffortAllFeatures != null) fields.reasoning_effort_all_features = Boolean(a.reasoningEffortAllFeatures);
+  if ("keepAlive" in a) fields.keep_alive = (a.keepAlive as string | null) ?? null;
+  if (a.enabled != null) fields.enabled = Boolean(a.enabled);
+  return fields;
+}
+
+function harnessCredential(profileId: string, value: string): AiCredential {
+  return {
+    id: `cred-${profileId}`,
+    profile_id: profileId,
+    label: "API key",
+    enabled: true,
+    state: "active",
+    priority: 0,
+    masked_suffix: value.slice(-4) || "••••",
+    cooldown_until: null,
+    last_error_kind: null,
+    last_used_at: null,
+  };
 }
 
 function harnessProfile(): AiProfile {

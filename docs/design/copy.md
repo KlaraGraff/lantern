@@ -85,8 +85,8 @@ fails a hint that wraps.
 ## Settings paths
 
 Text that sends the reader into Settings names the place the way the window
-shows it, step by step with 「›」: 「设置 › AI › 对话模型」, "Settings › AI ›
-Chat models". Never spell the path by hand: nest the generated one,
+shows it, step by step with 「›」: 「设置 › AI › 模型」, "Settings › AI ›
+Models". Never spell the path by hand: nest the generated one,
 `「$t(settingsPath.services.models)」` (en: no quotes,
 `under $t(settingsPath.services.models)`). There is one key per pane,
 `settingsPath.<section>` or `settingsPath.<section>.<view>` as

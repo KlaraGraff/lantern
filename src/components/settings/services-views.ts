@@ -1,8 +1,8 @@
 import { platform } from "../../services/platform";
 
-export type ServicesView = "models" | "embedding" | "speech" | "ocr";
+export type ServicesView = "models" | "discussion" | "embedding" | "speech" | "ocr";
 
-export const SERVICES_VIEWS: ServicesView[] = ["models", "embedding", "speech", "ocr"];
+export const SERVICES_VIEWS: ServicesView[] = ["models", "discussion", "embedding", "speech", "ocr"];
 
 /**
  * Two of the four tabs can be unavailable on the current platform: OCR

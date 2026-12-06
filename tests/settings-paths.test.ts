@@ -29,12 +29,12 @@ const en = table("en");
 const label = (t: Record<string, string>) => (key: string) => t[key] ?? key;
 
 test("a path is the window's own labels: Settings, the sidebar entry, then the tab or row", () => {
-  assert.equal(spellSettingsPath(label(zh), "services", "models"), "设置 › AI › 对话模型");
+  assert.equal(spellSettingsPath(label(zh), "services", "models"), "设置 › AI › 模型");
   assert.equal(spellSettingsPath(label(zh), "autoAnalysis"), "设置 › 高级 › 自动分析");
   assert.equal(spellSettingsPath(label(zh), "tools", "interaction"), "设置 › 学习 › 查词");
   assert.equal(spellSettingsPath(label(zh), "tools", "cards"), "设置 › 高级 › 卡片设计");
   assert.equal(spellSettingsPath(label(zh), "reading", "aids"), "设置 › 阅读 › 阅读辅助");
-  assert.equal(spellSettingsPath(label(en), "services", "models"), "Settings › AI › Chat models");
+  assert.equal(spellSettingsPath(label(en), "services", "models"), "Settings › AI › Models");
   // A single-page entry stops at the entry: there is no tab to name.
   assert.equal(spellSettingsPath(label(zh), "general"), "设置 › 通用");
   assert.equal(spellSettingsPath(label(en), "about"), "Settings › About");
@@ -88,7 +88,7 @@ test("i18next renders a nested path in the sentence, in either language", async 
   });
   assert.equal(
     i18n.t("onboarding.step3.otherProvidersHint"),
-    "在这里选一个，然后去「设置 › AI › 对话模型」里配置完整选项。",
+    "在这里选一个，然后去「设置 › AI › 模型」里配置完整选项。",
   );
   assert.equal(i18n.t("palette.cmd.settings", { path: settingsPath(i18n.t, "tools") }), "打开设置 › 学习 › 查词");
   await i18n.changeLanguage("en");
@@ -97,6 +97,6 @@ test("i18next renders a nested path in the sentence, in either language", async 
     "Triggers and usage live under Settings › Advanced › Automatic analysis, including a full off switch.",
   );
   // A section with tabs opens on its first one, and the palette says so.
-  assert.equal(settingsPath(i18n.t, "services"), "Settings › AI › Chat models");
+  assert.equal(settingsPath(i18n.t, "services"), "Settings › AI › Models");
   assert.equal(settingsPath(i18n.t, "reading"), "Settings › Reading › Typography");
 });

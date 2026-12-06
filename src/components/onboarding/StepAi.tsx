@@ -7,7 +7,7 @@ import Button from "../ui/Button";
 import Input from "../ui/Input";
 import { AI_PRESETS, presetFor } from "../settings/aiPresets";
 import { connectionErrorLabel } from "../settings/ai-connection-errors";
-import { type AiConnectionTestResult, type AiCredential, type AiProfile } from "../settings/AiServiceCard";
+import { type AiConnectionTestResult, type AiCredential, type AiProfile } from "../settings/ai-profile";
 import { openSettings } from "../settings-open";
 import Spinner from "../ui/Spinner";
 import { platform } from "../../services/platform";

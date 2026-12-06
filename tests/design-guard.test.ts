@@ -118,7 +118,7 @@ test("copy: a settings path spelled by hand fails; the nested generated one pass
 test("copy: the settings labels come from the settings window itself", () => {
   const zh = JSON.parse(readFileSync("src/i18n/zh.json", "utf8")) as Record<string, string>;
   const labels = settingsLabels(zh);
-  for (const name of ["阅读", "排版", "AI", "对话模型", "高级", "自动分析", "卡片设计"]) assert.ok(labels.includes(name), name);
+  for (const name of ["阅读", "排版", "AI", "模型", "讨论", "高级", "自动分析", "卡片设计"]) assert.ok(labels.includes(name), name);
   // Subtitles are not labels: a sentence is never half of a path.
   assert.ok(labels.every((name: string) => !/[。，]/.test(name)), labels.join(" | "));
 });
