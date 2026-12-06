@@ -323,7 +323,7 @@ export default function LearningCardView({
                   )}
                   <button
                     type="button"
-                    onClick={() => void openAiSettings()}
+                    onClick={() => void openAiSettings("ai-role-lookup")}
                     className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-caption font-medium text-accent-text hover:bg-bg-input"
                   >
                     <ArrowRightLeft size={13} />
@@ -412,7 +412,7 @@ export default function LearningCardView({
                   )}
                   <button
                     type="button"
-                    onClick={() => void openAiSettings()}
+                    onClick={() => void openAiSettings("ai-role-lookup")}
                     className="flex h-7 cursor-pointer items-center gap-1 rounded-full border border-border px-2.5 text-caption font-medium text-accent-text hover:bg-bg-input"
                   >
                     <ArrowRightLeft size={12} />

@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { takeSettingsFocus } from "../../utils/settingsFocus";
 import Select from "../ui/Select";
 import Row, { SettingsGroup } from "./SettingsRow";
 import type { AiProfile } from "./ai-profile";
@@ -50,6 +52,15 @@ export default function AiRoleRows({ services, profiles, usable, settings, onCho
     return service ? modelFullName(serviceName(service, t), profile.model) : modelDisplayName(profile.model);
   };
   const route = roleRoute({ profiles, usable, settings });
+
+  // 「去换」 on the lookup card sends the reader here, to 查词和解释.
+  useEffect(() => {
+    if (!takeSettingsFocus("ai-role-lookup")) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById("ai-role-lookup")?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, []);
   const background = route.background.chosen;
   const luna = usable.find((profile) => isLuna(profile.model));
 
@@ -96,6 +107,7 @@ export default function AiRoleRows({ services, profiles, usable, settings, onCho
           return (
             <Row
               key={role}
+              id={`ai-role-${role}`}
               title={t(`settings.models.roles.${role}`)}
               hint={roleHint(role, state, fullName, t)}
               control={(
