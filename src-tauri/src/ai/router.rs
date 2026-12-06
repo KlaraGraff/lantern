@@ -1921,7 +1921,15 @@ async fn stream_once_with_effort_fallback<R: Runtime>(
                 drop(permit);
                 if background && overload_retries < BACKGROUND_OVERLOAD_RETRIES {
                     overload_retries += 1;
-                    continue;
+                    // This request's own pause; a run of overloads also
+                    // pauses the whole service in the throttle.
+                    let wait = retry_after.unwrap_or(Duration::from_secs(1 << overload_retries));
+                    tokio::select! {
+                        _ = tokio::time::sleep(wait) => continue,
+                        _ = wait_cancelled(cancel) => {
+                            return Err(AppError::Other("AI_REQUEST_CANCELLED".to_string()));
+                        }
+                    }
                 }
                 return Err(error);
             }

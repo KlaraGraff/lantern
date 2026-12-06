@@ -51,6 +51,11 @@ pub(crate) const BACKGROUND_WAIT_BUDGET: Duration = Duration::from_secs(10 * 60)
 pub(crate) const FOREGROUND_WAIT_MAX: Duration = Duration::from_secs(3);
 /// Remaining allowance below this share of the limit stops growth.
 const HEADROOM_FLOOR: f64 = 0.10;
+/// Overloads cut the limit only once they make up this share of recent
+/// answers (a decaying average weighted [`SHARE_WEIGHT`] per answer): three
+/// in a row from quiet, but not one in ten scattered among successes.
+const OVERLOAD_SHARE: f64 = 0.25;
+const SHARE_WEIGHT: f64 = 0.1;
 const FORGET_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// What a limit tells the caller to do next.
@@ -78,6 +83,9 @@ struct State {
     /// headers, or a request that sat in the provider's queue).
     near_ceiling: bool,
     no_hint_streak: u32,
+    /// Recent share of answers that were overloads (5xx, 529), decaying.
+    /// An odd server error among good answers is not overload; a run of them is.
+    overload_share: f64,
     /// Requests that started before this saw the old limit; their failures
     /// are the same burst and must not cut it again.
     changed_at: Instant,
@@ -97,6 +105,7 @@ impl State {
             saturated: false,
             near_ceiling: false,
             no_hint_streak: 0,
+            overload_share: 0.0,
             changed_at: now,
             limited_at: None,
         }
@@ -146,6 +155,7 @@ impl State {
 
     /// Whether the limit changed.
     fn succeeded(&mut self, now: Instant) -> bool {
+        self.overload_share *= 1.0 - SHARE_WEIGHT;
         self.no_hint_streak = 0;
         self.backoff = BACKOFF_START;
         self.successes += 1;
@@ -219,6 +229,10 @@ impl State {
         now: Instant,
         retry_after: Option<Duration>,
     ) -> bool {
+        self.overload_share = self.overload_share * (1.0 - SHARE_WEIGHT) + SHARE_WEIGHT;
+        if self.overload_share < OVERLOAD_SHARE {
+            return false;
+        }
         self.limited_at = Some(now);
         let changed = self.cut(started, now, self.limit - self.limit / 4);
         self.pause(now, retry_after);
@@ -574,12 +588,29 @@ mod tests {
     }
 
     #[test]
-    fn overload_takes_a_quarter() {
+    fn a_run_of_overloads_takes_a_quarter_but_a_scattered_one_does_not() {
         let now = Instant::now();
         let mut state = State::new(START_LIMIT, now);
-        let later = at(&state);
-        state.overloaded(later, later, None);
+        for _ in 0..30 {
+            let later = at(&state);
+            state.overloaded(later, later, None);
+            for _ in 0..9 {
+                state.succeeded(later);
+            }
+        }
+        assert_eq!(state.limit, START_LIMIT, "one in ten is noise");
+        assert_eq!(state.paused_until, None);
+
+        let mut state = State::new(START_LIMIT, now);
+        let mut cut_after = 0;
+        while state.limit == START_LIMIT {
+            let later = at(&state);
+            state.overloaded(later, later, None);
+            cut_after += 1;
+        }
+        assert_eq!(cut_after, 3);
         assert_eq!(state.limit, 15);
+        assert!(state.paused_until.is_some());
     }
 
     #[test]
