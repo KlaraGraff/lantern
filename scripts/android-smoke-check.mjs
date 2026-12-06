@@ -438,22 +438,47 @@ async function run() {
   // share's read grant on, so Open with (VIEW), which reaches the same import
   // (BookIntakePlugin.kt), stands in when the share brought nothing.
   const pushed = "Pride_and_Prejudice.epub"; // android-import-check.sh's picked book
-  const mediaId = (shell("content", "query", "--uri", "content://media/external/file", "--projection", "_id", "--where", `_display_name='${pushed}'`).match(/_id=(\d+)/) ?? [])[1];
-  const pushedUri = mediaId ? `content://media/external/file/${mediaId}` : `content://com.android.externalstorage.documents/document/primary%3ADownload%2F${pushed}`;
+  // MediaStore's URI for it: the shell can pass a read grant on for that one,
+  // not for a documents URI. The device shell takes the words apart again, so
+  // the SQL quotes ride inside double quotes.
+  let found;
+  try {
+    found = shell("content", "query", "--uri", "content://media/external/file", "--projection", "_id", "--where", `"_display_name='${pushed}'"`);
+  } catch (error) {
+    found = String(error.message);
+  }
+  const mediaId = (found.match(/_id=(\d+)/) ?? [])[1];
+  const pushedUri = mediaId ? `content://media/external/file/${mediaId}` : null;
   const shelfBefore = await page(() => window.__smoke.invoke("list_books", { limit: 50 }).then((list) => list.books.length));
   const openedAgain = () => waitFor(() => page((id) => location.pathname === `/reader/${id}` && window.__smoke.pageText().length > 200 && window.__smoke.where(), pride.id), "the shared book in the reader", 30_000).catch(() => null);
-  shell("am", "start", "-W", "-a", "android.intent.action.SEND", "-t", "application/epub+zip", "--eu", "android.intent.extra.STREAM", pushedUri, "--grant-read-uri-permission", "-p", PKG);
-  let sharedBy = "share";
-  let shared = await openedAgain();
-  if (!shared) {
-    sharedBy = "open with";
-    shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", pushedUri, "-t", "application/epub+zip", "--grant-read-uri-permission", "-p", PKG);
+  // An intent the system refuses is a failed check, not the end of the run.
+  const send = (...intent) => {
+    try {
+      shell("am", "start", "-W", ...intent, "--grant-read-uri-permission", "-p", PKG);
+      return "started";
+    } catch (error) {
+      return String(error.message).split("\n").find((line) => /Exception|Error:/.test(line)) ?? String(error.message);
+    }
+  };
+  const attempts = {};
+  let sharedBy = null;
+  let shared = null;
+  if (pushedUri) {
+    attempts.share = send("-a", "android.intent.action.SEND", "-t", "application/epub+zip", "--eu", "android.intent.extra.STREAM", pushedUri);
     shared = await openedAgain();
+    sharedBy = "share";
+    if (!shared) {
+      attempts.openWith = send("-a", "android.intent.action.VIEW", "-d", pushedUri, "-t", "application/epub+zip");
+      shared = await openedAgain();
+      sharedBy = "open with";
+    }
+  } else {
+    attempts.query = found.slice(0, 300);
   }
   await sleep(2500);
   const sharedSpot = (await page(() => window.__smoke.where()).catch(() => null)) ?? shared;
   const shelfAfter = await page(() => window.__smoke.invoke("list_books", { limit: 50 }).then((list) => list.books.map((b) => b.title)));
-  report.notes.sharedAgain = { by: sharedBy, uri: pushedUri, leftAt: finalSpot, openedAt: sharedSpot, before: shelfBefore, after: shelfAfter };
+  report.notes.sharedAgain = { by: sharedBy, uri: pushedUri, attempts, leftAt: finalSpot, openedAt: sharedSpot, before: shelfBefore, after: shelfAfter };
   check("a book shared again opens where it was left, one copy on the shelf",
     Boolean(shared) && shelfAfter.length === shelfBefore && shelfAfter.filter((title) => /pride/i.test(title)).length === 1
       && finalSpot && sharedSpot && Math.abs((finalSpot.fraction ?? 0) - (sharedSpot.fraction ?? 0)) < 0.005,
