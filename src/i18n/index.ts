@@ -2,6 +2,7 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { getSetting } from "../hooks/useSettings";
+import { withSettingsPaths } from "../components/settings/settings-paths";
 
 export const SUPPORTED_LANGUAGES = ["en", "zh"];
 const CACHE_KEY = "lantern-language";
@@ -34,12 +35,16 @@ function initialLanguage(): string {
 // `changeLanguage` resolves only once the new table is in). No fallback
 // language: tests/i18n-keys.test.ts holds both files to the same key set, so a
 // fallback would only download the second table for nothing.
+//
+// Each table gains the settings paths as it loads (`settingsPath.*`, spelled
+// from SETTINGS_HOMES in that language), so a string can nest
+// `$t(settingsPath.autoAnalysis)` instead of writing 设置 › 高级 › 自动分析 by hand.
 const localeBackend = {
   type: "backend" as const,
   init() {},
   read(lng: string, _ns: string, done: (err: unknown, data?: Record<string, string>) => void) {
     const load = lng === "zh" ? import("./zh.json") : import("./en.json");
-    load.then((m) => done(null, m.default), (err) => done(err));
+    load.then((m) => done(null, withSettingsPaths(m.default)), (err) => done(err));
   },
 };
 

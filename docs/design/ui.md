@@ -395,6 +395,7 @@ from the tokens and shared pieces), the book's typography inside the reader
 | `copy-hardcoded` | Text on screen that is not translated | Put it in src/i18n/en.json and zh.json under one key and render t("…"). |
 | `copy-spacing` | Chinese next to Latin letters or digits without a space | Put one space between Chinese and English or numbers: 「2 列」, 「共 {{count}} 本」, 「iCloud 同步」. |
 | `copy-terms` | A name the glossary retired | Use the name in docs/design/terms.json (the same thing is called the same everywhere). |
+| `copy-settings-path` | A settings path written by hand | Nest the generated path instead, e.g. 「$t(settingsPath.services.models)」 (keys in src/components/settings/settings-paths.ts): it is spelled from the settings window's own labels. |
 <!-- /generated -->
 
 Older code that breaks a rule is listed in `scripts/design-baseline.json`, file

@@ -55,7 +55,9 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 reqwest = { version = "0.13", features = ["json", "stream", "form", "query"] }
 tokio = { version = "1", features = ["sync", "macros", "rt-multi-thread", "net", "io-util", "time", "fs"] }
 futures = "0.3"
-rmcp = { version = "3.1", features = ["server", "transport-io", "elicitation"] }
+# Default features also bring chrono (one of the four ways it gets in, audit
+# item 15) and base64 for images in prompts; the tools need only these.
+rmcp = { version = "3.1", default-features = false, features = ["server", "macros", "transport-io", "elicitation"] }
 schemars = "1"
 # Codex MCP config lives in ~/.codex/config.toml; toml_edit preserves
 # user-authored comments + formatting on round-trip writes (unlike the
@@ -92,7 +94,12 @@ ammonia = "4"
 scraper = "0.24"
 csv = "1"
 fs2 = "0.4"
-ttf-parser = "0.25"
+# Checks an imported font and reads its family name (commands/fonts.rs).
+# Replaced ttf-parser, which its author no longer maintains
+# (RUSTSEC-2026-0192). The parsing layer of fontations, under skrifa (the
+# advisory's suggestion): skrifa adds glyph scaling and hinting, and
+# nothing here draws a glyph.
+read-fonts = "0.47"
 wuff = "0.2.7"
 # Edge Read aloud speech. Default features would pull a second blocking HTTP
 # stack (`ureq`) we have no use for, so only the tokio runtime is enabled.
@@ -203,8 +210,17 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Threading",
 ] }
 
+# Windows (and Linux) open a double-clicked book by starting a new process
+# with its path; this hands that launch to the Lantern already running instead
+# of letting a second one open the same library (platform/open_files.rs). macOS
+# sends the running app an event instead, so it does without.
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = "=2.5.5"
+
 [dev-dependencies]
-lopdf = "0.42.0"
+# Builds the PDFs the tests open. 0.45 moved its font code off ttf-parser;
+# the default features (a clock through chrono, rayon) are unused here.
+lopdf = { version = "0.48", default-features = false }
 tauri = { version = "=2.12.0", features = ["test"] }
 
 [profile.release]

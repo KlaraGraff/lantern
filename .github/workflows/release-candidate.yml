@@ -46,6 +46,8 @@ jobs:
     uses: ./.github/workflows/e2e-window-chrome.yml
   updater-windows:
     uses: ./.github/workflows/e2e-updater-windows.yml
+  open-with:
+    uses: ./.github/workflows/e2e-open-with.yml
   ios-simulator:
     uses: ./.github/workflows/e2e-ios-sim.yml
 
@@ -129,6 +131,7 @@ jobs:
       - weave
       - window-chrome
       - updater-windows
+      - open-with
       - ios-simulator
       - sync
       - old-reads-new
@@ -151,6 +154,7 @@ jobs:
             ["weave", "中文书里换英文词（真窗口）", "macOS, Windows"],
             ["window-chrome", "红绿灯位置（真窗口）", "macOS"],
             ["updater-windows", "自动更新（真窗口）", "Windows"],
+            ["open-with", "双击书打开（真窗口）", "Windows"],
             ["ios-simulator", "iPhone 模拟器冒烟", "iOS"],
             ["sync", "同步测试（含样本兼容）", "Linux"],
           ];
