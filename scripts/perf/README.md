@@ -10,6 +10,9 @@ startup command budget, which the Browser smoke check enforces (see below).
 the most one open may issue. Whatever no feature lists is the base, limited to 18 in
 both `open` (product defaults) and `open-aids-off`; an off feature issues nothing.
 A new command either fits in the base or gets a line in the table with its own limit.
+A command that is always on (no switch) gets a line with `setting: null`: the off run holds it
+to the same limit instead of to none. The discussion panel's answer check (`ai_chat_answer_snapshot`)
+is one.
 
     npm ci
     scripts/perf/run.sh frontend     # ~7 min, 13 probes, headless Chromium
