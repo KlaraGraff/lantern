@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PresenceLayer, presencePortal, usePresence } from "../presence";
 import { focusFirstElement, trapTabKey } from "../focus-trap";
 import { Check } from "../icons.ts";
 import { useSettings } from "../../hooks/useSettings";
-import { useOpenBook } from "../../hooks/useOpenBook";
+import { useBookOpenGate } from "../BookOpenGateProvider";
 import { type Book, type ImportBatchResult, IMPORT_SLOW_HINT_MS } from "../../hooks/useBooks";
 import { summarizeImportFailures } from "../../hooks/import-batch";
 import {
@@ -12,6 +12,7 @@ import {
   ONBOARDING_STATE_KEY,
   READING_AIDS_OFFERED_STORAGE_KEY,
   onboardingProgressLabel,
+  readingAidValuesToKeep,
   shouldOfferReadingAids,
   shouldShowOnboarding,
   type OnboardingStep,
@@ -19,7 +20,7 @@ import {
 import StepLevel from "./StepLevel";
 import StepImport from "./StepImport";
 import StepAi from "./StepAi";
-import ReadingAidsStep from "./ReadingAidsStep";
+import ReadingAidsStep, { type ReadingAidChoices } from "./ReadingAidsStep";
 import { openSettings } from "../settings-open";
 
 function readOffered(): boolean {
@@ -52,8 +53,10 @@ function markOffered() {
  */
 export default function OnboardingCard() {
   const { t } = useTranslation();
-  const { settings, loading, save } = useSettings();
-  const openBook = useOpenBook();
+  const { settings, loading, save, saveBulk } = useSettings();
+  // The same door a cover click goes through, so a first book gets its open
+  // card like any other unread book (the 12-05 audit, item 11).
+  const requestOpen = useBookOpenGate();
 
   const [offered, setOffered] = useState(readOffered);
   const onboarding = !loading && shouldShowOnboarding(settings);
@@ -66,6 +69,7 @@ export default function OnboardingCard() {
   const [importSlow, setImportSlow] = useState(false);
   const [importedBooks, setImportedBooks] = useState<Book[]>([]);
   const [importError, setImportError] = useState<string | null>(null);
+  const [aidChoices, setAidChoices] = useState<ReadingAidChoices>({});
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
@@ -79,6 +83,7 @@ export default function OnboardingCard() {
       setImportSlow(false);
       setImportedBooks([]);
       setImportError(null);
+      setAidChoices({});
     }
     wasVisibleRef.current = visible;
   }, [visible]);
@@ -115,20 +120,36 @@ export default function OnboardingCard() {
     setImportError(message);
   };
 
-  const startReading = () => {
+  const chooseAid = (key: keyof ReadingAidChoices, enabled: boolean) => {
+    setAidChoices((current) => ({ ...current, [key]: enabled }));
+  };
+
+  // Whichever way the reading-aids card closes, it is done with on this
+  // device, and the aids left as they were are written down as chosen, so a
+  // device that loses its local mark does not take them for never seen
+  // (`readingAidValuesToKeep`). The state flips here too: the mark alone is
+  // only read at mount, and the card came straight back the moment
+  // onboarding finished (the 12-05 audit, item 6).
+  const retireReadingAids = () => {
     markOffered();
+    setOffered(true);
+    const keep = readingAidValuesToKeep(settings, aidChoices);
+    if (Object.keys(keep).length > 0) void saveBulk(keep).catch(() => {});
+  };
+
+  const finishReadingAids = () => {
+    retireReadingAids();
+    if (aidsOnly) return;
     void save(ONBOARDING_STATE_KEY, ONBOARDING_DONE);
     // The first of the batch, when more than one was picked — there is only
     // one reader to open into.
-    if (importedBooks[0]) openBook(importedBooks[0].id);
+    if (importedBooks[0]) requestOpen(importedBooks[0]);
   };
-
-  const finishReadingAids = useCallback(() => {
-    markOffered();
-    if (aidsOnly) setOffered(true);
-    else startReading();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aidsOnly, importedBooks]);
+  // Escape finishes too; the key listener reads the latest version of this.
+  const finishRef = useRef(finishReadingAids);
+  useLayoutEffect(() => {
+    finishRef.current = finishReadingAids;
+  });
 
   // In onboarding the AI step is one step back; on its own the card hands
   // over to Settings and counts as shown.
@@ -137,8 +158,7 @@ export default function OnboardingCard() {
       setStep(3);
       return;
     }
-    markOffered();
-    setOffered(true);
+    retireReadingAids();
     openSettings({ section: "services", view: "models" });
   };
 
@@ -151,7 +171,7 @@ export default function OnboardingCard() {
         event.preventDefault();
         event.stopPropagation();
         if (aidsOnly || step === 4) {
-          finishReadingAids();
+          finishRef.current();
         } else {
           setStep((current) => (current >= 4 ? current : ((current + 1) as OnboardingStep)));
         }
@@ -162,7 +182,7 @@ export default function OnboardingCard() {
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [visible, step, aidsOnly, finishReadingAids]);
+  }, [visible, step, aidsOnly]);
 
   const presence = usePresence(visible);
   if (!presence.mounted) return null;
@@ -220,7 +240,13 @@ export default function OnboardingCard() {
 
             <div className="overflow-y-auto px-5 py-5">
               {aidsOnly ? (
-                <ReadingAidsStep titleId={titleId} onDone={finishReadingAids} onConfigureAi={configureAi} />
+                <ReadingAidsStep
+                  titleId={titleId}
+                  choices={aidChoices}
+                  onChoose={chooseAid}
+                  onDone={finishReadingAids}
+                  onConfigureAi={configureAi}
+                />
               ) : step === 1 ? (
                 <StepLevel
                   settings={settings}
@@ -247,7 +273,12 @@ export default function OnboardingCard() {
                   onSkip={() => setStep(4)}
                 />
               ) : (
-                <ReadingAidsStep onDone={finishReadingAids} onConfigureAi={configureAi} />
+                <ReadingAidsStep
+                  choices={aidChoices}
+                  onChoose={chooseAid}
+                  onDone={finishReadingAids}
+                  onConfigureAi={configureAi}
+                />
               )}
             </div>
           </div>

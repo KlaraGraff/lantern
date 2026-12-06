@@ -26,7 +26,7 @@ Generated from `scripts/check-*.mjs` (the first line of each one's header) and w
 | `scripts/check-old-reads-new.mjs` |  | `release-candidate.yml` |
 | `scripts/check-platform-cfg.mjs` | Per-OS branches in the Rust backend live in `src-tauri/src/platform/`. | `npm run lint` |
 | `scripts/check-reader-compat.mjs` |  | `npm run check:reader-compat` |
-| `scripts/check-settings-selection.mjs` | Settings mark a choice by tone, never by an outline | `npm run lint` |
+| `scripts/check-settings-selection.mjs` | Settings and first-run onboarding mark a choice by tone, never by an outline | `npm run lint` |
 | `scripts/check-type-scale.mjs` | The type scale holds: no component sets its own pixel size. | `npm run lint` |
 | `scripts/check-workflow-concurrency.mjs` | Every workflow a pull request can start must cancel its own older run. | `npm run lint` |
 <!-- /generated -->
