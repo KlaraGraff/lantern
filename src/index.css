@@ -795,6 +795,12 @@
   .settings-grid > .settings-hint {
     margin-top: -6px;
   }
+  /* Extra content under the hint (a detail fold, a bar, an error) takes the
+     whole line, like the hint; it is not a control to push right. */
+  .settings-grid > .settings-row-extra {
+    flex-basis: 100%;
+    min-width: 0;
+  }
 }
 /* Dark: the chosen option's chip a step lighter than the track it sits on,
    not a step darker, inside the settings blocks. */
