@@ -38,7 +38,7 @@ function Encounter({
   return (
     <div className="rounded-md border border-border-light bg-bg-muted px-2.5 py-2">
       <div className="flex items-center gap-1.5 text-caption text-text-muted">
-        {bookless ? <ClipboardList size={10} className="shrink-0" /> : <BookOpen size={10} className="shrink-0" />}
+        {bookless ? <ClipboardList size={12} className="shrink-0" /> : <BookOpen size={12} className="shrink-0" />}
         <span className="max-w-[180px] truncate">{vocabSourceText(row, t)}</span>
         {row.chapter && <>
           <span aria-hidden="true">·</span>

@@ -427,7 +427,7 @@ export default function ExplainPopover({
                 onClick={checkLocalDictionary}
                 className="flex items-center gap-1.5 text-caption font-medium text-text-secondary hover:text-accent-text cursor-pointer touch:min-h-11 touch:text-body"
               >
-                <BookOpenCheck size={13} />
+                <BookOpenCheck size={14} />
                 {t("ai.notConfiguredExplain.checkDictionary")}
               </button>
             ) : dictState === "loading" ? (

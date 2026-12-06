@@ -491,7 +491,7 @@ export default function CardPreview({
             title={t("settings.tools.generateRealPreviewHint")}
             className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-bg-surface px-2.5 text-caption font-medium text-text-secondary hover:border-accent disabled:opacity-50 touch:h-11"
           >
-            {realLoading ? <Spinner size="sm" fallback={<AiMark size={13} />} /> : <AiMark size={13} />}
+            {realLoading ? <Spinner size="sm" fallback={<AiMark size={14} />} /> : <AiMark size={14} />}
             {t("settings.tools.generateRealPreview")}
           </button>
         </div>
@@ -552,7 +552,7 @@ export default function CardPreview({
                       className="flex h-8 items-center gap-1.5 rounded-sm px-2 text-caption font-medium text-text-secondary"
                       style={highlightedId === item.id ? { outline: "2px solid var(--color-accent)", outlineOffset: "1px" } : undefined}
                     >
-                      <Icon size={13} className="text-text-muted" />
+                      <Icon size={14} className="text-text-muted" />
                       {label}
                     </button>
                     {item.id === "highlight" && previewMarkState === "book" && kind === "word" && (
@@ -561,7 +561,7 @@ export default function CardPreview({
                         tabIndex={-1}
                         className="flex h-8 items-center gap-1.5 rounded-sm px-2 text-caption font-medium text-text-secondary"
                       >
-                        <Highlighter size={13} className="text-text-muted" />
+                        <Highlighter size={14} className="text-text-muted" />
                         {t("contextMenu.removeBookWordMark")}
                       </button>
                     )}
@@ -575,7 +575,7 @@ export default function CardPreview({
         {showMenu && customActionTest && (
           <div className="w-full max-w-[520px] rounded-md border border-border bg-bg-surface shadow-context">
             <div className="flex h-10 items-center gap-2 border-b border-border-light bg-accent-bg px-3 text-caption font-medium text-accent-text">
-              <AiMark size={13} />{customActionTest.name}
+              <AiMark size={14} />{customActionTest.name}
               {customActionLoading && <Spinner size="sm" className="ml-auto" />}
             </div>
             <p className="max-h-[180px] overflow-y-auto whitespace-pre-wrap px-3 py-3 text-caption leading-5 text-text-primary">

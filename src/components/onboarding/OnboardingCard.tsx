@@ -237,7 +237,7 @@ export default function OnboardingCard() {
                             : "border border-border text-text-muted"
                       }`}
                     >
-                      {done ? <Check size={11} /> : dot}
+                      {done ? <Check size={12} /> : dot}
                     </span>
                   );
                 })}

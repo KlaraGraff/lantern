@@ -365,7 +365,7 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
           className="flex items-center gap-1 text-caption font-medium text-accent-text touch:min-h-11"
         >
           {t("bookOpenCard.disclosureToggle")}
-          {disclosureOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          {disclosureOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </button>
         {disclosureOpen ? (
           /* The three text columns are sized for their headings, not their
@@ -513,7 +513,7 @@ export default function BookOpenCard({ book, onClose, onContinue, onHideForever 
           aria-label={t("bookOpenCard.close")}
           className="absolute right-4 top-4 flex size-7 items-center justify-center rounded-full text-text-muted hover:bg-bg-input touch:right-2 touch:top-2 touch:size-11"
         >
-          <X size={15} />
+          <X size={16} />
         </button>
         <p id={titleId} className="m-0 max-w-[420px] pr-8 text-body font-medium text-text-muted touch:pr-14">{book.title}</p>
 

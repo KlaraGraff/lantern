@@ -51,7 +51,7 @@ export function AlertStrip({ tag, children }: { tag: AlertTag; children?: ReactN
         warning ? "border-warning/35 bg-warning/10" : "border-accent/30 bg-accent-bg/60"
       }`,
     },
-    h(warning ? AlertTriangle : Info, { size: 13, className: `mt-[3px] shrink-0 ${accent}` }),
+    h(warning ? AlertTriangle : Info, { size: 14, className: `mt-[3px] shrink-0 ${accent}` }),
     h(
       "div",
       { className: "ai-alert-body flex min-w-0 flex-1 flex-col gap-0.5" },

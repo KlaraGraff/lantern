@@ -827,7 +827,7 @@ export default function ReadingSettings({
               <span className="settings-title max-md:flex-[1_1_12rem]">{t("settings.passiveVocab.title")}</span>
               <span className="flex shrink-0 items-center gap-1 text-body text-text-muted group-hover:text-text-primary">
                 {t(parsePassiveVocabSettings(settings).enabled ? "settings.passiveVocab.summaryOn" : "settings.passiveVocab.summaryOff")}
-                <ChevronRight size={15} />
+                <ChevronRight size={16} />
               </span>
               <span className="settings-hint">{t("settings.readingAids.vocabHint")}</span>
             </button>
@@ -1005,7 +1005,7 @@ export default function ReadingSettings({
                   }
                 }}
               >
-                <Download size={13} />
+                <Download size={14} />
                 {t("settings.layout.importFonts")}
               </Button>
             )}
@@ -1058,7 +1058,7 @@ export default function ReadingSettings({
                           }}
                           className="flex size-7 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-surface hover:text-danger-text disabled:cursor-not-allowed disabled:opacity-50 touch:size-11"
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={14} />
                         </button>
                       </div>
                     ))}

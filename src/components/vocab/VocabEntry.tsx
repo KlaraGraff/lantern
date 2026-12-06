@@ -80,8 +80,8 @@ export default function VocabEntry({
           className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left"
         >
           {expanded
-            ? <ChevronDown size={13} className="shrink-0 text-text-muted" />
-            : <ChevronRight size={13} className="shrink-0 text-text-muted" />}
+            ? <ChevronDown size={14} className="shrink-0 text-text-muted" />
+            : <ChevronRight size={14} className="shrink-0 text-text-muted" />}
           <span className="shrink-0 text-callout font-semibold leading-5 text-text-primary">
             {word.word}
           </span>
@@ -100,7 +100,7 @@ export default function VocabEntry({
           aria-label={t("vocab.entry.copy")}
           className="tap-44 flex size-6 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-bg-input hover:text-accent-text"
         >
-          {copied ? <Check size={13} className="motion-check-pop" /> : <Copy size={13} />}
+          {copied ? <Check size={14} className="motion-check-pop" /> : <Copy size={14} />}
         </button>
         <button
           type="button"
@@ -113,7 +113,7 @@ export default function VocabEntry({
               : "text-text-muted hover:bg-bg-input hover:text-danger-text"
           }`}
         >
-          <Trash2 size={13} />
+          <Trash2 size={14} />
         </button>
       </div>
 

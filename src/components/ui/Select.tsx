@@ -77,7 +77,7 @@ export default function Select({ label, value, onChange, options, className = ""
                     isActive ? "text-accent-text font-semibold" : "text-text-primary"
                   }`}
                 >
-                  <Check size={18} className={`shrink-0 ${isActive ? "text-accent-text" : "opacity-0"}`} />
+                  <Check size={20} className={`shrink-0 ${isActive ? "text-accent-text" : "opacity-0"}`} />
                   <span className="min-w-0 flex-1">
                     <span className="block">{item.label}</span>
                     {item.description && (

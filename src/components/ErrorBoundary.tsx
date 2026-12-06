@@ -85,7 +85,7 @@ function BoundaryFallback({
       case "retry":
         return (
           <Button key="retry" variant={variant} size="sm" onClick={onRetry}>
-            <RotateCw size={13} aria-hidden="true" />
+            <RotateCw size={14} aria-hidden="true" />
             {t("common.retry")}
           </Button>
         );
@@ -98,7 +98,7 @@ function BoundaryFallback({
       case "reload":
         return (
           <Button key="reload" variant={variant} size="sm" onClick={() => window.location.reload()}>
-            <RotateCw size={13} aria-hidden="true" />
+            <RotateCw size={14} aria-hidden="true" />
             {t("errorBoundary.reload")}
           </Button>
         );
@@ -132,7 +132,7 @@ function BoundaryFallback({
         plan.layout === "inset" ? "size-9" : "size-10"
       }`}
     >
-      <AlertTriangle size={plan.layout === "inset" ? 18 : 21} aria-hidden="true" />
+      <AlertTriangle size={20} aria-hidden="true" />
     </div>
   );
 

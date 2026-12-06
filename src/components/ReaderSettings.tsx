@@ -250,7 +250,7 @@ export function PageTurnBindingButton({
           : "border-border bg-bg-input text-text-secondary hover:border-accent/50"
       }`}
     >
-      {value.startsWith("mouse:") ? <MousePointer2 size={13} /> : <Keyboard size={13} />}
+      {value.startsWith("mouse:") ? <MousePointer2 size={14} /> : <Keyboard size={14} />}
       <span>{active ? t("readerSettings.pressBinding") : formatPageTurnBinding(value, i18n.language)}</span>
     </button>
   );
@@ -641,7 +641,7 @@ function ReaderSettings({
               onClick={stepBack}
               aria-label={t("common.back")}
             >
-              <ChevronLeft size={17} />
+              <ChevronLeft size={16} />
             </button>
             <h2 className="text-body font-medium text-text-primary">
               {t(`readerSettings.scope.${scopeView}Title`)}
@@ -713,7 +713,7 @@ function ReaderSettings({
 
         {scopeView === "confirm" && (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
-            <div className="flex size-9 items-center justify-center rounded-full bg-accent-bg text-accent-text"><Check size={17} /></div>
+            <div className="flex size-9 items-center justify-center rounded-full bg-accent-bg text-accent-text"><Check size={16} /></div>
             <h3 className="mt-3 text-subhead font-medium text-text-primary">{t("readerSettings.scope.confirmHeading")}</h3>
             <p className="mt-1.5 text-caption leading-4 text-text-muted">{t("readerSettings.scope.confirmHint", { count: promotableKeys.length })}</p>
             <div className="mt-3 rounded-lg bg-bg-input px-3 py-2.5 text-caption leading-5 text-text-secondary">
@@ -1197,7 +1197,7 @@ function ReaderSettings({
                     }
                   }}
                 >
-                  {clearLookupBusy ? <Spinner size="sm" fallback={<Trash2 size={13} />} /> : <Trash2 size={13} />}
+                  {clearLookupBusy ? <Spinner size="sm" fallback={<Trash2 size={14} />} /> : <Trash2 size={14} />}
                   {t("readerSettings.clearLookupMarksAction")}
                 </button>
               </div>
@@ -1208,7 +1208,7 @@ function ReaderSettings({
               className="h-8 -mx-2 px-2 rounded-full inline-flex items-center gap-2 text-caption text-danger-text hover:bg-danger-bg"
               onClick={() => setClearLookupConfirm(true)}
             >
-              <Trash2 size={13} />
+              <Trash2 size={14} />
               {t("readerSettings.clearLookupMarks")}
             </button>
           )}

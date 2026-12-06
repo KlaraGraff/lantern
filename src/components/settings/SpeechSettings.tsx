@@ -487,7 +487,7 @@ export default function SpeechSettings({
             }`}
           >
             {customStatus}
-            <ChevronRight size={15} />
+            <ChevronRight size={16} />
           </span>
           <span className="settings-hint">{t("settings.speech.custom.rowHint")}</span>
         </button>
@@ -533,7 +533,7 @@ export default function SpeechSettings({
                   .finally(() => setClearing(false));
               }}
             >
-              {clearing ? <Spinner size="sm" fallback={<Trash2 size={13} />} /> : <Trash2 size={13} />}
+              {clearing ? <Spinner size="sm" fallback={<Trash2 size={14} />} /> : <Trash2 size={14} />}
               {t("settings.speech.cacheClear")}
             </Button>
           )}

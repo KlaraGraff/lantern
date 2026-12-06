@@ -284,7 +284,7 @@ function MarkButton({ row, bookmarkLabel, onNavigate }: { row: MarkRow; bookmark
   return (
     <button type="button" className={rowClass} onClick={() => row.location && onNavigate(row.location)}>
       {row.kind === "position" ? (
-        <Bookmark size={13} className="mt-1 shrink-0 text-accent-text" />
+        <Bookmark size={14} className="mt-1 shrink-0 text-accent-text" />
       ) : (
         <span
           aria-hidden
@@ -309,7 +309,7 @@ function MarkButton({ row, bookmarkLabel, onNavigate }: { row: MarkRow; bookmark
 function QuestionButton({ question, onOpenChat }: { question: ChapterQuestion; onOpenChat: (chatId: string) => void }) {
   return (
     <button type="button" className={rowClass} onClick={() => onOpenChat(question.chatId)}>
-      <MessageCircleQuestion size={13} className="mt-1 shrink-0 text-text-muted" />
+      <MessageCircleQuestion size={14} className="mt-1 shrink-0 text-text-muted" />
       <span className="line-clamp-2 text-body leading-5 text-text-primary">{question.text}</span>
     </button>
   );

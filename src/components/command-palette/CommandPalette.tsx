@@ -219,7 +219,7 @@ export default function CommandPalette() {
       ? rankByMatch(words, q, (word) => word.word).map((word) => ({
         id: `word:${word.id}`,
         group: "words",
-        icon: <BookA size={15} />,
+        icon: <BookA size={16} />,
         title: word.word,
         highlight: true,
         subtitle: word.definition,
@@ -229,7 +229,7 @@ export default function CommandPalette() {
     const bookRows: Row[] = books.map((book) => ({
       id: `book:${book.id}`,
       group: "books",
-      icon: <BookOpen size={15} />,
+      icon: <BookOpen size={16} />,
       title: book.title,
       highlight: true,
       subtitle: [book.author, book.progress > 0 ? `${Math.round(book.progress)}%` : null].filter(Boolean).join(" · "),
@@ -239,7 +239,7 @@ export default function CommandPalette() {
     const noteRows: Row[] = notes.map((note) => ({
       id: `note:${note.id}`,
       group: "notes",
-      icon: <StickyNote size={15} />,
+      icon: <StickyNote size={16} />,
       // A bare highlight on a book since deleted can have neither; the book's
       // name is then the only thing left to show.
       title: note.content?.trim() || note.selected_text?.trim() || note.book_title || "",
@@ -252,11 +252,11 @@ export default function CommandPalette() {
     }));
     const commandIcon = (spec: CommandSpec) => {
       switch (spec.kind) {
-        case "import": return <Download size={15} />;
-        case "review": return <GraduationCap size={15} />;
-        case "workspace": return <ArrowRight size={15} />;
-        case "theme": return spec.to === "dark" ? <Moon size={15} /> : <Sun size={15} />;
-        case "settings": return <Settings size={15} />;
+        case "import": return <Download size={16} />;
+        case "review": return <GraduationCap size={16} />;
+        case "workspace": return <ArrowRight size={16} />;
+        case "theme": return spec.to === "dark" ? <Moon size={16} /> : <Sun size={16} />;
+        case "settings": return <Settings size={16} />;
       }
     };
     const commands = commandSpecs.map((spec) => ({ spec, title: commandTitle(spec) }));

@@ -216,7 +216,7 @@ function useUpdateToastToast() {
               className="flex items-center gap-1 text-caption text-text-muted hover:text-accent-text"
             >
               {notesExpanded ? t("update.toast.notes.collapse") : t("update.toast.notes.expand")}
-              {notesExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+              {notesExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
             </button>
           )}
           <button

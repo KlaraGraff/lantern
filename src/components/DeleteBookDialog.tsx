@@ -46,14 +46,14 @@ export default function DeleteBookDialog({ title, onCancel, onConfirm }: DeleteB
     >
         <div className="grid gap-2">
           <button type="button" disabled={busy !== null} onClick={() => confirm("preserve")} className="flex items-start gap-3 rounded-md border border-border p-3 text-left transition-colors hover:bg-bg-input disabled:opacity-50">
-            {busy === "preserve" ? <Spinner size="md" className="mt-0.5" fallback={<FileText size={17} className="mt-0.5 shrink-0 text-accent-text" />} /> : <FileText size={17} className="mt-0.5 shrink-0 text-accent-text" />}
+            {busy === "preserve" ? <Spinner size="md" className="mt-0.5" fallback={<FileText size={16} className="mt-0.5 shrink-0 text-accent-text" />} /> : <FileText size={16} className="mt-0.5 shrink-0 text-accent-text" />}
             <span>
               <span className="block text-body font-medium text-text-primary">{t("bookDelete.preserve")}</span>
               <span className="mt-1 block text-caption leading-4 text-text-muted">{t("bookDelete.preserveHint")}</span>
             </span>
           </button>
           <button type="button" disabled={busy !== null} onClick={() => confirm("delete")} className="flex items-start gap-3 rounded-md border border-danger-text/30 p-3 text-left transition-colors hover:bg-danger-bg disabled:opacity-50">
-            {busy === "delete" ? <Spinner size="md" className="mt-0.5" fallback={<Trash2 size={17} className="mt-0.5 shrink-0 text-danger-text" />} /> : <Trash2 size={17} className="mt-0.5 shrink-0 text-danger-text" />}
+            {busy === "delete" ? <Spinner size="md" className="mt-0.5" fallback={<Trash2 size={16} className="mt-0.5 shrink-0 text-danger-text" />} /> : <Trash2 size={16} className="mt-0.5 shrink-0 text-danger-text" />}
             <span>
               <span className="block text-body font-medium text-danger-text">{t("bookDelete.deleteNotes")}</span>
               <span className="mt-1 block text-caption leading-4 text-text-muted">{t("bookDelete.deleteNotesHint")}</span>

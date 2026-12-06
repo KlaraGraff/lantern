@@ -67,6 +67,9 @@ function* cssDeclarations(text) {
   for (const m of text.matchAll(/([-\w]+)\s*:\s*([^;{}]+);/g)) yield { prop: m[1], value: m[2], index: m.index };
 }
 
+/** The six icon sizes; src/components/icons.ts exports the same list as ICON_SIZES. */
+const ICON_LADDER = [12, 14, 16, 20, 24, 32];
+
 const TIME = /(?<![\w.-])(\d+(?:\.\d+)?)(ms|s)\b/g;
 /** A time a stylesheet may write: zero, and the near-zero reduced-motion overrides. */
 const negligible = (n, unit) => (unit === "s" ? Number(n) * 1000 : Number(n)) < 2;
@@ -248,6 +251,24 @@ export const RULES = [
     fix: "Use <ProgressBar value={0–1 or null} label=…> (src/components/ui/ProgressBar.tsx): 4px amber capsule, a sweep when the end is unknown. A bar that shows a value (reading position, a share) is not a wait: mark it `design-exempt: a value, not a wait`.",
     where: (f) => /\.tsx$/.test(f) && f !== "src/components/ui/ProgressBar.tsx",
     pattern: /role=["'{]+progressbar["'}]+|(?<![\w-])difficulty-scan(?![\w-])/g,
+  },
+  {
+    id: "icon-size",
+    title: "An icon size off the six-step ladder",
+    spec: "docs/design/ui.md#icon-sizes",
+    fix: "Use 12 · 14 · 16 · 20 · 24 · 32, following the text beside the icon (ICON_SIZES in src/components/icons.ts). `node scripts/codemods/icon-ladder.mjs` folds strays. A logo is not an icon: mark it `design-exempt: the app's logo`.",
+    where: (f) => /\.tsx?$/.test(f) && f !== "src/components/icons.ts",
+    scan(text) {
+      const hits = [];
+      const off = (expr) => [...expr.matchAll(/(?<![\w.])(\d+)(?![\w.])/g)].some((n) => !ICON_LADDER.includes(Number(n[1])));
+      for (const m of text.matchAll(/<[A-Z][\w.]*\b[^<>]*?\bsize=\{([^{}]*)\}/gs)) {
+        if (off(m[1])) hits.push({ index: m.index + m[0].lastIndexOf("size="), text: `size={${m[1].trim()}}` });
+      }
+      for (const m of text.matchAll(/\{\s*size:\s*(\d+)\s*[,}]/g)) {
+        if (off(m[1])) hits.push({ index: m.index, text: `size: ${m[1]}` });
+      }
+      return hits;
+    },
   },
   {
     id: "arch-portal",

@@ -624,7 +624,7 @@ export default function ToolsSettings({
                 aria-label={t("settings.tools.showPreview")}
                 className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary"
               >
-                <PanelRightOpen size={15} />
+                <PanelRightOpen size={16} />
               </button>
             )}
           </div>
@@ -677,7 +677,7 @@ export default function ToolsSettings({
                 aria-label={t("settings.tools.showPreview")}
                 className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary"
               >
-                <PanelRightOpen size={15} />
+                <PanelRightOpen size={16} />
               </button>
             )}
           </div>

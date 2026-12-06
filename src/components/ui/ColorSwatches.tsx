@@ -31,7 +31,7 @@ export default function ColorSwatches({ color, presets, onSelect, className = ""
           className={`flex size-7 touch:size-11 items-center justify-center rounded-full border border-black/10 ${color === preset ? "ring-2 ring-accent ring-offset-2 ring-offset-bg-surface" : ""}`}
           style={{ backgroundColor: preset }}
         >
-          {color === preset && <Check size={13} className="text-white drop-shadow" />}
+          {color === preset && <Check size={14} className="text-white drop-shadow" />}
         </button>
       ))}
     </div>

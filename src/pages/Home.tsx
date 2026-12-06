@@ -610,7 +610,7 @@ export default function Home() {
       title={narrowViewLabel(viewMode)}
       onClick={() => changeViewMode(NARROW_VIEW_CYCLE[(narrowViewIndex + 1) % NARROW_VIEW_CYCLE.length])}
     >
-      {viewMode === "list" ? <List size={18} /> : viewMode === "grid2" ? <Grid2x2 size={18} /> : <LayoutGrid size={18} />}
+      {viewMode === "list" ? <List size={20} /> : viewMode === "grid2" ? <Grid2x2 size={20} /> : <LayoutGrid size={20} />}
     </Button>
   ) : (
     <>
@@ -694,7 +694,7 @@ export default function Home() {
         onClick={handleImport}
         className="flex aspect-[3/4] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-text-muted/40 px-4 text-center text-caption font-medium text-text-muted transition-colors duration-[var(--motion-instant)] hover:border-accent hover:text-accent-text"
       >
-        <Upload size={18} />
+        <Upload size={20} />
         {platform.hasDragDrop ? t("home.dropHint") : t("home.importHint")}
       </button>
       <button
@@ -906,7 +906,7 @@ export default function Home() {
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm">
           <div className="flex flex-col items-center gap-4 rounded-xl border-2 border-dashed border-accent bg-bg-surface px-16 py-12 shadow-popover">
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-accent-bg">
-              <BookOpen size={28} className="text-accent-text" />
+              <BookOpen size={24} className="text-accent-text" />
             </div>
             <p className="text-title font-semibold text-text-primary">
               {t("home.dropOverlay")}

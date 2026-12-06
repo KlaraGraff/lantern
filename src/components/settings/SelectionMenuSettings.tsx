@@ -151,7 +151,7 @@ export default function SelectionMenuSettings({
               onClick={() => toggleOpen(item.id)}
               className={`flex size-7 items-center justify-center rounded-full text-text-muted hover:bg-bg-input touch:size-11 ${item.enabled ? "" : "opacity-50"}`}
             >
-              {openId === item.id ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              {openId === item.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             </button>
           )}
           <span
@@ -211,7 +211,7 @@ export default function SelectionMenuSettings({
               // a finger, which never triggers `group-hover:` at all.
               className="flex size-7 shrink-0 items-center justify-center rounded-full text-text-muted opacity-0 transition-opacity hover:bg-danger-bg hover:text-danger-text focus-visible:opacity-100 group-hover:opacity-100 touch:size-11 touch:opacity-100"
             >
-              <Trash2 size={13} />
+              <Trash2 size={14} />
             </button>
           )}
         </div>
@@ -301,7 +301,7 @@ export default function SelectionMenuSettings({
               });
             }}
             className="flex h-8 items-center gap-1.5 rounded-full px-2 text-caption font-medium text-accent-text hover:bg-accent-bg touch:h-11"
-          ><Plus size={13} />{t("settings.tools.custom.addAction")}</button>
+          ><Plus size={14} />{t("settings.tools.custom.addAction")}</button>
         ) : <span />}
         <Button
           variant="secondary"
@@ -309,7 +309,7 @@ export default function SelectionMenuSettings({
           onClick={restoreDefaults}
           title={t("settings.presets.restoreHint")}
         >
-          <RotateCcw size={13} />
+          <RotateCcw size={14} />
           {t("settings.presets.restore")}
         </Button>
       </div>

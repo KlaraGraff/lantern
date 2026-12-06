@@ -97,7 +97,7 @@ export default function ContinuousReadAloudToolbar({ state, labels, onStart, onP
     if (event.key === "Escape" && onCollapsedChange) { event.preventDefault(); onCollapsedChange(true); }
   };
   if (state.collapsed && active) {
-    return <button type="button" onClick={() => onCollapsedChange?.(false)} className="flex h-8 items-center gap-2 rounded-full border border-border-light bg-bg-surface px-3 text-caption text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={labels.expand}><Volume2 size={14} className={playing ? "animate-pulse text-accent-text" : ""} />{state.status === "paused" ? labels.paused : labels.reading} · {labels.speed(state.rate)}<ChevronDown size={13} /></button>;
+    return <button type="button" onClick={() => onCollapsedChange?.(false)} className="flex h-8 items-center gap-2 rounded-full border border-border-light bg-bg-surface px-3 text-caption text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={labels.expand}><Volume2 size={14} className={playing ? "animate-pulse text-accent-text" : ""} />{state.status === "paused" ? labels.paused : labels.reading} · {labels.speed(state.rate)}<ChevronDown size={14} /></button>;
   }
 
   const statusLabel = state.status === "paused"
@@ -186,12 +186,12 @@ export default function ContinuousReadAloudToolbar({ state, labels, onStart, onP
     <div className="flex shrink-0 items-center gap-2.5">
       <button type="button" className={SMALL_KEY} onClick={onPrevious} disabled={!state.current || state.current.atBookStart === true} aria-label={labels.previous} title={labels.previous}><SkipBack size={16} fill="currentColor" /></button>
       {state.status === "paused"
-        ? <button type="button" className={BIG_KEY} onClick={onResume} aria-label={labels.resume} title={labels.resume}><Play size={19} fill="currentColor" /></button>
+        ? <button type="button" className={BIG_KEY} onClick={onResume} aria-label={labels.resume} title={labels.resume}><Play size={20} fill="currentColor" /></button>
         : active
           // Enabled while loading on purpose: changing your mind must not wait
           // for the audio the bar is still fetching.
-          ? <button type="button" className={BIG_KEY} onClick={onPause} aria-label={labels.pause} title={labels.pause}><Pause size={19} fill="currentColor" /></button>
-          : <button type="button" className={BIG_KEY} onClick={onStart} aria-label={state.status === "error" ? labels.retry : labels.restart} title={state.status === "error" ? labels.retry : labels.restart}>{state.status === "error" ? <RotateCcw size={19} /> : <Play size={19} fill="currentColor" />}</button>}
+          ? <button type="button" className={BIG_KEY} onClick={onPause} aria-label={labels.pause} title={labels.pause}><Pause size={20} fill="currentColor" /></button>
+          : <button type="button" className={BIG_KEY} onClick={onStart} aria-label={state.status === "error" ? labels.retry : labels.restart} title={state.status === "error" ? labels.retry : labels.restart}>{state.status === "error" ? <RotateCcw size={20} /> : <Play size={20} fill="currentColor" />}</button>}
       <button type="button" className={SMALL_KEY} onClick={onNext} disabled={!state.current || state.current.atBookEnd === true} aria-label={labels.next} title={labels.next}><SkipForward size={16} fill="currentColor" /></button>
     </div>
 

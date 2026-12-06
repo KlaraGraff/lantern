@@ -233,10 +233,21 @@ bars and scrims) is that component's business. The check fails a number
 ## Icon sizes
 
 Six steps, following the text beside the icon (maple, 2026-12-05, I1):
-12 beside a caption · 14 beside body text · 16–20 in navigation and
-toolbars · 24–32 for an empty-page picture. Today about twenty-three sizes
-remain; 13, 15, 17 and 18 fold into the nearest step when that pull request
-lands.
+
+| Size | Beside | For example |
+|---|---|---|
+| 12 | a caption (`text-micro`, `text-caption`) | a chip, a footnote, a row's meta line |
+| 14 | body text (`text-body`, `text-callout`) | a text link, a menu item, a settings action |
+| 16 | a small button or a list row | dialog buttons, list rows, the library toolbar |
+| 20 | the navigation rail; a page's error mark | the rail's tabs, the error page |
+| 24 | the phone's tab bar; the picture on an empty list | the tab bar, an empty discussion or notes list |
+| 32 | the picture of a whole page's state | review finished, an export done or failed |
+
+`size` on an icon from `src/components/icons.ts` is typed `IconSize`, so a
+size between the steps does not compile; the `icon-size` rule says the same
+in lint for icons held in variables. `scripts/codemods/icon-ladder.mjs` folds
+strays onto the ladder (13 → 14, 15 and 17 → 16, 18 → 20, …). The app's logo
+is not an icon and carries `design-exempt`.
 
 ## Dialogs
 
@@ -392,6 +403,7 @@ from the tokens and shared pieces), the book's typography inside the reader
 | `z-index` | A layer (z-index) written as a number | Use a named layer: z-(--layer-float / sheet / dialog / popover / toast / system) in a class, var(--layer-…) in a style. Order inside one component (z-10 … z-40) is fine. |
 | `component-spinner` | A spinner that is not the shared Spinner | Use <Spinner size="sm\|md\|lg"> (src/components/ui/Spinner.tsx): one shape at 12/16/24, shown after 400 ms, still under reduced motion. In a button, pass the button's icon as `fallback`. |
 | `component-progressbar` | A progress bar that is not the shared ProgressBar | Use <ProgressBar value={0–1 or null} label=…> (src/components/ui/ProgressBar.tsx): 4px amber capsule, a sweep when the end is unknown. A bar that shows a value (reading position, a share) is not a wait: mark it `design-exempt: a value, not a wait`. |
+| `icon-size` | An icon size off the six-step ladder | Use 12 · 14 · 16 · 20 · 24 · 32, following the text beside the icon (ICON_SIZES in src/components/icons.ts). `node scripts/codemods/icon-ladder.mjs` folds strays. A logo is not an icon: mark it `design-exempt: the app's logo`. |
 | `arch-portal` | A portal that skips presencePortal | Use presencePortal() from src/components/presence.tsx: it carries the colour-scheme scope (light/dark) and lets the exit animation play. |
 | `arch-settings` | Settings read or written around useSettings | Go through src/hooks/useSettings.ts (useSettings, or its exported helpers), so every screen sees the same value and change events. |
 | `copy-hardcoded` | Text on screen that is not translated | Put it in src/i18n/en.json and zh.json under one key and render t("…"). |

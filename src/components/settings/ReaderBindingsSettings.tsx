@@ -137,7 +137,7 @@ export default function ReaderBindingsSettings({
                 onClick={() => setRecording(recording === index ? null : index)}
                 className={`flex h-8 min-w-[120px] items-center justify-center gap-1.5 rounded-full border px-2 text-caption touch:h-11 ${recording === index ? "border-transparent bg-accent-bg text-accent-text" : "border-border text-text-secondary"}`}
               >
-                <Keyboard size={13} />
+                <Keyboard size={14} />
                 {recording === index ? t("settings.tools.bindings.recording") : formatReaderBinding(binding.trigger, i18n.language)}
               </button>
               {clickTriggers.map((click) => (
@@ -153,7 +153,7 @@ export default function ReaderBindingsSettings({
                 title={t("common.delete")}
                 onClick={() => onChange(value.filter((_, itemIndex) => itemIndex !== index))}
                 className="flex size-8 items-center justify-center rounded-full text-text-muted hover:bg-danger-bg hover:text-danger-text touch:size-11"
-              ><Trash2 size={13} /></button>
+              ><Trash2 size={14} /></button>
             </div>
             {errors[index] && <p className="mt-1 text-caption text-danger-text">{errors[index]}</p>}
           </div>
@@ -167,7 +167,7 @@ export default function ReaderBindingsSettings({
           onClick={() => {
             if (nextTrigger) onChange([...value, { actionId: draftAction, trigger: nextTrigger }]);
           }}
-        ><Plus size={13} />{t("settings.tools.bindings.add")}</Button>
+        ><Plus size={14} />{t("settings.tools.bindings.add")}</Button>
       </div>
     </SettingsGroup>
   );

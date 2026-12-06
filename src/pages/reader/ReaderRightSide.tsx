@@ -111,7 +111,7 @@ export default function ReaderRightSide({
               title={seated ? t("reader.side.seated") : pinned ? t("reader.side.unpin") : t("reader.side.pin")}
               onClick={onPin}
             >
-              {pinned ? <PinOff size={15} /> : <Pin size={15} />}
+              {pinned ? <PinOff size={16} /> : <Pin size={16} />}
             </Button>
             <Button
               variant="icon"
@@ -121,7 +121,7 @@ export default function ReaderRightSide({
               data-testid="reader-side-close"
               onClick={onClose}
             >
-              <X size={15} />
+              <X size={16} />
             </Button>
           </div>
         </div>

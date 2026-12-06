@@ -517,7 +517,7 @@ function ReaderNotesPanel({
         </button>
         {onExport && (
           <button type="button" onClick={onExport} title={t("readerExport.open")} aria-label={t("readerExport.open")} className="grid size-7 touch:size-11 shrink-0 place-items-center rounded-full text-text-muted hover:bg-bg-input hover:text-text-primary">
-            <Download size={15} />
+            <Download size={16} />
           </button>
         )}
       </div>
@@ -547,7 +547,7 @@ function ReaderNotesPanel({
         ) : visible.length === 0 ? (
           <div className="px-6 py-10 text-center">
             <div className="mx-auto grid size-[46px] place-items-center rounded-full bg-bg-input">
-              <Bookmark size={19} className="text-text-muted" />
+              <Bookmark size={20} className="text-text-muted" />
             </div>
             <p className="mt-2.5 text-body text-text-secondary">
               {rows.length === 0 ? t("notes.readerEmpty") : t("notes.noMatch")}
@@ -686,7 +686,7 @@ function MarkRowView({
       <div className="flex items-center gap-3 py-3 pl-[18px] pr-4">
         <div className="min-w-0 flex-1 truncate text-body text-text-muted">{t("bookmarks.highlightsHidden")}</div>
         <button onClick={onUndoAuto} className="flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-caption font-medium text-accent-text hover:bg-accent-bg">
-          <Undo2 size={13} />
+          <Undo2 size={14} />
           {t("common.undo")}
         </button>
       </div>
@@ -765,7 +765,7 @@ function MarkRowView({
         <div className="mt-1 flex items-center gap-2 text-caption text-text-muted">
           {row.kind === "auto" && (
             <span className="flex items-center gap-1">
-              <AutoIcon size={11} />
+              <AutoIcon size={12} />
               {row.auto.source === "lookup" && row.auto.label
                 ? t("bookmarks.highlightsFromLookup", { word: row.auto.label })
                 : t("bookmarks.highlightsFromChat")}
@@ -802,7 +802,7 @@ function MarkRowView({
           </>
         ) : (
           <button type="button" onClick={onConfirmDelete} aria-label={t("common.delete")} className="rounded p-1 text-text-muted hover:bg-bg-surface hover:text-danger-text">
-            <Trash2 size={13} />
+            <Trash2 size={14} />
           </button>
         )}
       </div>

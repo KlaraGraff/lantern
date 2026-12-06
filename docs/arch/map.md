@@ -233,6 +233,7 @@ The router's pages, generated from `src/App.tsx`:
 | `mac-runner/` | Setup and guards for the self-hosted Mac runner (`docs/guide/mac-runner.md`) |
 | `ocr-runtime/` | Building the OCR runtime package |
 | `perf/` | Performance probes and their budgets (`perf/README.md`) |
+| `codemods/` | One-off rewrites kept for the next drift (`icon-ladder.mjs`: icon sizes onto the six steps) |
 <!-- /map -->
 
 Loose files in `scripts/`: `check-*.mjs` are the checks (listed in [../guide/checks.md](../guide/checks.md)); `e2e-*` drive end-to-end runs; `bump-version.mjs`, `release-*.mjs`, `update-notes.mjs` and `testflight-distribute.mjs` are the release; `build-*.mjs` build assets; `smoke-ci.mjs` and `shoot-readme.mjs` drive the harness.
