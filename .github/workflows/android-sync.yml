@@ -197,8 +197,7 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-            /usr/local/lib/android/sdk/system-images/android-${{ env.EMULATOR_API }}/google_apis/x86_64
-          key: avd-${{ runner.os }}-${{ env.EMULATOR_API }}-google_apis-x86_64-pixel_6-v1
+          key: avd-${{ runner.os }}-${{ env.EMULATOR_API }}-google_apis-x86_64-pixel_6-v2
       - name: Sync check
         uses: reactivecircus/android-emulator-runner@v2
         env:

@@ -74,8 +74,9 @@ only they could read. So:
   copies never matched again). A pull request reads `main`'s copy. A workflow that never runs
   on `main` reads a cache another workflow saves there (`warm-caches.yml`, ci.yaml's
   `backend`, android-build.yml) instead of keeping its own.
-- Cache only what the job reuses: no host test binary in the iOS cache, crates only for the
-  batch's release perf build.
+- Cache only what the job reuses and cannot fetch quickly: no host test binary in the iOS
+  cache, crates only for the batch's release perf build, the Android AVD and snapshot but not
+  the system image Google serves.
 - `cache-report.yml` lists the cache by size (daily, on workflow PRs, by hand) and warns past
   9 GB. Check it when you add a cache.
 
