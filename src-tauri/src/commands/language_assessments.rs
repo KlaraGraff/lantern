@@ -86,12 +86,12 @@ fn normalized_exam_date(exam_date: Option<String>) -> AppResult<Option<String>> 
     if exam_date.is_empty() {
         return Ok(None);
     }
-    let parsed = chrono::NaiveDate::parse_from_str(exam_date, "%Y-%m-%d")
-        .map_err(|_| AppError::Other("LANGUAGE_EXAM_DATE_INVALID".to_string()))?;
-    if parsed > chrono::Local::now().date_naive() {
+    let parsed = crate::time::parse_ymd(exam_date)
+        .ok_or_else(|| AppError::Other("LANGUAGE_EXAM_DATE_INVALID".to_string()))?;
+    if parsed > crate::time::today() {
         return Err(AppError::Other("LANGUAGE_EXAM_DATE_IN_FUTURE".to_string()));
     }
-    Ok(Some(parsed.format("%Y-%m-%d").to_string()))
+    Ok(Some(crate::time::ymd(parsed)))
 }
 
 fn estimate_from_thresholds(score: f64, thresholds: &[(f64, &str)]) -> String {
@@ -364,7 +364,7 @@ pub(crate) fn summarize_assessments(
     let latest_date = assessments
         .iter()
         .filter_map(|assessment| assessment.exam_date.as_deref())
-        .filter_map(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+        .filter_map(crate::time::parse_ymd)
         .max();
     let (weighted_level_sum, total_weight) =
         assessments
@@ -373,9 +373,9 @@ pub(crate) fn summarize_assessments(
                 let date_weight = assessment
                     .exam_date
                     .as_deref()
-                    .and_then(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+                    .and_then(crate::time::parse_ymd)
                     .zip(latest_date)
-                    .map(|(date, latest)| match (latest - date).num_days() {
+                    .map(|(date, latest)| match crate::time::days_between(date, latest) {
                         days if days <= 730 => 3,
                         days if days <= 1_825 => 2,
                         _ => 1,
@@ -410,7 +410,7 @@ pub(crate) fn summarize_assessments(
             .iter()
             .filter(|assessment| assessment.confidence == "official_band_approximation")
             .count(),
-        latest_exam_date: latest_date.map(|date| date.format("%Y-%m-%d").to_string()),
+        latest_exam_date: latest_date.map(crate::time::ymd),
         primary_assessment_id: primary.id.clone(),
     })
 }
@@ -517,6 +517,38 @@ pub fn delete_language_assessment(id: String, db: State<'_, Db>) -> AppResult<()
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    /// Exam dates against the chrono code they came from (J5c): what the date
+    /// field sends, what older versions stored, today, tomorrow, and junk.
+    #[test]
+    fn exam_dates_read_as_the_chrono_code_read_them() {
+        use crate::time::tests::{chrono_reference, days, parts};
+        let today = crate::time::today();
+        let mut texts: Vec<String> = days(jiff::civil::date(2015, 1, 1), today.tomorrow().unwrap())
+            .step_by(3)
+            .map(crate::time::ymd)
+            .collect();
+        texts.push(crate::time::ymd(today));
+        texts.push(crate::time::ymd(today.tomorrow().unwrap()));
+        texts.extend(
+            ["2024-02-29", "2023-02-29", "2024-1-5", " 2024-01-05 ", "2024-01-05x", "2099-01-01", "1900-01-01", "garbage", "", "   "]
+                .map(str::to_string),
+        );
+        for text in texts {
+            let new = normalized_exam_date(Some(text.clone())).map_err(|error| error.to_string());
+            let trimmed = text.trim();
+            let old = if trimmed.is_empty() {
+                Ok(None)
+            } else {
+                chrono_reference::exam_date(trimmed).map(Some).map_err(str::to_string)
+            };
+            assert_eq!(new, old, "{text:?}");
+        }
+        let a = jiff::civil::date(2019, 3, 1);
+        for b in days(jiff::civil::date(2015, 1, 1), jiff::civil::date(2026, 12, 31)).step_by(11) {
+            assert_eq!(crate::time::days_between(b, a), chrono_reference::days_between(parts(b), parts(a)));
+        }
+    }
 
     #[test]
     fn reading_disagreement_returns_a_range() {

@@ -707,11 +707,18 @@ pub fn get_converted_book_path(
 #[tauri::command]
 pub fn retry_book_conversion(book_id: String, db: State<'_, Db>, app: AppHandle) -> AppResult<()> {
     crate::sync::validation::validate_entity_id(&book_id)?;
-    if transition_conversion_state(&db, &book_id, "failed", "pending", None)? {
-        emit_conversion_changed(&app, &book_id, "pending");
-        schedule_book_conversion(app, book_id);
-    }
+    convert_again(&db, &app, &book_id)?;
     Ok(())
+}
+
+/// Queues a failed conversion again. Returns whether it was failed.
+pub(super) fn convert_again(db: &Db, app: &AppHandle, book_id: &str) -> AppResult<bool> {
+    let again = transition_conversion_state(db, book_id, "failed", "pending", None)?;
+    if again {
+        emit_conversion_changed(app, book_id, "pending");
+        schedule_book_conversion(app.clone(), book_id.to_string());
+    }
+    Ok(again)
 }
 
 #[cfg(test)]

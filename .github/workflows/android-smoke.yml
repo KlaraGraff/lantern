@@ -13,6 +13,15 @@ name: Android smoke
 # emulator runs with audio on, so the speech engine really renders and plays.
 # The release APK's own launch check stays in android-build.yml.
 #
+# The zone step (scripts/android-smoke-zone.sh) switches the emulator to
+# Asia/Shanghai before the app first starts, reads the app's log for the zone
+# it found and from where (src/time.rs: jiff alone would quietly take UTC where
+# it finds none), and puts the emulator's zone back for the later steps. The
+# switch is AlarmManager's, through the shell, on the restored snapshot. A cold
+# boot with `-timezone` found the zone too, but on its one run (12-06) Google's
+# speech engine failed to start, and every step after this one ran in a zone it
+# had never run in.
+#
 # Runs when something it covers changes (pull requests and pushes to main),
 # nightly on main (the reader and the rest of the frontend change far more
 # often than these paths, and a full run per frontend PR is too slow), and by
@@ -42,6 +51,7 @@ on:
       - src/services/android-shell.ts
       - src-tauri/src/platform/android/**
       - src-tauri/src/platform/book_intake.rs
+      - src-tauri/src/platform/timezone.rs
       - src-tauri/gen/android/**
       - src-tauri/capabilities/android.json
       - src-tauri/build.rs
@@ -56,6 +66,7 @@ on:
       - src/services/android-shell.ts
       - src-tauri/src/platform/android/**
       - src-tauri/src/platform/book_intake.rs
+      - src-tauri/src/platform/timezone.rs
       - src-tauri/gen/android/**
       - src-tauri/capabilities/android.json
       - src-tauri/build.rs
@@ -147,7 +158,7 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swangle_indirect -no-boot-anim -camera-back none
           disable-animations: true
-          script: bash scripts/android-smoke.sh "$RUNNER_TEMP/lantern-debug.apk" "${{ steps.assets.outputs.dir }}/perf/books" "$RUNNER_TEMP/smoke"
+          script: LANTERN_EXPECT_TIME_ZONE=Asia/Shanghai LANTERN_EXPECT_TIME_ZONE_SOURCE="persist.sys.timezone, APEX tzdata" bash scripts/android-smoke.sh "$RUNNER_TEMP/lantern-debug.apk" "${{ steps.assets.outputs.dir }}/perf/books" "$RUNNER_TEMP/smoke"
       - name: Result
         if: always()
         run: |

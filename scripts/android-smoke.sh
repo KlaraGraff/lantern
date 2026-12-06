@@ -6,6 +6,11 @@
 #
 #   1. install   android-launch-check.sh   install, cold start, first-run guide,
 #                                          safe area, back key, search keyboard
+#      zone      android-smoke-zone.sh     the time zone the app found, when
+#                                          LANTERN_EXPECT_TIME_ZONE names one
+#                                          (android-smoke.yml): the emulator is
+#                                          switched to it before install and
+#                                          put back after this step
 #   2. import    android-import-check.sh   system file picker and "Open with"
 #                                          (the book is added and opened)
 #   3. reading   android-smoke-check.mjs   page turns, word card and dictionary,
@@ -50,8 +55,30 @@ step() {
   return $status
 }
 
+steps=(install)
+ZONE=${LANTERN_EXPECT_TIME_ZONE:-}
+if [ -n "$ZONE" ]; then
+  # Before the app first starts: it logs the zone it found as it starts.
+  echo "::group::zone: switch the emulator"
+  bash scripts/android-smoke-zone.sh set "$ZONE" "$OUT"
+  zone_set=$?
+  echo "::endgroup::"
+fi
 step install 10 bash scripts/android-launch-check.sh "$APK" "$OUT"
 installed=$?
+if [ -n "$ZONE" ]; then
+  steps+=(zone)
+  if [ $zone_set != 0 ]; then
+    result[zone]="FAIL (the emulator would not switch to $ZONE)"
+  elif [ $installed = 0 ]; then
+    step zone 2 bash scripts/android-smoke-zone.sh check "$ZONE" "$OUT" "${LANTERN_EXPECT_TIME_ZONE_SOURCE:-}"
+  else
+    result[zone]="skipped (install failed)"
+  fi
+  # The later steps run in the zone the emulator had, as they always have.
+  bash scripts/android-smoke-zone.sh restore "$OUT"
+fi
+steps+=(import reading speech)
 if [ $installed = 0 ]; then
   step import 10 bash scripts/android-import-check.sh "$BOOKS" "$OUT"
   imported=$?
@@ -72,7 +99,7 @@ else
 fi
 
 failed=0
-for name in install import reading speech; do
+for name in "${steps[@]}"; do
   case "${result[$name]:-}" in pass*) ;; *) failed=1 ;; esac
 done
 {
@@ -80,7 +107,7 @@ done
   echo
   echo "| Step | Result |"
   echo "|---|---|"
-  for name in install import reading speech; do
+  for name in "${steps[@]}"; do
     echo "| $name | ${result[$name]:-not run} |"
   done
   if [ -f "$OUT/smoke.json" ]; then
