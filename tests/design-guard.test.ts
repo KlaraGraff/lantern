@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { cjkSpacing, hardcodedText, maskComments, retiredTerms, RULES, scanFile } from "../scripts/check-design.mjs";
+import { cjkSpacing, handWrittenSettingsPaths, hardcodedText, maskComments, retiredTerms, RULES, scanFile, settingsLabels } from "../scripts/check-design.mjs";
 
 const rulesHit = (file: string, text: string) => Object.keys(scanFile(file, text)).sort();
 
@@ -89,4 +89,36 @@ test("copy: a retired name fails in its own language only", () => {
   assert.equal(retiredTerms(JSON.stringify({ a: "打开生词本" }, null, 2), "src/i18n/zh.json", glossary).length, 0);
   assert.equal(retiredTerms(JSON.stringify({ a: "Open the Word list" }, null, 2), "src/i18n/en.json", glossary).length, 1);
   assert.equal(retiredTerms(JSON.stringify({ a: "生词表" }, null, 2), "src/i18n/en.json", glossary).length, 0);
+});
+
+test("copy: a settings path spelled by hand fails; the nested generated one passes", () => {
+  const locale = (value: string) => JSON.stringify({ a: value }, null, 2);
+  const zh = ["阅读", "排版", "学习", "查词", "高级", "卡片设计", "AI"];
+  const en = ["Reading", "Typography", "Advanced", "Card Design", "AI"];
+  const hits = (value: string, labels: string[], file = "src/i18n/zh.json") => handWrittenSettingsPaths(locale(value), file, labels).length;
+  // The four separators the 12-05 audit found, with and without 设置 in front.
+  assert.equal(hits("随时能在「设置 → 服务」里补上", zh), 1);
+  assert.equal(hits("去「设置 · AI」添一个", zh), 1);
+  assert.equal(hits("在「阅读 › 排版」导入字体后", zh), 1);
+  assert.equal(hits("高级 · 卡片设计", zh), 1);
+  assert.equal(hits("Pick one under Settings → Services.", en, "src/i18n/en.json"), 1);
+  assert.equal(hits("Open settings › {{section}}", en, "src/i18n/en.json"), 1);
+  assert.equal(hits("Advanced · Card design", en, "src/i18n/en.json"), 1);
+  // What a path looks like now, and the arrows and dots that are not paths.
+  assert.equal(hits("去「$t(settingsPath.services.models)」添一个", zh), 0);
+  assert.equal(hits("打开{{path}}", zh), 0);
+  assert.equal(hits("在坚果云网页「账户信息 → 安全选项 → 第三方应用管理」生成", zh), 0);
+  assert.equal(hits("已记下：「{{phrase}}」→「{{canonical}}」", zh), 0);
+  assert.equal(hits("EPUB · PDF · TXT", zh), 0);
+  assert.equal(hits("去配置 ›", zh), 0);
+  assert.equal(hits("在设置里修改水平", zh), 0);
+  assert.equal(hits("EMAIL · Reading", en, "src/i18n/en.json"), 0);
+});
+
+test("copy: the settings labels come from the settings window itself", () => {
+  const zh = JSON.parse(readFileSync("src/i18n/zh.json", "utf8")) as Record<string, string>;
+  const labels = settingsLabels(zh);
+  for (const name of ["阅读", "排版", "AI", "对话模型", "高级", "自动分析", "卡片设计"]) assert.ok(labels.includes(name), name);
+  // Subtitles are not labels: a sentence is never half of a path.
+  assert.ok(labels.every((name: string) => !/[。，]/.test(name)), labels.join(" | "));
 });

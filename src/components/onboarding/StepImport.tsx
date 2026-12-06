@@ -14,6 +14,8 @@ import { importBookDialog, type Book, type ImportBatchResult } from "../../hooks
 import { groupBookSources } from "./onboarding-state";
 import { BOOK_SOURCES_KEY, resolveBookSources, type BookSourceKind } from "../book-sources";
 import Spinner from "../ui/Spinner";
+import { platform } from "../../services/platform";
+import { bookFormatList } from "../../utils/book-formats";
 
 interface StepImportProps {
   settings: Record<string, string>;
@@ -83,7 +85,10 @@ export default function StepImport({
   return (
     <div>
       <h2 className="text-title font-semibold text-text-primary">{t("onboarding.step2.title")}</h2>
-      <p className="mt-2 text-body leading-5 text-text-secondary">{t("onboarding.step2.why")}</p>
+      {/* Where the books go: a platform with iCloud offers it beside the cloud drive. */}
+      <p className="mt-2 text-body leading-5 text-text-secondary">
+        {t(platform.syncChannels.includes("icloud") ? "onboarding.step2.why" : "onboarding.step2.whyDrive")}
+      </p>
 
       {importedBooks.length > 0 ? (
         <div className="mt-5 flex items-center gap-3 rounded-md border border-border bg-bg-muted px-3 py-3">
@@ -111,7 +116,7 @@ export default function StepImport({
           <span className="text-callout font-medium text-text-secondary">
             {importing ? t("home.importing") : t("onboarding.step2.chooseFile")}
           </span>
-          {!importing && <span className="text-caption text-text-muted">{t("onboarding.step2.dropFormats")}</span>}
+          {!importing && <span className="text-caption text-text-muted">{bookFormatList(platform.hasFormatConvert)}</span>}
           {importing && importSlow && (
             <span className="max-w-[280px] text-caption leading-4 text-text-muted">
               {t("home.importingSlow")} {t("onboarding.step2.importSlowNonBlocking")}

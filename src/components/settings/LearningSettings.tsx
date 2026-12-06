@@ -375,7 +375,7 @@ export default function LearningSettings({ settings, loading, save, saveBulk, sh
   // The long story of what a level drives, behind 详细说明 under the block.
   const levelDetail = [
     cefrSource === "manual" ? t("settings.learner.manualSource") : t("settings.learner.assessmentSource"),
-    cardPresetFollowsLevel(settings) ? t("settings.learner.cardPresetNote", { section: t("settings.advanced.cardsPath") }) : null,
+    cardPresetFollowsLevel(settings) ? t("settings.learner.cardPresetNote") : null,
     explanationFollowsLevel
       ? t("settings.learner.explanationModeLevelNote", { setting: t("settings.learner.explanationMode") })
       : null,
