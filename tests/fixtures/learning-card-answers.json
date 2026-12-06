@@ -115,7 +115,7 @@
     },
     {
       "name": "item-without-a-title",
-      "why": "a row with only prose keeps its prose",
+      "why": "a row with only prose keeps its prose, once",
       "raw": "{\"version\":1,\"kind\":\"word\",\"modules\":{\"context_meaning\":{\"summary\":\"重新团聚\",\"details\":[\"这里指主人公和失散多年的妻子重新相见。\"]},\"word_info\":{\"heading\":\"reunite\",\"meta\":[\"/ˌriːjuːˈnaɪt/\",\"动词\",\"现在分词\"]},\"target_translation\":{\"summary\":\"重逢\"},\"common_senses\":{\"summary\":\"这里用的是第一个意思\",\"items\":[{\"title\":\"（使）重聚\",\"text\":\"分开后再次相聚\",\"meta\":[\"动词\"],\"examples\":[{\"source\":\"They were reunited at last.\",\"target\":\"他们终于团聚了。\"}]},{\"title\":\"（使）再统一\",\"text\":\"国家、组织重新合并\",\"meta\":[\"动词\"]}]},\"collocations\":{\"items\":[{\"text\":\"reunite with sb\"},\"be reunited\"]},\"morphology\":{\"summary\":\"re- + unite\",\"details\":[\"re- 表示再次\",\"unite 表示联合\"]},\"custom_history\":{\"summary\":\"二战后很多家庭在红十字会帮助下重聚\"}}}",
       "shows": [
         "context_meaning",
@@ -131,11 +131,67 @@
         "collocations": {
           "items": [
             {
-              "title": "reunite with sb",
-              "text": "reunite with sb"
+              "title": "reunite with sb"
             },
             {
               "title": "be reunited"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "module-written-as-a-list-of-rows",
+      "why": "a list of rows is the module's items",
+      "raw": "{\"version\":1,\"kind\":\"word\",\"modules\":{\"context_meaning\":{\"summary\":\"重新团聚\",\"details\":[\"这里指主人公和失散多年的妻子重新相见。\"]},\"word_info\":{\"heading\":\"reunite\",\"meta\":[\"/ˌriːjuːˈnaɪt/\",\"动词\",\"现在分词\"]},\"target_translation\":{\"summary\":\"重逢\"},\"common_senses\":{\"summary\":\"这里用的是第一个意思\",\"items\":[{\"title\":\"（使）重聚\",\"text\":\"分开后再次相聚\",\"meta\":[\"动词\"],\"examples\":[{\"source\":\"They were reunited at last.\",\"target\":\"他们终于团聚了。\"}]},{\"title\":\"（使）再统一\",\"text\":\"国家、组织重新合并\",\"meta\":[\"动词\"]}]},\"collocations\":[{\"title\":\"reunite with sb\",\"text\":\"与某人团聚\"},{\"title\":\"be reunited\",\"text\":\"常用被动\"}],\"morphology\":{\"summary\":\"re- + unite\",\"details\":[\"re- 表示再次\",\"unite 表示联合\"]},\"custom_history\":{\"summary\":\"二战后很多家庭在红十字会帮助下重聚\"}}}",
+      "shows": [
+        "context_meaning",
+        "word_info",
+        "target_translation",
+        "common_senses",
+        "collocations",
+        "morphology",
+        "custom_history"
+      ],
+      "complete": true,
+      "modules": {
+        "collocations": {
+          "items": [
+            {
+              "title": "reunite with sb",
+              "text": "与某人团聚"
+            },
+            {
+              "title": "be reunited",
+              "text": "常用被动"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "list-of-points-and-rows",
+      "why": "points are details, rows are items",
+      "raw": "{\"version\":1,\"kind\":\"word\",\"modules\":{\"context_meaning\":{\"summary\":\"重新团聚\",\"details\":[\"这里指主人公和失散多年的妻子重新相见。\"]},\"word_info\":{\"heading\":\"reunite\",\"meta\":[\"/ˌriːjuːˈnaɪt/\",\"动词\",\"现在分词\"]},\"target_translation\":{\"summary\":\"重逢\"},\"common_senses\":{\"summary\":\"这里用的是第一个意思\",\"items\":[{\"title\":\"（使）重聚\",\"text\":\"分开后再次相聚\",\"meta\":[\"动词\"],\"examples\":[{\"source\":\"They were reunited at last.\",\"target\":\"他们终于团聚了。\"}]},{\"title\":\"（使）再统一\",\"text\":\"国家、组织重新合并\",\"meta\":[\"动词\"]}]},\"collocations\":{\"items\":[{\"title\":\"reunite with sb\",\"text\":\"与某人团聚\"},{\"title\":\"be reunited\",\"text\":\"常用被动\"}]},\"morphology\":[\"re- 表示再次\",{\"title\":\"unite\",\"text\":\"联合\"}],\"custom_history\":{\"summary\":\"二战后很多家庭在红十字会帮助下重聚\"}}}",
+      "shows": [
+        "context_meaning",
+        "word_info",
+        "target_translation",
+        "common_senses",
+        "collocations",
+        "morphology",
+        "custom_history"
+      ],
+      "complete": true,
+      "modules": {
+        "morphology": {
+          "details": [
+            "re- 表示再次"
+          ],
+          "items": [
+            {
+              "title": "unite",
+              "text": "联合"
             }
           ]
         }
@@ -313,10 +369,11 @@
       "complete": false
     },
     {
-      "name": "module-that-is-not-json",
-      "why": "unescaped quotes: that module is lost, the others are not",
+      "name": "unescaped-quotes-inside-a-module",
+      "why": "a quote with words after it is part of the text",
       "raw": "{\"version\":1,\"kind\":\"word\",\"modules\":{\"context_meaning\":{\"summary\":\"重新团聚\",\"details\":[\"主人公说\"我们终于又在一起了\"的那一刻。\"]},\"word_info\":{\"heading\":\"reunite\",\"meta\":[\"/ˌriːjuːˈnaɪt/\",\"动词\",\"现在分词\"]},\"target_translation\":{\"summary\":\"重逢\"},\"common_senses\":{\"summary\":\"这里用的是第一个意思\",\"items\":[{\"title\":\"（使）重聚\",\"text\":\"分开后再次相聚\",\"meta\":[\"动词\"],\"examples\":[{\"source\":\"They were reunited at last.\",\"target\":\"他们终于团聚了。\"}]},{\"title\":\"（使）再统一\",\"text\":\"国家、组织重新合并\",\"meta\":[\"动词\"]}]},\"collocations\":{\"items\":[{\"title\":\"reunite with sb\",\"text\":\"与某人团聚\"},{\"title\":\"be reunited\",\"text\":\"常用被动\"}]},\"morphology\":{\"summary\":\"re- + unite\",\"details\":[\"re- 表示再次\",\"unite 表示联合\"]},\"custom_history\":{\"summary\":\"二战后很多家庭在红十字会帮助下重聚\"}}}",
       "shows": [
+        "context_meaning",
         "word_info",
         "target_translation",
         "common_senses",
@@ -324,12 +381,63 @@
         "morphology",
         "custom_history"
       ],
-      "complete": false
+      "complete": true,
+      "modules": {
+        "context_meaning": {
+          "summary": "重新团聚",
+          "details": [
+            "主人公说\"我们终于又在一起了\"的那一刻。"
+          ]
+        }
+      }
     },
     {
       "name": "trailing-comma-inside-a-module",
-      "why": "that module is not JSON",
-      "raw": "{\"version\":1,\"kind\":\"word\",\"modules\":{\"context_meaning\":{\"summary\":\"重新团聚\",\"details\":[\"这里指主人公和失散多年的妻子重新相见。\"]},\"word_info\":{\"heading\":\"reunite\",\"meta\":[\"/ˌriːjuːˈnaɪt/\",\"动词\",\"现在分词\"]},\"target_translation\":{\"summary\":\"重逢\"},\"common_senses\":{\"summary\":\"这里用的是第一个意思\",\"items\":[{\"title\":\"（使）重聚\",\"text\":\"分开后再次相聚\",\"meta\":[\"动词\"],\"examples\":[{\"source\":\"They were reunited at last.\",\"target\":\"他们终于团聚了。\"}]},{\"title\":\"（使）再统一\",\"text\":\"国家、组织重新合并\",\"meta\":[\"动词\"]}]},\"collocations\":{\"items\":[{\"title\":\"reunite with sb\",\"text\":\"与某人团聚\"},{\"title\":\"be reunited\",\"text\":\"常用被动\"}]},\"morphology\":{\"summary\":\"re- + unite\",},\"custom_history\":{\"summary\":\"二战后很多家庭在红十字会帮助下重聚\"}}}",
+      "why": "a comma before a closing bracket is dropped",
+      "raw": "{\"version\":1,\"kind\":\"word\",\"modules\":{\"context_meaning\":{\"summary\":\"重新团聚\",\"details\":[\"这里指主人公和失散多年的妻子重新相见。\"]},\"word_info\":{\"heading\":\"reunite\",\"meta\":[\"/ˌriːjuːˈnaɪt/\",\"动词\",\"现在分词\"]},\"target_translation\":{\"summary\":\"重逢\"},\"common_senses\":{\"summary\":\"这里用的是第一个意思\",\"items\":[{\"title\":\"（使）重聚\",\"text\":\"分开后再次相聚\",\"meta\":[\"动词\"],\"examples\":[{\"source\":\"They were reunited at last.\",\"target\":\"他们终于团聚了。\"}]},{\"title\":\"（使）再统一\",\"text\":\"国家、组织重新合并\",\"meta\":[\"动词\"]}]},\"collocations\":{\"items\":[{\"title\":\"reunite with sb\",\"text\":\"与某人团聚\"},{\"title\":\"be reunited\",\"text\":\"常用被动\"}]},\"morphology\":{\"summary\":\"re- + unite\",\"details\":[\"re- 表示再次\",],},\"custom_history\":{\"summary\":\"二战后很多家庭在红十字会帮助下重聚\"}}}",
+      "shows": [
+        "context_meaning",
+        "word_info",
+        "target_translation",
+        "common_senses",
+        "collocations",
+        "morphology",
+        "custom_history"
+      ],
+      "complete": true,
+      "modules": {
+        "morphology": {
+          "summary": "re- + unite",
+          "details": [
+            "re- 表示再次"
+          ]
+        }
+      }
+    },
+    {
+      "name": "line-break-inside-a-string",
+      "why": "a raw line break is read as one",
+      "raw": "{\"version\":1,\"kind\":\"word\",\"modules\":{\"context_meaning\":{\"summary\":\"重新团聚\",\"details\":[\"这里指主人公和失散多年的妻子重新相见。\"]},\"word_info\":{\"heading\":\"reunite\",\"meta\":[\"/ˌriːjuːˈnaɪt/\",\"动词\",\"现在分词\"]},\"target_translation\":{\"summary\":\"重逢\"},\"common_senses\":{\"summary\":\"这里用的是第一个意思\",\"items\":[{\"title\":\"（使）重聚\",\"text\":\"分开后再次相聚\",\"meta\":[\"动词\"],\"examples\":[{\"source\":\"They were reunited at last.\",\"target\":\"他们终于团聚了。\"}]},{\"title\":\"（使）再统一\",\"text\":\"国家、组织重新合并\",\"meta\":[\"动词\"]}]},\"collocations\":{\"items\":[{\"title\":\"reunite with sb\",\"text\":\"与某人团聚\"},{\"title\":\"be reunited\",\"text\":\"常用被动\"}]},\"morphology\":{\"summary\":\"re- + unite\",\"details\":[\"re- 表示再次\",\"unite 表示联合\"]},\"custom_history\":{\"summary\":\"二战后\n很多家庭重聚\"}}}",
+      "shows": [
+        "context_meaning",
+        "word_info",
+        "target_translation",
+        "common_senses",
+        "collocations",
+        "morphology",
+        "custom_history"
+      ],
+      "complete": true,
+      "modules": {
+        "custom_history": {
+          "summary": "二战后\n很多家庭重聚"
+        }
+      }
+    },
+    {
+      "name": "module-that-cannot-be-mended",
+      "why": "two fields with no comma between them: that module is lost, the others are not",
+      "raw": "{\"version\":1,\"kind\":\"word\",\"modules\":{\"context_meaning\":{\"summary\":\"重新团聚\",\"details\":[\"这里指主人公和失散多年的妻子重新相见。\"]},\"word_info\":{\"heading\":\"reunite\",\"meta\":[\"/ˌriːjuːˈnaɪt/\",\"动词\",\"现在分词\"]},\"target_translation\":{\"summary\":\"重逢\"},\"common_senses\":{\"summary\":\"这里用的是第一个意思\",\"items\":[{\"title\":\"（使）重聚\",\"text\":\"分开后再次相聚\",\"meta\":[\"动词\"],\"examples\":[{\"source\":\"They were reunited at last.\",\"target\":\"他们终于团聚了。\"}]},{\"title\":\"（使）再统一\",\"text\":\"国家、组织重新合并\",\"meta\":[\"动词\"]}]},\"collocations\":{\"items\":[{\"title\":\"reunite with sb\",\"text\":\"与某人团聚\"},{\"title\":\"be reunited\",\"text\":\"常用被动\"}]},\"morphology\":{\"summary\":\"re- + unite\" \"details\":[\"re- 表示再次\"]},\"custom_history\":{\"summary\":\"二战后很多家庭在红十字会帮助下重聚\"}}}",
       "shows": [
         "context_meaning",
         "word_info",
@@ -430,7 +538,7 @@
     },
     {
       "name": "only-modules-that-are-not-json",
-      "raw": "{\"version\":1,\"kind\":\"word\",\"modules\":{\"context_meaning\":{\"summary\":\"他说\"好\"\"}}}",
+      "raw": "{\"version\":1,\"kind\":\"word\",\"modules\":{\"context_meaning\":{\"summary\":\"重新团聚\" \"details\":[\"x\"]}}}",
       "error": "LEARNING_CARD_PROTOCOL_INVALID_JSON"
     }
   ]

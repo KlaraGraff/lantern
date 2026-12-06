@@ -20,7 +20,7 @@ import {
 } from "../../components/reader-bindings";
 import {
   DEFAULT_CARD_DESIGN_CONFIG,
-  parseCardDesignConfig,
+  nextCardDesign,
   type CardDesignConfigV1,
 } from "../../components/learning-card";
 import {
@@ -93,7 +93,10 @@ export function useReadingAssistanceSettings() {
     setReaderBindings(nextBindings);
     setShowMenuShortcuts(menuShortcutsVisible(settings[SHOW_MENU_SHORTCUTS_SETTING_KEY]));
     setMarkerStyle(nextMarkerStyle);
-    setLearningCardConfig(parseCardDesignConfig(settings.learning_card_config));
+    // Every reading-assistance change lands here, whichever switch it was. An
+    // open card asks again when its design changes, so the design is handed on
+    // only when it is a different design, not on every event.
+    setLearningCardConfig((current) => nextCardDesign(current, settings.learning_card_config));
     setPassiveVocab(parsePassiveVocabSettings(settings));
   }, []);
 
