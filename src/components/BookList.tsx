@@ -55,9 +55,12 @@ interface BookListProps {
   sortable?: boolean;
   /** Touch: the book menu's 整理顺序, which turns on the shelf's arranging mode. */
   onArrange?: () => void;
+  /** A book an import found already on the shelf: it wears its hover look
+   *  (`data-located`) while `Home` scrolls to it. */
+  locatedBookId?: string | null;
 }
 
-export default function BookList({ books, hasMore, loadMore, loadingMore, activeCollectionId, onBooksChanged, sortable = false, onArrange }: BookListProps) {
+export default function BookList({ books, hasMore, loadMore, loadingMore, activeCollectionId, onBooksChanged, sortable = false, onArrange, locatedBookId }: BookListProps) {
   const { t } = useTranslation();
   const requestOpen = useBookOpenGate();
   const navigate = useNavigate();
@@ -116,7 +119,8 @@ export default function BookList({ books, hasMore, loadMore, loadingMore, active
             onContextMenu={(e) => handleContextMenu(e, book)}
             {...longPress}
             onPointerDown={(e) => { longPressBook.current = book; longPress.onPointerDown(e); }}
-            className={`flex w-full items-start gap-4 p-4 border border-border rounded-lg text-left hover:bg-bg-muted transition-colors ${sortable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${book.available === false || book.file_missing ? "opacity-60" : ""} ${isPendingPreparation(book) ? "cursor-wait" : ""}`}
+            data-located={book.id === locatedBookId ? "" : undefined}
+            className={`flex w-full items-start gap-4 p-4 border border-border rounded-lg text-left hover:bg-bg-muted data-[located]:bg-bg-muted transition-colors ${sortable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${book.available === false || book.file_missing ? "opacity-60" : ""} ${isPendingPreparation(book) ? "cursor-wait" : ""}`}
           >
             {/* Cover */}
             <div data-book-cover={book.id} className="relative w-[96px] h-[144px] shrink-0 rounded-lg overflow-hidden bg-border shadow-card">

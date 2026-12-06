@@ -39,7 +39,7 @@ function CoverImage({ src, alt, title }: { src: string | null; alt: string; titl
       alt={alt}
       loading="lazy"
       decoding="async"
-      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+      className="w-full h-full object-cover group-hover:scale-105 group-data-[located]:scale-105 transition-transform duration-200"
       onError={() => setFailedSrc(src)}
     />
   );
@@ -88,9 +88,12 @@ interface BookGridProps {
   sortable?: boolean;
   /** Touch: the book menu's 整理顺序, which turns on the shelf's arranging mode. */
   onArrange?: () => void;
+  /** A book an import found already on the shelf: it wears its hover look
+   *  (`data-located`) while `Home` scrolls to it. */
+  locatedBookId?: string | null;
 }
 
-export default function BookGrid({ books, hasMore, loadMore, loadingMore, activeCollectionId, onBooksChanged, columns, trailing, sortable = false, onArrange }: BookGridProps) {
+export default function BookGrid({ books, hasMore, loadMore, loadingMore, activeCollectionId, onBooksChanged, columns, trailing, sortable = false, onArrange, locatedBookId }: BookGridProps) {
   const { t } = useTranslation();
   const requestOpen = useBookOpenGate();
   const navigate = useNavigate();
@@ -188,12 +191,13 @@ export default function BookGrid({ books, hasMore, loadMore, loadingMore, active
             onContextMenu={(e) => handleContextMenu(e, book)}
             {...longPress}
             onPointerDown={(e) => { longPressBook.current = book; longPress.onPointerDown(e); }}
+            data-located={book.id === locatedBookId ? "" : undefined}
             className={`block w-full min-w-0 text-left group ${sortable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${staggerEntrance && index < (entranceSize ?? 0) ? "motion-stagger-in" : ""} ${isPendingPreparation(book) ? "cursor-wait" : ""}`}
             style={staggerEntrance ? ({ "--motion-stagger-index": Math.min(index, STAGGER_CAP) } as React.CSSProperties) : undefined}
           >
             {/* An unavailable book dims its cover, not its title and author: the
                 words still have to be read to choose it. */}
-            <div data-book-cover={book.id} className={`relative bg-border overflow-hidden${book.available === false || book.file_missing ? " opacity-60" : ""} shadow-card aspect-[3/4] rounded-[4px_8px_8px_4px] transition-transform duration-[var(--motion-instant)] ease-[var(--ease-out-soft)] group-hover:-translate-y-[3px] motion-reduce:transition-none motion-reduce:group-hover:translate-y-0`}>
+            <div data-book-cover={book.id} className={`relative bg-border overflow-hidden${book.available === false || book.file_missing ? " opacity-60" : ""} shadow-card aspect-[3/4] rounded-[4px_8px_8px_4px] transition-transform duration-[var(--motion-instant)] ease-[var(--ease-out-soft)] group-hover:-translate-y-[3px] group-data-[located]:-translate-y-[3px] motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 motion-reduce:group-data-[located]:translate-y-0`}>
               {/* A cover that shows a state (on another device, being prepared)
                   centres it where a coverless book's placeholder centres its
                   title, and the two printed over each other. The title is

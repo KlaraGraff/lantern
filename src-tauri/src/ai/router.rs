@@ -456,6 +456,110 @@ pub fn route_failure_kind(error: &AppError) -> Option<&'static str> {
         .map(AiErrorKind::as_str)
 }
 
+/// Whether `error` is a broken connection rather than an answer from the
+/// service: never connected, cut part-way, timed out, or the service failing on
+/// its side. The same request may succeed once the service can be reached
+/// again, so a discussion answer picks itself up after these
+/// (`commands/ai/answer.rs`); anything else is a reason to stop and say so.
+pub(crate) fn is_connection_failure(error: &AppError) -> bool {
+    matches!(
+        classify_error(error),
+        AiErrorKind::Network
+            | AiErrorKind::Interrupted
+            | AiErrorKind::Timeout
+            | AiErrorKind::Provider5xx
+    )
+}
+
+/// The service the next request for `purpose` goes to when the reader asks
+/// again (cooldowns set aside): the model pinned to that purpose, or the head
+/// of the reader's route. Named as a failure would name it, with kind
+/// `network`: a discussion answer waiting for it probes its `site` and tells
+/// the reader whom it is waiting for.
+pub(crate) fn next_service(db: &Db, purpose: AiRequestPurpose) -> Option<ServiceFailure> {
+    let pinned = role_profile_id(db, purpose).ok()?;
+    let enabled = pin_profile(profiles(db, true).ok()?, pinned.as_deref()).ok()?;
+    let (route, _) = route_for_request(db, &enabled, AiRetryMode::Manual).ok()?;
+    let profile = route.into_iter().next()?;
+    Some(ServiceFailure {
+        profile_id: profile.view.id.clone(),
+        label: profile.view.label.clone(),
+        provider: profile.view.provider.clone(),
+        model: profile.view.model.clone(),
+        site: service_site(&profile.view),
+        kind: AiErrorKind::Network.as_str().to_string(),
+        status: None,
+        retry_at: None,
+    })
+}
+
+/// The failure of a request that cannot reach `service` (or no service at
+/// all), in the form the webview reads: `AI_ROUTE_FAILED` with kind `network`.
+pub(crate) fn unreachable_error(service: Option<ServiceFailure>) -> AppError {
+    let failure = RouteFailure {
+        kind: AiErrorKind::Network.as_str().to_string(),
+        services: service.into_iter().collect(),
+    };
+    match serde_json::to_string(&failure) {
+        Ok(payload) => AppError::Ai(format!("{ROUTE_FAILED} {payload}")),
+        Err(_) => AppError::Ai("AI_STREAM_INTERRUPTED: unreachable".to_string()),
+    }
+}
+
+/// How long a look at a service's address may take.
+const SITE_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Whether anything answers at `site` (a service's scheme and host, as
+/// `service_site` gives it): any HTTP response counts, whatever its status,
+/// except a gateway's word that what is behind it cannot be reached (502, 503,
+/// 504). A local proxy (Clash and the like) answers those itself when the
+/// network is gone, and so does a CDN in front of a service that is down.
+/// That says nothing about the service working, only that the network reaches
+/// it — which is what tells a dead network, or a service that is down, from a
+/// service that ended a stream itself. No key is sent; the shared client's
+/// proxy settings apply.
+pub(crate) async fn site_answers(site: &str) -> bool {
+    crate::ai::http_client()
+        .get(site)
+        .timeout(SITE_PROBE_TIMEOUT)
+        .send()
+        .await
+        .is_ok_and(|response| !matches!(response.status().as_u16(), 502..=504))
+}
+
+/// A model on this machine or the local network, which keeps working when the
+/// device goes offline: a local model server, or any service at such an
+/// address. Mirrors `isLocalModelServerProvider` and `isLocalSite`
+/// (`src/utils/aiFailure.ts`) — keep them in step.
+pub(crate) fn is_local_service(service: &ServiceFailure) -> bool {
+    is_keyless_local_provider(&service.provider)
+        || service.site.as_deref().is_some_and(is_local_site)
+}
+
+fn is_local_site(site: &str) -> bool {
+    let Some(host) = reqwest::Url::parse(site)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
+    else {
+        return false;
+    };
+    if host == "localhost"
+        || [".localhost", ".local", ".lan"]
+            .iter()
+            .any(|suffix| host.ends_with(suffix))
+    {
+        return true;
+    }
+    if let Some(v6) = host.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) {
+        return v6
+            .parse::<std::net::Ipv6Addr>()
+            .is_ok_and(|ip| ip.is_loopback());
+    }
+    host.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| {
+        ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified()
+    })
+}
+
 /// Codes that mean this key is not a key any more. Matched on `code=` only:
 /// Anthropic also sends `type=authentication_error` for a transient auth
 /// failure, and marking a working key permanently invalid is worse than the
@@ -4475,6 +4579,69 @@ pub async fn test_credential<R: Runtime>(
 mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn a_model_on_this_machine_or_the_local_network_is_local() {
+        let at = |provider: &str, site: Option<&str>| ServiceFailure {
+            profile_id: "p".to_string(),
+            label: String::new(),
+            provider: provider.to_string(),
+            model: "m".to_string(),
+            site: site.map(str::to_string),
+            kind: "network".to_string(),
+            status: None,
+            retry_at: None,
+        };
+        for site in [
+            "http://localhost:11434",
+            "http://studio.localhost:1234",
+            "http://mac-mini.local:1234",
+            "http://nas.lan:8080",
+            "http://127.0.0.1:4890",
+            "http://[::1]:1234",
+            "http://10.0.0.5:8000",
+            "http://172.20.1.2:8000",
+            "http://192.168.1.20:1234",
+            "http://169.254.10.1:80",
+            "http://0.0.0.0:11434",
+        ] {
+            assert!(is_local_service(&at("custom", Some(site))), "{site}");
+        }
+        for site in [
+            "https://api.deepseek.com",
+            "https://localhost.example.com",
+            "http://172.32.0.1:8000",
+            "http://11.0.0.1",
+            "https://[2001:db8::1]:443",
+            "not a url",
+        ] {
+            assert!(!is_local_service(&at("custom", Some(site))), "{site}");
+        }
+        assert!(is_local_service(&at("ollama", None)));
+        assert!(is_local_service(&at("lmstudio", Some("https://api.example.com"))));
+        assert!(!is_local_service(&at("deepseek", None)));
+    }
+
+    #[tokio::test]
+    async fn a_gateway_that_cannot_reach_what_is_behind_it_is_no_answer() {
+        for (status, answers) in [
+            ("404 Not Found", true),
+            ("401 Unauthorized", true),
+            ("500 Internal Server Error", true),
+            ("502 Bad Gateway", false),
+            ("503 Service Unavailable", false),
+            ("504 Gateway Timeout", false),
+        ] {
+            let (site, seen) = counting_stream_server(vec![(status, String::new())]).await;
+            assert_eq!(site_answers(&site).await, answers, "{status}");
+            assert_eq!(seen.load(Ordering::Relaxed), 1, "{status}");
+        }
+        let closed = {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            format!("http://{}", listener.local_addr().unwrap())
+        };
+        assert!(!site_answers(&closed).await, "nothing listening");
+    }
 
     #[test]
     fn local_endpoints_are_not_throttled() {

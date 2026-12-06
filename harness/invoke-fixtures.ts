@@ -498,7 +498,7 @@ export const FIXTURES: Record<string, Fixture> = {
    * lists are empty — which is also the shape `Home.tsx` reads `.length` off
    * unconditionally, and the `{}` default stub therefore crashed it.
    */
-  import_book_from_dialog: { imported: [], failures: [] },
+  import_book_from_dialog: { imported: [], failures: [], on_shelf: [] },
   import_external_paths: { imported: [], failures: [] },
   list_collections: () => LIBRARY_COLLECTIONS.slice(),
   list_books_in_collection: () => LIBRARY.slice(0, 2).map((b) => b.id),
@@ -1031,14 +1031,40 @@ export const FIXTURES: Record<string, Fixture> = {
         CHAT_MESSAGES.map((m) => ({ ...m, id: `${m.id}-r${round}` }))).flat()
       : CHAT_MESSAGES.slice();
     // The discussion ends on an answer that was cut off (`dropped`, `stopped`
-    // or `interrupted`): the row that says so and offers 接着写.
+    // or `interrupted`): the row that says so and offers 接着写. `waiting`: the
+    // question only, its answer still being written (the snapshot below).
     const cutoff = params.get("cutoff");
+    if (cutoff === "waiting") return [...messages, cutOffTurn(cutoff)[0]];
     return cutoff ? [...messages, ...cutOffTurn(cutoff)] : messages;
   },
   // The backend's live answer and its Stop (`commands/ai/answer.rs`). Nothing
-  // is ever being written here: there is no AI backend.
-  ai_chat_answer_snapshot: null,
+  // is ever being written here — there is no AI backend — except with
+  // `?cutoff=waiting`: an answer half written, waiting for its service to be
+  // reachable again (the row under it; emulate offline for the other words).
+  ai_chat_answer_snapshot: (a: Args) => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("cutoff") !== "waiting" || a.chatId !== "chat-1") return null;
+    const [, answer] = cutOffTurn("waiting");
+    return {
+      writing: true,
+      requestId: "harness-waiting",
+      messageId: answer.id,
+      kind: "new",
+      content: answer.content,
+      reasoning: "",
+      metadata: null,
+      seq: 3,
+      waiting: `AI_ROUTE_FAILED ${JSON.stringify({
+        kind: "network",
+        services: [{
+          profileId: "harness", label: "", provider: "deepseek", model: "deepseek-flash",
+          site: "https://api.deepseek.com", kind: "network", status: null, retryAt: null,
+        }],
+      })}`,
+    };
+  },
   ai_chat_stop: true,
+  ai_network_changed: null,
   /**
    * The other half of the merged 问答 list. Without this the shape-guessed
    * stub answers `{}`, `useExplanations` stores an empty page, and every

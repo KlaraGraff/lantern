@@ -118,15 +118,17 @@ https://github.com/user-attachments/assets/b9c2a311-f394-4341-a3f7-2e71f5605f38
 | iPhone | [TestFlight 公开测试](https://testflight.apple.com/join/pKFwZ8Zh) | iOS 15+ |
 | Android | [GitHub Releases](https://github.com/KlaraGraff/lantern/releases/latest) 里的 APK，在手机上下载后点开安装 | Android 7.0+，64 位手机 |
 
+Windows 安装包没有签名，从网页下载后第一次运行时，Windows 会弹出「Windows 已保护你的电脑」：点「更多信息」，再点「仍要运行」。以后从网页下载的新版本也会这样。
+
 Android 版暂不上应用商店。第一次安装时，系统会请你允许浏览器「安装未知应用」；有新版本时，应用里会提示并给出下载链接。
 
 ## 快速开始
 
-1. 安装后打开「设置 → AI」，填入一个 AI 服务的接口和密钥
+1. 第一次打开时，引导会带你选好英语程度、放进第一本书、连上一个 AI 服务（填它的接口和密钥）
 2. 把书拖进书库
 3. 打开书，双击任意一个词
 
-密钥只保存在本机，不参与同步。AI 只收到当前问题需要的上下文。
+AI 服务连同密钥可以在你自己的设备之间同步，全程端到端加密：苹果设备经 iCloud 钥匙串，其他设备经你的网盘，网盘看不到密钥。AI 只收到当前问题需要的上下文。
 
 ## 从源码构建
 

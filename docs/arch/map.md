@@ -293,7 +293,7 @@ Generated from `.github/workflows/`. Which ones gate a merge and which run in ba
 | E2E images | `e2e-images.yml` | PR (some paths), called by others, manual |
 | E2E iOS Simulator | `e2e-ios-sim.yml` | PR (some paths), called by others, manual |
 | E2E macOS windows (one build) | `e2e-mac-windows.yml` | PR (some paths), called by others, manual |
-| E2E open with (Windows) | `e2e-open-with.yml` | PR (some paths), called by others, manual |
+| E2E open with | `e2e-open-with.yml` | PR (some paths), called by others, manual |
 | E2E pages | `e2e-pages.yml` | PR (some paths), called by others, manual |
 | E2E pregloss | `e2e-pregloss.yml` | PR (some paths), called by others, manual |
 | E2E sync between devices | `e2e-sync-interop.yml` | PR (some paths), schedule, manual |
