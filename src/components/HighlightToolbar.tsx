@@ -58,9 +58,21 @@ export default function HighlightToolbar({
     if (noteOpen) textareaRef.current?.focus();
   }, [noteOpen]);
 
+  // A note typed and not saved when the toolbar closes is saved as it
+  // closes: clicking away is not throwing the note away. Emptying the field
+  // is not taken as deleting the note; 删除 does that.
+  const pendingNoteRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    pendingNoteRef.current = () => {
+      const draft = noteDraft.trim();
+      if (noteOpen && draft && draft !== (note ?? "").trim()) void onSaveNote(draft);
+    };
+  });
+
   useEffect(() => {
     const handleClickOutside = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) {
+        pendingNoteRef.current();
         onClose();
       }
     };
@@ -69,6 +81,7 @@ export default function HighlightToolbar({
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       e.preventDefault();
+      pendingNoteRef.current();
       onClose();
     };
     document.addEventListener("pointerdown", handleClickOutside);

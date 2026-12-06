@@ -10,6 +10,7 @@ import Slider from "../ui/Slider";
 import Toggle from "../ui/Toggle";
 import Segmented from "../ui/Segmented";
 import Row, { SettingsGroup, SettingsNotice, SettingsSubPageHeader } from "./SettingsRow";
+import { useKeyCommit } from "../../hooks/useKeyCommit";
 import {
   ensureSpeechSettings,
   speechSettings,
@@ -174,6 +175,21 @@ export default function SpeechSettings({
     }
   };
 
+  // The key is saved the moment it is pasted (or the field is left), then
+  // checked the way the service can be checked for free: by listing its
+  // models. A key it does not accept shows up under the model row.
+  const saveKey = async (value: string) => {
+    await invoke("set_speech_custom_key", { value });
+    setKeyDraft("");
+    refreshKeyState();
+    showSavedToast(value.trim() ? t("settings.speech.custom.apiKeySaved") : t("settings.speech.custom.apiKeyCleared"));
+    if (value.trim() && custom.baseUrl.trim()) void fetchModels();
+  };
+  const keyCommit = useKeyCommit(setKeyDraft, (value) => saveKey(value).catch((error) => {
+    console.error("Failed to save speech key:", error);
+    throw error;
+  }));
+
   const forgetVoiceOptions = async () => {
     try {
       await invoke("speech_forget_voice_options");
@@ -295,24 +311,15 @@ export default function SpeechSettings({
                     aria-label={t("settings.speech.custom.apiKey")}
                     placeholder={keyConfigured ? "••••••••••••" : "sk-…"}
                     onChange={(event) => setKeyDraft(event.target.value)}
+                    {...keyCommit}
                   />
                 </div>
                 <Button
                   variant="secondary"
                   size="sm"
                   disabled={keyDraft.trim().length === 0 && !keyConfigured}
-                  onClick={() => {
-                    // An empty draft on a configured key means "disconnect".
-                    invoke("set_speech_custom_key", { value: keyDraft })
-                      .then(() => {
-                        setKeyDraft("");
-                        refreshKeyState();
-                        showSavedToast(keyDraft.trim()
-                          ? t("settings.speech.custom.apiKeySaved")
-                          : t("settings.speech.custom.apiKeyCleared"));
-                      })
-                      .catch((error) => console.error("Failed to save speech key:", error));
-                  }}
+                  // An empty draft on a configured key means "disconnect".
+                  onClick={() => void saveKey(keyDraft).catch((error) => console.error("Failed to save speech key:", error))}
                 >
                   {keyDraft.trim() ? t("common.save") : t("settings.speech.custom.apiKeyClear")}
                 </Button>

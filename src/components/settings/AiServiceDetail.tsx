@@ -10,6 +10,7 @@ import ApiKeyField from "./ApiKeyField";
 import type { AiService } from "./ai-service-view";
 import type { AiProfile, OAuthStatus } from "./ai-profile";
 import { isLocalModelServerProvider, presetFor } from "./aiPresets";
+import { cleanText } from "../../utils/cleanInput";
 
 interface AiServiceDetailProps {
   service: AiService;
@@ -67,27 +68,27 @@ export default function AiServiceDetail({
 
   useEffect(() => setBaseUrl(service.baseUrl ?? ""), [service.baseUrl]);
 
-  // The key is saved the moment it is pasted or typed in whole: there is no
-  // separate button to forget (E3).
-  useEffect(() => {
-    const value = key.trim();
-    if (!value) return;
-    const timer = setTimeout(() => {
-      setSavingKey(true);
-      onSetKey(value)
-        .then(() => setKey(""))
-        .catch(() => {})
-        .finally(() => setSavingKey(false));
-    }, 600);
-    return () => clearTimeout(timer);
-  }, [key, onSetKey]);
+  // The key is saved the moment it is pasted, or when a typed one is left or
+  // entered (`ApiKeyField`'s `onCommit`, E3): no button to forget, and no
+  // half-typed key saved at a pause. A failed save rejects, so the same key
+  // can be tried again.
+  const saveKey = (value: string) => {
+    setSavingKey(true);
+    return onSetKey(value)
+      .then(() => setKey(""))
+      .finally(() => setSavingKey(false));
+  };
+  // Known by name only on this device: the library came, the key did not.
+  const keyNotHere = service.credentials.length > 0
+    && service.credentials.every((credential) => credential.on_this_device === false);
 
   const commitName = () => {
-    const next = draftName.trim() || defaultName;
+    const next = cleanText(draftName) || defaultName;
     if (next !== name) void onRename(next);
   };
   const commitBaseUrl = () => {
-    const next = baseUrl.trim();
+    const next = cleanText(baseUrl);
+    if (next !== baseUrl) setBaseUrl(next);
     if (next !== (service.baseUrl ?? "")) onChange({ base_url: next || null });
   };
 
@@ -148,16 +149,24 @@ export default function AiServiceDetail({
             <span className="text-caption text-text-muted">
               {savingKey
                 ? t("settings.models.keySaving")
-                : service.credentials[0]
-                  ? t("settings.models.keySuffix", { suffix: service.credentials[0].masked_suffix })
-                  : t("settings.models.problem.noKey")}
+                : keyNotHere
+                  ? t("settings.models.problem.keyNotHere")
+                  : service.credentials[0]
+                    ? t("settings.models.keySuffix", { suffix: service.credentials[0].masked_suffix })
+                    : t("settings.models.problem.noKey")}
             </span>
           </span>
           <ApiKeyField
             value={key}
             onChange={setKey}
+            onCommit={saveKey}
             disabled={busy}
-            placeholder={service.credentials.length > 0 ? t("settings.models.keyReplacePlaceholder") : t("settings.models.keyPlaceholder")}
+            ariaLabel={t("settings.models.apiKey")}
+            placeholder={keyNotHere
+              ? t("settings.models.keyNotHerePlaceholder")
+              : service.credentials.length > 0
+                ? t("settings.models.keyReplacePlaceholder")
+                : t("settings.models.keyPlaceholder")}
           />
           <span className="mt-1 block text-caption text-text-muted">{t("settings.models.serviceKeyHint")}</span>
         </div>

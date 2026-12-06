@@ -1003,8 +1003,8 @@ pub async fn probe_and_save(
         return Err(AppError::Other("AI_EMBEDDING_CONFIG_INVALID".to_string()));
     }
     let started = std::time::Instant::now();
-    let effective_key = match api_key.as_ref() {
-        Some(value) => (!value.trim().is_empty()).then(|| value.clone()),
+    let effective_key = match api_key.as_deref().map(router::clean_api_key) {
+        Some(value) => (!value.is_empty()).then_some(value),
         None => secrets.get(EMBEDDING_SECRET_REF)?,
     };
     let source = EmbeddingSource {
@@ -1043,9 +1043,10 @@ pub async fn probe_and_save(
         });
     }
     if let Some(value) = api_key.as_deref() {
+        let cleaned = router::clean_api_key(value);
         secrets.set_many(&[(
             EMBEDDING_SECRET_REF,
-            (!value.trim().is_empty()).then_some(value),
+            (!cleaned.is_empty()).then_some(cleaned.as_str()),
         )])?;
     }
     let dimensions_text = dimensions.to_string();

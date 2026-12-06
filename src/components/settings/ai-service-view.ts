@@ -11,7 +11,7 @@ import { isLocalModelServerProvider } from "./aiPresets";
 export type AiService = AiServiceGroup<AiProfile, AiCredential>;
 
 /** What is wrong with a service as a whole, worst first; `null` when nothing is. */
-export type ServiceProblem = "keyRejected" | "noKey" | "quota" | null;
+export type ServiceProblem = "keyRejected" | "noKey" | "keyNotHere" | "quota" | null;
 
 export function serviceProblem(service: AiService): ServiceProblem {
   const keyless = isLocalModelServerProvider(service.provider) || service.authMode === "oauth";
@@ -19,6 +19,9 @@ export function serviceProblem(service: AiService): ServiceProblem {
     return "keyRejected";
   }
   if (!keyless && service.credentials.length === 0) return "noKey";
+  // Its key is known by name only: it came with the library, not with the
+  // key (a restored backup, keys still syncing). Entering it here fixes it.
+  if (!keyless && service.credentials.every((credential) => credential.on_this_device === false)) return "keyNotHere";
   if (service.profiles.some((profile) => profile.state === "quota")) return "quota";
   return null;
 }

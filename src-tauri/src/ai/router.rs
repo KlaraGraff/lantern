@@ -61,6 +61,16 @@ pub struct AiCredentialView {
     pub cooldown_until: Option<i64>,
     pub last_error_kind: Option<String>,
     pub last_used_at: Option<i64>,
+    /// The key itself is in this device's `secrets.db`. A row without it came
+    /// from somewhere the key did not (a restored library, a delete that
+    /// stopped halfway): the service has a key, just not here. Filled by
+    /// `list_credentials_here`; every other path reads a row it just wrote.
+    #[serde(default = "key_assumed_here")]
+    pub on_this_device: bool,
+}
+
+fn key_assumed_here() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -890,6 +900,40 @@ pub fn request_is_cancelled(request_id: &str) -> bool {
         .and_then(|registry| registry.get(request_id).cloned())
         .is_some_and(|sender| *sender.borrow());
     signalled || has_pending_cancellation(request_id)
+}
+
+/// `text` without the characters a copy can carry and no key, name or address
+/// contains: zero-width spaces and joiners, the word joiner, the BOM, the
+/// soft hyphen. `trim` keeps them.
+pub(crate) fn without_invisible(text: &str) -> String {
+    text.chars()
+        .filter(|character| !matches!(character, '\u{200B}'..='\u{200D}' | '\u{2060}' | '\u{FEFF}' | '\u{00AD}'))
+        .collect()
+}
+
+/// A key as the service expects it, whatever came along when it was copied:
+/// zero-width characters, surrounding quotes, the `Authorization:` /
+/// `Bearer ` of the header it was copied out of, and any whitespace (a key
+/// has none, so a line break inside one is where it was wrapped). Mirrors
+/// `cleanApiKey` in `src/utils/cleanInput.ts`.
+pub fn clean_api_key(raw: &str) -> String {
+    let visible = without_invisible(raw);
+    let mut value = visible.trim();
+    for quote in ['"', '\'', '`'] {
+        if value.len() >= 2 && value.starts_with(quote) && value.ends_with(quote) {
+            value = value[1..value.len() - 1].trim();
+            break;
+        }
+    }
+    // `Authorization:` then anything; `Bearer` only when a space follows it.
+    for (prefix, needs_space) in [("authorization:", false), ("bearer", true)] {
+        let Some(head) = value.get(..prefix.len()) else { continue };
+        let rest = &value[prefix.len()..];
+        if head.eq_ignore_ascii_case(prefix) && (!needs_space || rest.starts_with(char::is_whitespace)) {
+            value = rest.trim_start();
+        }
+    }
+    value.chars().filter(|character| !character.is_whitespace()).collect()
 }
 
 pub(crate) fn suffix(value: &str) -> String {
@@ -1758,6 +1802,7 @@ fn row_to_credential(row: &rusqlite::Row<'_>) -> rusqlite::Result<AiCredential> 
             cooldown_until: row.get("cooldown_until")?,
             last_error_kind: row.get("last_error_kind")?,
             last_used_at: row.get("last_used_at")?,
+            on_this_device: true,
         },
     })
 }
@@ -3469,6 +3514,26 @@ pub fn list_credentials(db: &Db, profile_id: Option<&str>) -> AppResult<Vec<AiCr
         .map(|items| items.into_iter().map(|item| item.view).collect())
 }
 
+/// `list_credentials`, saying for each key whether it is on this device.
+/// Reads only whether a row exists in `secrets.db`, never the key.
+pub fn list_credentials_here(
+    db: &Db,
+    secrets: &Secrets,
+    profile_id: Option<&str>,
+) -> AppResult<Vec<AiCredentialView>> {
+    let profile_id = match profile_id {
+        Some(id) => profile_by_id(db, id)?.view.id,
+        None => active_profile(db)?.view.id,
+    };
+    Ok(all_credentials_for(db, &profile_id)?
+        .into_iter()
+        .map(|item| AiCredentialView {
+            on_this_device: secrets.has_stored_secret_metadata(&item.secret_ref),
+            ..item.view
+        })
+        .collect())
+}
+
 pub fn active_profile_view(db: &Db) -> AppResult<AiProfileView> {
     Ok(active_profile(db)?.view)
 }
@@ -3557,9 +3622,11 @@ fn normalize_profile_config(
     let provider = provider.trim().to_ascii_lowercase();
     let auth_mode = auth_mode.trim().to_ascii_lowercase();
     let api_mode = api_mode.trim().to_ascii_lowercase();
-    let model = model.trim().to_string();
+    // A model name or address pasted from a web page can carry zero-width
+    // characters, which `trim` keeps and every request then fails on.
+    let model = without_invisible(&model).trim().to_string();
     let base_url = base_url
-        .map(|value| value.trim().to_string())
+        .map(|value| without_invisible(&value).trim().to_string())
         .filter(|value| !value.is_empty());
     let keep_alive = keep_alive
         .map(|value| value.trim().to_string())
@@ -4061,7 +4128,8 @@ pub fn set_service_key(
     profile_ids: &[String],
     value: &str,
 ) -> AppResult<()> {
-    let value = value.trim();
+    let value = clean_api_key(value);
+    let value = value.as_str();
     if value.is_empty() {
         return Err(AppError::Other("AI_API_KEY_EMPTY".to_string()));
     }
@@ -4213,7 +4281,8 @@ pub fn add_credential(
     value: String,
 ) -> AppResult<AiCredentialView> {
     profile_by_id(db, &profile_id)?;
-    let value = value.trim();
+    let value = clean_api_key(&value);
+    let value = value.as_str();
     if value.is_empty() {
         return Err(AppError::Other("AI_API_KEY_EMPTY".to_string()));
     }
@@ -4267,11 +4336,13 @@ pub fn add_credential(
         cooldown_until: None,
         last_error_kind: None,
         last_used_at: None,
+        on_this_device: true,
     })
 }
 
 pub fn replace_credential(db: &Db, secrets: &Secrets, id: &str, value: &str) -> AppResult<()> {
-    let value = value.trim();
+    let value = clean_api_key(value);
+    let value = value.as_str();
     if value.is_empty() {
         return Err(AppError::Other("AI_API_KEY_EMPTY".to_string()));
     }
@@ -5037,6 +5108,75 @@ mod tests {
             format!("http://{}", listener.local_addr().unwrap())
         };
         assert!(!site_answers(&closed).await, "nothing listening");
+    }
+
+    #[test]
+    fn a_pasted_key_is_stored_as_the_service_expects_it() {
+        assert_eq!(clean_api_key("  sk-abc123\n"), "sk-abc123");
+        assert_eq!(clean_api_key("\u{200B}sk-abc\u{FEFF}123\u{00AD}"), "sk-abc123");
+        assert_eq!(clean_api_key("Bearer sk-abc123"), "sk-abc123");
+        assert_eq!(clean_api_key("Authorization: Bearer sk-abc123"), "sk-abc123");
+        assert_eq!(clean_api_key("\"sk-abc123\""), "sk-abc123");
+        assert_eq!(clean_api_key("'Bearer sk-abc123'"), "sk-abc123");
+        assert_eq!(clean_api_key("sk-abc\r\n123"), "sk-abc123");
+        assert_eq!(clean_api_key("bearer\tsk-abc123"), "sk-abc123");
+        assert_eq!(clean_api_key(" \n\t "), "");
+        // Only a prefix that is a prefix: a key that merely contains the word stays.
+        assert_eq!(clean_api_key("sk-bearer-123"), "sk-bearer-123");
+        assert_eq!(clean_api_key("bearerish-123"), "bearerish-123");
+    }
+
+    #[test]
+    fn a_key_saved_with_what_came_along_is_stored_clean() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let db = Db::init(directory.path()).unwrap();
+        let secrets = Secrets::init_in_memory().unwrap();
+        let profile = create_profile(
+            &db,
+            "Service".to_string(),
+            "custom".to_string(),
+            "api_key".to_string(),
+            Some(" https://relay.example/v1\u{FEFF}".to_string()),
+            "\u{200B}gpt-6-luna ".to_string(),
+            0.3,
+            None,
+            false,
+            None,
+            true,
+        )
+        .unwrap();
+        // The model and the address too: a zero-width character fails every request.
+        assert_eq!(profile.model, "gpt-6-luna");
+        assert_eq!(profile.base_url.as_deref(), Some("https://relay.example/v1"));
+        let credential = add_credential(
+            &db,
+            &secrets,
+            profile.id.clone(),
+            String::new(),
+            " Bearer sk-abc123\n".to_string(),
+        )
+        .unwrap();
+        assert_eq!(credential.masked_suffix, "c123");
+        let stored = secrets.get(&format!("ai_api_key/{}", credential.id)).unwrap();
+        assert_eq!(stored.as_deref(), Some("sk-abc123"));
+        replace_credential(&db, &secrets, &credential.id, "\u{200B}sk-xyz789 ").unwrap();
+        let stored = secrets.get(&format!("ai_api_key/{}", credential.id)).unwrap();
+        assert_eq!(stored.as_deref(), Some("sk-xyz789"));
+        assert!(add_credential(&db, &secrets, profile.id.clone(), String::new(), " \u{200B}\n".to_string())
+            .is_err());
+        // The 模型 page's one key per service goes through the same cleaning.
+        set_service_key(&db, &secrets, std::slice::from_ref(&profile.id), "Authorization: Bearer sk-svc456\u{FEFF}").unwrap();
+        let stored = secrets.get(&format!("ai_api_key/{}", credential.id)).unwrap();
+        assert_eq!(stored.as_deref(), Some("sk-svc456"));
+        assert!(set_service_key(&db, &secrets, std::slice::from_ref(&profile.id), "\u{200B} ").is_err());
+
+        // A row whose key is not in this device's secrets.db (a restored
+        // library) is listed as not here; the rest are.
+        assert!(list_credentials_here(&db, &secrets, Some(&profile.id)).unwrap()[0].on_this_device);
+        secrets.delete(&format!("ai_api_key/{}", credential.id)).unwrap();
+        let listed = list_credentials_here(&db, &secrets, Some(&profile.id)).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert!(!listed[0].on_this_device);
     }
 
     #[test]

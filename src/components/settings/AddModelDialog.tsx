@@ -14,6 +14,7 @@ import { modelDisplayName } from "./ai-prices";
 import ModelPickList, { sortForPicking } from "./ModelPickList";
 import { availablePresets, isLocalModelServerProvider, presetFor } from "./aiPresets";
 import { platform } from "../../services/platform";
+import { cleanApiKey, cleanText } from "../../utils/cleanInput";
 
 /**
  * A new service to add models from. `custom` is anything that speaks the
@@ -95,11 +96,11 @@ export default function AddModelDialog({ open, onClose, services, initial, listM
   const target: AddModelTarget | null = existing
     ? { kind: "existing", service: existing }
     : newKind
-      ? { kind: "new", service: newKind, baseUrl: baseUrl.trim(), apiKey: apiKey.trim(), name: name.trim() }
+      ? { kind: "new", service: newKind, baseUrl: cleanText(baseUrl), apiKey: cleanApiKey(apiKey), name: cleanText(name) }
       : null;
   const keyless = newKind ? isLocalModelServerProvider(newKind) : false;
   const ready = existing != null
-    || (newKind != null && (!needsAddress(newKind) || baseUrl.trim() !== "") && (keyless || apiKey.trim() !== ""));
+    || (newKind != null && (!needsAddress(newKind) || cleanText(baseUrl) !== "") && (keyless || cleanApiKey(apiKey) !== ""));
   const already = new Set(existing?.profiles.map((profile) => profile.model) ?? []);
   const namePlaceholder = newKind ? defaultServiceName(newKind, baseUrl.trim() || null, t) : "";
 

@@ -17,6 +17,7 @@ import { AI_PRESETS, presetFor } from "../settings/aiPresets";
 import { saveSettingsBulk } from "../../hooks/useSettings";
 import { openSettings } from "../settings-open";
 import { platform } from "../../services/platform";
+import { cleanApiKey, cleanText } from "../../utils/cleanInput";
 import { reconcileRoles, roleSettings, type StepAiRoles } from "./step-ai-roles";
 
 interface StepAiProps {
@@ -57,8 +58,10 @@ export default function StepAi({ bookTitle, onComplete, onSkip }: StepAiProps) {
   const [altOpen, setAltOpen] = useState(false);
   const listRequest = useRef(0);
 
-  const ready = apiKey.trim() !== "" && (kind !== "custom" || baseUrl.trim() !== "");
-  const target: NewServiceTarget = { kind: "new", service: kind, baseUrl: baseUrl.trim(), apiKey: apiKey.trim(), name: "" };
+  // A pasted key loses what came with it (quotes, "Bearer ", stray spaces),
+  // as on the 模型 page (E3).
+  const ready = cleanApiKey(apiKey) !== "" && (kind !== "custom" || cleanText(baseUrl) !== "");
+  const target: NewServiceTarget = { kind: "new", service: kind, baseUrl: cleanText(baseUrl), apiKey: cleanApiKey(apiKey), name: "" };
 
   // Listed as soon as the key is in, as on the 模型 page.
   useEffect(() => {

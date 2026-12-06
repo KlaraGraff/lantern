@@ -628,8 +628,9 @@ pub fn ai_forget_reasoning_effort_options(
 pub fn ai_list_credentials(
     profile_id: Option<String>,
     db: State<'_, Db>,
+    secrets: State<'_, Secrets>,
 ) -> AppResult<Vec<AiCredentialView>> {
-    router::list_credentials(&db, profile_id.as_deref())
+    router::list_credentials_here(&db, &secrets, profile_id.as_deref())
 }
 
 #[tauri::command]

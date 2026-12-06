@@ -14,6 +14,7 @@ import { isLocalModelServerProvider, presetFor } from "./aiPresets";
 const PROBLEM_TONE: Record<Exclude<ServiceProblem, null>, string> = {
   keyRejected: "text-danger-text",
   noKey: "text-accent-text",
+  keyNotHere: "text-accent-text",
   quota: "text-danger-text",
 };
 
@@ -85,7 +86,8 @@ export default function AiModelList({
         const host = service.provider === "custom" ? (name === ownHost ? "" : ownHost) : nonDefaultHost(service);
         const keyLine = keyless
           ? t("settings.models.keyless")
-          : service.credentials.length > 0
+          // A key known only by name says so in the problem, not as ••••.
+          : service.credentials.length > 0 && problem !== "keyNotHere"
             ? t("settings.models.keySuffix", { suffix: service.credentials[0].masked_suffix })
             : null;
         const kind = service.provider === "custom" ? t("settings.models.compatible") : null;

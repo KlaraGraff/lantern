@@ -100,13 +100,21 @@ test("with no second device there is nothing to compare and nothing to infer", (
   }
 });
 
-test("only a model that wants a key can be missing one", () => {
-  assert.equal(wantsMissingKeyNotice({ auth_mode: "api_key", provider: "openai" }, 0), true);
-  assert.equal(wantsMissingKeyNotice({ auth_mode: "api_key", provider: "openai" }, 1), false);
+test("only a model whose keys stayed elsewhere is missing one", () => {
+  const away = { on_this_device: false };
+  const here = { on_this_device: true };
+  assert.equal(wantsMissingKeyNotice({ auth_mode: "api_key", provider: "openai" }, [away]), true);
+  assert.equal(wantsMissingKeyNotice({ auth_mode: "api_key", provider: "openai" }, [away, here]), false);
+  assert.equal(wantsMissingKeyNotice({ auth_mode: "api_key", provider: "openai" }, [here]), false);
+  // No key anywhere yet: a new install's built-in service, or one just added,
+  // gets the ordinary key field, not "your key did not arrive".
+  assert.equal(wantsMissingKeyNotice({ auth_mode: "api_key", provider: "deepseek" }, []), false);
+  // A list from an older backend says nothing either way.
+  assert.equal(wantsMissingKeyNotice({ auth_mode: "api_key", provider: "openai" }, [{}]), false);
   // Signed in with an account, not a key.
-  assert.equal(wantsMissingKeyNotice({ auth_mode: "oauth", provider: "openai" }, 0), false);
+  assert.equal(wantsMissingKeyNotice({ auth_mode: "oauth", provider: "openai" }, [away]), false);
   // Ollama and LM Studio authenticate with nothing, and neither reaches a
   // phone anyway.
-  assert.equal(wantsMissingKeyNotice({ auth_mode: "api_key", provider: "ollama" }, 0), false);
-  assert.equal(wantsMissingKeyNotice({ auth_mode: "api_key", provider: "lmstudio" }, 0), false);
+  assert.equal(wantsMissingKeyNotice({ auth_mode: "api_key", provider: "ollama" }, [away]), false);
+  assert.equal(wantsMissingKeyNotice({ auth_mode: "api_key", provider: "lmstudio" }, [away]), false);
 });

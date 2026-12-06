@@ -22,6 +22,8 @@ import { isPaletteRowActivation } from "../command-palette/palette-model";
 import { presetDeleteConfirm, type PresetDeleteConfirmation } from "./presetDeletion";
 import type { SettingsProps } from "./types";
 import { SettingsGroup } from "./SettingsRow";
+import { useUnsavedForm } from "./unsaved-forms";
+import { cleanText } from "../../utils/cleanInput";
 
 const KINDS: BookSourceKind[] = ["library", "thirdParty"];
 
@@ -107,10 +109,10 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
   };
 
   const commitDraft = () => {
-    if (!draft) return;
-    const name = draft.name.trim();
-    const url = draft.url.trim();
-    if (!name || !isOpenableUrl(url)) return;
+    if (!draft) return false;
+    const name = cleanText(draft.name);
+    const url = cleanText(draft.url);
+    if (!name || !isOpenableUrl(url)) return false;
     const entry: BookSource = { ...draft, name, url };
     persist(
       adding
@@ -118,9 +120,27 @@ export default function BookSourcesSettings({ settings, saveBulk, showSavedToast
         : sources.map((source) => (source.id === entry.id ? entry : source)),
     );
     cancelEdit();
+    return true;
   };
 
-  const draftValid = Boolean(draft && draft.name.trim() && isOpenableUrl(draft.url));
+  const draftValid = Boolean(draft && cleanText(draft.name) && isOpenableUrl(cleanText(draft.url)));
+
+  // Name, address and kind only count together, so the editor keeps its
+  // 保存 — and leaving settings with something typed into it asks first.
+  const original = editingId ? sources.find((source) => source.id === editingId) : null;
+  const draftChanged = Boolean(draft) && (adding
+    ? Boolean(cleanText(draft?.name ?? "") || cleanText(draft?.url ?? ""))
+    : Boolean(original) && (
+      cleanText(draft?.name ?? "") !== original?.name
+      || cleanText(draft?.url ?? "") !== original?.url
+      || draft?.kind !== original?.kind
+    ));
+  useUnsavedForm(draftChanged ? {
+    name: cleanText(draft?.name ?? "") || t("settings.bookSources.unsavedName"),
+    canSave: draftValid,
+    save: commitDraft,
+    discard: cancelEdit,
+  } : null);
 
   // Reachable only by deleting every entry, but on a phone this pane is the
   // whole path to a first book, so the state that says "there is no path" has

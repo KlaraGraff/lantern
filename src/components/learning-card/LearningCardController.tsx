@@ -666,6 +666,31 @@ export default function LearningCardController({
     }
   }, [bookId, interaction, noteDraft, noteId, noteScope, refreshNotes]);
 
+  // A note typed and not saved when the card closes is saved as it closes:
+  // dismissing the card is not throwing the note away. 取消 and 保存 both
+  // empty the editor first, so neither ends up here.
+  const pendingNoteRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    pendingNoteRef.current = noteEditorOpen && noteDraft.trim() && bookId
+      ? () => {
+        void invoke("save_note", {
+          id: noteId,
+          bookId,
+          anchorKind: interaction.kind === "word" ? "word" : "selection",
+          word: interaction.kind === "word" ? interaction.text : null,
+          scope: interaction.kind === "word" ? noteScope : "book",
+          location: interaction.location || null,
+          selectedText: interaction.text,
+          content: noteDraft.trim(),
+        }).catch((error) => console.error("Failed to save the note on close:", error));
+      }
+      : null;
+  });
+  useEffect(() => () => {
+    const saveOnClose = pendingNoteRef.current;
+    saveOnClose?.();
+  }, []);
+
   const view = (
     <LearningCardView
       result={result}
