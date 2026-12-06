@@ -177,7 +177,7 @@ class ArtifactValidatorTests(unittest.TestCase):
                 "download_size": archive.stat().st_size,
                 "installed_size": 42,
                 "sha256": digest,
-                "url": f"https://github.com/KlaraGraff/lantern/releases/download/ocr-runtime-v1.0.0/{archive.name}",
+                "url": f"https://github.com/OA-Creation/lantern/releases/download/ocr-runtime-v1.0.0/{archive.name}",
             }
             archive.with_name(archive.name + ".manifest.json").write_text(json.dumps(manifest))
             archive.with_name(archive.name + ".sha256").write_text(f"{digest}  {archive.name}\n")

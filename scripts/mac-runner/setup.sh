@@ -63,7 +63,7 @@ need_maple() {
 }
 
 ci_uid() { id -u "$CI_USER" 2>/dev/null; }
-slug() { echo "$1" | tr '/' '_'; }                       # KlaraGraff/lantern -> KlaraGraff_lantern
+slug() { echo "$1" | tr '/' '_'; }                       # OA-Creation/lantern -> OA-Creation_lantern
 # A repository has one window runner and BUILDS build runners (1 to 4, the
 # file $LIBEXEC/builds, `setup.sh limits builds=N`): two of its windowless
 # jobs can only run side by side on two runners. The second and later ones are
@@ -527,7 +527,7 @@ remove_legacy() { # the first draft kept lantern's runner in ~/actions-runner
   local old=$CI_HOME/actions-runner token
   sudo test -e "$old/.runner" || return 0
   say "移走旧位置的 lantern 运行器"
-  token=$(gh api -X POST repos/KlaraGraff/lantern/actions/runners/remove-token --jq .token)
+  token=$(gh api -X POST repos/OA-Creation/lantern/actions/runners/remove-token --jq .token)
   sudo -u "$CI_USER" -H bash -c "cd '$old' && ./config.sh remove --token '$token'" | grep -v -i token || true
   sudo rm -rf "$old"
   sudo rm -f /usr/local/libexec/lantern-runner-guard.sh
@@ -536,7 +536,7 @@ remove_legacy() { # the first draft kept lantern's runner in ~/actions-runner
 install_runners() {
   need_maple
   # macOS ships bash 3.2: plain word lists, no arrays (repo names have no spaces)
-  local repos=${*:-KlaraGraff/lantern} r
+  local repos=${*:-OA-Creation/lantern} r
   echo "会问一次你的 Mac 开机密码（sudo）。"
   sudo -v
   make_account

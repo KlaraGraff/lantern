@@ -55,18 +55,18 @@ impl UpdateStatus {
 /// The same file the desktop updater reads (`tauri.conf.json` → endpoints).
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 const LATEST_JSON_URL: &str =
-    "https://github.com/KlaraGraff/lantern/releases/latest/download/latest.json";
+    "https://github.com/OA-Creation/lantern/releases/latest/download/latest.json";
 
 /// The phone APK release.yml attaches to every release. The name must match
 /// `scripts/release-assets.mjs` (`androidApkName`).
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 fn apk_url(version: &str) -> String {
-    format!("https://github.com/KlaraGraff/lantern/releases/download/v{version}/Lantern_{version}_arm64.apk")
+    format!("https://github.com/OA-Creation/lantern/releases/download/v{version}/Lantern_{version}_arm64.apk")
 }
 
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 fn release_page_url(version: &str) -> String {
-    format!("https://github.com/KlaraGraff/lantern/releases/tag/v{version}")
+    format!("https://github.com/OA-Creation/lantern/releases/tag/v{version}")
 }
 
 /// `offered` is a newer version than `running`. Numeric core first; on an
@@ -164,7 +164,7 @@ mod tests {
     fn links_name_the_release_asset() {
         assert_eq!(
             apk_url("4.0.0"),
-            "https://github.com/KlaraGraff/lantern/releases/download/v4.0.0/Lantern_4.0.0_arm64.apk"
+            "https://github.com/OA-Creation/lantern/releases/download/v4.0.0/Lantern_4.0.0_arm64.apk"
         );
         assert!(release_page_url("4.0.0").ends_with("/releases/tag/v4.0.0"));
     }

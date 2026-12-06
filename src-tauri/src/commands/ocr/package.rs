@@ -21,7 +21,7 @@ use crate::error::{AppError, AppResult};
 
 const PACKAGE_ID: &str = "lantern-ocr-runtime";
 const RELEASE_TAG: &str = "ocr-runtime-v1.0.0";
-const RELEASE_ROOT: &str = "https://github.com/KlaraGraff/lantern/releases/download";
+const RELEASE_ROOT: &str = "https://github.com/OA-Creation/lantern/releases/download";
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 const MAX_DOWNLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_INSTALLED_BYTES: u64 = 6 * 1024 * 1024 * 1024;

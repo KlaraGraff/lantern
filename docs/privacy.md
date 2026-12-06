@@ -93,7 +93,7 @@ Lantern 不另外加密书库文件：iCloud 里的文件由 Apple 保管，网�
 
 ### 联系
 
-在 GitHub 上提 issue：[KlaraGraff/lantern](https://github.com/KlaraGraff/lantern/issues)。Lantern 由 Quill 改来，Quill 原来的维护者不为 Lantern 提供支持。
+在 GitHub 上提 issue：[OA-Creation/lantern](https://github.com/OA-Creation/lantern/issues)。Lantern 由 Quill 改来，Quill 原来的维护者不为 Lantern 提供支持。
 
 数据的去向有变化时，这份政策会一起改，并更新上面的日期。
 
@@ -188,6 +188,6 @@ On by default: your AI service settings, with their API keys, sync end to end en
 
 ### Contact
 
-Open an issue on GitHub at [KlaraGraff/lantern](https://github.com/KlaraGraff/lantern/issues). Lantern began as a fork of Quill; Quill's original maintainers do not support Lantern.
+Open an issue on GitHub at [OA-Creation/lantern](https://github.com/OA-Creation/lantern/issues). Lantern began as a fork of Quill; Quill's original maintainers do not support Lantern.
 
 When where your data goes changes, this policy changes with it, and the date above is updated.

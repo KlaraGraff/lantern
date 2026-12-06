@@ -90,7 +90,7 @@ jobs:
 
 | Layer | Where | What it stops |
 |---|---|---|
-| Registered to `KlaraGraff/lantern` only | GitHub | Any other repository or organisation |
+| Registered to `OA-Creation/lantern` only | GitHub | Any other repository or organisation |
 | "Require approval for all external contributors" | repo settings | A fork PR's workflows start only after maple approves |
 | `runs-on` sends fork PRs to `macos-latest` | workflows | Fork PRs asking for the Mac through normal workflows |
 | Job-started guard (`scripts/mac-runner/guard.sh`, root-owned copy) | the Mac | Any job that is not a push, manual run, schedule, or same-repo PR, even if a PR edited the workflow |

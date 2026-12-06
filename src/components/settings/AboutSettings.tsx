@@ -22,7 +22,7 @@ import { SETTINGS_ROW } from "./types";
 import Spinner from "../ui/Spinner";
 import ProgressBar from "../ui/ProgressBar";
 
-const CURRENT_REPOSITORY_URL = "https://github.com/KlaraGraff/lantern";
+const CURRENT_REPOSITORY_URL = "https://github.com/OA-Creation/lantern";
 const CURRENT_RELEASES_URL = `${CURRENT_REPOSITORY_URL}/releases`;
 const CURRENT_ISSUES_URL = `${CURRENT_REPOSITORY_URL}/issues`;
 const CURRENT_DOCS_URL = `${CURRENT_REPOSITORY_URL}#readme`;

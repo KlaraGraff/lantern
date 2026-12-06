@@ -509,7 +509,7 @@ def write_manifest(output_dir: Path, archive: Path, settings: dict[str, str], si
     if not archive.name.endswith(".tar.zst"):
         raise RuntimeError("runtime archive must be tar.zst")
     tag = f"ocr-runtime-v{PACKAGE_VERSION}"
-    url = f"https://github.com/KlaraGraff/lantern/releases/download/{tag}/{archive.name}"
+    url = f"https://github.com/OA-Creation/lantern/releases/download/{tag}/{archive.name}"
     manifest = {
         "package_id": PACKAGE_ID,
         "version": PACKAGE_VERSION,

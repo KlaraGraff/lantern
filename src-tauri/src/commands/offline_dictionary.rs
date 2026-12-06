@@ -42,7 +42,7 @@ const MDX_DIR: &str = "mdx";
 /// the same way whichever answers, and a partial file resumes from either.
 const ECDICT_URLS: [&str; 2] = [
     "https://raw.githubusercontent.com/skywind3000/ECDICT/39cfb9672c0906b63569e0453c2e6abfb9ab182a/ecdict.csv",
-    "https://github.com/KlaraGraff/lantern/releases/download/ecdict-39cfb96/ecdict.csv",
+    "https://github.com/OA-Creation/lantern/releases/download/ecdict-39cfb96/ecdict.csv",
 ];
 const ECDICT_SIZE: u64 = 66_009_548;
 const ECDICT_SHA256: &str = "d1ecbdf9ee2b920afb6f430ca6b6bb9f559588cf0dff86e04bd255f9390843cc";

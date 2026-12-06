@@ -23,7 +23,7 @@ const UpdateNotes = lazy(() => import("./UpdateNotes"));
 
 /** Where "view on GitHub" goes — the release page for the offered version. */
 const releasePageUrl = (version: string) =>
-  `https://github.com/KlaraGraff/lantern/releases/tag/v${version}`;
+  `https://github.com/OA-Creation/lantern/releases/tag/v${version}`;
 
 /**
  * The update experience, as a toast over the page.
