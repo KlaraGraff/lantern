@@ -65,6 +65,7 @@ import type {
 } from "./foliate-types";
 import { paceScreenPosition, type PacePosition } from "./reading-pace";
 import { readerOpenKey } from "./reader-open-key";
+import { restorableLocation } from "./restorable-location";
 import { toReaderOpenError, type ReaderOpenError } from "./reader-open-error";
 import {
   markTypographyIndentExceptions,
@@ -715,6 +716,18 @@ export function useFoliateView({
         });
       }
 
+      // A location that names nodes its section no longer has (the book's
+      // file changed under it) opens that section at its start instead of
+      // failing (paginator.js `anchorTarget`); the relocation that follows
+      // saves over it. Recorded so a report shows why the reader moved.
+      view.renderer?.addEventListener?.("stale-anchor", ((event: CustomEvent) => {
+        const { index, error } = event.detail ?? {};
+        logReaderDiagnostic(
+          "reader.stale-location",
+          `section=${index} ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }) as EventListener);
+
       view.addEventListener("relocate", ((event: CustomEvent) => {
         const { fraction, section, cfi } = event.detail;
         const tocItem = event.detail.tocItem as FoliateTocItem | undefined;
@@ -974,14 +987,27 @@ export function useFoliateView({
           view.book?.sections?.length ?? book.pages,
         );
       }
+      // A saved position whose section is not in this file would leave a
+      // blank page (see restorable-location.ts): drop it and open at the text
+      // start below. The first relocation then saves over it.
+      if (startLocation && !restorableLocation(
+        startLocation,
+        (target) => view.resolveNavigation(target),
+        view.book?.sections?.length ?? 0,
+      )) {
+        logReaderDiagnostic("reader.open.saved-location-dropped", startLocation);
+        startLocation = undefined;
+        currentCfiRef.current = null;
+      }
       // On a first open (no saved position), foliate's `showTextStart` jumps to
       // the EPUB `bodymatter`/`text` landmark, skipping front matter (cover,
       // contents, acclaim, foreword…). Most e-readers do this, so it stays the
       // default; users who want to start at the very first section can turn it
       // off via the `skip_front_matter` setting. It comes with the settings
       // this open already read, so the choice takes effect on the next book
-      // open. Only matters when there is no saved location.
-      const skipFrontMatter = startLocation ? true : skipFrontMatterRef.current;
+      // open. A reader who had a place in this book is past its front matter,
+      // so a saved position that cannot be used starts at the text either way.
+      const skipFrontMatter = savedLocation ? true : skipFrontMatterRef.current;
       logReaderDiagnostic("reader.open.init-start", `startLocation=${startLocation ?? "-"}`);
       try {
         await withTimeout(
@@ -990,19 +1016,19 @@ export function useFoliateView({
           "READER_INIT_TIMEOUT",
         );
       } catch (error) {
-        // A stale or unresolvable saved location (e.g. a CFI synced from a
-        // different device or an earlier format) can make foliate's `goTo`
-        // hang on the restore navigation, which surfaces as READER_INIT_TIMEOUT
-        // and leaves the book permanently unopenable. When we started from a
-        // saved location, fall back once to opening without it so the book
-        // still opens; the reader then relocates and overwrites the bad CFI on
-        // the next progress save.
+        // A saved position can still fail while foliate restores it (a
+        // restore navigation that hangs until READER_INIT_TIMEOUT, a section
+        // that will not load), and a retry would hit the same position again.
+        // The book itself may be fine, so open it once at the text start; the
+        // first relocation saves over the bad CFI. `showTextStart` navigates
+        // explicitly, so a half-finished restore cannot leave it turning a
+        // page of the wrong section the way `next()` would.
+        if (cancelled || !startLocation) throw error;
         const isTimeout = error instanceof Error && error.message === "READER_INIT_TIMEOUT";
-        if (cancelled || !isTimeout || !startLocation) throw error;
-        logIgnoredError("reader.init-timeout-retry", error);
+        logIgnoredError(isTimeout ? "reader.init-timeout-retry" : "reader.init-saved-location-retry", error);
         currentCfiRef.current = null;
         await withTimeout(
-          view.init({ lastLocation: undefined, showTextStart: skipFrontMatter }),
+          view.init({ lastLocation: undefined, showTextStart: true }),
           45_000,
           "READER_INIT_TIMEOUT",
         );
