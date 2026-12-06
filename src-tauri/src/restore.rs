@@ -37,7 +37,7 @@ fn apply_pending_with(
     if !staged.is_file() {
         return Ok(false);
     }
-    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S%.3f").to_string();
+    let stamp = crate::time::local_stamp();
     let aside = local_dir.join(ASIDE_DIR).join(stamp);
     fs::create_dir_all(&aside)?;
 

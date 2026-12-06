@@ -522,11 +522,11 @@ pub(crate) fn run_backup(
     Ok(outcome)
 }
 
-fn snapshot_date(name: &str) -> Option<chrono::NaiveDate> {
+fn snapshot_date(name: &str) -> Option<crate::time::Date> {
     let date = name
         .strip_prefix(SNAPSHOT_PREFIX)?
         .strip_suffix(SNAPSHOT_SUFFIX)?;
-    chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()
+    crate::time::parse_ymd(date)
 }
 
 fn sqlite_failed(error: rusqlite::Error) -> AppError {
@@ -537,17 +537,21 @@ fn sqlite_failed(error: rusqlite::Error) -> AppError {
 /// day. `VACUUM INTO` reads one consistent transaction through its own
 /// read-only connection, so neither the app's writer nor its reader waits.
 fn write_data_snapshot(db: &Db, dest_root: &Path) -> AppResult<()> {
-    write_data_snapshot_for(db, dest_root, chrono::Local::now().date_naive())
+    write_data_snapshot_for(db, dest_root, crate::time::today())
 }
 
 /// [`write_data_snapshot`] for a given local day, so tests can pin the day
 /// instead of racing the clock past midnight.
-fn write_data_snapshot_for(db: &Db, dest_root: &Path, day: chrono::NaiveDate) -> AppResult<()> {
+fn write_data_snapshot_for(
+    db: &Db,
+    dest_root: &Path,
+    day: crate::time::Date,
+) -> AppResult<()> {
     let dir = dest_root.join(DATA_DIR);
     fs::create_dir_all(&dir).map_err(write_failed)?;
     let name = format!(
         "{SNAPSHOT_PREFIX}{}{SNAPSHOT_SUFFIX}",
-        day.format("%Y-%m-%d")
+        crate::time::ymd(day)
     );
     let temporary = dir.join(format!(".{name}.{}.tmp", now_ms()));
     let result = (|| -> AppResult<()> {
@@ -668,7 +672,7 @@ fn inspect_snapshot(dir: &Path, name: &str) -> AppResult<Inspected> {
     Ok(Inspected::Ok(RestoreVersion {
         name: name.to_string(),
         date: snapshot_date(name)
-            .map(|d| d.to_string())
+            .map(crate::time::ymd)
             .unwrap_or_default(),
         saved_at,
         books: count(&conn, "books"),
@@ -1181,6 +1185,44 @@ pub async fn startup_restore_apply(
 mod tests {
     use super::*;
 
+    /// Snapshot names against the chrono code that wrote and read them (J5c):
+    /// the names every version so far wrote, and names that are not
+    /// snapshots and must stay invisible to restore.
+    #[test]
+    fn snapshot_names_read_as_the_chrono_code_read_them() {
+        use crate::time::tests::{chrono_reference, days, parts};
+        let mut names: Vec<String> = days(jiff::civil::date(2023, 1, 1), jiff::civil::date(2031, 12, 31))
+            .map(|day| format!("{SNAPSHOT_PREFIX}{}{SNAPSHOT_SUFFIX}", crate::time::ymd(day)))
+            .collect();
+        names.extend(
+            [
+                "lantern-data-2024-02-29.db",
+                "lantern-data-2023-02-29.db",
+                "lantern-data-2026-1-5.db",
+                "lantern-data-.db",
+                "lantern-data-2026-12-05.db.tmp",
+                ".lantern-data-2026-12-05.db.1764990000000.tmp",
+                "lantern-data-2026-12-05",
+                "lantern-data-20261205.db",
+                "lantern-data-2026-12-05 .db",
+                "lantern.db",
+            ]
+            .map(str::to_string),
+        );
+        for name in &names {
+            let old = name
+                .strip_prefix(SNAPSHOT_PREFIX)
+                .and_then(|rest| rest.strip_suffix(SNAPSHOT_SUFFIX))
+                .and_then(chrono_reference::parse_ymd);
+            let new = snapshot_date(name);
+            assert_eq!(new.map(parts), old, "{name}");
+            // The date the restore page shows.
+            if let Some((y, m, d)) = old {
+                assert_eq!(crate::time::ymd(new.unwrap()), chrono_reference::ymd(y, m, d), "{name}");
+            }
+        }
+    }
+
     fn insert_book(db: &Db, id: &str, title: &str, cover: Option<&[u8]>) {
         let data_dir = db.data_dir().unwrap();
         fs::write(
@@ -1403,8 +1445,8 @@ mod tests {
     #[test]
     fn a_snapshot_on_a_new_day_keeps_the_previous_days() {
         let (_library, backup, db) = setup();
-        let today = chrono::Local::now().date_naive();
-        let yesterday = today.pred_opt().unwrap();
+        let today = crate::time::today();
+        let yesterday = today.yesterday().unwrap();
         write_data_snapshot_for(&db, backup.path(), yesterday).unwrap();
         write_data_snapshot_for(&db, backup.path(), today).unwrap();
         // This is what the test above saw when its two runs straddled
@@ -1485,7 +1527,7 @@ mod tests {
         assert_eq!(version.highlights, 0);
         assert!(version.saved_at.is_some());
         assert_eq!(
-            snapshot_date(&version.name).unwrap().to_string(),
+            crate::time::ymd(snapshot_date(&version.name).unwrap()),
             version.date
         );
     }

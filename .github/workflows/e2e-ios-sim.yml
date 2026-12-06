@@ -7,6 +7,10 @@ name: E2E iOS Simulator
 # the shelf → reopen at the same place, collecting page errors and crashes.
 # Screenshots and the report go up as the `e2e-ios-sim` artifact.
 #
+# It also checks the time zone the app finds (src/time.rs): GitHub's Mac is
+# switched to Asia/Shanghai before the Simulator boots, and the app's log has
+# to name that zone, not UTC (scripts/e2e-ios-smoke.sh).
+#
 # Caches (all restored on a PR from main, where warm-caches.yml saves them):
 #   - Rust deps + target for the Simulator app and the host lib test binary:
 #     rust-cache, shared key `e2e-ios`, keyed by Cargo.lock and rustc;
@@ -23,7 +27,9 @@ on:
     paths:
       - .github/workflows/e2e-ios-sim.yml
       - scripts/e2e-ios-*
+      - scripts/mac-time-zone.sh
       - src-tauri/gen/apple/**
+      - src-tauri/src/platform/timezone.rs
       - src-tauri/icons/AppIcon.icon/**
       - src-tauri/tauri.conf.json
 
@@ -59,6 +65,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      # Before anything starts a Simulator, which takes the Mac's zone. Only
+      # GitHub's Mac is switched; on maple's the zone it has is the one expected.
+      - name: Set the time zone the app has to find
+        run: |
+          zone=$(bash scripts/mac-time-zone.sh Asia/Shanghai) || exit 1
+          echo "LANTERN_EXPECT_TIME_ZONE=$zone" >> "$GITHUB_ENV"
+          # The way an iPhone has to find it (src/platform/timezone.rs).
+          echo "LANTERN_EXPECT_TIME_ZONE_SOURCE=CoreFoundation" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
