@@ -92,8 +92,31 @@ interface LearningCardViewProps {
   memoryHint?: WordMemoryHint | null;
   /** What this answer was made from (design §12's receipt line); the reader's card only. */
   receipt?: LearningCardReceipt | null;
+  /**
+   * The model behind this card has been losing cards lately
+   * (`formatMisses.ts`). Said under the failure, with a way to choose another
+   * model and, when discussions go to a different one, `tryModel` to send this
+   * card there once.
+   */
+  formatHint?: { tryModel: string | null } | null;
+  onTryModel?: () => void;
 }
 
+/**
+ * The AI settings, opened in the main window. `open_settings_on_main` already
+ * targets the window labelled "main" and shows/focuses it from the Rust side.
+ * Where the OS hands out one window per book (D-005 `hasWindow`), that is a
+ * separate window from this reader and needs bringing forward from here too.
+ * Where it does not, this card's own window IS "main" — there is nowhere else
+ * for focus to go, the same reasoning `notifyReaders.ts` uses for its second
+ * half.
+ */
+async function openAiSettings(view?: "models") {
+  await invoke("open_settings_on_main", view ? { section: "services", view } : { section: "services" });
+  if (!platform.hasWindow) return;
+  const main = await WebviewWindow.getByLabel("main");
+  await main?.setFocus();
+}
 
 /**
  * One line, or nothing. Only states the card can actually back up: the prompt
@@ -152,6 +175,8 @@ export default function LearningCardView({
   onNoteScopeChange,
   memoryHint = null,
   receipt = null,
+  formatHint = null,
+  onTryModel,
 }: LearningCardViewProps) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -280,19 +305,7 @@ export default function LearningCardView({
             {isAiSettingsError(aiErrorCode) && (
               <button
                 type="button"
-                onClick={async () => {
-                  await invoke("open_settings_on_main", { section: "services" });
-                  // `open_settings_on_main` already targets the window labelled
-                  // "main" and shows/focuses it from the Rust side. Where the OS
-                  // hands out one window per book (D-005 `hasWindow`), that is a
-                  // separate window from this reader and needs bringing forward
-                  // from here too. Where it does not, this card's own window IS
-                  // "main" — there is nowhere else for focus to go, the same
-                  // reasoning `notifyReaders.ts` uses for its second half.
-                  if (!platform.hasWindow) return;
-                  const main = await WebviewWindow.getByLabel("main");
-                  await main?.setFocus();
-                }}
+                onClick={() => void openAiSettings()}
                 className="mt-1 flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-caption font-medium text-accent-text hover:bg-bg-input"
               >
                 <Settings size={13} />
@@ -308,6 +321,33 @@ export default function LearningCardView({
                 <RotateCw size={13} />
                 {t("common.retry")}
               </button>
+            )}
+            {formatHint && (
+              <>
+                <p role="status" className="mt-2 max-w-full break-words text-caption text-text-secondary">
+                  {t("learningCard.modelMissesFormat")}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {formatHint.tryModel && onTryModel && (
+                    <button
+                      type="button"
+                      onClick={onTryModel}
+                      className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-caption font-medium text-text-primary hover:bg-bg-input"
+                    >
+                      <RotateCw size={13} />
+                      {t("learningCard.retryWithModel", { model: formatHint.tryModel })}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void openAiSettings("models")}
+                    className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-caption font-medium text-accent-text hover:bg-bg-input"
+                  >
+                    <Settings size={13} />
+                    {t("learningCard.changeModel")}
+                  </button>
+                </div>
+              </>
             )}
           </div>
         ) : (
@@ -369,6 +409,33 @@ export default function LearningCardView({
                     {t("common.retry")}
                   </button>
                 )}
+              </div>
+            )}
+            {partial && formatHint && (
+              <div className="bg-bg-muted px-4 pb-2.5 pl-9">
+                <p role="status" className="break-words text-caption leading-4 text-text-muted">
+                  {t("learningCard.modelMissesFormat")}
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {formatHint.tryModel && onTryModel && (
+                    <button
+                      type="button"
+                      onClick={onTryModel}
+                      className="flex h-7 cursor-pointer items-center gap-1 rounded-full border border-border px-2.5 text-caption font-medium text-text-primary hover:bg-bg-input"
+                    >
+                      <RotateCw size={12} />
+                      {t("learningCard.retryWithModel", { model: formatHint.tryModel })}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void openAiSettings("models")}
+                    className="flex h-7 cursor-pointer items-center gap-1 rounded-full border border-border px-2.5 text-caption font-medium text-accent-text hover:bg-bg-input"
+                  >
+                    <Settings size={12} />
+                    {t("learningCard.changeModel")}
+                  </button>
+                </div>
               </div>
             )}
             <LearningCardNotes

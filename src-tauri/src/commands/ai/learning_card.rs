@@ -944,6 +944,9 @@ pub async fn ai_learning_card(
     // that one request instead of gates, so a single configured model can
     // never leave the reader with a button that does nothing.
     retry: Option<bool>,
+    // The card's "look up again with <model>" button: this one request goes to
+    // that model alone, wherever the lookup route would have sent it.
+    profile_id: Option<String>,
     app: AppHandle,
     db: State<'_, Db>,
     secrets: State<'_, Secrets>,
@@ -1038,7 +1041,7 @@ pub async fn ai_learning_card(
     let max_tokens = learning_card_max_tokens(&request);
     ensure_stream_credentials_ready(&db, &secrets)?;
     let stream_event_name = format!("ai-learning-card-chunk-{request_id}");
-    let completion = crate::ai::router::complete_with_failover(
+    let completion = crate::ai::router::complete_with_failover_cached(
         &app,
         &db,
         &secrets,
@@ -1050,9 +1053,12 @@ pub async fn ai_learning_card(
         Some(&stream_event_name),
         "user",
         "learning_card",
+        false,
+        profile_id.as_deref().filter(|id| !id.trim().is_empty()),
     )
     .await?;
-    let mut response = parse_learning_card_response(&completion.text, &kind, &text, &request)?;
+    let mut response = parse_learning_card_response(&completion.text, &kind, &text, &request)
+        .map_err(|error| naming_the_model(error, &completion))?;
     response.provenance = Some(LearningCardProvenance {
         profile_id: completion.profile_id,
         provider: completion.provider,
@@ -1061,6 +1067,26 @@ pub async fn ai_learning_card(
         total_ms: completion.total_ms,
     });
     Ok(response)
+}
+
+/// A card the reader could not read at all, with the model that wrote it.
+///
+/// Which model keeps missing the card's format is worth telling the reader
+/// (see `src/components/learning-card/formatMisses.ts`), and a protocol error
+/// is the one failure that comes back without the answer's provenance. The
+/// code stays first and whole, so everything that matches on it still does;
+/// the model follows as `answered_by={"profileId":…,"model":…}`.
+fn naming_the_model(error: AppError, completion: &crate::ai::router::AiCompletion) -> AppError {
+    match error {
+        AppError::Ai(code) if code.starts_with("LEARNING_CARD_PROTOCOL_") => {
+            let model = serde_json::json!({
+                "profileId": completion.profile_id,
+                "model": completion.model,
+            });
+            AppError::Ai(format!("{code} answered_by={model}"))
+        }
+        other => other,
+    }
 }
 
 #[cfg(test)]
@@ -1265,6 +1291,40 @@ mod tests {
                 "{raw:?} reported as {error}"
             );
         }
+    }
+
+    #[test]
+    fn an_unreadable_card_names_the_model_that_wrote_it() {
+        let completion = crate::ai::router::AiCompletion {
+            text: "Sorry, I can only answer in prose.".to_string(),
+            profile_id: "profile-cheap".to_string(),
+            provider: "openai".to_string(),
+            model: "gpt-6-luna".to_string(),
+            first_token_ms: None,
+            total_ms: 900,
+        };
+        let request = default_learning_request("word").unwrap();
+        let error = parse_learning_card_response(&completion.text, "word", "x", &request)
+            .expect_err("prose is not a card");
+        let named = naming_the_model(error, &completion).to_string();
+        let (code, model) = named
+            .split_once(" answered_by=")
+            .expect("the model follows the code");
+        assert!(
+            code.ends_with("LEARNING_CARD_PROTOCOL_INVALID_JSON"),
+            "{named}"
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(model).unwrap(),
+            serde_json::json!({ "profileId": "profile-cheap", "model": "gpt-6-luna" }),
+        );
+
+        // A failure that is not about the card's format is passed on untouched.
+        let route = AppError::Ai("AI_STREAM_FAILED".to_string());
+        assert_eq!(
+            naming_the_model(route, &completion).to_string(),
+            AppError::Ai("AI_STREAM_FAILED".to_string()).to_string(),
+        );
     }
 
     #[test]
