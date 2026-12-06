@@ -12,10 +12,7 @@
 //! macOS never starts a second copy: Launch Services sends the running app an
 //! open event instead (`RunEvent::Opened` in lib.rs), and Android an intent
 //! (`book_intake.rs`). Nothing here runs there, or on iOS.
-#![cfg_attr(
-    not(any(target_os = "windows", target_os = "linux")),
-    allow(dead_code)
-)]
+#![cfg_attr(not(any(target_os = "windows", target_os = "linux")), allow(dead_code))]
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -65,7 +62,9 @@ static INBOX: std::sync::Mutex<Inbox> = std::sync::Mutex::new(Inbox::new());
 
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 fn inbox() -> std::sync::MutexGuard<'static, Inbox> {
-    INBOX.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    INBOX
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux"))]
@@ -94,7 +93,10 @@ pub fn register_plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<t
         builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             let args: Vec<OsString> = args.into_iter().map(OsString::from).collect();
             let files = launch_files(&args, Path::new(&cwd));
-            log::info!("open with: another launch handed over {} file(s)", files.len());
+            log::info!(
+                "open with: another launch handed over {} file(s)",
+                files.len()
+            );
             bring_forward(app);
             deliver(files);
         }))
@@ -187,10 +189,15 @@ fn launch_file(arg: &OsStr, cwd: &Path) -> Option<PathBuf> {
     let text = arg.to_string_lossy();
     // A hand-made 打开方式 entry can quote the path twice, and Explorer then
     // passes the quotes through as part of it.
-    let path = match text.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')) {
+    let path = match text
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+    {
         Some(inner) if !inner.is_empty() => PathBuf::from(inner),
         Some(_) => return None,
-        None if text.starts_with("file://") => tauri::Url::parse(&text).ok()?.to_file_path().ok()?,
+        None if text.starts_with("file://") => {
+            tauri::Url::parse(&text).ok()?.to_file_path().ok()?
+        }
         None => PathBuf::from(arg),
     };
     Some(if path.is_absolute() {
@@ -227,7 +234,10 @@ mod tests {
     fn a_relative_path_is_taken_from_the_launch_folder_not_ours() {
         let cwd = absolute("downloads");
         let files = launch_files(&args(&["My Book.epub", "sub/other.pdf"]), &cwd);
-        assert_eq!(files, vec![cwd.join("My Book.epub"), cwd.join("sub/other.pdf")]);
+        assert_eq!(
+            files,
+            vec![cwd.join("My Book.epub"), cwd.join("sub/other.pdf")]
+        );
     }
 
     #[test]
@@ -243,7 +253,11 @@ mod tests {
     fn every_file_of_a_multiple_selection_is_kept_in_order() {
         let (a, b, c) = (absolute("a.epub"), absolute("b.txt"), absolute("c.png"));
         let files = launch_files(
-            &args(&[a.to_str().unwrap(), b.to_str().unwrap(), c.to_str().unwrap()]),
+            &args(&[
+                a.to_str().unwrap(),
+                b.to_str().unwrap(),
+                c.to_str().unwrap(),
+            ]),
             Path::new("/"),
         );
         // c.png is not a book; the importer says so, this only finds files.
@@ -275,11 +289,15 @@ mod tests {
         assert!(inbox.offer(pair.clone()).is_none());
         let seen = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&seen);
-        let waiting = inbox.open(Arc::new(move |launches| sink.lock().unwrap().extend(launches)));
+        let waiting = inbox.open(Arc::new(move |launches| {
+            sink.lock().unwrap().extend(launches)
+        }));
         // Not one list of four: each launch opens its own book.
         assert_eq!(waiting, vec![vec![own], vec![handed], pair]);
 
-        let (handler, files) = inbox.offer(vec![absolute("late.epub")]).expect("open by now");
+        let (handler, files) = inbox
+            .offer(vec![absolute("late.epub")])
+            .expect("open by now");
         handler(vec![files]);
         assert_eq!(*seen.lock().unwrap(), vec![vec![absolute("late.epub")]]);
         assert!(inbox.waiting.is_empty());

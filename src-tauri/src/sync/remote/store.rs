@@ -34,11 +34,7 @@ impl RemoteEntry {
     pub fn fingerprint(&self) -> String {
         match &self.etag {
             Some(etag) => format!("e:{etag}"),
-            None => format!(
-                "m:{}:{}",
-                self.size,
-                self.modified.as_deref().unwrap_or("")
-            ),
+            None => format!("m:{}:{}", self.size, self.modified.as_deref().unwrap_or("")),
         }
     }
 }
@@ -169,7 +165,10 @@ impl RemoteError {
     /// A refusal that is not about the connection but may still pass:
     /// retried on a long backoff.
     pub fn is_refusal(&self) -> bool {
-        matches!(self, RemoteError::Protocol(_) | RemoteError::Config(_) | RemoteError::PeerNotRead(_))
+        matches!(
+            self,
+            RemoteError::Protocol(_) | RemoteError::Config(_) | RemoteError::PeerNotRead(_)
+        )
     }
 
     /// A short, stable code for status and logs. Never carries a secret.
@@ -203,7 +202,10 @@ pub type RemoteResult<T> = Result<T, RemoteError>;
 pub trait RemoteStore: Send + Sync {
     /// The files directly inside `dir` (folders are left out). `Ok(None)`
     /// when `dir` does not exist.
-    fn list(&self, dir: &str) -> impl Future<Output = RemoteResult<Option<Vec<RemoteEntry>>>> + Send;
+    fn list(
+        &self,
+        dir: &str,
+    ) -> impl Future<Output = RemoteResult<Option<Vec<RemoteEntry>>>> + Send;
 
     /// One file's entry, or `None` when it does not exist.
     fn stat(&self, path: &str) -> impl Future<Output = RemoteResult<Option<RemoteEntry>>> + Send;

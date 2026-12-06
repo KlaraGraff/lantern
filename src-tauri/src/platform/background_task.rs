@@ -32,7 +32,9 @@ impl BackgroundTask {
 pub fn begin(name: &str) -> BackgroundTask {
     #[cfg(target_os = "ios")]
     {
-        BackgroundTask { id: ios::begin(name) }
+        BackgroundTask {
+            id: ios::begin(name),
+        }
     }
     #[cfg(not(target_os = "ios"))]
     {
@@ -112,7 +114,8 @@ mod ios {
         let Some(center) = (unsafe { center.as_ref() }) else {
             return;
         };
-        let block: RcBlock<dyn Fn(*mut AnyObject)> = RcBlock::new(move |_note: *mut AnyObject| callback());
+        let block: RcBlock<dyn Fn(*mut AnyObject)> =
+            RcBlock::new(move |_note: *mut AnyObject| callback());
         let name = NSString::from_str(name);
         let nobody: *mut AnyObject = std::ptr::null_mut();
         // SAFETY: a name string, nil object and queue, and a block taking

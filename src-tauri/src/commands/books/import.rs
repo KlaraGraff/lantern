@@ -813,8 +813,7 @@ pub(crate) fn open_external_paths(launches: Vec<Vec<PathBuf>>, app: AppHandle) {
         };
         for paths in launches {
             let imported = import_paths(paths, Vec::new(), &db, &sync, &app);
-            if let ([book], Some(request)) = (imported.as_slice(), app.try_state::<OpenRequest>())
-            {
+            if let ([book], Some(request)) = (imported.as_slice(), app.try_state::<OpenRequest>()) {
                 *request.slot() = Some(book.id.clone());
                 let _ = app.emit("book-open-requested", ());
             }

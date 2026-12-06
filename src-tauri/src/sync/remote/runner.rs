@@ -137,7 +137,11 @@ impl RemoteSyncClient {
             .map_err(|_| RemoteError::Config("sync stopped".into()))?
     }
 
-    pub async fn remove_peer_remote(&self, device: uuid::Uuid, delete_unreadable: bool) -> RemoteResult<()> {
+    pub async fn remove_peer_remote(
+        &self,
+        device: uuid::Uuid,
+        delete_unreadable: bool,
+    ) -> RemoteResult<()> {
         let (reply, answer) = oneshot::channel();
         self.tx
             .send(Command::RemovePeer(device, delete_unreadable, reply))
@@ -163,7 +167,9 @@ impl RemoteSyncClient {
 
 impl RemoteSyncHandle {
     pub fn clone_sender(&self) -> RemoteSyncClient {
-        RemoteSyncClient { tx: self.tx.clone() }
+        RemoteSyncClient {
+            tx: self.tx.clone(),
+        }
     }
 
     /// This device wrote to the sync folder.
@@ -183,7 +189,8 @@ impl RemoteSyncHandle {
     /// Whether book files may be uploaded (off on a metered connection).
     /// Takes effect at once, also inside a pass under way.
     pub fn set_upload_books(&self, allowed: bool) {
-        self.books_up.store(allowed, std::sync::atomic::Ordering::SeqCst);
+        self.books_up
+            .store(allowed, std::sync::atomic::Ordering::SeqCst);
         let _ = self.tx.send(Command::UploadBooks(allowed));
     }
 
@@ -211,7 +218,11 @@ impl RemoteSyncHandle {
 
     /// "Remove device": delete that device's files from the drive (see
     /// [`Transfer::remove_peer_remote`]). Runs between passes.
-    pub async fn remove_peer_remote(&self, device: uuid::Uuid, delete_unreadable: bool) -> RemoteResult<()> {
+    pub async fn remove_peer_remote(
+        &self,
+        device: uuid::Uuid,
+        delete_unreadable: bool,
+    ) -> RemoteResult<()> {
         let (reply, answer) = oneshot::channel();
         self.tx
             .send(Command::RemovePeer(device, delete_unreadable, reply))
@@ -244,7 +255,10 @@ impl RemoteSyncHandle {
     }
 
     pub fn status(&self) -> RemoteStatus {
-        self.status.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.status
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     pub fn stop(self) {
@@ -269,7 +283,12 @@ where
     let status = Arc::new(Mutex::new(RemoteStatus::default()));
     let books_up = transfer.books_up_switch();
     let task = runtime.spawn(run(transfer, config, rx, status.clone(), after_pass));
-    RemoteSyncHandle { tx, status, task, books_up }
+    RemoteSyncHandle {
+        tx,
+        status,
+        task,
+        books_up,
+    }
 }
 
 async fn run<S: RemoteStore>(

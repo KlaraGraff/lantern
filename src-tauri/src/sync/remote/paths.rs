@@ -21,7 +21,14 @@ use crate::sync::snapshot::MAX_SNAPSHOT_BYTES;
 use crate::sync::validation;
 
 /// Folders under the sync root that are mirrored, in listing order.
-pub const SYNC_DIRS: [&str; 6] = ["logs", "devices", "covers", "imported-fonts", "books", "sources"];
+pub const SYNC_DIRS: [&str; 6] = [
+    "logs",
+    "devices",
+    "covers",
+    "imported-fonts",
+    "books",
+    "sources",
+];
 
 /// Device manifests are a few hundred bytes. Anything near this is not one.
 pub const MAX_MANIFEST_BYTES: u64 = 256 * 1024;
@@ -64,7 +71,10 @@ impl FileKind {
     }
 
     pub fn is_device_file(self) -> bool {
-        matches!(self, FileKind::Snapshot | FileKind::Log | FileKind::Manifest)
+        matches!(
+            self,
+            FileKind::Snapshot | FileKind::Log | FileKind::Manifest
+        )
     }
 
     /// Book blobs are fetched on demand unless the transfer is set to fetch
@@ -110,35 +120,60 @@ pub fn classify(dir: &str, name: &str, own: &Uuid) -> Option<Classified> {
         if stem != uuid.hyphenated().to_string() {
             return None;
         }
-        Some(if &uuid == own { Owner::Me } else { Owner::Peer(uuid) })
+        Some(if &uuid == own {
+            Owner::Me
+        } else {
+            Owner::Peer(uuid)
+        })
     };
     let rel = format!("{dir}/{name}");
     match dir {
         "logs" => {
             if let Some(stem) = name.strip_suffix(".snapshot.json") {
-                Some(Classified { kind: FileKind::Snapshot, owner: device(stem)? })
+                Some(Classified {
+                    kind: FileKind::Snapshot,
+                    owner: device(stem)?,
+                })
             } else if let Some(stem) = name.strip_suffix(".jsonl") {
-                Some(Classified { kind: FileKind::Log, owner: device(stem)? })
+                Some(Classified {
+                    kind: FileKind::Log,
+                    owner: device(stem)?,
+                })
             } else {
                 None
             }
         }
         "devices" => {
             let stem = name.strip_suffix(".json")?;
-            Some(Classified { kind: FileKind::Manifest, owner: device(stem)? })
+            Some(Classified {
+                kind: FileKind::Manifest,
+                owner: device(stem)?,
+            })
         }
         "covers" => validation::validate_cover_path(&rel)
             .ok()
-            .map(|()| Classified { kind: FileKind::Cover, owner: Owner::Shared }),
+            .map(|()| Classified {
+                kind: FileKind::Cover,
+                owner: Owner::Shared,
+            }),
         "imported-fonts" => validation::validate_font_path(&rel)
             .ok()
-            .map(|()| Classified { kind: FileKind::Font, owner: Owner::Shared }),
+            .map(|()| Classified {
+                kind: FileKind::Font,
+                owner: Owner::Shared,
+            }),
         "books" => validation::validate_book_path(&rel)
             .ok()
-            .map(|()| Classified { kind: FileKind::Book, owner: Owner::Shared }),
+            .map(|()| Classified {
+                kind: FileKind::Book,
+                owner: Owner::Shared,
+            }),
         "sources" => validation::validate_source_path(&rel)
             .ok()
-            .map(|()| Classified { kind: FileKind::Source, owner: Owner::Shared }),
+            .map(|()| Classified {
+                kind: FileKind::Source,
+                owner: Owner::Shared,
+            }),
         _ => None,
     }
 }
@@ -157,7 +192,13 @@ mod tests {
     #[test]
     fn device_files_belong_to_their_device() {
         let own = classify("logs", &format!("{ME}.jsonl"), &me()).unwrap();
-        assert_eq!(own, Classified { kind: FileKind::Log, owner: Owner::Me });
+        assert_eq!(
+            own,
+            Classified {
+                kind: FileKind::Log,
+                owner: Owner::Me
+            }
+        );
         let snap = classify("logs", &format!("{PEER}.snapshot.json"), &me()).unwrap();
         assert_eq!(snap.kind, FileKind::Snapshot);
         assert_eq!(snap.owner, Owner::Peer(Uuid::parse_str(PEER).unwrap()));
@@ -193,10 +234,22 @@ mod tests {
     #[test]
     fn content_files_are_shared() {
         let me = me();
-        assert_eq!(classify("covers", "b1.abc.img", &me).unwrap().kind, FileKind::Cover);
-        assert_eq!(classify("books", "傲慢与偏见 b1.epub", &me).unwrap().kind, FileKind::Book);
-        assert_eq!(classify("sources", "b1.txt", &me).unwrap().kind, FileKind::Source);
+        assert_eq!(
+            classify("covers", "b1.abc.img", &me).unwrap().kind,
+            FileKind::Cover
+        );
+        assert_eq!(
+            classify("books", "傲慢与偏见 b1.epub", &me).unwrap().kind,
+            FileKind::Book
+        );
+        assert_eq!(
+            classify("sources", "b1.txt", &me).unwrap().kind,
+            FileKind::Source
+        );
         let font = format!("{}.woff2", "a".repeat(64));
-        assert_eq!(classify("imported-fonts", &font, &me).unwrap().kind, FileKind::Font);
+        assert_eq!(
+            classify("imported-fonts", &font, &me).unwrap().kind,
+            FileKind::Font
+        );
     }
 }

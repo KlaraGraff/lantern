@@ -35,15 +35,32 @@ pub async fn ai_reindex_book(
         .map_err(|error| AppError::Other(error.to_string()))?
 }
 
+/// Writes the book's overview and section summaries in the background.
+///
+/// `automatic` is the reader's first discussion in a book asking for them
+/// on its own: that run only happens while the `book_summary` switch in
+/// `commands::auto_analysis` is on, and bills as `"auto"`. Without it — the
+/// reader pressed the button — it always runs and bills as `"user"`.
 #[tauri::command]
 pub fn ai_prepare_book(
     book_id: String,
     request_id: String,
+    automatic: Option<bool>,
     app: AppHandle,
     db: State<'_, Db>,
     secrets: State<'_, Secrets>,
 ) -> AppResult<()> {
     crate::sync::validation::validate_entity_id(&book_id)?;
+    let automatic = automatic.unwrap_or(false);
+    if automatic
+        && !crate::commands::auto_analysis::is_enabled(
+            &db.reader(),
+            grounding::summarize::BOOK_SUMMARY_JOB_ID,
+        )
+    {
+        return Err(AppError::Other("BOOK_SUMMARY_AUTO_DISABLED".to_string()));
+    }
+    let origin = if automatic { "auto" } else { "user" };
     crate::ai::router::register_request(&request_id);
     let db = db.inner().clone();
     let secrets = secrets.inner().clone();
@@ -56,6 +73,7 @@ pub fn ai_prepare_book(
             &book_id,
             &request_id,
             false,
+            origin,
         )
         .await
         {
@@ -765,6 +783,7 @@ async fn run_index_update(
                     book_id,
                     &request_id,
                     false,
+                    "user",
                 )
                 .await
                 .map_err(&fail)
@@ -933,6 +952,7 @@ pub async fn ai_regenerate_book_summaries(
         &book_id,
         &request_id,
         overwrite_edited.unwrap_or(false),
+        "user",
     )
     .await;
     crate::ai::router::finish_request(&request_id);

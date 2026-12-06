@@ -77,7 +77,9 @@ use uuid::Uuid;
 use super::paths::{classify, Classified, FileKind, Owner, MAX_UPLOAD_BYTES, SYNC_DIRS};
 use super::relay::{self, Home, Newer, RelayCandidate};
 use super::state::{Failure, LocalStamp, StateFile, Synced};
-use super::store::{ChunkSink, Expect, RemoteEntry, RemoteError, RemoteResult, RemoteStore, UploadBody};
+use super::store::{
+    ChunkSink, Expect, RemoteEntry, RemoteError, RemoteResult, RemoteStore, UploadBody,
+};
 use crate::sync::log::MAX_LOG_EVENTS;
 
 /// Content folders are listed at least this often even when nothing suggests
@@ -174,7 +176,10 @@ pub struct RelayConfig {
 pub enum RelayRole {
     Active,
     /// Another device relays; nothing was done on the drive.
-    Standby { device_uuid: String, name: String },
+    Standby {
+        device_uuid: String,
+        name: String,
+    },
 }
 
 impl TransferConfig {
@@ -318,9 +323,11 @@ impl Planned {
     /// The version a failure is recorded against.
     fn version(&self) -> String {
         match self.action {
-            Action::Download | Action::RelayCompare(Home::Drive) => {
-                self.remote.as_ref().map(RemoteEntry::fingerprint).unwrap_or_default()
-            }
+            Action::Download | Action::RelayCompare(Home::Drive) => self
+                .remote
+                .as_ref()
+                .map(RemoteEntry::fingerprint)
+                .unwrap_or_default(),
             _ => self
                 .local
                 .map(|l| format!("l:{}:{}", l.size, l.mtime_ns))
@@ -419,11 +426,14 @@ impl<S: RemoteStore> Transfer<S> {
             active: false,
         };
         let candidates = relay::read_candidates(&self.config.data_dir);
-        let mut with_heartbeat: BTreeSet<String> = candidates.iter().map(|c| c.device_uuid.clone()).collect();
+        let mut with_heartbeat: BTreeSet<String> =
+            candidates.iter().map(|c| c.device_uuid.clone()).collect();
         with_heartbeat.remove(&me.device_uuid);
         let winner = self.election.decide(&candidates, &me, now_ms);
         me.active = winner.device_uuid == me.device_uuid;
-        let due = self.heartbeat_at.is_none_or(|(at, active)| active != me.active || now_ms - at >= relay::RELAY_HEARTBEAT_MS);
+        let due = self.heartbeat_at.is_none_or(|(at, active)| {
+            active != me.active || now_ms - at >= relay::RELAY_HEARTBEAT_MS
+        });
         if due {
             match relay::write_heartbeat(&self.config.data_dir, &me) {
                 Ok(()) => self.heartbeat_at = Some((now_ms, me.active)),
@@ -433,7 +443,10 @@ impl<S: RemoteStore> Transfer<S> {
         let role = if me.active {
             RelayRole::Active
         } else {
-            RelayRole::Standby { device_uuid: winner.device_uuid, name: winner.name }
+            RelayRole::Standby {
+                device_uuid: winner.device_uuid,
+                name: winner.name,
+            }
         };
         (role, with_heartbeat)
     }
@@ -465,20 +478,28 @@ impl<S: RemoteStore> Transfer<S> {
             .collect();
         let mut homes = BTreeMap::new();
         for id in peers {
-            let home = match self.manifest_home(id, with_heartbeat, local, evicted, remote).await? {
+            let home = match self
+                .manifest_home(id, with_heartbeat, local, evicted, remote)
+                .await?
+            {
                 ManifestHome::Home(home) => Some(home),
                 ManifestHome::Unknown => None,
-                ManifestHome::NoManifest => match self.importer_of(id, local, evicted, remote).await? {
-                    // An import this device made is its own file
-                    // (`also_owned`); one it no longer claims is left alone.
-                    Some(importer) if importer != self.config.device_uuid => {
-                        match self.manifest_home(importer, with_heartbeat, local, evicted, remote).await? {
-                            ManifestHome::Home(home) => Some(home),
-                            ManifestHome::Unknown | ManifestHome::NoManifest => None,
+                ManifestHome::NoManifest => {
+                    match self.importer_of(id, local, evicted, remote).await? {
+                        // An import this device made is its own file
+                        // (`also_owned`); one it no longer claims is left alone.
+                        Some(importer) if importer != self.config.device_uuid => {
+                            match self
+                                .manifest_home(importer, with_heartbeat, local, evicted, remote)
+                                .await?
+                            {
+                                ManifestHome::Home(home) => Some(home),
+                                ManifestHome::Unknown | ManifestHome::NoManifest => None,
+                            }
                         }
+                        _ => None,
                     }
-                    _ => None,
-                },
+                }
             };
             if let Some(home) = home {
                 homes.insert(id, home);
@@ -504,17 +525,25 @@ impl<S: RemoteStore> Transfer<S> {
             return Ok(ManifestHome::Unknown);
         }
         let here = match local.contains_key(&manifest) {
-            true => match read_device_file(&self.config.data_dir.join(&manifest), FileKind::Manifest)?
-                .and_then(|(bytes, _)| relay::home_from_manifest(&bytes))
-            {
-                Some(home) => Some(home),
-                None => return Ok(ManifestHome::Unknown),
-            },
+            true => {
+                match read_device_file(&self.config.data_dir.join(&manifest), FileKind::Manifest)?
+                    .and_then(|(bytes, _)| relay::home_from_manifest(&bytes))
+                {
+                    Some(home) => Some(home),
+                    None => return Ok(ManifestHome::Unknown),
+                }
+            }
             false => None,
         };
         let drive_changed = remote.get(&manifest).filter(|(_, entry)| {
             here.is_none()
-                || self.state.state.synced.get(&manifest).map(|s| s.remote.as_str()) != Some(entry.fingerprint().as_str())
+                || self
+                    .state
+                    .state
+                    .synced
+                    .get(&manifest)
+                    .map(|s| s.remote.as_str())
+                    != Some(entry.fingerprint().as_str())
         });
         let there = match drive_changed {
             Some((_, entry)) => {
@@ -522,16 +551,24 @@ impl<S: RemoteStore> Transfer<S> {
                 let fingerprint = entry.fingerprint();
                 match self
                     .store
-                    .get(&manifest, 0, Some(&fingerprint), FileKind::Manifest.max_bytes(), &mut sink)
+                    .get(
+                        &manifest,
+                        0,
+                        Some(&fingerprint),
+                        FileKind::Manifest.max_bytes(),
+                        &mut sink,
+                    )
                     .await
                 {
                     Ok(_) => match relay::home_from_manifest(&sink.bytes) {
                         Some(home) => Some(home),
                         None => return Ok(ManifestHome::Unknown),
                     },
-                    Err(RemoteError::NotFound | RemoteError::Precondition(_) | RemoteError::TooLarge { .. }) => {
-                        return Ok(ManifestHome::Unknown)
-                    }
+                    Err(
+                        RemoteError::NotFound
+                        | RemoteError::Precondition(_)
+                        | RemoteError::TooLarge { .. },
+                    ) => return Ok(ManifestHome::Unknown),
                     Err(error) => return Err(error),
                 }
             }
@@ -540,7 +577,9 @@ impl<S: RemoteStore> Transfer<S> {
         Ok(match (here, there) {
             (Some(a), Some(b)) if a != b => ManifestHome::Unknown,
             (Some(home), _) | (None, Some(home)) => ManifestHome::Home(home),
-            (None, None) if local.contains_key(&manifest) || remote.contains_key(&manifest) => ManifestHome::Unknown,
+            (None, None) if local.contains_key(&manifest) || remote.contains_key(&manifest) => {
+                ManifestHome::Unknown
+            }
             (None, None) => ManifestHome::NoManifest,
         })
     }
@@ -570,13 +609,20 @@ impl<S: RemoteStore> Transfer<S> {
             }
         }
         let bytes = match (local.contains_key(&rel), remote.get(&rel)) {
-            (true, _) => read_device_file(&self.config.data_dir.join(&rel), FileKind::Snapshot)?.map(|(bytes, _)| bytes),
+            (true, _) => read_device_file(&self.config.data_dir.join(&rel), FileKind::Snapshot)?
+                .map(|(bytes, _)| bytes),
             (false, Some((_, entry))) => {
                 let mut sink = MemorySink::default();
                 let fingerprint = entry.fingerprint();
                 match self
                     .store
-                    .get(&rel, 0, Some(&fingerprint), FileKind::Snapshot.max_bytes(), &mut sink)
+                    .get(
+                        &rel,
+                        0,
+                        Some(&fingerprint),
+                        FileKind::Snapshot.max_bytes(),
+                        &mut sink,
+                    )
                     .await
                 {
                     Ok(_) => Some(sink.bytes),
@@ -610,7 +656,8 @@ impl<S: RemoteStore> Transfer<S> {
             self.full_listing_due = true;
         }
         self.config.upload_books = allowed;
-        self.books_up.store(allowed, std::sync::atomic::Ordering::SeqCst);
+        self.books_up
+            .store(allowed, std::sync::atomic::Ordering::SeqCst);
         resumed
     }
 
@@ -625,10 +672,22 @@ impl<S: RemoteStore> Transfer<S> {
     pub fn take_over_own_files(&mut self) -> std::io::Result<()> {
         let config = &self.config;
         self.state.state.synced.retain(|rel, _| {
-            !matches!(config.classify_rel(rel), Some(Classified { owner: Owner::Me, .. }))
+            !matches!(
+                config.classify_rel(rel),
+                Some(Classified {
+                    owner: Owner::Me,
+                    ..
+                })
+            )
         });
         self.state.state.failed.retain(|rel, _| {
-            !matches!(config.classify_rel(rel), Some(Classified { owner: Owner::Me, .. }))
+            !matches!(
+                config.classify_rel(rel),
+                Some(Classified {
+                    owner: Owner::Me,
+                    ..
+                })
+            )
         });
         self.own_conflict = None;
         // Without a record the next pass would only verify; a take-over
@@ -643,9 +702,13 @@ impl<S: RemoteStore> Transfer<S> {
     /// device's log, snapshot or manifest is refused.
     pub fn queue_remote_delete(&mut self, rel: &str) -> RemoteResult<()> {
         match self.config.classify_rel(rel) {
-            Some(Classified { owner: Owner::Peer(_), .. }) | None => {
-                Err(RemoteError::Config(format!("not deletable from this device: {rel}")))
-            }
+            Some(Classified {
+                owner: Owner::Peer(_),
+                ..
+            })
+            | None => Err(RemoteError::Config(format!(
+                "not deletable from this device: {rel}"
+            ))),
             Some(_) => {
                 self.state.state.pending_deletes.insert(rel.to_string());
                 self.state.save()?;
@@ -670,14 +733,24 @@ impl<S: RemoteStore> Transfer<S> {
     ///
     /// The caller runs an engine tick between this and `peers::delete_peer`
     /// (the local copies), so the content is in the library first.
-    pub async fn remove_peer_remote(&mut self, device: &Uuid, delete_unreadable: bool) -> RemoteResult<()> {
+    pub async fn remove_peer_remote(
+        &mut self,
+        device: &Uuid,
+        delete_unreadable: bool,
+    ) -> RemoteResult<()> {
         let rels = [
             format!("logs/{device}.jsonl"),
             format!("logs/{device}.snapshot.json"),
             format!("devices/{device}.json"),
         ];
         // Not this device, nor an id it writes for (package 12 imports).
-        if !matches!(self.config.classify_rel(&rels[0]), Some(Classified { owner: Owner::Peer(_), .. })) {
+        if !matches!(
+            self.config.classify_rel(&rels[0]),
+            Some(Classified {
+                owner: Owner::Peer(_),
+                ..
+            })
+        ) {
             return Err(RemoteError::Config("not another device".into()));
         }
         let mut read = Vec::new();
@@ -701,7 +774,8 @@ impl<S: RemoteStore> Transfer<S> {
                     action: Action::Download,
                 };
                 self.download(&item, &mut report).await?;
-                let read_now = self.state.state.synced.get(rel).map(|s| s.remote.as_str()) == Some(fingerprint.as_str());
+                let read_now = self.state.state.synced.get(rel).map(|s| s.remote.as_str())
+                    == Some(fingerprint.as_str());
                 let over_cap = self.state.state.refused.get(rel) == Some(&fingerprint);
                 if !read_now && !(over_cap && delete_unreadable) {
                     return Err(RemoteError::PeerNotRead(rel.clone()));
@@ -710,7 +784,9 @@ impl<S: RemoteStore> Transfer<S> {
             read.push((rel.clone(), fingerprint));
         }
         for (rel, fingerprint) in read {
-            self.store.delete(&rel, Expect::Fingerprint(fingerprint)).await?;
+            self.store
+                .delete(&rel, Expect::Fingerprint(fingerprint))
+                .await?;
             self.state.state.synced.remove(&rel);
             self.state.save()?;
         }
@@ -747,7 +823,11 @@ impl<S: RemoteStore> Transfer<S> {
     }
 
     fn local_content_changed(&self, local: &BTreeMap<String, (Classified, LocalStamp)>) -> bool {
-        let in_content = |rel: &str| CONTENT_DIRS.iter().any(|dir| rel.starts_with(&format!("{dir}/")));
+        let in_content = |rel: &str| {
+            CONTENT_DIRS
+                .iter()
+                .any(|dir| rel.starts_with(&format!("{dir}/")))
+        };
         let synced: BTreeSet<&String> = self
             .state
             .state
@@ -829,10 +909,12 @@ impl<S: RemoteStore> Transfer<S> {
         // Device files first; whether any of them moved decides whether the
         // content folders are worth listing this pass.
         for dir in ["logs", "devices"] {
-            self.list_into(dir, &mut remote, &mut missing, &mut leftovers, &mut report).await?;
+            self.list_into(dir, &mut remote, &mut missing, &mut leftovers, &mut report)
+                .await?;
         }
         let devices_moved = remote.iter().any(|(rel, (_, entry))| {
-            self.state.state.synced.get(rel).map(|s| s.remote.as_str()) != Some(entry.fingerprint().as_str())
+            self.state.state.synced.get(rel).map(|s| s.remote.as_str())
+                != Some(entry.fingerprint().as_str())
         });
         let list_content = self.full_listing_due
             || devices_moved
@@ -848,15 +930,17 @@ impl<S: RemoteStore> Transfer<S> {
         self.full_listing_due = true;
         if list_content {
             for dir in CONTENT_DIRS {
-                self.list_into(dir, &mut remote, &mut missing, &mut leftovers, &mut report).await?;
+                self.list_into(dir, &mut remote, &mut missing, &mut leftovers, &mut report)
+                    .await?;
             }
         }
         if !missing.is_empty() {
             log::warn!("[sync/remote] remote folders missing, refilling them: {missing:?}");
-            self.state
-                .state
-                .synced
-                .retain(|rel, _| !missing.iter().any(|dir| rel.starts_with(&format!("{dir}/"))));
+            self.state.state.synced.retain(|rel, _| {
+                !missing
+                    .iter()
+                    .any(|dir| rel.starts_with(&format!("{dir}/")))
+            });
             self.state.save()?;
             self.layout_ready = false;
             self.ensure_layout().await?;
@@ -867,11 +951,19 @@ impl<S: RemoteStore> Transfer<S> {
         let mut paths: BTreeSet<String> = BTreeSet::new();
         paths.extend(remote.keys().cloned());
         paths.extend(local_all.keys().filter(|rel| under_listed(rel)).cloned());
-        paths.extend(self.state.state.synced.keys().filter(|rel| under_listed(rel)).cloned());
+        paths.extend(
+            self.state
+                .state
+                .synced
+                .keys()
+                .filter(|rel| under_listed(rel))
+                .cloned(),
+        );
 
         let relaying = self.config.relay.is_some() && !own_only;
         let homes = if relaying {
-            self.homes(&paths, &with_heartbeat, &local_all, &unknown, &remote).await?
+            self.homes(&paths, &with_heartbeat, &local_all, &unknown, &remote)
+                .await?
         } else {
             BTreeMap::new()
         };
@@ -897,21 +989,27 @@ impl<S: RemoteStore> Transfer<S> {
                     let claimed = !rel.contains(&self.config.device_uuid.hyphenated().to_string());
                     self.decide_own(&class, claimed, local, remote_entry.as_ref(), synced)
                 }
-                Owner::Peer(id) if relaying => {
-                    homes.get(id).and_then(|home| decide_relayed(*home, local, remote_entry.as_ref(), synced))
-                }
+                Owner::Peer(id) if relaying => homes
+                    .get(id)
+                    .and_then(|home| decide_relayed(*home, local, remote_entry.as_ref(), synced)),
                 Owner::Peer(id) => {
                     let mut action = decide_peer(local, remote_entry.as_ref(), synced);
                     if class.kind == FileKind::Snapshot
                         && local.is_some()
                         && matches!(action, Some(PeerAction::Download))
-                        && self.config.also_owned.as_ref().is_some_and(AlsoOwned::uncertain)
+                        && self
+                            .config
+                            .also_owned
+                            .as_ref()
+                            .is_some_and(AlsoOwned::uncertain)
                     {
                         // Maybe this device's own import, newer than the
                         // drive's copy: leave it until ownership is known.
                         action = None;
                     }
-                    if class.kind == FileKind::Manifest && matches!(action, Some(PeerAction::Forget)) {
+                    if class.kind == FileKind::Manifest
+                        && matches!(action, Some(PeerAction::Forget))
+                    {
                         // Removed from the drive ("remove device" elsewhere).
                         report.peers_gone.push(*id);
                     }
@@ -932,14 +1030,29 @@ impl<S: RemoteStore> Transfer<S> {
                     }
                 }
             };
-            if class.kind.is_book_blob() && local.is_none() && remote_entry.is_some() && action.is_none() {
+            if class.kind.is_book_blob()
+                && local.is_none()
+                && remote_entry.is_some()
+                && action.is_none()
+            {
                 report.remote_only_books += 1;
             }
-            if class.owner == Owner::Shared && local.is_some() && remote_entry.is_none() && synced.is_some() && action.is_none() {
+            if class.owner == Owner::Shared
+                && local.is_some()
+                && remote_entry.is_none()
+                && synced.is_some()
+                && action.is_none()
+            {
                 report.removed_on_drive.push(rel.clone());
             }
             if let Some(action) = action {
-                plan.push(Planned { rel, class, local, remote: remote_entry, action });
+                plan.push(Planned {
+                    rel,
+                    class,
+                    local,
+                    remote: remote_entry,
+                    action,
+                });
             }
         }
 
@@ -948,7 +1061,9 @@ impl<S: RemoteStore> Transfer<S> {
             // longer uses the file), they come back, or they leave the drive.
             let state = &self.state.state;
             self.removed_here_pending.retain(|rel| {
-                !local_all.contains_key(rel) && !state.pending_deletes.contains(rel) && state.synced.contains_key(rel)
+                !local_all.contains_key(rel)
+                    && !state.pending_deletes.contains(rel)
+                    && state.synced.contains_key(rel)
             });
             report.removed_here = self.removed_here_pending.iter().cloned().collect();
         }
@@ -973,13 +1088,17 @@ impl<S: RemoteStore> Transfer<S> {
             .collect();
         let on_drive = remote.len();
         let too_many = deletions.len() > MAX_DELETES_WITHOUT_CONFIRMATION
-            || (on_drive >= DELETE_SHARE_MIN_FILES && deletions.len() * 100 > on_drive * MAX_DELETE_SHARE_PERCENT);
+            || (on_drive >= DELETE_SHARE_MIN_FILES
+                && deletions.len() * 100 > on_drive * MAX_DELETE_SHARE_PERCENT);
         // Queued paths are never fetched back or re-sent, held or not.
         let queued = self.state.state.pending_deletes.clone();
         plan.retain(|item| !queued.contains(&item.rel));
         if too_many && !self.deletions_confirmed {
             // Only the deletions wait; everything else syncs as usual.
-            log::warn!("[sync/remote] {} remote deletions held for confirmation", deletions.len());
+            log::warn!(
+                "[sync/remote] {} remote deletions held for confirmation",
+                deletions.len()
+            );
             report.held_deletions = deletions.iter().map(|d| d.rel.clone()).collect();
         } else {
             plan.extend(deletions);
@@ -991,7 +1110,8 @@ impl<S: RemoteStore> Transfer<S> {
             let rel = item.rel.clone();
             let version = item.version();
             if let Some(failure) = self.state.state.failed.get(&rel) {
-                if failure.version == version && (failure.permanent || failure.retry_at_ms > now_ms) {
+                if failure.version == version && (failure.permanent || failure.retry_at_ms > now_ms)
+                {
                     report.failed.push((rel, failure.code.clone()));
                     continue;
                 }
@@ -1004,11 +1124,20 @@ impl<S: RemoteStore> Transfer<S> {
                         self.state.save()?;
                     }
                 }
-                Err(error) if error.stops_the_pass() && !matches!(error, RemoteError::Offline(_)) => return Err(error),
-                Err(error) if error.stops_the_pass() && !(is_book && uploading) => return Err(error),
+                Err(error)
+                    if error.stops_the_pass() && !matches!(error, RemoteError::Offline(_)) =>
+                {
+                    return Err(error)
+                }
+                Err(error) if error.stops_the_pass() && !(is_book && uploading) => {
+                    return Err(error)
+                }
                 Err(error) => {
                     let stop = error.stops_the_pass();
-                    log::warn!("[sync/remote] {rel} failed ({}), skipped for now", error.code());
+                    log::warn!(
+                        "[sync/remote] {rel} failed ({}), skipped for now",
+                        error.code()
+                    );
                     let attempts = self
                         .state
                         .state
@@ -1021,8 +1150,14 @@ impl<S: RemoteStore> Transfer<S> {
                         // Part of it is kept: continue on the next pass.
                         Duration::ZERO
                     } else {
-                        let first = if error.is_refusal() { FILE_REFUSAL_RETRY_FIRST } else { FILE_RETRY_FIRST };
-                        first.saturating_mul(1 << (attempts - 1).min(16)).min(FILE_RETRY_MAX)
+                        let first = if error.is_refusal() {
+                            FILE_REFUSAL_RETRY_FIRST
+                        } else {
+                            FILE_RETRY_FIRST
+                        };
+                        first
+                            .saturating_mul(1 << (attempts - 1).min(16))
+                            .min(FILE_RETRY_MAX)
                     };
                     self.state.state.failed.insert(
                         rel.clone(),
@@ -1087,7 +1222,10 @@ impl<S: RemoteStore> Transfer<S> {
                 if local == s.local {
                     return None;
                 }
-                if class.kind == FileKind::Log && !self.own_snapshot_changed() && !self.own_log_only_grew(s) {
+                if class.kind == FileKind::Log
+                    && !self.own_snapshot_changed()
+                    && !self.own_log_only_grew(s)
+                {
                     // Without a compaction (which writes a new snapshot
                     // first) a log only grows. Anything else: the local
                     // folder was reset and the engine started over. Do not
@@ -1105,14 +1243,18 @@ impl<S: RemoteStore> Transfer<S> {
             }
             // Changed on the drive since our upload, or there with no record
             // of our writing it.
-            (Some(r), _) if self.take_over_pending => Some(Action::Upload(Expect::Fingerprint(r.fingerprint()))),
+            (Some(r), _) if self.take_over_pending => {
+                Some(Action::Upload(Expect::Fingerprint(r.fingerprint())))
+            }
             // A claimed file's derived id is (this device, source device):
             // no other install writes it, so a copy there this device has no
             // record of is its own from an earlier session (left by a
             // sign-out that could not delete it). Replace it; holding back
             // every own upload over it would stop sync for nothing. One that
             // changed since this device's recorded upload still stops it.
-            (Some(r), None) if claimed => Some(Action::Upload(Expect::Fingerprint(r.fingerprint()))),
+            (Some(r), None) if claimed => {
+                Some(Action::Upload(Expect::Fingerprint(r.fingerprint())))
+            }
             (Some(r), _) => Some(Action::VerifyOwn(r.fingerprint())),
         }
     }
@@ -1136,7 +1278,13 @@ impl<S: RemoteStore> Transfer<S> {
         let mut report = PassReport::default();
         let local = LocalStamp::of(&self.config.data_dir.join(rel)).ok();
         self.execute(
-            Planned { rel: rel.to_string(), class, local, remote: Some(entry), action: Action::Download },
+            Planned {
+                rel: rel.to_string(),
+                class,
+                local,
+                remote: Some(entry),
+                action: Action::Download,
+            },
             &mut report,
         )
         .await?;
@@ -1144,7 +1292,14 @@ impl<S: RemoteStore> Transfer<S> {
     }
 
     fn record(&mut self, rel: &str, remote: String, local: LocalStamp) -> std::io::Result<()> {
-        self.state.state.synced.insert(rel.to_string(), Synced { remote, local, sent_sha256: None });
+        self.state.state.synced.insert(
+            rel.to_string(),
+            Synced {
+                remote,
+                local,
+                sent_sha256: None,
+            },
+        );
         self.state.save()
     }
 
@@ -1162,11 +1317,19 @@ impl<S: RemoteStore> Transfer<S> {
             return Ok(());
         }
         if self.config.relay.is_some()
-            && matches!(item.action, Action::Upload(_) | Action::VerifyOwn(_) | Action::RelayUp | Action::RelayCompare(_))
+            && matches!(
+                item.action,
+                Action::Upload(_)
+                    | Action::VerifyOwn(_)
+                    | Action::RelayUp
+                    | Action::RelayCompare(_)
+            )
             && item.local.is_some()
         {
             let path = self.config.data_dir.join(rel);
-            if crate::platform::icloud::file_readability(&path) != crate::platform::icloud::FileAvailability::Available {
+            if crate::platform::icloud::file_readability(&path)
+                != crate::platform::icloud::FileAvailability::Available
+            {
                 // Reading a file iCloud has not downloaded blocks until it
                 // has; ask for it and send it on a later pass.
                 crate::platform::icloud::trigger_download_file(&path);
@@ -1199,7 +1362,8 @@ impl<S: RemoteStore> Transfer<S> {
                         // does not send it up again.
                         let untouched_here = !own_file
                             && self.state.state.synced.get(rel).is_some_and(|s| {
-                                LocalStamp::of(&self.config.data_dir.join(rel)).is_ok_and(|l| l == s.local)
+                                LocalStamp::of(&self.config.data_dir.join(rel))
+                                    .is_ok_and(|l| l == s.local)
                             });
                         if !untouched_here {
                             self.state.state.synced.remove(rel);
@@ -1229,11 +1393,18 @@ impl<S: RemoteStore> Transfer<S> {
             // A book planned for upload waits when the connection became
             // metered since the pass planned it.
             Action::Upload(_)
-                if item.class.kind.is_book_blob() && !self.books_up.load(std::sync::atomic::Ordering::SeqCst) => {}
+                if item.class.kind.is_book_blob()
+                    && !self.books_up.load(std::sync::atomic::Ordering::SeqCst) => {}
             Action::Upload(expect) => self.upload(&item, expect.clone(), true, report).await?,
             Action::VerifyOwn(fingerprint) => {
                 if self.remote_is_own_earlier_upload(&item).await? {
-                    self.upload(&item, Expect::Fingerprint(fingerprint.clone()), false, report).await?;
+                    self.upload(
+                        &item,
+                        Expect::Fingerprint(fingerprint.clone()),
+                        false,
+                        report,
+                    )
+                    .await?;
                 } else {
                     log::warn!("[sync/remote] {rel} was changed on the drive by another install; own uploads paused");
                     self.own_conflict = Some(item.rel.clone());
@@ -1255,34 +1426,50 @@ impl<S: RemoteStore> Transfer<S> {
             report.relay_skipped.push(item.rel.clone());
             return Ok(());
         }
-        self.relay_put(item, bytes, stamp, Expect::Absent, report).await
+        self.relay_put(item, bytes, stamp, Expect::Absent, report)
+            .await
     }
 
     /// Relay mode: another device's file changed on either side, or is only
     /// on the drive. The copy from the owner's home replaces the other if it
     /// has got further; nothing is ever carried into the home channel.
-    async fn relay_compare(&mut self, item: &Planned, home: Home, report: &mut PassReport) -> RemoteResult<()> {
+    async fn relay_compare(
+        &mut self,
+        item: &Planned,
+        home: Home,
+        report: &mut PassReport,
+    ) -> RemoteResult<()> {
         let rel = item.rel.as_str();
         let Some(remote) = &item.remote else {
             return Ok(());
         };
         let path = self.config.data_dir.join(rel);
         let here = read_device_file(&path, item.class.kind)?;
-        if here.is_none() && (home == Home::Icloud || crate::platform::icloud::exists_or_placeholder(&path)) {
+        if here.is_none()
+            && (home == Home::Icloud || crate::platform::icloud::exists_or_placeholder(&path))
+        {
             return Ok(());
         }
         let fingerprint = remote.fingerprint();
         let cap = item.class.kind.max_bytes();
         if remote.size > cap {
-            return self.refuse(rel, &fingerprint, remote.size, report).map_err(Into::into);
+            return self
+                .refuse(rel, &fingerprint, remote.size, report)
+                .map_err(Into::into);
         }
         let mut there = MemorySink::default();
-        match self.store.get(rel, 0, Some(&fingerprint), cap, &mut there).await {
+        match self
+            .store
+            .get(rel, 0, Some(&fingerprint), cap, &mut there)
+            .await
+        {
             Ok(_) => {}
             // Gone or replaced since the listing: the next pass looks again.
             Err(RemoteError::NotFound) | Err(RemoteError::Precondition(_)) => return Ok(()),
             Err(RemoteError::TooLarge { size, .. }) => {
-                return self.refuse(rel, &fingerprint, size, report).map_err(Into::into);
+                return self
+                    .refuse(rel, &fingerprint, size, report)
+                    .map_err(Into::into);
             }
             Err(error) => return Err(error),
         }
@@ -1296,15 +1483,24 @@ impl<S: RemoteStore> Transfer<S> {
             }
             return self.relay_down(item, &path, None, &there.bytes, fingerprint, report);
         };
-        match (home, relay::newer(relay::progress(kind, &here).as_deref(), there_progress.as_deref())) {
+        match (
+            home,
+            relay::newer(
+                relay::progress(kind, &here).as_deref(),
+                there_progress.as_deref(),
+            ),
+        ) {
             (_, Newer::Unknown) => {
                 report.relay_skipped.push(item.rel.clone());
                 Ok(())
             }
             (Home::Icloud, Newer::Here) => {
-                self.relay_put(item, here, stamp, Expect::Fingerprint(fingerprint), report).await
+                self.relay_put(item, here, stamp, Expect::Fingerprint(fingerprint), report)
+                    .await
             }
-            (Home::Drive, Newer::There) => self.relay_down(item, &path, Some(stamp), &there.bytes, fingerprint, report),
+            (Home::Drive, Newer::There) => {
+                self.relay_down(item, &path, Some(stamp), &there.bytes, fingerprint, report)
+            }
             // In step; or the copy from home has not got as far yet (iCloud
             // has not brought this device the owner's latest), and is carried
             // once it has.
@@ -1367,13 +1563,21 @@ impl<S: RemoteStore> Transfer<S> {
             report.refused.push((item.rel.clone(), len));
             return Err(RemoteError::TooLarge { size: len, cap });
         }
-        match self.store.put(&item.rel, UploadBody::Bytes(bytes), expect).await {
+        match self
+            .store
+            .put(&item.rel, UploadBody::Bytes(bytes), expect)
+            .await
+        {
             Ok(entry) => {
                 // The size recorded is what was read, so a file that grew
                 // while it was sent goes up again on the next pass.
                 self.state.state.synced.insert(
                     item.rel.clone(),
-                    Synced { remote: entry.fingerprint(), local: stamp, sent_sha256: None },
+                    Synced {
+                        remote: entry.fingerprint(),
+                        local: stamp,
+                        sent_sha256: None,
+                    },
                 );
                 self.state.save()?;
                 report.uploaded.push(item.rel.clone());
@@ -1462,10 +1666,19 @@ impl<S: RemoteStore> Transfer<S> {
                     sent_sha256 = Some(sha256_hex(&bytes));
                 }
             }
-            let recorded = LocalStamp { size: bytes.len() as u64, mtime_ns: stamp.mtime_ns };
+            let recorded = LocalStamp {
+                size: bytes.len() as u64,
+                mtime_ns: stamp.mtime_ns,
+            };
             (UploadBody::Bytes(bytes), recorded)
         } else {
-            (UploadBody::File { path: path.clone(), len: stamp.size }, stamp)
+            (
+                UploadBody::File {
+                    path: path.clone(),
+                    len: stamp.size,
+                },
+                stamp,
+            )
         };
         let cap = item.class.kind.max_bytes().min(MAX_UPLOAD_BYTES);
         if body.len() > cap {
@@ -1474,7 +1687,10 @@ impl<S: RemoteStore> Transfer<S> {
             if !report.refused.iter().any(|(path, _)| path == rel) {
                 report.refused.push((item.rel.clone(), body.len()));
             }
-            return Err(RemoteError::TooLarge { size: body.len(), cap });
+            return Err(RemoteError::TooLarge {
+                size: body.len(),
+                cap,
+            });
         }
         let len = body.len();
         match self.store.put(rel, body, expect).await {
@@ -1484,7 +1700,11 @@ impl<S: RemoteStore> Transfer<S> {
                 // uploads again.
                 self.state.state.synced.insert(
                     rel.to_string(),
-                    Synced { remote: entry.fingerprint(), local: recorded, sent_sha256 },
+                    Synced {
+                        remote: entry.fingerprint(),
+                        local: recorded,
+                        sent_sha256,
+                    },
                 );
                 self.state.save()?;
                 if item.class.kind == FileKind::Manifest {
@@ -1501,10 +1721,14 @@ impl<S: RemoteStore> Transfer<S> {
                     .await?
                     .map(|entry| entry.fingerprint())
                     .unwrap_or_default();
-                let verify = Planned { action: Action::VerifyOwn(fingerprint.clone()), ..item.clone() };
+                let verify = Planned {
+                    action: Action::VerifyOwn(fingerprint.clone()),
+                    ..item.clone()
+                };
                 if !fingerprint.is_empty() && self.remote_is_own_earlier_upload(&verify).await? {
                     // Our own earlier upload after all; one more try.
-                    Box::pin(self.upload(item, Expect::Fingerprint(fingerprint), false, report)).await
+                    Box::pin(self.upload(item, Expect::Fingerprint(fingerprint), false, report))
+                        .await
                 } else {
                     log::warn!("[sync/remote] {rel} was changed on the drive by another install; own uploads paused");
                     self.own_conflict = Some(item.rel.clone());
@@ -1533,7 +1757,10 @@ impl<S: RemoteStore> Transfer<S> {
         let Some(expected) = &synced.sent_sha256 else {
             return true;
         };
-        let path = self.config.data_dir.join(format!("logs/{}.jsonl", self.config.device_uuid));
+        let path = self
+            .config
+            .data_dir
+            .join(format!("logs/{}.jsonl", self.config.device_uuid));
         let Ok(bytes) = fs::read(path) else {
             return false;
         };
@@ -1641,8 +1868,12 @@ impl<S: RemoteStore> Transfer<S> {
             }
             Err(error) => {
                 let kept = fs::metadata(&temp).map(|m| m.len()).unwrap_or(0);
-                if error.is_transient() && kept >= RESUME_MIN_BYTES && fingerprint.starts_with("e:") {
-                    self.state.state.partial.insert(item.rel.clone(), fingerprint);
+                if error.is_transient() && kept >= RESUME_MIN_BYTES && fingerprint.starts_with("e:")
+                {
+                    self.state
+                        .state
+                        .partial
+                        .insert(item.rel.clone(), fingerprint);
                 } else {
                     let _ = fs::remove_file(&temp);
                     self.state.state.partial.remove(rel);
@@ -1653,10 +1884,19 @@ impl<S: RemoteStore> Transfer<S> {
         }
     }
 
-    fn refuse(&mut self, rel: &str, fingerprint: &str, size: u64, report: &mut PassReport) -> std::io::Result<()> {
+    fn refuse(
+        &mut self,
+        rel: &str,
+        fingerprint: &str,
+        size: u64,
+        report: &mut PassReport,
+    ) -> std::io::Result<()> {
         if self.state.state.refused.get(rel).map(String::as_str) != Some(fingerprint) {
             log::warn!("[sync/remote] not fetching {rel}: {size} bytes is over its limit");
-            self.state.state.refused.insert(rel.to_string(), fingerprint.to_string());
+            self.state
+                .state
+                .refused
+                .insert(rel.to_string(), fingerprint.to_string());
             self.state.save()?;
         }
         report.refused.push((rel.to_string(), size));
@@ -1726,7 +1966,10 @@ fn read_device_file(path: &Path, kind: FileKind) -> std::io::Result<Option<(Vec<
         let whole = bytes.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
         bytes.truncate(whole);
     }
-    let recorded = LocalStamp { size: bytes.len() as u64, mtime_ns: stamp.mtime_ns };
+    let recorded = LocalStamp {
+        size: bytes.len() as u64,
+        mtime_ns: stamp.mtime_ns,
+    };
     Ok(Some((bytes, recorded)))
 }
 
@@ -1793,7 +2036,10 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 fn download_temp(dest: &Path) -> PathBuf {
-    let name = dest.file_name().and_then(|n| n.to_str()).unwrap_or("download");
+    let name = dest
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("download");
     dest.with_file_name(format!(".{name}{DOWNLOAD_SUFFIX}"))
 }
 
@@ -1824,7 +2070,10 @@ fn scan_local(
                 continue;
             };
             if config.relay.is_some() {
-                if let Some(target) = name.strip_prefix('.').and_then(|rest| rest.strip_suffix(".icloud")) {
+                if let Some(target) = name
+                    .strip_prefix('.')
+                    .and_then(|rest| rest.strip_suffix(".icloud"))
+                {
                     if config.classify(dir, target).is_some() {
                         evicted.insert(format!("{dir}/{target}"));
                     }
@@ -1841,7 +2090,10 @@ fn scan_local(
                 continue;
             }
             if let Some(class) = config.classify(dir, &name) {
-                out.insert(format!("{dir}/{name}"), (class, LocalStamp::from_meta(&meta)));
+                out.insert(
+                    format!("{dir}/{name}"),
+                    (class, LocalStamp::from_meta(&meta)),
+                );
             }
         }
     }
@@ -1864,7 +2116,10 @@ impl FileSink {
             .write(true)
             .truncate(!append)
             .open(path)?;
-        Ok(FileSink { path: path.to_path_buf(), file })
+        Ok(FileSink {
+            path: path.to_path_buf(),
+            file,
+        })
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -1952,7 +2207,11 @@ mod place_tests {
             let dir = tempfile::TempDir::new().unwrap();
             let (temp, dest) = (dir.path().join("t"), dir.path().join("d"));
             fs::write(&temp, b"restored").unwrap();
-            let placed = if with_links { place_new(&temp, &dest) } else { place_new_with(&temp, &dest, denied) };
+            let placed = if with_links {
+                place_new(&temp, &dest)
+            } else {
+                place_new_with(&temp, &dest, denied)
+            };
             assert!(placed.unwrap());
             assert_eq!(fs::read(&dest).unwrap(), b"restored");
             assert!(!temp.exists());
@@ -1966,7 +2225,11 @@ mod place_tests {
             let (temp, dest) = (dir.path().join("t"), dir.path().join("d"));
             fs::write(&temp, b"old").unwrap();
             fs::write(&dest, b"new").unwrap();
-            let placed = if with_links { place_new(&temp, &dest) } else { place_new_with(&temp, &dest, denied) };
+            let placed = if with_links {
+                place_new(&temp, &dest)
+            } else {
+                place_new_with(&temp, &dest, denied)
+            };
             assert!(!placed.unwrap());
             assert_eq!(fs::read(&dest).unwrap(), b"new");
             assert!(!temp.exists());

@@ -1313,7 +1313,8 @@ pub fn carry_imports(local_dir: &Path, from: &Path, to: &Path) -> usize {
         if published_import_id(to, &peer).is_some_and(|there| there >= id) {
             continue;
         }
-        match crate::platform::icloud::replace_coordinated(&import_snapshot_path(to, &peer), &bytes) {
+        match crate::platform::icloud::replace_coordinated(&import_snapshot_path(to, &peer), &bytes)
+        {
             Ok(()) => carried += 1,
             Err(e) => log::warn!("transfer: could not carry an imported export: {e}"),
         }

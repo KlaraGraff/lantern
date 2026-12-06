@@ -41,7 +41,10 @@ impl LocalStamp {
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        LocalStamp { size: meta.len(), mtime_ns }
+        LocalStamp {
+            size: meta.len(),
+            mtime_ns,
+        }
     }
 }
 
@@ -127,7 +130,10 @@ impl StateFile {
                 failure.retry_at_ms = 0;
             }
         }
-        StateFile { path: path.to_path_buf(), state }
+        StateFile {
+            path: path.to_path_buf(),
+            state,
+        }
     }
 
     pub fn save(&self) -> std::io::Result<()> {
@@ -154,7 +160,14 @@ mod tests {
         let mut file = StateFile::load(&path, "acct-a");
         file.state.synced.insert(
             "logs/x.jsonl".into(),
-            Synced { remote: "e:\"1\"".into(), local: LocalStamp { size: 3, mtime_ns: 9 }, sent_sha256: None },
+            Synced {
+                remote: "e:\"1\"".into(),
+                local: LocalStamp {
+                    size: 3,
+                    mtime_ns: 9,
+                },
+                sent_sha256: None,
+            },
         );
         file.save().unwrap();
         assert_eq!(StateFile::load(&path, "acct-a").state, file.state);
@@ -175,8 +188,12 @@ mod tests {
             retry_at_ms: i64::MAX,
             permanent: true,
         };
-        file.state.failed.insert("books/a.epub".into(), failure("protocol"));
-        file.state.failed.insert("books/b.epub".into(), failure("too_large"));
+        file.state
+            .failed
+            .insert("books/a.epub".into(), failure("protocol"));
+        file.state
+            .failed
+            .insert("books/b.epub".into(), failure("too_large"));
         file.save().unwrap();
         let loaded = StateFile::load(&path, "acct").state;
         let a = &loaded.failed["books/a.epub"];

@@ -185,13 +185,14 @@ async fn get_reply<T: serde::de::DeserializeOwned>(
 }
 
 async fn fetch_explain(query: &str) -> AppResult<String> {
-    let parsed: SuggestResponse = get_reply(
-        crate::ai::http_client()
-            .get(SUGGEST_ENDPOINT)
-            .query(&[("q", query), ("num", "1"), ("doctype", "json")]),
-    )
-    .await
-    .map_err(|failure| AppError::Other(failure.code().to_string()))?;
+    let parsed: SuggestResponse =
+        get_reply(crate::ai::http_client().get(SUGGEST_ENDPOINT).query(&[
+            ("q", query),
+            ("num", "1"),
+            ("doctype", "json"),
+        ]))
+        .await
+        .map_err(|failure| AppError::Other(failure.code().to_string()))?;
     if parsed.result.code != 200 {
         return Err(AppError::Other(ERR_NOT_FOUND.to_string()));
     }
@@ -568,14 +569,15 @@ fn build_entry(query: &str, parsed: JsonApiResponse) -> Option<DictionaryEntry> 
 /// that genuinely has neither `ec` nor `ce`, i.e. the word was looked up and
 /// not found.
 async fn jsonapi_lookup(query: &str) -> Result<Option<DictionaryEntry>, OnlineFailure> {
-    let parsed: JsonApiResponse = get_reply(crate::ai::http_client().get(JSONAPI_ENDPOINT).query(&[
-        ("q", query),
-        // Scopes the response to just these two dictionaries. Without it
-        // the endpoint returns every dictionary it has (~115KB, ~2.7s);
-        // with it, ~1.4KB and ~0.8s for the same query.
-        ("dicts", r#"{"count":99,"dicts":[["ec","ce"]]}"#),
-    ]))
-    .await?;
+    let parsed: JsonApiResponse =
+        get_reply(crate::ai::http_client().get(JSONAPI_ENDPOINT).query(&[
+            ("q", query),
+            // Scopes the response to just these two dictionaries. Without it
+            // the endpoint returns every dictionary it has (~115KB, ~2.7s);
+            // with it, ~1.4KB and ~0.8s for the same query.
+            ("dicts", r#"{"count":99,"dicts":[["ec","ce"]]}"#),
+        ]))
+        .await?;
     Ok(build_entry(query, parsed))
 }
 
@@ -1171,7 +1173,8 @@ mod tests {
         let unavailable = || Some(Err(AppError::Other(ERR_UNAVAILABLE.to_string())));
         let service = || Some(Err(AppError::Other(ERR_SERVICE.to_string())));
         assert_eq!(
-            merge_lookup_outcome(Err(OnlineFailure::Unreachable), "bank", unavailable()).unwrap_err(),
+            merge_lookup_outcome(Err(OnlineFailure::Unreachable), "bank", unavailable())
+                .unwrap_err(),
             ERR_UNAVAILABLE
         );
         assert_eq!(
@@ -1228,7 +1231,11 @@ mod tests {
             "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
             "HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         ] {
-            assert_eq!(ask(&serve_once(reply)).await.err(), Some(OnlineFailure::Service), "{reply}");
+            assert_eq!(
+                ask(&serve_once(reply)).await.err(),
+                Some(OnlineFailure::Service),
+                "{reply}"
+            );
         }
         assert_eq!(OnlineFailure::Service.code(), ERR_SERVICE);
     }
@@ -1236,13 +1243,19 @@ mod tests {
     #[tokio::test]
     async fn a_reply_that_is_not_the_expected_json_is_a_service_failure() {
         let page = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 17\r\nConnection: close\r\n\r\n<html>nope</html>";
-        assert_eq!(ask(&serve_once(page)).await.err(), Some(OnlineFailure::Service));
+        assert_eq!(
+            ask(&serve_once(page)).await.err(),
+            Some(OnlineFailure::Service)
+        );
     }
 
     #[tokio::test]
     async fn a_reply_cut_off_part_way_is_unreachable() {
         let cut = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 400\r\nConnection: close\r\n\r\n{\"result\":";
-        assert_eq!(ask(&serve_once(cut)).await.err(), Some(OnlineFailure::Unreachable));
+        assert_eq!(
+            ask(&serve_once(cut)).await.err(),
+            Some(OnlineFailure::Unreachable)
+        );
     }
 
     #[tokio::test]

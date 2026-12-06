@@ -429,8 +429,10 @@ fn standalone_to_group_merges_and_reaches_every_member_with_files() {
         Snapshot::read_from(&import_snapshot_path(&icloud, &import_peer_id(A, W))).unwrap();
     assert_eq!(on_disk.device, import_peer_id(A, W));
     // ... and the device that imported it, for a relay to the drive.
-    let header: serde_json::Value =
-        serde_json::from_slice(&fs::read(import_snapshot_path(&icloud, &import_peer_id(A, W))).unwrap()).unwrap();
+    let header: serde_json::Value = serde_json::from_slice(
+        &fs::read(import_snapshot_path(&icloud, &import_peer_id(A, W))).unwrap(),
+    )
+    .unwrap();
     assert_eq!(header["imported_by"], A);
 }
 
@@ -1268,8 +1270,14 @@ fn a_channel_switch_carries_the_imports_along() {
     let published = fs::read(import_snapshot_path(&icloud, &peer)).unwrap();
 
     assert_eq!(carry_imports(&a.local, &icloud, &drive), 1);
-    assert_eq!(fs::read(import_snapshot_path(&drive, &peer)).unwrap(), published);
-    assert_eq!(fs::read(import_snapshot_path(&icloud, &peer)).unwrap(), published);
+    assert_eq!(
+        fs::read(import_snapshot_path(&drive, &peer)).unwrap(),
+        published
+    );
+    assert_eq!(
+        fs::read(import_snapshot_path(&icloud, &peer)).unwrap(),
+        published
+    );
     assert_eq!(owned_import_peers(&a.local), vec![peer.clone()]);
     // Carried again: the copy there is as new, nothing written.
     assert_eq!(carry_imports(&a.local, &icloud, &drive), 0);
@@ -1278,12 +1286,20 @@ fn a_channel_switch_carries_the_imports_along() {
     // iCloud copy on the way back.
     let mut newer = Snapshot::read_from(&import_snapshot_path(&drive, &peer)).unwrap();
     newer.id = Ulid::new().to_string();
-    newer.write_import_atomic(&import_snapshot_path(&drive, &peer), A).unwrap();
+    newer
+        .write_import_atomic(&import_snapshot_path(&drive, &peer), A)
+        .unwrap();
     let newer = fs::read(import_snapshot_path(&drive, &peer)).unwrap();
     assert_eq!(carry_imports(&a.local, &icloud, &drive), 0);
-    assert_eq!(fs::read(import_snapshot_path(&drive, &peer)).unwrap(), newer);
+    assert_eq!(
+        fs::read(import_snapshot_path(&drive, &peer)).unwrap(),
+        newer
+    );
     assert_eq!(carry_imports(&a.local, &drive, &icloud), 1);
-    assert_eq!(fs::read(import_snapshot_path(&icloud, &peer)).unwrap(), newer);
+    assert_eq!(
+        fs::read(import_snapshot_path(&icloud, &peer)).unwrap(),
+        newer
+    );
 }
 
 /// Review of the cross-channel import patch, L1: carrying is best effort per

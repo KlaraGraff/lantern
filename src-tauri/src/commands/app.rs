@@ -4,8 +4,8 @@ use tauri_plugin_opener::OpenerExt;
 use crate::commands::sync::{stop_for_reset, SyncState};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
-use crate::sync::writer::SyncWriter;
 use crate::platform::paths::resolve_log_dir;
+use crate::sync::writer::SyncWriter;
 use crate::{reset, sync, LocalDir};
 
 const MAX_WEBVIEW_LOG_SCOPE_CHARS: usize = 96;

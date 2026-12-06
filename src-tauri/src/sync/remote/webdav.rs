@@ -33,8 +33,7 @@ use reqwest::header::{HeaderMap, HeaderValue, CONTENT_LENGTH, CONTENT_TYPE};
 use reqwest::{Method, RequestBuilder, Response, StatusCode, Url};
 
 use super::store::{
-    ChunkSink, Expect, GetOutcome, RemoteEntry, RemoteError, RemoteResult, RemoteStore,
-    UploadBody,
+    ChunkSink, Expect, GetOutcome, RemoteEntry, RemoteError, RemoteResult, RemoteStore, UploadBody,
 };
 
 /// Everything outside RFC 3986 `pchar` is escaped in a path segment.
@@ -138,7 +137,10 @@ pub struct WebDavConfig {
 fn is_nutstore(server_url: &str) -> bool {
     Url::parse(server_url)
         .ok()
-        .and_then(|url| url.host_str().map(|h| h.eq_ignore_ascii_case("dav.jianguoyun.com")))
+        .and_then(|url| {
+            url.host_str()
+                .map(|h| h.eq_ignore_ascii_case("dav.jianguoyun.com"))
+        })
         .unwrap_or(false)
 }
 
@@ -335,7 +337,11 @@ impl WebDavStore {
     where
         F: Fn() -> RemoteResult<RequestBuilder> + Send + Sync,
     {
-        let attempts = if large_body { self.retry.attempts.min(2) } else { self.retry.attempts };
+        let attempts = if large_body {
+            self.retry.attempts.min(2)
+        } else {
+            self.retry.attempts
+        };
         let mut attempt = 0u32;
         loop {
             attempt += 1;
@@ -388,7 +394,12 @@ impl WebDavStore {
         }
     }
 
-    async fn propfind(&self, path: &str, is_dir: bool, depth: &'static str) -> RemoteResult<Option<Vec<Listed>>> {
+    async fn propfind(
+        &self,
+        path: &str,
+        is_dir: bool,
+        depth: &'static str,
+    ) -> RemoteResult<Option<Vec<Listed>>> {
         let url = self.url(path, is_dir);
         let method = Method::from_bytes(b"PROPFIND").expect("valid method");
         let response = self
@@ -423,7 +434,12 @@ impl WebDavStore {
         }
     }
 
-    fn upload_request(&self, method: Method, url: &Url, body: &UploadBody) -> RemoteResult<RequestBuilder> {
+    fn upload_request(
+        &self,
+        method: Method,
+        url: &Url,
+        body: &UploadBody,
+    ) -> RemoteResult<RequestBuilder> {
         // A big book on a slow line must not hit the whole-request timeout:
         // allow at least 50 KB/s plus a minute on top of the base timeout.
         let timeout = self
@@ -528,15 +544,27 @@ impl WebDavStore {
         self.move_overwrite_refused.load(Ordering::Relaxed)
     }
 
-    async fn put_via_temp(&self, path: &str, body: &UploadBody, expect: &Expect) -> RemoteResult<bool> {
+    async fn put_via_temp(
+        &self,
+        path: &str,
+        body: &UploadBody,
+        expect: &Expect,
+    ) -> RemoteResult<bool> {
         let (dir, name) = match path.rsplit_once('/') {
             Some((dir, name)) => (format!("{dir}/"), name),
             None => (String::new(), path),
         };
-        let temp = format!("{dir}.{name}.up-{}-{:016x}", self.temp_tag, rand::random::<u64>());
+        let temp = format!(
+            "{dir}.{name}.up-{}-{:016x}",
+            self.temp_tag,
+            rand::random::<u64>()
+        );
         let temp_url = self.url(&temp, false);
         let response = self
-            .send_tries(|| self.upload_request(Method::PUT, &temp_url, body), Self::is_large(body))
+            .send_tries(
+                || self.upload_request(Method::PUT, &temp_url, body),
+                Self::is_large(body),
+            )
             .await
             .map_err(upload_error);
         let response = match response {
@@ -570,7 +598,9 @@ impl WebDavStore {
                 }
                 // 409 also means "parent folder missing"; it only says
                 // "will not overwrite" when the destination is there.
-                StatusCode::CONFLICT if overwrite == "T" && self.stat(path).await?.is_some() => Ok(false),
+                StatusCode::CONFLICT if overwrite == "T" && self.stat(path).await?.is_some() => {
+                    Ok(false)
+                }
                 status => Err(status_error(status)),
             }
         }
@@ -698,7 +728,9 @@ impl RemoteStore for WebDavStore {
         if direct {
             self.put_direct(path, &body, &expect).await?;
         } else if !self.put_via_temp(path, &body, &expect).await? {
-            log::info!("[sync/webdav] server refuses MOVE onto an existing file; replacing files directly");
+            log::info!(
+                "[sync/webdav] server refuses MOVE onto an existing file; replacing files directly"
+            );
             self.move_overwrite_refused.store(true, Ordering::Relaxed);
             self.put_direct(path, &body, &expect).await?;
         }
@@ -738,7 +770,9 @@ impl RemoteStore for WebDavStore {
             // 405: something already exists there. Make sure it is a folder.
             StatusCode::METHOD_NOT_ALLOWED => match self.propfind(dir, true, "0").await? {
                 Some(listed) if listed.iter().any(|item| item.is_dir) => Ok(()),
-                _ => Err(RemoteError::Protocol(format!("{dir} exists and is not a folder"))),
+                _ => Err(RemoteError::Protocol(format!(
+                    "{dir} exists and is not a folder"
+                ))),
             },
             status => Err(status_error(status)),
         }
@@ -777,35 +811,47 @@ fn parse_multistatus(xml: &str) -> RemoteResult<Vec<Listed>> {
             .map_err(|e| RemoteError::Protocol(format!("PROPFIND reply: {e}")))?;
         let empty = matches!(event, XmlEvent::Empty(_));
         match event {
-            XmlEvent::Start(tag) | XmlEvent::Empty(tag) => {
-                match tag.local_name().as_ref() {
-                    b"response" => {
-                        in_response = true;
-                        href.clear();
-                        length.clear();
-                        etag.clear();
-                        modified.clear();
-                        is_dir = false;
-                    }
-                    b"collection" if in_response => is_dir = true,
-                    b"href" if !empty => field = Field::Href,
-                    b"getcontentlength" if !empty => field = Field::Length,
-                    b"getetag" if !empty => field = Field::Etag,
-                    b"getlastmodified" if !empty => field = Field::Modified,
-                    _ => {}
+            XmlEvent::Start(tag) | XmlEvent::Empty(tag) => match tag.local_name().as_ref() {
+                b"response" => {
+                    in_response = true;
+                    href.clear();
+                    length.clear();
+                    etag.clear();
+                    modified.clear();
+                    is_dir = false;
                 }
-            }
+                b"collection" if in_response => is_dir = true,
+                b"href" if !empty => field = Field::Href,
+                b"getcontentlength" if !empty => field = Field::Length,
+                b"getetag" if !empty => field = Field::Etag,
+                b"getlastmodified" if !empty => field = Field::Modified,
+                _ => {}
+            },
             XmlEvent::Text(text) => {
                 let value = text
                     .decode()
                     .map_err(|e| RemoteError::Protocol(format!("PROPFIND reply: {e}")))?;
-                push_field(field, &value, &mut href, &mut length, &mut etag, &mut modified);
+                push_field(
+                    field,
+                    &value,
+                    &mut href,
+                    &mut length,
+                    &mut etag,
+                    &mut modified,
+                );
             }
             XmlEvent::CData(text) => {
                 let value = text
                     .decode()
                     .map_err(|e| RemoteError::Protocol(format!("PROPFIND reply: {e}")))?;
-                push_field(field, &value, &mut href, &mut length, &mut etag, &mut modified);
+                push_field(
+                    field,
+                    &value,
+                    &mut href,
+                    &mut length,
+                    &mut etag,
+                    &mut modified,
+                );
             }
             XmlEvent::GeneralRef(reference) => {
                 let resolved = match reference
@@ -813,9 +859,10 @@ fn parse_multistatus(xml: &str) -> RemoteResult<Vec<Listed>> {
                     .map_err(|e| RemoteError::Protocol(format!("PROPFIND reply: {e}")))?
                 {
                     Some(ch) => ch.to_string(),
-                    None => match reference.decode().map_err(|e| {
-                        RemoteError::Protocol(format!("PROPFIND reply: {e}"))
-                    })?.as_ref()
+                    None => match reference
+                        .decode()
+                        .map_err(|e| RemoteError::Protocol(format!("PROPFIND reply: {e}")))?
+                        .as_ref()
                     {
                         "amp" => "&".into(),
                         "lt" => "<".into(),
@@ -829,7 +876,14 @@ fn parse_multistatus(xml: &str) -> RemoteResult<Vec<Listed>> {
                         }
                     },
                 };
-                push_field(field, &resolved, &mut href, &mut length, &mut etag, &mut modified);
+                push_field(
+                    field,
+                    &resolved,
+                    &mut href,
+                    &mut length,
+                    &mut etag,
+                    &mut modified,
+                );
             }
             XmlEvent::End(tag) => match tag.local_name().as_ref() {
                 b"href" | b"getcontentlength" | b"getetag" | b"getlastmodified" => {
@@ -1018,31 +1072,61 @@ mod tests {
     #[test]
     fn refuses_plain_http_and_credentials_in_the_url() {
         let config = WebDavConfig::new("http://dav.example.com/", "me", "pw");
-        assert!(matches!(WebDavStore::new(config), Err(RemoteError::Config(_))));
+        assert!(matches!(
+            WebDavStore::new(config),
+            Err(RemoteError::Config(_))
+        ));
         let mut config = WebDavConfig::new("http://dav.example.com/", "me", "pw");
         config.allow_plain_http = true;
         assert!(WebDavStore::new(config).is_ok());
         let config = WebDavConfig::new("https://me:pw@dav.example.com/", "me", "pw");
-        assert!(matches!(WebDavStore::new(config), Err(RemoteError::Config(_))));
+        assert!(matches!(
+            WebDavStore::new(config),
+            Err(RemoteError::Config(_))
+        ));
         let config = WebDavConfig::new("ftp://dav.example.com/", "me", "pw");
-        assert!(matches!(WebDavStore::new(config), Err(RemoteError::Config(_))));
+        assert!(matches!(
+            WebDavStore::new(config),
+            Err(RemoteError::Config(_))
+        ));
     }
 
     #[test]
     fn plain_http_to_this_device_needs_no_consent() {
-        for url in ["http://127.0.0.1:5065/", "http://localhost/dav/", "http://[::1]:8080/"] {
-            assert!(WebDavStore::new(WebDavConfig::new(url, "me", "pw")).is_ok(), "{url}");
+        for url in [
+            "http://127.0.0.1:5065/",
+            "http://localhost/dav/",
+            "http://[::1]:8080/",
+        ] {
+            assert!(
+                WebDavStore::new(WebDavConfig::new(url, "me", "pw")).is_ok(),
+                "{url}"
+            );
         }
-        for url in ["http://192.168.1.2/", "http://localhost.example.com/", "http://127.0.0.1.example.com/"] {
-            assert!(WebDavStore::new(WebDavConfig::new(url, "me", "pw")).is_err(), "{url}");
+        for url in [
+            "http://192.168.1.2/",
+            "http://localhost.example.com/",
+            "http://127.0.0.1.example.com/",
+        ] {
+            assert!(
+                WebDavStore::new(WebDavConfig::new(url, "me", "pw")).is_err(),
+                "{url}"
+            );
         }
     }
 
     #[test]
     fn urls_encode_each_segment_under_the_root() {
-        let store = WebDavStore::new(WebDavConfig::new("https://dav.example.com/dav", "me", "pw")).unwrap();
-        assert_eq!(store.url("", true).as_str(), "https://dav.example.com/dav/Lantern/");
-        assert_eq!(store.url("logs", true).as_str(), "https://dav.example.com/dav/Lantern/logs/");
+        let store =
+            WebDavStore::new(WebDavConfig::new("https://dav.example.com/dav", "me", "pw")).unwrap();
+        assert_eq!(
+            store.url("", true).as_str(),
+            "https://dav.example.com/dav/Lantern/"
+        );
+        assert_eq!(
+            store.url("logs", true).as_str(),
+            "https://dav.example.com/dav/Lantern/logs/"
+        );
         assert_eq!(
             store.url("books/A #1? 傲慢.epub", false).as_str(),
             "https://dav.example.com/dav/Lantern/books/A%20%231%3F%20%E5%82%B2%E6%85%A2.epub"
@@ -1051,9 +1135,18 @@ mod tests {
 
     #[test]
     fn nutstore_is_known_to_refuse_move_overwrite() {
-        assert!(WebDavConfig::new("https://dav.jianguoyun.com/dav/", "u", "p").move_overwrite_refused);
-        assert!(WebDavConfig::new("https://DAV.jianguoyun.com/dav", "u", "p").move_overwrite_refused);
-        assert!(!WebDavConfig::new("https://dav.example.com/dav/", "u", "p").move_overwrite_refused);
-        assert!(!WebDavConfig::new("https://dav.jianguoyun.com.evil.test/", "u", "p").move_overwrite_refused);
+        assert!(
+            WebDavConfig::new("https://dav.jianguoyun.com/dav/", "u", "p").move_overwrite_refused
+        );
+        assert!(
+            WebDavConfig::new("https://DAV.jianguoyun.com/dav", "u", "p").move_overwrite_refused
+        );
+        assert!(
+            !WebDavConfig::new("https://dav.example.com/dav/", "u", "p").move_overwrite_refused
+        );
+        assert!(
+            !WebDavConfig::new("https://dav.jianguoyun.com.evil.test/", "u", "p")
+                .move_overwrite_refused
+        );
     }
 }

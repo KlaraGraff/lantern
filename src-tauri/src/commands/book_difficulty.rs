@@ -1699,7 +1699,10 @@ mod tests {
         statement
             .query_map([], |row| {
                 (0..columns)
-                    .map(|i| row.get::<_, rusqlite::types::Value>(i).map(|v| format!("{v:?}")))
+                    .map(|i| {
+                        row.get::<_, rusqlite::types::Value>(i)
+                            .map(|v| format!("{v:?}"))
+                    })
                     .collect()
             })
             .unwrap()
@@ -1717,8 +1720,11 @@ mod tests {
     ) {
         let mut conn = db.conn.lock().unwrap();
         let tx = conn.transaction().unwrap();
-        tx.execute("DELETE FROM book_difficulty_sections WHERE book_id = ?1", params![book_id])
-            .unwrap();
+        tx.execute(
+            "DELETE FROM book_difficulty_sections WHERE book_id = ?1",
+            params![book_id],
+        )
+        .unwrap();
         let forms = FormIndex::new(db);
         for (order, section) in sections.iter().enumerate() {
             let counts = count_words(section.blocks.iter().map(|block| block.text.as_str()));

@@ -354,8 +354,9 @@ impl ReplayEngine {
         // large peer file does not stall any concurrent UI writes
         // behind the watcher tick. The PRAGMA wrap also lives inside
         // `apply_in_tx` so any error path still restores FK = ON.
-        let (snapshots_applied, events_applied) =
-            self.apply_in_tx(db, &peers, &reread, app_handle).inspect_err(|e| {
+        let (snapshots_applied, events_applied) = self
+            .apply_in_tx(db, &peers, &reread, app_handle)
+            .inspect_err(|e| {
                 ::log::error!("sync: batch apply failed: {e}");
             })?;
 
@@ -668,12 +669,14 @@ impl ReplayEngine {
             } else {
                 Ok(())
             };
-            let applied = cleared.and_then(|()| snap.apply_peer(&tx, device)).and_then(|outcome| {
-                if *skipped {
-                    mark_skipped(&tx, device, "skipped_snapshot_reader", self.reader.snapshot)?;
-                }
-                Ok(outcome)
-            });
+            let applied = cleared
+                .and_then(|()| snap.apply_peer(&tx, device))
+                .and_then(|outcome| {
+                    if *skipped {
+                        mark_skipped(&tx, device, "skipped_snapshot_reader", self.reader.snapshot)?;
+                    }
+                    Ok(outcome)
+                });
             match applied {
                 Ok(outcome) => {
                     tx.commit()?;
@@ -1080,7 +1083,6 @@ fn record_snapshot_problems(db: &Db, problems: &[(String, Option<&'static str>)]
     tx.commit()?;
     Ok(())
 }
-
 
 // ---------------------------------------------------------------------------
 // Watermark + outbox SQL.
@@ -2190,7 +2192,9 @@ mod tests {
 
     fn highlight_ids(env: &Env) -> Vec<String> {
         let conn = env.conn();
-        let mut stmt = conn.prepare("SELECT id FROM highlights ORDER BY id").unwrap();
+        let mut stmt = conn
+            .prepare("SELECT id FROM highlights ORDER BY id")
+            .unwrap();
         stmt.query_map([], |r| r.get(0))
             .unwrap()
             .map(|r| r.unwrap())
@@ -2229,7 +2233,10 @@ mod tests {
         assert!(highlight_ids(&env).is_empty());
         assert_eq!(book_count(&env), 0, "the log waits");
         assert_eq!(read_last_event_id(&env.conn(), "peer-A").unwrap(), None);
-        assert_eq!(snapshot_problem(&env, "peer-A").as_deref(), Some(SNAPSHOT_WAITING));
+        assert_eq!(
+            snapshot_problem(&env, "peer-A").as_deref(),
+            Some(SNAPSHOT_WAITING)
+        );
 
         fs::remove_file(&placeholder).unwrap();
         snap.write_atomic(&real).unwrap();
@@ -2247,11 +2254,7 @@ mod tests {
         let (snap, _) = write_compacted_peer(&env.shared, "peer-A");
         let real = env.shared.join("logs/peer-A.snapshot.json");
         fs::write(&real, b"{not valid json").unwrap();
-        write_peer_log(
-            &env.shared,
-            "peer-B",
-            &[ev(1_300, "peer-B", import("b2"))],
-        );
+        write_peer_log(&env.shared, "peer-B", &[ev(1_300, "peer-B", import("b2"))]);
 
         env.engine.tick(&env.db).unwrap();
         assert!(highlight_ids(&env).is_empty());
@@ -2261,7 +2264,9 @@ mod tests {
         );
         let books: i64 = env
             .conn()
-            .query_row("SELECT COUNT(*) FROM books WHERE id = 'b2'", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM books WHERE id = 'b2'", [], |r| {
+                r.get(0)
+            })
             .unwrap();
         assert_eq!(books, 1, "other peers carry on");
 
@@ -2345,7 +2350,11 @@ mod tests {
         write_peer_log(&env.shared, "peer-A", &tail);
         env.engine.tick(&env.db).unwrap();
         assert_eq!(book_count(&env), 3, "the live change came in");
-        assert_eq!(snapshot_problem(&env, "peer-A"), None, "nothing waits on it");
+        assert_eq!(
+            snapshot_problem(&env, "peer-A"),
+            None,
+            "nothing waits on it"
+        );
     }
 
     /// A refused snapshot keeps the time its problem started across ticks.
@@ -2413,7 +2422,10 @@ mod tests {
             tx.commit().unwrap();
         }
         env.engine.tick(&env.db).unwrap();
-        assert!(highlight_ids(&env).is_empty(), "without the re-read it stays lost");
+        assert!(
+            highlight_ids(&env).is_empty(),
+            "without the re-read it stays lost"
+        );
 
         env.conn()
             .execute("UPDATE _replay_state SET reread_pending = 1", [])

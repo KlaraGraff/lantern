@@ -56,6 +56,10 @@ pub enum AutoAnalysisTrigger {
     /// `commands::pregloss`. Pay-as-you-read: a chapter nobody opens costs
     /// nothing, and a chapter read twice is paid for once (it is cached).
     ChapterOpened,
+    /// Once per book, the first time the reader starts a discussion in it —
+    /// see `ai::grounding::summarize`, the one job that uses this today. A
+    /// book nobody discusses is never summarised.
+    DiscussionStarted,
 }
 
 /// Whether a job makes the app work better, or makes it fit this reader
@@ -191,7 +195,23 @@ pub const JOBS: &[AutoAnalysisJob] = &[
         layer: AutoAnalysisLayer::Feature,
         default_enabled: true,
     },
+    AutoAnalysisJob {
+        id: crate::ai::grounding::summarize::BOOK_SUMMARY_JOB_ID,
+        // The overview and section summaries a discussion leans on. Until
+        // 4.0 its switch was a setting of its own, `ai_summaries_auto`, on
+        // the AI page; it joined this registry so that one list holds every
+        // automatic spend (see `LEGACY_SUMMARIES_AUTO_KEY`).
+        trigger: AutoAnalysisTrigger::DiscussionStarted,
+        layer: AutoAnalysisLayer::Feature,
+        default_enabled: true,
+    },
 ];
+
+/// The switch `book_summary` had before it joined this registry. A reader
+/// who turned it off keeps it off: while the job's own key is unwritten, a
+/// stored `"false"` here still answers `is_enabled`. The first write of the
+/// job's own switch removes it, so the two can never disagree for long.
+const LEGACY_SUMMARIES_AUTO_KEY: &str = "ai_summaries_auto";
 
 /// How many manual runs before the console offers to make a job automatic.
 /// Four is the mockup's number: enough that the reader has clearly chosen
@@ -269,6 +289,11 @@ pub fn is_enabled(conn: &Connection, job_id: &str) -> bool {
     match read_setting(conn, &enabled_key(job_id)).as_deref() {
         Some("false") => false,
         Some("true") => true,
+        _ if job.id == crate::ai::grounding::summarize::BOOK_SUMMARY_JOB_ID
+            && read_setting(conn, LEGACY_SUMMARIES_AUTO_KEY).as_deref() == Some("false") =>
+        {
+            false
+        }
         _ => job.default_enabled,
     }
 }
@@ -335,10 +360,11 @@ pub struct AutoAnalysisConsole {
     pub ratio_percent: Option<i64>,
     /// Distinct providers that billed anything in the window, sorted.
     ///
-    /// The console never converts tokens into money, so the only honest
-    /// answer to "what did this cost" is a link to whoever is actually
-    /// keeping the account. Which provider that is comes from what ran, not
-    /// from what is configured — failover means the two differ.
+    /// What was actually billed is only on the provider's own account page,
+    /// so this is the list of whose page to link. (Figures in yuan elsewhere
+    /// are rough sums at a recognised model's official price, never a bill.)
+    /// Which provider that is comes from what ran, not from what is
+    /// configured — failover means the two differ.
     pub providers: Vec<String>,
 }
 
@@ -433,6 +459,12 @@ pub(crate) fn set_enabled_inner(
             &enabled_key(job.id),
             if enabled { "true" } else { "false" },
         )?;
+        if job.id == crate::ai::grounding::summarize::BOOK_SUMMARY_JOB_ID {
+            conn.execute(
+                "DELETE FROM settings WHERE key = ?1",
+                params![LEGACY_SUMMARIES_AUTO_KEY],
+            )?;
+        }
         if enabled {
             conn.execute(
                 "DELETE FROM settings WHERE key = ?1",
@@ -495,6 +527,27 @@ pub fn set_auto_analysis_enabled(
     set_enabled_inner(&db, &job_id, enabled)
 }
 
+/// Flip every job's switch at once: the checklist's 「全部关闭」, and the
+/// end of first-run setup, which turns everything on for a new reader —
+/// including the jobs whose default is off (product decision 2026-12-05: a
+/// new reader starts with the whole list on and turns off what they do not
+/// want, on the screen that lists it). An existing reader's switches are
+/// never touched by an upgrade; only this explicit call changes them all.
+#[tauri::command]
+pub fn set_all_auto_analysis_enabled(
+    enabled: bool,
+    db: State<'_, Db>,
+) -> AppResult<AutoAnalysisConsole> {
+    set_all_enabled_inner(&db, enabled)
+}
+
+pub(crate) fn set_all_enabled_inner(db: &Db, enabled: bool) -> AppResult<AutoAnalysisConsole> {
+    for job in JOBS {
+        set_enabled_inner(db, job.id, enabled)?;
+    }
+    console_inner(db, 0)
+}
+
 /// Count one by-hand run of an analysis, and say whether its page should now
 /// offer to make it automatic.
 ///
@@ -548,6 +601,72 @@ mod tests {
             ],
         )
         .unwrap();
+    }
+
+    fn write(db: &Db, key: &str, value: &str) {
+        write_setting(&db.conn.lock().unwrap(), key, value).unwrap();
+    }
+
+    const SUMMARY: &str = crate::ai::grounding::summarize::BOOK_SUMMARY_JOB_ID;
+
+    #[test]
+    fn book_summaries_are_a_job_like_the_others_and_start_on() {
+        let (_dir, db) = setup();
+        assert!(is_enabled(&db.reader(), SUMMARY));
+        let console = console_inner(&db, 0).unwrap();
+        let row = console.jobs.iter().find(|job| job.id == SUMMARY).unwrap();
+        assert_eq!(row.trigger, AutoAnalysisTrigger::DiscussionStarted);
+        assert!(row.enabled);
+    }
+
+    #[test]
+    fn the_old_summaries_switch_still_counts_until_the_new_one_is_written() {
+        let (_dir, db) = setup();
+        write(&db, LEGACY_SUMMARIES_AUTO_KEY, "false");
+        assert!(
+            !is_enabled(&db.reader(), SUMMARY),
+            "a reader who turned it off keeps it off"
+        );
+        // The old key never turns anything else off.
+        assert!(is_enabled(&db.reader(), "pregloss"));
+
+        set_enabled_inner(&db, SUMMARY, true).unwrap();
+        assert!(is_enabled(&db.reader(), SUMMARY));
+        assert_eq!(read_setting(&db.reader(), LEGACY_SUMMARIES_AUTO_KEY), None);
+
+        // "true" under the old key was the default and changes nothing.
+        let (_dir, db) = setup();
+        write(&db, LEGACY_SUMMARIES_AUTO_KEY, "true");
+        assert!(is_enabled(&db.reader(), SUMMARY));
+    }
+
+    #[test]
+    fn the_new_switch_wins_over_the_old_one() {
+        let (_dir, db) = setup();
+        write(&db, LEGACY_SUMMARIES_AUTO_KEY, "false");
+        write(&db, &enabled_key(SUMMARY), "true");
+        assert!(is_enabled(&db.reader(), SUMMARY));
+    }
+
+    #[test]
+    fn all_on_turns_on_every_job_including_the_ones_that_ship_off() {
+        let (_dir, db) = setup();
+        assert!(!is_enabled(
+            &db.reader(),
+            crate::commands::review_pile_ai::JOB_ID
+        ));
+        let console = set_all_enabled_inner(&db, true).unwrap();
+        assert!(console.jobs.iter().all(|job| job.enabled));
+        assert_eq!(console.jobs.len(), JOBS.len());
+        assert!(JOBS.iter().all(|job| is_enabled(&db.reader(), job.id)));
+    }
+
+    #[test]
+    fn all_off_turns_off_every_job() {
+        let (_dir, db) = setup();
+        let console = set_all_enabled_inner(&db, false).unwrap();
+        assert!(console.jobs.iter().all(|job| !job.enabled));
+        assert!(JOBS.iter().all(|job| !is_enabled(&db.reader(), job.id)));
     }
 
     #[test]

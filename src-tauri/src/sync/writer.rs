@@ -389,7 +389,11 @@ impl SyncWriter {
     /// disable, or replacement on re-enable) — `recv` then returns `Err`.
     /// Set (or clear) what runs after the flush worker published events.
     pub fn set_on_published(&self, hook: Option<OnPublished>) {
-        *self.on_published.0.lock().unwrap_or_else(|e| e.into_inner()) = hook;
+        *self
+            .on_published
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = hook;
     }
 
     pub fn spawn_flush_worker(&self, db: Db, log: Arc<EventLog>) {

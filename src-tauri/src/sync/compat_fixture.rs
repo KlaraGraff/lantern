@@ -199,7 +199,10 @@ fn font(id: &str) -> EventBody {
         id: id.into(),
         family_name: format!("Sample {id}"),
         // Fonts travel under their content hash.
-        file_name: format!("{}.ttf", if id == "font-1" { "a1" } else { "b2" }.repeat(32)),
+        file_name: format!(
+            "{}.ttf",
+            if id == "font-1" { "a1" } else { "b2" }.repeat(32)
+        ),
         format: "truetype".into(),
         file_size: 1_024,
         created_at: FIXTURE_EPOCH_MS,
@@ -543,7 +546,12 @@ fn the_sample_is_deterministic_and_covers_everything() {
     }
     let types: std::collections::BTreeSet<String> = fixture_events()
         .iter()
-        .map(|e| serde_json::to_value(e).unwrap()["type"].as_str().unwrap().to_string())
+        .map(|e| {
+            serde_json::to_value(e).unwrap()["type"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        })
         .collect();
     let source = include_str!("events.rs");
     let enum_src = source
@@ -571,5 +579,8 @@ fn the_sample_is_deterministic_and_covers_everything() {
         .filter(|(name, n)| n.as_u64() == Some(0) && name.as_str() != "bookmarks")
         .map(|(name, _)| name.clone())
         .collect();
-    assert!(empty.is_empty(), "sections the sample leaves empty: {empty:?}");
+    assert!(
+        empty.is_empty(),
+        "sections the sample leaves empty: {empty:?}"
+    );
 }

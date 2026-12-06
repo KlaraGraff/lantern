@@ -41,8 +41,8 @@ use notify::{recommended_watcher, RecursiveMode, Watcher};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
-use crate::platform::icloud_query::{self, QueryHandle};
 use super::replay::ReplayEngine;
+use crate::platform::icloud_query::{self, QueryHandle};
 
 /// What woke the loop.
 ///

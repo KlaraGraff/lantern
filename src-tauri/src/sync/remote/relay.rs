@@ -75,12 +75,17 @@ fn assume_relaying() -> bool {
 impl RelayCandidate {
     /// Lower goes first: a Mac, then anything else; then the device id.
     fn rank(&self) -> (u8, &str) {
-        (u8::from(self.platform != "macos"), self.device_uuid.as_str())
+        (
+            u8::from(self.platform != "macos"),
+            self.device_uuid.as_str(),
+        )
     }
 }
 
 pub fn heartbeat_path(sync_dir: &Path, device_uuid: &str) -> PathBuf {
-    sync_dir.join("devices").join(format!("{device_uuid}{HEARTBEAT_SUFFIX}"))
+    sync_dir
+        .join("devices")
+        .join(format!("{device_uuid}{HEARTBEAT_SUFFIX}"))
 }
 
 /// Write this device's heartbeat (temp + rename).
@@ -90,7 +95,10 @@ pub fn write_heartbeat(sync_dir: &Path, me: &RelayCandidate) -> std::io::Result<
         fs::create_dir_all(parent)?;
     }
     let temp = path.with_file_name(format!(".{}{HEARTBEAT_SUFFIX}.tmp", me.device_uuid));
-    fs::write(&temp, serde_json::to_vec(me).map_err(std::io::Error::other)?)?;
+    fs::write(
+        &temp,
+        serde_json::to_vec(me).map_err(std::io::Error::other)?,
+    )?;
     fs::rename(temp, path)
 }
 
@@ -137,8 +145,11 @@ fn first(others: &[RelayCandidate], me: &RelayCandidate) -> RelayCandidate {
 /// The order alone, with freshness by each heartbeat's own time.
 #[cfg(test)]
 fn elect(candidates: &[RelayCandidate], me: &RelayCandidate, now_ms: i64) -> RelayCandidate {
-    let fresh: Vec<RelayCandidate> =
-        candidates.iter().filter(|c| now_ms - c.last_seen <= RELAY_FRESH_MS).cloned().collect();
+    let fresh: Vec<RelayCandidate> = candidates
+        .iter()
+        .filter(|c| now_ms - c.last_seen <= RELAY_FRESH_MS)
+        .cloned()
+        .collect();
     first(&fresh, me)
 }
 
@@ -157,7 +168,12 @@ pub struct Election {
 
 impl Election {
     /// The device that relays this pass: this one, or the one to wait for.
-    pub fn decide(&mut self, candidates: &[RelayCandidate], me: &RelayCandidate, now_ms: i64) -> RelayCandidate {
+    pub fn decide(
+        &mut self,
+        candidates: &[RelayCandidate],
+        me: &RelayCandidate,
+        now_ms: i64,
+    ) -> RelayCandidate {
         for c in candidates {
             match self.seen.get_mut(&c.device_uuid) {
                 Some((value, changed_at)) if *value != c.last_seen => {
@@ -174,7 +190,8 @@ impl Election {
             .iter()
             .filter(|c| c.device_uuid != me.device_uuid)
             .filter(|c| {
-                let by_its_clock = now_ms - c.last_seen <= RELAY_FRESH_MS && c.last_seen - now_ms <= RELAY_FRESH_MS;
+                let by_its_clock = now_ms - c.last_seen <= RELAY_FRESH_MS
+                    && c.last_seen - now_ms <= RELAY_FRESH_MS;
                 let seen_changing = self
                     .seen
                     .get(&c.device_uuid)
@@ -188,7 +205,13 @@ impl Election {
         let winner = if winner.device_uuid != me.device_uuid {
             self.elected_since = None;
             winner
-        } else if let (false, Some(relaying)) = (self.active, fresh.iter().filter(|c| c.active).min_by(|a, b| a.rank().cmp(&b.rank()))) {
+        } else if let (false, Some(relaying)) = (
+            self.active,
+            fresh
+                .iter()
+                .filter(|c| c.active)
+                .min_by(|a, b| a.rank().cmp(&b.rank())),
+        ) {
             // Another device is relaying: give it time to hear of this one
             // and stop.
             let since = *self.elected_since.get_or_insert(now_ms);
@@ -337,9 +360,16 @@ mod tests {
     #[test]
     fn a_quiet_relay_is_replaced_and_takes_over_again_when_back() {
         let phone = candidate("00000000-0000-4000-8000-000000000001", "ios", NOW);
-        let quiet_mac = candidate("00000000-0000-4000-8000-00000000000a", "macos", NOW - RELAY_FRESH_MS - 1);
+        let quiet_mac = candidate(
+            "00000000-0000-4000-8000-00000000000a",
+            "macos",
+            NOW - RELAY_FRESH_MS - 1,
+        );
         assert_eq!(elect(std::slice::from_ref(&quiet_mac), &phone, NOW), phone);
-        let back = RelayCandidate { last_seen: NOW, ..quiet_mac };
+        let back = RelayCandidate {
+            last_seen: NOW,
+            ..quiet_mac
+        };
         assert_eq!(elect(std::slice::from_ref(&phone), &back, NOW), back);
         assert_eq!(elect(std::slice::from_ref(&back), &phone, NOW), back);
     }
@@ -352,24 +382,55 @@ mod tests {
         assert_eq!(Election::default().decide(&[], &mac, NOW), mac);
         // With the iPhone relaying, it waits, then takes over and stays.
         let mut election = Election::default();
-        assert_eq!(election.decide(std::slice::from_ref(&phone), &mac, NOW), phone);
-        assert_eq!(election.decide(std::slice::from_ref(&phone), &mac, NOW + RELAY_HANDOVER_MS - 1), phone);
-        assert_eq!(election.decide(std::slice::from_ref(&phone), &mac, NOW + RELAY_HANDOVER_MS), mac);
-        assert_eq!(election.decide(std::slice::from_ref(&phone), &mac, NOW + RELAY_HANDOVER_MS + 1), mac);
+        assert_eq!(
+            election.decide(std::slice::from_ref(&phone), &mac, NOW),
+            phone
+        );
+        assert_eq!(
+            election.decide(
+                std::slice::from_ref(&phone),
+                &mac,
+                NOW + RELAY_HANDOVER_MS - 1
+            ),
+            phone
+        );
+        assert_eq!(
+            election.decide(std::slice::from_ref(&phone), &mac, NOW + RELAY_HANDOVER_MS),
+            mac
+        );
+        assert_eq!(
+            election.decide(
+                std::slice::from_ref(&phone),
+                &mac,
+                NOW + RELAY_HANDOVER_MS + 1
+            ),
+            mac
+        );
         // The iPhone steps down as soon as it sees the Mac.
         let mut phone_side = Election::default();
         assert_eq!(phone_side.decide(&[], &phone, NOW), phone);
-        assert_eq!(phone_side.decide(std::slice::from_ref(&mac), &phone, NOW), mac);
+        assert_eq!(
+            phone_side.decide(std::slice::from_ref(&mac), &phone, NOW),
+            mac
+        );
     }
 
     #[test]
     fn a_device_elected_while_the_others_stand_by_starts_at_once() {
-        let standby = RelayCandidate { active: false, ..candidate("00000000-0000-4000-8000-000000000001", "ios", NOW) };
+        let standby = RelayCandidate {
+            active: false,
+            ..candidate("00000000-0000-4000-8000-000000000001", "ios", NOW)
+        };
         let mac = candidate("00000000-0000-4000-8000-00000000000a", "macos", NOW);
-        assert_eq!(Election::default().decide(std::slice::from_ref(&standby), &mac, NOW), mac);
+        assert_eq!(
+            Election::default().decide(std::slice::from_ref(&standby), &mac, NOW),
+            mac
+        );
         // A heartbeat from before the field counts as relaying.
-        let old: RelayCandidate =
-            serde_json::from_str(r#"{"device_uuid":"d","name":"n","platform":"ios","last_seen":1}"#).unwrap();
+        let old: RelayCandidate = serde_json::from_str(
+            r#"{"device_uuid":"d","name":"n","platform":"ios","last_seen":1}"#,
+        )
+        .unwrap();
         assert!(old.active);
     }
 
@@ -380,20 +441,42 @@ mod tests {
         let behind = NOW - 2 * RELAY_FRESH_MS;
         let mut election = Election::default();
         let mac = candidate("00000000-0000-4000-8000-00000000000a", "macos", behind);
-        assert_eq!(election.decide(std::slice::from_ref(&mac), &phone, NOW), phone);
-        let later = RelayCandidate { last_seen: behind + RELAY_HEARTBEAT_MS, ..mac.clone() };
-        assert_eq!(election.decide(std::slice::from_ref(&later), &phone, NOW + RELAY_HEARTBEAT_MS), later);
+        assert_eq!(
+            election.decide(std::slice::from_ref(&mac), &phone, NOW),
+            phone
+        );
+        let later = RelayCandidate {
+            last_seen: behind + RELAY_HEARTBEAT_MS,
+            ..mac.clone()
+        };
+        assert_eq!(
+            election.decide(
+                std::slice::from_ref(&later),
+                &phone,
+                NOW + RELAY_HEARTBEAT_MS
+            ),
+            later
+        );
         // Quiet for longer than the fresh window: not relaying any more.
         let quiet = NOW + RELAY_HEARTBEAT_MS + RELAY_FRESH_MS + 1;
-        assert_eq!(election.decide(std::slice::from_ref(&later), &phone, quiet), phone);
+        assert_eq!(
+            election.decide(std::slice::from_ref(&later), &phone, quiet),
+            phone
+        );
     }
 
     #[test]
     fn a_home_comes_from_the_manifest() {
         let m = |json: &str| home_from_manifest(json.as_bytes());
         assert_eq!(m(r#"{"platform":"ios","via":"webdav"}"#), Some(Home::Drive));
-        assert_eq!(m(r#"{"platform":"windows","via":"icloud"}"#), Some(Home::Icloud));
-        assert_eq!(m(r#"{"platform":"macos","via":"icloud","moved_to":"webdav"}"#), Some(Home::Drive));
+        assert_eq!(
+            m(r#"{"platform":"windows","via":"icloud"}"#),
+            Some(Home::Icloud)
+        );
+        assert_eq!(
+            m(r#"{"platform":"macos","via":"icloud","moved_to":"webdav"}"#),
+            Some(Home::Drive)
+        );
         assert_eq!(m(r#"{"platform":"macos"}"#), Some(Home::Icloud));
         assert_eq!(m(r#"{"platform":"ios"}"#), Some(Home::Icloud));
         assert_eq!(m(r#"{"platform":"windows"}"#), Some(Home::Drive));
@@ -414,7 +497,13 @@ mod tests {
             heartbeat_path(dir.path(), "00000000-0000-4000-8000-00000000000b"),
         )
         .unwrap();
-        fs::write(dir.path().join("devices").join(format!("{}.json", me.device_uuid)), "{}").unwrap();
+        fs::write(
+            dir.path()
+                .join("devices")
+                .join(format!("{}.json", me.device_uuid)),
+            "{}",
+        )
+        .unwrap();
         assert_eq!(read_candidates(dir.path()), vec![me.clone()]);
         remove_heartbeat(dir.path(), &me.device_uuid);
         assert_eq!(read_candidates(dir.path()), vec![]);
@@ -439,7 +528,10 @@ mod tests {
     #[test]
     fn progress_of_snapshots_and_manifests() {
         let snapshot = br#"{"v":1,"device":"d","id":"01H","generated_at":5,"state":{}}"#;
-        assert_eq!(progress(FileKind::Snapshot, snapshot).as_deref(), Some("01H"));
+        assert_eq!(
+            progress(FileKind::Snapshot, snapshot).as_deref(),
+            Some("01H")
+        );
         let early = progress(FileKind::Manifest, br#"{"last_seen":9}"#);
         let late = progress(FileKind::Manifest, br#"{"last_seen":10}"#);
         assert_eq!(newer(late.as_deref(), early.as_deref()), Newer::Here);

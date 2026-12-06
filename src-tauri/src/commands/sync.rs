@@ -258,17 +258,16 @@ pub async fn sync_status(
                 .map(|p| PeerInfo {
                     snapshot_problem: problems.get(&p.device_uuid).map(|(w, _)| w.clone()),
                     snapshot_problem_since: problems.get(&p.device_uuid).map(|(_, t)| *t),
-                    relayed: folder_channel.is_some_and(|channel| peers::peer_channel(&p) != channel),
+                    relayed: folder_channel
+                        .is_some_and(|channel| peers::peer_channel(&p) != channel),
                     device_uuid: p.device_uuid,
                     name: p.name,
                     platform: p.platform,
                     app_version: p.app_version,
-                    newer_than_this: p.max_event_schema
-                        > crate::sync::compat::READER_EVENT_VERSION
+                    newer_than_this: p.max_event_schema > crate::sync::compat::READER_EVENT_VERSION
                         || p.max_snapshot_schema
                             .is_some_and(|v| v > crate::sync::compat::READER_SNAPSHOT_VERSION),
-                    older_than_this: p.max_event_schema
-                        < crate::sync::compat::READER_EVENT_VERSION
+                    older_than_this: p.max_event_schema < crate::sync::compat::READER_EVENT_VERSION
                         || p.max_snapshot_schema
                             .is_some_and(|v| v < crate::sync::compat::READER_SNAPSHOT_VERSION),
                     max_event_schema: p.max_event_schema,
@@ -290,7 +289,9 @@ pub async fn sync_status(
                 Some(super::remote_sync::DriveMode::AlongsideIcloud) => {
                     vec!["icloud", sync::migration::METHOD_WEBDAV]
                 }
-                None if sync::migration::is_webdav(&local_dir) => vec![sync::migration::METHOD_WEBDAV],
+                None if sync::migration::is_webdav(&local_dir) => {
+                    vec![sync::migration::METHOD_WEBDAV]
+                }
                 None => vec!["icloud"],
             }
         };
@@ -445,8 +446,7 @@ pub(crate) fn enable_in_folder(
     // Watcher spawn is the most likely failure point — do it before
     // any durable write. If it fails, we abort cleanly; the log file
     // creation above is orphaned but harmless.
-    let watcher_handle =
-        watcher::spawn(icloud_dir.clone(), db.clone(), Arc::clone(&engine))?;
+    let watcher_handle = watcher::spawn(icloud_dir.clone(), db.clone(), Arc::clone(&engine))?;
 
     // ---- Phase 2: durable-state commit ----
     // Order is load-bearing: small idempotent files first, then the
@@ -586,7 +586,11 @@ pub async fn sync_disable(app: AppHandle) -> AppResult<()> {
 /// import snapshots this device published along
 /// ([`sync::transfer::carry_imports`]); they are not removed and their
 /// records are kept.
-pub(crate) async fn disable_current(app: &AppHandle, moved_to: Option<&str>, switching: bool) -> AppResult<()> {
+pub(crate) async fn disable_current(
+    app: &AppHandle,
+    moved_to: Option<&str>,
+    switching: bool,
+) -> AppResult<()> {
     let local = app.state::<LocalDir>();
     let db = app.state::<Db>();
     let device = app.state::<DeviceIdentity>();
@@ -880,7 +884,12 @@ pub async fn sync_remove_peer(
     // On a cloud-drive device the files also go from the drive, in the
     // transfer's own order.
     if sync::migration::is_webdav(&local.0) {
-        return super::remote_sync::remove_peer(&app, &device_uuid, delete_unreadable.unwrap_or(false)).await;
+        return super::remote_sync::remove_peer(
+            &app,
+            &device_uuid,
+            delete_unreadable.unwrap_or(false),
+        )
+        .await;
     }
     let shared_dir = sync::migration::recorded_usable_sync_dir(&local.0)
         .ok_or_else(|| AppError::Other("SYNC_FOLDER_NOT_CONFIGURED".into()))?;
@@ -960,9 +969,7 @@ fn count_local_outbox(db: &Db) -> AppResult<i64> {
 }
 
 /// Peers whose snapshot could not be read on the last tick: reason and since.
-fn read_snapshot_problems(
-    db: &Db,
-) -> AppResult<std::collections::HashMap<String, (String, i64)>> {
+fn read_snapshot_problems(db: &Db) -> AppResult<std::collections::HashMap<String, (String, i64)>> {
     let conn = db.reader();
     let mut stmt = conn.prepare(
         "SELECT peer_device, snapshot_problem, snapshot_problem_since
@@ -971,7 +978,10 @@ fn read_snapshot_problems(
     let rows = stmt.query_map([], |r| {
         Ok((
             r.get::<_, String>(0)?,
-            (r.get::<_, String>(1)?, r.get::<_, Option<i64>>(2)?.unwrap_or(0)),
+            (
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<i64>>(2)?.unwrap_or(0),
+            ),
         ))
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
