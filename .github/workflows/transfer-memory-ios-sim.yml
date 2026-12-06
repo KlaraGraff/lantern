@@ -38,6 +38,8 @@ jobs:
         with:
           workspaces: src-tauri -> target
           shared-key: e2e-ios
+          # warm-caches.yml saves it on main; this only reads it.
+          save-if: false
           cache-on-failure: true
       - name: Build the lib test binary for the Simulator
         working-directory: src-tauri

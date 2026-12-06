@@ -289,6 +289,7 @@ Generated from `.github/workflows/`. Which ones gate a merge and which run in ba
 | Android smoke | `android-smoke.yml` | PR (some paths), push to main (some paths), schedule, manual |
 | Android cloud-drive sync | `android-sync.yml` | PR (some paths), push to main (some paths), schedule, manual |
 | Batch verify | `batch-verify.yml` | push to main, schedule, manual |
+| Cache report | `cache-report.yml` | PR (some paths), schedule, manual |
 | Calibre on Windows | `calibre-windows.yml` | PR (some paths), called by others, manual |
 | CI | `ci.yaml` | PR, push to main, manual |
 | Cover decoding | `cover-decode.yml` | PR (some paths), called by others, manual |

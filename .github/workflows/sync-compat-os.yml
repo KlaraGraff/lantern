@@ -46,6 +46,9 @@ jobs:
           workspaces: src-tauri -> target
           # Shared with warm-caches.yml, which saves it on main for every PR.
           shared-key: e2e-debug
+          # Only reads it: a copy saved under a PR is for that PR alone and
+          # crowds main's out of the 10 GB cache.
+          save-if: false
 
       # Windows: the lib's test binary needs the same manifest as in
       # e2e-backup-restore.yml, or it dies on load. Build it once, embed the
@@ -101,9 +104,13 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # Reads the Backend job's cache (ci.yaml, saved on main): the same Linux
+      # build of the lib, so no cache of its own.
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
+          shared-key: backend
+          save-if: false
 
       # Same cached package set as ci.yaml (it shares the cache key).
       - name: Install system dependencies (cached)

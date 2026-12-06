@@ -12,6 +12,9 @@ name: Warm caches
 #   - the public-domain test book and ECDICT (.github/actions/test-assets);
 #   - for the iPhone Simulator check, the same Rust cache built for
 #     aarch64-apple-ios-sim (shared key `e2e-ios`, job `warm-ios`).
+# The repository has 10 GB of cache; past that GitHub drops the entries used
+# longest ago, which were the Windows ones. Only main saves the big ones, and
+# cache-report.yml lists what is there.
 # It reruns when the lock files change, and twice a week so that GitHub's
 # 7-day eviction never drops the caches and a new stable rustc is picked up.
 on:
@@ -90,6 +93,6 @@ jobs:
           shared-key: e2e-ios
       - run: command -v xcodegen || brew install xcodegen
       - run: npm ci
+      # Only the simulator build: e2e-ios-sim.yml builds nothing else, and a
+      # host test binary here only made this cache ~0.7 GB bigger.
       - run: npx tauri ios build --debug --target aarch64-sim --ci
-      - working-directory: src-tauri
-        run: cargo test --lib --no-run
