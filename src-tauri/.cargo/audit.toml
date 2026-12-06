@@ -20,12 +20,4 @@ ignore = [
     "RUSTSEC-2026-0371",
     "RUSTSEC-2026-0370",
     "RUSTSEC-2026-0372",
-    # Until Tauri 2.13 lands (audit item 15, J3), which drops all four: the
-    # HTML parser behind tauri-utils (kuchikiki, selectors 0.24) brings
-    # fxhash and rand 0.7 (through phf 0.8), and on Linux GTK 3's bindings
-    # bring glib 0.18 and proc-macro-error. Delete in that pull request.
-    "RUSTSEC-2025-0057", # fxhash
-    "RUSTSEC-2026-0097", # rand 0.7.3
-    "RUSTSEC-2024-0429", # glib
-    "RUSTSEC-2024-0370", # proc-macro-error
 ]
