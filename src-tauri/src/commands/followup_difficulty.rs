@@ -137,7 +137,7 @@ pub fn capture(
     };
 
     let id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let inserted = conn.execute(
         "INSERT OR IGNORE INTO followup_questions
             (id, book_id, chat_id, message_id, passage, question, created_at)
@@ -348,7 +348,7 @@ pub async fn run_batch<R: Runtime>(
         return Ok(0);
     }
     let batch_id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let conn = db
         .conn
         .lock()
@@ -376,7 +376,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let db = Db::init(dir.path()).unwrap();
         let conn = db.conn.lock().unwrap();
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         conn.execute(
             "INSERT INTO books (id, title, author, file_path, status, progress, created_at, updated_at)
              VALUES ('book1', 'Test Book', 'Author', 'books/test.epub', 'reading', 0, ?1, ?1)",

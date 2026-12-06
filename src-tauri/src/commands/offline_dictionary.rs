@@ -28,6 +28,7 @@ use crate::commands::dictionary::{
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
+use crate::time::now_ms;
 
 const ROOT_DIR: &str = "offline-dictionary";
 const ECDICT_FILE: &str = "ecdict.sqlite";
@@ -948,10 +949,6 @@ pub(crate) fn resume_pending<R: Runtime>(app: &AppHandle<R>) {
             spawn_worker(app.clone());
         }
     }
-}
-
-fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
 }
 
 #[tauri::command(async)]

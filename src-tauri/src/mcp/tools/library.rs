@@ -659,7 +659,7 @@ mod tests {
     /// updated_by_device)` comparison, so a reading-state write stamped at or
     /// behind a clock this writer already handed out ties with it and a peer
     /// drops the newer write. The row clock therefore has to come from the
-    /// writer's logical clock, not from `Utc::now`.
+    /// writer's logical clock, not from the wall clock (`time::now_ms`).
     #[test]
     fn reading_state_stamps_from_the_logical_clock() {
         let dir = tempfile::tempdir().unwrap();

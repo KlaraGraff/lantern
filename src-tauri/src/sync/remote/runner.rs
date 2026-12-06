@@ -366,7 +366,7 @@ async fn run<S: RemoteStore>(
                         not_before = None;
                         update(&mut |s| {
                             s.passes += 1;
-                            s.last_success_ms = Some(chrono::Utc::now().timestamp_millis());
+                            s.last_success_ms = Some(crate::time::now_ms());
                             s.last_error = None;
                             s.failures_in_a_row = 0;
                             s.own_conflict = report.own_conflict.clone();

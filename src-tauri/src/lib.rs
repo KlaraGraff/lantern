@@ -635,7 +635,7 @@ pub fn run() {
                 std::thread::Builder::new()
                     .name("local-calibration".into())
                     .spawn(move || {
-                        let now = chrono::Utc::now().timestamp_millis();
+                        let now = crate::time::now_ms();
                         if let Err(error) =
                             calibration::maybe_recompute_daily(&calibration_db, now)
                         {

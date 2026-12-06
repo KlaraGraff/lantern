@@ -950,7 +950,7 @@ fn setup() -> (TempDir, Db) {
 
 fn insert_book(db: &Db, id: &str, format: &str) {
     let conn = db.conn.lock().unwrap();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     conn.execute(
         "INSERT INTO books (id, title, author, file_path, format, status, progress, created_at, updated_at)
          VALUES (?1, 'Test', 'Author', 'books/test.epub', ?2, 'reading', 0, ?3, ?3)",
@@ -960,7 +960,7 @@ fn insert_book(db: &Db, id: &str, format: &str) {
 
 fn insert_text_preparation_book(db: &Db, id: &str, state: &str, source_sha256: &str) {
     let conn = db.conn.lock().unwrap();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     conn.execute(
         "INSERT INTO books
          (id, title, author, file_path, format, source_format, render_format,
@@ -1108,7 +1108,7 @@ fn preparation_publish_requires_current_source_and_surviving_book() {
 fn test_format_defaults_to_epub() {
     let (_dir, db) = setup();
     let conn = db.conn.lock().unwrap();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     conn.execute(
         "INSERT INTO books (id, title, author, file_path, status, progress, created_at, updated_at)
          VALUES ('b1', 'Test', 'Author', 'books/test.epub', 'reading', 0, ?1, ?1)",
@@ -1143,7 +1143,7 @@ fn test_import_pdf_inserts_with_correct_format() {
 
     let conn = db.conn.lock().unwrap();
     let book_id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let rel_file_path = format!("books/{}.pdf", book_id);
 
     let dest = dir.path().join("books").join(format!("{}.pdf", book_id));
@@ -1176,7 +1176,7 @@ fn test_import_pdf_with_cover() {
     let cover_bytes = b"\x89PNG fake png data";
 
     let conn = db.conn.lock().unwrap();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
 
     conn.execute(
         "INSERT INTO books (id, title, author, file_path, format, cover_data, status, progress, created_at, updated_at)
@@ -1249,7 +1249,7 @@ fn test_list_books_returns_format() {
 fn test_import_pdf_none_author_defaults() {
     let (_dir, db) = setup();
     let conn = db.conn.lock().unwrap();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
 
     // Simulate import_pdf with author = None — exercise the same fallback
     // expression the command uses without literally writing
@@ -1279,7 +1279,7 @@ fn test_import_pdf_with_all_metadata() {
     fs::write(&src, b"%PDF-1.7 fake").unwrap();
 
     let book_id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let rel_path = format!("books/{}.pdf", book_id);
     let cover_bytes = b"\x89PNG fake cover";
 
@@ -1314,7 +1314,7 @@ fn test_update_metadata_title_and_author() {
     insert_book(&db, "b1", "epub");
 
     let conn = db.conn.lock().unwrap();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     conn.execute(
         "UPDATE books SET title = ?1, author = ?2, updated_at = ?3 WHERE id = ?4",
         params!["New Title", "New Author", now, "b1"],
@@ -1336,7 +1336,7 @@ fn test_update_metadata_title_only() {
     insert_book(&db, "b1", "epub");
 
     let conn = db.conn.lock().unwrap();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     conn.execute(
         "UPDATE books SET title = ?1, author = ?2, updated_at = ?3 WHERE id = ?4",
         params!["Changed Title", "Author", now, "b1"],
@@ -1365,7 +1365,7 @@ fn test_update_metadata_updates_timestamp() {
         .unwrap();
 
     std::thread::sleep(std::time::Duration::from_millis(10));
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     conn.execute(
         "UPDATE books SET title = ?1, author = ?2, updated_at = ?3 WHERE id = ?4",
         params!["New", "New", now, "b1"],
@@ -1385,7 +1385,7 @@ fn test_update_metadata_nonexistent_book() {
     let (_dir, db) = setup();
 
     let conn = db.conn.lock().unwrap();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let rows = conn
         .execute(
             "UPDATE books SET title = ?1, author = ?2, updated_at = ?3 WHERE id = ?4",
@@ -1889,7 +1889,7 @@ fn pagination_collection_filter() {
     insert_book_with_ts(&db, "b2", "reading", 1001);
     insert_book_with_ts(&db, "b3", "reading", 1002);
     let conn = db.conn.lock().unwrap();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     conn.execute(
         "INSERT INTO collections (id, name, sort_order, created_at, updated_at, updated_by_device)
          VALUES ('c1', 'Fiction', 0, ?1, ?1, 'dev')",
@@ -1919,7 +1919,7 @@ fn pagination_collection_with_cursor() {
         insert_book_with_ts(&db, &format!("b{i}"), "reading", 1000 + i);
     }
     let conn = db.conn.lock().unwrap();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     conn.execute(
         "INSERT INTO collections (id, name, sort_order, created_at, updated_at, updated_by_device)
          VALUES ('c1', 'All Five', 0, ?1, ?1, 'dev')",
@@ -2073,7 +2073,7 @@ fn pdf_with_reported_long_cjk_name_finishes_import_and_indexing() {
 fn delete_book_removes_book_notes_and_markers_but_detaches_global_notes() {
     let (_dir, db) = setup();
     insert_book(&db, "b1", "epub");
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let marker_id = crate::sync::events::word_mark_rule_id("b1", "term", "exact");
     {
         let conn = db.conn.lock().unwrap();
@@ -2127,7 +2127,7 @@ fn delete_book_removes_book_notes_and_markers_but_detaches_global_notes() {
 fn delete_book_can_preserve_book_notes_as_detached_material() {
     let (_dir, db) = setup();
     insert_book(&db, "b1", "epub");
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     {
         let conn = db.conn.lock().unwrap();
         conn.execute(
@@ -2167,7 +2167,7 @@ fn delete_book_can_preserve_book_notes_as_detached_material() {
 fn bookmark_with_text_survives_book_delete_as_a_detached_note() {
     let (_dir, db) = setup();
     insert_book(&db, "b1", "epub");
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     {
         let conn = db.conn.lock().unwrap();
         conn.execute(
@@ -2257,7 +2257,7 @@ fn bookmark_with_text_survives_book_delete_as_a_detached_note() {
 fn empty_bookmark_is_deleted_with_its_book() {
     let (_dir, db) = setup();
     insert_book(&db, "b1", "epub");
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     {
         let conn = db.conn.lock().unwrap();
         for (id, content) in [("note-blank", ""), ("note-spaces", " \n\t ")] {
@@ -2295,7 +2295,7 @@ fn empty_bookmark_is_deleted_with_its_book() {
 fn passage_note_is_detached_exactly_as_before() {
     let (_dir, db) = setup();
     insert_book(&db, "b1", "epub");
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     {
         let conn = db.conn.lock().unwrap();
         conn.execute(
@@ -2435,7 +2435,7 @@ fn delete_book_returns_its_pages_to_the_file() {
 fn delete_book_command_persists_book_and_chat_tombstones() {
     let (_dir, db) = setup();
     insert_book(&db, "b1", "epub");
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     {
         let conn = db.conn.lock().unwrap();
         conn.execute(

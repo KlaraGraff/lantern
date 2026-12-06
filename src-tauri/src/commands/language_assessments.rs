@@ -425,7 +425,7 @@ pub(crate) fn save_language_assessment_in(
     let exam_date = normalized_exam_date(exam_date)?;
     let estimate = estimate_cefr(exam_type.clone(), overall_score, reading_score)?;
     let id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let stored = {
         let mut conn = db
             .conn
@@ -518,37 +518,37 @@ mod tests {
     use super::*;
     use tempfile::TempDir;
 
-    /// Exam dates against the chrono code they came from (J5c): what the date
-    /// field sends, what older versions stored, today, tomorrow, and junk.
+    /// Exam dates as the chrono code they came from read them (J5c checked
+    /// them case by case): what the date field sends, what older versions
+    /// stored, today, tomorrow, and junk.
     #[test]
     fn exam_dates_read_as_the_chrono_code_read_them() {
-        use crate::time::tests::{chrono_reference, days, parts};
+        use crate::time::tests::days;
         let today = crate::time::today();
-        let mut texts: Vec<String> = days(jiff::civil::date(2015, 1, 1), today.tomorrow().unwrap())
-            .step_by(3)
-            .map(crate::time::ymd)
-            .collect();
-        texts.push(crate::time::ymd(today));
-        texts.push(crate::time::ymd(today.tomorrow().unwrap()));
-        texts.extend(
-            ["2024-02-29", "2023-02-29", "2024-1-5", " 2024-01-05 ", "2024-01-05x", "2099-01-01", "1900-01-01", "garbage", "", "   "]
-                .map(str::to_string),
-        );
-        for text in texts {
-            let new = normalized_exam_date(Some(text.clone())).map_err(|error| error.to_string());
-            let trimmed = text.trim();
-            let old = if trimmed.is_empty() {
-                Ok(None)
-            } else {
-                chrono_reference::exam_date(trimmed).map(Some).map_err(str::to_string)
-            };
-            assert_eq!(new, old, "{text:?}");
+        let tomorrow = today.tomorrow().unwrap();
+        for day in days(jiff::civil::date(2015, 1, 1), today).step_by(3).chain([today]) {
+            let text = crate::time::ymd(day);
+            assert_eq!(normalized_exam_date(Some(text.clone())).ok(), Some(Some(text.clone())), "{text}");
         }
-        let a = jiff::civil::date(2019, 3, 1);
-        for b in days(jiff::civil::date(2015, 1, 1), jiff::civil::date(2026, 12, 31)).step_by(11) {
-            assert_eq!(crate::time::days_between(b, a), chrono_reference::days_between(parts(b), parts(a)));
+        let error = |text: &str| normalized_exam_date(Some(text.to_string())).map_err(|error| error.to_string());
+        assert_eq!(error(&crate::time::ymd(tomorrow)), Err("LANGUAGE_EXAM_DATE_IN_FUTURE".to_string()));
+        for (text, expected) in EXAM_DATES {
+            let expected = expected.map(|date| date.map(str::to_string)).map_err(str::to_string);
+            assert_eq!(error(text), expected, "{text:?}");
         }
     }
+    const EXAM_DATES: [(&str, Result<Option<&str>, &str>); 10] = [
+        ("2024-02-29", Ok(Some("2024-02-29"))),
+        ("2023-02-29", Err("LANGUAGE_EXAM_DATE_INVALID")),
+        ("2024-1-5", Ok(Some("2024-01-05"))),
+        (" 2024-01-05 ", Ok(Some("2024-01-05"))),
+        ("2024-01-05x", Err("LANGUAGE_EXAM_DATE_INVALID")),
+        ("2099-01-01", Err("LANGUAGE_EXAM_DATE_IN_FUTURE")),
+        ("1900-01-01", Ok(Some("1900-01-01"))),
+        ("garbage", Err("LANGUAGE_EXAM_DATE_INVALID")),
+        ("", Ok(None)),
+        ("   ", Ok(None)),
+    ];
 
     #[test]
     fn reading_disagreement_returns_a_range() {

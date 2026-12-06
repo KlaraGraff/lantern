@@ -69,8 +69,8 @@ impl Device {
         // id, so the order the test wrote would not decide. Wait for the
         // clock itself to move on: a fixed sleep is not enough where the
         // clock is coarser than the sleep (Windows).
-        let start = chrono::Utc::now().timestamp_millis();
-        while chrono::Utc::now().timestamp_millis() <= start {
+        let start = crate::time::now_ms();
+        while crate::time::now_ms() <= start {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         reconcile(&self.db, &self.secrets, store, &self.id).unwrap()

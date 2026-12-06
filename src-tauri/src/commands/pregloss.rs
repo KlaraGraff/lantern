@@ -285,7 +285,7 @@ fn store(
             PROMPT_VERSION,
             chunk.char_start,
             json,
-            chrono::Utc::now().timestamp_millis()
+            crate::time::now_ms()
         ],
     )?;
     Ok(())
@@ -476,7 +476,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let db = Db::init(dir.path()).unwrap();
         let conn = db.conn.lock().unwrap();
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         conn.execute(
             "INSERT INTO books (id, title, author, file_path, status, progress, created_at, updated_at)
              VALUES ('book1', 'Test Book', 'Author', 'books/test.epub', 'reading', 0, ?1, ?1)",

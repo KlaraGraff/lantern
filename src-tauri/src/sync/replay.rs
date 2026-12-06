@@ -414,7 +414,7 @@ impl ReplayEngine {
                 .conn
                 .lock()
                 .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
-            let now = chrono::Utc::now().timestamp_millis();
+            let now = crate::time::now_ms();
             conn.execute(
                 "INSERT INTO _replay_state (peer_device, last_snapshot_id, last_event_id, updated_at)
                  VALUES (?1, NULL, NULL, ?2)
@@ -434,7 +434,7 @@ impl ReplayEngine {
             &peers::device_name(),
             peers::current_platform(),
             env!("CARGO_PKG_VERSION"),
-            chrono::Utc::now().timestamp_millis(),
+            crate::time::now_ms(),
         ) {
             ::log::warn!("sync: peer manifest refresh failed: {e}");
         }
@@ -941,7 +941,7 @@ pub(crate) fn mark_skipped(
         column,
         "skipped_event_reader" | "skipped_snapshot_reader"
     ));
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     tx.execute(
         &format!(
             "INSERT INTO _replay_state (peer_device, last_snapshot_id, last_event_id, updated_at, {column})
@@ -1049,7 +1049,7 @@ fn record_snapshot_problems(db: &Db, problems: &[(String, Option<&'static str>)]
         .lock()
         .map_err(|e| AppError::Other(format!("db conn mutex: {e}")))?;
     let tx = conn.transaction()?;
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     for (peer, problem) in problems {
         match problem {
             Some(problem) => {
@@ -1366,7 +1366,7 @@ fn read_last_event_id(conn: &Connection, peer: &str) -> AppResult<Option<String>
 }
 
 fn bump_event_watermark(tx: &rusqlite::Transaction, peer: &str, max_id: &str) -> AppResult<()> {
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     // INSERT or UPDATE; the WHERE clause on the UPDATE side enforces the
     // "never decrease" invariant.
     crate::db::CachedSql::execute_cached(
@@ -1507,7 +1507,7 @@ fn reconcile_book_assets(shared_dir: &Path, db: &Db) -> usize {
                     match file_sha256(&path) {
                         Ok(actual) if actual.eq_ignore_ascii_case(&asset.content_sha256) => (
                             "available_verified",
-                            Some(chrono::Utc::now().timestamp_millis()),
+                            Some(crate::time::now_ms()),
                             None,
                         ),
                         Ok(_) => ("corrupt", None, Some("SYNC_BOOK_ASSET_HASH_MISMATCH")),
@@ -1534,7 +1534,7 @@ fn reconcile_book_assets(shared_dir: &Path, db: &Db) -> usize {
     let Ok(tx) = conn.transaction() else {
         return 0;
     };
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let mut updated = 0;
     for (id, availability, verified_at, error_code) in changes {
         if tx
@@ -1774,7 +1774,7 @@ mod tests {
                     uuid::Uuid::new_v4().to_string(),
                     1000_i64,
                     serde_json::to_string(&body1).unwrap(),
-                    chrono::Utc::now().timestamp_millis(),
+                    crate::time::now_ms(),
                 ],
             )
             .unwrap();
@@ -1785,7 +1785,7 @@ mod tests {
                     uuid::Uuid::new_v4().to_string(),
                     1100_i64,
                     serde_json::to_string(&body2).unwrap(),
-                    chrono::Utc::now().timestamp_millis(),
+                    crate::time::now_ms(),
                 ],
             )
             .unwrap();
@@ -1871,7 +1871,7 @@ mod tests {
                     uuid::Uuid::new_v4().to_string(),
                     ts,
                     serde_json::to_string(body).unwrap(),
-                    chrono::Utc::now().timestamp_millis(),
+                    crate::time::now_ms(),
                 ],
             )
             .unwrap();
@@ -2939,7 +2939,7 @@ mod tests {
 
         // First tick — empty shared dir, nothing to apply. Self row
         // doesn't exist yet.
-        let before = chrono::Utc::now().timestamp_millis();
+        let before = crate::time::now_ms();
         env.engine.tick(&env.db).unwrap();
 
         let row1: Option<i64> = env
@@ -2979,7 +2979,7 @@ mod tests {
     #[test]
     fn tick_refreshes_own_peer_manifest() {
         let env = setup("self");
-        let before = chrono::Utc::now().timestamp_millis();
+        let before = crate::time::now_ms();
         env.engine.tick(&env.db).unwrap();
 
         let manifest = peers::manifest_path(&env.shared, "self");

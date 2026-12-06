@@ -268,7 +268,7 @@ fn store(
             PROMPT_VERSION,
             chunk.char_start,
             json,
-            chrono::Utc::now().timestamp_millis()
+            crate::time::now_ms()
         ],
     )?;
     Ok(())

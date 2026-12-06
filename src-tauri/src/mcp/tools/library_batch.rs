@@ -447,7 +447,7 @@ mod tests {
     /// Collection order merges with a strict `(updated_at, updated_by_device)`
     /// comparison, so a reorder stamped at or behind a clock this writer
     /// already handed out loses to it on a peer. The stamp has to come from
-    /// the writer's logical clock, not `Utc::now`.
+    /// the writer's logical clock, not the wall clock (`time::now_ms`).
     #[tokio::test]
     async fn reorder_stamps_from_the_logical_clock() {
         let dir = tempfile::tempdir().unwrap();

@@ -210,7 +210,7 @@ pub(crate) fn set_word_forms_inner(
     } else {
         "user"
     };
-    let timestamp = chrono::Utc::now().timestamp_millis();
+    let timestamp = crate::time::now_ms();
     let conn = db
         .conn
         .lock()

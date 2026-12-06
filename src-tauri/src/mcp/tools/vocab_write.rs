@@ -224,7 +224,7 @@ fn save_lookup_record_inner(
             "Lookup text cannot be empty".to_string(),
         ));
     }
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let conn = db
         .conn
         .lock()

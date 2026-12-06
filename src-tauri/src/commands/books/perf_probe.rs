@@ -590,7 +590,7 @@ fn perf_sync_replay() {
     let shared = TempDir::new().unwrap();
     let logs = shared.path().join("logs");
     std::fs::create_dir_all(&logs).unwrap();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
 
     // device A: a long-term library, compacted into a snapshot
     let dir_a = TempDir::new().unwrap();

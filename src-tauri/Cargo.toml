@@ -47,9 +47,9 @@ rusqlite = { version = "0.43", features = ["bundled", "functions", "fallible_uin
 sqlite-vec = "=0.1.6"
 epub = "2"
 uuid = { version = "1", features = ["v4"] }
-chrono = { version = "0.4", features = ["serde"] }
-# Dates and the device's time zone, behind src/time.rs (chrono is on its way
-# out, J5). The same 1.0.3 rmcp already brings, so nothing new is built.
+# The clock, dates and the device's time zone, behind src/time.rs (it
+# replaced chrono, unmaintained: audit item 15, J5). The same 1.0.3 rmcp
+# already brings, so nothing new is built.
 jiff = "1.0.3"
 thiserror = "2"
 # Direct only to install one process-wide crypto provider at launch; see
@@ -58,8 +58,8 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 reqwest = { version = "0.13", features = ["json", "stream", "form", "query"] }
 tokio = { version = "1", features = ["sync", "macros", "rt-multi-thread", "net", "io-util", "time", "fs"] }
 futures = "0.3"
-# Default features also bring chrono (one of the four ways it gets in, audit
-# item 15) and base64 for images in prompts; the tools need only these.
+# Default features would bring chrono back (unmaintained, audit item 15) and
+# base64 for images in prompts; the tools need only these.
 rmcp = { version = "3.1", default-features = false, features = ["server", "macros", "transport-io", "elicitation"] }
 schemars = "1"
 # Codex MCP config lives in ~/.codex/config.toml; toml_edit preserves

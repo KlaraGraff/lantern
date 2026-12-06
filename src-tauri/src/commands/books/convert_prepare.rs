@@ -746,7 +746,7 @@ mod tests {
     /// Insert a conversion book (EPUB render format from a MOBI source).
     fn insert_conversion_book(db: &Db, id: &str, state: &str, sha: &str) {
         let conn = db.conn.lock().unwrap();
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         conn.execute(
             "INSERT INTO books
              (id, title, author, file_path, format, source_format, render_format,
@@ -812,7 +812,7 @@ mod tests {
         let (_dir, db) = setup();
         {
             let conn = db.conn.lock().unwrap();
-            let now = chrono::Utc::now().timestamp_millis();
+            let now = crate::time::now_ms();
             conn.execute(
                 "INSERT INTO books
                  (id, title, author, file_path, format, source_format, render_format,
@@ -882,7 +882,7 @@ mod tests {
         insert_conversion_book(&db, "queued", "pending", "h-q");
         {
             let conn = db.conn.lock().unwrap();
-            let now = chrono::Utc::now().timestamp_millis();
+            let now = crate::time::now_ms();
             // A native EPUB and a MOBI read natively (no Calibre at import)
             // are not conversion books.
             for (id, format, render) in [("native", "epub", "epub"), ("plain-mobi", "mobi", "mobi")] {

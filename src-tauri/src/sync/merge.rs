@@ -5780,7 +5780,7 @@ mod tests {
     #[test]
     fn cascaded_chat_tombstones_carry_event_ts_not_wall_clock() {
         // Regression for the determinism finding. cascade_delete_book
-        // previously stamped per-chat tombstones with `Utc::now()`, which
+        // previously stamped per-chat tombstones with the wall clock, which
         // diverges across replay runs and corrupts snapshot equivalence.
         // Pin: the cascaded chat's `_tombstones.ts` must equal the
         // book.delete event's ts.

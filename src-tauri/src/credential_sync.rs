@@ -548,7 +548,7 @@ fn apply_profile(db: &Db, secrets: &Secrets, profile_id: &str, data: &Value) -> 
         .collect();
     secrets.set_many(&writes)?;
 
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     {
         let mut conn = db.conn.lock().map_err(|e| AppError::Other(e.to_string()))?;
         let tx = conn.transaction()?;
@@ -921,7 +921,7 @@ fn note_local_changes(db: &Db, secrets: &Secrets) -> AppResult<()> {
     track_seen(
         secrets,
         &local.records,
-        chrono::Utc::now().timestamp_millis(),
+        crate::time::now_ms(),
         false,
     )?;
     Ok(())
@@ -940,7 +940,7 @@ pub fn reconcile(
     device: &str,
 ) -> AppResult<Outcome> {
     let store_name = store.name();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
 
     // A different generation means `lantern.db` was replaced (restore,
     // import) since the last pass: the bookkeeping describes other tables.
@@ -1307,7 +1307,7 @@ pub fn run_once(app: &AppHandle, with_drive: bool) {
             Ok(outcome) => {
                 record_status(|status| {
                     status.available = Some(true);
-                    status.last_synced_at = Some(chrono::Utc::now().timestamp_millis());
+                    status.last_synced_at = Some(crate::time::now_ms());
                     status.last_error = None;
                 });
                 log_outcome("keychain", &outcome);
@@ -1356,7 +1356,7 @@ pub fn run_once(app: &AppHandle, with_drive: bool) {
                     Ok(Some(outcome)) => {
                         record_status(|status| {
                             status.drive = Some("ready");
-                            status.drive_synced_at = Some(chrono::Utc::now().timestamp_millis());
+                            status.drive_synced_at = Some(crate::time::now_ms());
                             status.drive_error = None;
                         });
                         log_outcome("drive", &outcome);

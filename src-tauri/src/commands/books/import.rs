@@ -132,7 +132,7 @@ fn import_epub(
     let cleanup = ImportFileCleanup::new([dest.clone()]);
     fs::copy(src, &dest)?;
 
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let rel_file_path = format!("books/{}", filename);
 
     let mut book = Book {
@@ -235,7 +235,7 @@ fn import_text(
     let source_path = sources_dir.join(&source_filename);
     let cleanup = ImportFileCleanup::new([source_path.clone()]);
     fs::copy(source, &source_path)?;
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let mut book = Book {
         id: book_id,
         title: title.to_string(),
@@ -325,7 +325,7 @@ fn import_native(
     let final_path = books_dir.join(&filename);
     let cleanup = ImportFileCleanup::new([final_path.clone()]);
     fs::copy(source, &final_path)?;
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let mut book = Book {
         id: book_id,
         title: title.to_string(),
@@ -429,7 +429,7 @@ fn import_pdf(
     fs::copy(src, &dest)?;
     let t_copy = t2.elapsed();
 
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let rel_file_path = format!("books/{}", filename);
 
     let mut book = Book {

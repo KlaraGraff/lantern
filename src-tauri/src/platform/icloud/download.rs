@@ -25,13 +25,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-use chrono::Utc;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::watch;
 
 use super::{download_snapshot, file_readability, trigger_download_file, FileAvailability};
 use crate::error::{AppError, AppResult};
+use crate::time::now_ms;
 
 /// How often the watched file is re-read.
 ///
@@ -460,10 +460,6 @@ async fn run_watch(
         }
     }
     finish(&request_id);
-}
-
-fn now_ms() -> i64 {
-    Utc::now().timestamp_millis()
 }
 
 /// Give up on a book download the reader is tired of waiting for.

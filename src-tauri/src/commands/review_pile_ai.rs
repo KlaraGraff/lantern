@@ -601,7 +601,7 @@ pub async fn refresh_review_pile_curation(
     db: State<'_, Db>,
     secrets: State<'_, Secrets>,
 ) -> AppResult<Option<ReviewPileCuration>> {
-    let now_ms = chrono::Utc::now().timestamp_millis();
+    let now_ms = crate::time::now_ms();
     maybe_refresh_review_pile_curation_inner(&app, &db, &secrets, now_ms, "auto").await
 }
 
@@ -610,7 +610,7 @@ pub async fn refresh_review_pile_curation(
 /// of `refresh_review_pile_curation`.
 #[tauri::command]
 pub fn review_pile_curation(db: State<'_, Db>) -> AppResult<Option<ReviewPileCuration>> {
-    load_and_validate_curation(&db, chrono::Utc::now().timestamp_millis())
+    load_and_validate_curation(&db, crate::time::now_ms())
 }
 
 #[cfg(test)]
