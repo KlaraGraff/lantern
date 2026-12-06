@@ -72,21 +72,6 @@ on:
       - src-tauri/Cargo.lock
       - src-tauri/tauri.conf.json
       - src-tauri/capabilities/**
-  pull_request:
-    paths:
-      - .github/workflows/android-build.yml
-      - scripts/android-launch-check.sh
-      - scripts/android-manifest-check.sh
-      - scripts/android-import-check.sh
-      - src-tauri/src/commands/books/import.rs
-      - src-tauri/gen/android/**
-      - src-tauri/src/platform/**
-      - src-tauri/src/lib.rs
-      - src-tauri/build.rs
-      - src-tauri/Cargo.toml
-      - src-tauri/Cargo.lock
-      - src-tauri/tauri.conf.json
-      - src-tauri/capabilities/**
 
 permissions:
   contents: read

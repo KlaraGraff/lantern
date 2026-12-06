@@ -7,7 +7,7 @@
 **An ebook reader for English books, with AI built in**
 
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20iOS%20%7C%20Android-555?style=flat-square)](#download)
-[![Release](https://img.shields.io/github/v/release/KlaraGraff/lantern?style=flat-square&color=1f6feb&label=release)](https://github.com/KlaraGraff/lantern/releases/latest)
+[![Release](https://img.shields.io/github/v/release/OA-Creation/lantern?style=flat-square&color=1f6feb&label=release)](https://github.com/OA-Creation/lantern/releases/latest)
 [![License](https://img.shields.io/badge/License-MIT-555?style=flat-square)](LICENSE)
 
 [Download](#download) · [AI design](#how-ai-fits-into-reading) · [Features](#features) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [简体中文](README.md)
@@ -115,10 +115,10 @@ https://github.com/user-attachments/assets/b9c2a311-f394-4341-a3f7-2e71f5605f38
 
 | Platform | Download | Requires |
 | --- | --- | --- |
-| macOS | [GitHub Releases](https://github.com/KlaraGraff/lantern/releases/latest) | macOS 12+, Apple silicon |
-| Windows | [GitHub Releases](https://github.com/KlaraGraff/lantern/releases/latest) | Windows 11 x64 |
+| macOS | [GitHub Releases](https://github.com/OA-Creation/lantern/releases/latest) | macOS 12+, Apple silicon |
+| Windows | [GitHub Releases](https://github.com/OA-Creation/lantern/releases/latest) | Windows 11 x64 |
 | iPhone | [TestFlight public beta](https://testflight.apple.com/join/pKFwZ8Zh) | iOS 15+ |
-| Android | The APK in [GitHub Releases](https://github.com/KlaraGraff/lantern/releases/latest); download it on the phone and tap it to install | Android 7.0+, 64-bit phones |
+| Android | The APK in [GitHub Releases](https://github.com/OA-Creation/lantern/releases/latest); download it on the phone and tap it to install | Android 7.0+, 64-bit phones |
 
 The Windows installer is not signed, so the first time you run one downloaded from the web, Windows shows “Windows protected your PC”: click “More info”, then “Run anyway”. New versions downloaded from the web do the same.
 
@@ -135,7 +135,7 @@ AI services, keys included, can sync between your own devices, end-to-end encryp
 ## Build from source
 
 ```bash
-git clone https://github.com/KlaraGraff/lantern.git
+git clone https://github.com/OA-Creation/lantern.git
 cd lantern
 npm ci
 npm run tauri dev

@@ -46,7 +46,7 @@ from_release() {
   local name="$1" out="$2" tmp
   command -v gh >/dev/null || return 1
   tmp="$(mktemp -d)"
-  gh release download "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY:-KlaraGraff/lantern}" -p "$name" -D "$tmp" --clobber >/dev/null 2>&1 \
+  gh release download "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY:-OA-Creation/lantern}" -p "$name" -D "$tmp" --clobber >/dev/null 2>&1 \
     && is_zip "$tmp/$name" && [ "$(sha256_of "$tmp/$name")" = "$(release_sha "$name")" ] && mv "$tmp/$name" "$out"
   local rc=$?; rm -rf "$tmp"; return $rc
 }

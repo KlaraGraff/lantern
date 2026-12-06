@@ -63,7 +63,7 @@ need_maple() {
 }
 
 ci_uid() { id -u "$CI_USER" 2>/dev/null; }
-slug() { echo "$1" | tr '/' '_'; }                       # KlaraGraff/lantern -> KlaraGraff_lantern
+slug() { echo "$1" | tr '/' '_'; }                       # OA-Creation/lantern -> OA-Creation_lantern
 # A repository has one window runner and BUILDS build runners (1 to 4, the
 # file $LIBEXEC/builds, `setup.sh limits builds=N`): two of its windowless
 # jobs can only run side by side on two runners. The second and later ones are
@@ -268,7 +268,13 @@ write_path_file() { # runner dir
 }
 
 install_guard() { # repo — root-owned hook files, one guard per lane; jobs read them fresh each time
-  local dir guard lane
+  local dir guard lane name id
+  # The repository's current name and its number, which a rename or a transfer
+  # does not change: the runner directory keeps the name it was installed
+  # under, and GitHub redirects that name. No answer: the guard checks the name.
+  name=$(gh api "repos/$1" --jq .full_name 2>/dev/null) || name=$1
+  id=$(gh api "repos/$1" --jq .id 2>/dev/null) || id=
+  [ -n "$name" ] || name=$1
   sudo mkdir -p "$LIBEXEC"
   # Replace by rename, never in place: bash reads a script as it runs, and
   # guards from jobs that are waiting right now still have the old file open.
@@ -282,7 +288,7 @@ install_guard() { # repo — root-owned hook files, one guard per lane; jobs rea
     dir=$(dir_of "$1" "$lane")
     sudo test -e "$dir/.runner" || continue
     guard=$(guard_of "$1" "$lane")
-    sed -e "s|__REPO__|$1|" -e "s|__LANE__|$(lane_kind "$lane")|" "$HERE/guard.sh" | sudo tee "$guard.new" >/dev/null
+    sed -e "s|__REPO__|$name|" -e "s|__REPO_ID__|$id|" -e "s|__LANE__|$(lane_kind "$lane")|" "$HERE/guard.sh" | sudo tee "$guard.new" >/dev/null
     sudo chown root:wheel "$guard.new"
     sudo chmod 755 "$guard.new"
     sudo mv -f "$guard.new" "$guard"
@@ -527,7 +533,7 @@ remove_legacy() { # the first draft kept lantern's runner in ~/actions-runner
   local old=$CI_HOME/actions-runner token
   sudo test -e "$old/.runner" || return 0
   say "移走旧位置的 lantern 运行器"
-  token=$(gh api -X POST repos/KlaraGraff/lantern/actions/runners/remove-token --jq .token)
+  token=$(gh api -X POST repos/OA-Creation/lantern/actions/runners/remove-token --jq .token)
   sudo -u "$CI_USER" -H bash -c "cd '$old' && ./config.sh remove --token '$token'" | grep -v -i token || true
   sudo rm -rf "$old"
   sudo rm -f /usr/local/libexec/lantern-runner-guard.sh
@@ -536,7 +542,7 @@ remove_legacy() { # the first draft kept lantern's runner in ~/actions-runner
 install_runners() {
   need_maple
   # macOS ships bash 3.2: plain word lists, no arrays (repo names have no spaces)
-  local repos=${*:-KlaraGraff/lantern} r
+  local repos=${*:-OA-Creation/lantern} r
   echo "会问一次你的 Mac 开机密码（sudo）。"
   sudo -v
   make_account

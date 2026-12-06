@@ -10,7 +10,7 @@ The App Store is out of scope for now ([D-014](../roadmap/archive/mobile-ios.md#
    name must be unique store-wide; it is only the listing name, the home-screen name stays
    `Lantern`.
 2. **TestFlight → Test Information** — beta app description, feedback email, privacy policy
-   URL (`https://github.com/KlaraGraff/lantern/blob/main/docs/privacy.md`), and the Beta App
+   URL (`https://github.com/OA-Creation/lantern/blob/main/docs/privacy.md`), and the Beta App
    Review contact (name, phone, email). Sign-in required: no.
    That URL is the public privacy policy, and the App Store listing will use it too: a change
    to where data goes (what is sent to whom, what is stored or synced where) updates

@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # The merge queue runs the same checks once more on what is about to land
+  # (main + the pull requests ahead of this one); "CI ok" is required there.
+  merge_group:
   # Manual runs, for a commit whose push never produced a run (e.g. one that
   # landed while Actions was disabled for the repository).
   workflow_dispatch:
@@ -191,3 +194,19 @@ jobs:
         env:
           LANTERN_TEST_EPUB: ${{ steps.assets.outputs.dir }}/pride.epub
         run: cargo test --all-features --lib calibre_ -- --ignored --nocapture
+
+  # The one required check of this workflow: one name for the merge queue to
+  # wait on, however the jobs above are split or renamed.
+  ci-ok:
+    name: CI ok
+    if: always()
+    needs: [frontend, smoke, docs, backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          bad=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success") | .key] | join(", ")')
+          if [ -n "$bad" ]; then echo "::error::Not green: $bad"; exit 1; fi

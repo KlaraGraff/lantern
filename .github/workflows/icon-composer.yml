@@ -10,19 +10,13 @@ name: Icon Composer render
 # show, next to a bundle that has only the .icns.
 
 on:
+  workflow_call:
   workflow_dispatch:
     inputs:
       print_car:
         description: Print the freshly compiled Assets.car into the log (gzip, base64), to commit it
         type: boolean
         default: false
-  pull_request:
-    paths:
-      - .github/workflows/icon-composer.yml
-      - src-tauri/icons/AppIcon.icon/**
-      - src-tauri/icons/Assets.car
-      - src-tauri/icons/Assets.car.json
-      - .github/scripts/system-icon.swift
 
 permissions:
   contents: read

@@ -1,11 +1,11 @@
 ---
 name: ship
-description: Commit, create PR, wait for CI, and merge
+description: Commit, create PR, wait for the fast checks, and hand it to the merge queue
 ---
 
 # Ship
 
-Commit current changes, open a PR, wait for CI to pass, then squash-merge.
+Commit current changes, open a PR, wait for its fast checks, then let the merge queue squash-merge it.
 
 ## Steps
 
@@ -17,8 +17,8 @@ Commit current changes, open a PR, wait for CI to pass, then squash-merge.
 
 4. Create a PR with `gh pr create` — short title, summary bullets, test plan.
 
-5. Wait for CI: `gh pr checks <pr-number> --watch`
+5. Wait for the PR's checks: `gh pr checks <pr-number> --watch` (on the PR: `CI ok` and the fast Linux checks; `Queue ok` passes at once there).
 
-6. Once CI passes, merge: `gh pr merge <pr-number> --squash --delete-branch`
+6. Hand it to the merge queue: `gh pr merge <pr-number> --squash --auto` (from a Claude cloud session: `gh api -X PUT repos/OA-Creation/lantern/pulls/<pr-number>/ccr/auto_merge -f merge_method=squash`). The queue runs the slow checks once on main + this PR and merges; a red queue run removes the PR from the queue, so fix it and enable auto-merge again.
 
 If any step fails, stop and report the error.

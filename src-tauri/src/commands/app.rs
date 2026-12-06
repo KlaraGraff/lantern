@@ -34,7 +34,7 @@ pub fn app_build_info() -> BuildInfo {
         built_at: env!("LANTERN_BUILD_DATE").to_string(),
         channel: env!("LANTERN_BUILD_CHANNEL").to_string(),
         bundle_identifier: "com.klaragraff.lantern".to_string(),
-        repository: "https://github.com/KlaraGraff/lantern".to_string(),
+        repository: "https://github.com/OA-Creation/lantern".to_string(),
         upstream_repository: "https://github.com/yicheng47/quill".to_string(),
     }
 }

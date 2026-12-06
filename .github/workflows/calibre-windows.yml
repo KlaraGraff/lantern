@@ -16,14 +16,6 @@ on:
   # Product code changes are covered by the batch run (batch-verify.yml);
   # a pull request runs this only when it changes the check itself or a
   # file that finds, starts or reads what Calibre makes.
-  pull_request:
-    paths:
-      - .github/workflows/calibre-windows.yml
-      - .github/windows-test.manifest
-      - src-tauri/src/platform/calibre.rs
-      - src-tauri/src/platform/process.rs
-      - src-tauri/src/commands/books/convert_prepare.rs
-      - src-tauri/src/commands/books/mobi_meta.rs
 
 permissions:
   contents: read

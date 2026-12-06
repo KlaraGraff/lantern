@@ -9,12 +9,8 @@ name: Transfer memory (iOS Simulator)
 # Caches: rust-cache with the shared key `e2e-ios` (warm-caches.yml), keyed by
 # Cargo.lock and rustc.
 on:
+  workflow_call:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/transfer-memory-ios-sim.yml
-      - src-tauri/src/sync/transfer.rs
-      - src-tauri/src/sync/transfer/**
 
 permissions:
   contents: read

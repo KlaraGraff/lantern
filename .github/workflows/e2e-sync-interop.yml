@@ -16,14 +16,10 @@ name: E2E sync between devices
 # 坚果云 free plan allows 600 requests per 30 minutes and 1 GB of uploads a
 # month (one run is roughly a hundred requests and a few MB).
 on:
+  workflow_call:
   workflow_dispatch:
   schedule:
     - cron: "17 2 * * *" # 03:17 in Morocco
-  pull_request:
-    paths:
-      - .github/workflows/e2e-sync-interop.yml
-      - scripts/e2e-sync-interop.mjs
-      - scripts/e2e-sync-interop-macos.sh
 
 concurrency:
   group: e2e-sync-interop-${{ github.ref }}

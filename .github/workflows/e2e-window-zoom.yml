@@ -13,19 +13,6 @@ name: E2E window zoom
 on:
   workflow_dispatch:
   workflow_call:
-  pull_request:
-    paths:
-      - .github/workflows/e2e-window-zoom.yml
-      - scripts/e2e-window-zoom*
-      - src-tauri/src/commands/traffic_lights.rs
-      - src-tauri/src/lib.rs
-      - src/index.css
-      - src-tauri/tauri.conf.json
-      - src/services/window-chrome.ts
-      - src/services/app-zoom-window.ts
-      - src/services/app-zoom.ts
-      - src/hooks/useAppZoom.ts
-      - src/components/TitlebarActions.tsx
 
 permissions:
   contents: read

@@ -1,0 +1,267 @@
+name: Merge queue
+
+# The slow checks run here once, on what is about to land on main (main + the
+# pull requests ahead in the queue + this one), not on every push to a pull
+# request. A pull request runs the fast checks (ci.yaml, and the Linux-only
+# android-check / dependency-audit / reader-marks-gate when their paths change).
+#
+# Which slow checks a group needs: .github/scripts/queue-select.py matches the
+# group's changed files against .github/queue-paths.json (the paths each
+# workflow used to have under `pull_request:`). Add a check: give it
+# `workflow_call:`, list its paths there, and add a job below plus its name
+# under `queue-ok.needs`.
+#
+# "Queue ok" is the required check. On a pull request every job here is
+# skipped and it passes at once, so the pull request can enter the queue; in
+# the queue it fails if any check it waited for failed or was cancelled.
+# Required checks with path filters would hang "Pending" forever, which is why
+# nothing else is required: see docs/guide/verification.md.
+
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-queue-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  select:
+    name: Pick the slow checks
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.pick.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: pick
+        run: >-
+          python3 .github/scripts/queue-select.py
+          "${{ github.event.merge_group.base_sha }}"
+          "${{ github.event.merge_group.head_sha }}"
+
+  android-build:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'android-build')
+    uses: ./.github/workflows/android-build.yml
+    secrets: inherit
+
+  android-check:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'android-check')
+    uses: ./.github/workflows/android-check.yml
+    secrets: inherit
+
+  android-smoke:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'android-smoke')
+    uses: ./.github/workflows/android-smoke.yml
+    secrets: inherit
+
+  android-sync:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'android-sync')
+    uses: ./.github/workflows/android-sync.yml
+    secrets: inherit
+
+  calibre-windows:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'calibre-windows')
+    uses: ./.github/workflows/calibre-windows.yml
+    secrets: inherit
+
+  cover-decode:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'cover-decode')
+    uses: ./.github/workflows/cover-decode.yml
+    secrets: inherit
+
+  dependency-audit:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'dependency-audit')
+    uses: ./.github/workflows/dependency-audit.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      issues: write
+
+  e2e-backup-restore:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'e2e-backup-restore')
+    uses: ./.github/workflows/e2e-backup-restore.yml
+    secrets: inherit
+
+  e2e-dock-morph:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'e2e-dock-morph')
+    uses: ./.github/workflows/e2e-dock-morph.yml
+    secrets: inherit
+
+  e2e-images:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'e2e-images')
+    uses: ./.github/workflows/e2e-images.yml
+    secrets: inherit
+
+  e2e-ios-sim:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'e2e-ios-sim')
+    uses: ./.github/workflows/e2e-ios-sim.yml
+    secrets: inherit
+
+  e2e-mac-windows:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'e2e-mac-windows')
+    uses: ./.github/workflows/e2e-mac-windows.yml
+    secrets: inherit
+
+  e2e-open-with:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'e2e-open-with')
+    uses: ./.github/workflows/e2e-open-with.yml
+    secrets: inherit
+
+  e2e-pages:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'e2e-pages')
+    uses: ./.github/workflows/e2e-pages.yml
+    secrets: inherit
+
+  e2e-pregloss:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'e2e-pregloss')
+    uses: ./.github/workflows/e2e-pregloss.yml
+    secrets: inherit
+
+  e2e-sync-interop:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'e2e-sync-interop')
+    uses: ./.github/workflows/e2e-sync-interop.yml
+    secrets: inherit
+
+  e2e-ui-latency:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'e2e-ui-latency')
+    uses: ./.github/workflows/e2e-ui-latency.yml
+    secrets: inherit
+    with:
+      base: ${{ github.event.merge_group.base_sha }}
+
+  e2e-updater-windows:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'e2e-updater-windows')
+    uses: ./.github/workflows/e2e-updater-windows.yml
+    secrets: inherit
+
+  e2e-weave:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'e2e-weave')
+    uses: ./.github/workflows/e2e-weave.yml
+    secrets: inherit
+
+  e2e-window-chrome:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'e2e-window-chrome')
+    uses: ./.github/workflows/e2e-window-chrome.yml
+    secrets: inherit
+
+  e2e-window-zoom:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'e2e-window-zoom')
+    uses: ./.github/workflows/e2e-window-zoom.yml
+    secrets: inherit
+
+  https-tls:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'https-tls')
+    uses: ./.github/workflows/https-tls.yml
+    secrets: inherit
+
+  icon-composer:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'icon-composer')
+    uses: ./.github/workflows/icon-composer.yml
+    secrets: inherit
+
+  icons-check:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'icons-check')
+    uses: ./.github/workflows/icons-check.yml
+    secrets: inherit
+
+  ios-testflight:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'ios-testflight')
+    uses: ./.github/workflows/ios-testflight.yml
+    secrets: inherit
+    with:
+      upload: false
+      what_to_test: "Merge queue check (no upload)"
+
+  reader-marks-gate:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'reader-marks-gate')
+    uses: ./.github/workflows/reader-marks-gate.yml
+    secrets: inherit
+
+  sync-compat-os:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'sync-compat-os')
+    uses: ./.github/workflows/sync-compat-os.yml
+    secrets: inherit
+
+  transfer-memory-ios-sim:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.run), 'transfer-memory-ios-sim')
+    uses: ./.github/workflows/transfer-memory-ios-sim.yml
+    secrets: inherit
+
+  queue-ok:
+    name: Queue ok
+    if: always()
+    needs:
+      - select
+      - android-build
+      - android-check
+      - android-smoke
+      - android-sync
+      - calibre-windows
+      - cover-decode
+      - dependency-audit
+      - e2e-backup-restore
+      - e2e-dock-morph
+      - e2e-images
+      - e2e-ios-sim
+      - e2e-mac-windows
+      - e2e-open-with
+      - e2e-pages
+      - e2e-pregloss
+      - e2e-sync-interop
+      - e2e-ui-latency
+      - e2e-updater-windows
+      - e2e-weave
+      - e2e-window-chrome
+      - e2e-window-zoom
+      - https-tls
+      - icon-composer
+      - icons-check
+      - ios-testflight
+      - reader-marks-gate
+      - sync-compat-os
+      - transfer-memory-ios-sim
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          bad=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")')
+          if [ -n "$bad" ]; then echo "::error::Failed or cancelled: $bad"; exit 1; fi

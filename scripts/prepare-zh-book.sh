@@ -11,7 +11,7 @@ out="$root/harness/books/xi-you-ji.epub"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-gh api -H "Accept: application/octet-stream" repos/KlaraGraff/lantern/releases/assets/829933655 > "$work/zh-novel.epub"
+gh api -H "Accept: application/octet-stream" repos/OA-Creation/lantern/releases/assets/829933655 > "$work/zh-novel.epub"
 sum=$(if command -v sha256sum >/dev/null; then sha256sum < "$work/zh-novel.epub"; else shasum -a 256 < "$work/zh-novel.epub"; fi)
 [ "${sum%% *}" = "54ff24258166194a8d7300d514a4d51fa9b40dc3cb918570f1c13bb8341fdd27" ] || { echo "zh-novel.epub hash mismatch: $sum"; exit 1; }
 

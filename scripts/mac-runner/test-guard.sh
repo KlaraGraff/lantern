@@ -17,7 +17,7 @@ place() { # the scripts as setup.sh installs them, pointed at the throwaway stat
 }
 for repo in r1 r2; do
   for lane in build window; do
-    place -e "s|__REPO__|test/$repo|" -e "s|__LANE__|$lane|" "$HERE/guard.sh" >"$T/guard-$repo-$lane.sh"
+    place -e "s|__REPO__|test/$repo|" -e "s|__REPO_ID__||" -e "s|__LANE__|$lane|" "$HERE/guard.sh" >"$T/guard-$repo-$lane.sh"
   done
 done
 place "$HERE/release.sh" >"$T/release.sh"
@@ -193,6 +193,22 @@ ran h && [ "$(t h.end)" != refused ] && [ "$(t h.end)" -lt "$(($(t a.start) + 5)
 wait; clean
 GITHUB_REPOSITORY=someone/else GITHUB_EVENT_NAME=push /bin/bash --noprofile --norc -e -o pipefail "$T/guard-r1-build.sh" >"$T/deny.log" 2>&1
 [ $? != 0 ] && grep -q "only runs test/r1's own jobs" "$T/deny.log" && ok "another repository's job is refused" || bad "foreign job was not refused"
+
+# A renamed or transferred repository keeps its number: the guard goes by it.
+place -e "s|__REPO__|old/r1|" -e "s|__REPO_ID__|42|" -e "s|__LANE__|build|" "$HERE/guard.sh" >"$T/guard-id.sh"
+id_guard() { /bin/bash --noprofile --norc -e -o pipefail "$T/guard-id.sh" >"$T/id.log" 2>&1; }
+GITHUB_REPOSITORY=new/r1 GITHUB_REPOSITORY_ID=42 GITHUB_EVENT_NAME=push GITHUB_JOB=mac-health id_guard &&
+  ok "a job of the same repository under its new name is allowed" || bad "renamed repository refused: $(tr '\n' ' ' <"$T/id.log")"
+GITHUB_REPOSITORY=old/r1 GITHUB_REPOSITORY_ID=43 GITHUB_EVENT_NAME=push GITHUB_JOB=mac-health id_guard
+[ $? != 0 ] && ok "another repository under the old name is refused" || bad "a different repository number was allowed"
+GITHUB_REPOSITORY=new/r1 GITHUB_REPOSITORY_ID=42 GITHUB_EVENT_NAME=merge_group GITHUB_JOB=mac-health id_guard &&
+  ok "the merge queue's runs are allowed" || bad "merge_group refused: $(tr '\n' ' ' <"$T/id.log")"
+echo '{"pull_request":{"head":{"repo":{"full_name":"new/r1","id":42}}}}' >"$T/pr-own.json"
+echo '{"pull_request":{"head":{"repo":{"full_name":"fork/r1","id":77}}}}' >"$T/pr-fork.json"
+GITHUB_REPOSITORY=new/r1 GITHUB_REPOSITORY_ID=42 GITHUB_EVENT_NAME=pull_request GITHUB_EVENT_PATH=$T/pr-own.json GITHUB_JOB=mac-health id_guard &&
+  ok "a pull request from a branch of the renamed repository is allowed" || bad "own pull request refused: $(tr '\n' ' ' <"$T/id.log")"
+GITHUB_REPOSITORY=new/r1 GITHUB_REPOSITORY_ID=42 GITHUB_EVENT_NAME=pull_request GITHUB_EVENT_PATH=$T/pr-fork.json GITHUB_JOB=mac-health id_guard
+[ $? != 0 ] && grep -q "pull request from 'fork/r1'" "$T/id.log" && ok "a pull request from a fork is refused" || bad "fork pull request was not refused"
 
 [ "$fail" = 0 ] && echo "ALL PASSED" || echo "SOME FAILED"
 exit "$fail"

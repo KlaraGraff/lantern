@@ -8,18 +8,8 @@ name: App icons
 #   *-app    does a freshly built app really carry this icon?
 
 on:
+  workflow_call:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/icons-check.yml
-      - scripts/build-app-icons.mjs
-      - scripts/check-app-icons.mjs
-      - assets/icon-src/**
-      - src-tauri/icons/**
-      - src-tauri/gen/apple/Assets.xcassets/**
-      - src-tauri/tauri.conf.json
-      - src-tauri/tauri.macos.conf.json
-      - public/app-icon*.png
 
 permissions:
   contents: read

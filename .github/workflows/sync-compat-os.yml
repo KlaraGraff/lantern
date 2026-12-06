@@ -8,14 +8,8 @@ name: Sync on macOS and Windows
 # others read through iCloud or a WebDAV drive, so a difference in how a
 # platform encodes them is a sync break.
 on:
+  workflow_call:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/sync-compat-os.yml
-      - scripts/write-sync-compat-fixture.mjs
-      - src-tauri/src/sync/**
-      - src-tauri/migrations/**
-      - src-tauri/tests/fixtures/sync-compat/**
 
 permissions:
   contents: read

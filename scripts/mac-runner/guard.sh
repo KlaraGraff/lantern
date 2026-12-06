@@ -43,6 +43,7 @@
 set +e +o pipefail
 set -u
 REPO=__REPO__
+REPO_ID=__REPO_ID__            # GitHub's number for the repository: survives renames and transfers
 LANE=__LANE__                  # build | window
 STATE=/tmp/maple-mac-ci.d      # hold.<id>/, want.<kind>.<id>, turn.<lane>.<repo>
 LOCK=/tmp/maple-mac-ci.lock    # the one lock of the first guard; still honoured
@@ -57,15 +58,28 @@ deny() {
   exit 1
 }
 
-[ "${GITHUB_REPOSITORY:-}" = "$REPO" ] || deny "repository '${GITHUB_REPOSITORY:-?}'"
+# The repository's number, not its name, decides: a renamed or transferred
+# repository keeps its number (KlaraGraff/lantern became OA-Creation/lantern on
+# 2026-12-06 and its runners came along). The name is the fallback for a guard
+# installed without the number.
+same_repo() { # name number
+  case "$REPO_ID" in
+    '' | *[!0-9]*) [ "$1" = "$REPO" ] ;;
+    *) [ "$2" = "$REPO_ID" ] ;;
+  esac
+}
+same_repo "${GITHUB_REPOSITORY:-}" "${GITHUB_REPOSITORY_ID:-}" || deny "repository '${GITHUB_REPOSITORY:-?}'"
 
 case "${GITHUB_EVENT_NAME:-}" in
-  push | workflow_dispatch | schedule) ;;
+  # merge_group: the merge queue's run of pull requests someone with write
+  # access put in the queue; its branch lives in this repository.
+  push | workflow_dispatch | schedule | merge_group) ;;
   pull_request)
     [ -r "${GITHUB_EVENT_PATH:-}" ] || deny "no event payload"
-    head=$(/usr/bin/python3 -c 'import json,sys; e=json.load(open(sys.argv[1])); print(((e.get("pull_request") or {}).get("head") or {}).get("repo", {}).get("full_name") or "")' "$GITHUB_EVENT_PATH") ||
+    head=$(/usr/bin/python3 -c 'import json,sys; e=json.load(open(sys.argv[1])); r=((e.get("pull_request") or {}).get("head") or {}).get("repo") or {}; print(r.get("full_name") or "-", r.get("id") or "-")' "$GITHUB_EVENT_PATH") ||
       deny "unreadable event payload"
-    [ "$head" = "$REPO" ] || deny "pull request from '${head:-unknown}'"
+    # shellcheck disable=SC2086 # two words: name, number
+    same_repo $head || deny "pull request from '${head%% *}'"
     ;;
   *) deny "event '${GITHUB_EVENT_NAME:-?}'" ;;
 esac

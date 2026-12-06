@@ -79,7 +79,7 @@ Every release walks these in order; automation does not skip any of them. The nu
 
 ## Rehearsal
 
-To try the whole pipeline without a release, run `release.yml` from the Actions tab (or `gh api -X POST repos/KlaraGraff/lantern/actions/workflows/release.yml/dispatches -f ref=<branch> -f 'inputs[tag]=v<next>-rc.<n>'`) with a pre-release tag name. It builds macOS, Windows and Android from that branch (the APK with a throwaway key, after checking that the release keystore opens), creates a draft pre-release under that name (a draft creates no git tag), runs the unsigned iPhone build, checks the asset list against the bundles' version and deletes the draft at the end unless `keep_draft` is ticked. A stable tag name is refused.
+To try the whole pipeline without a release, run `release.yml` from the Actions tab (or `gh api -X POST repos/OA-Creation/lantern/actions/workflows/release.yml/dispatches -f ref=<branch> -f 'inputs[tag]=v<next>-rc.<n>'`) with a pre-release tag name. It builds macOS, Windows and Android from that branch (the APK with a throwaway key, after checking that the release keystore opens), creates a draft pre-release under that name (a draft creates no git tag), runs the unsigned iPhone build, checks the asset list against the bundles' version and deletes the draft at the end unless `keep_draft` is ticked. A stable tag name is refused.
 
 ## Notarization Commands
 
