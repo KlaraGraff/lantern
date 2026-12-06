@@ -653,6 +653,61 @@ fn modules_object_start(text: &str) -> Option<usize> {
     None
 }
 
+/// One module's JSON with the two slips models make most, mended: a quote
+/// inside a string left unescaped (`"主人公说"我们终于又在一起了"的那一刻"`)
+/// and a comma left before a closing bracket. A raw line break inside a string
+/// is escaped as well. A quote ends its string only where JSON can go on after
+/// a string — a comma, a colon, a closing bracket, or the end — so a quote
+/// with words after it is taken as part of the text. Anything still not JSON
+/// after this stays lost. `mendJson` in the stream parser does the same, char
+/// for char, so the two readers mend the same modules.
+fn mended_json(written: &str) -> String {
+    let chars: Vec<char> = written.chars().collect();
+    let next_after = |index: usize| {
+        chars[index + 1..]
+            .iter()
+            .copied()
+            .find(|character| !is_json_gap(*character))
+    };
+    let mut mended = String::with_capacity(written.len() + 8);
+    let mut in_string = false;
+    let mut escaped = false;
+    for (index, &character) in chars.iter().enumerate() {
+        if in_string {
+            if escaped {
+                escaped = false;
+                mended.push(character);
+                continue;
+            }
+            match character {
+                '\\' => {
+                    escaped = true;
+                    mended.push(character);
+                }
+                '"' if matches!(next_after(index), None | Some(',' | ':' | '}' | ']')) => {
+                    in_string = false;
+                    mended.push(character);
+                }
+                '"' => mended.push_str("\\\""),
+                '\n' => mended.push_str("\\n"),
+                '\r' => mended.push_str("\\r"),
+                '\t' => mended.push_str("\\t"),
+                _ => mended.push(character),
+            }
+        } else {
+            match character {
+                '"' => {
+                    in_string = true;
+                    mended.push(character);
+                }
+                ',' if matches!(next_after(index), Some('}' | ']')) => {}
+                _ => mended.push(character),
+            }
+        }
+    }
+    mended
+}
+
 /// The card's modules, read exactly the way the reader's stream parser
 /// (`src/components/learning-card/streaming.ts`) reads them as they arrive.
 ///
@@ -691,9 +746,12 @@ fn scan_card_modules(text: &str) -> Option<ScannedCard> {
             modules.push(ScannedModule { id, value: None });
             break false;
         };
+        let written = &text[start..end];
         modules.push(ScannedModule {
             id,
-            value: serde_json::from_str(&text[start..end]).ok(),
+            value: serde_json::from_str(written)
+                .or_else(|_| serde_json::from_str(&mended_json(written)))
+                .ok(),
         });
         at = end;
     };
@@ -739,36 +797,42 @@ fn lenient_examples(value: Option<&serde_json::Value>) -> Vec<LearningExample> {
         .collect()
 }
 
+fn lenient_item(entry: &serde_json::Value) -> Option<LearningContentItem> {
+    match entry {
+        serde_json::Value::String(title) if !title.trim().is_empty() => Some(LearningContentItem {
+            title: title.trim().to_string(),
+            text: None,
+            meta: Vec::new(),
+            examples: Vec::new(),
+        }),
+        serde_json::Value::Object(fields) => {
+            // A row with only prose is still a row: dropping it because the
+            // model forgot the title loses the one thing it wrote. The prose
+            // becomes the row, once — not a title and the same words under it.
+            let (title, text) = match (
+                text_field(fields.get("title")),
+                text_field(fields.get("text")),
+            ) {
+                (Some(title), text) => (title, text),
+                (None, Some(text)) => (text, None),
+                (None, None) => return None,
+            };
+            Some(LearningContentItem {
+                title,
+                text,
+                meta: text_list(fields.get("meta")),
+                examples: lenient_examples(fields.get("examples")),
+            })
+        }
+        _ => None,
+    }
+}
+
 fn lenient_items(value: Option<&serde_json::Value>) -> Vec<LearningContentItem> {
     let Some(serde_json::Value::Array(entries)) = value else {
         return Vec::new();
     };
-    entries
-        .iter()
-        .filter_map(|entry| match entry {
-            serde_json::Value::String(title) if !title.trim().is_empty() => {
-                Some(LearningContentItem {
-                    title: title.trim().to_string(),
-                    text: None,
-                    meta: Vec::new(),
-                    examples: Vec::new(),
-                })
-            }
-            serde_json::Value::Object(fields) => {
-                let text = text_field(fields.get("text"));
-                // A row with only prose is still a row; dropping it because the
-                // model forgot the title loses the one thing it wrote.
-                let title = text_field(fields.get("title")).or_else(|| text.clone())?;
-                Some(LearningContentItem {
-                    title,
-                    text: text_field(fields.get("text")),
-                    meta: text_list(fields.get("meta")),
-                    examples: lenient_examples(fields.get("examples")),
-                })
-            }
-            _ => None,
-        })
-        .collect()
+    entries.iter().filter_map(lenient_item).collect()
 }
 
 /// One module, read as generously as it can be without inventing content —
@@ -789,8 +853,15 @@ fn module_from_value(value: &serde_json::Value) -> Option<LearningModuleContent>
                 ..LearningModuleContent::default()
             })
         }
-        serde_json::Value::Array(_) => Some(LearningModuleContent {
+        // A list of points is the module's details, and a list of rows its
+        // items: a model that skips the object around them still meant them.
+        serde_json::Value::Array(entries) => Some(LearningModuleContent {
             details: text_list(Some(value)),
+            items: entries
+                .iter()
+                .filter(|entry| entry.is_object())
+                .filter_map(lenient_item)
+                .collect(),
             ..LearningModuleContent::default()
         }),
         serde_json::Value::Object(fields) => Some(LearningModuleContent {
@@ -944,6 +1015,9 @@ pub async fn ai_learning_card(
     // that one request instead of gates, so a single configured model can
     // never leave the reader with a button that does nothing.
     retry: Option<bool>,
+    // The card's "look up again with <model>" button: this one request goes to
+    // that model alone, wherever the lookup route would have sent it.
+    profile_id: Option<String>,
     app: AppHandle,
     db: State<'_, Db>,
     secrets: State<'_, Secrets>,
@@ -1038,7 +1112,7 @@ pub async fn ai_learning_card(
     let max_tokens = learning_card_max_tokens(&request);
     ensure_stream_credentials_ready(&db, &secrets)?;
     let stream_event_name = format!("ai-learning-card-chunk-{request_id}");
-    let completion = crate::ai::router::complete_with_failover(
+    let completion = crate::ai::router::complete_with_failover_cached(
         &app,
         &db,
         &secrets,
@@ -1050,9 +1124,12 @@ pub async fn ai_learning_card(
         Some(&stream_event_name),
         "user",
         "learning_card",
+        false,
+        profile_id.as_deref().filter(|id| !id.trim().is_empty()),
     )
     .await?;
-    let mut response = parse_learning_card_response(&completion.text, &kind, &text, &request)?;
+    let mut response = parse_learning_card_response(&completion.text, &kind, &text, &request)
+        .map_err(|error| naming_the_model(error, &completion))?;
     response.provenance = Some(LearningCardProvenance {
         profile_id: completion.profile_id,
         provider: completion.provider,
@@ -1061,6 +1138,26 @@ pub async fn ai_learning_card(
         total_ms: completion.total_ms,
     });
     Ok(response)
+}
+
+/// A card the reader could not read at all, with the model that wrote it.
+///
+/// Which model keeps missing the card's format is worth telling the reader
+/// (see `src/components/learning-card/formatMisses.ts`), and a protocol error
+/// is the one failure that comes back without the answer's provenance. The
+/// code stays first and whole, so everything that matches on it still does;
+/// the model follows as `answered_by={"profileId":…,"model":…}`.
+fn naming_the_model(error: AppError, completion: &crate::ai::router::AiCompletion) -> AppError {
+    match error {
+        AppError::Ai(code) if code.starts_with("LEARNING_CARD_PROTOCOL_") => {
+            let model = serde_json::json!({
+                "profileId": completion.profile_id,
+                "model": completion.model,
+            });
+            AppError::Ai(format!("{code} answered_by={model}"))
+        }
+        other => other,
+    }
 }
 
 #[cfg(test)]
@@ -1265,6 +1362,40 @@ mod tests {
                 "{raw:?} reported as {error}"
             );
         }
+    }
+
+    #[test]
+    fn an_unreadable_card_names_the_model_that_wrote_it() {
+        let completion = crate::ai::router::AiCompletion {
+            text: "Sorry, I can only answer in prose.".to_string(),
+            profile_id: "profile-cheap".to_string(),
+            provider: "openai".to_string(),
+            model: "gpt-6-luna".to_string(),
+            first_token_ms: None,
+            total_ms: 900,
+        };
+        let request = default_learning_request("word").unwrap();
+        let error = parse_learning_card_response(&completion.text, "word", "x", &request)
+            .expect_err("prose is not a card");
+        let named = naming_the_model(error, &completion).to_string();
+        let (code, model) = named
+            .split_once(" answered_by=")
+            .expect("the model follows the code");
+        assert!(
+            code.ends_with("LEARNING_CARD_PROTOCOL_INVALID_JSON"),
+            "{named}"
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(model).unwrap(),
+            serde_json::json!({ "profileId": "profile-cheap", "model": "gpt-6-luna" }),
+        );
+
+        // A failure that is not about the card's format is passed on untouched.
+        let route = AppError::Ai("AI_STREAM_FAILED".to_string());
+        assert_eq!(
+            naming_the_model(route, &completion).to_string(),
+            AppError::Ai("AI_STREAM_FAILED".to_string()).to_string(),
+        );
     }
 
     #[test]
