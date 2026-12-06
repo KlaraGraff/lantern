@@ -19,6 +19,9 @@ Detailed implementation plans for features and bug fixes. Numbers match the corr
   [auto-analysis-console-mockup.html](auto-analysis-console-mockup.html).
 - [Contextual retrieval](contextual-retrieval.md) — phase 1 shipped; phase 2 (the manual
   "regenerate identity sentences" entry and the 3-segment progress display) is not built.
+- [Index MOBI / AZW3 books from their converted EPUB](converted-book-index.md) — shipped
+  behind a switch that is off by default; owes the decision to turn it on, after the
+  checks in its last section.
 - [AI failure messages](ai-failure-messages.md) — the `AI_ROUTE_FAILED` contract and the
   one-sentence, one-button line each kind of failure becomes (E1, 2026-12-06). Still owes
   E2 on top of it: the switch notice, the all-failed card and per-service status in Settings.

@@ -9,6 +9,7 @@ import Input from "../ui/Input";
 import Toggle from "../ui/Toggle";
 import Row, { SettingsGroup } from "./SettingsRow";
 import { useSettings } from "../../hooks/useSettings";
+import { platform } from "../../services/platform";
 import { useContextLineProgress, resumeContextLines } from "../../hooks/useContextLineProgress";
 import { CONTEXT_LINES_SETTING_KEY, contextLinesEnabled } from "./context-lines";
 import { visibleCounters, type IndexProgress, type SummaryCounters } from "../index-state";
@@ -40,6 +41,13 @@ interface EmbeddingProbeResult {
   latencyMs: number;
   error?: string | null;
 }
+
+/**
+ * Index MOBI / AZW3 books from the EPUB converted on this computer
+ * (`grounding::source::INDEX_CONVERTED_BOOKS_KEY`). Off unless `"true"`:
+ * it changes what a discussion can cite for those books.
+ */
+const CONVERTED_BOOKS_KEY = "ai_index_converted_books";
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -211,6 +219,19 @@ export default function EmbeddingSettings() {
     setError(null);
     try {
       await saveSetting(CONTEXT_LINES_SETTING_KEY, enabled ? "true" : "false");
+    } catch (nextError) {
+      setError(errorText(nextError));
+    }
+  };
+
+  const toggleConvertedBooks = async (enabled: boolean) => {
+    setError(null);
+    try {
+      await saveSetting(CONVERTED_BOOKS_KEY, enabled ? "true" : "false");
+      // The books already in the library were recorded as unreadable, and
+      // nothing else looks at them again: ask the index to, either way.
+      await invoke("ai_reindex_converted_books");
+      await refreshNeeds();
     } catch (nextError) {
       setError(errorText(nextError));
     }
@@ -453,6 +474,20 @@ export default function EmbeddingSettings() {
           label={t("settings.ai.contextLines")}
         />
       </div>
+
+      {platform.hasFormatConvert && (
+        <Row
+          title={t("settings.ai.convertedBooks")}
+          hint={t("settings.ai.convertedBooksHint")}
+          control={(
+            <Toggle
+              checked={settings[CONVERTED_BOOKS_KEY] === "true"}
+              onChange={(enabled) => void toggleConvertedBooks(enabled)}
+              label={t("settings.ai.convertedBooks")}
+            />
+          )}
+        />
+      )}
 
       {/* The whole library at once, last on the page: everything above it is
           what a run needs configured, and this is the one control that spends
