@@ -94,7 +94,12 @@ ammonia = "4"
 scraper = "0.24"
 csv = "1"
 fs2 = "0.4"
-ttf-parser = "0.25"
+# Checks an imported font and reads its family name (commands/fonts.rs).
+# Replaced ttf-parser, which its author no longer maintains
+# (RUSTSEC-2026-0192). The parsing layer of fontations, under skrifa (the
+# advisory's suggestion): skrifa adds glyph scaling and hinting, and
+# nothing here draws a glyph.
+read-fonts = "0.47"
 wuff = "0.2.7"
 # Edge Read aloud speech. Default features would pull a second blocking HTTP
 # stack (`ureq`) we have no use for, so only the tokio runtime is enabled.
@@ -213,7 +218,9 @@ windows-sys = { version = "0.61", features = [
 tauri-plugin-single-instance = "=2.5.5"
 
 [dev-dependencies]
-lopdf = "0.42.0"
+# Builds the PDFs the tests open. 0.45 moved its font code off ttf-parser;
+# the default features (a clock through chrono, rayon) are unused here.
+lopdf = { version = "0.48", default-features = false }
 tauri = { version = "=2.12.0", features = ["test"] }
 
 [profile.release]
@@ -226,6 +233,10 @@ strip = "debuginfo"
 # Temporary Xcode 27 link fix until swift-rs releases upstream PR #80.
 [patch.crates-io]
 swift-rs = { git = "https://github.com/alchaplinsky/swift-rs", rev = "aaf38d45ab3a4b10a5af3a3dbc64424e998fae8c" }
+# 0.4.1 without chrono (unmaintained, RUSTSEC-2026-0543): its two timestamps
+# now come from jiff. vendor/msedge-tts/LANTERN.md says what changed and when
+# to drop the copy.
+msedge-tts = { path = "vendor/msedge-tts" }
 
 # The library window's traffic lights (commands/traffic_lights.rs): Tauri can
 # place them only once, from config, and they have to follow the window zoom.

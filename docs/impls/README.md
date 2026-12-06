@@ -19,6 +19,9 @@ Detailed implementation plans for features and bug fixes. Numbers match the corr
   [auto-analysis-console-mockup.html](auto-analysis-console-mockup.html).
 - [Contextual retrieval](contextual-retrieval.md) — phase 1 shipped; phase 2 (the manual
   "regenerate identity sentences" entry and the 3-segment progress display) is not built.
+- [Index MOBI / AZW3 books from their converted EPUB](converted-book-index.md) — shipped
+  behind a switch that is off by default; owes the decision to turn it on, after the
+  checks in its last section.
 
 Reference, not a plan: [lantern-feature-flow-map.html](lantern-feature-flow-map.html) —
 six diagrams of how the shipped features hand off to each other, the companion picture to
