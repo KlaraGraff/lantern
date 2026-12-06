@@ -1536,6 +1536,13 @@ export const FIXTURES: Record<string, Fixture> = {
   list_language_assessments: [],
   summarize_language_assessments: null,
   get_level_observation: null,
+  // As the backend does: the job registry writes the switch into the settings
+  // table and tells no settings reader (the app broadcasts it itself).
+  set_auto_analysis_enabled: (a: Args) => {
+    const id = String(a.jobId ?? "");
+    settings[`auto_analysis_enabled_${id}`] = a.enabled ? "true" : "false";
+    return { id, trigger: "", enabled: Boolean(a.enabled), autoCalls: 0, autoTokens: 0, manualRuns: 0, recommendAuto: false };
+  },
   /**
    * Shape mirrors `AutoAnalysisConsoleData` in
    * `src/components/settings/auto-analysis.ts` (camelCase, per the Rust
