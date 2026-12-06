@@ -17,6 +17,7 @@ import { presetFor } from "../components/settings/aiPresets.ts";
 import {
   CHATGPT_SIGN_IN_DEFAULT,
   RETIREMENT_NOTICE_DAYS,
+  SPEECH_MODEL_RETIREMENT,
   goneFromChatGptSignIn,
   namedReplacement,
   retirementOf,
@@ -116,6 +117,35 @@ function addDays(day: string, days: number): string {
 function startOf(day: string): number {
   const [year, month, date] = day.split("-").map(Number);
   return new Date(year, month - 1, date).getTime();
+}
+
+/** The read-aloud custom service's model is going, or gone. */
+export interface SpeechModelNotice {
+  kind: "retiring" | "retired";
+  model: string;
+  date: string;
+}
+
+/**
+ * What the read-aloud settings say about the custom service's saved address
+ * and model: OpenAI's speech models retire on one day, with nothing on
+ * `/audio/speech` to take their place (`SPEECH_MODEL_RETIREMENT`). Only at
+ * OpenAI's own address: a gateway that serves `tts-1` may route it anywhere.
+ * Said from `RETIREMENT_NOTICE_DAYS` ahead, and for good after the date.
+ */
+export function speechModelNotice(baseUrl: string, model: string, now: Date = new Date()): SpeechModelNotice | null {
+  let host: string;
+  try {
+    host = new URL(baseUrl.trim()).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  const name = model.trim();
+  const { date, models } = SPEECH_MODEL_RETIREMENT;
+  if (host !== SPEECH_MODEL_RETIREMENT.host || !(models as readonly string[]).includes(name.toLowerCase())) return null;
+  const today = localDay(now);
+  if (date < today) return { kind: "retired", model: name, date };
+  return date <= addDays(today, RETIREMENT_NOTICE_DAYS) ? { kind: "retiring", model: name, date } : null;
 }
 
 function listed(models: string[], name: string): string | null {

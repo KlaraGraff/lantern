@@ -1030,6 +1030,8 @@ export const FIXTURES: Record<string, Fixture> = {
   ai_list_models: (a: Args) => demoModels() ? demoModelList(String(a.provider ?? "")) : ["harness-model-large", "harness-model-small"],
   // Model-list checks (`utils/modelCheck.ts`): nothing read yet, nothing to say.
   ai_model_checks: [],
+  // Background work that waited for a busy service lately (R3): none.
+  ai_slowed_at: null,
   ai_check_model: null,
   ai_check_models_due: [],
   // A desktop with Calibre installed, so the converted-books switch in

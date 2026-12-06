@@ -1,15 +1,20 @@
-import type { ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
 import { aiErrorMessageKey } from "../utils/aiError";
 import {
   describeAiFailure,
   failureOffersRetry,
+  rechargeLabelKey,
   serviceNameOf,
   spaceCjkLatin,
   type AiFailure,
   type AiFailureAction,
 } from "../utils/aiFailure";
+import { autoRetryPlan, failureSignature, mayAutoRetry, noteAutoRetry } from "../utils/aiAutoRetry";
+import { useRetryOnReturn } from "../hooks/useRetryOnReturn";
+import { useSettings } from "../hooks/useSettings";
+import { formatDuration } from "./settings/aiDuration";
 import { openAiSettings } from "../utils/openAiSettings";
 import AiRetryButton from "./AiRetryButton";
 import { ArrowRightLeft, ExternalLink, RotateCw, Settings } from "./icons.ts";
@@ -41,12 +46,24 @@ interface AiFailureNoticeProps {
   look?: keyof typeof LOOKS;
   /** Size and colour of the sentences, to match the surface around them. */
   textClassName?: string;
+  /**
+   * Whether `onRetry` may run without a press: when a passing failure is due
+   * again, when the device is back online, and once after a top-up. Off for a
+   * failure that is no longer the request in front of the reader, such as an
+   * older answer in a discussion.
+   */
+  autoRetry?: boolean;
+}
+
+function deviceIsOnline(): boolean {
+  return typeof navigator === "undefined" ? true : navigator.onLine;
 }
 
 /**
  * A failed AI request, said the same way everywhere: one sentence per service
  * tried, naming it and what went wrong, and the one thing to do about it —
- * top up, open Settings, pick another model, or try again.
+ * top up, open Settings, pick another model, or try again. A failure that
+ * passes by itself retries by itself and says when (`aiAutoRetry.ts`).
  */
 export default function AiFailureNotice({
   failure,
@@ -55,12 +72,48 @@ export default function AiFailureNotice({
   align = "start",
   look = "link",
   textClassName = "text-body text-text-muted",
+  autoRetry = true,
 }: AiFailureNoticeProps) {
   const { t } = useTranslation();
+  const { settings } = useSettings();
+  const onRetryRef = useRef(onRetry);
+  useEffect(() => {
+    onRetryRef.current = onRetry;
+  }, [onRetry]);
+  const canRetryAlone = autoRetry && Boolean(onRetry);
+  // Surfaces parse the failure afresh on each render; its text is what stays put.
+  const failureKey = JSON.stringify(failure);
+  const scheduled = useMemo(() => {
+    if (!canRetryAlone) return null;
+    const parsed = JSON.parse(failureKey) as AiFailure;
+    const now = Date.now();
+    const plan = autoRetryPlan(parsed, { now, deviceOnline: deviceIsOnline() });
+    if (!plan || !mayAutoRetry(failureSignature(parsed), now)) return null;
+    return { plan, when: plan.type === "at" ? formatDuration(plan.at - now, t) : "", signature: failureSignature(parsed) };
+  }, [canRetryAlone, failureKey, t]);
+
+  useEffect(() => {
+    if (!scheduled) return;
+    const run = () => {
+      noteAutoRetry(scheduled.signature, Date.now());
+      onRetryRef.current?.();
+    };
+    if (scheduled.plan.type === "online") {
+      window.addEventListener("online", run, { once: true });
+      return () => window.removeEventListener("online", run);
+    }
+    const timer = window.setTimeout(run, Math.max(0, scheduled.plan.at - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [scheduled]);
+
+  const armReturnRetry = useRetryOnReturn(canRetryAlone ? () => onRetryRef.current?.() : undefined);
+
   const view = describeAiFailure(failure, {
-    deviceOnline: typeof navigator === "undefined" ? true : navigator.onLine,
+    deviceOnline: deviceIsOnline(),
     nameOf: (service) => serviceNameOf(service, t),
     aiErrorMessageKey,
+    autoRetry: scheduled,
+    rechargePages: settings,
   });
   const style = LOOKS[look];
   const openSettings = () => {
@@ -78,8 +131,11 @@ export default function AiFailureNotice({
       case "recharge":
         return button(
           <ExternalLink size={style.icon} />,
-          t("ai.failure.action.recharge"),
-          () => { openUrl(action.url).catch(() => {}); },
+          t(rechargeLabelKey(action)),
+          () => {
+            // Back from topping up, the request tries once more by itself.
+            openUrl(action.url).then(armReturnRetry, () => {});
+          },
         );
       case "settings":
         return button(<Settings size={style.icon} />, t("ai.failure.action.settings"), openSettings);

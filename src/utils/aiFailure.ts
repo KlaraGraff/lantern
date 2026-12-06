@@ -10,8 +10,10 @@
  * through `parseAiFailure` and draws it with `AiFailureNotice`, so the same
  * failure reads the same in a discussion, an explanation or a card.
  */
+import { serviceNameFrom } from "../components/settings/ai-names.ts";
 import { AI_PRESETS, isLocalModelServerProvider } from "../components/settings/aiPresets.ts";
 import { aiErrorMessageKey, getAiErrorCode, type AiErrorCode } from "./aiError.ts";
+import type { AutoRetryPlan } from "./aiAutoRetry.ts";
 
 export const ROUTE_FAILED = "AI_ROUTE_FAILED";
 
@@ -153,9 +155,14 @@ export function spaceCjkLatin(text: string): string {
   return text.replace(CJK_THEN_LATIN, "$1 $2").replace(LATIN_THEN_CJK, "$1 $2");
 }
 
-/** One thing the reader can do about a failure. */
+/**
+ * One thing the reader can do about a failure. `recharge` opens the service's
+ * top-up page; `unsure` is set when the service only kept saying it was busy,
+ * so a balance or a spending cap may be why, and the button says 去看看
+ * instead of 去充值 (`rechargeLabelKey`).
+ */
 export type AiFailureAction =
-  | { type: "recharge"; url: string }
+  | { type: "recharge"; url: string; unsure?: true }
   | { type: "settings" }
   | { type: "model" }
   | { type: "retry" };
@@ -210,7 +217,7 @@ export function isLocalService(service: Pick<AiServiceFailure, "provider" | "sit
   return isLocalModelServerProvider(service.provider) || isLocalSite(service.site);
 }
 
-function originOf(url: string | null): string | null {
+export function originOf(url: string | null): string | null {
   if (!url) return null;
   try {
     const parsed = new URL(url);
@@ -221,26 +228,57 @@ function originOf(url: string | null): string | null {
 }
 
 /**
- * Where "Top up" goes for one service: the provider's own billing page for a
- * built-in service at its own address, the home page of any other address
- * (a relay's console usually lives there), and nowhere for a local model.
+ * The scheme and host a service is reached at: its own address, else its
+ * preset's. Mirrors `service_site` in `ai/router.rs`, which is what a failure
+ * reports as `site`.
  */
-export function rechargeUrlFor(service: Pick<AiServiceFailure, "provider" | "site">): string | null {
+export function serviceSiteOf(provider: string, baseUrl: string | null | undefined): string | null {
+  const own = baseUrl?.trim();
+  return originOf(own || AI_PRESETS.find((item) => item.provider === provider)?.baseUrl || null);
+}
+
+/**
+ * The setting that holds the page 「去充值」 opens for the service at `site`,
+ * when the reader chose one (E2b): a relay's billing page rather than its
+ * home page. Kept by address, on this device only.
+ */
+export function rechargePageKey(site: string): string {
+  return `ai_recharge_page:${originOf(site) ?? site}`;
+}
+
+/**
+ * Where "Top up" goes for one service: the page the reader chose for its
+ * address (`rechargePageKey`, read from `pages`, the settings), else the
+ * provider's own billing page for a built-in service at its own address, the
+ * home page of any other address (a relay's console usually lives there), and
+ * nowhere for a local model.
+ */
+export function rechargeUrlFor(
+  service: Pick<AiServiceFailure, "provider" | "site">,
+  pages?: Readonly<Record<string, string>>,
+): string | null {
   if (isLocalService(service)) return null;
-  const preset = AI_PRESETS.find((item) => item.provider === service.provider);
   const site = originOf(service.site);
+  const chosen = site ? pages?.[rechargePageKey(site)]?.trim() : "";
+  if (chosen) return chosen;
+  const preset = AI_PRESETS.find((item) => item.provider === service.provider);
   if (preset?.rechargePage && (!site || site === originOf(preset.baseUrl))) {
     return preset.rechargePage;
   }
   return site ? `${site}/` : null;
 }
 
-function lineFor(service: AiServiceFailure, name: string, deviceOnline: boolean): AiFailureLine {
+function lineFor(
+  service: AiServiceFailure,
+  name: string,
+  deviceOnline: boolean,
+  pages: Readonly<Record<string, string>> | undefined,
+): AiFailureLine {
   const values = { service: name, model: service.model || name };
   const local = isLocalService(service);
   switch (service.kind) {
     case "quota": {
-      const url = rechargeUrlFor(service);
+      const url = rechargeUrlFor(service, pages);
       return {
         key: "ai.failure.quota",
         values,
@@ -248,11 +286,11 @@ function lineFor(service: AiServiceFailure, name: string, deviceOnline: boolean)
       };
     }
     case "still_busy": {
-      const url = rechargeUrlFor(service);
+      const url = rechargeUrlFor(service, pages);
       return {
         key: "ai.failure.stillBusy",
         values,
-        action: url ? { type: "recharge", url } : { type: "settings" },
+        action: url ? { type: "recharge", url, unsure: true } : { type: "settings" },
       };
     }
     case "credential_invalid":
@@ -319,9 +357,18 @@ function codeLine(code: AiErrorCode, aiErrorMessageKey: (code: AiErrorCode) => s
   };
 }
 
+/** The sentence a passing failure says instead when it will retry by itself. */
+const AUTO_RETRY_KEYS: Readonly<Record<string, string>> = {
+  "ai.failure.rateLimit": "ai.failure.rateLimitAuto",
+  "ai.failure.provider5xx": "ai.failure.provider5xxAuto",
+  "ai.failure.timeout": "ai.failure.timeoutAuto",
+};
+
 /**
  * The sentences a failure becomes, one per service tried, each with its one
- * action. `nameOf` turns a service into the name the reader gave it.
+ * action. `nameOf` turns a service into the name the reader gave it. With
+ * `autoRetry`, the lines it covers say when the request tries again by itself
+ * (`aiAutoRetry.ts`), `when` being that wait in words.
  */
 export function describeAiFailure(
   failure: AiFailure,
@@ -329,6 +376,9 @@ export function describeAiFailure(
     deviceOnline: boolean;
     nameOf: (service: AiServiceFailure) => string;
     aiErrorMessageKey: (code: AiErrorCode) => string;
+    autoRetry?: { plan: AutoRetryPlan; when: string } | null;
+    /** The settings, for the top-up pages the reader chose (`rechargePageKey`). */
+    rechargePages?: Readonly<Record<string, string>>;
   },
 ): AiFailureView {
   if (failure.code) return { serviceCount: null, lines: [codeLine(failure.code, options.aiErrorMessageKey)] };
@@ -341,23 +391,32 @@ export function describeAiFailure(
     }
     return { serviceCount: null, lines: [{ key: "ai.requestFailed", values: {}, action: { type: "retry" } }] };
   }
+  const plan = options.autoRetry?.plan ?? null;
   // A dead network fails every service the same way; one line says it.
   if (!options.deviceOnline && failure.services.every((service) => service.kind === "network")) {
-    return { serviceCount: null, lines: [{ key: "ai.failure.offline", values: {}, action: { type: "retry" } }] };
+    const key = plan?.type === "online" ? "ai.failure.offlineAuto" : "ai.failure.offline";
+    return { serviceCount: null, lines: [{ key, values: {}, action: { type: "retry" } }] };
   }
-  const lines = failure.services.map((service) => lineFor(service, options.nameOf(service), options.deviceOnline));
+  const lines = failure.services.map((service) => {
+    const line = lineFor(service, options.nameOf(service), options.deviceOnline, options.rechargePages);
+    const autoKey = AUTO_RETRY_KEYS[line.key];
+    if (!autoKey || plan?.type !== "at" || !plan.profileIds.includes(service.profileId)) return line;
+    return { ...line, key: autoKey, values: { ...line.values, when: options.autoRetry?.when ?? "" } };
+  });
   return { serviceCount: failure.services.length > 1 ? failure.services.length : null, lines };
 }
 
-/** The name a failure line gives a service: the reader's own label first. */
+/**
+ * The name a failure line gives a service: the one the 模型 page lists it
+ * under (`serviceNameFrom`), so the reader finds it there. A custom service
+ * known by neither a name nor an address goes by its model instead.
+ */
 export function serviceNameOf(
-  service: Pick<AiServiceFailure, "label" | "provider" | "model">,
+  service: Pick<AiServiceFailure, "label" | "provider" | "model"> & { site?: string | null },
   t: (key: string) => string,
 ): string {
-  const label = service.label.trim();
-  if (label) return label;
-  const preset = AI_PRESETS.find((item) => item.provider === service.provider);
-  if (preset && service.provider !== "custom") return t(preset.nameKey);
+  const name = serviceNameFrom(service.label, service.provider, service.site ?? null, t);
+  if (name !== t("settings.models.serviceUnnamed")) return name;
   return service.model.trim() || t("ai.failure.thisService");
 }
 
@@ -383,6 +442,11 @@ export function aiFailureSentence(
   const lines = view.lines.map((line) => spaceCjkLatin(t(line.key, line.values)));
   if (view.serviceCount !== null) lines.unshift(t("ai.failure.allFailedInline", { count: view.serviceCount }));
   return lines.join(" ");
+}
+
+/** What a button that opens the top-up page says: 去充值, or 去看看 when unsure. */
+export function rechargeLabelKey(action: { unsure?: true }): string {
+  return action.unsure ? "ai.failure.action.look" : "ai.failure.action.recharge";
 }
 
 /** The kinds of action a failure offers, for a surface with its own buttons. */

@@ -1,12 +1,20 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Tag from "../ui/Tag";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, ExternalLink, GripVertical } from "../icons.ts";
 import Button from "../ui/Button";
 import SortableList, { type SortableHandleProps } from "../ui/SortableList";
+import Spinner from "../ui/Spinner";
 import type { AiProfile } from "./ai-profile";
 import { serviceHost } from "./ai-services";
-import { serviceName, serviceProblem, type AiService, type ServiceProblem } from "./ai-service-view";
+import {
+  foundAtLabel,
+  serviceName,
+  serviceProblem,
+  serviceProblemFoundAt,
+  type AiService,
+  type ServiceProblem,
+} from "./ai-service-view";
 import { estimateYuan, formatYuan, knownModel, modelDisplayName } from "./ai-prices";
 import { ROLE_ESTIMATE, type AiRole } from "./ai-roles";
 import { isLocalModelServerProvider, presetFor } from "./aiPresets";
@@ -16,7 +24,12 @@ const PROBLEM_TONE: Record<Exclude<ServiceProblem, null>, string> = {
   noKey: "text-accent-text",
   keyNotHere: "text-accent-text",
   quota: "text-danger-text",
+  stillBusy: "text-danger-text",
+  region: "text-danger-text",
 };
+
+/** Problems a top-up may end: no credit, or an account held at its spending limit. */
+const TOP_UP_PROBLEMS = new Set<ServiceProblem>(["quota", "stillBusy"]);
 
 interface AiModelListProps {
   services: AiService[];
@@ -27,7 +40,15 @@ interface AiModelListProps {
   onToggleModel: (profileId: string) => void;
   /** Where 「去充值」 goes for a service, if Lantern knows. */
   topUpUrl: (service: AiService) => string | null;
-  onOpenUrl: (url: string) => void;
+  /** 「去充值」 on a service's row: open `url`, and check the service again on the way back. */
+  onTopUp: (service: AiService, url: string) => void;
+  /**
+   * 「重新检测」 on a service a request found a problem with (E2b). Absent, the
+   * row only says what was found.
+   */
+  onRecheck?: (service: AiService) => void;
+  /** The service being checked again, by its key. */
+  recheckingKey?: string | null;
   /** The open service's own controls: address, key, delete. */
   renderServiceDetail?: (service: AiService) => ReactNode;
   /** The open model's own controls: reasoning, test, delete. */
@@ -59,14 +80,19 @@ export default function AiModelList({
   onToggleService,
   onToggleModel,
   topUpUrl,
-  onOpenUrl,
+  onTopUp,
+  onRecheck,
+  recheckingKey = null,
   renderServiceDetail,
   renderModelDetail,
   renderModelNotice,
   onReorder,
   dragDisabled = false,
 }: AiModelListProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // Whether a problem was found today; the page is not open long enough for
+  // midnight to matter.
+  const [today] = useState(() => Date.now());
   const canDrag = onReorder != null && !dragDisabled;
   const reorderModels = (serviceKey: string, profiles: AiProfile[]) => {
     onReorder?.(services.map((service) => (service.key === serviceKey ? { ...service, profiles } : service)));
@@ -91,14 +117,25 @@ export default function AiModelList({
             ? t("settings.models.keySuffix", { suffix: service.credentials[0].masked_suffix })
             : null;
         const kind = service.provider === "custom" ? t("settings.models.compatible") : null;
-        const topUp = problem === "quota" ? topUpUrl(service) : null;
+        const topUp = TOP_UP_PROBLEMS.has(problem) ? topUpUrl(service) : null;
+        // 一直说太忙 may be a spending cap as much as a balance: 去看看.
+        const topUpLabel = t(problem === "stillBusy" ? "ai.failure.action.look" : "settings.models.topUp");
+        // A problem a request ran into says when, and can be checked again;
+        // the next answer from the service clears it either way.
+        const foundAt = serviceProblemFoundAt(service, problem);
+        // That one takes the row's width under the name, with its time, so
+        // no language's wording is cut off by the buttons beside it.
+        const ownLine = foundAt != null;
+        const rechecking = recheckingKey === service.key;
         const open = expandedServiceKey === service.key;
         return (
           // Each service is its own block: the sortable wrapper keeps two
           // services' rows from joining into one run (`.settings-row + .settings-row`).
           <div className={index > 0 ? "max-md:mt-4" : ""}>
           <div className="settings-row !px-0 !py-0" data-ai-service={service.key}>
-            <div className="flex min-h-[52px] items-center gap-2 px-3 py-2 touch:min-h-[60px]">
+            {/* On a narrow screen the row's actions take a line of their own
+                under the name, rather than squeezing the name to "DeepS…". */}
+            <div className={`flex min-h-[52px] items-center gap-x-2 gap-y-1 px-3 py-2 touch:min-h-[60px] ${ownLine ? "flex-wrap" : "max-md:flex-wrap"}`}>
               <Grip
                 handle={canDrag && services.length > 1 ? handleProps : undefined}
                 label={t("settings.models.reorderService", { name })}
@@ -115,7 +152,7 @@ export default function AiModelList({
                 </span>
                 <span className="flex min-w-0 max-w-full items-center gap-1 truncate text-caption text-text-muted">
                   {[kind, keyLine].filter(Boolean).join(" · ")}
-                  {problem && (
+                  {problem && !ownLine && (
                     <>
                       {(kind || keyLine) && <span aria-hidden="true">·</span>}
                       <span className={`font-medium ${PROBLEM_TONE[problem]}`}>{t(`settings.models.problem.${problem}`)}</span>
@@ -123,11 +160,31 @@ export default function AiModelList({
                   )}
                 </span>
               </button>
-              {topUp && (
-                <Button variant="ghost" size="sm" onClick={() => onOpenUrl(topUp)}>
-                  {t("settings.models.topUp")}
-                  <ExternalLink size={14} />
-                </Button>
+              {problem && ownLine && (
+                // A line of its own under the name (past the grip): read
+                // before the actions, and shown before them on a phone.
+                <span className="order-last flex basis-full flex-wrap items-center gap-x-1 pl-8 text-caption text-text-muted touch:pl-11">
+                  <span className={`font-medium ${PROBLEM_TONE[problem]}`}>{t(`settings.models.problem.${problem}`)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{t("settings.models.problemFound", { when: foundAtLabel(foundAt, today, i18n.language) })}</span>
+                </span>
+              )}
+              {(topUp || (foundAt != null && onRecheck)) && (
+                // Narrow: its own line, each button's text under the name.
+                <div className="flex shrink-0 items-center gap-1 max-md:order-last max-md:basis-full max-md:pl-5 max-md:touch:pl-8">
+                  {topUp && (
+                    <Button variant="ghost" size="sm" onClick={() => onTopUp(service, topUp)}>
+                      {topUpLabel}
+                      <ExternalLink size={14} />
+                    </Button>
+                  )}
+                  {foundAt != null && onRecheck && (
+                    <Button variant="ghost" size="sm" disabled={rechecking} onClick={() => onRecheck(service)}>
+                      {rechecking && <Spinner size="md" />}
+                      {t("settings.models.recheck")}
+                    </Button>
+                  )}
+                </div>
               )}
               <button
                 type="button"

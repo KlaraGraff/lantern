@@ -405,6 +405,14 @@ impl RouteFailures {
         }
     }
 
+    /// The reason this request left a service, if it tried that service.
+    fn kind_of(&self, profile_id: &str) -> Option<String> {
+        self.0
+            .iter()
+            .find(|failure| failure.profile_id == profile_id)
+            .map(|failure| failure.kind.clone())
+    }
+
     fn record_error(&mut self, profile: &AiProfileView, error: &AppError, kind: AiErrorKind) {
         let retry_at = profile_health_state(Some(kind), retry_after_ms(error), now_ms())
             .and_then(|(_, until)| until);
@@ -1407,23 +1415,36 @@ pub fn forget_reasoning_effort_options(
 
 /// A request that ran on a model other than the one at the head of the route.
 ///
-/// Whether the switch is worth telling the user about is a question about
-/// money, and money is a property of the catalog, which lives in the frontend.
-/// So this reports the plain facts — which model was expected, which one
-/// answered, when the expected one comes back — and lets the caller decide.
+/// Whether the switch is worth telling the reader about depends on why it
+/// happened and, for a switch to a paid model, on the catalog, which lives in
+/// the frontend. So this reports the plain facts — which model was expected,
+/// why it was left, which one answered, when the expected one comes back, and
+/// which request it was — and lets the frontend decide and place the line
+/// under that request's answer.
 #[derive(Debug, Clone, serde::Serialize)]
 struct AiRouteFallback {
     from_profile_id: String,
     from_label: String,
     from_provider: String,
     from_model: String,
+    /// Scheme and host of the expected model's address, for "Top up".
+    from_site: Option<String>,
     to_profile_id: String,
     to_label: String,
     to_provider: String,
     to_model: String,
+    /// Scheme and host of the model that answered, to name a service the
+    /// reader has not named by its address.
+    to_site: Option<String>,
+    /// Why the expected model was left (`AiErrorKind::as_str`, or
+    /// `key_missing`), when this request tried it at all.
+    reason: Option<String>,
     /// Epoch milliseconds, or `None` when the failure needs the user to act and
     /// so has no deadline at all. Never a guess.
     recovers_at: Option<i64>,
+    /// The event the request streamed on: the frontend's key for the answer
+    /// this switch belongs to.
+    event_name: String,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -1502,25 +1523,146 @@ fn announced_fallbacks() -> &'static Mutex<AnnouncedFallbacks> {
     ANNOUNCED.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+/// Problems the reader has been told about once: a model, and the reason only
+/// the reader can fix. Cleared for a model the moment it answers again.
+fn announced_problems() -> &'static Mutex<HashSet<(String, String)>> {
+    static ANNOUNCED: OnceLock<Mutex<HashSet<(String, String)>>> = OnceLock::new();
+    ANNOUNCED.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// Reasons to leave a model that only the reader can fix: top up, replace a
+/// key, pick another model or service. Everything else ends by itself, so a
+/// switch for it is quiet and the route comes back on its own.
+pub(crate) fn needs_the_reader(kind: &str) -> bool {
+    matches!(
+        kind,
+        "quota"
+            | "still_busy"
+            | "credential_invalid"
+            | "key_missing"
+            | "auth"
+            | "permission"
+            | "region"
+            | "model_not_found"
+    )
+}
+
+/// Reasons a whole service rests for, not one of its models: its balance, its
+/// key, where it serves, how busy its account is. A model not found, or one
+/// the key may not use, is that model's own.
+fn rests_the_whole_service(kind: &str) -> bool {
+    matches!(
+        kind,
+        "quota" | "still_busy" | "credential_invalid" | "auth" | "region"
+    )
+}
+
+/// One model of a service answered: a rest its other models took for a
+/// reason that belongs to the whole service is over for them too (E2b).
+/// Otherwise topping up and asking again brings back the model that answered,
+/// while the one chosen for background work sits out the rest of its hour.
+///
+/// Same service as `service_members` counts it: provider, sign-in, address and
+/// key. Cheap when nothing rests, which is nearly always: the keys are read
+/// only for models that are resting for such a reason.
+fn recover_service(db: &Db, secrets: &Secrets, source: &AiProfileView) {
+    let Ok(profiles) = list_profiles(db) else {
+        return;
+    };
+    let resting: Vec<AiProfileView> = profiles
+        .into_iter()
+        .filter(|profile| {
+            profile.id != source.id
+                && profile
+                    .last_error_kind
+                    .as_deref()
+                    .is_some_and(rests_the_whole_service)
+                && profile.provider == source.provider
+                && profile.auth_mode == source.auth_mode
+                && service_address(profile) == service_address(source)
+        })
+        .collect();
+    if resting.is_empty() {
+        return;
+    }
+    let Ok(key) = service_key(db, secrets, &source.id) else {
+        return;
+    };
+    let timestamp = now_ms();
+    for profile in resting {
+        if service_key(db, secrets, &profile.id).ok().as_ref() != Some(&key) {
+            continue;
+        }
+        let Ok(conn) = db.conn.lock() else {
+            return;
+        };
+        let _ = conn.execute(
+            "UPDATE ai_profiles SET state = 'active', cooldown_until = NULL, last_error_kind = NULL, updated_at = ?1 WHERE id = ?2",
+            params![timestamp, profile.id],
+        );
+        let _ = conn.execute(
+            "UPDATE ai_credentials SET state = 'active', cooldown_until = NULL, last_error_kind = NULL, updated_at = ?1 WHERE profile_id = ?2 AND last_error_kind IN ('quota', 'still_busy', 'credential_invalid', 'auth', 'region')",
+            params![timestamp, profile.id],
+        );
+        drop(conn);
+        forget_announced_problems(&profile.id);
+    }
+}
+
+/// Why work nobody started may not go to `profile` now, if it is resting for a
+/// reason only the reader can fix (E2b). Every request of the batch would get
+/// the same refusal; it waits instead, until the model answers something else,
+/// the reader checks it again, or its rest runs out.
+fn held_for_the_reader(profile: &AiProfile, at: i64) -> Option<&str> {
+    let kind = profile.view.last_error_kind.as_deref()?;
+    let resting = profile
+        .view
+        .cooldown_until
+        .is_some_and(|deadline| deadline > at);
+    (resting && needs_the_reader(kind)).then_some(kind)
+}
+
+/// A model answered: whatever kept it out is over, so the next time it fails
+/// for the same reason is news again.
+fn forget_announced_problems(profile_id: &str) {
+    if let Ok(mut problems) = announced_problems().lock() {
+        problems.retain(|(id, _)| id != profile_id);
+    }
+    if let Ok(mut announced) = announced_fallbacks().lock() {
+        announced.retain(|(from, _), _| from != profile_id);
+    }
+}
+
 /// Whether this switch is something the reader has not already been told, and
 /// record it if so.
 ///
-/// Routing filters a failed model out for the length of its cooldown, so a
-/// second request inside that window normally has no switch left to announce.
-/// Two cases slip past that, and both put the same notice on screen again:
+/// A reason only the reader can fix is said once per model and reason, however
+/// often requests fall off it and whichever model catches them, until that
+/// model answers again (`forget_announced_problems`). Its cooldown expiring
+/// is not news: the route tries it again, it fails again for the same reason,
+/// and the reader already knows.
+///
+/// Any other reason is paired with the model that caught the request. Routing
+/// filters a failed model out for the length of its cooldown, so a second
+/// request inside that window normally has no switch left to announce. Two
+/// cases slip past that, and both put the same notice on screen again:
 ///
 /// - Requests already in flight when the failure landed. A chat in the sidebar
 ///   and a chapter summary in the background both start before the cooldown is
 ///   written, both fail, and both fall to the same model.
-/// - A model that fails without earning a cooldown at all. When every key it
-///   has is invalid, the profile is not filtered out and contributes nothing,
-///   so *every* request from then on falls off it — a notice per request until
-///   the reader fixes the key.
+/// - A model that fails without earning a cooldown at all.
 ///
-/// So a pair is news only when the reason changed: the deadline last reported
-/// has passed (a genuinely new outage), or there was no deadline before and
-/// there is one now. An unchanged nothing stays quiet after the first time.
-fn fallback_is_news(from_id: &str, to_id: &str, recovers_at: Option<i64>) -> bool {
+/// So such a pair is news only when the reason changed: the deadline last
+/// reported has passed (a genuinely new outage), or there was no deadline
+/// before and there is one now. An unchanged nothing stays quiet after the
+/// first time.
+fn fallback_is_news(from_id: &str, to_id: &str, reason: Option<&str>, recovers_at: Option<i64>) -> bool {
+    if let Some(reason) = reason.filter(|reason| needs_the_reader(reason)) {
+        let Ok(mut problems) = announced_problems().lock() else {
+            return true;
+        };
+        return problems.insert((from_id.to_string(), reason.to_string()));
+    }
     let Ok(mut announced) = announced_fallbacks().lock() else {
         // Never swallow the notice to save a lock.
         return true;
@@ -1536,20 +1678,62 @@ fn fallback_is_news(from_id: &str, to_id: &str, recovers_at: Option<i64>) -> boo
     }
 }
 
+/// For a completion that streams on an internal event and forwards each
+/// chunk to the frontend's own (`complete_with_failover_cached`): the
+/// frontend's name, which is how it knows which answer a switch belongs to.
+fn forwarded_events() -> &'static Mutex<HashMap<String, String>> {
+    static FORWARDED: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    FORWARDED.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Holds an internal event's forwarded name for as long as the request runs.
+struct ForwardedEvent(String);
+
+impl ForwardedEvent {
+    fn remember(internal: &str, forwarded: &str) -> Self {
+        if let Ok(mut events) = forwarded_events().lock() {
+            events.insert(internal.to_string(), forwarded.to_string());
+        }
+        Self(internal.to_string())
+    }
+}
+
+impl Drop for ForwardedEvent {
+    fn drop(&mut self) {
+        if let Ok(mut events) = forwarded_events().lock() {
+            events.remove(&self.0);
+        }
+    }
+}
+
+/// The name the frontend listens on for the request streaming on `event_name`.
+fn public_event_name(event_name: &str) -> String {
+    forwarded_events()
+        .lock()
+        .ok()
+        .and_then(|events| events.get(event_name).cloned())
+        .unwrap_or_else(|| event_name.to_string())
+}
+
 /// Announce a model switch the user did not ask for, once the request has
 /// actually landed somewhere else.
 ///
 /// Silent when the request ran on the model at the head of the route, which is
-/// the overwhelmingly common case, and silent on a repeat of a switch the
-/// reader has already been told about — see `fallback_is_news`.
+/// the overwhelmingly common case; silent for work the app started on its own
+/// (`origin == "auto"`), which has no answer on screen to put the line under;
+/// and silent on a repeat of a switch the reader has already been told about —
+/// see `fallback_is_news`.
 fn emit_route_fallback<R: Runtime>(
     app: &AppHandle<R>,
     db: &Db,
     expected: Option<&AiProfileView>,
     used: &AiProfileView,
+    reason: Option<&str>,
+    event_name: &str,
+    origin: &str,
 ) {
     let Some(expected) = expected else { return };
-    if expected.id == used.id {
+    if expected.id == used.id || origin == "auto" {
         return;
     }
     // Read back rather than trusting the copy this request started with: the
@@ -1558,7 +1742,7 @@ fn emit_route_fallback<R: Runtime>(
         .ok()
         .and_then(|profile| profile.view.cooldown_until)
         .filter(|deadline| *deadline > now_ms());
-    if !fallback_is_news(&expected.id, &used.id, recovers_at) {
+    if !fallback_is_news(&expected.id, &used.id, reason, recovers_at) {
         return;
     }
     let _ = app.emit(
@@ -1568,11 +1752,15 @@ fn emit_route_fallback<R: Runtime>(
             from_label: expected.label.clone(),
             from_provider: expected.provider.clone(),
             from_model: expected.model.clone(),
+            from_site: service_site(expected),
             to_profile_id: used.id.clone(),
             to_label: used.label.clone(),
             to_provider: used.provider.clone(),
             to_model: used.model.clone(),
+            to_site: service_site(used),
+            reason: reason.map(str::to_string),
             recovers_at,
+            event_name: public_event_name(event_name),
         },
     );
 }
@@ -1891,6 +2079,9 @@ fn update_profile_health(
     let Ok(conn) = db.conn.lock() else {
         return;
     };
+    if error.is_none() {
+        forget_announced_problems(&profile.view.id);
+    }
     let latency = latency_ms.map(|value| value.min(i64::MAX as u64) as i64);
     let _ = conn.execute(
         "UPDATE ai_profiles SET state = ?1, cooldown_until = ?2, last_error_kind = ?3, last_used_at = ?4, last_latency_ms = COALESCE(?5, last_latency_ms), updated_at = ?4 WHERE id = ?6",
@@ -2382,7 +2573,9 @@ async fn stream_once_with_effort_fallback<R: Runtime>(
                 if background {
                     // Waits out the pause in `acquire`. Not a failure: the
                     // provider refused before doing any work, so nothing was
-                    // billed and nothing is sent twice.
+                    // billed and nothing is sent twice. The 自动分析 page says
+                    // it slowed down (R3).
+                    crate::ai::rate_limit::note_slowed(&profile.view.id, crate::time::now_ms());
                     continue;
                 }
                 match retry_after {
@@ -2896,6 +3089,7 @@ pub async fn complete_with_failover_cached<R: Runtime>(
     let started = Instant::now();
     let listener_output = Arc::clone(&output);
     let listener_first_token = Arc::clone(&first_token_ms);
+    let _forwarded = forward_event_name.map(|forwarded| ForwardedEvent::remember(&event_name, forwarded));
     let forward_event_name = forward_event_name.map(str::to_string);
     let forward_app = app.clone();
     // Collected in-process, not over the event bus: see `chunk_sink`.
@@ -3099,6 +3293,7 @@ async fn stream_with_profile_inner<R: Runtime>(
                     None,
                     Some(profile_started.elapsed().as_millis() as u64),
                 );
+                recover_service(db, secrets, &profile.view);
                 crate::ai::usage::record(
                     db,
                     usage.lock().ok().and_then(|mut guard| guard.take()),
@@ -3304,9 +3499,34 @@ async fn stream_with_failover_inner<R: Runtime>(
     if enabled_profiles.is_empty() {
         return Err(AppError::Other("AI_NOT_CONFIGURED".to_string()));
     }
-    let (profiles, timestamp) = route_for_request(db, &enabled_profiles, retry)?;
+    let (mut profiles, timestamp) = route_for_request(db, &enabled_profiles, retry)?;
     if profiles.is_empty() {
         return Err(empty_route_error(db, &enabled_profiles, timestamp)?);
+    }
+    // A cooldown is not a lock for someone waiting on an answer: when every
+    // model rests, the request goes out anyway (`route_for_request`). Work
+    // nobody started is different. A model resting for a reason only the
+    // reader can fix would refuse every request of the batch, so it is left
+    // out, and with nothing else to ask the request fails here with that
+    // reason: the job stops (`stops_batch`) and the 自动分析 page says why.
+    if origin == "auto" {
+        let checked_at = now_ms();
+        let mut held = RouteFailures::default();
+        profiles.retain(|profile| match held_for_the_reader(profile, checked_at) {
+            Some(kind) => {
+                held.record(&profile.view, kind, None, profile.view.cooldown_until);
+                false
+            }
+            None => true,
+        });
+        if profiles.is_empty() {
+            let kind = held
+                .0
+                .first()
+                .map(|failure| failure.kind.clone())
+                .unwrap_or_default();
+            return Err(held.finish(&kind, AppError::Other("AI_KEYS_COOLING_DOWN".to_string())));
+        }
     }
     // Counted once per logical request, before any per-profile/per-credential
     // attempt below — cross-provider or cross-credential failover inside this
@@ -3432,7 +3652,19 @@ async fn stream_with_failover_inner<R: Runtime>(
                         update_credential_health(db, credential, None, None);
                     }
                     update_profile_health(db, &profile, None, None, Some(latency));
-                    emit_route_fallback(app, db, expected.as_ref(), &profile.view);
+                    recover_service(db, secrets, &profile.view);
+                    let reason = expected
+                        .as_ref()
+                        .and_then(|expected| failures.kind_of(&expected.id));
+                    emit_route_fallback(
+                        app,
+                        db,
+                        expected.as_ref(),
+                        &profile.view,
+                        reason.as_deref(),
+                        event_name,
+                        origin,
+                    );
                     crate::ai::usage::record(
                         db,
                         usage.lock().ok().and_then(|mut guard| guard.take()),
@@ -4841,6 +5073,7 @@ async fn test_profile_inner<R: Runtime>(
                 if record_health {
                     update_credential_health(db, &credential, None, None);
                     update_profile_health(db, &profile, None, None, Some(total_ms));
+                    recover_service(db, secrets, &profile.view);
                 }
                 return Ok(connection_test_result(
                     &profile,
@@ -8066,24 +8299,43 @@ mod tests {
     fn a_switch_is_news_only_when_its_reason_changed() {
         let deadline = now_ms() + 60_000;
         // Two requests that failed together get one notice between them.
-        assert!(fallback_is_news("news-cooling", "to", Some(deadline)));
-        assert!(!fallback_is_news("news-cooling", "to", Some(deadline)));
+        assert!(fallback_is_news("news-cooling", "to", Some("rate_limit"), Some(deadline)));
+        assert!(!fallback_is_news("news-cooling", "to", Some("rate_limit"), Some(deadline)));
         // A different destination is a different piece of news.
         assert!(fallback_is_news(
             "news-cooling",
             "elsewhere",
+            Some("rate_limit"),
             Some(deadline)
         ));
         // Once the deadline the reader was given has passed, a failure is a new
         // outage rather than the tail of the old one.
-        assert!(fallback_is_news("news-expired", "to", Some(now_ms() - 1)));
-        assert!(fallback_is_news("news-expired", "to", Some(deadline)));
+        assert!(fallback_is_news("news-expired", "to", Some("timeout"), Some(now_ms() - 1)));
+        assert!(fallback_is_news("news-expired", "to", Some("timeout"), Some(deadline)));
         // A model that fails without earning a cooldown loses every request
         // from now on; saying so once is enough.
-        assert!(fallback_is_news("news-broken", "to", None));
-        assert!(!fallback_is_news("news-broken", "to", None));
+        assert!(fallback_is_news("news-broken", "to", None, None));
+        assert!(!fallback_is_news("news-broken", "to", None, None));
         // Until it does earn one, which the reader has not been told.
-        assert!(fallback_is_news("news-broken", "to", Some(deadline)));
+        assert!(fallback_is_news("news-broken", "to", None, Some(deadline)));
+    }
+
+    /// Something only the reader can fix is said once per model and reason:
+    /// not again when its cooldown runs out and it fails the same way, not
+    /// again when a different model catches the request — and again only
+    /// after the model has answered in between.
+    #[test]
+    fn a_problem_the_reader_must_fix_is_said_once_until_the_model_answers() {
+        assert!(fallback_is_news("broke-relay", "deepseek", Some("quota"), Some(now_ms() + 60_000)));
+        assert!(!fallback_is_news("broke-relay", "deepseek", Some("quota"), Some(now_ms() + 120_000)));
+        assert!(!fallback_is_news("broke-relay", "openai", Some("quota"), None));
+        // Another reason on the same model is something else to fix.
+        assert!(fallback_is_news("broke-relay", "deepseek", Some("credential_invalid"), None));
+        // It answered: the next time it runs dry is news again.
+        forget_announced_problems("broke-relay");
+        assert!(fallback_is_news("broke-relay", "deepseek", Some("quota"), None));
+        assert!(needs_the_reader("still_busy") && needs_the_reader("model_not_found"));
+        assert!(!needs_the_reader("rate_limit") && !needs_the_reader("provider_5xx"));
     }
 
     /// A model whose every key is invalid earns no cooldown, so it is never
@@ -8140,6 +8392,230 @@ mod tests {
             .cooldown_until
             .is_none());
         assert_eq!(announced.load(Ordering::Relaxed), 1);
+    }
+
+    /// The switch reaches the frontend with what it needs to put one line
+    /// under the right answer: why the first model was left, which request it
+    /// was, and where its service lives. A request the app started on its own
+    /// has no answer on screen and says nothing.
+    #[tokio::test]
+    async fn a_switch_says_why_and_for_which_request() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let quota_body = r#"{"error":{"code":"insufficient_user_quota","message":"quota exhausted"}}"#;
+        let (db, secrets, _seen, base_url) = route_test_setup(
+            &directory,
+            vec![
+                ("403 Forbidden", quota_body.to_string()),
+                ("200 OK", sse_answer("from the second")),
+            ],
+        )
+        .await;
+        let first = model_list_test_profile(&db, base_url.clone());
+        let second = model_list_test_profile(&db, base_url);
+        for (profile, key) in [(&first, "dry-key"), (&second, "live-key")] {
+            add_credential(&db, &secrets, profile.id.clone(), "Key".to_string(), key.to_string()).unwrap();
+        }
+
+        use tauri::Listener;
+        let app = tauri::test::mock_app();
+        let payloads = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+        let sink = Arc::clone(&payloads);
+        app.listen("ai-route-fallback", move |event| {
+            sink.lock()
+                .unwrap()
+                .push(serde_json::from_str(event.payload()).unwrap());
+        });
+
+        assert_eq!(route(&app, &db, &secrets).await.unwrap().id, second.id);
+
+        let payloads = payloads.lock().unwrap();
+        assert_eq!(payloads.len(), 1);
+        assert_eq!(payloads[0]["from_profile_id"], first.id.as_str());
+        assert_eq!(payloads[0]["to_profile_id"], second.id.as_str());
+        assert_eq!(payloads[0]["reason"], "quota");
+        assert_eq!(payloads[0]["event_name"], "ai-route-test");
+        assert!(payloads[0]["from_site"]
+            .as_str()
+            .is_some_and(|site| site.starts_with("http://127.0.0.1")));
+        assert!(payloads[0]["to_site"]
+            .as_str()
+            .is_some_and(|site| site.starts_with("http://127.0.0.1")));
+    }
+
+    /// A completion streams on an internal event and forwards to the
+    /// frontend's; its switch is announced under the frontend's name, and
+    /// only while the request runs.
+    #[test]
+    fn a_forwarded_completion_is_announced_under_the_name_the_frontend_knows() {
+        {
+            let _forwarded = ForwardedEvent::remember("ai-internal-completion-e2", "ai-learning-card-chunk-e2");
+            assert_eq!(public_event_name("ai-internal-completion-e2"), "ai-learning-card-chunk-e2");
+        }
+        assert_eq!(public_event_name("ai-internal-completion-e2"), "ai-internal-completion-e2");
+        assert_eq!(public_event_name("ai-stream-chunk-e2"), "ai-stream-chunk-e2");
+    }
+
+    #[tokio::test]
+    async fn work_the_app_started_on_its_own_announces_no_switch() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, _seen, base_url) = route_test_setup(
+            &directory,
+            vec![
+                ("401 Unauthorized", r#"{"error":{"message":"invalid api key"}}"#.to_string()),
+                ("200 OK", sse_answer("from the second")),
+            ],
+        )
+        .await;
+        let first = model_list_test_profile(&db, base_url.clone());
+        let second = model_list_test_profile(&db, base_url);
+        for (profile, key) in [(&first, "bad-key"), (&second, "live-key")] {
+            add_credential(&db, &secrets, profile.id.clone(), "Key".to_string(), key.to_string()).unwrap();
+        }
+
+        use tauri::Listener;
+        let app = tauri::test::mock_app();
+        let announced = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = Arc::clone(&announced);
+        app.listen("ai-route-fallback", move |_| {
+            counter.fetch_add(1, Ordering::Relaxed);
+        });
+        let (_sender, mut cancel) = watch::channel(false);
+        let answered = stream_with_failover_inner(
+            app.handle(),
+            &db,
+            &secrets,
+            &[crate::commands::ai::ChatMessage {
+                role: "user".to_string(),
+                content: "hi".to_string(),
+            }],
+            "ai-auto-test",
+            None,
+            AiRequestPurpose::Chat,
+            AiRetryMode::Automatic,
+            "auto",
+            "test",
+            false,
+            None,
+            &mut cancel,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(answered.id, second.id);
+        assert_eq!(announced.load(Ordering::Relaxed), 0);
+    }
+
+    async fn ask_once(
+        app: &tauri::AppHandle<tauri::test::MockRuntime>,
+        db: &Db,
+        secrets: &Secrets,
+        origin: &str,
+        pinned: Option<&str>,
+    ) -> AppResult<AiProfileView> {
+        let (_sender, mut cancel) = watch::channel(false);
+        stream_with_failover_inner(
+            app,
+            db,
+            secrets,
+            &[crate::commands::ai::ChatMessage {
+                role: "user".to_string(),
+                content: "hi".to_string(),
+            }],
+            "ai-hold-test",
+            None,
+            AiRequestPurpose::Chat,
+            AiRetryMode::Automatic,
+            origin,
+            "test",
+            false,
+            pinned,
+            &mut cancel,
+        )
+        .await
+    }
+
+    /// E2b: a balance that ran out refuses every request of a batch. Work
+    /// nobody started asks once, then waits with that reason instead of asking
+    /// again; someone waiting on an answer still gets the request sent.
+    #[tokio::test]
+    async fn work_nobody_started_waits_while_the_model_needs_the_reader() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, base_url) = route_test_setup(
+            &directory,
+            vec![
+                (
+                    "402 Payment Required",
+                    r#"{"error":{"message":"Insufficient Balance"}}"#.to_string(),
+                ),
+                ("200 OK", sse_answer("topped up")),
+            ],
+        )
+        .await;
+        let profile = model_list_test_profile(&db, base_url);
+        add_credential(&db, &secrets, profile.id.clone(), "Key".to_string(), "spent-key".to_string()).unwrap();
+        let app = tauri::test::mock_app();
+
+        let first = ask_once(app.handle(), &db, &secrets, "auto", None).await.unwrap_err();
+        assert_eq!(route_failure_kind(&first), Some("quota"));
+        assert_eq!(seen.load(Ordering::Relaxed), 1);
+
+        let held = ask_once(app.handle(), &db, &secrets, "auto", None).await.unwrap_err();
+        assert_eq!(route_failure_kind(&held), Some("quota"));
+        assert!(stops_batch(&held), "{held}");
+        let failure = route_failure(&held).unwrap();
+        assert_eq!(failure.services[0].profile_id, profile.id);
+        assert!(failure.services[0].retry_at.is_some_and(|at| at > now_ms()));
+        assert_eq!(seen.load(Ordering::Relaxed), 1, "nothing was sent while it waits");
+
+        let answered = ask_once(app.handle(), &db, &secrets, "manual", None).await.unwrap();
+        assert_eq!(answered.id, profile.id);
+        assert_eq!(seen.load(Ordering::Relaxed), 2);
+    }
+
+    /// E2b: a balance, a key and a region belong to the service. When one of
+    /// its models answers, its other models come back with it; a model the
+    /// service does not have, or another account's model at the same address,
+    /// stays where it was.
+    #[tokio::test]
+    async fn an_answer_ends_the_rest_its_service_took() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, _seen, base_url) =
+            route_test_setup(&directory, vec![("200 OK", sse_answer("back"))]).await;
+        let first = model_list_test_profile(&db, base_url.clone());
+        add_credential(&db, &secrets, first.id.clone(), "Key".to_string(), "shared-key".to_string()).unwrap();
+        let mut siblings = add_service_models(
+            &db,
+            &secrets,
+            &first.id,
+            &["sibling-model".to_string(), "gone-model".to_string()],
+        )
+        .unwrap();
+        let gone = siblings.pop().unwrap();
+        let sibling = siblings.pop().unwrap();
+        let other_account = model_list_test_profile(&db, base_url);
+        add_credential(&db, &secrets, other_account.id.clone(), "Key".to_string(), "other-key".to_string()).unwrap();
+        let rest = |id: &str, kind: AiErrorKind| {
+            update_profile_health(&db, &profile_by_id(&db, id).unwrap(), Some(kind), None, None);
+            for credential in all_credentials_for(&db, id).unwrap() {
+                update_credential_health(&db, &credential, Some(kind), None);
+            }
+        };
+        rest(&sibling.id, AiErrorKind::Quota);
+        rest(&gone.id, AiErrorKind::ModelNotFound);
+        rest(&other_account.id, AiErrorKind::Quota);
+
+        let app = tauri::test::mock_app();
+        let answered = ask_once(app.handle(), &db, &secrets, "manual", Some(&first.id)).await.unwrap();
+        assert_eq!(answered.id, first.id);
+
+        let back = profile_by_id(&db, &sibling.id).unwrap().view;
+        assert_eq!((back.state.as_str(), back.cooldown_until, back.last_error_kind), ("active", None, None));
+        for credential in all_credentials_for(&db, &sibling.id).unwrap() {
+            assert_eq!(credential.view.state, "active");
+            assert_eq!(credential.view.cooldown_until, None);
+        }
+        assert_eq!(profile_by_id(&db, &gone.id).unwrap().view.last_error_kind.as_deref(), Some("model_not_found"));
+        assert_eq!(profile_by_id(&db, &other_account.id).unwrap().view.state, "quota");
     }
 
     fn sse_delta(text: &str) -> String {
@@ -8417,7 +8893,7 @@ mod tests {
     #[tokio::test]
     async fn background_waits_out_a_rate_limit_and_sends_again_without_a_cooldown() {
         let directory = tempfile::TempDir::new().unwrap();
-        let (db, secrets, seen, _) = throttled_setup(
+        let (db, secrets, seen, profile_id) = throttled_setup(
             &directory,
             vec![
                 (RATE_LIMITED, RATE_LIMIT_BODY.to_string()),
@@ -8429,6 +8905,8 @@ mod tests {
         throttled_route(&db, &secrets, true).await.unwrap();
         assert_eq!(seen.load(Ordering::Relaxed), 3);
         assert_eq!(credential_state(&db), ("active".to_string(), None));
+        // R3: the 自动分析 page can say it slowed down.
+        assert!(crate::ai::rate_limit::slowed_at(&profile_id, crate::time::now_ms()).is_some());
     }
 
     /// A relay's bare 429 — no retry-after, its own body — is a limit too.

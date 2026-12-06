@@ -22,6 +22,12 @@ interface AiServiceDetailProps {
   oauthStatus: OAuthStatus;
   oauthLoading: boolean;
   topUpUrl: string | null;
+  /**
+   * The page 「去充值」 opens, when the service has one: what the reader chose
+   * (`value`, empty for none), what it is otherwise (`fallback`), and how to
+   * keep a new choice — `false` when the text is not a web address.
+   */
+  rechargePage: { value: string; fallback: string; save: (value: string) => Promise<boolean> } | null;
   onRename: (label: string) => Promise<void>;
   /** Applies to every model of the service. */
   onChange: (patch: Partial<Pick<AiProfile, "base_url" | "api_mode" | "keep_alive">>) => void;
@@ -30,7 +36,8 @@ interface AiServiceDetailProps {
   onDelete: () => Promise<void>;
   onOAuthLogin: () => void;
   onOAuthLogout: () => void;
-  onOpenUrl: (url: string) => void;
+  /** 「去充值」: open `url`, and check the service again on the way back if it had a problem. */
+  onTopUp: (url: string) => void;
 }
 
 /**
@@ -46,6 +53,7 @@ export default function AiServiceDetail({
   oauthStatus,
   oauthLoading,
   topUpUrl,
+  rechargePage,
   onRename,
   onChange,
   onSetKey,
@@ -53,7 +61,7 @@ export default function AiServiceDetail({
   onDelete,
   onOAuthLogin,
   onOAuthLogout,
-  onOpenUrl,
+  onTopUp,
 }: AiServiceDetailProps) {
   const { t } = useTranslation();
   const first = service.profiles[0];
@@ -62,11 +70,14 @@ export default function AiServiceDetail({
   const [key, setKey] = useState("");
   const [savingKey, setSavingKey] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [draftRechargePage, setDraftRechargePage] = useState(rechargePage?.value ?? "");
+  const [rechargePageRefused, setRechargePageRefused] = useState(false);
   const keyless = isLocalModelServerProvider(service.provider);
   const oauth = service.authMode === "oauth";
   const preset = presetFor(service.provider);
 
   useEffect(() => setBaseUrl(service.baseUrl ?? ""), [service.baseUrl]);
+  useEffect(() => setDraftRechargePage(rechargePage?.value ?? ""), [rechargePage?.value]);
 
   // The key is saved the moment it is pasted, or when a typed one is left or
   // entered (`ApiKeyField`'s `onCommit`, E3): no button to forget, and no
@@ -172,25 +183,52 @@ export default function AiServiceDetail({
         </div>
       ) : null}
 
-      {first && first.provider !== "anthropic" && !oauth && (
+      {first && !oauth && (first.provider !== "anthropic" || rechargePage) && (
         <details className="group">
           <DisclosureSummary className="text-caption text-text-secondary hover:text-text-primary">
             {t("settings.models.moreServiceSettings")}
           </DisclosureSummary>
           <div className="mt-2 flex flex-col gap-3">
-            <div>
-              <span className="mb-1.5 block text-caption font-medium text-text-primary">{t("settings.ai.apiMode")}</span>
-              <Select
-                value={first.api_mode}
-                onChange={(api_mode) => onChange({ api_mode: api_mode as AiProfile["api_mode"] })}
-                options={[
-                  { value: "auto", label: t("settings.ai.apiModeAuto") },
-                  { value: "chat_completions", label: t("settings.ai.apiModeChat") },
-                  { value: "responses", label: t("settings.ai.apiModeResponses") },
-                ]}
-              />
-              <span className="mt-1 block text-caption text-text-muted">{t("settings.ai.apiModeHint")}</span>
-            </div>
+            {rechargePage && (
+              <label className="block">
+                <span className="mb-1.5 block text-caption font-medium text-text-primary">{t("settings.models.rechargePage")}</span>
+                <Input
+                  value={draftRechargePage}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setDraftRechargePage(event.target.value);
+                    setRechargePageRefused(false);
+                  }}
+                  onBlur={() => {
+                    if (draftRechargePage === rechargePage.value) return;
+                    void rechargePage.save(draftRechargePage).then((kept) => setRechargePageRefused(!kept));
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+                  }}
+                  placeholder={rechargePage.fallback}
+                  inputMode="url"
+                />
+                <span className={`mt-1 block text-caption ${rechargePageRefused ? "text-danger-text" : "text-text-muted"}`}>
+                  {rechargePageRefused ? t("settings.models.rechargePageRefused") : t("settings.models.rechargePageHint")}
+                </span>
+              </label>
+            )}
+            {first.provider !== "anthropic" && (
+              <div>
+                <span className="mb-1.5 block text-caption font-medium text-text-primary">{t("settings.ai.apiMode")}</span>
+                <Select
+                  value={first.api_mode}
+                  onChange={(api_mode) => onChange({ api_mode: api_mode as AiProfile["api_mode"] })}
+                  options={[
+                    { value: "auto", label: t("settings.ai.apiModeAuto") },
+                    { value: "chat_completions", label: t("settings.ai.apiModeChat") },
+                    { value: "responses", label: t("settings.ai.apiModeResponses") },
+                  ]}
+                />
+                <span className="mt-1 block text-caption text-text-muted">{t("settings.ai.apiModeHint")}</span>
+              </div>
+            )}
             {service.provider === "ollama" && (
               <label className="block">
                 <span className="mb-1.5 block text-caption font-medium text-text-primary">{t("settings.ai.keepAlive")}</span>
@@ -212,7 +250,7 @@ export default function AiServiceDetail({
           {t("settings.models.addFromService")}
         </Button>
         {topUpUrl && (
-          <Button variant="ghost" size="sm" onClick={() => onOpenUrl(topUpUrl)}>
+          <Button variant="ghost" size="sm" onClick={() => onTopUp(topUpUrl)}>
             {t("settings.models.topUp")}
             <ExternalLink size={14} />
           </Button>

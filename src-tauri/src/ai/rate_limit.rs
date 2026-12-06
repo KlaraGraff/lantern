@@ -563,6 +563,38 @@ pub(crate) async fn watching_headers<F: std::future::Future>(request: F) -> (F::
         .await
 }
 
+/// How long the 自动分析 page keeps saying background work on a model slowed
+/// down after it last waited for its provider (R3): long enough to be read,
+/// and gone soon after the service stops refusing.
+const SLOWED_SHOWN_FOR_MS: i64 = 3 * 60 * 1000;
+
+/// When background work on each model last waited out a limit, in ms since the
+/// epoch. In memory only: after a restart there is nothing to say yet.
+fn slowed_models() -> &'static Mutex<HashMap<String, i64>> {
+    static SLOWED: OnceLock<Mutex<HashMap<String, i64>>> = OnceLock::new();
+    SLOWED.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Background work on `profile_id` waits because its provider said it was too
+/// busy, and carries on after the pause (R3).
+pub(crate) fn note_slowed(profile_id: &str, at_ms: i64) {
+    if let Ok(mut slowed) = slowed_models().lock() {
+        slowed.insert(profile_id.to_string(), at_ms);
+    }
+}
+
+/// When background work on `profile_id` last slowed down, while that is recent
+/// enough to say so; `None` once it has run a while without waiting.
+pub(crate) fn slowed_at(profile_id: &str, now_ms: i64) -> Option<i64> {
+    let mut slowed = slowed_models().lock().ok()?;
+    let at = *slowed.get(profile_id)?;
+    if now_ms.saturating_sub(at) < SLOWED_SHOWN_FOR_MS {
+        return Some(at);
+    }
+    slowed.remove(profile_id);
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -748,6 +780,19 @@ mod tests {
             )
             .unwrap();
         assert_eq!(remembered(&db, "k"), None);
+    }
+
+    #[test]
+    fn background_that_waited_says_so_for_three_minutes() {
+        let id = "slowed-test-model";
+        assert_eq!(slowed_at(id, 1_000), None);
+        note_slowed(id, 1_000);
+        assert_eq!(slowed_at(id, 1_000 + 60_000), Some(1_000));
+        note_slowed(id, 120_000);
+        assert_eq!(slowed_at(id, 120_000 + SLOWED_SHOWN_FOR_MS - 1), Some(120_000));
+        assert_eq!(slowed_at(id, 120_000 + SLOWED_SHOWN_FOR_MS), None);
+        assert_eq!(slowed_at(id, 120_000 + 1), None, "an expired note is forgotten");
+        assert_eq!(slowed_at("another-model", 1_000), None);
     }
 
     #[test]

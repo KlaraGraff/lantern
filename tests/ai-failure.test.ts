@@ -8,6 +8,8 @@ import {
   isAiFailureContent,
   isLocalSite,
   parseAiFailure,
+  rechargeLabelKey,
+  rechargePageKey,
   rechargeUrlFor,
   serviceNameOf,
   spaceCjkLatin,
@@ -119,6 +121,17 @@ test("each kind says which service and offers its one action", () => {
   }
 });
 
+test("an empty balance says 去充值; a service that only kept saying it was busy says 去看看", () => {
+  const quota = describe({ kind: "quota", code: null, services: [service({ kind: "quota" })] }).lines[0].action;
+  const busy = describe({ kind: "still_busy", code: null, services: [service({ kind: "still_busy" })] }).lines[0].action;
+  assert.equal(quota?.type, "recharge");
+  assert.equal(busy?.type, "recharge");
+  // The same page either way; only how sure the button sounds differs.
+  assert.equal(quota?.type === "recharge" && busy?.type === "recharge" && quota.url === busy.url, true);
+  assert.equal(quota?.type === "recharge" ? rechargeLabelKey(quota) : null, "ai.failure.action.recharge");
+  assert.equal(busy?.type === "recharge" ? rechargeLabelKey(busy) : null, "ai.failure.action.look");
+});
+
 test("a dropped connection and a dead network are told apart", () => {
   const failure: AiFailure = { kind: "network", code: null, services: [service({ kind: "network" })] };
   assert.equal(describe(failure, true).lines[0].key, "ai.failure.network");
@@ -142,6 +155,30 @@ test("top-up goes to the provider's own page, or to a relay's home page", () => 
   assert.equal(rechargeUrlFor({ provider: "custom", site: "https://api.example.com" }), "https://api.example.com/");
   // A built-in provider pointed at someone else's address bills there, not at the provider.
   assert.equal(rechargeUrlFor({ provider: "openai", site: "https://relay.example.com" }), "https://relay.example.com/");
+});
+
+test("「去充值」 opens the page the reader chose for that address, but never for a local model", () => {
+  const pages = {
+    [rechargePageKey("https://relay.example.com/v1")]: "https://relay.example.com/console/topup",
+    [rechargePageKey("http://192.168.1.5:8000")]: "https://example.com/",
+  };
+  assert.equal(rechargePageKey("https://relay.example.com/v1"), "ai_recharge_page:https://relay.example.com");
+  assert.equal(
+    rechargeUrlFor({ provider: "custom", site: "https://relay.example.com" }, pages),
+    "https://relay.example.com/console/topup",
+  );
+  assert.equal(rechargeUrlFor({ provider: "custom", site: "https://other.example.com" }, pages), "https://other.example.com/");
+  assert.equal(rechargeUrlFor({ provider: "custom", site: "http://192.168.1.5:8000" }, pages), null);
+  // An empty choice is no choice.
+  assert.equal(
+    rechargeUrlFor({ provider: "deepseek", site: "https://api.deepseek.com" }, { [rechargePageKey("https://api.deepseek.com")]: " " }),
+    "https://platform.deepseek.com/top_up",
+  );
+  const view = describeAiFailure(
+    { kind: "quota", code: null, services: [service({ site: "https://relay.example.com" })] },
+    { deviceOnline: true, nameOf: () => "中转站 A", aiErrorMessageKey: (code) => code, rechargePages: pages },
+  );
+  assert.deepEqual(view.lines[0].action, { type: "recharge", url: "https://relay.example.com/console/topup" });
 });
 
 test("every service the route tried gets its own line", () => {
@@ -176,6 +213,16 @@ test("a service with no label is named after its provider, then its model", () =
   assert.equal(serviceNameOf({ label: " ", provider: "deepseek", model: "deepseek-flash" }, t), "DeepSeek");
   assert.equal(serviceNameOf({ label: "", provider: "custom", model: "gpt-6-luna" }, t), "gpt-6-luna");
   assert.equal(serviceNameOf({ label: "", provider: "custom", model: "" }, t), "ai.failure.thisService");
+});
+
+test("a service goes by the name the 模型 page lists it under", () => {
+  const t = (key: string) => key;
+  const site = "https://relay.example.com";
+  assert.equal(serviceNameOf({ label: "中转站 A", provider: "custom", model: "gpt-6-luna", site }, t), "中转站 A");
+  // The name custom models were given before services could be named says
+  // only what kind of service it is; the address says which.
+  assert.equal(serviceNameOf({ label: "自定义兼容 API", provider: "custom", model: "gpt-6-luna", site }, t), "relay.example.com");
+  assert.equal(serviceNameOf({ label: "", provider: "custom", model: "gpt-6-luna", site }, t), "relay.example.com");
 });
 
 test("names sit in a Chinese sentence with a space only where Latin meets Chinese", () => {
