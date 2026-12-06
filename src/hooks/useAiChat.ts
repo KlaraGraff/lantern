@@ -38,6 +38,14 @@ export interface ChatMessage {
    *  `too_long`: it wrote more than an answer can keep, and the rest was cut;
    *  there is nothing to continue. */
   incomplete?: AnswerIncomplete;
+  /** Set while the answer waits for its service to be reachable again (the
+   *  network is out, or the service is down): the failure naming that service,
+   *  as `utils/aiFailure.ts` reads it. It carries on by itself. Live only. */
+  waitingFor?: string;
+  /** Why the answer stopped before it was whole, when this device knows more
+   *  than that it did: the failure it gave up on after trying again. Shown on
+   *  the cut-off row instead of the plain words. Live only, never stored. */
+  cutReason?: string;
   /** The book this turn belongs to. Set at construction time from the hook's
    *  own `bookId` argument, not persisted in `metadata` — it lets alias-teaching
    *  UI in MessageBubble call `add_person_alias`/`list_person_aliases` without
@@ -219,6 +227,10 @@ interface AiStreamChunk {
   /** A discussion answer's events are numbered, so a panel that picks one
    *  up from a snapshot applies only what came after it. */
   seq?: number;
+  /** The answer started waiting for its service (`waiting`, with `failure`
+   *  naming it) or carries on (`writing`). Only on the event that changes it. */
+  state?: "waiting" | "writing";
+  failure?: string;
   /** On an answer's last event: how it settled and what was stored. */
   answer?: SettledAnswer;
 }
@@ -231,6 +243,9 @@ interface SettledAnswer {
   messageId: string | null;
   content: string;
   metadata: string | null;
+  /** Why it stopped before it was whole, when that is worth saying: the
+   *  failure it gave up on after trying again. Not stored. */
+  reason?: string;
 }
 
 /** An answer the backend is still writing: what a reopened panel shows
@@ -246,6 +261,8 @@ interface AnswerSnapshot {
   reasoning: string;
   metadata: string | null;
   seq: number;
+  /** While the answer waits for its service: the failure naming it. */
+  waiting: string | null;
 }
 
 /** One answer this hook is showing as it is written. */
@@ -777,21 +794,25 @@ function createTurnHandler(
     const errorCode = payload.error ? aiFailureContent(payload.error) : undefined;
     updateMessages((prev) => prev.flatMap((message) => {
       if (message.id !== turn.assistantId) return [message];
+      const cutReason = settled?.reason;
       if (settled?.messageId) {
         return [{
           ...withAnswerMetadata(message, settled.content, settled.metadata),
           dbId: settled.messageId,
+          waitingFor: undefined,
+          cutReason,
         }];
       }
       // Nothing was stored. A stored answer this one replaced or continued
-      // is as it was; one that wrote nothing shows why, or goes back to what
-      // was there (an earlier failure, or a question still to answer).
-      if (turn.original?.dbId) return [turn.original];
+      // is as it was (a continuation that wrote nothing says why); one that
+      // wrote nothing shows why, or goes back to what was there (an earlier
+      // failure, or a question still to answer).
+      if (turn.original?.dbId) return [{ ...turn.original, cutReason }];
       if (!settled && !errorCode) return [turn.original ?? message];
       if (settled?.outcome === "stopped" || settled?.outcome === "discarded") {
         return turn.original ? [turn.original] : [];
       }
-      return [{ ...message, content: errorCode ?? "AI_STREAM_FAILED" }];
+      return [{ ...message, content: errorCode ?? "AI_STREAM_FAILED", waitingFor: undefined }];
     }));
   };
   const handle = (payload: AiStreamChunk) => {
@@ -805,6 +826,15 @@ function createTurnHandler(
       flush();
       settle(payload);
       finish();
+      return;
+    }
+    if (payload.state) {
+      // Waiting for the service, or carrying on: the text so far stays.
+      flush();
+      const waitingFor = payload.state === "waiting" ? payload.failure ?? "" : undefined;
+      updateMessages((prev) => prev.map((message) => (
+        message.id === turn.assistantId ? { ...message, waitingFor } : message
+      )));
       return;
     }
     const sources = parseCitedSources(payload.sources);
@@ -828,6 +858,21 @@ function createTurnHandler(
     }
   };
   return { handle, discard };
+}
+
+/** Tells the backend when the network comes and goes, for answers waiting on
+ *  their service (`ai_network_changed`): back online, they look again at
+ *  once; gone, a stream in flight stops waiting for a timeout. Once per
+ *  webview, for every discussion in it. */
+let networkWatched = false;
+function watchNetwork() {
+  if (networkWatched || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+  networkWatched = true;
+  const report = (online: boolean) => () => {
+    invoke("ai_network_changed", { online }).catch(() => {});
+  };
+  window.addEventListener("online", report(true));
+  window.addEventListener("offline", report(false));
 }
 
 let msgIdCounter = 0;
@@ -944,6 +989,7 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
   // Cleanup stream listener on unmount
   useEffect(() => {
     mountedRef.current = true;
+    watchNetwork();
     return () => {
       mountedRef.current = false;
       detachActiveStream();
@@ -1133,6 +1179,8 @@ export function useAiChat(bookId?: string, bookContext?: BookContext) {
         ...withAnswerMetadata(base, current.content, current.metadata),
         reasoning: current.reasoning || undefined,
         dbId: original?.dbId,
+        waitingFor: current.waiting ?? undefined,
+        cutReason: undefined,
       };
       return original
         ? prev.map((message) => (message.id === assistantId ? bubble : message))

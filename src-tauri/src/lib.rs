@@ -1080,6 +1080,7 @@ pub fn run() {
             commands::ai::ai_chat,
             commands::ai::ai_chat_answer_snapshot,
             commands::ai::ai_chat_stop,
+            commands::ai::ai_network_changed,
             commands::ai::ai_prepare_book,
             commands::ai::get_book_ai_state,
             commands::ai::ai_learning_card,

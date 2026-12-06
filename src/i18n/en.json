@@ -386,6 +386,8 @@
   "ai.answer.interrupted": "Not finished last time",
   "ai.answer.continue": "Continue",
   "ai.answer.too_long": "Too long to keep in full",
+  "ai.answer.waitingOffline": "Offline, carrying on once you're back",
+  "ai.answer.waitingService": "Can't reach {{service}}, carrying on once it's back",
   "ai.failure.allFailed_one": "The AI service couldn't answer",
   "ai.failure.allFailed_other": "None of the {{count}} AI services could answer",
   "ai.failure.allFailedInline_one": "The AI service couldn't answer:",

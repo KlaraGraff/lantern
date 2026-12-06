@@ -52,6 +52,7 @@ function harness() {
   const effects: (() => void)[] = [];
   const calls: { command: string; args: Args }[] = [];
   const listeners = new Map<string, (event: { payload: any }) => unknown>();
+  const windowListeners = new Map<string, () => void>();
   const handlers: Record<string, Handler> = {
     list_chats: () => [],
     list_chat_messages: ({ chatId }) => history(chatId),
@@ -110,6 +111,10 @@ function harness() {
     requestAnimationFrame: () => 1,
     cancelAnimationFrame() {},
     setTimeout, clearTimeout,
+    window: {
+      addEventListener: (name: string, listener: () => void) => { windowListeners.set(name, listener); },
+      removeEventListener() {},
+    },
   });
   const render = (bookId = "book") => {
     pending.splice(0).forEach((update) => update());
@@ -132,6 +137,10 @@ function harness() {
       await listener({ payload });
     },
     requests: () => calls.filter(({ command }) => command === "ai_chat"),
+    /** The webview's `online` / `offline` event. */
+    network(online: boolean) {
+      windowListeners.get(online ? "online" : "offline")?.();
+    },
   };
 }
 
@@ -583,4 +592,75 @@ test("a mark for a question that is no longer the last one is not shown", async 
   const view = h.render();
   assert.equal(view.messages.length, 2);
   assert.equal(view.messages.at(-1)?.content, "answered elsewhere");
+});
+
+const UNREACHABLE = 'AI_ROUTE_FAILED {"kind":"network","services":[{"profileId":"p","label":"DeepSeek","provider":"deepseek","model":"deepseek-flash","site":"https://api.deepseek.com","kind":"network","status":null,"retryAt":null}]}';
+
+test("an answer waiting for its service says so, keeps its text, and carries on when it is back", async () => {
+  const h = harness();
+  const chat = await h.ready();
+  await chat.send("question");
+  await h.stream({ delta: "The first half ", done: false, seq: 1 });
+  await h.stream({ delta: "", done: false, seq: 2, state: "waiting", failure: UNREACHABLE });
+  let view = h.render();
+  assert.equal(view.streaming, true, "still the answer being written: Stop still ends it");
+  assert.equal(view.messages.at(-1)?.content, "The first half ");
+  assert.equal(view.messages.at(-1)?.waitingFor, UNREACHABLE);
+  await h.stream({ delta: "", done: false, seq: 3, state: "writing" });
+  assert.equal(h.render().messages.at(-1)?.waitingFor, undefined);
+  await h.stream({ delta: "and the rest.", done: false, seq: 4 });
+  await h.stream({
+    delta: "", done: true, seq: 5,
+    answer: { outcome: "finished", messageId: "m1", content: "The first half and the rest.", metadata: null },
+  });
+  view = h.render();
+  assert.equal(view.streaming, false);
+  assert.equal(view.messages.at(-1)?.content, "The first half and the rest.");
+  assert.equal(view.messages.at(-1)?.waitingFor, undefined);
+  assert.equal(view.messages.at(-1)?.cutReason, undefined);
+});
+
+test("a panel opened while the answer waits shows the wait", async () => {
+  const h = harness();
+  const chat = await h.ready();
+  h.handlers.ai_chat_answer_snapshot = () => ({
+    writing: true, requestId: "waiting-request", messageId: "w", kind: "new", content: "So far",
+    reasoning: "", metadata: null, seq: 3, waiting: UNREACHABLE,
+  });
+  await chat.loadChat("A");
+  await settle();
+  const view = h.render();
+  assert.equal(view.streaming, true);
+  assert.equal(view.messages.at(-1)?.content, "So far");
+  assert.equal(view.messages.at(-1)?.waitingFor, UNREACHABLE);
+});
+
+test("an answer that gave up after trying again says why on its cut-off row", async () => {
+  const h = harness();
+  const chat = await h.ready();
+  await chat.send("question");
+  await h.stream({ delta: "Half", done: false, seq: 1 });
+  await h.stream({
+    delta: "", done: true, seq: 2, error: UNREACHABLE,
+    answer: {
+      outcome: "dropped", messageId: "m1", content: "Half",
+      metadata: JSON.stringify({ incomplete: "dropped" }), reason: UNREACHABLE,
+    },
+  });
+  const answer = h.render().messages.at(-1);
+  assert.equal(answer?.incomplete, "dropped");
+  assert.equal(answer?.cutReason, UNREACHABLE);
+  assert.equal(answer?.content, "Half", "the text stays; the reason is only on the row");
+});
+
+test("the network coming and going reaches the backend", async () => {
+  const h = harness();
+  await h.ready();
+  h.network(false);
+  h.network(true);
+  await settle();
+  assert.deepEqual(
+    h.calls.filter(({ command }) => command === "ai_network_changed").map(({ args }) => args.online),
+    [false, true],
+  );
 });
