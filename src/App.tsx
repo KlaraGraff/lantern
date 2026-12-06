@@ -10,6 +10,7 @@ import SettingsHost from "./components/SettingsHost";
 import ErrorBoundary from "./components/ErrorBoundary";
 import BookOpenGateProvider from "./components/BookOpenGateProvider";
 import McpApprovalDialog from "./components/McpApprovalDialog";
+import OpenRequests from "./components/OpenRequests";
 import OnboardingCard from "./components/onboarding/OnboardingCard";
 import UpdateToast from "./components/UpdateToast";
 import CommandPalette from "./components/command-palette/CommandPalette";
@@ -301,6 +302,7 @@ function AppContent() {
           {isMainWindow && <SettingsHost />}
           {isMainWindow && <McpApprovalDialog />}
           {isMainWindow && <OnboardingCard />}
+          {isMainWindow && <OpenRequests />}
           {isMainWindow && (
             <ErrorBoundary scope="silent">
               <UpdateToast />
