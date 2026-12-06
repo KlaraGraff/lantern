@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { setAutoAnalysisJobEnabled } from "../../components/settings/auto-analysis-switch";
 import type {
   AutoReviewOffer,
   CachedReadingReview,
@@ -191,7 +192,7 @@ export function createTauriReadingStatsAdapter(language = "en"): ReadingStatsAda
     async acceptAutoReview() {
       try {
         return offerOf(
-          await invoke<JobView>("set_auto_analysis_enabled", { jobId: REVIEW_JOB, enabled: true }),
+          await setAutoAnalysisJobEnabled<JobView>(REVIEW_JOB, true),
         );
       } catch {
         return NO_OFFER;
