@@ -760,3 +760,26 @@ fn a_stale_chain_forgets_its_glances_too() {
         "two glances eight days apart are two separate moments of doubt"
     );
 }
+
+/// The reading-day count's calendar day against the chrono code it replaced
+/// (J5c), and against SQLite's `localtime`, which the exposures upsert counts
+/// days by: the two halves must agree on where midnight is. SQLite asks the C
+/// library only from 1970 to early 2038; for any other year it borrows the
+/// rules of a year like it, which a zone with summer time does not keep.
+#[test]
+fn local_day_matches_chrono_and_sqlite_localtime() {
+    use crate::time::tests::{chrono_reference, Cases};
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    let mut cases = Cases::new(0x5EE7);
+    for _ in 0..20_000 {
+        let ms = cases.instant_ms();
+        let day = super::local_day(ms);
+        assert_eq!(day, chrono_reference::local_day(ms), "{ms}");
+        if (0..2_147_483_648_000).contains(&ms) {
+            let sqlite: String = conn
+                .query_row("SELECT date(?1 / 1000, 'unixepoch', 'localtime')", params![ms], |row| row.get(0))
+                .unwrap();
+            assert_eq!(day, sqlite, "{ms}");
+        }
+    }
+}
