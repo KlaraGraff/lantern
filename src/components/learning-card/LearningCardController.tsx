@@ -31,6 +31,7 @@ import type {
   WordMemoryHint,
 } from "./types";
 import LearningCardView from "./LearningCardView";
+import { useRouteSwitch } from "../../hooks/useRouteSwitch";
 import { LearningCardStreamParser, settleCard } from "./streaming";
 import {
   anotherModelToTry,
@@ -197,6 +198,9 @@ export default function LearningCardController({
   const [partial, setPartial] = useState(false);
   const [fromCache, setFromCache] = useState(false);
   const [model, setModel] = useState<string | null>(null);
+  /** The running card's stream, for the line when another model wrote it. */
+  const [streamEvent, setStreamEvent] = useState<string | null>(null);
+  const routeSwitch = useRouteSwitch(streamEvent);
   const [notes, setNotes] = useState<LearningCardNote[]>([]);
   const [noteEditorOpen, setNoteEditorOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
@@ -240,6 +244,7 @@ export default function LearningCardController({
     setModel(null);
     setFormatHint(null);
     const requestId = createUuid();
+    setStreamEvent(`ai-learning-card-chunk-${requestId}`);
     const card = (JSON.parse(configJson) as CardDesignConfigV1).cards[interaction.kind];
     const cacheSignature = learningCardCacheSignature(card);
     const allowedModuleIds = new Set(
@@ -730,6 +735,7 @@ export default function LearningCardController({
       // the record shaped it would be a guess. Only a fresh answer earns it.
       memoryHint={fromCache ? null : memoryHint}
       receipt={{ model, cached: fromCache, withBook: Boolean(bookTitle) }}
+      routeSwitch={fromCache ? null : routeSwitch}
       onLookupWord={onLookupWord}
       onSelectText={onSelectText}
       onNoteDraftChange={setNoteDraft}

@@ -4,6 +4,7 @@ import { AlertTriangle, ChevronRight, Loader2, Quote } from "./icons.ts";
 import type { AiChatRoute, ChatMessage, CitedSource, QuotedSource, SectionContextMetadata } from "../hooks/useAiChat";
 import { aiFailureOf, aiFailureSentence, isAiFailureContent, isLocalService, parseAiFailure, serviceNameOf, spaceCjkLatin } from "../utils/aiFailure";
 import AiFailureNotice from "./AiFailureNotice";
+import AiSwitchNote from "./AiSwitchNote";
 import { AliasDisclosureLine, AliasResolutionFooter } from "./AliasDisclosure";
 import AiMarkdown from "./ai-markdown/AiMarkdown";
 import CitationChip from "./ai-markdown/CitationChip";
@@ -217,6 +218,9 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
             failure={failure}
             onRetry={onRetry ? () => onRetry(msg.id) : undefined}
             textClassName="text-callout text-text-muted"
+            // Only the answer the reader is waiting on retries by itself;
+            // an older one stays as it is until they press Retry.
+            autoRetry={isLast && !streaming}
           />
         </div>
       );
@@ -412,6 +416,8 @@ function MessageBubble({ msg, messages, streaming, onNavigateToCfi, onNavigateTo
             </span>
           )
         )}
+        {/* Another model wrote this because the first needs the reader. */}
+        {msg.routeSwitch && !(streaming && isLast) && <AiSwitchNote change={msg.routeSwitch} />}
         {settled && onQuoteReply && (
           <div className="mt-2 flex justify-end">
             <button

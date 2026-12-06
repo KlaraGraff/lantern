@@ -178,6 +178,16 @@ test("a service with no label is named after its provider, then its model", () =
   assert.equal(serviceNameOf({ label: "", provider: "custom", model: "" }, t), "ai.failure.thisService");
 });
 
+test("a service goes by the name the 模型 page lists it under", () => {
+  const t = (key: string) => key;
+  const site = "https://relay.example.com";
+  assert.equal(serviceNameOf({ label: "中转站 A", provider: "custom", model: "gpt-6-luna", site }, t), "中转站 A");
+  // The name custom models were given before services could be named says
+  // only what kind of service it is; the address says which.
+  assert.equal(serviceNameOf({ label: "自定义兼容 API", provider: "custom", model: "gpt-6-luna", site }, t), "relay.example.com");
+  assert.equal(serviceNameOf({ label: "", provider: "custom", model: "gpt-6-luna", site }, t), "relay.example.com");
+});
+
 test("names sit in a Chinese sentence with a space only where Latin meets Chinese", () => {
   assert.equal(spaceCjkLatin("连不上DeepSeek，看看网络。"), "连不上 DeepSeek，看看网络。");
   assert.equal(spaceCjkLatin("连不上书房 Mac，看看模型服务是否在运行。"), "连不上书房 Mac，看看模型服务是否在运行。");
