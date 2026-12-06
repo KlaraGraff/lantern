@@ -224,6 +224,7 @@ pub async fn stream_chat<R: Runtime>(
         .map_err(|_| AppError::Ai("AI_FIRST_BYTE_TIMEOUT".to_string()))?
         .map_err(|e| AppError::Ai(e.to_string()))?;
 
+    crate::ai::rate_limit::observe_headers(response.headers());
     if !response.status().is_success() {
         return Err(crate::ai::http_status_error("Anthropic", response).await);
     }

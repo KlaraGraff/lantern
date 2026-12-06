@@ -226,6 +226,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
         91,
         include_str!("../migrations/091_chat_answer_drafts.sql"),
     ),
+    (92, include_str!("../migrations/092_ai_rate_limits.sql")),
 ];
 
 fn register_sqlite_vec() {

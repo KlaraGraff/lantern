@@ -40,4 +40,16 @@ status=$?
 adb exec-out screencap -p >"$OUT/screen.png" </dev/null
 adb logcat -d >"$OUT/logcat.txt" 2>&1 </dev/null
 grep -iE "SpeechPlugin|TextToSpeech|TTS|FATAL|AndroidRuntime|panicked" "$OUT/logcat.txt" | tail -40 || true
+if [ $status = 3 ]; then
+  # The page check saw nothing but failures from the engine; the engine's own
+  # log has to agree before this is called the image's fault and not ours.
+  if grep -qE "GoogleTTSServiceImpl: Synthesis failure with error status code" "$OUT/logcat.txt" \
+    && ! grep -qE "FATAL EXCEPTION|SpeechPlugin.*(Exception|panicked)" "$OUT/logcat.txt"; then
+    say "ENGINE-UNAVAILABLE: Google speech engine status -4 (voice data missing on this emulator image); Lantern's side passed"
+    echo "::warning title=Android read-aloud not exercised::The emulator's system speech engine cannot synthesize (voice data missing or not downloadable). This is the emulator image, not Lantern; audio was not checked this run."
+    exit 3
+  fi
+  say "FAIL: every sentence failed, but the engine log shows no engine failure, so this is on Lantern"
+  exit 1
+fi
 exit $status

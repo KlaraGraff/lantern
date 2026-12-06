@@ -8,6 +8,8 @@ pub mod index;
 pub mod language;
 pub mod paid;
 pub mod quotes;
+#[cfg(test)]
+mod rate_limit_bench;
 pub mod retrieve;
 pub mod segment;
 pub mod source;
