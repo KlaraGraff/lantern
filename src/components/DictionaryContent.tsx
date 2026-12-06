@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from "react";
 import { Presence } from "./presence";
+import { pushKeyLayer } from "./layer-stack";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
@@ -211,6 +212,12 @@ export default function DictionaryContent({ initialView = "all", focusWord }: Di
   const [collectingId, setCollectingId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [backupMenuOpen, setBackupMenuOpen] = useState(false);
+  // The export menu is a layer of its own: Escape (and Android's back) closes
+  // it, not the page under it.
+  useEffect(() => {
+    if (!backupMenuOpen) return;
+    return pushKeyLayer({ onEscape: () => setBackupMenuOpen(false) });
+  }, [backupMenuOpen]);
   const [importing, setImporting] = useState(false);
   const [importData, setImportData] = useState<string | null>(null);
   const [importFormat, setImportFormat] = useState<BackupFormat | null>(null);

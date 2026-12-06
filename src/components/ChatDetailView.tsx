@@ -9,6 +9,7 @@ import { useOpenBook } from "../hooks/useOpenBook";
 import { textLocation } from "./text-book-location";
 import type { ChatSummary } from "../hooks/useChats";
 import Button from "./ui/Button";
+import Dialog from "./ui/Dialog";
 import MessageBubble from "./MessageBubble";
 import { TOP_INSET } from "../utils/top-inset";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";
@@ -236,30 +237,25 @@ export default function ChatDetailView({ chat, onBack, onChatDeleted }: ChatDeta
         jumpToLatest={{ visible: farFromLatest, onJump: jumpToLatest }}
       />
 
-      {/* Delete confirmation */}
-      {deleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay">
-          <div className="bg-bg-surface rounded-xl shadow-lg w-[400px] max-w-[calc(100vw-32px)] p-6">
-            <h3 className="text-title font-semibold text-text-primary mb-2">
-              {t("chats.deleteTitle")}
-            </h3>
-            <p className="text-callout text-text-secondary leading-5 mb-6">
-              {t("chats.deleteMsg", { title: currentTitle })}
-            </p>
-            <div className="flex justify-end gap-3">
-              <Button variant="ghost" size="md" onClick={() => setDeleteConfirm(false)}>
-                {t("common.cancel")}
-              </Button>
-              <button
-                onClick={handleDelete}
-                className="h-9 px-4 rounded-full bg-danger text-on-danger text-callout font-medium cursor-pointer hover:bg-danger-hover transition-colors"
-              >
-                {t("common.delete")}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Delete confirmation: the shared small dialog, so Escape (and
+          Android's back) closes it and not the discussion behind it. */}
+      <Dialog
+        open={deleteConfirm}
+        size="sm"
+        title={t("chats.deleteTitle")}
+        description={t("chats.deleteMsg", { title: currentTitle })}
+        onClose={() => setDeleteConfirm(false)}
+        footer={(
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setDeleteConfirm(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button variant="danger" size="sm" onClick={() => void handleDelete()}>
+              {t("common.delete")}
+            </Button>
+          </>
+        )}
+      />
     </div>
   );
 }
