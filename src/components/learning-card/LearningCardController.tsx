@@ -145,6 +145,19 @@ export default function LearningCardController({
   const coarsePointer = useCoarsePointer();
   const isFrontMobileCard = useIsFrontMobileCard(stackIndex, coarsePointer);
   const [retry, setRetry] = useState(0);
+  // What the card was opened with. The reader turns pages, crosses into the
+  // next chapter and saves settings while a card is open; none of that changes
+  // the question this card asked, and asking it again would throw away the
+  // answer being written (and pay for it twice). Only a new design — a value,
+  // not a new object — or a retry asks again.
+  const [opened] = useState(() => ({ bookTitle, bookAuthor, chapter }));
+  const configJson = useMemo(() => JSON.stringify(config), [config]);
+  // Told when the answer lands; a new callback from the reader is not a new
+  // question either.
+  const onLookupSuccessRef = useRef(onLookupSuccess);
+  useEffect(() => {
+    onLookupSuccessRef.current = onLookupSuccess;
+  }, [onLookupSuccess]);
   /**
    * The model this card was sent to by its "look up again with <model>"
    * button. Later retries of the same card stay with it.
@@ -227,7 +240,7 @@ export default function LearningCardController({
     setModel(null);
     setFormatHint(null);
     const requestId = createUuid();
-    const card = config.cards[interaction.kind];
+    const card = (JSON.parse(configJson) as CardDesignConfigV1).cards[interaction.kind];
     const cacheSignature = learningCardCacheSignature(card);
     const allowedModuleIds = new Set(
       card.modules
@@ -290,7 +303,7 @@ export default function LearningCardController({
             setResult(reusable);
             setLoading(false);
             setFromCache(true);
-            if (interaction.kind === "word") onLookupSuccess?.(interaction);
+            if (interaction.kind === "word") onLookupSuccessRef.current?.(interaction);
             return;
           }
         }
@@ -337,10 +350,10 @@ export default function LearningCardController({
           text: interaction.text,
           context: interaction.context,
           kind: interaction.kind,
-          bookTitle: bookTitle || null,
-          bookAuthor: bookAuthor || null,
-          chapter: chapter || null,
-          cardConfig: JSON.stringify(config),
+          bookTitle: opened.bookTitle || null,
+          bookAuthor: opened.bookAuthor || null,
+          chapter: opened.chapter || null,
+          cardConfig: configJson,
           requestId,
           // A hand-pressed retry means "try anyway": the route stops treating
           // a resting model as out of play for this one request.
@@ -359,7 +372,7 @@ export default function LearningCardController({
         }
         setLoading(false);
         setThinking(false);
-        if (interaction.kind === "word") onLookupSuccess?.(interaction);
+        if (interaction.kind === "word") onLookupSuccessRef.current?.(interaction);
         // Part of the card never reached the reader. What did is worth
         // showing, but it must not become the cached answer for the next lookup.
         if (response.complete === false) {
@@ -374,7 +387,7 @@ export default function LearningCardController({
           bookId,
           lookupText: interaction.text,
           contextSentence: interaction.context || null,
-          chapter: chapter || null,
+          chapter: opened.chapter || null,
           cfi: interaction.location || null,
           definition: projected.definition,
           contextExplanation: projected.contextExplanation,
@@ -413,7 +426,7 @@ export default function LearningCardController({
       unlisten = undefined;
       invoke("ai_cancel", { requestId }).catch(() => {});
     };
-  }, [bookAuthor, bookId, bookTitle, chapter, config, interaction, onLookupSuccess, pinnedProfileId, retry, t]);
+  }, [bookId, configJson, interaction, opened, pinnedProfileId, retry, t]);
 
   useEffect(() => {
     refreshNotes().catch(() => {});
