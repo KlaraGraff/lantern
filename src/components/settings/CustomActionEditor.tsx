@@ -263,7 +263,7 @@ export default function CustomActionEditor({
               setDraft((current) => ({ ...current, prompt: history[0] }));
             }}
             className="flex size-7 items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-25 touch:size-11"
-          ><Undo2 size={13} /></button>
+          ><Undo2 size={14} /></button>
           <button
             type="button"
             disabled={historyIndex === 1}
@@ -273,7 +273,7 @@ export default function CustomActionEditor({
               setDraft((current) => ({ ...current, prompt: history[1] }));
             }}
             className="flex size-7 items-center justify-center rounded-full text-text-muted hover:bg-bg-input disabled:opacity-25 touch:size-11"
-          ><Redo2 size={13} /></button>
+          ><Redo2 size={14} /></button>
         </div>
       )}
       {optimizeError && <p role="alert" className="break-words text-caption text-danger-text">{optimizeError}</p>}
@@ -293,7 +293,7 @@ export default function CustomActionEditor({
             ]}
           />
           <Button variant="secondary" size="sm" disabled={!sourceKey} onClick={applyImport}>
-            <Import size={13} />{t("settings.tools.custom.import")}
+            <Import size={14} />{t("settings.tools.custom.import")}
           </Button>
         </div>
       )}
@@ -336,7 +336,7 @@ export default function CustomActionEditor({
           className="field-soft h-8 min-w-0 flex-1 rounded-md bg-bg-surface px-2 text-caption text-text-primary outline-none"
         />
         <Button variant="secondary" size="sm" onClick={() => onTest(testText.trim() || testPlaceholder, draft)}>
-          <RotateCw size={13} />{t("settings.tools.custom.test")}
+          <RotateCw size={14} />{t("settings.tools.custom.test")}
         </Button>
       </div>
 
@@ -351,7 +351,7 @@ export default function CustomActionEditor({
             onDelete();
           }}
           className="flex h-8 items-center gap-1.5 rounded-full px-2 text-caption text-danger-text hover:bg-danger-bg touch:h-11"
-        ><Trash2 size={13} />{t("common.delete")}</button>
+        ><Trash2 size={14} />{t("common.delete")}</button>
         <div className="flex gap-2">
           <Button
             variant="ghost"
@@ -360,7 +360,7 @@ export default function CustomActionEditor({
               setDraft(value);
               onDiscardRef.current?.();
             }}
-          ><X size={13} />{t("common.cancel")}</Button>
+          ><X size={14} />{t("common.cancel")}</Button>
           <Button
             size="sm"
             disabled={!canSave}
@@ -372,7 +372,7 @@ export default function CustomActionEditor({
                 updatedAt: Date.now(),
               });
             }}
-          ><Save size={13} />{t("common.save")}</Button>
+          ><Save size={14} />{t("common.save")}</Button>
         </div>
       </div>
       <Presence>{deleteConfirmOpen && deleteConfirmation && (

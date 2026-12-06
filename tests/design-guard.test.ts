@@ -54,6 +54,21 @@ test("shared pieces and the skeleton: bypassing them is a hit, inside them it is
   assert.deepEqual(rulesHit("src/hooks/useSettings.ts", `invoke("set_setting", { key, value })`), []);
 });
 
+test("icon sizes: the six steps pass, anything between them does not", async () => {
+  assert.deepEqual(rulesHit("src/x.tsx", `<Check size={14} /><Copy size={20} className="a" />`), []);
+  assert.deepEqual(rulesHit("src/x.tsx", `<Check\n  className="a"\n  size={13}\n/>`), ["icon-size"]);
+  assert.deepEqual(rulesHit("src/x.tsx", `<Icon size={open ? 16 : 18} />`), ["icon-size"]);
+  assert.deepEqual(rulesHit("src/x.ts", `h(Info, { size: 15, className: "x" })`), ["icon-size"]);
+  assert.deepEqual(rulesHit("src/x.tsx", `{/* design-exempt: the app's logo */}\n<LanternLogo size={56} />`), []);
+  // A shared component's named size is not a pixel count.
+  assert.deepEqual(rulesHit("src/x.tsx", `<Spinner size="sm" /><Button size="md" />`), []);
+  // The ladder is written in three places; they agree.
+  const { ICON_SIZES } = await import("../src/components/icons.ts");
+  const { LADDER, onLadder } = await import("../scripts/codemods/icon-ladder.mjs");
+  assert.deepEqual([...ICON_SIZES], LADDER);
+  assert.deepEqual([9, 13, 15, 17, 18, 21, 22, 28, 34, 56].map(onLadder), [12, 14, 16, 16, 20, 20, 24, 24, 32, 32]);
+});
+
 test("design-exempt on the line or the line above lets one place through", () => {
   assert.deepEqual(rulesHit("src/x.tsx", `<div className="p-[13px]" /> {/* design-exempt: measured hit area */}`), []);
   assert.deepEqual(rulesHit("src/x.tsx", `// design-exempt: the cover's own colour\n<div className="bg-[#123456]" />`), []);
@@ -118,7 +133,7 @@ test("copy: a settings path spelled by hand fails; the nested generated one pass
 test("copy: the settings labels come from the settings window itself", () => {
   const zh = JSON.parse(readFileSync("src/i18n/zh.json", "utf8")) as Record<string, string>;
   const labels = settingsLabels(zh);
-  for (const name of ["阅读", "排版", "AI", "对话模型", "高级", "自动分析", "卡片设计"]) assert.ok(labels.includes(name), name);
+  for (const name of ["阅读", "排版", "AI", "模型", "讨论", "高级", "自动分析", "卡片设计"]) assert.ok(labels.includes(name), name);
   // Subtitles are not labels: a sentence is never half of a path.
   assert.ok(labels.every((name: string) => !/[。，]/.test(name)), labels.join(" | "));
 });

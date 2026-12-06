@@ -296,7 +296,7 @@ fn save_explanation_inner(
     } = input;
     let normalized_passage = normalize_passage(&passage);
     let cfi = cfi.unwrap_or_default();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let id = uuid::Uuid::new_v4().to_string();
 
     let mut conn = db
@@ -344,7 +344,7 @@ pub fn save_explanation(input: SaveExplanationInput, db: State<'_, Db>) -> AppRe
 
 #[tauri::command]
 pub fn set_explanation_saved(id: String, saved: bool, db: State<'_, Db>) -> AppResult<()> {
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let conn = db
         .conn
         .lock()

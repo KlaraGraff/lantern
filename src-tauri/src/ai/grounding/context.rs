@@ -421,7 +421,7 @@ fn write_context_lines(db: &Db, lines: &[ContextLineWrite<'_>]) -> AppResult<()>
         .lock()
         .map_err(|error| AppError::Other(error.to_string()))?;
     let transaction = conn.transaction()?;
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     for line in lines {
         transaction.execute(
             "UPDATE book_chunks SET context_line = ?1, context_model = ?2, context_at = ?3,

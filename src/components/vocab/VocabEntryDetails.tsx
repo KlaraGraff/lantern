@@ -173,7 +173,7 @@ export default function VocabEntryDetails({
             className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 text-caption font-medium text-accent-text hover:bg-accent-bg"
           >
             {t("vocab.detail.openInReader")}
-            <ArrowRight size={13} />
+            <ArrowRight size={14} />
           </button>
         )}
       </div>
@@ -195,7 +195,7 @@ export default function VocabEntryDetails({
             aria-label={t("vocab.detail.regenerate")}
             className="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-caption font-medium text-accent-text hover:bg-accent-bg disabled:cursor-default disabled:text-text-muted disabled:hover:bg-transparent"
           >
-            {regenerating ? <Spinner size="sm" fallback={<RefreshCw size={11} />} /> : <RefreshCw size={11} />}
+            {regenerating ? <Spinner size="sm" fallback={<RefreshCw size={12} />} /> : <RefreshCw size={12} />}
             {regenerating ? t("vocab.detail.regenerating") : t("vocab.detail.regenerate")}
           </button>
         </div>

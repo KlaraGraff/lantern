@@ -278,7 +278,7 @@ function CustomColorButton({
         style={isCustom ? { backgroundColor: color } : undefined}
       >
         <Pipette
-          size={13}
+          size={14}
           className={isCustom ? undefined : "text-text-muted"}
           style={isCustom ? { color: relativeLuma(color) > 0.6 ? "#1B1B1F" : "#FFFFFF" } : undefined}
         />
@@ -715,7 +715,7 @@ export default function MarkerStyleSettings({
                   onClick={() => setWordFormsOpen((open) => !open)}
                   className="-ml-1 flex size-6 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-bg-input touch:size-11"
                 >
-                  {wordFormsOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                  {wordFormsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                 </button>
               )}
               {t("settings.tools.markers.wordScope")}

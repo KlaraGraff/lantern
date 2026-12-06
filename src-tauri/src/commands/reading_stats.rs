@@ -176,7 +176,7 @@ pub fn save_cached_review_inner(
     {
         return Err(AppError::Other("READING_REVIEW_INVALID".to_string()));
     }
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let id = uuid::Uuid::new_v4().to_string();
     let facts_json = serde_json::to_string(facts)
         .map_err(|error| AppError::Other(format!("READING_REVIEW_FACTS_INVALID: {error}")))?;
@@ -311,7 +311,7 @@ pub fn record_reading_session_inner(
         });
     }
     let id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let conn = db.conn.lock().expect("db mutex");
     if let Some(key) = input.checkpoint_key.as_deref().map(str::trim) {
         let existing = conn
@@ -906,7 +906,7 @@ fn book_review_period(db: &Db, book_id: &str) -> Option<(i64, i64)> {
         .ok()
         .flatten();
     let start = first.filter(|value| *value > 0)?;
-    let end = chrono::Utc::now().timestamp_millis();
+    let end = crate::time::now_ms();
     (end > start).then_some((start, end))
 }
 
@@ -1064,7 +1064,7 @@ pub fn review_pending_reason(db: &Db, book_id: &str) -> AppResult<Option<String>
 /// recent attempt's outcome matters, there is no history of failures to
 /// keep.
 fn mark_review_pending(db: &Db, book_id: &str, reason: &str) -> AppResult<()> {
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     let conn = db.conn.lock().expect("db mutex");
     conn.execute(
         "INSERT INTO pending_book_reviews (book_id, reason, created_at) VALUES (?1, ?2, ?3)
@@ -1091,37 +1091,87 @@ fn pending_reason_bucket(error: &AppError) -> &'static str {
 mod tests {
     use super::*;
 
-    /// The day math against the chrono code it replaced (J5c): every offset
-    /// a browser can report and some it cannot (clamped), instants across two
-    /// centuries, and the milliseconds around each local midnight.
+    /// The day math, pinned to the answers of the chrono code it replaced
+    /// (J5c checked them case by case): every offset a browser can report
+    /// and some it cannot (clamped), instants across two centuries, and the
+    /// milliseconds around each local midnight.
     #[test]
     fn day_math_matches_the_chrono_code_it_replaced() {
-        use crate::time::tests::{chrono_reference, Cases};
+        use crate::time::tests::{Cases, Digest};
         let mut offsets: Vec<i32> = (-24 * 4..=24 * 4).map(|quarter| quarter * 15).collect();
         offsets.extend([-1439, 1439, -5_000, 5_000, i32::MIN, i32::MAX, -345, -570, 210]);
         let mut cases = Cases::new(1_440);
+        let mut digest = Digest::new();
         for &minutes in &offsets {
             for _ in 0..600 {
                 let ms = cases.instant_ms();
                 let date = local_date(ms, minutes);
-                assert_eq!(date, chrono_reference::local_date(ms, minutes), "{ms} at {minutes}");
-                assert_eq!(local_hour(ms, minutes), chrono_reference::local_hour(ms, minutes), "{ms} at {minutes}");
+                digest.add(&date);
+                digest.add(local_hour(ms, minutes));
                 let (start, end) = local_day_bounds(&date, minutes).unwrap();
-                assert_eq!(Ok((start, end)), chrono_reference::local_day_bounds(&date, minutes));
+                assert_eq!(end - start, 86_400_000);
+                digest.add(start);
                 for edge in [start - 1, start, end - 1, end] {
-                    assert_eq!(local_date(edge, minutes), chrono_reference::local_date(edge, minutes), "{edge} at {minutes}");
-                    assert_eq!(local_hour(edge, minutes), chrono_reference::local_hour(edge, minutes), "{edge} at {minutes}");
+                    digest.add(local_date(edge, minutes));
+                    digest.add(local_hour(edge, minutes));
                 }
             }
         }
-        for text in ["2024-02-29", "2023-02-29", "2024-1-5", " 2024-01-05", "2024-01-05 ", "1970-01-01", "garbage", ""] {
-            for minutes in [-840, -60, 0, 330, 1439] {
-                let new = local_day_bounds(text, minutes).map_err(|error| error.to_string());
-                let old = chrono_reference::local_day_bounds(text, minutes).map_err(str::to_string);
-                assert_eq!(new, old, "{text:?} at {minutes}");
-            }
+        assert_eq!(digest.finish(), DAY_MATH);
+        for (text, minutes, expected) in DAY_BOUNDS {
+            let found = local_day_bounds(text, minutes).map_err(|error| error.to_string());
+            assert_eq!(found, expected.map_err(str::to_string), "{text:?} at {minutes}");
         }
+        assert_eq!(local_date(1_709_164_800_000, -330), "2024-02-29");
+        assert_eq!(local_hour(1_709_164_800_000, -330), 5);
+        assert_eq!(local_date(1_709_164_800_000, 60), "2024-02-28");
     }
+    const DAY_MATH: u64 = 0xff31_6303_5ab5_eec3;
+    /// A date as the frontend sends it, an offset in minutes, and the day's
+    /// start and end in milliseconds (or the error code).
+    type DayBounds = (&'static str, i32, Result<(i64, i64), &'static str>);
+    const DAY_BOUNDS: [DayBounds; 40] = [
+        ("2024-02-29", -840, Ok((1_709_114_400_000, 1_709_200_800_000))),
+        ("2024-02-29", -60, Ok((1_709_161_200_000, 1_709_247_600_000))),
+        ("2024-02-29", 0, Ok((1_709_164_800_000, 1_709_251_200_000))),
+        ("2024-02-29", 330, Ok((1_709_184_600_000, 1_709_271_000_000))),
+        ("2024-02-29", 1439, Ok((1_709_251_140_000, 1_709_337_540_000))),
+        ("2023-02-29", -840, Err("READING_STATS_DATE_INVALID")),
+        ("2023-02-29", -60, Err("READING_STATS_DATE_INVALID")),
+        ("2023-02-29", 0, Err("READING_STATS_DATE_INVALID")),
+        ("2023-02-29", 330, Err("READING_STATS_DATE_INVALID")),
+        ("2023-02-29", 1439, Err("READING_STATS_DATE_INVALID")),
+        ("2024-1-5", -840, Ok((1_704_362_400_000, 1_704_448_800_000))),
+        ("2024-1-5", -60, Ok((1_704_409_200_000, 1_704_495_600_000))),
+        ("2024-1-5", 0, Ok((1_704_412_800_000, 1_704_499_200_000))),
+        ("2024-1-5", 330, Ok((1_704_432_600_000, 1_704_519_000_000))),
+        ("2024-1-5", 1439, Ok((1_704_499_140_000, 1_704_585_540_000))),
+        (" 2024-01-05", -840, Ok((1_704_362_400_000, 1_704_448_800_000))),
+        (" 2024-01-05", -60, Ok((1_704_409_200_000, 1_704_495_600_000))),
+        (" 2024-01-05", 0, Ok((1_704_412_800_000, 1_704_499_200_000))),
+        (" 2024-01-05", 330, Ok((1_704_432_600_000, 1_704_519_000_000))),
+        (" 2024-01-05", 1439, Ok((1_704_499_140_000, 1_704_585_540_000))),
+        ("2024-01-05 ", -840, Err("READING_STATS_DATE_INVALID")),
+        ("2024-01-05 ", -60, Err("READING_STATS_DATE_INVALID")),
+        ("2024-01-05 ", 0, Err("READING_STATS_DATE_INVALID")),
+        ("2024-01-05 ", 330, Err("READING_STATS_DATE_INVALID")),
+        ("2024-01-05 ", 1439, Err("READING_STATS_DATE_INVALID")),
+        ("1970-01-01", -840, Ok((-50_400_000, 36_000_000))),
+        ("1970-01-01", -60, Ok((-3_600_000, 82_800_000))),
+        ("1970-01-01", 0, Ok((0, 86_400_000))),
+        ("1970-01-01", 330, Ok((19_800_000, 106_200_000))),
+        ("1970-01-01", 1439, Ok((86_340_000, 172_740_000))),
+        ("garbage", -840, Err("READING_STATS_DATE_INVALID")),
+        ("garbage", -60, Err("READING_STATS_DATE_INVALID")),
+        ("garbage", 0, Err("READING_STATS_DATE_INVALID")),
+        ("garbage", 330, Err("READING_STATS_DATE_INVALID")),
+        ("garbage", 1439, Err("READING_STATS_DATE_INVALID")),
+        ("", -840, Err("READING_STATS_DATE_INVALID")),
+        ("", -60, Err("READING_STATS_DATE_INVALID")),
+        ("", 0, Err("READING_STATS_DATE_INVALID")),
+        ("", 330, Err("READING_STATS_DATE_INVALID")),
+        ("", 1439, Err("READING_STATS_DATE_INVALID")),
+    ];
 
     fn test_db() -> (tempfile::TempDir, Db) {
         let dir = tempfile::tempdir().unwrap();

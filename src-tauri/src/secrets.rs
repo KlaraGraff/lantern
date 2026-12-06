@@ -90,6 +90,12 @@ impl Secrets {
                  key TEXT PRIMARY KEY,
                  value TEXT NOT NULL
              );
+             -- Fields of a record this build does not know (a newer
+             -- Lantern wrote them), kept to send back unchanged.
+             CREATE TABLE IF NOT EXISTS credential_sync_unknown (
+                 id TEXT PRIMARY KEY,
+                 data TEXT NOT NULL
+             );
              -- Highest revision of each record seen in a store whose host
              -- can put back old files (the cloud drive).
              CREATE TABLE IF NOT EXISTS credential_sync_rev (
@@ -335,7 +341,7 @@ impl Secrets {
             "INSERT INTO secrets (key, value, created_at) VALUES (?1, ?2, ?3)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value,
                  created_at = excluded.created_at",
-            params![key, value, chrono::Utc::now().timestamp_millis()],
+            params![key, value, crate::time::now_ms()],
         )?;
         Ok(())
     }

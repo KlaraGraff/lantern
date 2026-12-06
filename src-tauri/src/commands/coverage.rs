@@ -1251,7 +1251,7 @@ pub fn clear_vocab_profile(
 ) -> AppResult<()> {
     let db = db.inner().clone();
     let device = sync.self_device().to_string();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     tauri::async_runtime::spawn_blocking(move || {
         let reporter = {
             let app = app.clone();

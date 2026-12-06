@@ -55,7 +55,7 @@ export default function AutoAnalysisIntro({ onDone }: { onDone: () => void }) {
       <div className="mt-4 flex flex-col gap-2.5">
         {jobs.map((id) => (
           <div key={id} className="flex items-start gap-2">
-            <Check size={13} className="mt-[3px] shrink-0 text-success-text" aria-hidden="true" />
+            <Check size={14} className="mt-[3px] shrink-0 text-success-text" aria-hidden="true" />
             <div className="min-w-0">
               <p className="text-body leading-[1.45] text-text-primary">
                 {t(`settings.autoAnalysis.job.${id}.title`)}

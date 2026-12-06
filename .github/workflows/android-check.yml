@@ -5,8 +5,11 @@ name: Android compile check
 # notices when a change there (or anywhere) leaves Android without an arm.
 # Type-check only; the emulator workflow is what runs the app.
 #
-# Caches: Rust deps + target through rust-cache (key = OS + Cargo.lock hash,
-# separate per target). The NDK is the one preinstalled on the runner image
+# Caches: reads the Rust cache android-build.yml saves on main (shared key
+# `android-build`, OS + Cargo.lock + rustc) for the downloaded crates, and saves
+# none of its own. It used to save one per pull request (~800 MB each, 38 GB
+# in ten hours on 2026-12-06), which pushed main's Windows caches out of the
+# repository's 10 GB; its first run on a PR was cold either way. The NDK is the one preinstalled on the runner image
 # (ANDROID_NDK_LATEST_HOME), the same one the Android emulator workflow
 # builds with, so there is nothing to download or cache for it.
 
@@ -42,8 +45,9 @@ jobs:
           targets: aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
-          key: aarch64-linux-android
+          workspaces: src-tauri -> target
+          shared-key: android-build
+          save-if: false
       - name: cargo check
         run: |
           NDK="$ANDROID_NDK_LATEST_HOME"

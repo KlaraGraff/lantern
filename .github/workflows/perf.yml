@@ -103,6 +103,11 @@ jobs:
           workspaces: src-tauri
           # A release test build, unlike ci.yaml's debug one.
           key: perf-release
+          # Crates only (~0.1 GB, not 0.7): it runs only in the batch, next to
+          # Mac jobs that take longer than a cold build here, and the full
+          # target dir pushed main's Windows caches out of the 10 GB.
+          cache-targets: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install system dependencies (cached)
         uses: awalsh128/cache-apt-pkgs-action@v1.6.0
         timeout-minutes: 5

@@ -84,8 +84,8 @@ export default function ReadingPlaybackBar() {
         className="tap-44 flex size-6 cursor-pointer items-center justify-center rounded-full text-text-muted transition-colors hover:bg-bg-input hover:text-text-primary"
       >
         {paused
-          ? <Play size={11} fill="currentColor" />
-          : <Pause size={11} fill="currentColor" />}
+          ? <Play size={12} fill="currentColor" />
+          : <Pause size={12} fill="currentColor" />}
       </button>
       <button
         type="button"
@@ -94,7 +94,7 @@ export default function ReadingPlaybackBar() {
         aria-label={t("speech.playback.stop")}
         className="tap-44 flex size-6 cursor-pointer items-center justify-center rounded-full text-text-muted transition-colors hover:bg-bg-input hover:text-text-primary"
       >
-        <Square size={11} fill="currentColor" />
+        <Square size={12} fill="currentColor" />
       </button>
     </div>
   );

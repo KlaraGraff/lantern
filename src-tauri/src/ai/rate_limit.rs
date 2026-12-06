@@ -311,7 +311,7 @@ fn remembered(db: &Db, key: &str) -> Option<(usize, Duration)> {
         .optional()
         .ok()
         .flatten()?;
-    let age = chrono::Utc::now().timestamp_millis() - updated_at;
+    let age = crate::time::now_ms() - updated_at;
     (age >= 0 && (age as u128) < FORGET_AFTER.as_millis())
         .then(|| (limit.max(1) as usize, Duration::from_millis(age as u64)))
 }
@@ -326,7 +326,7 @@ fn remember(db: Option<&Db>, key: &str, limit: usize) {
     let _ = conn.execute(
         "INSERT INTO ai_rate_limits (service_key, max_parallel, updated_at) VALUES (?1, ?2, ?3)
          ON CONFLICT(service_key) DO UPDATE SET max_parallel = excluded.max_parallel, updated_at = excluded.updated_at",
-        params![key, limit as i64, chrono::Utc::now().timestamp_millis()],
+        params![key, limit as i64, crate::time::now_ms()],
     );
 }
 

@@ -131,7 +131,7 @@ export default function VocabCardSnapshot({
         aria-expanded={false}
         className="flex w-full cursor-pointer items-center gap-1.5 border-t border-border-light pt-[7px] text-left text-caption font-medium text-accent-text"
       >
-        <ChevronRight size={13} className="shrink-0" />
+        <ChevronRight size={14} className="shrink-0" />
         {t("vocab.detail.cardSnapshot.expand")}
         <span className="font-normal text-text-muted">
           {t("vocab.detail.cardSnapshot.moduleCount", { count: view.modules.length })}
@@ -157,7 +157,7 @@ export default function VocabCardSnapshot({
           aria-expanded
           className="flex cursor-pointer items-center gap-1.5 text-left text-caption font-medium text-accent-text"
         >
-          <ChevronDown size={13} className="shrink-0" />
+          <ChevronDown size={14} className="shrink-0" />
           {t("vocab.detail.cardSnapshot.title")}
         </button>
         <span className="shrink-0 text-micro text-text-muted">

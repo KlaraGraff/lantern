@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { notifySettingsChanged, type SettingsChangedValues } from "../settings-events.ts";
 import { notifyReadingAssistanceSettingsChanged } from "../reading-assistance-events.ts";
+import { BOOK_SUMMARY_JOB_ID, LEGACY_SUMMARIES_AUTO_KEY } from "./book-summary-auto.ts";
+
+export { BOOK_SUMMARY_JOB_ID, bookSummaryAutoEnabled } from "./book-summary-auto.ts";
 
 /**
  * The one way to flip an automatic-analysis job's switch.
@@ -36,10 +39,30 @@ function enabledKey(jobId: string): string {
  * dismissal cleared and the 「ever enabled」 mark set.
  */
 export function autoAnalysisSwitchChange(jobId: string, enabled: boolean): SettingsChangedValues {
-  if (!enabled) return { [enabledKey(jobId)]: "false" };
+  // Writing the summaries job's own switch removes the setting it replaced.
+  const legacy: SettingsChangedValues = jobId === BOOK_SUMMARY_JOB_ID ? { [LEGACY_SUMMARIES_AUTO_KEY]: null } : {};
+  if (!enabled) return { ...legacy, [enabledKey(jobId)]: "false" };
   return {
+    ...legacy,
     [enabledKey(jobId)]: "true",
     [`auto_analysis_recommend_dismissed_${jobId}`]: null,
     [`auto_analysis_ever_enabled_${jobId}`]: "true",
   };
+}
+
+/**
+ * Every job's switch at once: the checklist's 「全部关闭」, and the end of
+ * first-run setup turning the whole list on for a new reader. `jobIds` is the
+ * list the backend just switched (the console it returns), so every screen
+ * holding a settings snapshot hears of each one.
+ */
+export async function setAllAutoAnalysisJobsEnabled<T extends { jobs: { id: string }[] }>(enabled: boolean): Promise<T> {
+  const console_ = await invoke<T>("set_all_auto_analysis_enabled", { enabled });
+  const ids = console_.jobs.map((job) => job.id);
+  const values = Object.assign({}, ...ids.map((id) => autoAnalysisSwitchChange(id, enabled))) as SettingsChangedValues;
+  await Promise.all([
+    notifySettingsChanged(values).catch(() => {}),
+    notifyReadingAssistanceSettingsChanged(ids.map(enabledKey)).catch(() => {}),
+  ]);
+  return console_;
 }

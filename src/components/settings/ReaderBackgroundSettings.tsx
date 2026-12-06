@@ -82,7 +82,7 @@ export default function ReaderBackgroundSettings({ background, pageColor, onChan
             </span>
           )}
           <Button variant="secondary" size="sm" disabled={busy} onClick={() => void pick()}>
-            <ImagePlus size={13} />
+            <ImagePlus size={14} />
             {background ? t("settings.layout.backgroundReplace") : t("settings.layout.backgroundChoose")}
           </Button>
           {background && (

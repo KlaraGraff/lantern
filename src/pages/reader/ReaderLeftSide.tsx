@@ -186,7 +186,7 @@ export default function ReaderLeftSide({
               title={side.view === "search" ? t("reader.tocTitle") : t("reader.search.open")}
               onClick={() => onShowView(side.view === "search" ? "toc" : "search")}
             >
-              {side.view === "search" ? <List size={15} /> : <Search size={15} />}
+              {side.view === "search" ? <List size={16} /> : <Search size={16} />}
             </Button>
           )}
           <Button
@@ -198,7 +198,7 @@ export default function ReaderLeftSide({
             title={pinned ? t("reader.side.unpin") : t("reader.side.pin")}
             onClick={onPin}
           >
-            {pinned ? <PinOff size={15} /> : <Pin size={15} />}
+            {pinned ? <PinOff size={16} /> : <Pin size={16} />}
           </Button>
         </div>
         <div className="min-h-0 flex-1">{children}</div>

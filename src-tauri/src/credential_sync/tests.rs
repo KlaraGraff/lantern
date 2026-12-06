@@ -69,8 +69,8 @@ impl Device {
         // id, so the order the test wrote would not decide. Wait for the
         // clock itself to move on: a fixed sleep is not enough where the
         // clock is coarser than the sleep (Windows).
-        let start = chrono::Utc::now().timestamp_millis();
-        while chrono::Utc::now().timestamp_millis() <= start {
+        let start = crate::time::now_ms();
+        while crate::time::now_ms() <= start {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         reconcile(&self.db, &self.secrets, store, &self.id).unwrap()
@@ -1249,4 +1249,218 @@ fn a_background_model_chosen_elsewhere_takes_over_summaries_here() {
 
     assert_eq!(phone.setting("ai_background_profile_id"), Some(profile));
     assert_eq!(phone.setting("ai_summary_profile_id"), None);
+}
+
+// ---- records from a newer Lantern ----
+
+#[test]
+fn fields_from_a_newer_build_go_back_out_unchanged_and_do_not_churn() {
+    let store = FakeStore::default();
+    let phone = Device::new();
+    let (profile, _) = phone.add_profile("Gateway", "sk-test-1111");
+    phone.set_setting("ai_reading_profile_id", &profile);
+    phone.sync(&store);
+
+    // A newer Lantern adds a setting this build has never heard of, and a
+    // field on the profile.
+    let newer = |id: &str, extra: (&str, Value)| {
+        let items = store.items.lock().unwrap();
+        let mut data = decode(items.get(id).unwrap()).unwrap().data;
+        data.as_object_mut()
+            .unwrap()
+            .insert(extra.0.to_string(), extra.1);
+        data
+    };
+    let settings = newer(AI_SETTINGS_ID, ("ai_future_choice", json!("x")));
+    let profile_id = format!("{PROFILE_PREFIX}{profile}");
+    let profile_record = newer(&profile_id, ("future_column", json!(7)));
+    let later = crate::time::now_ms() + 1_000;
+    store
+        .put(AI_SETTINGS_ID, &encode(&settings, later, "newer", 0))
+        .unwrap();
+    store
+        .put(&profile_id, &encode(&profile_record, later, "newer", 0))
+        .unwrap();
+
+    phone.sync(&store);
+    let mut last = Outcome::default();
+    for _ in 0..3 {
+        last = phone.sync(&store);
+    }
+    assert_eq!(last, Outcome::default(), "still churning");
+
+    // An edit here keeps what it does not understand.
+    phone.set_setting("ai_embedding_model", "embed-small");
+    phone.sync(&store);
+    let items = store.items.lock().unwrap();
+    let settings = decode(items.get(AI_SETTINGS_ID).unwrap()).unwrap().data;
+    assert_eq!(settings["ai_future_choice"], json!("x"));
+    assert_eq!(settings["ai_embedding_model"], json!("embed-small"));
+    let profile_record = decode(items.get(&profile_id).unwrap()).unwrap().data;
+    assert_eq!(profile_record["future_column"], json!(7));
+}
+
+fn keep_unknown(device: &Device, id: &str, fields: Value) {
+    bookkeeping(&device.secrets, |conn| {
+        conn.execute(
+            "INSERT INTO credential_sync_unknown (id, data) VALUES (?1, ?2)
+             ON CONFLICT(id) DO UPDATE SET data = excluded.data",
+            params![id, fields.to_string()],
+        )
+    })
+    .unwrap();
+}
+
+#[test]
+fn fields_kept_as_unknown_are_applied_once_this_build_knows_them() {
+    let store = FakeStore::default();
+    let mac = Device::new();
+    let phone = Device::new();
+    let (profile, _) = mac.add_profile("Gateway", "sk-test-1111");
+    mac.set_setting("ai_embedding_model", "from-mac");
+    router::save_profile_with_api_mode(
+        &mac.db,
+        profile.clone(),
+        "Gateway".to_string(),
+        "custom".to_string(),
+        "api_key".to_string(),
+        Some("https://gateway.example/v1".to_string()),
+        "chat_completions".to_string(),
+        "model-from-mac".to_string(),
+        0.3,
+        None,
+        false,
+        None,
+    )
+    .unwrap();
+    mac.sync(&store);
+    phone.sync(&store);
+
+    // As if the phone had applied both while it did not know these fields:
+    // its own tables hold its defaults, and the values wait as unknown.
+    phone
+        .db
+        .conn
+        .lock()
+        .unwrap()
+        .execute("DELETE FROM settings WHERE key = 'ai_embedding_model'", [])
+        .unwrap();
+    phone
+        .db
+        .conn
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE ai_profiles SET model = 'model-a' WHERE id = ?1",
+            params![profile],
+        )
+        .unwrap();
+    keep_unknown(
+        &phone,
+        AI_SETTINGS_ID,
+        json!({ "ai_embedding_model": "from-mac", "ai_future": 1 }),
+    );
+    let profile_record = format!("{PROFILE_PREFIX}{profile}");
+    keep_unknown(
+        &phone,
+        &profile_record,
+        json!({ "model": "model-from-mac" }),
+    );
+
+    for _ in 0..3 {
+        phone.sync(&store);
+        mac.sync(&store);
+    }
+    assert_eq!(
+        phone.setting("ai_embedding_model").as_deref(),
+        Some("from-mac")
+    );
+    assert_eq!(
+        mac.setting("ai_embedding_model").as_deref(),
+        Some("from-mac")
+    );
+    let model = |device: &Device| -> String {
+        device
+            .db
+            .reader()
+            .query_row(
+                "SELECT model FROM ai_profiles WHERE id = ?1",
+                params![profile],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    assert_eq!(model(&phone), "model-from-mac");
+    assert_eq!(model(&mac), "model-from-mac");
+    // The field still unknown stays kept; the adopted ones leave the row.
+    let rows: BTreeMap<String, Map<String, Value>> = unknown_fields(&phone.secrets)
+        .unwrap()
+        .into_iter()
+        .collect();
+    assert_eq!(
+        rows.get(AI_SETTINGS_ID),
+        Some(&json!({ "ai_future": 1 }).as_object().unwrap().clone())
+    );
+    assert!(!rows.contains_key(&profile_record));
+    assert_eq!(
+        (phone.sync(&store), mac.sync(&store)),
+        (Outcome::default(), Outcome::default())
+    );
+}
+
+#[test]
+fn a_record_deleted_here_forgets_its_unknown_fields() {
+    let store = FakeStore::default();
+    let phone = Device::new();
+    phone.set_setting("tts_base_url", "https://tts.example/v1");
+    phone.sync(&store);
+    keep_unknown(&phone, TTS_ID, json!({ "tts_future": "old" }));
+
+    phone
+        .db
+        .conn
+        .lock()
+        .unwrap()
+        .execute("DELETE FROM settings WHERE key LIKE 'tts_%'", [])
+        .unwrap();
+    phone.sync(&store);
+    assert!(unknown_fields(&phone.secrets).unwrap().is_empty());
+
+    phone.set_setting("tts_base_url", "https://other.example/v1");
+    phone.sync(&store);
+    let items = store.items.lock().unwrap();
+    let data = decode(items.get(TTS_ID).unwrap()).unwrap().data;
+    assert!(
+        data.get("tts_future").is_none(),
+        "an old field came back: {data}"
+    );
+}
+
+/// Fields inside a credential entry are not kept for a newer build, so the
+/// entry's shape is fixed; a new field there needs that keeping first.
+#[test]
+fn a_credential_entry_has_exactly_its_fixed_fields() {
+    let phone = Device::new();
+    phone.add_profile("Gateway", "sk-test-1111");
+    let local = read_local(&phone.db, &phone.secrets).unwrap();
+    let mut seen = 0;
+    for data in local.records.values() {
+        for credential in data
+            .get("credentials")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let mut fields: Vec<&str> = credential
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect();
+            fields.sort_unstable();
+            assert_eq!(fields, CREDENTIAL_FIELDS);
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, 1);
 }

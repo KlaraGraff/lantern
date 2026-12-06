@@ -10,6 +10,7 @@ import Toggle from "../ui/Toggle";
 import Row, { SettingsGroup } from "./SettingsRow";
 import { useSettings } from "../../hooks/useSettings";
 import { platform } from "../../services/platform";
+import { logIgnoredError } from "../../utils/logIgnoredError";
 import { useContextLineProgress, resumeContextLines } from "../../hooks/useContextLineProgress";
 import { CONTEXT_LINES_SETTING_KEY, contextLinesEnabled } from "./context-lines";
 import { visibleCounters, type IndexProgress, type SummaryCounters } from "../index-state";
@@ -93,6 +94,22 @@ export default function EmbeddingSettings() {
       setAvailability({ available: false, reason: "requires_compatible_provider" });
     });
   }, [refreshAvailability]);
+
+  // Calibre on this computer: the converted-books switch indexes the EPUB a
+  // conversion made, so without Calibre there is nothing for it to do.
+  const [canConvert, setCanConvert] = useState(false);
+  useEffect(() => {
+    if (!platform.hasFormatConvert) return;
+    let disposed = false;
+    invoke<boolean>("book_conversion_available")
+      .then((available) => {
+        if (!disposed) setCanConvert(available);
+      })
+      .catch((nextError) => logIgnoredError("settings.book-conversion-available", nextError));
+    return () => {
+      disposed = true;
+    };
+  }, []);
 
   useEffect(() => {
     setEndpoint(settings.ai_embedding_endpoint || "http://localhost:11434/v1/embeddings");
@@ -475,7 +492,9 @@ export default function EmbeddingSettings() {
         />
       </div>
 
-      {platform.hasFormatConvert && (
+      {/* Hidden where Calibre is not found, unless it is already on: then it
+          stays so it can be turned off. */}
+      {platform.hasFormatConvert && (canConvert || settings[CONVERTED_BOOKS_KEY] === "true") && (
         <Row
           title={t("settings.ai.convertedBooks")}
           hint={t("settings.ai.convertedBooksHint")}
@@ -582,8 +601,8 @@ function BatchBookRow({
   return (
     <li className="flex items-center gap-2.5 border-b border-border-light px-3 py-2.5 text-body last:border-b-0">
       <span className="flex w-4 shrink-0 justify-center">
-        {book.state === "done" && <Check size={13} className="text-success-text" />}
-        {book.state === "failed" && <AlertCircle size={13} className="text-danger-text" />}
+        {book.state === "done" && <Check size={14} className="text-success-text" />}
+        {book.state === "failed" && <AlertCircle size={14} className="text-danger-text" />}
         {book.state === "running" && <Spinner size="sm" className="text-accent-text" />}
       </span>
       <span className="min-w-0 flex-1 truncate text-text-primary">{book.title}</span>

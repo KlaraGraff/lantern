@@ -27,7 +27,7 @@ const LOOKS = {
   capsule: {
     action:
       "mt-1 flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-caption font-medium text-accent-text hover:bg-bg-input",
-    icon: 13,
+    icon: 14,
   },
 } as const;
 

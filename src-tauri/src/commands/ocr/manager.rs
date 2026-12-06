@@ -94,7 +94,7 @@ impl OcrJobManager {
             .conn
             .lock()
             .map_err(|error| AppError::Other(error.to_string()))?;
-        mark_interrupted_jobs_failed(&conn, chrono::Utc::now().timestamp_millis())
+        mark_interrupted_jobs_failed(&conn, crate::time::now_ms())
     }
 
     fn enqueue(&self, app: AppHandle, job_id: String) {
@@ -190,7 +190,7 @@ impl OcrJobManager {
                     cancelled,
                     code.as_deref(),
                     detail.as_deref(),
-                    chrono::Utc::now().timestamp_millis(),
+                    crate::time::now_ms(),
                 )?
             };
             emit_job_changed(app, &updated);
@@ -267,7 +267,7 @@ impl OcrJobManager {
         )?;
         emit_job_changed(app, &publishing);
 
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = crate::time::now_ms();
         let sync = app.state::<SyncWriter>();
         let asset_id = publish_verified_output(
             &db,
@@ -319,7 +319,7 @@ impl OcrJobManager {
                     phase: Some(&progress.phase),
                     pages_done: progress.pages_done,
                     pages_total: progress.pages_total,
-                    updated_at: chrono::Utc::now().timestamp_millis(),
+                    updated_at: crate::time::now_ms(),
                 },
             )
         };
@@ -368,7 +368,7 @@ impl OcrJobManager {
                 true,
                 None,
                 None,
-                chrono::Utc::now().timestamp_millis(),
+                crate::time::now_ms(),
             )?
         };
         emit_job_changed(app, &cancelled);
@@ -397,7 +397,7 @@ fn transition_job(
             phase,
             pages_done,
             pages_total,
-            updated_at: chrono::Utc::now().timestamp_millis(),
+            updated_at: crate::time::now_ms(),
         },
     )
 }
@@ -565,7 +565,7 @@ pub(crate) fn ocr_start(
                 quality_profile: "fast",
                 jobs: automatic_jobs(),
                 conversion_version: CONVERSION_VERSION,
-                created_at: chrono::Utc::now().timestamp_millis(),
+                created_at: crate::time::now_ms(),
             },
         )?
     };
@@ -693,7 +693,7 @@ fn delete_local_asset(
         "remote_only",
         None,
         Some("OCR_ASSET_LOCAL_RELEASED"),
-        chrono::Utc::now().timestamp_millis(),
+        crate::time::now_ms(),
     )?;
     Ok(asset)
 }

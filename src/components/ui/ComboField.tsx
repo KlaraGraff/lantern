@@ -113,7 +113,7 @@ export default function ComboField({
             onClick={onRefresh}
             className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border text-text-muted transition-colors hover:bg-bg-input hover:text-accent-text disabled:opacity-40"
           >
-            {refreshing ? <Spinner size="md" fallback={<RefreshCw size={15} />} /> : <RefreshCw size={15} />}
+            {refreshing ? <Spinner size="md" fallback={<RefreshCw size={16} />} /> : <RefreshCw size={16} />}
           </button>
         )}
       </div>

@@ -224,7 +224,7 @@ export default function LearningCardView({
           onDragPointerDown ? "touch-none cursor-grab select-none active:cursor-grabbing" : ""
         }`}
       >
-        <AiMark size={15} className="shrink-0 text-accent-text" aria-hidden="true" />
+        <AiMark size={16} className="shrink-0 text-accent-text" aria-hidden="true" />
         <h2 id={titleId} className="min-w-0 flex-1 break-words text-body font-semibold leading-5 text-accent-text">
           {title}
         </h2>
@@ -238,11 +238,11 @@ export default function LearningCardView({
             aria-label={t("learningCard.cachedRefresh")}
             className="flex size-7 touch:size-11 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-bg-surface/70"
           >
-            <RotateCw size={13} />
+            <RotateCw size={14} />
           </button>
         )}
         {onDragPointerDown && (
-          <GripHorizontal size={15} className="shrink-0 text-text-muted" aria-hidden="true" />
+          <GripHorizontal size={16} className="shrink-0 text-text-muted" aria-hidden="true" />
         )}
         {onClose && (
           <button
@@ -269,7 +269,7 @@ export default function LearningCardView({
 
       {memoryLine && !error && (
         <p className="flex shrink-0 items-center gap-1.5 border-b border-border/60 bg-bg-muted px-4 py-1.5 text-caption leading-4 text-text-muted">
-          <History size={11} className="shrink-0" aria-hidden="true" />
+          <History size={12} className="shrink-0" aria-hidden="true" />
           <span className="min-w-0 break-words">{t(memoryLine.key, memoryLine.values)}</span>
         </p>
       )}
@@ -283,7 +283,7 @@ export default function LearningCardView({
       >
         {error && !partial ? (
           <div className="flex min-h-32 flex-col items-center justify-center gap-2 px-5 py-6 text-center" role="alert">
-            <AlertCircle size={18} className="text-danger-text" />
+            <AlertCircle size={20} className="text-danger-text" />
             {aiFailure ? (
               <AiFailureNotice
                 failure={aiFailure}
@@ -301,7 +301,7 @@ export default function LearningCardView({
                 onClick={onRetry}
                 className="mt-1 flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-caption font-medium text-text-primary hover:bg-bg-input"
               >
-                <RotateCw size={13} />
+                <RotateCw size={14} />
                 {t("common.retry")}
               </button>
             )}
@@ -317,16 +317,16 @@ export default function LearningCardView({
                       onClick={onTryModel}
                       className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-caption font-medium text-text-primary hover:bg-bg-input"
                     >
-                      <RotateCw size={13} />
+                      <RotateCw size={14} />
                       {t("learningCard.retryWithModel", { model: formatHint.tryModel })}
                     </button>
                   )}
                   <button
                     type="button"
-                    onClick={() => void openAiSettings()}
+                    onClick={() => void openAiSettings("ai-role-lookup")}
                     className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-caption font-medium text-accent-text hover:bg-bg-input"
                   >
-                    <ArrowRightLeft size={13} />
+                    <ArrowRightLeft size={14} />
                     {t("learningCard.changeModel")}
                   </button>
                 </div>
@@ -378,7 +378,7 @@ export default function LearningCardView({
                 role="alert"
                 className="flex items-center gap-2 border-t border-border/60 bg-bg-muted px-4 py-2.5"
               >
-                <AlertCircle size={13} className="shrink-0 text-danger-text" aria-hidden="true" />
+                <AlertCircle size={14} className="shrink-0 text-danger-text" aria-hidden="true" />
                 <p className="min-w-0 flex-1 break-words text-caption leading-4 text-text-muted">
                   {error || t("learningCard.partialAnswer")}
                 </p>
@@ -412,7 +412,7 @@ export default function LearningCardView({
                   )}
                   <button
                     type="button"
-                    onClick={() => void openAiSettings()}
+                    onClick={() => void openAiSettings("ai-role-lookup")}
                     className="flex h-7 cursor-pointer items-center gap-1 rounded-full border border-border px-2.5 text-caption font-medium text-accent-text hover:bg-bg-input"
                   >
                     <ArrowRightLeft size={12} />

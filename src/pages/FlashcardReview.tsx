@@ -372,7 +372,7 @@ export default function FlashcardReview() {
           {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-titlebar" />}
           <div className="toolbar-group relative">
             <Button variant="ghost" size="toolbar" className="text-text-secondary" onClick={goBack}>
-              <ArrowLeft size={15} aria-hidden="true" />
+              <ArrowLeft size={16} aria-hidden="true" />
               {t("common.back")}
             </Button>
           </div>
@@ -415,7 +415,7 @@ export default function FlashcardReview() {
           </div>
         ) : queue === null ? null : done ? (
           <div className="mx-auto max-w-[520px] py-10 text-center">
-            <CheckCircle2 size={34} className="mx-auto text-accent-text" />
+            <CheckCircle2 size={32} className="mx-auto text-accent-text" />
             <h2 className="mt-3 text-subhead font-semibold text-text-primary">{t("vocab.reviewComplete")}</h2>
             <p className="mt-2 text-body text-text-secondary">{t("vocab.reviewCompleteSub")}</p>
             <Button className="mt-6" variant="primary" size="md" onClick={goBack}>{t("common.back")}</Button>
@@ -447,7 +447,7 @@ export default function FlashcardReview() {
                       onClick={() => setReviewContextPickerOpen((open) => !open)}
                       className="flex h-6 shrink-0 items-center gap-1 rounded-md border border-border px-1.5 text-caption text-text-secondary hover:border-accent hover:bg-accent-bg hover:text-accent-text cursor-pointer"
                     >
-                      <RotateCcw size={11} />
+                      <RotateCcw size={12} />
                       {t("vocab.review.swapContext")}
                     </button>
                   )}

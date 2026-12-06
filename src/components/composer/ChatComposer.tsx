@@ -117,7 +117,7 @@ export default function ChatComposer({
           disabled={!stoppable && !canSend}
           className="composer-send size-10 shrink-0"
         >
-          {stoppable ? <Square size={15} fill="currentColor" /> : <ArrowUp size={20} strokeWidth={2} />}
+          {stoppable ? <Square size={16} fill="currentColor" /> : <ArrowUp size={20} strokeWidth={2} />}
         </button>
       </div>
     </div>

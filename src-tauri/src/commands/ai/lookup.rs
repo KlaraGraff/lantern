@@ -172,7 +172,7 @@ pub struct WordMemoryHint {
 pub fn word_memory_hint(word: String, db: State<'_, Db>) -> AppResult<Option<WordMemoryHint>> {
     let conn = db.reader();
     Ok(
-        lookup_memory(&conn, &word, chrono::Utc::now().timestamp_millis()).map(|memory| {
+        lookup_memory(&conn, &word, crate::time::now_ms()).map(|memory| {
             WordMemoryHint {
                 looked_up_times: memory.looked_up_times.unwrap_or(0),
                 mastery: memory.mastery,

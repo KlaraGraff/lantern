@@ -48,7 +48,7 @@ impl Snapshot {
             v: SNAPSHOT_SCHEMA_VERSION,
             device: device.to_string(),
             id: max_id.clone(),
-            generated_at: chrono::Utc::now().timestamp_millis(),
+            generated_at: crate::time::now_ms(),
             truncated_before: Some(max_id),
             state,
             min_reader: None,
@@ -77,7 +77,7 @@ impl Snapshot {
             v: SNAPSHOT_SCHEMA_VERSION,
             device: device.to_string(),
             id,
-            generated_at: chrono::Utc::now().timestamp_millis(),
+            generated_at: crate::time::now_ms(),
             truncated_before: None,
             state,
             min_reader: None,
@@ -1537,7 +1537,7 @@ fn upsert_replay_state(
     last_snapshot: Option<&str>,
     last_event: Option<&str>,
 ) -> AppResult<()> {
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = crate::time::now_ms();
     tx.execute_cached(
         "INSERT INTO _replay_state (peer_device, last_snapshot_id, last_event_id, updated_at)
          VALUES (?1, ?2, ?3, ?4)

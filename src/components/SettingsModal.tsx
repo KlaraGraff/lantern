@@ -806,7 +806,7 @@ export default function SettingsModal({ open, onClose, initialSection, initialVi
                   title={t("common.close")}
                   className="flex size-7 items-center justify-center rounded-full text-text-muted hover:bg-bg-input"
                 >
-                  <X size={15} />
+                  <X size={16} />
                 </button>
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto">

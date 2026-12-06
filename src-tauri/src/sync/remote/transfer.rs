@@ -806,7 +806,7 @@ impl<S: RemoteStore> Transfer<S> {
         let mut own_only = false;
         let mut with_heartbeat = BTreeSet::new();
         if let Some(relay) = self.config.relay.clone() {
-            let (role, heartbeats) = self.relay_role(&relay, chrono::Utc::now().timestamp_millis());
+            let (role, heartbeats) = self.relay_role(&relay, crate::time::now_ms());
             let standby = role != RelayRole::Active;
             report.relay = Some(role);
             with_heartbeat = heartbeats;
@@ -986,7 +986,7 @@ impl<S: RemoteStore> Transfer<S> {
         }
         plan.sort_by(|a, b| a.order().cmp(&b.order()).then_with(|| a.rel.cmp(&b.rel)));
 
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = crate::time::now_ms();
         for item in plan {
             let rel = item.rel.clone();
             let version = item.version();

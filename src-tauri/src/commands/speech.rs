@@ -1527,10 +1527,9 @@ mod tests {
     /// Its own tests never run here: the copy is not a workspace member.
     #[test]
     fn edge_timestamp_is_the_text_chrono_wrote() {
-        use chrono::TimeZone;
+        use crate::time::tests::{or_none, Digest};
         use msedge_tts::tts::x_timestamp_at;
 
-        // Kept when chrono goes; the sweep below is what proves them.
         for (seconds, offset, expected) in [
             (1_796_517_000, 3_600, "Sun, 6 Dec 2026 01:30:00 +0100"),
             (1_796_517_000, -28_800, "Sat, 5 Dec 2026 16:30:00 -0800"),
@@ -1548,24 +1547,22 @@ mod tests {
         }
 
         // Every offset in use today, at instants spread over 1970–2100 that
-        // land on every day of the month, hour, minute and second.
+        // land on every day of the month, hour, minute and second: the text
+        // chrono wrote for each (J5a checked them one by one), as a digest.
         let offsets_minutes = [
             -720, -660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180, -120,
             -60, 0, 60, 120, 180, 210, 240, 270, 300, 330, 345, 360, 390, 420, 480, 525, 540,
             570, 600, 630, 660, 720, 765, 780, 840,
         ];
+        let mut digest = Digest::new();
         for minutes in offsets_minutes {
-            let offset = chrono::FixedOffset::east_opt(minutes * 60).unwrap();
             for seconds in (0..4_102_444_800_i64).step_by(1_000_003) {
-                let chrono_text = offset.timestamp_opt(seconds, 0).unwrap().to_rfc2822();
-                assert_eq!(
-                    x_timestamp_at(seconds, minutes * 60),
-                    Some(chrono_text),
-                    "{seconds} at {minutes} min"
-                );
+                digest.add(or_none(x_timestamp_at(seconds, minutes * 60)));
             }
         }
+        assert_eq!(digest.finish(), EDGE_TIMESTAMPS);
     }
+    const EDGE_TIMESTAMPS: u64 = 0x1ef2_13aa_f5f4_cca1;
 
     /// The same connection as `fetch_edge`, without its error flattening, so a
     /// failure here names the cause: a TLS setup panic, a refused handshake, or

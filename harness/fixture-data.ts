@@ -727,6 +727,8 @@ export const SETTINGS: Record<string, string> = {
  *   `?zoneguide=1`   — start with the reader's tap-zone guide still owed
  *   `?empty=1`       — start with an empty library (empty-state coverage)
  *   `?lang=zh`       — start in Simplified Chinese
+ *   `?aimodels=demo` — two AI services with three models (see `invoke-fixtures.ts`);
+ *                      `&aibackground=terra` puts background work on the dear one
  *   `?shot=<name>`   — a README screenshot scene (see `harness/promo/`)
  *
  * `?shot=` is applied before the others so an explicit `?lang=` still wins
@@ -746,6 +748,19 @@ export function resolveSettings(): Record<string, string> {
     for (const key of ["passive_vocab_enabled", "book_open_card_enabled", "auto_analysis_enabled_pregloss", "auto_analysis_enabled_sentence_gloss", "auto_analysis_enabled_weave"]) delete settings[key];
   }
   if (params.get("zoneguide") === "1") delete settings.reader_zone_guide_shown;
+  // `?bgmodel=<model id>` — background work on the harness profile, running that model
+  // (prices in the auto-analysis checklist); `?bgmodel=none` — no background model yet.
+  const bgModel = params.get("bgmodel");
+  if (bgModel === "none") delete settings.ai_background_profile_id;
+  else if (bgModel) settings.ai_background_profile_id = "profile-1";
+  // `?aimodels=demo` (see `invoke-fixtures.ts`): Terra for discussions, Luna
+  // for lookups and the background work.
+  if (params.get("aimodels") === "demo") {
+    settings.ai_reading_profile_id = "demo-terra";
+    settings.ai_lookup_profile_id = "demo-luna";
+    // `&aibackground=terra`: background work on a dear model, for the Luna notice.
+    settings.ai_background_profile_id = params.get("aibackground") === "terra" ? "demo-terra" : "demo-luna";
+  }
   if (params.get("lang")) settings.language = String(params.get("lang"));
   // The contrast check opens the reader under each reading theme in turn.
   if (params.get("readertheme")) settings.reader_theme = String(params.get("readertheme"));

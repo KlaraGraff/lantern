@@ -469,7 +469,7 @@ export default function IndexManagerModal({
               <section className="mt-5">
                 <div className="mb-2 flex items-center justify-between"><h4 className="text-body font-medium text-text-primary">{t("indexManager.overview")}</h4>{details.overview?.userEdited && <span className="text-caption text-accent-text">{t("indexManager.edited")}</span>}</div>
                 <textarea value={overviewDraft} onChange={(event) => setOverviewDraft(event.target.value)} className="field-soft min-h-28 w-full resize-y rounded-md bg-bg-input p-3 text-body text-text-primary outline-none" />
-                <Button className="mt-2" size="sm" variant="secondary" disabled={!details.overview || locked} onClick={() => void run("overview", () => invoke("update_book_overview", { bookId, content: overviewDraft }))}><Save size={13} />{t("indexManager.saveOverview")}</Button>
+                <Button className="mt-2" size="sm" variant="secondary" disabled={!details.overview || locked} onClick={() => void run("overview", () => invoke("update_book_overview", { bookId, content: overviewDraft }))}><Save size={14} />{t("indexManager.saveOverview")}</Button>
               </section>
               <section className="mt-5 space-y-2">
                 <h4 className="text-body font-medium text-text-primary">{t("indexManager.sections")}</h4>
@@ -484,7 +484,7 @@ export default function IndexManagerModal({
                   <details key={section.sectionIndex} className="group rounded-md border border-border p-3">
                     <DisclosureSummary className="text-caption font-medium text-text-primary">{section.sectionTitle || t("indexManager.section", { index: section.sectionIndex + 1 })}{section.userEdited ? ` · ${t("indexManager.edited")}` : ""}</DisclosureSummary>
                     <textarea value={sectionDrafts[section.sectionIndex] ?? ""} onChange={(event) => setSectionDrafts((current) => ({ ...current, [section.sectionIndex!]: event.target.value }))} className="field-soft mt-3 min-h-24 w-full resize-y rounded-md bg-bg-input p-3 text-caption text-text-primary outline-none" />
-                    <Button className="mt-2" size="sm" variant="secondary" disabled={locked} onClick={() => void run(`section-${section.sectionIndex}`, () => invoke("update_book_section_summary", { bookId, sectionIndex: section.sectionIndex, content: sectionDrafts[section.sectionIndex!] }))}><Save size={13} />{t("indexManager.saveSection")}</Button>
+                    <Button className="mt-2" size="sm" variant="secondary" disabled={locked} onClick={() => void run(`section-${section.sectionIndex}`, () => invoke("update_book_section_summary", { bookId, sectionIndex: section.sectionIndex, content: sectionDrafts[section.sectionIndex!] }))}><Save size={14} />{t("indexManager.saveSection")}</Button>
                   </details>
                 ))}
               </section>

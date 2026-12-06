@@ -685,7 +685,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
               ))}
               <div className="mt-2.5 flex items-center gap-1 border-t border-border-light pt-2.5">
                 <Button variant="ghost" size="sm" onClick={startEditing}>
-                  <Pencil size={13} />
+                  <Pencil size={14} />
                   {t("common.edit")}
                 </Button>
               </div>
@@ -730,11 +730,11 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
                         </span>
                         <span className="flex-1" />
                         <Button variant="ghost" size="sm" onClick={() => toggleGhostExpanded(card.slot)}>
-                          {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                          {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                           {expanded ? t("profile.collapse") : t("profile.expand")}
                         </Button>
                         <Button variant="ghost" size="sm" disabled={busy} onClick={() => void runUndo(card.slot)}>
-                          {busy ? <Spinner size="sm" fallback={<Undo2 size={13} />} /> : <Undo2 size={13} />}
+                          {busy ? <Spinner size="sm" fallback={<Undo2 size={14} />} /> : <Undo2 size={14} />}
                           {t("common.undo")}
                         </Button>
                       </div>
@@ -838,7 +838,7 @@ export default function ProfileContent({ embedded = false }: ProfileContentProps
                       </Button>
                       <span className="flex-1" />
                       <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(card.slot)}>
-                        <Trash2 size={13} />
+                        <Trash2 size={14} />
                         {t("common.delete")}
                       </Button>
                     </div>

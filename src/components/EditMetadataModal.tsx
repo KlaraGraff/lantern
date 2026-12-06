@@ -114,7 +114,7 @@ export default function EditMetadataModal({
               {coverPreview ? (
                 <img src={coverPreview} alt="" className="h-full w-full object-cover" />
               ) : (
-                <ImagePlus size={22} className="text-text-muted" />
+                <ImagePlus size={24} className="text-text-muted" />
               )}
             </div>
             <div className="min-w-0">

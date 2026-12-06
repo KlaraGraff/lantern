@@ -36,6 +36,7 @@ mod pdf;
 mod query;
 #[cfg(test)]
 mod perf_probe;
+mod source_hash_backfill;
 mod text_headings;
 mod text_prepare;
 pub(crate) mod thumbs;
@@ -54,7 +55,8 @@ pub use import::{
 // live in focused child modules.
 #[doc(hidden)]
 pub use convert_prepare::{
-    __cmd__get_converted_book_path, __cmd__retry_book_conversion,
+    __cmd__book_conversion_available, __cmd__get_converted_book_path,
+    __cmd__retry_book_conversion, __tauri_command_name_book_conversion_available,
     __tauri_command_name_get_converted_book_path, __tauri_command_name_retry_book_conversion,
 };
 pub(crate) use convert_prepare::{
@@ -62,10 +64,11 @@ pub(crate) use convert_prepare::{
     converted_document_path, is_conversion_book, schedule_book_conversion,
 };
 pub use convert_prepare::{
-    get_converted_book_path, resume_interrupted_book_conversions, retry_book_conversion,
-    schedule_pending_book_conversions,
+    book_conversion_available, get_converted_book_path, resume_interrupted_book_conversions,
+    retry_book_conversion, schedule_pending_book_conversions,
 };
 pub(crate) use format::source_sha256;
+pub(crate) use source_hash_backfill::spawn_on_start as spawn_source_hash_backfill;
 #[allow(unused_imports)]
 pub(crate) use import::{
     announce_open_request, do_import_epub, do_import_from_path, do_import_pdf, do_import_text,

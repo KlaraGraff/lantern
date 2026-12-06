@@ -206,7 +206,7 @@ export default function BookSearchPanel({
           {t("reader.search.title")}
         </h2>
         <div className="flex items-center gap-1.5 h-[30px] touch:h-11 px-2 rounded-lg bg-bg-input border border-border">
-          <Search size={13} className="text-text-muted shrink-0" />
+          <Search size={14} className="text-text-muted shrink-0" />
           <input
             ref={inputRef}
             type="search"

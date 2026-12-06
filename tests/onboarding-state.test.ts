@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   AUTO_ANALYSIS_INTRO_KEY,
+  AUTO_JOBS_ALL_ON_KEY,
+  shouldTurnAllAutoJobsOn,
   ONBOARDING_STATE_KEY,
   ONBOARDING_DONE,
   afterAdvance,
@@ -158,4 +160,12 @@ test("the reading-aid keys are the ones Settings writes", async () => {
   assert.ok(READING_AID_SETTING_KEYS.includes("auto_analysis_enabled_weave") && events.includes('"auto_analysis_enabled_weave"'));
   assert.match(gloss, /SENTENCE_GLOSS_JOB_ID = "sentence_gloss"/);
   assert.ok(READING_AID_SETTING_KEYS.includes("auto_analysis_enabled_sentence_gloss"));
+});
+
+test("only a first onboarding run turns every automatic job on, and only once", () => {
+  assert.equal(shouldTurnAllAutoJobsOn({}), true);
+  // Replayed from Settings, or finished long ago: an existing reader, left alone.
+  assert.equal(shouldTurnAllAutoJobsOn({ onboarding_state: "" }), false);
+  assert.equal(shouldTurnAllAutoJobsOn({ onboarding_state: "done" }), false);
+  assert.equal(shouldTurnAllAutoJobsOn({ [AUTO_JOBS_ALL_ON_KEY]: "true" }), false);
 });

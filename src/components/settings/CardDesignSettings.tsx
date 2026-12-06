@@ -124,7 +124,7 @@ export default function CardDesignSettings({
                 aria-label={t("settings.tools.densityHelp.open")}
                 className="flex size-6 items-center justify-center rounded-md text-text-muted hover:bg-bg-input touch:size-11"
               >
-                <CircleHelp size={13} />
+                <CircleHelp size={14} />
               </button>
             </span>
           )}
@@ -326,7 +326,7 @@ export default function CardDesignSettings({
                 });
               }}
               className="flex h-8 items-center gap-1.5 rounded-full px-2 text-caption font-medium text-accent-text hover:bg-accent-bg touch:h-11"
-            ><Plus size={13} />{t("settings.tools.custom.addModule")}</button>
+            ><Plus size={14} />{t("settings.tools.custom.addModule")}</button>
           ) : <span />}
           <Button
             variant="secondary"
@@ -334,7 +334,7 @@ export default function CardDesignSettings({
             onClick={restoreDefaults}
             title={t("settings.presets.restoreHint")}
           >
-            <RotateCcw size={13} />
+            <RotateCcw size={14} />
             {t("settings.presets.restore")}
           </Button>
         </div>
