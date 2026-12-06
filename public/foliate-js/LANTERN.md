@@ -98,3 +98,17 @@ anchoring scroll are skipped.
 
 The scrolled container masks a 20px fade at its top and bottom edges
 (`--lantern-scroll-edge-fade`) so lines are not cut mid-glyph.
+
+## Locations that no longer fit the book
+
+A location made against another copy of the book (a re-conversion, another
+device's file) can name a section that is still there but nodes inside it that
+are not; resolving its anchor throws (`Range.setStart` on a missing node).
+Upstream let that escape `#display` with the section already on screen and no
+`relocate`, so a saved position opened to an error page on every try.
+`anchorTarget` in `paginator.js` opens such a section at its start and fires
+`stale-anchor` (`{ index, error }`) on the renderer; the reader logs it, and
+the relocation that follows saves over the old position. A location whose
+section is not in the file at all never reaches the renderer (its `goTo` would
+do nothing and leave the page blank): the reader drops it before `init`
+(`src/pages/reader/restorable-location.ts`). Both are tested in `tests/`.
