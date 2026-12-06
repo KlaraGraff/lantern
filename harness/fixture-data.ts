@@ -742,6 +742,11 @@ export function resolveSettings(): Record<string, string> {
     for (const key of ["passive_vocab_enabled", "book_open_card_enabled", "auto_analysis_enabled_pregloss", "auto_analysis_enabled_sentence_gloss", "auto_analysis_enabled_weave"]) delete settings[key];
   }
   if (params.get("zoneguide") === "1") delete settings.reader_zone_guide_shown;
+  // `?bgmodel=<model id>` — background work on the harness profile, running that model
+  // (prices in the auto-analysis checklist); `?bgmodel=none` — no background model yet.
+  const bgModel = params.get("bgmodel");
+  if (bgModel === "none") delete settings.ai_background_profile_id;
+  else if (bgModel) settings.ai_background_profile_id = "profile-1";
   if (params.get("lang")) settings.language = String(params.get("lang"));
   // The contrast check opens the reader under each reading theme in turn.
   if (params.get("readertheme")) settings.reader_theme = String(params.get("readertheme"));
