@@ -1,22 +1,21 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
   AlertCircle,
+  ArrowRightLeft,
   ChevronDown,
   ChevronRight,
   GripHorizontal,
   History,
   RotateCw,
-  Settings,
   AiMark,
   X,
 } from "../icons.ts";
 import { useTranslation } from "react-i18next";
-import { platform } from "../../services/platform";
 import { usePanelTextSelection, type PanelSelectionSource } from "../../hooks/usePanelTextSelection";
-import { isAiRetryableError, isAiSettingsError, type AiErrorCode } from "../../utils/aiError";
+import type { AiFailure } from "../../utils/aiFailure";
+import AiFailureNotice from "../AiFailureNotice";
+import { openAiSettings } from "../../utils/openAiSettings";
 import {
   getLearningCardTargetWidth,
   getResponsiveLearningCardWidth,
@@ -55,7 +54,7 @@ interface LearningCardViewProps {
    */
   partial?: boolean;
   /** Present when `error` came from the AI route, so the card can route out of it. */
-  aiErrorCode?: AiErrorCode | null;
+  aiFailure?: AiFailure | null;
   presentationMode?: boolean;
   /**
    * Drawn inside `BottomSheet` on coarse pointer: the sheet already
@@ -103,22 +102,6 @@ interface LearningCardViewProps {
 }
 
 /**
- * The AI settings, opened in the main window. `open_settings_on_main` already
- * targets the window labelled "main" and shows/focuses it from the Rust side.
- * Where the OS hands out one window per book (D-005 `hasWindow`), that is a
- * separate window from this reader and needs bringing forward from here too.
- * Where it does not, this card's own window IS "main" — there is nowhere else
- * for focus to go, the same reasoning `notifyReaders.ts` uses for its second
- * half.
- */
-async function openAiSettings(view?: "models") {
-  await invoke("open_settings_on_main", view ? { section: "services", view } : { section: "services" });
-  if (!platform.hasWindow) return;
-  const main = await WebviewWindow.getByLabel("main");
-  await main?.setFocus();
-}
-
-/**
  * One line, or nothing. Only states the card can actually back up: the prompt
  * carries the record's mastery and its earlier definition, so those are what
  * the reader is told about — never a bare visit count with nothing behind it.
@@ -146,7 +129,7 @@ export default function LearningCardView({
   reasoning = "",
   error = null,
   partial = false,
-  aiErrorCode = null,
+  aiFailure = null,
   presentationMode = false,
   sheetPresentation = false,
   notes,
@@ -301,18 +284,18 @@ export default function LearningCardView({
         {error && !partial ? (
           <div className="flex min-h-32 flex-col items-center justify-center gap-2 px-5 py-6 text-center" role="alert">
             <AlertCircle size={18} className="text-danger-text" />
-            <p className="max-w-full break-words text-caption text-text-secondary">{error}</p>
-            {isAiSettingsError(aiErrorCode) && (
-              <button
-                type="button"
-                onClick={() => void openAiSettings()}
-                className="mt-1 flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-caption font-medium text-accent-text hover:bg-bg-input"
-              >
-                <Settings size={13} />
-                {t("ai.openSettings")}
-              </button>
+            {aiFailure ? (
+              <AiFailureNotice
+                failure={aiFailure}
+                onRetry={onRetry}
+                align="center"
+                look="capsule"
+                textClassName="max-w-full break-words text-caption text-text-secondary"
+              />
+            ) : (
+              <p className="max-w-full break-words text-caption text-text-secondary">{error}</p>
             )}
-            {onRetry && (aiErrorCode === null || isAiRetryableError(aiErrorCode)) && (
+            {onRetry && !aiFailure && (
               <button
                 type="button"
                 onClick={onRetry}
@@ -340,10 +323,10 @@ export default function LearningCardView({
                   )}
                   <button
                     type="button"
-                    onClick={() => void openAiSettings("models")}
+                    onClick={() => void openAiSettings()}
                     className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-caption font-medium text-accent-text hover:bg-bg-input"
                   >
-                    <Settings size={13} />
+                    <ArrowRightLeft size={13} />
                     {t("learningCard.changeModel")}
                   </button>
                 </div>
@@ -429,10 +412,10 @@ export default function LearningCardView({
                   )}
                   <button
                     type="button"
-                    onClick={() => void openAiSettings("models")}
+                    onClick={() => void openAiSettings()}
                     className="flex h-7 cursor-pointer items-center gap-1 rounded-full border border-border px-2.5 text-caption font-medium text-accent-text hover:bg-bg-input"
                   >
-                    <Settings size={12} />
+                    <ArrowRightLeft size={12} />
                     {t("learningCard.changeModel")}
                   </button>
                 </div>

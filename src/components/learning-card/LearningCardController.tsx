@@ -7,7 +7,7 @@ import { useCoarsePointer } from "../../hooks/useCoarsePointer";
 import type { PanelSelectionSource } from "../../hooks/usePanelTextSelection";
 import { COPIED_FEEDBACK_MS } from "../../utils/clipboard";
 import { createUuid } from "../../utils/randomUuid";
-import type { AiErrorCode } from "../../utils/aiError";
+import { aiFailureSentence, type AiFailure } from "../../utils/aiFailure";
 import type { ReaderInteraction, SerializableRect } from "../reader-interaction";
 import BottomSheet from "../ui/BottomSheet";
 import { saveVocabWord } from "../vocab/collect";
@@ -171,10 +171,10 @@ export default function LearningCardController({
   const [error, setError] = useState<string | null>(null);
   /**
    * Set when the failure was the AI route itself rather than the card protocol.
-   * The view needs the code, not just the message, to decide whether the reader
-   * can act on it here (retry) or has to change a setting first.
+   * The view needs the failure, not just the message, to offer the one thing
+   * the reader can do about it: top up, open Settings, or retry.
    */
-  const [aiErrorCode, setAiErrorCode] = useState<AiErrorCode | null>(null);
+  const [aiFailure, setAiFailure] = useState<AiFailure | null>(null);
   /**
    * The card failed, but modules had already finished streaming into it. Those
    * modules are complete and correct — the answer only came apart afterwards —
@@ -221,7 +221,7 @@ export default function LearningCardController({
     setThinking(false);
     setReasoning("");
     setError(null);
-    setAiErrorCode(null);
+    setAiFailure(null);
     setPartial(false);
     setFromCache(false);
     setModel(null);
@@ -387,9 +387,9 @@ export default function LearningCardController({
       } catch (reason) {
         if (!active) return;
         const message = reason instanceof Error ? reason.message : String(reason);
-        const { key, aiCode } = learningCardFailure(message);
-        setAiErrorCode(aiCode);
-        setError(key ? t(key) : message);
+        const { key, aiFailure: failure } = learningCardFailure(message);
+        setAiFailure(failure);
+        setError(failure ? aiFailureSentence(failure, t) : key ? t(key) : message);
         // A card the model wrote but nothing of which could be read.
         const missedBy = answeringModelOf(message);
         if (missedBy) void countAnswer(missedBy, true);
@@ -664,7 +664,7 @@ export default function LearningCardController({
       reasoning={reasoning}
       error={error}
       partial={partial}
-      aiErrorCode={aiErrorCode}
+      aiFailure={aiFailure}
       notes={notes}
       noteEditorOpen={noteEditorOpen}
       noteDraft={noteDraft}

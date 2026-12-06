@@ -17,6 +17,7 @@ import { createUuid } from "../../utils/randomUuid";
 import ConfirmDialog from "./ConfirmDialog";
 import { presetDeleteConfirm, type PresetSurface } from "./presetDeletion";
 import Spinner from "../ui/Spinner";
+import { aiFailureSentence, parseAiFailure } from "../../utils/aiFailure";
 
 export interface CustomImportSource {
   kind: LearningCardKind;
@@ -169,7 +170,9 @@ export default function CustomActionEditor({
       }));
     } catch (error) {
       if (requestRef.current === requestId) {
-        setOptimizeError(error instanceof Error ? error.message : String(error));
+        const message = error instanceof Error ? error.message : String(error);
+        const failure = parseAiFailure(message);
+        setOptimizeError(failure ? aiFailureSentence(failure, t) : message);
       }
     } finally {
       if (requestRef.current === requestId) requestRef.current = null;

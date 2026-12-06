@@ -9,10 +9,10 @@
 
 import {
   aiErrorMessageKey,
-  getAiErrorCode,
   isAiRetryableError,
   isAiSettingsError,
 } from "../utils/aiError.ts";
+import { aiFailureActionTypes, parseAiFailure, type AiFailure } from "../utils/aiFailure.ts";
 
 export interface AliasEntryView {
   id: string;
@@ -408,6 +408,8 @@ export interface AliasBuildErrorView {
   detail: string | null;
   /** Whether the "a failed rebuild never clears the table" note applies. */
   tableKeptNote: boolean;
+  /** Set when an AI request failed, so the band can say which service and why. */
+  aiFailure?: AiFailure | null;
 }
 
 const K = "indexManager.aliases.buildError.";
@@ -498,8 +500,9 @@ export function aliasBuildError(error: unknown, action?: string | null): AliasBu
       };
   }
 
-  const aiCode = getAiErrorCode(error);
-  if (aiCode) {
+  const aiFailure = parseAiFailure(error);
+  if (aiFailure?.code) {
+    const aiCode = aiFailure.code;
     return {
       tone: "danger",
       titleKey: `${K}unknownTitle`,
@@ -508,6 +511,20 @@ export function aliasBuildError(error: unknown, action?: string | null): AliasBu
       canPickModel: isAiSettingsError(aiCode),
       detail: null,
       tableKeptNote: true,
+      aiFailure,
+    };
+  }
+  if (aiFailure) {
+    const actions = aiFailureActionTypes(aiFailure);
+    return {
+      tone: "danger",
+      titleKey: `${K}unknownTitle`,
+      bodyKey: "ai.requestFailed",
+      canRetry: actions.has("retry"),
+      canPickModel: actions.has("model") || actions.has("settings") || actions.has("recharge"),
+      detail: null,
+      tableKeptNote: true,
+      aiFailure,
     };
   }
 

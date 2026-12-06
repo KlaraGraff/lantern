@@ -27,6 +27,7 @@ import {
   type SelectionMenuKind,
 } from "../learning-card";
 import Spinner from "../ui/Spinner";
+import { aiFailureOf, aiFailureSentence, parseAiFailure } from "../../utils/aiFailure";
 
 interface CardPreviewProps {
   kind: LearningCardKind;
@@ -392,8 +393,9 @@ export default function CardPreview({
     } catch (error) {
       if (previewRequestRef.current === requestId) {
         const message = error instanceof Error ? error.message : String(error);
+        const failure = parseAiFailure(message);
         const key = learningCardErrorKey(message);
-        setRealError(key ? t(key) : message);
+        setRealError(failure ? aiFailureSentence(failure, t) : key ? t(key) : message);
       }
     } finally {
       unlisten?.();
@@ -419,9 +421,10 @@ export default function CardPreview({
     setCustomActionResult("");
     setCustomActionLoading(true);
     const run = async () => {
-      unlisten = await listen<{ delta: string; done: boolean }>(`ai-custom-action-chunk-${requestId}`, (event) => {
+      unlisten = await listen<{ delta: string; done: boolean; error?: string }>(`ai-custom-action-chunk-${requestId}`, (event) => {
         if (!active) return;
         if (event.payload.done) {
+          if (event.payload.error) setCustomActionResult(aiFailureSentence(aiFailureOf(event.payload.error), t));
           setCustomActionLoading(false);
           return;
         }
@@ -436,7 +439,10 @@ export default function CardPreview({
         chapter: null,
         requestId,
       }).catch((error) => {
-        if (active) setCustomActionResult(error instanceof Error ? error.message : String(error));
+        if (!active) return;
+        const message = error instanceof Error ? error.message : String(error);
+        const failure = parseAiFailure(message);
+        setCustomActionResult(failure ? aiFailureSentence(failure, t) : message);
       });
       if (active) setCustomActionLoading(false);
     };
@@ -451,7 +457,7 @@ export default function CardPreview({
       unlisten?.();
       void invoke("ai_cancel", { requestId });
     };
-  }, [customActionTest]);
+  }, [customActionTest, t]);
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col lg:sticky lg:top-0">
