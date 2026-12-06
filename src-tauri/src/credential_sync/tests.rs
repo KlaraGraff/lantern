@@ -1115,3 +1115,120 @@ mod drive_store {
         );
     }
 }
+
+// ---- the lookup model, and empty choices (audit H1a) ----
+
+#[test]
+fn the_lookup_choice_travels_both_ways() {
+    let store = FakeStore::default();
+    let mac = Device::new();
+    let phone = Device::new();
+    let (first, _) = mac.add_profile("Gateway", "sk-test-1111");
+    let (second, _) = mac.add_profile("Gateway", "sk-test-1111");
+    mac.set_setting("ai_lookup_profile_id", &first);
+    mac.sync(&store);
+    phone.sync(&store);
+    assert_eq!(phone.setting("ai_lookup_profile_id"), Some(first));
+
+    phone.set_setting("ai_lookup_profile_id", &second);
+    phone.sync(&store);
+    mac.sync(&store);
+    assert_eq!(mac.setting("ai_lookup_profile_id"), Some(second));
+}
+
+#[test]
+fn emptying_a_choice_travels() {
+    let store = FakeStore::default();
+    let mac = Device::new();
+    let phone = Device::new();
+    let (profile, _) = mac.add_profile("Gateway", "sk-test-1111");
+    for key in PROFILE_CHOICE_KEYS {
+        mac.set_setting(key, &profile);
+    }
+    mac.sync(&store);
+    phone.sync(&store);
+    assert_eq!(phone.setting("ai_lookup_profile_id"), Some(profile.clone()));
+
+    // "Same as discussion", list order, and no background work.
+    for key in PROFILE_CHOICE_KEYS {
+        mac.set_setting(key, "");
+    }
+    mac.sync(&store);
+    phone.sync(&store);
+    for key in PROFILE_CHOICE_KEYS {
+        assert_eq!(phone.setting(key).as_deref(), Some(""), "{key}");
+    }
+
+    let mut last = (Outcome::default(), Outcome::default());
+    for _ in 0..4 {
+        last = (phone.sync(&store), mac.sync(&store));
+    }
+    assert_eq!(
+        last,
+        (Outcome::default(), Outcome::default()),
+        "still churning after 4 rounds"
+    );
+}
+
+#[test]
+fn a_record_from_an_older_build_leaves_the_lookup_choice_alone() {
+    let phone = Device::new();
+    let (profile, _) = phone.add_profile("Gateway", "sk-test-1111");
+    phone.set_setting("ai_lookup_profile_id", &profile);
+    // What a build without the lookup model sends: no such key at all.
+    apply(
+        &phone.db,
+        &phone.secrets,
+        AI_SETTINGS_ID,
+        Some(&json!({ "ai_reading_profile_id": profile.clone() })),
+    )
+    .unwrap();
+    assert_eq!(phone.setting("ai_lookup_profile_id"), Some(profile.clone()));
+    assert_eq!(phone.setting("ai_reading_profile_id"), Some(profile));
+}
+
+#[test]
+fn a_new_device_with_an_empty_choice_does_not_wipe_the_other_ones_model() {
+    let store = FakeStore::default();
+    let mac = Device::new();
+    let phone = Device::new();
+    let (profile, _) = mac.add_profile("Gateway", "sk-test-1111");
+    mac.set_setting("ai_lookup_profile_id", &profile);
+    mac.sync(&store);
+    // The phone's empty choice is newer, but the two have never met.
+    phone.set_setting("ai_lookup_profile_id", "");
+    phone.set_setting("ai_embedding_model", "embed-small");
+    phone.sync(&store);
+    mac.sync(&store);
+    assert_eq!(phone.setting("ai_lookup_profile_id"), Some(profile.clone()));
+    assert_eq!(mac.setting("ai_lookup_profile_id"), Some(profile));
+    assert_eq!(
+        mac.setting("ai_embedding_model").as_deref(),
+        Some("embed-small")
+    );
+}
+
+#[test]
+fn every_model_added_to_a_service_arrives_with_its_key() {
+    let store = FakeStore::default();
+    let mac = Device::new();
+    let phone = Device::new();
+    let (source, _) = mac.add_profile("Gateway", "sk-test-1111");
+    let added = router::add_service_models(
+        &mac.db,
+        &mac.secrets,
+        &source,
+        &["model-b".to_string(), "model-c".to_string()],
+    )
+    .unwrap();
+    mac.sync(&store);
+    phone.sync(&store);
+    for profile in std::iter::once(source).chain(added.into_iter().map(|profile| profile.id)) {
+        let credentials = router::list_credentials(&phone.db, Some(&profile)).unwrap();
+        assert_eq!(credentials.len(), 1, "{profile}");
+        assert_eq!(
+            phone.key_of(&credentials[0].id).as_deref(),
+            Some("sk-test-1111")
+        );
+    }
+}
