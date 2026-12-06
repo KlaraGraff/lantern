@@ -123,6 +123,9 @@ export default function AiModelList({
         // A problem a request ran into says when, and can be checked again;
         // the next answer from the service clears it either way.
         const foundAt = serviceProblemFoundAt(service, problem);
+        // That one takes the row's width under the name, with its time, so
+        // no language's wording is cut off by the buttons beside it.
+        const ownLine = foundAt != null;
         const rechecking = recheckingKey === service.key;
         const open = expandedServiceKey === service.key;
         return (
@@ -132,7 +135,7 @@ export default function AiModelList({
           <div className="settings-row !px-0 !py-0" data-ai-service={service.key}>
             {/* On a narrow screen the row's actions take a line of their own
                 under the name, rather than squeezing the name to "DeepS…". */}
-            <div className="flex min-h-[52px] items-center gap-2 px-3 py-2 touch:min-h-[60px] max-md:flex-wrap">
+            <div className={`flex min-h-[52px] items-center gap-x-2 gap-y-1 px-3 py-2 touch:min-h-[60px] ${ownLine ? "flex-wrap" : "max-md:flex-wrap"}`}>
               <Grip
                 handle={canDrag && services.length > 1 ? handleProps : undefined}
                 label={t("settings.models.reorderService", { name })}
@@ -147,24 +150,25 @@ export default function AiModelList({
                   <span className="truncate text-body font-semibold text-text-primary touch:text-callout">{name}</span>
                   {host && <span className="truncate text-caption text-text-muted">{host}</span>}
                 </span>
-                <span className="flex min-w-0 max-w-full items-center gap-1 truncate text-caption text-text-muted max-md:flex-wrap max-md:whitespace-normal">
+                <span className="flex min-w-0 max-w-full items-center gap-1 truncate text-caption text-text-muted">
                   {[kind, keyLine].filter(Boolean).join(" · ")}
-                  {problem && (
+                  {problem && !ownLine && (
                     <>
-                      {(kind || keyLine) && <span aria-hidden="true" className="max-md:hidden">·</span>}
-                      <span className="flex min-w-0 items-center gap-1 max-md:basis-full">
-                        <span className={`font-medium ${PROBLEM_TONE[problem]}`}>{t(`settings.models.problem.${problem}`)}</span>
-                        {foundAt != null && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>{t("settings.models.problemFound", { when: foundAtLabel(foundAt, today, i18n.language) })}</span>
-                          </>
-                        )}
-                      </span>
+                      {(kind || keyLine) && <span aria-hidden="true">·</span>}
+                      <span className={`font-medium ${PROBLEM_TONE[problem]}`}>{t(`settings.models.problem.${problem}`)}</span>
                     </>
                   )}
                 </span>
               </button>
+              {problem && ownLine && (
+                // A line of its own under the name (past the grip): read
+                // before the actions, and shown before them on a phone.
+                <span className="order-last flex basis-full flex-wrap items-center gap-x-1 pl-8 text-caption text-text-muted touch:pl-11">
+                  <span className={`font-medium ${PROBLEM_TONE[problem]}`}>{t(`settings.models.problem.${problem}`)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{t("settings.models.problemFound", { when: foundAtLabel(foundAt, today, i18n.language) })}</span>
+                </span>
+              )}
               {(topUp || (foundAt != null && onRecheck)) && (
                 // Narrow: its own line, each button's text under the name.
                 <div className="flex shrink-0 items-center gap-1 max-md:order-last max-md:basis-full max-md:pl-5 max-md:touch:pl-8">
