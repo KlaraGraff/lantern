@@ -273,7 +273,6 @@
       "src/pages/reading-stats/tauri-adapter.ts": 1
     },
     "copy-hardcoded": {
-      "src/components/BookList.tsx": 1,
       "src/components/command-palette/CommandPalette.tsx": 1,
       "src/components/command-palette/ReaderChapterPalette.tsx": 1,
       "src/components/ReaderSettings.tsx": 1,

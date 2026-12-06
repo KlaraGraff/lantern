@@ -16,7 +16,7 @@ use chrono::Utc;
 use futures::StreamExt;
 use rusqlite::{params, OptionalExtension};
 use tauri::{AppHandle, Emitter, Runtime};
-use tokio::sync::{watch, Mutex as AsyncMutex, Notify};
+use tokio::sync::{watch, Mutex as AsyncMutex};
 
 use crate::commands::ai::ChatMessage;
 use crate::db::Db;
@@ -117,33 +117,17 @@ struct AiCredential {
     secret_ref: String,
 }
 
-const DEFAULT_CLOUD_CONCURRENCY: usize = 20;
-const CLOUD_CHAT_RESERVE: usize = 3;
-
-pub(crate) fn cloud_concurrency_limit(db: &Db) -> usize {
-    db.reader()
-        .query_row(
-            "SELECT value FROM settings WHERE key = 'ai_cloud_concurrency'",
-            [],
-            |row| row.get::<_, String>(0),
-        )
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .unwrap_or(DEFAULT_CLOUD_CONCURRENCY)
-        .clamp(5, 100)
-}
-
-fn cloud_index_limit(total: usize) -> usize {
-    ((total * 95) / 100).min(total.saturating_sub(CLOUD_CHAT_RESERVE))
-}
-
+/// How many context-line requests the batch keeps open. The per-service
+/// throttle (`rate_limit`) decides how many of them are actually sent; this
+/// only has to be enough to fill the most it would ever allow. A local model
+/// gets one: it is the reader's own machine doing the work.
 pub fn index_context_concurrency(db: &Db) -> usize {
     if profiles(db, true)
         .is_ok_and(|items| items.iter().any(|profile| uses_local_model(&profile.view)))
     {
         1
     } else {
-        cloud_index_limit(cloud_concurrency_limit(db))
+        crate::ai::rate_limit::MAX_LIMIT
     }
 }
 
@@ -175,105 +159,21 @@ fn is_index_request(feature: &str) -> bool {
     )
 }
 
-#[derive(Default)]
-struct CloudSlots {
-    total: usize,
-    index: usize,
-}
-
-fn cloud_slot_available(slots: &CloudSlots, limit: usize, background: bool) -> bool {
-    slots.total < limit && (!background || slots.index < cloud_index_limit(limit))
-}
-
-struct CloudLimiter {
-    slots: Mutex<CloudSlots>,
-    changed: Notify,
-}
-
-fn cloud_limiter() -> &'static CloudLimiter {
-    static LIMITER: OnceLock<CloudLimiter> = OnceLock::new();
-    LIMITER.get_or_init(|| CloudLimiter {
-        slots: Mutex::new(CloudSlots::default()),
-        changed: Notify::new(),
-    })
-}
-
-pub(crate) struct CloudPermit {
-    limiter: &'static CloudLimiter,
-    index: bool,
-}
-
-impl Drop for CloudPermit {
-    fn drop(&mut self) {
-        if let Ok(mut slots) = self.limiter.slots.lock() {
-            slots.total -= 1;
-            if self.index {
-                slots.index -= 1;
-            }
-        }
-        self.limiter.changed.notify_waiters();
-    }
-}
-
-async fn acquire_cloud_slot(
-    db: &Db,
-    profile: &AiProfileView,
-    background: bool,
-    cancel: &mut watch::Receiver<bool>,
-) -> AppResult<Option<CloudPermit>> {
-    acquire_cloud_slot_with_limit(
-        cloud_concurrency_limit(db),
-        uses_local_model(profile),
-        background,
-        cancel,
-    )
-    .await
-}
-
+/// A slot on the embedding service's throttle; local endpoints need none.
 pub(crate) async fn acquire_embedding_slot(
     endpoint: &str,
-    limit: usize,
+    model: &str,
+    api_key: Option<&str>,
     index: bool,
-) -> AppResult<Option<CloudPermit>> {
-    let (_sender, mut cancel) = watch::channel(false);
-    acquire_cloud_slot_with_limit(limit, is_local_endpoint(endpoint), index, &mut cancel).await
-}
-
-async fn acquire_cloud_slot_with_limit(
-    limit: usize,
-    local: bool,
-    index: bool,
-    cancel: &mut watch::Receiver<bool>,
-) -> AppResult<Option<CloudPermit>> {
-    if local {
+) -> AppResult<Option<crate::ai::rate_limit::Permit>> {
+    if is_local_endpoint(endpoint) {
         return Ok(None);
     }
-    let limiter = cloud_limiter();
-    loop {
-        if *cancel.borrow() {
-            return Err(AppError::Other("AI_REQUEST_CANCELLED".to_string()));
-        }
-        let notified = limiter.changed.notified();
-        tokio::pin!(notified);
-        notified.as_mut().enable();
-        {
-            let mut slots = limiter
-                .slots
-                .lock()
-                .map_err(|error| AppError::Other(error.to_string()))?;
-            if cloud_slot_available(&slots, limit, index) {
-                slots.total += 1;
-                if index {
-                    slots.index += 1;
-                }
-                return Ok(Some(CloudPermit { limiter, index }));
-            }
-        }
-        tokio::select! {
-            _ = &mut notified => {},
-            _ = wait_cancelled(cancel) => return Err(AppError::Other("AI_REQUEST_CANCELLED".to_string())),
-        }
-    }
+    let (_sender, mut cancel) = watch::channel(false);
+    let key = crate::ai::rate_limit::service_key(endpoint, api_key.unwrap_or_default(), model);
+    crate::ai::rate_limit::acquire(None, &key, index, &mut cancel)
+        .await
+        .map(Some)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -650,6 +550,8 @@ fn classify_error(error: &AppError) -> AiErrorKind {
     };
     if message.contains("ai_request_cancelled") {
         AiErrorKind::Cancelled
+    } else if message.contains("ai_still_busy") {
+        AiErrorKind::StillBusy
     } else if CREDENTIAL_INVALID_CODES
         .iter()
         .any(|code| message.contains(&format!("code={code}")))
@@ -721,6 +623,25 @@ fn classify_error(error: &AppError) -> AiErrorKind {
 
 fn is_cancelled(error: &AppError) -> bool {
     error.to_string().contains("AI_REQUEST_CANCELLED")
+}
+
+/// Whether a failed background request means the rest of its batch would
+/// fail the same way: no allowance or balance left, a key the service
+/// refuses or a region it does not serve, a model it does not have, nothing
+/// configured, or a service that stays busy whatever we do.
+/// Sending the remaining requests only repeats the refusal.
+pub(crate) fn stops_batch(error: &AppError) -> bool {
+    matches!(
+        classify_error(error),
+        AiErrorKind::Quota
+            | AiErrorKind::CredentialInvalid
+            | AiErrorKind::Auth
+            | AiErrorKind::Permission
+            | AiErrorKind::Region
+            | AiErrorKind::ModelNotFound
+            | AiErrorKind::NotConfigured
+            | AiErrorKind::StillBusy
+    )
 }
 
 fn sanitized_error_detail(error: &AppError, secret: Option<&str>) -> String {
@@ -2243,28 +2164,206 @@ async fn stream_once_with_effort_fallback<R: Runtime>(
     cancel: &mut watch::Receiver<bool>,
     background: bool,
 ) -> AppResult<()> {
-    let _cloud_slot = acquire_cloud_slot(db, &profile.view, background, cancel).await?;
-    tokio::time::timeout(
-        crate::ai::TOTAL_REQUEST_TIMEOUT,
-        stream_once_with_effort_fallback_inner(
-            app,
-            db,
-            profile,
-            api_key,
-            oauth_account_id,
-            messages,
-            event_name,
-            max_tokens,
-            effort,
-            persist_clear,
-            cache_last_message,
-            emitted,
-            usage,
-            cancel,
-        ),
-    )
-    .await
-    .map_err(|_| AppError::Ai("AI_TOTAL_TIMEOUT".to_string()))?
+    macro_rules! send {
+        ($cancel:expr) => {
+            stream_once_with_effort_fallback_inner(
+                app,
+                db,
+                profile,
+                api_key,
+                oauth_account_id,
+                messages,
+                event_name,
+                max_tokens,
+                effort,
+                persist_clear,
+                cache_last_message,
+                Arc::clone(&emitted),
+                Arc::clone(&usage),
+                $cancel,
+            )
+        };
+    }
+    if uses_local_model(&profile.view) {
+        return tokio::time::timeout(crate::ai::TOTAL_REQUEST_TIMEOUT, send!(cancel))
+            .await
+            .map_err(|_| AppError::Ai("AI_TOTAL_TIMEOUT".to_string()))?;
+    }
+    // The service is what the provider counts: its address, the key or
+    // account, and the model.
+    let address = resolve_base_url(&profile.view).unwrap_or(profile.view.provider.as_str());
+    let key = crate::ai::rate_limit::service_key(
+        address,
+        oauth_account_id.unwrap_or(api_key),
+        &profile.view.model,
+    );
+    let began = Instant::now();
+    let mut overload_retries = 0;
+    let mut timeout_retried = false;
+    let mut quick_retried = false;
+    loop {
+        let permit = crate::ai::rate_limit::acquire(Some(db), &key, background, cancel).await?;
+        let (result, near_ceiling) = crate::ai::rate_limit::watching_headers(within_deadlines(
+            send!(cancel),
+            &emitted,
+            background,
+            DEADLINES,
+        ))
+        .await;
+        let (result, slow_start) = result;
+        if near_ceiling || slow_start {
+            permit.near_ceiling();
+        }
+        let error = match result {
+            Ok(()) => {
+                permit.succeeded();
+                return Ok(());
+            }
+            Err(error) => error,
+        };
+        if emitted.load(Ordering::Relaxed) || is_cancelled(&error) {
+            return Err(error);
+        }
+        let retry_after = retry_after_ms(&error).map(|ms| Duration::from_millis(ms as u64));
+        match classify_error(&error) {
+            AiErrorKind::RateLimit => {
+                let verdict = permit.rate_limited(retry_after);
+                drop(permit);
+                if verdict == crate::ai::rate_limit::Verdict::StillBusy
+                    || (background
+                        && began.elapsed() >= crate::ai::rate_limit::BACKGROUND_WAIT_BUDGET)
+                {
+                    return Err(still_busy(&error));
+                }
+                if background {
+                    // Waits out the pause in `acquire`. Not a failure: the
+                    // provider refused before doing any work, so nothing was
+                    // billed and nothing is sent twice.
+                    continue;
+                }
+                match retry_after {
+                    Some(wait)
+                        if !quick_retried && wait <= crate::ai::rate_limit::FOREGROUND_WAIT_MAX =>
+                    {
+                        quick_retried = true;
+                        tokio::select! {
+                            _ = tokio::time::sleep(wait) => continue,
+                            _ = wait_cancelled(cancel) => {
+                                return Err(AppError::Other("AI_REQUEST_CANCELLED".to_string()));
+                            }
+                        }
+                    }
+                    _ => return Err(error),
+                }
+            }
+            AiErrorKind::Provider5xx => {
+                permit.overloaded(retry_after);
+                drop(permit);
+                if background && overload_retries < BACKGROUND_OVERLOAD_RETRIES {
+                    overload_retries += 1;
+                    // This request's own pause; a run of overloads also
+                    // pauses the whole service in the throttle.
+                    let wait = retry_after.unwrap_or(Duration::from_secs(1 << overload_retries));
+                    tokio::select! {
+                        _ = tokio::time::sleep(wait) => continue,
+                        _ = wait_cancelled(cancel) => {
+                            return Err(AppError::Other("AI_REQUEST_CANCELLED".to_string()));
+                        }
+                    }
+                }
+                return Err(error);
+            }
+            AiErrorKind::Timeout if background && !timeout_retried => {
+                // May have been billed already, so once, and the throttle is
+                // left alone: a slow answer is not a limit.
+                timeout_retried = true;
+                continue;
+            }
+            _ => return Err(error),
+        }
+    }
+}
+
+const BACKGROUND_OVERLOAD_RETRIES: u32 = 3;
+
+/// The longest a background request may sit in the provider's queue before
+/// its first token. DeepSeek holds a request up to ten minutes, sending
+/// keep-alives meanwhile, rather than refusing it.
+const BACKGROUND_FIRST_TOKEN_WAIT: Duration = Duration::from_secs(10 * 60);
+
+#[derive(Clone, Copy)]
+struct Deadlines {
+    total: Duration,
+    first_token: Duration,
+    /// A first token later than this, from a background request, says the
+    /// service queued it: it is full, so the throttle stops growing for a while.
+    queued_after: Duration,
+    tick: Duration,
+}
+
+const DEADLINES: Deadlines = Deadlines {
+    total: crate::ai::TOTAL_REQUEST_TIMEOUT,
+    first_token: BACKGROUND_FIRST_TOKEN_WAIT,
+    queued_after: crate::ai::FIRST_BYTE_TIMEOUT,
+    tick: Duration::from_secs(1),
+};
+
+/// `TOTAL_REQUEST_TIMEOUT` for an answer once it is coming. Before the first
+/// token, background work waits up to `BACKGROUND_FIRST_TOKEN_WAIT` for the
+/// provider's queue; a reader's request keeps the plain total.
+///
+/// Returns whether the first token was slow enough to mean a queue.
+async fn within_deadlines<F: Future<Output = AppResult<()>>>(
+    request: F,
+    emitted: &AtomicBool,
+    background: bool,
+    limits: Deadlines,
+) -> (AppResult<()>, bool) {
+    let total = limits.total;
+    let started = Instant::now();
+    let mut first_token: Option<Instant> = None;
+    tokio::pin!(request);
+    loop {
+        let deadline = match (background, first_token) {
+            (true, None) => started + limits.first_token,
+            (true, Some(at)) => at + total,
+            (false, _) => started + total,
+        };
+        let tick = (Instant::now() + limits.tick).min(deadline);
+        tokio::select! {
+            result = &mut request => {
+                let slow = background
+                    && first_token.unwrap_or_else(Instant::now).duration_since(started) > limits.queued_after;
+                return (result, slow);
+            }
+            _ = tokio::time::sleep_until(tick.into()) => {
+                if first_token.is_none() && emitted.load(Ordering::Relaxed) {
+                    first_token = Some(Instant::now());
+                    continue;
+                }
+                if Instant::now() >= deadline {
+                    return (Err(AppError::Ai("AI_TOTAL_TIMEOUT".to_string())), false);
+                }
+            }
+        }
+    }
+}
+
+/// The "still busy" failure, carrying the limit that ended it for the log.
+fn still_busy(error: &AppError) -> AppError {
+    AppError::Ai(format!("AI_STILL_BUSY {error}"))
+}
+
+/// How long one routed request may take in all. Background work waits out
+/// limits and queues inside it, so it gets the wait budget on top.
+fn route_deadline(origin: &str, feature: &str) -> Duration {
+    if origin == "auto" || is_index_request(feature) {
+        crate::ai::rate_limit::BACKGROUND_WAIT_BUDGET
+            + BACKGROUND_FIRST_TOKEN_WAIT
+            + crate::ai::TOTAL_REQUEST_TIMEOUT
+    } else {
+        crate::ai::TOTAL_REQUEST_TIMEOUT
+    }
 }
 
 fn resolve_base_url(profile: &AiProfileView) -> AppResult<&str> {
@@ -2552,7 +2651,7 @@ pub async fn stream_with_failover_cached<R: Runtime>(
         .map(subscribe_request)
         .unwrap_or_else(|| watch::channel(false).1);
     let result = tokio::time::timeout(
-        crate::ai::TOTAL_REQUEST_TIMEOUT,
+        route_deadline(origin, feature),
         stream_with_failover_inner(
             app,
             db,
@@ -2672,7 +2771,7 @@ pub async fn complete_with_failover_cached<R: Runtime>(
         .map(subscribe_request)
         .unwrap_or_else(|| watch::channel(false).1);
     let routed = tokio::time::timeout(
-        crate::ai::TOTAL_REQUEST_TIMEOUT,
+        route_deadline(origin, feature),
         stream_with_failover_inner(
             app,
             db,
@@ -2961,7 +3060,7 @@ pub async fn complete_with_profile<R: Runtime>(
         .map(subscribe_request)
         .unwrap_or_else(|| watch::channel(false).1);
     let routed = tokio::time::timeout(
-        crate::ai::TOTAL_REQUEST_TIMEOUT,
+        route_deadline(origin, feature),
         stream_with_profile_inner(
             app,
             db,
@@ -3303,7 +3402,6 @@ pub(crate) fn embedding_source(
             model,
             api_key: secrets.get(crate::ai::grounding::vector::EMBEDDING_SECRET_REF)?,
             dimensions,
-            cloud_concurrency: cloud_concurrency_limit(db),
         }));
     }
     let profile = match active_profile(db) {
@@ -3335,7 +3433,6 @@ pub(crate) fn embedding_source(
         model: crate::ai::grounding::vector::DEFAULT_EMBEDDING_MODEL.to_string(),
         api_key: Some(api_key),
         dimensions: crate::ai::grounding::vector::DEFAULT_EMBEDDING_DIMENSIONS,
-        cloud_concurrency: cloud_concurrency_limit(db),
     }))
 }
 
@@ -4774,25 +4871,7 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     #[test]
-    fn cloud_background_limit_reserves_three_immediate_slots() {
-        assert_eq!(cloud_index_limit(5), 2);
-        assert_eq!(cloud_index_limit(20), 17);
-        assert_eq!(cloud_index_limit(100), 95);
-        let slots = CloudSlots {
-            total: 17,
-            index: 17,
-        };
-        assert!(!cloud_slot_available(&slots, 20, true));
-        assert!(cloud_slot_available(&slots, 20, false));
-        let slots = CloudSlots {
-            total: 20,
-            index: 17,
-        };
-        assert!(!cloud_slot_available(&slots, 20, false));
-    }
-
-    #[test]
-    fn local_endpoints_do_not_use_cloud_slots() {
+    fn local_endpoints_are_not_throttled() {
         assert!(is_local_endpoint("http://localhost:1234/v1"));
         assert!(is_local_endpoint("http://127.0.0.1:11434/api"));
         assert!(is_local_endpoint("http://[::1]:1234/v1"));
@@ -7900,5 +7979,355 @@ mod tests {
         let error = ensure_stream_credentials_accessible(&db, &secrets)
             .expect_err("a profile with no readable key cannot carry a stream");
         assert!(error.to_string().contains("AI_NO_USABLE_KEYS"));
+    }
+
+    /// A server the router treats as a cloud service (not loopback's
+    /// 127.0.0.1), so requests go through the throttle. `status` may carry
+    /// extra header lines after the reason phrase.
+    async fn cloud_server(
+        responses: Vec<(&'static str, String)>,
+    ) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.2:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = Arc::clone(&seen);
+        tokio::spawn(async move {
+            for (status, body) in responses {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    return;
+                };
+                counter.fetch_add(1, Ordering::Relaxed);
+                let mut request = Vec::new();
+                let mut buffer = [0_u8; 4096];
+                while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                    let Ok(read) = stream.read(&mut buffer).await else {
+                        return;
+                    };
+                    if read == 0 {
+                        break;
+                    }
+                    request.extend_from_slice(&buffer[..read]);
+                }
+                let content_type = if status.starts_with("200") {
+                    "text/event-stream"
+                } else {
+                    "application/json"
+                };
+                let response = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(response.as_bytes()).await;
+            }
+        });
+        (format!("http://{address}"), seen)
+    }
+
+    async fn throttled_setup(
+        directory: &tempfile::TempDir,
+        responses: Vec<(&'static str, String)>,
+    ) -> (Db, Secrets, Arc<std::sync::atomic::AtomicUsize>, String) {
+        let db = Db::init(directory.path()).unwrap();
+        let secrets = Secrets::init_in_memory().unwrap();
+        let (base_url, seen) = cloud_server(responses).await;
+        let profile = create_profile(
+            &db,
+            "cloud".to_string(),
+            "custom".to_string(),
+            "api_key".to_string(),
+            Some(base_url.clone()),
+            "m".to_string(),
+            0.2,
+            None,
+            false,
+            None,
+            true,
+        )
+        .unwrap();
+        add_credential(&db, &secrets, profile.id.clone(), "k".into(), "sk-x".into()).unwrap();
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES ('ai_background_profile_id', ?1)",
+                params![profile.id],
+            )
+            .unwrap();
+        (db, secrets, seen, profile.id)
+    }
+
+    async fn throttled_route(
+        db: &Db,
+        secrets: &Secrets,
+        background: bool,
+    ) -> AppResult<AiProfileView> {
+        let app = tauri::test::mock_app();
+        let (_sender, mut cancel) = watch::channel(false);
+        let (purpose, origin, feature) = if background {
+            (AiRequestPurpose::BackgroundUtility, "auto", "grounding_context")
+        } else {
+            (AiRequestPurpose::Utility, "user", "lookup")
+        };
+        stream_with_failover_inner(
+            app.handle(),
+            db,
+            secrets,
+            &[crate::commands::ai::ChatMessage {
+                role: "user".to_string(),
+                content: "hi".to_string(),
+            }],
+            "ai-throttle-test",
+            None,
+            purpose,
+            AiRetryMode::Automatic,
+            origin,
+            feature,
+            false,
+            None,
+            &mut cancel,
+        )
+        .await
+    }
+
+    fn credential_state(db: &Db) -> (String, Option<i64>) {
+        db.reader()
+            .query_row(
+                "SELECT state, cooldown_until FROM ai_credentials",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap()
+    }
+
+    const RATE_LIMITED: &str = "429 Too Many Requests\r\nRetry-After: 1";
+    const RATE_LIMIT_BODY: &str = r#"{"error":{"code":"rate_limit_exceeded"}}"#;
+
+    /// The batch's own failure: waited out and sent again, not counted, and
+    /// not written down as a cooldown that would push the reader's next
+    /// request onto another model.
+    #[tokio::test]
+    async fn background_waits_out_a_rate_limit_and_sends_again_without_a_cooldown() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![
+                (RATE_LIMITED, RATE_LIMIT_BODY.to_string()),
+                (RATE_LIMITED, RATE_LIMIT_BODY.to_string()),
+                ("200 OK", sse_answer("answered")),
+            ],
+        )
+        .await;
+        throttled_route(&db, &secrets, true).await.unwrap();
+        assert_eq!(seen.load(Ordering::Relaxed), 3);
+        assert_eq!(credential_state(&db), ("active".to_string(), None));
+    }
+
+    /// A relay's bare 429 — no retry-after, its own body — is a limit too.
+    #[tokio::test]
+    async fn a_relay_429_without_headers_is_waited_out_too() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![
+                (
+                    "429 Too Many Requests",
+                    r#"{"error":{"message":"负载已饱和","type":"new_api_error"}}"#.to_string(),
+                ),
+                ("200 OK", sse_answer("answered")),
+            ],
+        )
+        .await;
+        throttled_route(&db, &secrets, true).await.unwrap();
+        assert_eq!(seen.load(Ordering::Relaxed), 2);
+    }
+
+    /// No balance left looks like a 429 (OpenAI) or a 403 (new-api) and is
+    /// neither waited out nor sent again; the batch stops on it.
+    #[tokio::test]
+    async fn a_spent_quota_is_not_sent_again_and_stops_the_batch() {
+        for (status, body) in [
+            (
+                "429 Too Many Requests",
+                r#"{"error":{"type":"insufficient_quota","code":"insufficient_quota"}}"#,
+            ),
+            ("402 Payment Required", r#"{"error":{"code":"insufficient_balance"}}"#),
+        ] {
+            let directory = tempfile::TempDir::new().unwrap();
+            let (db, secrets, seen, _) =
+                throttled_setup(&directory, vec![(status, body.to_string())]).await;
+            let error = throttled_route(&db, &secrets, true).await.unwrap_err();
+            assert_eq!(seen.load(Ordering::Relaxed), 1, "{status}");
+            assert!(stops_batch(&error), "{status}: {error}");
+        }
+    }
+
+    /// A refused key stops the batch; a refused request (400) does not, and
+    /// neither is sent twice.
+    #[tokio::test]
+    async fn a_refused_key_stops_the_batch_and_a_bad_request_only_fails_itself() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![("401 Unauthorized", r#"{"error":{"code":"invalid_api_key"}}"#.to_string())],
+        )
+        .await;
+        let error = throttled_route(&db, &secrets, true).await.unwrap_err();
+        assert_eq!(seen.load(Ordering::Relaxed), 1);
+        assert!(stops_batch(&error));
+
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![(
+                "404 Not Found",
+                r#"{"error":{"code":"model_not_found"}}"#.to_string(),
+            )],
+        )
+        .await;
+        let error = throttled_route(&db, &secrets, true).await.unwrap_err();
+        assert_eq!(seen.load(Ordering::Relaxed), 1);
+        assert!(stops_batch(&error), "{error}");
+
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![(
+                "400 Bad Request",
+                r#"{"error":{"code":"context_length_exceeded"}}"#.to_string(),
+            )],
+        )
+        .await;
+        let error = throttled_route(&db, &secrets, true).await.unwrap_err();
+        assert_eq!(seen.load(Ordering::Relaxed), 1);
+        assert!(!stops_batch(&error));
+    }
+
+    /// An overloaded provider gets three more tries, then the failure stands.
+    #[tokio::test]
+    async fn background_retries_an_overload_three_times() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let overloaded = "503 Service Unavailable\r\nRetry-After: 1";
+        let body = r#"{"error":{"type":"server_error"}}"#.to_string();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![
+                (overloaded, body.clone()),
+                (overloaded, body.clone()),
+                (overloaded, body.clone()),
+                (overloaded, body.clone()),
+                ("200 OK", sse_answer("never reached")),
+            ],
+        )
+        .await;
+        let error = throttled_route(&db, &secrets, true).await.unwrap_err();
+        assert_eq!(seen.load(Ordering::Relaxed), 4);
+        assert_eq!(classify_error(&error), AiErrorKind::Provider5xx);
+        assert!(!stops_batch(&error));
+    }
+
+    /// Someone is waiting: a short limit is waited out once in place, a long
+    /// one goes back to the route (and its cooldown) at once.
+    #[tokio::test]
+    async fn a_reader_waits_only_for_a_short_limit() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![
+                (RATE_LIMITED, RATE_LIMIT_BODY.to_string()),
+                ("200 OK", sse_answer("answered")),
+            ],
+        )
+        .await;
+        throttled_route(&db, &secrets, false).await.unwrap();
+        assert_eq!(seen.load(Ordering::Relaxed), 2);
+
+        let directory = tempfile::TempDir::new().unwrap();
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![
+                (
+                    "429 Too Many Requests\r\nRetry-After: 30",
+                    RATE_LIMIT_BODY.to_string(),
+                ),
+                ("200 OK", sse_answer("not for this request")),
+            ],
+        )
+        .await;
+        let started = Instant::now();
+        let error = throttled_route(&db, &secrets, false).await.unwrap_err();
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(seen.load(Ordering::Relaxed), 1);
+        assert_eq!(classify_error(&error), AiErrorKind::RateLimit);
+        assert_eq!(credential_state(&db).0, "cooldown");
+    }
+
+    /// Once words have reached the reader, a limit in the middle of the
+    /// answer is not a reason to send it again.
+    #[tokio::test]
+    async fn a_limit_after_the_first_words_is_not_sent_again() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let body = format!(
+            "{}data: {{\"error\":{{\"type\":\"rate_limit_error\",\"code\":\"rate_limit_exceeded\"}}}}\n\n",
+            sse_delta("partial")
+        );
+        let (db, secrets, seen, _) = throttled_setup(
+            &directory,
+            vec![("200 OK", body), ("200 OK", sse_answer("never"))],
+        )
+        .await;
+        assert!(throttled_route(&db, &secrets, true).await.is_err());
+        assert_eq!(seen.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn still_busy_has_its_own_kind_and_stops_the_batch() {
+        let error = still_busy(&AppError::Ai(
+            "OpenAI-compatible status=429 code=rate_limit_exceeded".to_string(),
+        ));
+        assert_eq!(classify_error(&error), AiErrorKind::StillBusy);
+        assert_eq!(AiErrorKind::StillBusy.as_str(), "still_busy");
+        assert!(AiErrorKind::StillBusy.retryable());
+        assert!(stops_batch(&error));
+        let (state, until) = profile_health_state(Some(AiErrorKind::StillBusy), None, 0).unwrap();
+        assert_eq!((state, until), ("cooldown", Some(10 * 60 * 1000)));
+    }
+
+    /// The queue wait: a background request may sit before its first token
+    /// longer than the plain total, a reader's may not.
+    #[tokio::test]
+    async fn background_may_wait_in_the_providers_queue_past_the_total() {
+        let limits = Deadlines {
+            total: Duration::from_millis(100),
+            first_token: Duration::from_millis(600),
+            queued_after: Duration::from_millis(50),
+            tick: Duration::from_millis(10),
+        };
+        let emitted = AtomicBool::new(false);
+        let slow = || async {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            Ok(())
+        };
+        let (result, queued) = within_deadlines(slow(), &emitted, true, limits).await;
+        assert!(result.is_ok(), "{result:?}");
+        assert!(queued);
+
+        let (result, _) = within_deadlines(slow(), &emitted, false, limits).await;
+        assert!(result.unwrap_err().to_string().contains("AI_TOTAL_TIMEOUT"));
+
+        let never = std::future::pending::<AppResult<()>>();
+        let (result, _) = within_deadlines(never, &emitted, true, limits).await;
+        assert!(result.unwrap_err().to_string().contains("AI_TOTAL_TIMEOUT"));
+
+        // Once words arrive, the plain total runs from the first of them.
+        let flag = Arc::new(AtomicBool::new(false));
+        let writer = Arc::clone(&flag);
+        let answering = async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            writer.store(true, Ordering::Relaxed);
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            Ok(())
+        };
+        let (result, _) = within_deadlines(answering, &flag, true, limits).await;
+        assert!(result.unwrap_err().to_string().contains("AI_TOTAL_TIMEOUT"));
     }
 }

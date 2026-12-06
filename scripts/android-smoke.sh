@@ -39,8 +39,12 @@ step() {
   [ $status = 124 ] && echo "android-smoke: $name timed out after ${minutes} min"
   echo "::endgroup::"
   result[$name]="$([ $status = 0 ] && echo pass || echo FAIL) ($((SECONDS - start)) s)"
+  # Exit 3: the step ran but the emulator image could not do its part (see the
+  # speech check). Green with a loud note, never mistaken for a pass of the audio.
+  [ $status = 3 ] && result[$name]="pass, audio NOT checked: system speech engine unavailable on this emulator image ($((SECONDS - start)) s)"
   alive || result[$name]="${result[$name]}, emulator gone afterwards"
   echo "android-smoke: $name ${result[$name]}"
+  [ $status = 3 ] && return 0
   return $status
 }
 

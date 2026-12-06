@@ -1,4 +1,4 @@
--- Migration 092 — book summaries join background work (audit H1a).
+-- Migration 093 — book summaries join background work (audit H1a).
 --
 -- Book summaries had a model setting of their own (`ai_summary_profile_id`)
 -- from before background work had one. From now on background work writes

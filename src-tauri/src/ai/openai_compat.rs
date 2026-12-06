@@ -170,6 +170,7 @@ pub async fn stream_chat<R: Runtime>(
             .map_err(|e| AppError::Ai(e.to_string()))?;
 
         if response.status().is_success() {
+            crate::ai::rate_limit::observe_headers(response.headers());
             break response;
         }
 
