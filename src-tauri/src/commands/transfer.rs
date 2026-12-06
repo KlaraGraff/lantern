@@ -56,7 +56,7 @@ pub(crate) fn shared_dir_for(local: &std::path::Path) -> AppResult<Option<PathBu
 }
 
 fn default_file_name() -> String {
-    let date = chrono::Local::now().format("%Y-%m-%d");
+    let date = crate::time::ymd(crate::time::today());
     let device: String = peers::device_name()
         .chars()
         .map(|c| {

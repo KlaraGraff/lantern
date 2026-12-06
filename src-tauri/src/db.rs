@@ -1580,13 +1580,12 @@ mod tests {
     // These tests seed a v8 DB with realistic RFC-3339 strings matching every
     // precision chrono's to_rfc3339() emits (bare, .SSS, nanosecond, `Z` vs
     // `+00:00` suffix), run migration 9 via the framework, and verify each
-    // row's INTEGER value equals `DateTime::parse_from_rfc3339(orig).timestamp_millis()`.
+    // row's INTEGER value equals the instant the string names, in milliseconds.
     // -----------------------------------------------------------------------
 
     fn rfc3339_to_millis(s: &str) -> i64 {
-        chrono::DateTime::parse_from_rfc3339(s)
-            .unwrap_or_else(|_| panic!("test bug: malformed RFC-3339: {s}"))
-            .timestamp_millis()
+        crate::time::parse_rfc3339_ms(s)
+            .unwrap_or_else(|| panic!("test bug: malformed RFC-3339: {s}"))
     }
 
     fn seed_v8(dir: &TempDir) -> Connection {
