@@ -210,5 +210,20 @@ GITHUB_REPOSITORY=new/r1 GITHUB_REPOSITORY_ID=42 GITHUB_EVENT_NAME=pull_request 
 GITHUB_REPOSITORY=new/r1 GITHUB_REPOSITORY_ID=42 GITHUB_EVENT_NAME=pull_request GITHUB_EVENT_PATH=$T/pr-fork.json GITHUB_JOB=mac-health id_guard
 [ $? != 0 ] && grep -q "pull request from 'fork/r1'" "$T/id.log" && ok "a pull request from a fork is refused" || bad "fork pull request was not refused"
 
+echo "13. repositories in \`first\` go ahead of the others; nothing running is stopped"
+echo r2 >"$T/first"
+worker w0 4 window r2; sleep 1; worker w1 2 window r1; sleep 1; worker w2 2 window r2; wait
+after w1 w0 && after w2 w0 && after w1 w2 && ok "r2's job went before r1's, though r2 had just been served" || bad "r1 went first (w1 $(t w1.start), w2 $(t w2.start))"
+clean
+echo 1 >"$T/slots"
+worker a 4 build r1; sleep 1; worker x 2 window r1; sleep 1; worker y 2 build r2; wait
+after x y && after y a && ok "with one place, r2's build went before r1's window job queued earlier" || bad "r1's window job took the place (x $(t x.start), y $(t y.start))"
+grep -q "of a repository that goes first" "$T/x.log" && ok "log says it waits for a repository that goes first" || bad "x's log does not say why: $(tr '\n' ' ' <"$T/x.log")"
+clean
+echo none >"$T/first"
+worker w0 4 window r2; sleep 1; worker w1 2 window r1; sleep 1; worker w2 2 window r2; wait
+after w2 w1 && ok "first=none: plain turns again" || bad "first=none still put r2 first"
+rm -f "$T/first"; echo 2 >"$T/slots"; clean
+
 [ "$fail" = 0 ] && echo "ALL PASSED" || echo "SOME FAILED"
 exit "$fail"
