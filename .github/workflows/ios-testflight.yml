@@ -101,6 +101,8 @@ jobs:
         with:
           workspaces: src-tauri -> target
           shared-key: ios-release
+          # Only main's runs save; a branch's copy serves that branch alone.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: command -v xcodegen || brew install xcodegen
       - run: npm ci
       - run: node --check scripts/testflight-distribute.mjs
@@ -151,6 +153,8 @@ jobs:
         with:
           workspaces: src-tauri -> target
           shared-key: ios-release
+          # Only main's runs save; a branch's copy serves that branch alone.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: command -v xcodegen || brew install xcodegen
       - run: npm ci
       - name: Install the App Store Connect key

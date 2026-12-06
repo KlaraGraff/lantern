@@ -70,7 +70,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Calibre's latest release could not be read" }
           if ($tag -match '^v(\d+\.\d+\.\d+)$') { "version=$($Matches[1])" >> $env:GITHUB_OUTPUT }
           else { throw "unexpected Calibre release tag '$tag'" }
-      - uses: actions/cache@v4
+      # Saved only from main (the batch run calls this there); a pull request
+      # reads main's copy instead of keeping a 280 MB one of its own.
+      - uses: actions/cache/restore@v4
         id: msi
         with:
           path: ${{ runner.temp }}/calibre-msi
@@ -84,6 +86,11 @@ jobs:
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/calibre-msi" | Out-Null
           Invoke-WebRequest "https://github.com/kovidgoyal/calibre/releases/download/v$env:VERSION/calibre-64bit-$env:VERSION.msi" `
             -OutFile "$env:RUNNER_TEMP/calibre-msi/calibre.msi"
+      - if: steps.msi.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/calibre-msi
+          key: ${{ steps.msi.outputs.cache-primary-key }}
       - name: Install Calibre
         shell: pwsh
         run: |

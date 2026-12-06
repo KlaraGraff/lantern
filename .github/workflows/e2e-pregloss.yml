@@ -70,7 +70,7 @@ jobs:
           workspaces: src-tauri -> target
           # Shared with warm-caches.yml, which saves it on main for every PR.
           shared-key: e2e-debug
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && runner.environment == 'github-hosted' }}
       - run: npm ci
       # As in e2e-dock-morph.yml: Tauri hands WebView2 its own browser
       # arguments, so this CI-only debug build asks for the DevTools port itself.
@@ -129,7 +129,7 @@ jobs:
           workspaces: src-tauri -> target
           # Shared with warm-caches.yml, which saves it on main for every PR.
           shared-key: e2e-debug
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && runner.environment == 'github-hosted' }}
       - run: npm ci
       # The driver goes into this CI-only build; a release build never has it.
       - name: Build debug app with the pregloss driver

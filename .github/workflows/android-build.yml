@@ -29,7 +29,10 @@ name: Android build
 #   - Gradle wrapper, dependencies and build cache: setup-gradle (OS + Gradle
 #     files);
 #   - npm's download cache: setup-node (package-lock.json);
-#   - the emulator system image and AVD snapshot: actions/cache per API level.
+#   - the AVD and its boot snapshot: actions/cache per API level. Not the
+#     system image (~1.5 GB of the old 3 GB entry): the emulator action
+#     downloads it from Google, and a smaller entry keeps the repository's
+#     10 GB of cache from pushing out main's Windows caches.
 #   - The NDK is the runner image's preinstalled one (ANDROID_NDK_LATEST_HOME),
 #     so nothing is downloaded for it; android-check.yml uses the same.
 
@@ -256,8 +259,7 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-            /usr/local/lib/android/sdk/system-images/android-${{ env.EMULATOR_API }}/google_apis/x86_64
-          key: avd-${{ runner.os }}-${{ env.EMULATOR_API }}-google_apis-x86_64-pixel_6-v1
+          key: avd-${{ runner.os }}-${{ env.EMULATOR_API }}-google_apis-x86_64-pixel_6-v2
       - name: Create the AVD snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
         uses: reactivecircus/android-emulator-runner@v2
@@ -277,7 +279,6 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-            /usr/local/lib/android/sdk/system-images/android-${{ env.EMULATOR_API }}/google_apis/x86_64
           key: ${{ steps.avd-cache.outputs.cache-primary-key }}
       - name: Launch to home, then import
         uses: reactivecircus/android-emulator-runner@v2

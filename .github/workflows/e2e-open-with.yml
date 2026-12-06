@@ -64,7 +64,7 @@ jobs:
           workspaces: src-tauri -> target
           # Shared with warm-caches.yml, which saves it on main for every PR.
           shared-key: e2e-debug
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && runner.environment == 'github-hosted' }}
 
       # build.rs downloads pdfium with a single curl into src-tauri/binaries,
       # which rust-cache does not keep: restored from here instead, and on a
@@ -132,7 +132,7 @@ jobs:
           workspaces: src-tauri -> target
           # Shared with warm-caches.yml, which saves it on main for every PR.
           shared-key: e2e-debug
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && runner.environment == 'github-hosted' }}
       - run: npm ci
       # The driver goes into this CI-only build; a release build never has it.
       # A bundle, not the bare binary: `open -a` opens files with an app. No

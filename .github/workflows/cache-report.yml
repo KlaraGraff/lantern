@@ -1,0 +1,74 @@
+name: Cache report
+
+# What is in the repository's Actions cache, largest first, and which ref
+# saved it. The repository has 10 GB; past that GitHub deletes the entries used
+# longest ago, and on 2026-12-06 that was main's Windows caches, an hour after
+# they were saved, because pull requests kept saving copies of their own.
+# Read-only: it lists, it deletes nothing. A warning (not a failure) when the
+# total passes 9 GB.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 5 * * *"
+  pull_request:
+    paths:
+      - .github/workflows/**
+      - .github/actions/**
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: cache-report-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  report:
+    name: Cache report
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: List the caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          : > caches.tsv
+          for page in 1 2 3 4 5 6 7 8 9 10; do
+            gh api "repos/$REPO/actions/caches?per_page=100&page=$page&sort=size_in_bytes&direction=desc" \
+              --jq '.actions_caches[] | [.size_in_bytes, .ref, .last_accessed_at[0:16], .created_at[0:16], .key] | @tsv' > page.tsv
+            [ -s page.tsv ] || break
+            cat page.tsv >> caches.tsv
+          done
+          python3 - <<'EOF'
+          import collections, os, re
+          rows = [l.rstrip("\n").split("\t") for l in open("caches.tsv") if l.strip()]
+          total = sum(int(r[0]) for r in rows)
+          gb = lambda b: f"{b / 2**30:.2f} GB"
+          mb = lambda b: f"{b / 2**20:.0f} MB"
+          # A family is the key without its hashes: rust-cache's
+          # v0-rust-<name>-<os>-<arch>-<env>-<lock>, or <name>-<os>-<hash>.
+          def family(key):
+              k = re.sub(r"-[0-9a-f]{8}-[0-9a-f]{8}$", "", key)
+              k = re.sub(r"[-_|][0-9a-f]{12,}.*$", "", k)
+              return k
+          fam = collections.defaultdict(lambda: [0, 0])
+          by_ref = collections.defaultdict(int)
+          for size, ref, *_rest, key in rows:
+              f = fam[family(key)]; f[0] += int(size); f[1] += 1
+              by_ref["main" if ref == "refs/heads/main" else "other refs"] += int(size)
+          out = [f"### Actions cache: {gb(total)} in {len(rows)} entries (limit 10 GB)", ""]
+          out += [f"- {k}: {gb(v)}" for k, v in sorted(by_ref.items())]
+          out += ["", "| Family | Entries | Size |", "|---|---:|---:|"]
+          out += [f"| `{k.replace('|', '¦')}` | {n} | {mb(s)} |" for k, (s, n) in sorted(fam.items(), key=lambda x: -x[1][0])]
+          out += ["", "| Size | Ref | Last used (UTC) | Key |", "|---:|---|---|---|"]
+          out += [f"| {mb(int(r[0]))} | {r[1].replace('refs/heads/', '')} | {r[2]} | `{r[4][:90].replace('|', '¦')}` |" for r in rows[:40]]
+          text = "\n".join(out) + "\n"
+          print(text)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as s:
+              s.write(text)
+          if total > 9 * 2**30:
+              print(f"::warning::Actions cache at {gb(total)} of 10 GB: GitHub will start deleting the entries used longest ago")
+          EOF

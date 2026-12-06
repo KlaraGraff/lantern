@@ -62,6 +62,24 @@ check (`e2e-open-with.yml`) keeps its macOS half in its own job: it opens books 
   normal), alternate before/after, several rounds, take the median.
 - **Release:** the commit a release is tagged from must pass `release-candidate.yml`, which runs the same end-to-end rows plus the sync rows.
 
+## Caches
+
+The repository has 10 GB of Actions cache. Past that GitHub deletes the entries used longest
+ago, and the batch-only ones (Windows, iOS) go first: on 2026-12-06 main's Windows Rust cache
+was gone an hour after it was saved, because pull requests were saving ~7 GB an hour of copies
+only they could read. So:
+
+- **Only `main` saves a big cache** (Rust targets, the emulator, installers): `save-if` on
+  `main` and on GitHub's runners (`runner.environment == 'github-hosted'`; the Mac runner's
+  copies never matched again). A pull request reads `main`'s copy. A workflow that never runs
+  on `main` reads a cache another workflow saves there (`warm-caches.yml`, ci.yaml's
+  `backend`, android-build.yml) instead of keeping its own.
+- Cache only what the job reuses and cannot fetch quickly: no host test binary in the iOS
+  cache, crates only for the batch's release perf build, the Android AVD and snapshot but not
+  the system image Google serves.
+- `cache-report.yml` lists the cache by size (daily, on workflow PRs, by hand) and warns past
+  9 GB. Check it when you add a cache.
+
 ## Nightly sync between devices
 
 `e2e-sync-interop.yml` runs every night on `main` (02:17 UTC) and by hand; a pull request
