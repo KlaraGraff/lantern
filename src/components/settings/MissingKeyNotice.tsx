@@ -16,16 +16,17 @@ interface MissingKeyNoticeProps {
  * The pane a reader lands on when a model synced across but its key did not.
  *
  * Three parts, in the order they are useful: what is missing, why — stated as
- * fact, not diagnosed — and the way out. Lantern keeps every API key and OAuth
- * token in one local file that never leaves the device it was entered on (see
- * `src-tauri/src/secrets.rs`), so a credential never following its model's
- * settings across devices is the product working as built, not a fault to
- * chase down. The way out comes before that explanation in prominence anyway
- * — entering the key here is the only move that is both fast and certain, and
- * a reader who takes it never needs to read the rest.
+ * fact, not diagnosed — and the way out. An AI service and its API keys sync
+ * together, end-to-end encrypted (`src-tauri/src/credential_sync.rs`: iCloud
+ * Keychain, or the cloud drive under the reader's pairing code), so the copy
+ * says how that works and when it leaves a device without the key — the sync
+ * is off, or no device ever had one — without guessing which case this is.
+ * OAuth tokens never sync. The way out comes before that explanation in
+ * prominence anyway — entering the key here is the only move that is both
+ * fast and certain, and a reader who takes it never needs to read the rest.
  *
  * There is deliberately no spinner and no progress bar. A spinner promises
- * that waiting works; nothing here is ever in flight to wait for.
+ * that waiting works; this pane cannot tell whether anything is on its way.
  *
  * See `missing-key.ts` for what each state still tracks, and why the machine
  * stays even though its states mostly render the same copy today.
