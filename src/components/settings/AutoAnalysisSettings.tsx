@@ -3,10 +3,7 @@ import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ExternalLink } from "../icons.ts";
-import Stepper from "../ui/Stepper";
 import DetailedHint from "../ui/DetailedHint";
-import SettingsRow, { SettingsGroup } from "./SettingsRow";
-import { useSettings } from "../../hooks/useSettings";
 import { presetFor } from "./aiPresets";
 import { setAllAutoAnalysisJobsEnabled, setAutoAnalysisJobEnabled } from "./auto-analysis-switch";
 import AutoAnalysisChecklist from "./AutoAnalysisChecklist";
@@ -45,21 +42,6 @@ export default function AutoAnalysisSettings() {
   const { t, i18n } = useTranslation();
   const [data, setData] = useState<AutoAnalysisConsoleData | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const { settings, save } = useSettings();
-  const [limitError, setLimitError] = useState(false);
-  const [draftLimit, setDraftLimit] = useState("20");
-  const saveLimit = (raw: string) => {
-    const parsed = Number(raw);
-    const next = String(Number.isFinite(parsed) ? Math.max(5, Math.min(100, Math.trunc(parsed))) : 20);
-    setDraftLimit(next);
-    setLimitError(false);
-    if (next !== (settings.ai_cloud_concurrency || "20")) {
-      void save("ai_cloud_concurrency", next).catch(() => setLimitError(true));
-    }
-  };
-  useEffect(() => {
-    setDraftLimit(settings.ai_cloud_concurrency || "20");
-  }, [settings.ai_cloud_concurrency]);
   const scale = tokenScaleFor(i18n.language);
   const backgroundModel = useBackgroundModel();
 
@@ -126,36 +108,9 @@ export default function AutoAnalysisSettings() {
     .map((provider) => ({ provider, url: presetFor(provider)?.usagePage ?? null }))
     .filter((entry): entry is { provider: string; url: string } => entry.url !== null);
 
-  const concurrency = Number(settings.ai_cloud_concurrency || 20);
   return (
     <div className="flex flex-col">
-      <SettingsGroup
-        footnote={(
-          <DetailedHint
-            detail={t("settings.autoAnalysis.cloudConcurrency.description", {
-              index: Math.min(Math.floor((concurrency * 95) / 100), concurrency - 3),
-            })}
-          />
-        )}
-      >
-        <SettingsRow
-          title={t("settings.autoAnalysis.cloudConcurrency.title")}
-          hint={t("settings.autoAnalysis.cloudConcurrency.short")}
-          control={(
-            <Stepper
-              label={t("settings.autoAnalysis.cloudConcurrency.title")}
-              min={5}
-              max={100}
-              value={Math.max(5, Math.min(100, Math.trunc(Number(draftLimit)) || 20))}
-              onChange={(next) => setDraftLimit(String(next))}
-              onBlur={() => saveLimit(draftLimit)}
-              onStep={(next) => saveLimit(String(next))}
-            />
-          )}
-        >
-          {limitError && <p role="alert" className="settings-row-extra pb-2 text-caption text-danger-text">{t("settings.autoAnalysis.cloudConcurrency.error")}</p>}
-        </SettingsRow>
-      </SettingsGroup>
+      <p className="settings-footnote mb-4">{t("settings.autoAnalysis.pacing")}</p>
 
       <BackgroundStartCard />
 
