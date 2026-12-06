@@ -9,7 +9,7 @@
 #                                     # REPO: refresh scripts, self-check, routes untouched
 #   bash setup.sh stop    [REPO...]   # that repo's Mac jobs go back to GitHub's Macs
 #   bash setup.sh status
-#   bash setup.sh limits [builds=N] [slots=N] [cores=half|all|N] [busy=PCT|off] [typing=PCT|off]
+#   bash setup.sh limits [builds=N] [slots=N] [cores=half|all|N] [busy=PCT|off] [typing=PCT|off] [first=repo,repo|none]
 #                                     # how much the Mac takes on; alone: show them
 #   bash setup.sh uninstall [REPO...] # unregister; with no REPO, can delete the account
 #
@@ -180,7 +180,7 @@ show_holders() { # one line per job that has a place on the Mac right now
     echo "  ✓ 正在跑（旧守门脚本下开始的）：$(lock_repo)"
   fi
   [ -n "$any" ] || echo "  ✓ Mac 现在空着，没有检查在跑"
-  echo "  ✓ 上限：builds=$(cat "$LIBEXEC/builds" 2>/dev/null || echo 1) slots=$(cat "$LIBEXEC/slots" 2>/dev/null || echo 2) cores=$(cat "$LIBEXEC/cores" 2>/dev/null || echo half) busy=$(cat "$LIBEXEC/busy" 2>/dev/null || echo 67) typing=$(cat "$LIBEXEC/busy-typing" 2>/dev/null || echo 33)（开窗口的始终最多 1 个；改：setup.sh limits）"
+  echo "  ✓ 上限：builds=$(cat "$LIBEXEC/builds" 2>/dev/null || echo 1) slots=$(cat "$LIBEXEC/slots" 2>/dev/null || echo 2) cores=$(cat "$LIBEXEC/cores" 2>/dev/null || echo half) busy=$(cat "$LIBEXEC/busy" 2>/dev/null || echo 67) typing=$(cat "$LIBEXEC/busy-typing" 2>/dev/null || echo 33) first=$(cat "$LIBEXEC/first" 2>/dev/null || echo lantern)（开窗口的始终最多 1 个；改：setup.sh limits）"
 }
 
 # Checksums of what a running runner has already read. When the job
@@ -821,7 +821,8 @@ uninstall_runners() {
 # maple's limits, one small root-owned file each; guard.sh reads them when a
 # job starts, so a change applies from the next job on and restarts nothing.
 show_limits() {
-  local slots cores busy typing builds
+  local slots cores busy typing builds first
+  first=$(cat "$LIBEXEC/first" 2>/dev/null || echo lantern)
   builds=$(cat "$LIBEXEC/builds" 2>/dev/null || echo 1)
   slots=$(cat "$LIBEXEC/slots" 2>/dev/null || echo 2)
   cores=$(cat "$LIBEXEC/cores" 2>/dev/null || echo half)
@@ -843,6 +844,10 @@ show_limits() {
     off) echo "  typing=off  你在用电脑时不另外收紧" ;;
     *) echo "  typing=$typing   你在用电脑时，负载超过核数的 ${typing}% 就降到一次 1 个" ;;
   esac
+  case "$first" in
+    none) echo "  first=none  各仓库平等轮流" ;;
+    *) echo "  first=$first  这些仓库有检查在等时先放行（排前的更先；不打断正在跑的）" ;;
+  esac
 }
 set_limits() {
   local kv k v file
@@ -854,7 +859,8 @@ set_limits() {
       cores) file=cores; case "$v" in half | all) ;; '' | *[!0-9]*) die "cores 要 half、all 或一个数字" ;; esac ;;
       busy) file=busy; case "$v" in off) ;; '' | *[!0-9]*) die "busy 要一个百分比（例如 67）或 off" ;; esac ;;
       typing) file=busy-typing; case "$v" in off) ;; '' | *[!0-9]*) die "typing 要一个百分比（例如 33）或 off" ;; esac ;;
-      *) die "不认识的上限「$kv」。可用：builds=N slots=N cores=half|all|N busy=百分比|off typing=百分比|off" ;;
+      first) file=first; case "$v" in '' | *[!A-Za-z0-9._,-]*) die "first 要仓库名（不带所有者），逗号分隔，例如 first=lantern 或 first=lantern,XL_Translator；none 为平等轮流" ;; esac ;;
+      *) die "不认识的上限「$kv」。可用：builds=N slots=N cores=half|all|N busy=百分比|off typing=百分比|off first=仓库,仓库|none" ;;
     esac
     sudo mkdir -p "$LIBEXEC"
     echo "$v" | sudo tee "$LIBEXEC/$file.new" >/dev/null
