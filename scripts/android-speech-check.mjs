@@ -78,11 +78,12 @@ const PAGE_CHECK = `(async () => {
     const utterance = new SpeechSynthesisUtterance("Test.");
     utterance.voice = voice;
     const started = performance.now();
-    const done = (outcome) => resolve({ voice: voice.voiceURI, outcome, ms: Math.round(performance.now() - started) });
+    let timer = null;
+    const done = (outcome) => { clearTimeout(timer); resolve({ voice: voice.voiceURI, outcome, ms: Math.round(performance.now() - started) }); };
     utterance.onend = () => done("end");
     utterance.onerror = (event) => done("error:" + event.error);
     synth.speak(utterance);
-    setTimeout(() => { synth.cancel(); done("timeout"); }, 15000);
+    timer = setTimeout(() => { synth.cancel(); done("timeout"); }, 15000);
   });
   // The default voice may be one whose data the engine does not have; find one that works.
   const english = voices.filter((voice) => /^en/i.test(voice.lang));
