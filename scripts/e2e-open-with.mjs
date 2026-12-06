@@ -161,9 +161,24 @@ expect(lanternProcesses() === 1, `${lanternProcesses()} lantern.exe processes af
 
 // 4. The first book again, read half-way meanwhile, as a copy under another
 // name: the same file is not imported twice, and it opens where it was left.
+// The page still shows the last book's view for a moment after the route
+// changes, and has none while the first book's mounts: move the view only
+// once it is a new one with a place, in the same call that finds it.
+await devtools.evaluate(`(window.__e2eLastView = document.querySelector("foliate-view"), 1)`);
 await goTo(`/reader/${first.id}`);
-await waitFor("the first book back in the reader", 60, async () => (await readerFraction()) !== null, shelfNow);
-await devtools.evaluate(`document.querySelector("foliate-view").goToFraction(0.5).then(() => 1)`);
+await waitFor(
+  "the first book back in the reader, moved half-way",
+  60,
+  async () =>
+    devtools.evaluate(`(async () => {
+      const view = document.querySelector("foliate-view");
+      if (location.pathname !== ${JSON.stringify(`/reader/${first.id}`)}) return null;
+      if (!view || view === window.__e2eLastView || !view.lastLocation) return null;
+      await view.goToFraction(0.5);
+      return 1;
+    })()`),
+  shelfNow,
+);
 await waitFor("the reader keeps its place half-way through the first book", 60, async () => {
   const book = await invoke("get_book", { id: first.id });
   return book.progress >= 40 && book.current_cfi;
