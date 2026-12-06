@@ -20,7 +20,8 @@ import { useOpenBook } from "../../hooks/useOpenBook";
 import { useBookOpenGate } from "../BookOpenGateProvider";
 import { openSettings } from "../settings-open";
 import { applyThemePreference } from "../settings/theme-preference";
-import { SETTINGS_SECTION_ORDER, SETTINGS_SECTIONS } from "../settings/settings-sections";
+import { SETTINGS_SECTION_ORDER } from "../settings/settings-sections";
+import { settingsPath } from "../settings/settings-paths";
 import type { SettingsSection } from "../settings-destination";
 import { platform } from "../../services/platform";
 import { wantsNewWindow } from "../../utils/reader-open-mode";
@@ -192,7 +193,7 @@ export default function CommandPalette() {
       case "review": return dueCount > 0 ? t("palette.cmd.reviewDue", { count: dueCount }) : t("palette.cmd.review");
       case "workspace": return t("palette.cmd.goto", { name: t(WORKSPACE_LABEL_KEYS[spec.filter]) });
       case "theme": return t(spec.to === "dark" ? "palette.cmd.themeDark" : "palette.cmd.themeLight");
-      case "settings": return t("palette.cmd.settings", { section: t(SETTINGS_SECTIONS[spec.section as SettingsSection].labelKey) });
+      case "settings": return t("palette.cmd.settings", { path: settingsPath(t, spec.section as SettingsSection) });
     }
   }, [t, dueCount]);
 

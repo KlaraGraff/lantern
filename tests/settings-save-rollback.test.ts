@@ -85,7 +85,7 @@ function autoAnalysisHandler(name: string, globals: Record<string, unknown>) {
 test("a job switch that fails to save re-reads the console instead of claiming it moved", async () => {
   const events: string[] = [];
   const setEnabled = autoAnalysisHandler("setEnabled", {
-    invoke: async () => { throw new Error("database is locked"); },
+    setAutoAnalysisJobEnabled: async () => { throw new Error("database is locked"); },
     load: async () => { events.push("load"); },
     setBusy: (value: string | null) => events.push(`busy:${value}`),
     console: { error() {} },
@@ -103,9 +103,9 @@ test("turning everything off keeps going after one job fails, then re-reads", as
   let loadCount = 0;
   const turnEverythingOff = autoAnalysisHandler("turnEverythingOff", {
     data: { jobs: [{ id: "a", enabled: true }, { id: "b", enabled: true }, { id: "c", enabled: false }] },
-    invoke: async (_command: string, args: { jobId: string }) => {
-      calls.push(args.jobId);
-      if (args.jobId === "a") throw new Error("database is locked");
+    setAutoAnalysisJobEnabled: async (jobId: string) => {
+      calls.push(jobId);
+      if (jobId === "a") throw new Error("database is locked");
     },
     load: async () => { loadCount += 1; },
     setBusy: () => {},

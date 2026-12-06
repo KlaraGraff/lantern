@@ -41,6 +41,7 @@ import { summarizeImportFailures } from "../hooks/import-batch";
 import { useCollections } from "../hooks/useCollections";
 import { useIsNarrow } from "../hooks/useIsNarrow";
 import { platform } from "../services/platform";
+import { bookFormatList } from "../utils/book-formats";
 import { TOP_INSET } from "../utils/top-inset";
 import Spinner from "../components/ui/Spinner";
 
@@ -585,11 +586,18 @@ export default function Home() {
     </Button>
   );
 
+  // What the shelf shows in place of books: nothing yet (an empty library),
+  // or nothing for this search or filter. The empty library gets the way in
+  // (import, where to find books) and nothing else: no sort hint about
+  // dragging books that aren't there, no second import button at the foot.
+  const shelfShowsNothing = !loading && !booksFailed && displayBooks.length === 0;
+  const libraryEmpty = shelfShowsNothing && shelfFilter === "all" && !searchQuery;
+
   // The drag hints speak to a mouse; a finger reorders through 整理顺序, and
   // gets its own line only while that is on.
   const shelfNotes = (
     <>
-      {(sortMode === "manual" || canMoveBooks) && <p className="mt-2 text-caption text-text-muted touch:hidden">{t(canMoveBooks ? sortMode === "recent" ? "home.sortRecentHint" : "home.sortHint" : "home.sortFilteredHint")}</p>}
+      {displayBooks.length > 0 && (sortMode === "manual" || canMoveBooks) && <p className="mt-2 text-caption text-text-muted touch:hidden">{t(canMoveBooks ? sortMode === "recent" ? "home.sortRecentHint" : "home.sortHint" : "home.sortFilteredHint")}</p>}
       {arranging && <p className="mt-2 hidden text-caption text-text-muted touch:block">{t("home.arrangeHint")}</p>}
       {sortError && <p role="alert" className="mt-2 text-caption text-danger-text">{t("home.sortError")}</p>}
     </>
@@ -629,21 +637,41 @@ export default function Home() {
       </Button>
     </div>
   ) : displayBooks.length === 0 ? (
-    <div className="flex flex-col items-center justify-center gap-4 py-16">
-      <p className="text-text-muted text-callout">
+    // In the height left under the shelf's header, at the optical centre
+    // (`.empty-state`). One amber button a screen (R1): a wide window already
+    // has 添一本书 in its top bar, so here it is the quieter 选择文件…; the
+    // narrow layout's top bar has only a round +, so the amber one lives here.
+    <div className="empty-state gap-4">
+      <p className="text-balance text-text-muted text-callout">
         {searchQuery
           ? t("home.noResults")
           : isCollectionFilter
             ? t("home.noCollectionBooks")
             : shelfFilter !== "all"
               ? t("home.noFilteredBooks", { filter: shelfFilter })
-              : t(platform.hasFormatConvert ? "home.empty" : "home.emptyNoConvert")}
+              : t(platform.hasDragDrop ? "home.empty" : "home.emptyNoDrop")}
       </p>
-      {shelfFilter === "all" && !searchQuery && (
-        <Button variant="primary" size="md" onClick={handleImport}>
-          <Plus size={16} />
-          {t("home.importBook")}
-        </Button>
+      {libraryEmpty && (
+        <>
+          {isNarrow ? (
+            <Button variant="primary" size="md" onClick={handleImport}>
+              <Plus size={16} />
+              {t("home.importBook")}
+            </Button>
+          ) : (
+            <Button variant="secondary" size="md" onClick={handleImport}>
+              {t("home.chooseFile")}
+            </Button>
+          )}
+          {/* The moment someone wants a book is the moment they have none. */}
+          <button
+            type="button"
+            onClick={() => openSettings("library")}
+            className="tap-44 mt-3 cursor-pointer text-caption text-text-muted underline underline-offset-2 transition-colors hover:text-accent-text"
+          >
+            {t("home.emptyFindBooks")}
+          </button>
+        </>
       )}
     </div>
   ) : (
@@ -691,8 +719,10 @@ export default function Home() {
       {platform.hasTitleBarInset && <div data-tauri-drag-region className="absolute top-0 left-0 right-0 z-10 h-titlebar" />}
       {/* The foot leaves room for the tab bar where there is one, and for the
           home indicator either way. */}
-      <div className="flex-1 overflow-auto pb-[max(var(--tabbar-clearance),var(--spacing-safe-bottom))]">
-        <div className={`${TOP_INSET} mx-auto max-w-[1560px] px-page`}>
+      {/* While the shelf shows nothing, the scroller is a column, so the
+          empty state below takes only the height left under the header. */}
+      <div className={`flex-1 overflow-auto pb-[max(var(--tabbar-clearance),var(--spacing-safe-bottom))] ${shelfShowsNothing ? "flex flex-col" : ""}`}>
+        <div className={`${TOP_INSET} mx-auto w-full max-w-[1560px] px-page`}>
           {/* Searching is about the shelf; the dashboard steps aside so the
               results start at the top. */}
           {!searchQuery && (
@@ -728,12 +758,13 @@ export default function Home() {
 
         <LibraryHintBanner />
 
-        <div className="mx-auto max-w-[1560px] p-page md:pb-10">{shelfBooks}</div>
+        <div className={`mx-auto w-full max-w-[1560px] p-page md:pb-10 ${shelfShowsNothing ? "flex flex-1 flex-col" : ""}`}>{shelfBooks}</div>
 
         {/* The grid carries its own import tile on a wide screen; the list
             has no cell for one, and the phone's grid keeps it out of the
-            way at the foot of the shelf. */}
-        {(viewMode === "list" || isNarrow) && <div className="mx-auto max-w-[1560px]">{importFooter}</div>}
+            way at the foot of the shelf. An empty library has its own way
+            in, in the middle, so the foot stays clear. */}
+        {(viewMode === "list" || isNarrow) && !loading && !libraryEmpty && <div className="mx-auto w-full max-w-[1560px]">{importFooter}</div>}
       </div>
     </main>
   );
@@ -798,7 +829,7 @@ export default function Home() {
             <p className="text-title font-semibold text-text-primary">
               {t("home.dropOverlay")}
             </p>
-            <p className="text-callout text-text-muted">{t("home.dropFormats")}</p>
+            <p className="text-callout text-text-muted">{bookFormatList(platform.hasFormatConvert)}</p>
           </div>
         </div>
       )}

@@ -86,6 +86,10 @@ jobs:
     needs: batch
     if: needs.batch.outputs.run == 'true'
     uses: ./.github/workflows/e2e-ios-sim.yml
+  open-with:
+    needs: batch
+    if: needs.batch.outputs.run == 'true'
+    uses: ./.github/workflows/e2e-open-with.yml
   pages:
     needs: batch
     if: needs.batch.outputs.run == 'true'

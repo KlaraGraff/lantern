@@ -52,6 +52,9 @@ pub fn read_pool_waits(db: tauri::State<'_, crate::db::Db>) -> crate::db::ReadPo
 /// bounce → fully-rendered window instead of a beach ball over a blank webview.
 #[tauri::command]
 pub fn app_ready(app: AppHandle) -> AppResult<()> {
+    // The page is listening now: a book opened from the file manager while it
+    // loaded can be opened.
+    crate::commands::books::announce_open_request(&app);
     let window = app
         .get_webview_window("main")
         .ok_or_else(|| AppError::Other("main window not found".into()))?;
